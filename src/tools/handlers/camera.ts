@@ -16,6 +16,7 @@
 import type { CallToolResult } from '../../mcp/index.js';
 import { errorResult, executeOrGenerate, type HandlerOptions } from '../handlers.js';
 import { ErrorCodes } from '../../types/schemas.js';
+import { missingEasingsJs } from '../../types/code-generator.js';
 
 export type CameraHandler = (
   args: Record<string, unknown>,
@@ -149,10 +150,20 @@ export const cameraHandlers: Record<string, CameraHandler> = {
     // nothing (3.6). The note is decided IN THE STUDIO, from that feature
     // check, so it appears only where tilt would really be invisible.
     const tilted = (keyframes || []).some((k) => (typeof k.pitch === 'number' && k.pitch !== 0) || (typeof k.yaw === 'number' && k.yaw !== 0));
+    // CAMERA EASING IS READ FROM THE KEY A MOVE LEAVES (measured 2026-11-28: easing on the key at 0 s shaped the
+    // zoom to the key at 2 s; the same easing on the key at 2 s drew the linear ramp). Nothing leaves the last key,
+    // so an easing there is said. A looping camera is left alone, as on a keyframe track read the same way.
+    const byTime = [...keyframes].sort((a, b) => a.time - b.time);
+    const lastEasing = byTime.length > 1 ? (byTime[byTime.length - 1] as { easing?: unknown }).easing : undefined;
+    const lastEaseWarning = !loop && lastEasing !== undefined && lastEasing !== null && lastEasing !== 'linear'
+      ? `easing ${JSON.stringify(lastEasing)} is on the last camera keyframe, where it has no effect: a camera keyframe's easing shapes the move LEAVING it, and nothing leaves the last one. Put it on the keyframe the move starts from.`
+      : null;
     const code = `(function() {
+${missingEasingsJs(keyframes)}
   const tiltRenders = !!(app.relationRegistry && typeof app.relationRegistry.cameraTilt === 'function');
   const r = app.camera && app.camera.animate ? app.camera.animate(${keyframesStr}, ${duration}, ${loop}, ${delay}, { fov: ${fov} }) : app.addRelation('camera', 'camera', 'camera_animates', ${relParamsStr});
   return Object.assign({ success: r !== false, keyframes: ${keyframes.length}, tiltRenders: tiltRenders },
+    ${lastEaseWarning ? `{ warnings: [${JSON.stringify(lastEaseWarning)}] }` : '{}'},
     ${tilted} && !tiltRenders ? { note: 'pitch / yaw have NO visible effect on this studio (measured: identical frames through a +-25 degree yaw). zoom and focus work. For a tilted object use a world3d scene, or a studio build that renders camera tilt.' } : {});
 })();`;
     return executeOrGenerate(code, `Animates camera with ${keyframes.length} keyframes over ${duration}s`, options, 'pinepaper_camera_animate');

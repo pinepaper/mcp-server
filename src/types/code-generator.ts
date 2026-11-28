@@ -3998,13 +3998,70 @@ export function batchRef(raw: string | undefined): string {
  * second-guessed. Empty when no key names an easing. The batch timeline op makes the
  * same check in emitTimelineOpBody (tools/timeline.ts).
  */
-function missingEasingsJs(keyframes: ReadonlyArray<unknown>, extra = ''): string {
+export function missingEasingsJs(keyframes: ReadonlyArray<unknown>, extra = ''): string {
   const named = [...new Set((keyframes || []).map((k) => (k as { easing?: unknown } | null)?.easing).filter((e): e is string => typeof e === 'string'))];
   if (named.length === 0) return '';
   return `  let __live = null;
   try { const __p = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (__p && Array.isArray(__p.easings) && __p.easings.length) __live = __p.easings; } catch (e) { __live = null; }
   const __missing = __live ? ${JSON.stringify(named)}.filter(function(n) { return __live.indexOf(n) === -1; }) : [];
   if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.', missingEasings: __missing }; }`;
+}
+
+/** Run `checks` (statements that may return a refusal) ahead of an emitted snippet, keeping it as synchronous as it was. */
+function withChecksAhead(code: string, checks: string): string {
+  if (!checks) return code;
+  return code.trim().startsWith('(async function()')
+    ? `(async function() {\n${checks}\n  return await (async function() {\n${asReturningBody(code)}\n  })();\n})();`
+    : `(function() {\n${checks}\n  return (function() {\n${asReturningBody(code)}\n  })();\n})();`;
+}
+
+/**
+ * The relations whose easing the studio reads from its one easing table (grows_from, morphs_to, the keys of
+ * animates). A name that table lacks ran linear with no word (measured 2026-11-28: grows_from with easing
+ * 'notAnEasing' drew the linear ramp). moves_along_path and group_morphs_to have their own short lists, checked
+ * by their schemas, and are left alone.
+ */
+const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates']);
+
+function relationEasingCheckJs(relationType: string, params: Record<string, unknown> | undefined): string {
+  if (!TABLE_EASED_RELATIONS.has(relationType) || !params) return '';
+  const keys = Array.isArray(params.keyframes) ? params.keyframes as unknown[] : [];
+  return missingEasingsJs([...keys, { easing: params.easing }], `, relationType: ${JSON.stringify(relationType)}`);
+}
+
+/**
+ * WHAT A CUSTOM MASK'S KEYS DID (measured 2026-11-28 on production): a mask whose keys the studio's mask animation
+ * does not read came back success and never moved (rectangle keys with width and height and no x). The check is
+ * behavioural, so it holds on any studio: the mask is stepped to each key time and half-way between, and when its
+ * outline is the same at every one the reply says so. An easing on the first key is said too: a mask reads the
+ * easing of the key a move ARRIVES at.
+ */
+function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?: object; easing?: unknown }>): string {
+  const sorted = [...keyframes].sort((a, b) => a.time - b.time);
+  const times = sorted.map((k) => k.time);
+  const probe = [...new Set(times.flatMap((t, i) => (i + 1 < times.length ? [t, (t + times[i + 1]) / 2] : [t])))];
+  const given = [...new Set(sorted.flatMap((k) => Object.keys(k.properties ?? {})))];
+  const fe = sorted.length > 1 ? sorted[0].easing : undefined;
+  const firstEase = typeof fe === 'string' && fe !== 'linear'
+    ? `easing ${JSON.stringify(fe)} is on the first mask keyframe, where it has no effect: a mask keyframe's easing shapes the move ARRIVING at it. Put it on the keyframe the mask moves to.`
+    : null;
+  const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
+  return `    const __mw = ${JSON.stringify(firstEase ? [firstEase] : [])};
+    try {
+      const __ms = app.maskingSystem;
+      const __d = __ms && __ms.maskedItems && maskedGroup ? __ms.maskedItems.get(maskedGroup.id) : null;
+      if (${probe.length > 1} && __d && __d.maskPath && typeof __ms.updateAnimatedMasks === 'function') {
+        const __back = typeof __ms._lastTime === 'number' ? __ms._lastTime : 0;
+        const __sig = function() {
+          const b = __d.maskPath.bounds, c = __d.contentItem && __d.contentItem.position;
+          return [b.x, b.y, b.width, b.height, __d.maskPath.rotation, c ? c.x : 0, c ? c.y : 0].map(function(v) { return Math.round((Number(v) || 0) * 100); }).join(',');
+        };
+        const __seen = {};
+        ${JSON.stringify(probe)}.forEach(function(t) { __ms.updateAnimatedMasks(t); __seen[__sig()] = 1; });
+        __ms.updateAnimatedMasks(__back);
+        if (Object.keys(__seen).length < 2) __mw.push(${JSON.stringify(still)});
+      }
+    } catch (e) { /* the check is advice: a studio it cannot read is left unjudged */ }`;
 }
 
 function asReturningBody(snippet: string): string {
@@ -4565,12 +4622,13 @@ export class PinePaperCodeGenerator {
     );
     // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
     const stepNoTarget = targetlessStepProblem(validated.relationType, validated.targetId);
-    const code = stepNoTarget
+    const stepped = stepNoTarget
       ? `(function() {
   if (!${STEP_ACTIVE_TARGETLESS_JS}) return { success: false, relationType: 'on_event_step_active', error: ${jsLiteral(stepNoTarget)} };
   ${asReturningBody(built)}
 })();`
       : built;
+    const code = withChecksAhead(stepped, relationEasingCheckJs(validated.relationType as string, validated.params as Record<string, unknown> | undefined));
     // NO TARGET (event reactions like on_event_play_sound, self-relations): the
     // engine is handed the source as the target, but the reply must not say
     // "item_2 → item_2" — a model reads that as the event wired to itself.
@@ -10205,6 +10263,9 @@ ${(() => {
     const customShape = validated.maskType && validated.maskType !== preset
       ? validated.maskType
       : 'rectangle';
+    // An easing name the studio lacks is refused before the item is masked (the schema's list can be ahead of an
+    // older studio's table).
+    const maskEasingCheck = missingEasingsJs([...(validated.keyframes ?? []), { easing: validated.options?.easing }], `, itemId: ${JSON.stringify(validated.itemId)}`);
     // Per-preset options. Custom keyframes are an animated-mask extension —
     // when supplied, fall through to maskingSystem.applyCustomMask instead.
     return `
@@ -10216,6 +10277,7 @@ ${(() => {
   const item = app.getItemById(${jsLiteral(validated.itemId)});
   if (!item) return { success: false, error: 'Item not found: ' + ${jsLiteral(validated.itemId)} };
 
+${maskEasingCheck}
   try {
     const mergedOpts = Object.assign({}, ${optionsStr}, ${maskOptionsStr});
     let maskedGroup;
@@ -10236,7 +10298,8 @@ ${(() => {
         known: rej.known,
       };
     }
-    return { success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, preset: ${jsLiteral(preset)} };
+${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw = [];'}
+    return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, preset: ${jsLiteral(preset)} }, __mw.length ? { warnings: __mw } : {});
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -10258,9 +10321,11 @@ ${(() => {
   const item = app.getItemById(${jsLiteral(validated.itemId)});
   if (!item) return { success: false, error: 'Item not found: ' + ${jsLiteral(validated.itemId)} };
 
+${missingEasingsJs(validated.keyframes, `, itemId: ${JSON.stringify(validated.itemId)}`)}
   try {
     const maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(validated.maskType)}, ${keyframesStr}, ${maskOptionsStr});
-    return { success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, maskType: ${jsLiteral(validated.maskType)} };
+${maskKeyWarningsJs(validated.keyframes)}
+    return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, maskType: ${jsLiteral(validated.maskType)} }, __mw.length ? { warnings: __mw } : {});
   } catch (error) {
     return { success: false, error: error.message };
   }

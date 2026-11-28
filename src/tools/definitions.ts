@@ -4340,7 +4340,9 @@ ANIMATION PRESETS:
 - diagonalWipe: Angled reveal from corner
 - revealUp/revealDown: Text slides within mask
 
-MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded`,
+MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded
+
+KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size); rotation is added in degrees. Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -4361,8 +4363,8 @@ MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded`
           items: {
             type: 'object',
             properties: {
-              time: { type: 'number', description: 'Normalized time (0-1)' },
-              properties: { type: 'object', description: 'Mask properties (x, y, width, height, radius, scale, rotation, opacity)' },
+              time: { type: 'number', description: 'Time in seconds on the scene clock' },
+              properties: { type: 'object', description: 'What the mask is at this key: x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes; rotation in degrees.' },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS] },
             },
             required: ['time', 'properties'],
@@ -4410,6 +4412,8 @@ USE WHEN:
 
 Requires maskType and keyframes array.
 
+KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size); rotation is added in degrees. Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
+
 COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.`,
     inputSchema: {
       type: 'object',
@@ -4426,9 +4430,9 @@ COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:54
           items: {
             type: 'object',
             properties: {
-              time: { type: 'number' },
-              properties: { type: 'object' },
-              easing: { type: 'string' },
+              time: { type: 'number', description: 'Time in seconds on the scene clock' },
+              properties: { type: 'object', description: 'x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes; rotation in degrees.' },
+              easing: { type: 'string', enum: [...KEYFRAME_EASINGS], description: 'Shapes the move arriving at this key.' },
             },
           },
         },
@@ -4568,7 +4572,7 @@ KEYFRAME PROPERTIES:
     { item: 'id', offset: [dx, dy] } item center + offset
 - center: [x, y] — legacy alias, honored only when focus is absent
 - pitch / yaw: 3D tilt in degrees. Rendered by studio builds that support camera tilt; on others they are accepted with NO visible effect — the result's tiltRenders says which this studio is, and a note appears when a tilt would be invisible.
-- easing: Timing function (linear, easeIn, easeOut, easeInOut, bounce, elastic)
+- easing: Timing function for the move LEAVING this keyframe (any name pinepaper_get_available_easings lists, or a cubic-bezier). Put it on the keyframe a move starts from: on the last keyframe it has no effect, and the result says so. This is the opposite of pinepaper_keyframe_animate, where an easing shapes the move arriving at its key.
 
 CURVED INTER-KEYFRAME PATHS (optional; default is linear):
 - pathOut: [dx, dy] — bezier tangent handle when LEAVING this keyframe
@@ -4584,10 +4588,10 @@ EXAMPLE (with 3D tilt):
   "loop": true,
   "fov": 60,
   "keyframes": [
-    { "time": 0, "zoom": 1, "focus": [400, 300], "pitch": 0, "yaw": 0 },
-    { "time": 2, "zoom": 2, "focus": "hero-character", "pitch": 12, "yaw": -5, "easing": "easeInOut" },
-    { "time": 4, "zoom": 2, "focus": { "item": "villain", "offset": [0, -40] }, "pitch": 8, "yaw": 3, "easing": "easeOut" },
-    { "time": 6, "zoom": 1, "focus": [400, 300], "pitch": 0, "yaw": 0, "easing": "easeInOut" }
+    { "time": 0, "zoom": 1, "focus": [400, 300], "pitch": 0, "yaw": 0, "easing": "easeInOut" },
+    { "time": 2, "zoom": 2, "focus": "hero-character", "pitch": 12, "yaw": -5, "easing": "easeOut" },
+    { "time": 4, "zoom": 2, "focus": { "item": "villain", "offset": [0, -40] }, "pitch": 8, "yaw": 3, "easing": "easeInOut" },
+    { "time": 6, "zoom": 1, "focus": [400, 300], "pitch": 0, "yaw": 0 }
   ]
 }
 
