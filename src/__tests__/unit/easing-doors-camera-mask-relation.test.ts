@@ -8,6 +8,7 @@ import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { MorphSequenceInputSchema } from '../../types/schemas.js';
 
 const runIIFE = (code: string, globals: Record<string, unknown>) =>
   new Function(...Object.keys(globals), code.replace(/^(\s*\/\/.*\n)+/, '').replace(/\((async )?function\(\)/, (m) => `return ${m}`))(...Object.values(globals));
@@ -22,7 +23,7 @@ function maskStudio(easings = ['linear', 'easeOut', 'easeInOutElastic']) {
     applyCustomMask(item: any, maskType: string, keyframes: any[], opts: unknown) {
       calls.push([item, maskType, keyframes, opts]);
       const group = { id: 7, data: {} };
-      maskedItems.set(7, { group, keyframes, maskPath: { bounds: { x: 0, y: 0, width: 200, height: 200 }, rotation: 0 } });
+      maskedItems.set(7, { group, keyframes, maskPath: { bounds: { x: 0, y: 0, width: 200, height: 200 }, segments: [{ point: { x: 0, y: 0 } }] } });
       return group;
     },
     updateAnimatedMasks(t: number) {
@@ -33,6 +34,8 @@ function maskStudio(easings = ['linear', 'easeOut', 'easeInOutElastic']) {
       if (a.properties.x !== undefined && a.properties.width !== undefined) {
         d.maskPath.bounds.width = a.properties.width + (b.properties.width - a.properties.width) * u;
       }
+      // A keyed rotation is added on every draw, as on the studio this was measured on.
+      if (a.properties.rotation !== undefined) d.maskPath.segments[0].point.x += 1 + u;
     },
   };
   const app = {
@@ -83,6 +86,14 @@ describe('custom mask keys', () => {
     });
   }
 
+  it('a keyed rotation that turns again when one time is drawn twice is said', () => {
+    const keys = [{ time: 0, properties: { rotation: 0 } }, { time: 2, properties: { rotation: 90 } }];
+    const r = runIIFE(codeGenerator.generateApplyCustomMask({ itemId: 'a', maskType: 'star', keyframes: keys } as never), { app: maskStudio().app }) as Record<string, any>;
+    expect(r.warnings.join(' ')).toContain('keeps turning');
+    const quiet = runIIFE(codeGenerator.generateApplyCustomMask({ itemId: 'a', maskType: 'rectangle', keyframes: FULL } as never), { app: maskStudio().app }) as Record<string, any>;
+    expect(quiet.warnings).toBeUndefined();
+  });
+
   it('the descriptions say seconds and name the keys each shape takes', () => {
     for (const name of ['pinepaper_apply_animated_mask', 'pinepaper_apply_custom_mask']) {
       const tool = PINEPAPER_TOOLS.find((t) => t.name === name)!;
@@ -122,6 +133,44 @@ describe('relation easing names', () => {
     expect(own).not.toContain('__missing');
     const named = codeGenerator.generateAddRelation({ sourceId: 'a', targetId: 'b', relationType: 'grows_from', params: { easing: 'easeOutCubic' } } as never);
     expect(named).toContain('__missing');
+  });
+});
+
+describe('the same rules through the other doors', () => {
+  it('a batch relation op refuses an easing the studio lacks with a throw; a known one, or another relation, emits no guard', () => {
+    const batch = (relationType: string, relationOptions: Record<string, unknown>) =>
+      codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'relation', sourceId: 'a', targetId: 'b', relationType, relationOptions }] } as never);
+    const guarded = batch('grows_from', { easing: 'notAnEasing' });
+    expect(guarded).toContain('grows_from: this studio has no easing named ');
+    const guard = /\(function\(\) \{ let l = null;[^\n]*\}\)\(\);/.exec(guarded)![0];
+    const run = (easings: string[]) => new Function('app', guard)({ listAnimatableProperties: () => ({ easings }) });
+    expect(() => run(['linear'])).toThrow('no easing named notAnEasing');
+    expect(() => run(['linear', 'notAnEasing'])).not.toThrow();
+    expect(batch('orbits', { radius: 3 })).not.toContain('no easing named');
+    expect(batch('grows_from', { duration: 2 })).not.toContain('no easing named');
+  });
+
+  it('camera_animates added as a relation has its keys checked', () => {
+    const code = codeGenerator.generateAddRelation({ sourceId: 'camera', targetId: 'camera', relationType: 'camera_animates',
+      params: { duration: 2, keyframes: [{ time: 0, zoom: 1, easing: 'notAnEasing' }, { time: 2, zoom: 2 }] } } as never);
+    const r = runIIFE(code, { app: { listAnimatableProperties: () => ({ easings: ['linear'] }), addRelation: () => { throw new Error('reached the studio'); } } }) as Record<string, any>;
+    expect(r).toMatchObject({ success: false, missingEasings: ['notAnEasing'] });
+  });
+
+  it('morph_sequence puts its camera easing on the key each move leaves', () => {
+    const cams: Array<Array<Record<string, unknown>>> = [];
+    const box = { bounds: { width: 10, height: 10, center: { x: 0, y: 0 } } };
+    const app = {
+      getItemById: (id: string) => (id === 'item_1' || id === 'ref' ? box : null),
+      addRelation: (_s: string, _t: string, r: string, p: { keyframes: Array<Record<string, unknown>> }) => { if (r === 'camera_animates') cams.push(p.keyframes); return true; },
+      getCanvasSize: () => ({ width: 100, height: 100 }),
+    };
+    const code = codeGenerator.generateMorphSequence(MorphSequenceInputSchema.parse({ itemId: 'item_1', camera: { easing: 'easeOutCubic' }, states: [{ at: 1, to: 'ref', duration: 2 }] }) as never);
+    runIIFE(code, { app });
+    const keys = cams[0];
+    expect(keys.map((k) => k.time)).toEqual([0, 1, 3]);
+    expect(keys[1].easing).toBe('easeOutCubic');     // the hold key at 1 s, which the move to 3 s leaves
+    expect(keys[2].easing).toBeUndefined();
   });
 });
 

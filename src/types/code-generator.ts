@@ -4017,11 +4017,21 @@ function withChecksAhead(code: string, checks: string): string {
 
 /**
  * The relations whose easing the studio reads from its one easing table (grows_from, morphs_to, the keys of
- * animates). A name that table lacks ran linear with no word (measured 2026-11-28: grows_from with easing
+ * animates and camera_animates). A name that table lacks ran linear with no word (measured 2026-11-28: grows_from with easing
  * 'notAnEasing' drew the linear ramp). moves_along_path and group_morphs_to have their own short lists, checked
  * by their schemas, and are left alone.
  */
-const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates']);
+const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates', 'camera_animates']);
+
+/** The same check for a batch `relation` op, whose refusal is a throw: one statement, its names in a scope of its own. */
+function relationEasingGuardJs(relationType: unknown, params: unknown): string {
+  if (typeof relationType !== 'string' || !TABLE_EASED_RELATIONS.has(relationType) || !params || typeof params !== 'object') return '';
+  const p = params as Record<string, unknown>;
+  const keys = Array.isArray(p.keyframes) ? p.keyframes as unknown[] : [];
+  const named = [...new Set([...keys, { easing: p.easing }].map((k) => (k as { easing?: unknown } | null)?.easing).filter((e): e is string => typeof e === 'string'))];
+  if (named.length === 0) return '';
+  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${JSON.stringify(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${JSON.stringify(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.'); })();\n`;
+}
 
 function relationEasingCheckJs(relationType: string, params: Record<string, unknown> | undefined): string {
   if (!TABLE_EASED_RELATIONS.has(relationType) || !params) return '';
@@ -4046,6 +4056,8 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
     ? `easing ${JSON.stringify(fe)} is on the first mask keyframe, where it has no effect: a mask keyframe's easing shapes the move ARRIVING at it. Put it on the keyframe the mask moves to.`
     : null;
   const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
+  const keyed = given;
+  const spin = 'On this studio a keyed mask rotation is added again on every frame drawn, so the mask keeps turning instead of reaching the keyed angle (drawing one time twice turned it twice). Leave rotation out of the mask keys here; to turn a masked picture, rotate the item.';
   return `    const __mw = ${JSON.stringify(firstEase ? [firstEase] : [])};
     try {
       const __ms = app.maskingSystem;
@@ -4054,10 +4066,20 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
         const __back = typeof __ms._lastTime === 'number' ? __ms._lastTime : 0;
         const __sig = function() {
           const b = __d.maskPath.bounds, c = __d.contentItem && __d.contentItem.position;
-          return [b.x, b.y, b.width, b.height, __d.maskPath.rotation, c ? c.x : 0, c ? c.y : 0].map(function(v) { return Math.round((Number(v) || 0) * 100); }).join(',');
+          const v = __d.maskPath.segments && __d.maskPath.segments[0] ? __d.maskPath.segments[0].point : null;
+          return [b.x, b.y, b.width, b.height, v ? v.x : 0, v ? v.y : 0, c ? c.x : 0, c ? c.y : 0].map(function(v) { return Math.round((Number(v) || 0) * 100); }).join(',');
         };
         const __seen = {};
         ${JSON.stringify(probe)}.forEach(function(t) { __ms.updateAnimatedMasks(t); __seen[__sig()] = 1; });
+        if (${keyed.includes('rotation')}) {
+          // A keyed rotation that is ADDED on every draw (measured 2026-11-28: 0 to 90 over 2 s turned the mask 495
+          // degrees in 11 frames, and went on turning on a second pass). Drawn twice at one time, a mask that
+          // holds its angle has the same outline; one that turned again is said.
+          const __t = ${JSON.stringify(probe[probe.length - 1] ?? 0)};
+          __ms.updateAnimatedMasks(__t); const __one = __sig();
+          __ms.updateAnimatedMasks(__t); const __two = __sig();
+          if (__one !== __two) __mw.push(${JSON.stringify(spin)});
+        }
         __ms.updateAnimatedMasks(__back);
         if (Object.keys(__seen).length < 2) __mw.push(${JSON.stringify(still)});
       }
@@ -6541,7 +6563,9 @@ return { itemId: targetId, animationType: ${JSON.stringify(String(op.animationTy
         const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId);
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
-        const stepGuard = stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '';
+        const stepGuard = (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
+          // An easing name the studio lacks, as pinepaper_add_relation refuses it.
+          + relationEasingGuardJs(op.relationType, op.relationOptions);
         if (fireIf) return `
 throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
 `;
@@ -14833,8 +14857,10 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       const t = app.getItemById(d.targetId);
       const f = frameOf(t);
       const prev = kfs[kfs.length - 1];
-      kfs.push({ time: d.at, zoom: prev.zoom, focus: prev.focus });
-      kfs.push({ time: d.at + d.duration, zoom: f.zoom, focus: f.focus, easing: ${S((cam as { easing?: string }).easing ?? 'easeInOut')} });
+      // A camera key's easing shapes the move LEAVING it (measured 2026-11-28), so it sits on the hold key the
+      // move starts from. On the arriving key it shaped the next hold, and every camera move drew linear.
+      kfs.push({ time: d.at, zoom: prev.zoom, focus: prev.focus, easing: ${S((cam as { easing?: string }).easing ?? 'easeInOut')} });
+      kfs.push({ time: d.at + d.duration, zoom: f.zoom, focus: f.focus });
     });
     // The SAME door pinepaper_camera_animate uses: app.camera.animate where the
     // build has it, else the camera_animates relation — prod has only the

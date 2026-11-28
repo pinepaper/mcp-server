@@ -4342,7 +4342,7 @@ ANIMATION PRESETS:
 
 MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded
 
-KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size); rotation is added in degrees. Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
+KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -4364,7 +4364,7 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
             type: 'object',
             properties: {
               time: { type: 'number', description: 'Time in seconds on the scene clock' },
-              properties: { type: 'object', description: 'What the mask is at this key: x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes; rotation in degrees.' },
+              properties: { type: 'object', description: 'What the mask is at this key: x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes.' },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS] },
             },
             required: ['time', 'properties'],
@@ -4412,7 +4412,7 @@ USE WHEN:
 
 Requires maskType and keyframes array.
 
-KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size); rotation is added in degrees. Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
+KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
 
 COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.`,
     inputSchema: {
@@ -4431,7 +4431,7 @@ COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:54
             type: 'object',
             properties: {
               time: { type: 'number', description: 'Time in seconds on the scene clock' },
-              properties: { type: 'object', description: 'x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes; rotation in degrees.' },
+              properties: { type: 'object', description: 'x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes.' },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS], description: 'Shapes the move arriving at this key.' },
             },
           },
