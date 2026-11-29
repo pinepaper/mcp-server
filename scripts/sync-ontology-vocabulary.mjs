@@ -11,19 +11,24 @@
  * 41 map entries and 28 classes behind. Hand-maintenance is the mechanism
  * that failed; this file is regenerated instead, and vocabulary.ts merges it.
  *
- * Upstream Vocabulary.js has no imports, so it is loaded as a module and the
- * real exported objects are read — no parsing of object literals.
+ * Upstream Vocabulary.js is loaded as a module and the real exported objects
+ * are read — no parsing of object literals. It re-exports from sibling
+ * modules (taxonomy, language capabilities), so the file and every relative
+ * module it reaches are written, from the same commit, into a temporary
+ * directory and imported from there. A bare or absolute import is refused
+ * loudly: nothing here guesses at a module it cannot read from that commit.
  *
  *   node scripts/sync-ontology-vocabulary.mjs [--check]
  *
  * `--check` regenerates into memory and exits non-zero on any difference. With
  * no FxTool checkout it exits 0 and says so: an absent sibling is not drift.
  */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve, posix } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -56,13 +61,50 @@ function readCommitted(rel) {
 
 const KEPT = ['anchor', 'description', 'parentType', 'mcpTool', 'mcpAction'];
 
+const IMPORT_SPEC = /(?:^|[\n;])\s*(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|(?:^|[\n;])\s*import\s*['"]([^'"]+)['"]/g;
+
+/**
+ * Import `rel` as committed, with the relative modules it reaches beside it.
+ * Each file comes from the same commit as the entry; one that cannot be read
+ * there, or a specifier that is not relative, stops the run.
+ */
+async function loadWithRelativeImports(rel, src) {
+  const root = mkdtempSync(join(tmpdir(), 'pp-vocab-'));
+  try {
+    const seen = new Map([[rel, src]]);
+    const queue = [rel];
+    while (queue.length) {
+      const cur = queue.pop();
+      for (const m of seen.get(cur).matchAll(IMPORT_SPEC)) {
+        const spec = m[1] || m[2];
+        if (!spec.startsWith('./') && !spec.startsWith('../')) {
+          throw new Error(`sync-ontology-vocabulary: ${cur} imports '${spec}', which is not a relative module — load it another way before trusting this snapshot`);
+        }
+        const dep = posix.normalize(posix.join(posix.dirname(cur), spec));
+        if (dep.startsWith('..')) throw new Error(`sync-ontology-vocabulary: ${cur} imports '${spec}', outside the repository`);
+        if (seen.has(dep)) continue;
+        const depSrc = readCommitted(dep);
+        if (depSrc === null) throw new Error(`sync-ontology-vocabulary: cannot read ${dep}, imported by ${cur}`);
+        seen.set(dep, depSrc);
+        queue.push(dep);
+      }
+    }
+    for (const [file, text] of seen) {
+      const abs = join(root, file);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, text);
+    }
+    writeFileSync(join(root, 'package.json'), '{"type":"module"}');
+    return await import(pathToFileURL(join(root, rel)).href);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function generate() {
   const src = readCommitted(VOCAB_REL);
   if (!src) throw new Error(`sync-ontology-vocabulary: cannot read ${VOCAB_REL}`);
-  if (/^\s*import\s/m.test(src)) {
-    throw new Error('sync-ontology-vocabulary: Vocabulary.js now has imports — load it another way before trusting this snapshot');
-  }
-  const mod = await import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
+  const mod = await loadWithRelativeImports(VOCAB_REL, src);
   const map = mod.ITEM_TYPE_MAP;
   const types = mod.PP_VOCABULARY && mod.PP_VOCABULARY.types;
   if (!map || !types) throw new Error('sync-ontology-vocabulary: ITEM_TYPE_MAP / PP_VOCABULARY.types not exported');
