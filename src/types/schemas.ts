@@ -1607,6 +1607,7 @@ export const GetItemsInputSchema = z.object({
     hasAnimation: z.boolean().optional(),
     hasRelation: z.boolean().optional(),
   }).optional(),
+  graph: z.boolean().optional().describe('true: the scene as a graph in this one call. Each item adds keyframes (its track: time, easing, properties), animation (a loop animation and its settings) and edges (its relations, each with type, to and params) in place of the relation-type names; the reply adds patterns (the declared patterns) and graph (counts).'),
 });
 
 // Play Timeline
@@ -3539,6 +3540,7 @@ export const ImportImageInputSchema = z.object({
   opacity: z.number().min(0).max(1).optional().describe('Opacity, 0 to 1. The same as pinepaper_modify_item after the import.'),
   blendMode: z.string().optional().describe("How it composites over what is below: 'multiply', 'screen' and the other pinepaper_modify_item blend modes."),
   scale: z.number().positive().optional().describe('Multiplies the size the image was placed at: scale 2 beside maxWidth 200 draws 400 wide.'),
+  rotation: z.number().finite().optional().describe('Degrees, clockwise, about the image centre: the image is placed already turned. The same as pinepaper_modify_item after the import.'),
   loop: z.union([z.boolean(), z.number().int().min(1), z.literal('forever')]).optional().describe("An animated GIF, WebP or APNG: true or 'forever' loops, false plays once and holds, n plays n times. Left out, the file's own loop count."),
   imageStart: z.number().min(0).optional().describe("An animated GIF, WebP or APNG: the scene time, in seconds, at which its first frame shows: a delay before it starts playing, not a seek into the file. Left out, 0. The reply's playback says what the studio stored."),
 }).describe('Import image input');

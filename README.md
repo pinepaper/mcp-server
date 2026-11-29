@@ -358,7 +358,15 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ## What's new in 1.7.2
 
+### Added
+
+- `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Keyframes were not readable through any tool before, and relations took a call per item.
+- `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
+- `pinepaper_add_relation` accepts an item's name for `sourceId` and `targetId`, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do. The reply gives the ids it resolved to in `resolvedNames`; a name held by several items is refused with the count.
+
 ### Changed
+
+- `pinepaper_get_items` always reports an image's `scale` and its drawn `size`, and reports `scale` for any item whose scale is keyed. The field used to be left out at 1, so it vanished from a masked import and from an import whose scale track sat at 1 when read.
 
 - `pinepaper-mcp render` reports the studio build that drew the file, whether the file repeats byte for byte (`bitExact`, for MP4 and WebM), and every warning the export raised. With `--json` these are the `studioBuild`, `liveBuild`, `bitExact` and `warnings` fields; before, the command printed the hash and dropped them.
 - `pinepaper_keyframe_animate` and the batch `keyframe_animate` op say two things a track does that the reply left out. `firstKeyWarning`: when the first key is later than time 0, the item is drawn with that key's values from the start, not the ones it was created with; the warning names the properties and how to hold the created look. `reflowWarning`: a wrapped text keeps the line breaks it was made with, so a keyed `fontSize` grows or shrinks the block past its wrap width.

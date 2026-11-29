@@ -1266,6 +1266,7 @@ EXAMPLES:
         opacity: { type: 'number', minimum: 0, maximum: 1, description: 'Opacity, 0 to 1. The same as pinepaper_modify_item after the import.' },
         blendMode: { type: 'string', description: "How it composites over what is below: 'multiply', 'screen' and the other pinepaper_modify_item blend modes." },
         scale: { type: 'number', exclusiveMinimum: 0, description: 'Multiplies the size the image was placed at: scale 2 beside maxWidth 200 draws 400 wide.' },
+        rotation: { type: 'number', description: 'Degrees, clockwise, about the image centre: the image is placed already turned. The same as pinepaper_modify_item after the import.' },
         loop: { anyOf: [{ type: 'boolean' }, { type: 'integer', minimum: 1 }, { type: 'string', enum: ['forever'] }], description: "An animated GIF, WebP or APNG: true or 'forever' loops, false plays once and holds, n plays n times. Left out, the file's own loop count. Change it later with pinepaper_modify_item's loop, and its start time with imageStart. An APNG plays too, except a remote file named .png, which stays a still." },
         imageStart: { type: 'number', minimum: 0, description: "An animated GIF, WebP or APNG: the scene time, in seconds, at which its first frame shows: a delay before it starts playing, not a seek into the file. Left out, 0. Change it later with pinepaper_modify_item's imageStart. The reply's playback says what the studio stored." },
         url: {
@@ -8068,10 +8069,13 @@ USE WHEN:
 - Checking animated items
 - Scene inspection
 
+THE WHOLE SCENE IN ONE CALL: graph: true returns every item with its keyframe track and its relations (edges with targets and params), plus the declared patterns, so the scene can be read back without a call per item. An image always reports scale and size; other items report scale, rotation and opacity only when they differ from the default.
+
 AFTER A GENERATOR, THIS IS A PARTIAL VIEW. A generator may register some, all or none of what it paints: measured on a cleared canvas, drawSunsetScene registers 6 of its 27 objects, drawSunburst 1 of 18, and drawPattern none of its 15. That is by design — a large procedural field would cost memory per path — but it means the canvas can look partly addressable while the rest is silently absent, which is worse for a caller than either extreme. Do not infer canvas contents from this after running a generator; ask app.config.currentBackgroundGenerator / generatorParams for what ran.`,
     inputSchema: {
       type: 'object',
       properties: {
+        graph: { type: 'boolean', description: 'true: the scene as a graph in this one call. Each item adds keyframes (its track: time, easing, properties), animation (a loop animation and its settings) and edges (its relations, each with type, to and params) in place of the relation-type names; the reply adds patterns (the declared patterns) and graph (counts).' },
         filter: {
           type: 'object',
           properties: {

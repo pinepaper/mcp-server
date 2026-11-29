@@ -178,7 +178,7 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate orbits relation code', () => {
       const code = codeGenerator.generateAddRelation(mockOrbitsRelation);
 
-      expect(code).toContain('app.addRelation("item_2", "item_1", "orbits"');
+      expect(code).toContain('app.addRelation(__src, __tgt, "orbits"');
       expect(code).toContain('150'); // radius
       expect(code).toContain('0.5'); // speed
     });
@@ -186,7 +186,7 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate follows relation code', () => {
       const code = codeGenerator.generateAddRelation(mockFollowsRelation);
 
-      expect(code).toContain('app.addRelation("item_3", "item_1", "follows"');
+      expect(code).toContain('app.addRelation(__src, __tgt, "follows"');
       expect(code).toContain('smoothing');
     });
 
@@ -205,7 +205,7 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate driven_by code preserving signal + color binding params', () => {
       const code = codeGenerator.generateAddRelation(mockDrivenByRelation);
 
-      expect(code).toContain('app.addRelation("dot_1", "planet_1", "driven_by"');
+      expect(code).toContain('app.addRelation(__src, __tgt, "driven_by"');
       expect(code).toContain('fillColor');       // sourceProperty
       expect(code).toContain('#0055ff');          // colorFrom
       expect(code).toContain('#ff3300');          // colorTo

@@ -109,7 +109,7 @@ describe('handleToolCall', () => {
 
       expect(result.isError).toBeFalsy();
       const text = (result.content[0] as { type: string; text: string }).text;
-      expect(text).toContain('app.addRelation("item_2", "item_1", "orbits"');
+      expect(text).toContain('app.addRelation(__src, __tgt, "orbits"');
       expect(text).toContain('150');
       expect(text).toContain('0.5');
     });

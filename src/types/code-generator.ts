@@ -2174,7 +2174,8 @@ function generateAddRelationCode(
   sourceId: string,
   targetId: string,
   relationType: RelationType,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  noTarget = false
 ): string {
   // AN UNKNOWN ENDPOINT IS REFUSED, NOT STORED (round 9 GG, 1.74). The engine
   // stores a relation to an id it cannot resolve, returns true, and says "it
@@ -2186,8 +2187,26 @@ function generateAddRelationCode(
 // Add ${oneLine(relationType)} relation: ${oneLine(sourceId)} -> ${oneLine(targetId)}
 (function() {
   const norm = function(id) { return typeof app._resolveRelationEndpoint === 'function' ? app._resolveRelationEndpoint(id) : id; };
+  // A NAME IS AN ADDRESS HERE TOO. modify, keyframes and patch take an item's name; this tool took ids only and told
+  // a caller that "hub" was not on the canvas. An endpoint the studio does not know as an id is looked up as a name:
+  // one holder becomes its id, several is refused by count, none falls through to the refusal below.
+  const __named = {};
+  const __end = function(id) {
+    if (typeof app._isKnownRelationEndpoint !== 'function' || app._isKnownRelationEndpoint(norm(id))) return id;
+    const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+    const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === id; });
+    if (hits.length > 1) return { ambiguous: id, count: hits.length };
+    if (hits.length === 1) { const rid = hits[0].id || hits[0].itemId; __named[rid] = id; return rid; }
+    return id;
+  };
+  const __src = __end(${jsLiteral(sourceId)});
+  const __tgt = __end(${jsLiteral(targetId)});
+  const __amb = [__src, __tgt].filter(function(e) { return e && typeof e === 'object'; });
+  if (__amb.length) {
+    return { success: false, relationType: ${jsLiteral(relationType)}, error: __amb.map(function(e) { return JSON.stringify(e.ambiguous) + ' is the name of ' + e.count + ' items'; }).join(' and ') + ', so it does not say which one to relate. Use an id (pinepaper_get_items lists them), or give the items different names.' };
+  }
   if (typeof app._isKnownRelationEndpoint === 'function') {
-    const bad = [${JSON.stringify(sourceId)}, ${JSON.stringify(targetId)}].filter(function(id) { return !app._isKnownRelationEndpoint(norm(id)); });
+    const bad = [__src, __tgt].filter(function(id) { return !app._isKnownRelationEndpoint(norm(id)); });
     if (bad.length) {
       return { success: false, relationType: ${jsLiteral(relationType)}, error: bad.map(function(id) { return JSON.stringify(id); }).join(' and ')
         + ' ' + (bad.length > 1 ? 'are not items' : 'is not an item') + ' on the canvas, so the relation would be stored and skipped every frame. Check the id (pinepaper_get_items lists them).'
@@ -2197,13 +2216,13 @@ function generateAddRelationCode(
   }
   const __params = ${JSON.stringify(params, null, 2)};
   ${eventNameResolveJs(relationType, '__params')}
-  const success = app.addRelation(${jsLiteral(sourceId)}, ${jsLiteral(targetId)}, ${jsLiteral(relationType)}, __params);
+  const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
   if (!success) {
     const __why = ${relationRefusalReasonJs(jsLiteral(relationType))};
-    return { success: false, relationType: ${jsLiteral(relationType)}, error: 'the studio refused the ' + ${jsLiteral(relationType)} + ' relation between ' + ${jsLiteral(sourceId)} + ' and ' + ${jsLiteral(targetId)} + (__why ? ': ' + __why : '.') };
+    return { success: false, relationType: ${jsLiteral(relationType)}, error: 'the studio refused the ' + ${jsLiteral(relationType)} + ${noTarget ? `' relation on ' + __src + ' (no target)'` : `' relation between ' + __src + ' and ' + __tgt`} + (__why ? ': ' + __why : '.') };
   }
   app.historyManager.saveState();
-  const __reply = { success: true, sourceId: ${jsLiteral(sourceId)}, targetId: ${jsLiteral(targetId)}, relationType: ${jsLiteral(relationType)}${relationOptionFields(relationType, params, 'warning')} };
+  const __reply = { success: true, sourceId: __src, targetId: ${noTarget ? 'null' : '__tgt'}, ...(Object.keys(__named).length ? { resolvedNames: __named } : {}), relationType: ${jsLiteral(relationType)}${relationOptionFields(relationType, params, 'warning')} };
   ${EV_MERGE_JS('__reply')}
   return __reply;
 })();
@@ -3267,7 +3286,13 @@ const GET_ITEMS_ENTRY_JS = `entry => {
   const name = it.name || entry.name || (it.data && it.data.name);
   if (name) out.name = name;
   const r2 = (v) => Math.round(v * 1000) / 1000;
-  if (it.scaling && (Math.abs(it.scaling.x - 1) > 1e-6 || Math.abs(it.scaling.y - 1) > 1e-6)) out.scale = { x: r2(it.scaling.x), y: r2(it.scaling.y) };
+  // An image always says its scale and drawn size, and so does anything with a keyed scale: left out at 1, the field
+  // vanished from a masked import (a group at scaling 1) and from an import whose scale track sat at 1 when read
+  // (NATIVEMASK170, IMGSCALE170), which read as "no scale" rather than "scale 1".
+  const isImage = entry.type === 'image' || it.className === 'Raster' || !!(it.data && it.data.masked);
+  const scaleKeyed = Array.isArray(it.data?.keyframes) && it.data.keyframes.some(k => k && k.properties && ('scale' in k.properties || 'scaleX' in k.properties || 'scaleY' in k.properties));
+  if (it.scaling && (isImage || scaleKeyed || Math.abs(it.scaling.x - 1) > 1e-6 || Math.abs(it.scaling.y - 1) > 1e-6)) out.scale = { x: r2(it.scaling.x), y: r2(it.scaling.y) };
+  if (isImage && it.bounds) out.size = { width: r2(it.bounds.width), height: r2(it.bounds.height) };
   if (typeof it.rotation === 'number' && Math.abs(it.rotation) > 1e-6) out.rotation = r2(it.rotation);
   if (typeof it.opacity === 'number' && it.opacity !== 1) out.opacity = r2(it.opacity);
   // The mask an import was given (MASKMASK170: the import's reply said it and the list did not).
@@ -3279,12 +3304,41 @@ const GET_ITEMS_ENTRY_JS = `entry => {
   return out;
 }`;
 
+/**
+ * THE SCENE AS A GRAPH, IN ONE CALL (get_items graph: true). The plain list says an item has an animation and names
+ * its relation types; reading the tracks and the edges took a call per item (query_relations) or none at all
+ * (keyframes were not readable through any tool). With graph, each item carries its keyframe track and its outgoing
+ * edges with their targets and public params, and the reply carries the declared patterns. Everything is read from
+ * where the studio stores it; nothing is recomputed.
+ */
+const GET_ITEMS_GRAPH_JS = `(out, entry) => {
+  const it = entry.item || {};
+  const id = entry.id || entry.itemId;
+  const d = it.data || {};
+  if (d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe') out.animation = { type: d.animationType, ...(typeof d.animationSpeed === 'number' ? { speed: d.animationSpeed } : {}), ...(typeof d.animationIntensity === 'number' ? { intensity: d.animationIntensity } : {}) };
+  if (Array.isArray(d.keyframes) && d.keyframes.length) {
+    out.keyframes = d.keyframes.map(k => ({ time: k.time, ...(k.easing && k.easing !== 'linear' ? { easing: k.easing } : {}), properties: k.properties || {} }));
+    if (d.keyframeLoop || d.loop) out.keyframesLoop = true;
+  }
+  out.edges = app.getRelations(id).map(r => ({ type: r.relation || r.type, to: r.target ?? r.targetId ?? null, params: ${RELATION_PUBLIC_PARAMS_JS}(r.params) }));
+  delete out.relations;
+  return out;
+}`;
+
+const GET_ITEMS_GRAPH_TAIL_JS = `
+let patterns = [];
+try { if (typeof app.listPatterns === 'function') patterns = JSON.parse(JSON.stringify(app.listPatterns() || [])); } catch (_) { patterns = []; }
+const graph = { items: items.length, edges: items.reduce((n, i) => n + (i.edges ? i.edges.length : 0), 0), tracks: items.filter(i => i.keyframes).length, patterns: Array.isArray(patterns) ? patterns.length : 0 };
+`;
+
 function generateGetItemsCode(filter?: {
   type?: ItemType;
   source?: string;
   hasAnimation?: boolean;
   hasRelation?: boolean;
-}): string {
+}, graph = false): string {
+  const mapJs = graph ? `entry => (${GET_ITEMS_GRAPH_JS})((${GET_ITEMS_ENTRY_JS})(entry), entry)` : GET_ITEMS_ENTRY_JS;
+  const tail = graph ? `${GET_ITEMS_GRAPH_TAIL_JS}\n({ items, count: items.length, patterns, graph });` : '({ items, count: items.length });';
   // A filter OBJECT is not the same as a filter. `{}` is already handled, but
   // so is `{ type: undefined }` and anything whose keys this function does not
   // recognise: those have a non-zero key count and contribute no conditions,
@@ -3307,9 +3361,8 @@ function generateGetItemsCode(filter?: {
     return `
 // Get all items
 const entries = app.itemRegistry.getAll();
-const items = entries.map(${GET_ITEMS_ENTRY_JS});
-
-({ items, count: items.length });
+const items = entries.map(${mapJs});
+${tail}
 `.trim();
   }
 
@@ -3317,9 +3370,8 @@ const items = entries.map(${GET_ITEMS_ENTRY_JS});
 // Get items with filter
 const entries = app.itemRegistry.getAll();
 const filtered = entries.filter(entry => ${conditions.join(' && ')});
-const items = filtered.map(${GET_ITEMS_ENTRY_JS});
-
-({ items, count: items.length });
+const items = filtered.map(${mapJs});
+${tail}
 `.trim();
 }
 
@@ -4663,7 +4715,8 @@ export class PinePaperCodeGenerator {
       validated.sourceId,
       validated.targetId || validated.sourceId,
       validated.relationType as RelationType,
-      validated.params as Record<string, unknown>
+      validated.params as Record<string, unknown>,
+      !validated.targetId
     );
     // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
     const stepNoTarget = targetlessStepProblem(validated.relationType, validated.targetId);
@@ -4677,11 +4730,7 @@ export class PinePaperCodeGenerator {
     // NO TARGET (event reactions like on_event_play_sound, self-relations): the
     // engine is handed the source as the target, but the reply must not say
     // "item_2 → item_2" — a model reads that as the event wired to itself.
-    if (validated.targetId) return code;
-    return code
-      .replace(`const __reply = { success: true, sourceId: ${jsLiteral(validated.sourceId)}, targetId: ${jsLiteral(validated.sourceId)},`,
-        `const __reply = { success: true, sourceId: ${jsLiteral(validated.sourceId)}, targetId: null,`)
-      .replace(`relation between ${validated.sourceId} and ${validated.sourceId}.`, `relation on ${validated.sourceId} (no target).`);
+    return code;
   }
 
   /**
@@ -4816,8 +4865,8 @@ ${asReturningBody(code)}
     source?: string;
     hasAnimation?: boolean;
     hasRelation?: boolean;
-  }): string {
-    return generateGetItemsCode(filter);
+  }, graph = false): string {
+    return generateGetItemsCode(filter, graph);
   }
 
   /**
@@ -10644,8 +10693,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
   }
 
   generateImportImage(input: ImportImageInput): string {
-    const { url, position, maxWidth, maxHeight, mask, smoothing, maxEdge, nativeSize, shadowColor, shadowBlur, shadowOffset, name, opacity, blendMode, scale, loop, imageStart } = input;
-    const look: Record<string, unknown> = { ...(opacity !== undefined ? { opacity } : {}), ...(blendMode !== undefined ? { blendMode } : {}), ...(scale !== undefined ? { scale } : {}) };
+    const { url, position, maxWidth, maxHeight, mask, smoothing, maxEdge, nativeSize, shadowColor, shadowBlur, shadowOffset, name, opacity, blendMode, scale, rotation, loop, imageStart } = input;
+    const look: Record<string, unknown> = { ...(opacity !== undefined ? { opacity } : {}), ...(blendMode !== undefined ? { blendMode } : {}), ...(scale !== undefined ? { scale } : {}), ...(rotation !== undefined ? { rotation } : {}) };
     const hasLook = Object.keys(look).length > 0;
     // IMPORTSHADOW: the shadow keys, applied through the engine's own modify
     // door once the image is placed (and masked) — the route modify_item takes.
@@ -10767,7 +10816,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
       if (typeof __lk.scale === 'number') __lk.scale = __lk.scale * __fit;
       try { __ok = app.modifyItem(itemId, __lk) !== false; } catch (_) { __ok = false; }
       __look = __ok
-        ? { applied: true, opacity: placed.opacity, blendMode: placed.blendMode${scale !== undefined ? `, scale: ${JSON.stringify(scale)}` : ''} }
+        ? { applied: true, opacity: placed.opacity, blendMode: placed.blendMode${scale !== undefined ? `, scale: ${JSON.stringify(scale)}` : ''}${rotation !== undefined ? ', rotation: Math.round((placed.rotation || 0) * 1000) / 1000' : ''} }
         : { applied: false, warning: 'the image was imported but ' + ${jsLiteral(Object.keys(look).join(', '))} + ' was not applied: set it with pinepaper_modify_item on ' + itemId + '.' };
     }
 ` : ''}${hasShadow ? `    // The shadow goes on what is DRAWN, after a mask has replaced the raster.

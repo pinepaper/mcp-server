@@ -41,7 +41,7 @@ describe('FxTool #162 long-form relations', () => {
         relationType: rel,
         params: {},
       });
-      expect(code).toContain(`app.addRelation("item_1", "item_2", "${rel}"`);
+      expect(code).toContain(`app.addRelation(__src, __tgt, "${rel}"`);
       expect(code).toContain(`relationType: "${rel}"`);
     });
   }

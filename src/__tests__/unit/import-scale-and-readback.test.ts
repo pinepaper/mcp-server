@@ -93,3 +93,36 @@ describe('pinepaper_import_image of an SVG', () => {
     expect(png.svgNote).toBeUndefined();
   });
 });
+
+describe('pinepaper_import_image rotation (1.7.2: it was reported as an ignored argument)', () => {
+  it('is applied through modify on the placed image, and read back in look', async () => {
+    const s = studio(1);
+    (s.app as any).modifyItem = (_id: string, props: Record<string, unknown>) => { s.modified.push(props); if (typeof props.rotation === 'number') s.raster.rotation = props.rotation; return true; };
+    const r = await run(codeGenerator.generateImportImage({ url: 'data:image/png;base64,AAAA', rotation: 30 } as never), s.app);
+    expect(s.modified[0].rotation).toBe(30);
+    expect(r.look).toMatchObject({ applied: true, rotation: 30 });
+  });
+});
+
+describe('pinepaper_get_items always says an image\'s scale and size (NATIVEMASK170, IMGSCALE170)', () => {
+  const entryFn = () => {
+    const code = codeGenerator.generateGetItems();
+    return new Function('entry', 'app', `return (${code.match(/entry => \{[\s\S]*?\n\}/)![0]})(entry);`);
+  };
+  const app = { getRelations: () => [] };
+  const one = { x: 1, y: 1 };
+  it('a masked import at scaling 1 still has scale and size', () => {
+    const out = entryFn()({ id: 'item_1', type: 'image', item: { className: 'Group', scaling: one, bounds: { width: 200, height: 100 }, data: { masked: true, maskType: 'circle' } } }, app);
+    expect(out.scale).toEqual({ x: 1, y: 1 });
+    expect(out.size).toEqual({ width: 200, height: 100 });
+  });
+  it('an item whose scale is keyed says its scale even when the track sits at 1', () => {
+    const out = entryFn()({ id: 'item_2', type: 'circle', item: { className: 'Path', scaling: one, data: { keyframes: [{ time: 0, properties: { scale: 1 } }, { time: 1, properties: { scale: 2 } }] } } }, app);
+    expect(out.scale).toEqual({ x: 1, y: 1 });
+  });
+  it('a plain shape at scale 1 stays as small as before', () => {
+    const out = entryFn()({ id: 'item_3', type: 'circle', item: { className: 'Path', scaling: one, data: {} } }, app);
+    expect(out.scale).toBeUndefined();
+    expect(out.size).toBeUndefined();
+  });
+});

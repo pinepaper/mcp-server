@@ -3724,9 +3724,10 @@ async function handleToolCallInner(
                 hasAnimation?: boolean;
                 hasRelation?: boolean;
               }
-            | undefined
+            | undefined,
+          input.graph === true
         );
-        return executeOrGenerate(code, 'Gets items from canvas', options, 'pinepaper_get_items');
+        return executeOrGenerate(code, input.graph ? 'Gets the scene as a graph: items, tracks, edges, patterns' : 'Gets items from canvas', options, 'pinepaper_get_items');
       }
 
       case 'pinepaper_get_relation_stats': {

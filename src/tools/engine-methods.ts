@@ -20,6 +20,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   '_applyScaleParams',
   '_applySkewKeyframePose',
   '_applyTextTypography',
+  '_isKnownRelationEndpoint',
   '_writeRasterPixels',
   'addAnimation',
   'addComment',
@@ -273,7 +274,6 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
  */
 export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   '_frameCapture',
-  '_isKnownRelationEndpoint',
   '_reportUnanimatedKeys',
   '_resolveId',
   '_resolveRaster',
@@ -312,6 +312,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'listContraptions',
   'listFontAxes',
   'listGenerators',
+  'listPatterns',
   'listTextPalettes',
   'mapSystem.canvasToGeo',
   'mapSystem.getMapSourceInfo',
