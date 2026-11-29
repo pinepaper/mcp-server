@@ -30,8 +30,17 @@ const PAN_METHOD_MAP = {
   down: 'panDown',
 } as const;
 
+/** The arguments these actions write into page code as numbers. A string here would be written as code, so each is checked first. */
+const CAMERA_NUMBERS = ['duration', 'level', 'amount', 'x', 'y', 'zoom'] as const;
+
 async function dispatchCameraAction(args: Record<string, unknown>, options: HandlerOptions): Promise<CallToolResult> {
   const action = args.action as string;
+  for (const key of CAMERA_NUMBERS) {
+    const v = args[key];
+    if (v !== undefined && v !== null && (typeof v !== 'number' || !Number.isFinite(v))) {
+      return errorResult(ErrorCodes.INVALID_INPUT, `camera ${key} must be a finite number; got ${JSON.stringify(v) ?? String(v)}.`);
+    }
+  }
   const duration = (args.duration as number) ?? 0.5;
 
   switch (action) {

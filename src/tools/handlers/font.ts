@@ -239,9 +239,9 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       // engine read .curves off a string and built a glyph from nothing.
       const code = `(function() {
   const _item = app.getItemById(${JSON.stringify(pathId)});
-  if (!_item) { return { success: false, error: 'no item ${pathId} — create_glyph needs the id of a PATH already on the canvas' }; }
+  if (!_item) { return { success: false, error: 'no item ' + ${JSON.stringify(pathId)} + ' — create_glyph needs the id of a PATH already on the canvas' }; }
   if (typeof _item.clone !== 'function' || !_item.curves) {
-    return { success: false, error: 'item ${pathId} is a ' + (_item.className || 'non-path') + '; create_glyph needs a path. Convert it first, or break a group apart and pass one of its paths.' };
+    return { success: false, error: 'item ' + ${JSON.stringify(pathId)} + ' is a ' + (_item.className || 'non-path') + '; create_glyph needs a path. Convert it first, or break a group apart and pass one of its paths.' };
   }
   return app.fontStudio.createGlyph(${JSON.stringify(character)}, _item);
 })();`;
@@ -249,6 +249,9 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     }
     case 'create_space': {
       const { width } = args as { width?: number };
+      if (width !== undefined && (typeof width !== 'number' || !Number.isFinite(width))) {
+        return errorResult(ErrorCodes.INVALID_INPUT, `font create_space width must be a finite number; got ${JSON.stringify(width) ?? String(width)}.`);
+      }
       const code = width !== undefined
         ? `app.fontStudio.createSpaceGlyph(${width});`
         : `app.fontStudio.createSpaceGlyph();`;
