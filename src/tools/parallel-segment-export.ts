@@ -9,7 +9,7 @@
  * single-page export and explains why.
  */
 import { mkdtemp, mkdir, rename, rm, stat, copyFile, unlink } from '../utils/fs.js';
-import { cpus } from 'node:os';
+import { cpus, freemem } from 'node:os';
 import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
 import {
@@ -66,12 +66,29 @@ export interface ParallelWorkerExecutor {
   ) => Promise<ParallelSegmentExecResult>;
 }
 
+/** What `ExportEngine.planParallelExport` answers (pineapple docs/plans/PARALLEL_SEGMENT_EXPORT.md); only what is read here. */
+export interface EngineParallelPlan {
+  ok?: boolean;
+  error?: string;
+  workers?: number;
+  windows?: Array<{ index?: number; startFrame: number; endFrame: number; frameCount: number; startTime: number; duration: number }>;
+  reasons?: string[];
+  eligibility?: { splittable?: boolean; gain?: boolean; projectCarries?: boolean; carryReasons?: string[] };
+  plan?: { clampedBy?: string; cores?: number; memoryMb?: number };
+}
+
 export interface ParallelSnapshotProbe {
   ok: boolean;
   reason?: string;
   supportsTimeRange?: boolean;
   programAudio?: boolean;
   world3d?: boolean;
+  /** The studio's own plan, present only on a studio that has `supportsParallelPlan`. */
+  plan?: EngineParallelPlan;
+  /** Studios without a planner: frame callbacks other than the engine's own interaction callback, and custom relation rules. */
+  frameCallbacks?: string[];
+  customRules?: string[];
+  /** Legacy count of every frame callback, the engine's own included (1 for any scene with an item): no longer read. */
   unserializedCount?: number;
   canvasSize?: { width: number; height: number } | null;
   project?: unknown;
@@ -92,6 +109,10 @@ export interface ParallelExportDeps {
   exportDir: string;
   governorTimeoutMs: number;
   availableCores?: number;
+  /** Memory the host can give the worker pages, MB (default: the host's free memory). */
+  availableMemoryMb?: number;
+  /** Code that releases a retained export from a page's store (the boundary probe's one-frame exports). */
+  releaseCode?: (exportId: string) => string;
   programAudio?: (seconds: number) => Promise<{ file: string } | { none: true } | { reason: string }>;
   enforceBitrateCap?: (filePath: string, format: string, opts: { enforceBitrate?: boolean; bitrate?: number }) => Promise<BitrateCapOutcome>;
   receipt?: (filePath: string, exportResult: unknown) => Promise<ExportFileReceipt | { receiptError: string }>;
@@ -105,12 +126,23 @@ export interface ParallelExportDeps {
   };
 }
 
-const READ_PARALLEL_SNAPSHOT = `(function () {
+/** The probe the primary page answers: the studio's own plan when it has one, the facts the older rule reads when not, and the project document. */
+export function readParallelSnapshotCode(o: {
+  workers: number; duration: number; fps: number; startTime: number; format: string; cores: number; memoryMb: number;
+}): string {
+  return `(function () {
   var a = (typeof app !== 'undefined' && app) || window.PinePaper;
   if (!a || !a.exportEngine) return { ok: false, reason: 'studio has no exportEngine' };
   var E = a.exportEngine;
   var world3d = typeof E.sceneHasWorld3D === 'function' ? !!E.sceneHasWorld3D() : !!a._world3d;
-  var unserialized = (a._onFrameCallbacks && a._onFrameCallbacks.size) ? a._onFrameCallbacks.size : 0;
+  var plan = null;
+  if (E.supportsParallelPlan === true && typeof E.planParallelExport === 'function') {
+    try { plan = E.planParallelExport(${JSON.stringify(o)}); } catch (e) { plan = { ok: false, error: String((e && e.message) || e) }; }
+  }
+  var callbacks = [];
+  try { var cb = a._onFrameCallbacks; if (cb && cb.keys) Array.from(cb.keys()).forEach(function (k) { if (k !== '${ENGINE_OWN_CALLBACK}') callbacks.push(String(k)); }); } catch (e) {}
+  var rules = [];
+  try { var m = a.relationRegistry && a.relationRegistry.rules; if (m && m.forEach) m.forEach(function (def, name) { if (def && def.custom) rules.push(String(name)); }); } catch (e) {}
   var project = typeof a.exportProject === 'function' ? a.exportProject({ name: 'parallel-segment' }) : null;
   var cs = typeof a.getCanvasSize === 'function' ? a.getCanvasSize() : (a.canvasSize || null);
   return {
@@ -118,11 +150,14 @@ const READ_PARALLEL_SNAPSHOT = `(function () {
     supportsTimeRange: E.supportsTimeRange === true,
     programAudio: E.supportsProgramAudio === true,
     world3d: world3d,
-    unserializedCount: unserialized,
+    plan: plan || undefined,
+    frameCallbacks: callbacks,
+    customRules: rules,
     canvasSize: cs && cs.width > 0 && cs.height > 0 ? { width: cs.width, height: cs.height } : null,
     project: project,
   };
 })();`;
+}
 
 const LOAD_PARALLEL_SNAPSHOT = `(function () {
   var a = (typeof app !== 'undefined' && app) || window.PinePaper;
@@ -256,6 +291,45 @@ export function formatConcatList(files: string[]): string {
   return files.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n') + '\n';
 }
 
+/** The engine's own per-frame callback, present in every scene with an item: it is rebuilt from the project, so it is not a reason to refuse. */
+const ENGINE_OWN_CALLBACK = 'interactionSystem_behaviors';
+
+/** Seconds of a frame count, printed the way a reason reads: 10.000 s. */
+const secs = (t: number) => `${t.toFixed(3)} s`;
+
+/**
+ * The FNV-1a fold the studio uses for `frameHashes.digest` (js/core/ExportRandom.js `digestFrameHashes`): the digest of
+ * the whole film's hashes in order, so a parallel export's `file.frameDigest` is the single pass's own.
+ */
+export function digestFrameHashes(hashes: Array<string | null>): string {
+  let h = 2166136261;
+  for (const x of hashes) {
+    const s = x == null ? '-' : String(x);
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h ^= 44; h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0') + ':' + hashes.length;
+}
+
+/** What a boundary probe frame gave: the hash the exporter reports for it, or why none. */
+async function probeFrameHash(
+  run: ParallelWorkerExecutor['executeCode'],
+  code: string,
+  governorTimeoutMs: number,
+  release: ((exportId: string) => string) | undefined
+): Promise<{ hash?: string; why?: string }> {
+  const r = await run(code, false, { governorTimeoutMs });
+  const p = r.result as { success?: boolean; error?: string; retained?: boolean; exportId?: string; video?: { frameHashes?: { hashes?: unknown } } } | undefined;
+  if (p?.retained === true && typeof p.exportId === 'string' && release) {
+    await run(release(p.exportId), false, { bypassGovernor: true }).catch(() => undefined);
+  }
+  if (!r.success || !p || p.success === false) return { why: `its one-frame export failed: ${p?.error || r.error || 'no reason given'}` };
+  const h = Array.isArray(p.video?.frameHashes?.hashes) ? (p.video!.frameHashes!.hashes as unknown[])[0] : undefined;
+  return typeof h === 'string' && h ? { hash: h } : { why: 'the studio gave no frame hash for it' };
+}
+
+interface ProbeVerdict { ok: boolean; reason?: string; ms: number }
+
 export async function exportParallelSegments(
   args: Record<string, unknown>,
   format: string,
@@ -271,11 +345,16 @@ export async function exportParallelSegments(
   };
   const { parallel: rawParallel, ...baseArgs } = args;
   const requestedWorkers = Number(rawParallel ?? 1);
+  let planner: 'engine' | 'fallback' | undefined;
+  let plannerNote: string | undefined;
 
-  const whole = async (why: string): Promise<CallToolResult> => {
+  /** One page, with the reason in the reply's own words AND in its structured result. */
+  const whole = async (why: string, extra: Record<string, unknown> = {}): Promise<CallToolResult> => {
     const r = await deps.exportOnce(baseArgs);
     const note = `parallel was not used: ${why}.`;
-    return { ...r, content: [{ type: 'text' as const, text: note }, ...(r.content ?? [])] };
+    const info = { used: false, requested: requestedWorkers, reason: why, ...(planner ? { planner } : {}), ...extra };
+    const structured = r.structuredContent && typeof r.structuredContent === 'object' ? { ...(r.structuredContent as Record<string, unknown>), parallel: info } : undefined;
+    return { ...r, ...(structured ? { structuredContent: structured } : {}), content: [{ type: 'text' as const, text: note }, ...(r.content ?? [])] };
   };
 
   if (format !== 'mp4' && format !== 'webm') {
@@ -285,18 +364,38 @@ export async function exportParallelSegments(
     return whole('estimateOnly renders no frames');
   }
   if (args.motionBlur !== undefined) {
-    return whole('motionBlur spans across pre-roll subframes and renders best on a single page');
+    return whole('scene not splittable: motion blur spans across pre-roll subframes and renders best on a single page');
   }
   if (!(await ff.available())) {
     const hasAddon = ff.addonInstalled ? await ff.addonInstalled() : await hasFfmpegAddon();
     return whole(
       hasAddon
-        ? 'ffmpeg is not on PATH, and parallel segments are joined with it'
-        : `joining parallel segments requires ffmpeg, so this export ran on a single page: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`
+        ? 'ffmpeg not found: it is not on PATH, and parallel segments are joined with it'
+        : `ffmpeg not available: joining parallel segments requires it, so this export ran on a single page: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`
     );
   }
 
-  const probeRes = await deps.exec(READ_PARALLEL_SNAPSHOT, false, { bypassGovernor: true });
+  const fps = resolveEffectiveFps(args);
+  const duration = Number(args.duration ?? 5);
+  const startTime = typeof args.startTime === 'number' ? args.startTime : 0;
+  const explicitFrames = typeof args.frames === 'number' ? args.frames : undefined;
+  const hostCores = deps.availableCores ?? cpus().length;
+  const hostMemoryMb = deps.availableMemoryMb ?? Math.floor(freemem() / 1048576);
+  const totalFramesAsked = singlePassFrameCount({ duration, fps, frames: explicitFrames });
+
+  const probeRes = await deps.exec(
+    readParallelSnapshotCode({
+      workers: requestedWorkers,
+      duration: totalFramesAsked / fps,
+      fps,
+      startTime,
+      format,
+      cores: hostCores,
+      memoryMb: hostMemoryMb,
+    }),
+    false,
+    { bypassGovernor: true }
+  );
   const probe = probeRes.result as ParallelSnapshotProbe | undefined;
   if (!probeRes.success || !probe || !probe.ok) {
     return whole(probe?.reason ?? probeRes.error ?? 'studio did not report its parallel export snapshot');
@@ -305,27 +404,43 @@ export async function exportParallelSegments(
     return whole('this studio build does not support time-range rendering (supportsTimeRange)');
   }
   if (probe.world3d) {
-    return whole('the scene uses a 3D world layer, which requires drawing pre-roll frames continuously');
-  }
-  if ((probe.unserializedCount ?? 0) > 0) {
-    return whole('the scene uses per-frame callbacks that do not serialize across worker pages');
+    return whole('scene not splittable: the scene uses a 3D world layer, which requires drawing pre-roll frames continuously');
   }
   if (!probe.project) {
     return whole('studio could not serialize the project snapshot (app.exportProject)');
   }
 
-  const fps = resolveEffectiveFps(args);
-  const duration = Number(args.duration ?? 5);
-  const startTime = typeof args.startTime === 'number' ? args.startTime : 0;
-  const explicitFrames = typeof args.frames === 'number' ? args.frames : undefined;
-  const windows = splitExportWindows({
-    duration,
-    fps,
-    frames: explicitFrames,
-    parallel: requestedWorkers,
-    startTime,
-    availableCores: deps.availableCores,
-  });
+  // WHICH WINDOWS. The studio's own plan when it has one (feature-detected on the page, never assumed); else the older rule
+  // minus the callback count that refused every scene with an item.
+  let windows: ParallelWindow[];
+  if (probe.plan) {
+    planner = 'engine';
+    const p = probe.plan;
+    if (p.error) return whole(`the studio's parallel planner failed: ${p.error}`);
+    if (!p.ok) {
+      return whole((p.reasons && p.reasons.length ? p.reasons.join('; ') : 'the studio planned a single page').replace(/^not splittable:/, 'scene not splittable:'));
+    }
+    if (p.eligibility && p.eligibility.projectCarries === false) {
+      return whole(`scene not splittable here: a worker page loads the scene from a project document, which does not carry ${(p.eligibility.carryReasons ?? ['part of this scene']).join('; ')}`);
+    }
+    windows = (p.windows ?? []).map((w, i) => ({
+      index: i, startFrame: w.startFrame, endFrame: w.endFrame, frameCount: w.frameCount, startTime: w.startTime, duration: w.duration,
+    }));
+  } else {
+    planner = 'fallback';
+    plannerNote = 'studio too old to plan: this studio has no planParallelExport, so the older rule decided';
+    if ((probe.frameCallbacks ?? []).length > 0) {
+      return whole(`scene not splittable: the scene uses per-frame callbacks (${probe.frameCallbacks!.join(', ')}) that do not serialize across worker pages (${plannerNote})`);
+    }
+    const unserialized = (probe.project as { unserialized?: Array<{ kind?: string; id?: string }> } | undefined)?.unserialized;
+    if (Array.isArray(unserialized) && unserialized.length > 0) {
+      return whole(`scene not splittable: the project document lists ${unserialized.length} per-frame function(s) it cannot carry (${unserialized.slice(0, 4).map((u) => `${u.kind ?? 'function'} ${u.id ?? ''}`.trim()).join(', ')}) (${plannerNote})`);
+    }
+    if ((probe.customRules ?? []).length > 0) {
+      return whole(`scene not splittable: custom relation rules (${probe.customRules!.join(', ')}) are code, which a project document does not carry (${plannerNote})`);
+    }
+    windows = splitExportWindows({ duration, fps, frames: explicitFrames, parallel: requestedWorkers, startTime, availableCores: deps.availableCores });
+  }
   if (windows.length <= 1) {
     return whole('only 1 worker window is available for this host core count or frame count');
   }
@@ -342,88 +457,142 @@ export async function exportParallelSegments(
     if (abort.signal.aborted) throw new Error('aborted: another segment failed');
   };
   const loadWarnings: unknown[][] = [];
+  const retried: boolean[] = [];
   const finalFileHolder: { path?: string } = {};
   const segPathOf = (i: number) => join(tempDir, `seg_${String(i).padStart(2, '0')}.${format}`);
 
-  try {
-    const settled = await Promise.allSettled(
-      windows.map(async (w) => {
-        const segPath = segPathOf(w.index);
-        try {
-          return await deps.runWorker(async (worker) => {
-            aborted();
-            const loadRes = await worker.executeCode(LOAD_PARALLEL_SNAPSHOT, false, {
-              bypassGovernor: true,
-              stage: { ppParallelDoc: snapshotJson },
-            });
-            aborted();
-            const loadPayload = loadRes.result as { ok?: boolean; error?: string; warnings?: unknown[] } | undefined;
-            if (!loadRes.success || !loadPayload?.ok) {
-              throw new Error(`could not load the scene: ${loadPayload?.error || loadRes.error || 'unknown error'}`);
-            }
-            if (Array.isArray(loadPayload.warnings) && loadPayload.warnings.length) loadWarnings[w.index] = loadPayload.warnings;
+  // THE BOUNDARY PROBE. A worker loads the scene from a project document, and a document does not carry everything
+  // (a custom rule, a physics body, a burst emitter; the studio names the ones it knows, this catches the ones nobody
+  // listed). Before any window renders, the first frame of the timeline and the first frame of the second window are drawn
+  // on the ORIGINAL page and on worker 0; the hashes must be equal. Anything else: the split is refused, with the time, and
+  // the export runs on one page.
+  const probeTimes = [windows[0].startTime, windows[1].startTime];
+  const probeCodeAt = (t: number) => deps.generateSegmentCode({ ...(({ duration: _d, ...rest }) => rest)(baseArgs as Record<string, unknown>), format, fps, startTime: t, frames: 1 });
+  const probeStartedAt = Date.now();
+  let settleVerdict!: (v: ProbeVerdict) => void;
+  const verdict = new Promise<ProbeVerdict>((ok) => { settleVerdict = ok; });
+  let verdictSettled = false;
+  const settle = (v: Omit<ProbeVerdict, 'ms'>) => { if (verdictSettled) return; verdictSettled = true; settleVerdict({ ...v, ms: Date.now() - probeStartedAt }); };
+  const originalHashes = (async () => {
+    const out: Array<{ hash?: string; why?: string }> = [];
+    for (const t of probeTimes) out.push(await probeFrameHash(deps.exec, probeCodeAt(t), deps.governorTimeoutMs, deps.releaseCode).catch((e) => ({ why: e instanceof Error ? e.message : String(e) })));
+    return out;
+  })();
+  const compareProbe = async (worker: ParallelWorkerExecutor): Promise<void> => {
+    const mine: Array<{ hash?: string; why?: string }> = [];
+    for (const t of probeTimes) mine.push(await probeFrameHash(worker.executeCode, probeCodeAt(t), deps.governorTimeoutMs, deps.releaseCode));
+    const theirs = await originalHashes;
+    for (let i = 0; i < probeTimes.length; i++) {
+      if (!theirs[i].hash) return settle({ ok: false, reason: `boundary probe could not read the original page's frame at ${secs(probeTimes[i])}: ${theirs[i].why}` });
+      if (!mine[i].hash) return settle({ ok: false, reason: `boundary probe could not read a worker page's frame at ${secs(probeTimes[i])}: ${mine[i].why}` });
+      if (mine[i].hash !== theirs[i].hash) return settle({ ok: false, reason: `boundary probe mismatch at ${secs(probeTimes[i])}: a worker page did not draw the frame the original page draws` });
+    }
+    settle({ ok: true });
+  };
 
-            const segArgs: Record<string, unknown> = {
-              ...baseArgs,
-              format,
-              fps,
-              startTime: w.startTime,
-              frames: w.frameCount,
-            };
-            delete segArgs.duration;
-            const exportCode = deps.generateSegmentCode(segArgs);
-            const expRes = await worker.executeCode(exportCode, false, { governorTimeoutMs: deps.governorTimeoutMs });
-            aborted();
-            if (!expRes.success) {
-              throw new Error(`export script failed: ${expRes.error || 'unknown error'}`);
-            }
-            const payload = expRes.result as { success?: boolean; error?: string; retained?: boolean; exportId?: string; size?: number; chunkBytes?: number; data?: string; warnings?: unknown[]; video?: { warnings?: unknown[] } } | undefined;
-            if (!payload || payload.success === false) {
-              throw new Error(`studio refused the export: ${payload?.error || 'no reason given'}`);
-            }
-            if (payload.retained === true && typeof payload.exportId === 'string') {
-              await deps.saveRetained(
-                worker,
-                {
-                  exportId: payload.exportId,
-                  size: Number(payload.size) || 0,
-                  format,
-                  chunkBytes: Number(payload.chunkBytes) || undefined,
-                },
-                platform,
-                segPath
-              );
-            } else if (typeof payload.data === 'string' && payload.data.length > 0) {
-              await deps.saveInline(payload.data, format, platform, segPath);
-            } else {
-              throw new Error('no export data returned');
-            }
-            aborted();
-            return { file: segPath, payload };
-          });
-        } catch (cause) {
-          // the first real failure aborts the rest; later "aborted" errors are consequences, not causes
-          if (!firstFailure) {
-            firstFailure = { index: w.index, cause };
-            abort.abort();
-          }
-          throw cause;
-        }
-      })
-    );
+  type WindowRun = { file: string; payload: Record<string, unknown> | undefined } | { refused: string };
+  const runOnce = (w: ParallelWindow, attempt: number): Promise<WindowRun> => {
+    const segPath = segPathOf(w.index);
+    return deps.runWorker(async (worker): Promise<WindowRun> => {
+      aborted();
+      const loadRes = await worker.executeCode(LOAD_PARALLEL_SNAPSHOT, false, {
+        bypassGovernor: true,
+        stage: { ppParallelDoc: snapshotJson },
+      });
+      aborted();
+      const loadPayload = loadRes.result as { ok?: boolean; error?: string; warnings?: unknown[] } | undefined;
+      const probing = w.index === 0 && !verdictSettled;
+      if (!loadRes.success || !loadPayload?.ok) {
+        const why = `could not load the scene: ${loadPayload?.error || loadRes.error || 'unknown error'}`;
+        // the probing worker's load decides the split: a scene a worker cannot load is not split, and is not an error
+        if (probing) { settle({ ok: false, reason: `a worker page ${why}` }); return { refused: `a worker page ${why}` }; }
+        // another worker's load failing while the probing worker has not judged yet is the same finding, not a window failure
+        const judged = await verdict;
+        if (!judged.ok) return { refused: judged.reason ?? 'boundary probe refused the split' };
+        throw new Error(why);
+      }
+      if (Array.isArray(loadPayload.warnings) && loadPayload.warnings.length) loadWarnings[w.index] = loadPayload.warnings;
+      if (probing) await compareProbe(worker).catch((e) => settle({ ok: false, reason: `boundary probe failed: ${e instanceof Error ? e.message : String(e)}` }));
+      const v = await verdict;
+      aborted();
+      if (!v.ok) return { refused: v.reason ?? 'boundary probe refused the split' };
+
+      const segArgs: Record<string, unknown> = { ...baseArgs, format, fps, startTime: w.startTime, frames: w.frameCount };
+      delete segArgs.duration;
+      const expRes = await worker.executeCode(deps.generateSegmentCode(segArgs), false, { governorTimeoutMs: deps.governorTimeoutMs });
+      aborted();
+      if (!expRes.success) {
+        throw new Error(`export script failed: ${expRes.error || 'unknown error'}`);
+      }
+      const payload = expRes.result as { success?: boolean; error?: string; retained?: boolean; exportId?: string; size?: number; chunkBytes?: number; data?: string; warnings?: unknown[]; video?: { warnings?: unknown[] } } | undefined;
+      if (!payload || payload.success === false) {
+        throw new Error(`studio refused the export: ${payload?.error || 'no reason given'}`);
+      }
+      if (payload.retained === true && typeof payload.exportId === 'string') {
+        await deps.saveRetained(
+          worker,
+          { exportId: payload.exportId, size: Number(payload.size) || 0, format, chunkBytes: Number(payload.chunkBytes) || undefined },
+          platform,
+          segPath
+        );
+      } else if (typeof payload.data === 'string' && payload.data.length > 0) {
+        await deps.saveInline(payload.data, format, platform, segPath);
+      } else {
+        throw new Error('no export data returned');
+      }
+      aborted();
+      if (attempt > 0) retried[w.index] = true;
+      return { file: segPath, payload };
+    });
+  };
+
+  /** A window that fails is tried once more on a fresh page; a second failure fails the whole export and names the window. */
+  const runWindow = async (w: ParallelWindow): Promise<WindowRun> => {
+    let cause: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await runOnce(w, attempt);
+      } catch (e) {
+        cause = e;
+        if (abort.signal.aborted) break;
+        await unlink(segPathOf(w.index)).catch(() => undefined);
+      }
+    }
+    // the probing worker that could not even judge: the others are waiting on it, and the export is failing anyway
+    if (w.index === 0) settle({ ok: false, reason: 'the probing worker page failed before the boundary probe could judge' });
+    // the first real failure aborts the rest; later "aborted" errors are consequences, not causes
+    const consequence = cause instanceof Error && cause.message.startsWith('aborted:');
+    if (!consequence) {
+      // when several windows fail at once the one reported is the earliest in the film, not the one that lost a race
+      if (!firstFailure || w.index < firstFailure.index) firstFailure = { index: w.index, cause };
+      abort.abort();
+    }
+    throw cause;
+  };
+
+  try {
+    const settled = await Promise.allSettled(windows.map((w) => runWindow(w)));
 
     if (firstFailure) {
       // every worker has settled, so no partial file can appear after this point
       await Promise.all(windows.map((w) => unlink(segPathOf(w.index)).catch(() => undefined)));
       const { index, cause } = firstFailure as { index: number; cause: unknown };
-      const text = `Parallel export failed and was stopped; no file was written. ${describeSegmentFailure(index, windows.length, cause)}`;
+      const w = windows[index];
+      const text = `Parallel export failed and was stopped; no file was written. ${describeSegmentFailure(index, windows.length, cause)} (frames ${w.startFrame}-${w.endFrame - 1}, tried twice).`;
       return {
         isError: true,
-        structuredContent: { success: false, error: text, failedSegment: index, segments: windows.length },
+        structuredContent: { success: false, error: text, failedSegment: index, segments: windows.length, failedFrames: [w.startFrame, w.endFrame - 1] },
         content: [{ type: 'text' as const, text }],
       };
     }
-    const segmentFiles = settled.map((r) => (r as PromiseFulfilledResult<{ file: string; payload: Record<string, unknown> | undefined }>).value);
+    const runs = settled.map((r) => (r as PromiseFulfilledResult<WindowRun>).value);
+    const refusal = runs.find((r): r is { refused: string } => 'refused' in r);
+    if (refusal) {
+      await Promise.all(windows.map((w) => unlink(segPathOf(w.index)).catch(() => undefined)));
+      return whole(refusal.refused, { boundaryProbe: { ran: true, passed: false, ms: Date.now() - probeStartedAt } });
+    }
+    const segmentFiles = runs as Array<{ file: string; payload: Record<string, unknown> | undefined }>;
+    const probeVerdict = await verdict;
 
     const files = segmentFiles.map((s) => s.file);
     const sigs = await Promise.all(files.map((f) => ff.streams(f)));
@@ -479,11 +648,21 @@ export async function exportParallelSegments(
     const firstMeta = (segmentFiles[0]?.payload as Record<string, unknown>) ?? {};
     const firstVideo = (firstMeta.video as Record<string, unknown> | undefined) ?? {};
     const firstEncode = (firstVideo.encode as Record<string, unknown> | undefined) ?? {};
+    // THE FILM'S frame hashes: every window's, in order. Segment 1's alone describe one window of the film.
+    const windowHashes = segmentFiles.map((sf) => (sf.payload as { video?: { frameHashes?: { hashes?: unknown } } } | undefined)?.video?.frameHashes?.hashes);
+    const filmHashes = windowHashes.every((h) => Array.isArray(h)) ? (windowHashes as Array<Array<string | null>>).flat() : null;
+    const filmDigest = filmHashes ? digestFrameHashes(filmHashes) : null;
+    const { frameHashes: _firstHashes, ...firstVideoRest } = firstVideo as Record<string, unknown>;
+    const firstDeterminism = firstVideoRest.determinism as Record<string, unknown> | undefined;
     const syntheticMeta: Record<string, unknown> = {
       ...firstMeta,
       duration: totalSeconds,
       video: {
-        ...firstVideo,
+        ...firstVideoRest,
+        ...(firstDeterminism ? { determinism: { ...firstDeterminism, frameHashes: filmHashes ?? undefined, inputDigest: filmDigest ?? undefined } } : {}),
+        ...(filmHashes
+          ? { frameHashes: { algorithm: (_firstHashes as { algorithm?: string } | undefined)?.algorithm ?? 'fnv1a-32/rgba', count: filmHashes.length, digest: filmDigest, hashes: filmHashes, unread: filmHashes.filter((h) => h == null).length } }
+          : {}),
         encode: {
           ...firstEncode,
           durationS: totalSeconds,
@@ -516,8 +695,18 @@ export async function exportParallelSegments(
       ...bitrateCapFields(cap),
       ...(warnings.length ? { warnings } : {}),
       parallel: {
+        used: true,
         requested: requestedWorkers,
         workers: windows.length,
+        planner,
+        ...(plannerNote ? { plannerNote } : {}),
+        join: 'ffmpeg-concat-copy',
+        boundaryProbe: { ran: true, passed: true, atSeconds: probeTimes, ms: probeVerdict.ms },
+        // What is and is not claimed: a worker loads the scene from a project document, which stores numbers to five decimals, so
+        // a frame can differ from the single pass's by one level on a few pixels (measured on a 24-card effects scene) and
+        // `frameDigest` then differs from a single pass's. Only the probed frames are known to be equal.
+        framesChecked: `the original page and a worker page drew equal frames at ${probeTimes.map(secs).join(' and ')}; the other frames were not compared. A project document stores numbers to five decimals, so a frame can differ from a single pass's by one level on a few pixels, and frameDigest can differ from a single pass's.`,
+        ...(filmDigest ? { frameDigest: filmDigest } : {}),
         wallMs,
         windows: windows.map((w) => ({
           index: w.index,
@@ -526,6 +715,7 @@ export async function exportParallelSegments(
           frameCount: w.frameCount,
           startTime: w.startTime,
           duration: w.duration,
+          retried: retried[w.index] === true,
         })),
       },
     };

@@ -2399,6 +2399,15 @@ function withReplyFields(result: CallToolResult, fields: Record<string, unknown>
   }
 }
 
+/** A reply that says the request was refused: an error, or a JSON body whose `success` is false. */
+function replyWasRejected(result: CallToolResult): boolean {
+  if (result.isError === true) return true;
+  if (result.structuredContent && (result.structuredContent as { success?: unknown }).success === false) return true;
+  const first = result.content?.[0];
+  if (first?.type !== 'text') return false;
+  try { const o = JSON.parse(first.text); return !!o && typeof o === 'object' && !Array.isArray(o) && o.success === false; } catch { return false; }
+}
+
 /** How many ops a written batch op becomes; a macro that does not expand is refused before anything runs. */
 function expandedOpCount(op: Record<string, unknown>): number {
   try { return expandBatchMacros([op]).length; } catch { return 1; }
@@ -2488,15 +2497,18 @@ export async function handleToolCall(
   if (renamed.length) result._meta = { ...(result._meta ?? {}), [RENAMED_ARGUMENTS_META_KEY]: renamed };
   // IN THE REPLY'S OWN JSON. A client that has structuredContent reads that, and it is built from the first block
   // alone, so a list riding only in a later block or in _meta never reached it. A reply that is not JSON keeps a line.
+  // A refused request applied nothing: "translated" and "dropped" would read as applied there. (Ignored arguments are still
+  // true of a refusal: they had no effect.)
+  const rejected = replyWasRejected(result);
   const folded = withReplyFields(result, {
-    ...(renamed.length ? { translatedArguments: renamed } : {}),
-    ...(dropped.length ? { droppedArguments: dropped } : {}),
+    ...(renamed.length && !rejected ? { translatedArguments: renamed } : {}),
+    ...(dropped.length && !rejected ? { droppedArguments: dropped } : {}),
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
     ...smoothingLevelField(args),
   });
   if (!folded) {
-    const lines = [...(renamed.length ? [renamedArgumentsNote(renamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
+    const lines = rejected ? [] : [...(renamed.length ? [renamedArgumentsNote(renamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
     if (lines.length) result.content = [...(result.content ?? []), { type: 'text' as const, text: lines.join(' ') }];
   }
 
@@ -5186,6 +5198,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               saveInline: (data, fmt, plat, filePath) => saveExportToFile(data, fmt, plat, { filePath }),
               exportDir: getExportDir(),
               governorTimeoutMs: exportGovernorTimeoutMs(),
+              releaseCode: (exportId) => codeGenerator.generateReleaseExport(exportId),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
             });
           }

@@ -135,6 +135,22 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(json.ignoredArguments).toEqual(expect.arrayContaining(['operations[0].wibble']));
   });
 
+  it('a refused request does not list arguments as translated or dropped, as if they had been applied', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const refusing = { ...controller, executeCode: async () => ({ success: true, result: { success: false, error: 'item a does not exist', results: [] } }) };
+    const refused = { ...opts, browserController: refusing as never };
+    const r = await handleToolCall('pinepaper_agent_batch_execute', { operations: translated }, refused);
+    const text = r.content.map((c) => (c as { text?: string }).text ?? '').join('\n');
+    expect(r.structuredContent?.translatedArguments).toBeUndefined();
+    expect(r.structuredContent?.droppedArguments).toBeUndefined();
+    expect(text).not.toContain('translatedArguments');
+    expect(text).not.toContain('droppedArguments');
+    expect(text).not.toContain('operations[0].params → relationOptions');
+    // the same call, accepted, still says what it translated
+    const ok = await body(translated);
+    expect(ok.json.translatedArguments).toEqual(['operations[0].params → relationOptions']);
+  });
+
   it('a reply that is not JSON keeps the list as a line of text', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const r = await handleToolCall('pinepaper_agent_batch_execute', { operations: translated });

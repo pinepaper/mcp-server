@@ -69,7 +69,7 @@ export const SCENES = {
   /** keyframed circle: a function of t, the project document carries it */
   keyframed: `(() => { app.setCanvasSize(320, 180); app.setBackgroundColor('#0f172a');
     const a = app.create('circle', { x: 40, y: 90, radius: 20, fillColor: '#f43f5e' });
-    app.addAnimation(a, [{ time: 0, properties: { x: 40, y: 40 } }, { time: 1, properties: { x: 280, y: 140 } }, { time: 2, properties: { x: 40, y: 40 } }], { timeUnits: 'seconds' });
+    app.addAnimation(a, [{ time: 0, properties: { x: 40, y: 40 } }, { time: 2, properties: { x: 280, y: 140 } }, { time: 4, properties: { x: 40, y: 140 } }, { time: 6, properties: { x: 280, y: 40 } }], { timeUnits: 'seconds' });
     return 'ok'; })()`,
   /** a custom relation rule: code, which a project document cannot carry */
   customRule: `(() => { app.setCanvasSize(320, 180); app.setBackgroundColor('#e2e8f0');
@@ -85,6 +85,6 @@ export const SCENES = {
     return 'ok'; })()`,
   /** a seeded burst emitter: loadProject throws on it */
   emitter: `(() => { app.setCanvasSize(320, 180); app.setBackgroundColor('#0b1426');
-    app.create('emitter', { mode: 'burst', seed: 3, bursts: [0, 0.5, 1, 1.5].map((t) => ({ t, x: 80 + t * 80, y: 90, count: 40 })), lifetime: 1.5, fadeIn: 0, fadeOut: 0.5, speed: [30, 120], size: 3, _bulkCreate: true });
+    app.create('emitter', { mode: 'burst', seed: 3, bursts: [0, 1, 2, 3, 4, 5].map((t) => ({ t, x: 60 + t * 40, y: 90, count: 40 })), lifetime: 1.5, fadeIn: 0, fadeOut: 0.5, speed: [30, 120], size: 3, _bulkCreate: true });
     return 'ok'; })()`,
 } as const;

@@ -97,6 +97,28 @@ reason costs nothing: no page is opened).
 - A call journal and replay (option (a)); `workers: 'auto'`; 4K per-page memory (the engine's cap extrapolates and says so).
 - Version bump, publishing, changelog entries beyond the README note.
 
+## 6a. What running it found (2026-11-29, after the build; same studio build, 4 vCPU)
+
+Through `handleToolCall('pinepaper_agent_export')`, real studio, real ffmpeg, 1080p30 mp4, one wall clock each:
+
+| Scene | N asked | Result |
+|---|---|---|
+| the effects scene as benchmarked (24 cards, shadows, multiply, motion by custom relation rules `drift`, `orb`, `chev`) | 4 | **refused, one page, 154 s**: "scene not splittable here: a worker page loads the scene from a project document, which does not carry custom relation rules drift, orb, chev". The scene the engine's 3x was measured on cannot be split through a project document. Option (a) or a code-carrying route is what it needs. |
+| the same cards, motion as keyframes (a project document carries it), 10 s | 1 / 4 | 123.7 s / **67.2 s (x1.84)**; the engine planned 3 windows (a window needs 90 frames); probe 12.8 s |
+| the same, 30 s | 1 / 4 | 394.7 s / **162.4 s (x2.43)**; 4 windows of 225 frames; probe 14.4 s. (The default tool timeout, 300 s, kills a 30 s single page: `PINEPAPER_TIMEOUT=900000` was needed for the baseline. The parallel run does not hit it.) |
+
+The boundary probe's price is real: 12.8 s of 67 s at 10 s, 14.4 s of 162 s at 30 s (a worker page load of about 4 s, the original page's two
+one-frame exports, the second-window preroll). A worker load plus those frames is the barrier before any window renders.
+
+**A project document does not round-trip numbers exactly.** The keyframed-effects scene above split into 2 windows (6 s) gave a film whose
+hashes differ from the single pass in 15 of 180 frames, in both windows, while the probed frames (0 s and 3 s) were equal. Rendered
+pixel by pixel on both pages the differences are one level (of 255) in 1 to 13 channels of 518,400: the document stores geometry to five decimals.
+Two single passes of the same scene are identical (180 of 180). So: for a scene with long-decimal geometry the parallel film is not hash-identical
+to a single pass, `file.frameDigest` differs from a single pass's, and the probe, comparing exact hashes, can only say that the frames it drew
+matched. The result says exactly that (`parallel.framesChecked`), not "identical". A scene of round numbers (the test's keyframed circle) is
+hash-identical, 180 of 180. This is an engine-side property (`exportProject` precision), reported to the engine owner; options for a
+stricter guard (more probe frames: each costs a preroll; a pixel tolerance) are the owner's call (decision 4).
+
 ## 7. Tests (written first)
 
 Real studio, opt-in (`PINEPAPER_TEST_STUDIO_DIR`), through `handleToolCall`: plain keyframed scene splits and is hash-equal to the
@@ -109,4 +131,6 @@ Timings are measured through the tool path and reported with the machine (4 vCPU
 
 1. The probe costs a barrier before the windows render (section 7 of the report). Accept, or probe only frame 0 (cheaper, weaker)?
 2. Refuse vs fall back when ffmpeg is missing stays as shipped (a note and one page), recorded in `parallel.used: false`.
+4. The precision finding above: accept "equal at the probed frames, within one level elsewhere", ask the engine for an exact document
+   (`exportProject({ precision })`), or probe more frames at the price of more preroll?
 3. Option (a), a call journal, as its own plan if the owner wants custom-rule scenes split rather than refused.

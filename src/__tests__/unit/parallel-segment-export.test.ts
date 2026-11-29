@@ -17,10 +17,24 @@ import {
   singlePassFrameCount,
   aggregateSegmentWarnings,
   describeSegmentFailure,
+  digestFrameHashes,
+  readParallelSnapshotCode,
 } from '../../tools/parallel-segment-export.js';
 
 function textOf(r: { content?: Array<{ text?: string }> }): string {
   return (r.content ?? []).map((c) => c.text ?? '').join('\n');
+}
+
+/**
+ * The boundary probe's one-frame export in a stub studio: the hash depends only on the frame's time, so the original page and
+ * every worker agree. Segment code in these tests is the JSON of its arguments (generateSegmentCode: JSON.stringify).
+ */
+function stubProbeFrame(code: string): { success: true; result: unknown } | null {
+  try {
+    const a = JSON.parse(code) as { frames?: number; startTime?: number };
+    if (a.frames === 1) return { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=', video: { frameHashes: { hashes: [`h${a.startTime}`] } } } };
+  } catch { /* not segment code */ }
+  return null;
 }
 
 describe('AgentExportInputSchema.parallel validation & publishing', () => {
@@ -95,14 +109,13 @@ describe('exportParallelSegments orchestration', () => {
           exportDir: dir,
           availableCores: 4,
           governorTimeoutMs: 60_000,
-          exec: async () => ({
+          exec: async (code) => stubProbeFrame(code) ?? ({
             success: true,
             result: {
               ok: true,
               supportsTimeRange: true,
               programAudio: false,
               world3d: false,
-              unserializedCount: 0,
               canvasSize: { width: 1920, height: 1080 },
               project: { kind: 'pinepaper-project', version: '1.0.0' },
             },
@@ -115,6 +128,8 @@ describe('exportParallelSegments orchestration', () => {
               return await fn({
                 executeCode: async (code) => {
                   if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+                  const probed = stubProbeFrame(code);
+                  if (probed) return probed;
                   return {
                     success: true,
                     result: {
@@ -256,12 +271,12 @@ describe('exportParallelSegments orchestration', () => {
     }
   });
 
-  const okProbe = { success: true, result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, unserializedCount: 0, canvasSize: { width: 64, height: 64 }, project: { kind: 'pinepaper-project' } } };
+  const okProbe = { success: true, result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, canvasSize: { width: 64, height: 64 }, project: { kind: 'pinepaper-project' } } };
   const baseDeps = (dir: string) => ({
     exportDir: dir,
     availableCores: 4,
     governorTimeoutMs: 60_000,
-    exec: async () => okProbe,
+    exec: async (code: string) => stubProbeFrame(code) ?? okProbe,
     generateSegmentCode: (a: Record<string, unknown>) => JSON.stringify(a),
     exportOnce: async () => { throw new Error('fallback exportOnce should not be called'); },
     saveRetained: async () => { throw new Error('not retained'); },
@@ -284,9 +299,10 @@ describe('exportParallelSegments orchestration', () => {
         runWorker: async (fn) => fn({
           executeCode: async (code) => code.includes('loadProject')
             ? { success: true, result: { ok: true } }
-            : { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=' } },
+            : stubProbeFrame(code) ?? { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=' } },
         }),
-        generateSegmentCode: (a) => { seen.push(a.frames as number); return JSON.stringify(a); },
+        // the one-frame boundary probes are not windows
+        generateSegmentCode: (a) => { if (a.frames !== 1) seen.push(a.frames as number); return JSON.stringify(a); },
       });
       expect(res.isError).not.toBe(true);
       expect(seen.reduce((x, y) => x + y, 0)).toBe(191); // ceil(7.91667 * 24); round gave 190
@@ -307,7 +323,7 @@ describe('exportParallelSegments orchestration', () => {
           return fn({
             executeCode: async (code) => code.includes('loadProject')
               ? { success: true, result: { ok: true } }
-              : { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=', warnings: ['font fallback', ...(mine === 1 ? ['only here'] : [])], video: { warnings: [{ code: 'bitrate_exceeded', message: 'over' }] } } },
+              : stubProbeFrame(code) ?? { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=', warnings: ['font fallback', ...(mine === 1 ? ['only here'] : [])], video: { warnings: [{ code: 'bitrate_exceeded', message: 'over' }] } } },
           });
         },
       });
@@ -326,16 +342,17 @@ describe('exportParallelSegments orchestration', () => {
     try {
       let exportsStarted = 0;
       let slowFinishedExport = false;
-      let n = 0;
       const res = await exportParallelSegments({ format: 'mp4', duration: 6, fps: 30, parallel: 3 }, 'mp4', {
         ...baseDeps(dir),
         runWorker: async (fn) => {
-          const mine = n++;
           return fn({
             executeCode: async (code) => {
               if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+              const probed = stubProbeFrame(code);
+              if (probed) return probed;
               exportsStarted++;
-              if (mine === 1) return { success: false, error: 'GPU lost' };
+              // window 2 (it starts at 2 s) fails every time it is tried
+              if ((JSON.parse(code) as { startTime: number }).startTime === 2) return { success: false, error: 'GPU lost' };
               await new Promise((r) => setTimeout(r, 40));
               slowFinishedExport = true;
               return { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=' } };
@@ -346,7 +363,8 @@ describe('exportParallelSegments orchestration', () => {
       });
       expect(res.isError).toBe(true);
       expect(textOf(res)).toMatch(/segment 2 of 3 failed: export script failed: GPU lost/);
-      expect(exportsStarted).toBe(3);
+      // three windows, and the failing one is tried a second time on a fresh page before the export is failed
+      expect(exportsStarted).toBe(4);
       expect(slowFinishedExport).toBe(true);
       // nothing left behind: no temp dir, no partial segments, no joined file
       expect(readdirSync(dir)).toEqual([]);
@@ -404,5 +422,207 @@ describe('aggregateSegmentWarnings & describeSegmentFailure (pure)', () => {
   it('names the segment 1-based with its cause', () => {
     expect(describeSegmentFailure(1, 3, new Error('boom'))).toBe('segment 2 of 3 failed: boom');
     expect(describeSegmentFailure(0, 2, 'x')).toBe('segment 1 of 2 failed: x');
+  });
+});
+
+describe('exportParallelSegments: the studio\'s planner, the older rule, the boundary probe, retry (stub studio)', () => {
+  const project = { kind: 'pinepaper-project' };
+  const snap = (extra: Record<string, unknown> = {}) => ({ success: true, result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, canvasSize: { width: 64, height: 64 }, project, ...extra } });
+  const planOf = (windows: Array<[number, number]>, extra: Record<string, unknown> = {}) => ({
+    ok: true, workers: windows.length, reasons: [], eligibility: { splittable: true, gain: true, projectCarries: true, reasons: [], carryReasons: [] },
+    windows: windows.map(([a, b], i) => ({ index: i, startFrame: a, endFrame: b, frameCount: b - a, startTime: a / 30, duration: (b - a) / 30 })), ...extra,
+  });
+  /** a window's hashes: its frames' own numbers, so the film's are 0..n-1 in order whatever order the windows finish */
+  const windowResult = (code: string) => {
+    const a = JSON.parse(code) as { startTime: number; frames: number };
+    const f0 = Math.round(a.startTime * 30);
+    return { success: true, result: { success: true, data: 'data:video/mp4;base64,AAA=', video: { frameHashes: { algorithm: 'fnv1a-32/rgba', hashes: Array.from({ length: a.frames }, (_v, i) => `f${f0 + i}`) } } } };
+  };
+  const mk = (dir: string, over: Record<string, unknown> = {}) => {
+    const calls = { exec: [] as string[], workerCodes: [] as string[], once: 0, workers: 0 };
+    const deps: any = {
+      exportDir: dir, availableCores: 4, availableMemoryMb: 16000, governorTimeoutMs: 60_000,
+      exec: async (code: string) => { calls.exec.push(code); return stubProbeFrame(code) ?? snap(); },
+      runWorker: async (fn: any) => { calls.workers++; return fn({ executeCode: async (code: string) => {
+        calls.workerCodes.push(code);
+        if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+        return stubProbeFrame(code) ?? windowResult(code);
+      } }); },
+      generateSegmentCode: (a: Record<string, unknown>) => JSON.stringify(a),
+      exportOnce: async () => { calls.once++; return { content: [{ type: 'text', text: 'single page film' }], structuredContent: { success: true, video: { frameHashes: { hashes: ['single'] } } } }; },
+      saveRetained: async () => { throw new Error('not retained'); },
+      saveInline: async (_d: string, _f: string, _p: string, filePath: string) => { writeFileSync(filePath, 'seg'); return { filePath, fileSize: 3 }; },
+      ffmpeg: { available: async () => true, streams: async () => ({ ok: true, signature: '[["video","h264"]]' }), concat: async (_f: string[], _l: string, out: string) => { writeFileSync(out, 'joined'); return { ok: true }; } },
+      enforceBitrateCap: async () => ({ action: 'held', code: 'held_no_reencode', note: 'ok' }) as never,
+      receipt: async (_f: string, meta: any) => ({ sha256: 'x', bytes: 6, probe: {}, probeCheck: { tool: null, reason: 'mocked' }, frameDigest: meta?.video?.frameHashes?.digest }) as never,
+      ...over,
+    };
+    return { deps, calls };
+  };
+  const withDir = async (fn: (dir: string) => Promise<void>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-parallel-plan-'));
+    try { await fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const A = { format: 'mp4', duration: 10, fps: 30, parallel: 4 };
+
+  it('asks the studio for its plan, with the host\'s cores and memory, and uses the windows it returns', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async (code: string) => { calls0.push(code); return stubProbeFrame(code) ?? snap({ plan: planOf([[0, 120], [120, 300]]) }); } });
+      const calls0: string[] = [];
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      const probeCode = calls0.find((c) => c.includes('planParallelExport'))!;
+      expect(probeCode).toContain('"workers":4');
+      expect(probeCode).toContain('"cores":4');
+      expect(probeCode).toContain('"memoryMb":16000');
+      const par = (res.structuredContent as any).parallel;
+      // the engine's two windows, not the four the older rule would have made
+      expect(par.workers).toBe(2);
+      expect(par.windows.map((w: any) => [w.startFrame, w.endFrame])).toEqual([[0, 120], [120, 300]]);
+      expect(par).toMatchObject({ used: true, planner: 'engine', join: 'ffmpeg-concat-copy', boundaryProbe: { ran: true, passed: true } });
+      expect(par.windows.every((w: any) => w.retried === false)).toBe(true);
+    });
+  });
+
+  it('a studio that says no is believed: its reasons are the reply, and the export runs on one page', async () => {
+    await withDir(async (dir) => {
+      const plan = { ok: false, workers: 1, windows: [], reasons: ['not splittable: motion blur (a frame reads the paint of the frame before it)'], eligibility: { splittable: false } };
+      const { deps, calls } = mk(dir, { exec: async () => snap({ plan }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(calls.once).toBe(1);
+      expect(calls.workers).toBe(0);
+      expect(textOf(res).split('\n')[0]).toContain('parallel was not used: scene not splittable: motion blur');
+      expect((res.structuredContent as any).parallel).toMatchObject({ used: false, planner: 'engine', requested: 4 });
+    });
+  });
+
+  it('a scene a project document cannot carry is refused with what it cannot carry, before any page is opened', async () => {
+    await withDir(async (dir) => {
+      const plan = planOf([[0, 150], [150, 300]], { eligibility: { splittable: true, gain: true, projectCarries: false, reasons: [], carryReasons: ['custom relation rule drift (code does not travel in a project document)'] } });
+      const { deps, calls } = mk(dir, { exec: async () => snap({ plan }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(calls.workers).toBe(0);
+      expect(textOf(res)).toContain('does not carry custom relation rule drift');
+    });
+  });
+
+  it('a studio without a planner: the older rule decides; the engine\'s own callback count no longer refuses', async () => {
+    await withDir(async (dir) => {
+      // unserializedCount 1 is what every scene with an item reports; it is not read
+      const { deps, calls } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ unserializedCount: 1, frameCallbacks: [], customRules: [] }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      expect(calls.once).toBe(0);
+      const par = (res.structuredContent as any).parallel;
+      expect(par).toMatchObject({ used: true, planner: 'fallback' });
+      expect(par.plannerNote).toContain('studio too old to plan');
+      expect(par.workers).toBe(3); // cores - 1 on 4 cores, the older cap
+      for (const [extra, word] of [[{ frameCallbacks: ['physics_world'] }, 'physics_world'], [{ customRules: ['drift'] }, 'drift']] as const) {
+        const d2 = mk(dir, { exec: async () => snap(extra) });
+        const r2 = await exportParallelSegments(A, 'mp4', d2.deps);
+        expect(d2.calls.workers).toBe(0);
+        expect(textOf(r2)).toContain(word);
+        expect(textOf(r2)).toContain('studio too old to plan');
+      }
+    });
+  });
+
+  it('a studio without a planner reads the project document\'s own list of what it cannot carry', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async () => snap({ project: { kind: 'pinepaper-project', unserialized: [{ kind: 'render-hook', id: 'integrator' }] } }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(calls.workers).toBe(0);
+      expect(textOf(res)).toContain('1 per-frame function(s) it cannot carry (render-hook integrator)');
+    });
+  });
+
+  it('the probe asks the studio and the host\'s own cores: workers cannot exceed the plan\'s cap', () => {
+    const code = readParallelSnapshotCode({ workers: 4, duration: 30, fps: 30, startTime: 0, format: 'mp4', cores: 2, memoryMb: 3000 });
+    expect(code).toContain('supportsParallelPlan === true');
+    expect(code).toContain('"cores":2');
+    expect(code).toContain("k !== 'interactionSystem_behaviors'");
+  });
+
+  it('a worker that does not draw the original page\'s frame refuses the split, names the time, and the export runs on one page', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 150], [150, 300]]) }) });
+      // the original page draws frame 150 (5.000 s) as it draws it; a worker draws something else there
+      const orig = deps.runWorker;
+      deps.runWorker = (fn: any) => orig((w: any) => fn({ executeCode: async (code: string) => {
+        const r = await w.executeCode(code);
+        try { if ((JSON.parse(code) as any).startTime === 5) return { success: true, result: { success: true, video: { frameHashes: { hashes: ['different'] } } } }; } catch { /* load code */ }
+        return r;
+      } }));
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(calls.once).toBe(1);
+      expect(textOf(res).split('\n')[0]).toBe('parallel was not used: boundary probe mismatch at 5.000 s: a worker page did not draw the frame the original page draws.');
+      expect((res.structuredContent as any).parallel).toMatchObject({ used: false, boundaryProbe: { ran: true, passed: false } });
+      // no window was rendered
+      expect(calls.workerCodes.filter((c) => c.startsWith('{') && (JSON.parse(c) as any).frames > 1).length).toBe(0);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
+  it('a scene a worker cannot load is not an error: one page, with the studio\'s words', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 150], [150, 300]]) }) });
+      const orig = deps.runWorker;
+      deps.runWorker = (fn: any) => orig((w: any) => fn({ executeCode: async (code: string) =>
+        code.includes('loadProject') ? { success: true, result: { ok: false, error: "Cannot read properties of undefined (reading '#ffffff')" } } : w.executeCode(code) }));
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      expect(calls.once).toBe(1);
+      expect(textOf(res)).toContain("a worker page could not load the scene: Cannot read properties of undefined (reading '#ffffff')");
+    });
+  });
+
+  it('a window that fails once is retried on a fresh page and the result says so', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 100], [100, 200], [200, 300]]) }) });
+      let failedOnce = false;
+      const orig = deps.runWorker;
+      deps.runWorker = (fn: any) => orig((w: any) => fn({ executeCode: async (code: string) => {
+        try { const a = JSON.parse(code) as any; if (a.frames === 100 && Math.round(a.startTime * 30) === 100 && !failedOnce) { failedOnce = true; return { success: false, error: 'renderer process died' }; } } catch { /* load */ }
+        return w.executeCode(code);
+      } }));
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      expect(failedOnce).toBe(true);
+      expect(calls.workers).toBe(4); // three windows and one retry
+      expect((res.structuredContent as any).parallel.windows.map((w: any) => w.retried)).toEqual([false, true, false]);
+    });
+  });
+
+  it('a window that fails twice fails the whole export, naming the window and its frames, with nothing left behind', async () => {
+    await withDir(async (dir) => {
+      const { deps } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 100], [100, 200], [200, 300]]) }) });
+      const orig = deps.runWorker;
+      deps.runWorker = (fn: any) => orig((w: any) => fn({ executeCode: async (code: string) => {
+        try { const a = JSON.parse(code) as any; if (a.frames === 100 && Math.round(a.startTime * 30) === 100) return { success: false, error: 'renderer process died' }; } catch { /* load */ }
+        return w.executeCode(code);
+      } }));
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).toBe(true);
+      expect(textOf(res)).toContain('segment 2 of 3 failed: export script failed: renderer process died (frames 100-199, tried twice)');
+      expect((res.structuredContent as any).failedFrames).toEqual([100, 199]);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
+  it('the film\'s frame hashes and digest are every window\'s, in order, not the first segment\'s', async () => {
+    await withDir(async (dir) => {
+      const { deps } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 100], [100, 200], [200, 300]]) }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      const want = digestFrameHashes(Array.from({ length: 300 }, (_v, i) => `f${i}`));
+      expect((res.structuredContent as any).file.frameDigest).toBe(want);
+      expect((res.structuredContent as any).parallel.frameDigest).toBe(want);
+      expect(want.endsWith(':300')).toBe(true);
+    });
+  });
+
+  it('digestFrameHashes is the studio\'s own fold (js/core/ExportRandom.js)', () => {
+    // from a real export: 60 frames whose digest the studio reported as 14f9c760:60 (see the real-studio test, which compares the whole film)
+    expect(digestFrameHashes(['a', null, 'b'])).toMatch(/^[0-9a-f]{8}:3$/);
+    expect(digestFrameHashes(['a', 'b'])).not.toBe(digestFrameHashes(['b', 'a']));
   });
 });

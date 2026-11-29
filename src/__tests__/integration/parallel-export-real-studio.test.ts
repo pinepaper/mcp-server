@@ -35,7 +35,8 @@ function spyOnWorkers(ctl: PinePaperBrowserController): Captured[] {
         const r = await worker.executeCode(code, shot, opts);
         const v = (r.result as any)?.video;
         const hashes = v?.frameHashes?.hashes;
-        if (Array.isArray(hashes)) captured.push({ startTime: Number(v?.range?.startTime ?? 0), hashes });
+        // one-frame boundary probes are not windows of the film
+        if (Array.isArray(hashes) && hashes.length > 1) captured.push({ startTime: Number(v?.range?.startTime ?? 0), hashes });
         return r;
       },
     }));
@@ -63,15 +64,17 @@ async function open(scene: keyof typeof SCENES, opts: { whatIfGateFixed?: boolea
   return { ctl, captured };
 }
 
-const EXPORT = { format: 'mp4', duration: 2, fps: 30 } as const;
+const EXPORT = { format: 'mp4', duration: 6, fps: 30 } as const;
 const run = (ctl: PinePaperBrowserController, extra: Record<string, unknown>): Promise<Res> =>
   handleToolCall('pinepaper_agent_export', { ...EXPORT, ...extra }, { executeInBrowser: true, browserController: ctl }) as Promise<Res>;
 
+let lastSingleDigest: string | undefined;
 async function singlePassHashes(ctl: PinePaperBrowserController): Promise<unknown[]> {
   const r = await run(ctl, {});
   expect(r.isError).toBeFalsy();
   const h = r.structuredContent?.video?.frameHashes?.hashes;
-  expect(Array.isArray(h) && h.length).toBe(60);
+  expect(Array.isArray(h) && h.length).toBe(180);
+  lastSingleDigest = r.structuredContent?.file?.frameDigest;
   return h;
 }
 
@@ -100,13 +103,44 @@ suite('agent_export parallel, real studio, real frames', () => {
   });
   afterAll(async () => { await resetBrowserController(); server?.close(); });
 
-  it('the gate: a plain keyframed scene may be split (it is refused for the engine\'s own interaction callback)', async () => {
+  it('the gate: a plain keyframed scene may be split (it was refused for the engine\'s own interaction callback)', async () => {
     const { ctl, captured } = await open('keyframed');
     const single = await singlePassHashes(ctl);
     const r = await run(ctl, { parallel: 2 });
     expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
     expect(text(r).split('\n')[0]).not.toContain('parallel was not used');
-    expect(r.structuredContent?.parallel?.workers).toBe(2);
+    const par = r.structuredContent?.parallel;
+    expect(par?.workers).toBe(2);
+    expect(diff(filmHashes(r, captured), single)).toBe('equal');
+    // the result says what happened: the engine planned it, the probe ran and passed, the windows tile the film
+    expect(par).toMatchObject({ used: true, planner: 'engine', join: 'ffmpeg-concat-copy', boundaryProbe: { ran: true, passed: true } });
+    expect(par.windows.map((w: any) => [w.startFrame, w.endFrame, w.retried])).toEqual([[0, 90, false], [90, 180, false]]);
+    // and the film's digest is the whole film's, the single pass's own (it used to be window 1's)
+    expect(r.structuredContent?.file?.frameDigest).toBe(lastSingleDigest);
+  }, 240_000);
+
+  it('a studio without a planner: the older rule decides, minus the broken callback count, and the probe still guards', async () => {
+    const { ctl, captured } = await open('keyframed');
+    await ctl.executeCode('delete app.exportEngine.supportsParallelPlan; app.exportEngine.planParallelExport = undefined; true', false, { bypassGovernor: true });
+    const single = await singlePassHashes(ctl);
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    expect(r.structuredContent?.parallel).toMatchObject({ used: true, planner: 'fallback', boundaryProbe: { passed: true } });
+    expect(r.structuredContent?.parallel?.plannerNote).toContain('studio too old to plan');
+    expect(diff(filmHashes(r, captured), single)).toBe('equal');
+  }, 240_000);
+
+  it('a scene nothing names as uncarriable is still caught by the boundary probe, with the time, and runs on one page', async () => {
+    const { ctl, captured } = await open('customRule');
+    const single = await singlePassHashes(ctl);
+    // the studio's plan and the rule list both say nothing: only the probe stands between the split and a different film
+    const orig = ctl.executeCode.bind(ctl);
+    (ctl as any).executeCode = (code: string, ...rest: unknown[]) =>
+      orig(code.replace('plan: plan || undefined,', 'plan: undefined,').replace('customRules: rules,', 'customRules: [],'), ...(rest as []));
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    expect(text(r).split('\n')[0]).toMatch(/^parallel was not used: boundary probe mismatch at 0\.000 s/);
+    expect(r.structuredContent?.parallel).toMatchObject({ used: false, boundaryProbe: { ran: true, passed: false } });
     expect(diff(filmHashes(r, captured), single)).toBe('equal');
   }, 240_000);
 
@@ -118,7 +152,11 @@ suite('agent_export parallel, real studio, real frames', () => {
       const r = await run(ctl, { parallel: 2 });
       expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
       expect(diff(filmHashes(r, captured), single)).toBe('equal');
-      if (!(r.structuredContent?.parallel?.workers > 1)) expect(text(r)).toContain('parallel was not used');
+      // a refusal names its reason, in the reply's first line and in the structured result
+      if (!(r.structuredContent?.parallel?.workers > 1)) {
+        expect(text(r)).toContain('parallel was not used');
+        expect(r.structuredContent?.parallel).toMatchObject({ used: false });
+      }
     }, 240_000);
   }
 });
