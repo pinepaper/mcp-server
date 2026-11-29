@@ -8,7 +8,21 @@
         },
         "resources": {},
         "prompts": {},
-        "logging": {}
+        "logging": {},
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "tools": {
+              "call": {}
+            }
+          }
+        },
+        "experimental": {
+          "io.modelcontextprotocol/skills": {
+            "version": "2026-07-28"
+          }
+        }
       },
       "serverInfo": {
         "name": "pinepaper-mcp",

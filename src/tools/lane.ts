@@ -229,9 +229,9 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
     description: `Render the scene to a file and return where it is.
 
 A video needs format, duration and fps: {"format":"mp4","duration":8,"fps":30}. duration defaults to 5 s, so an 8 s piece without it is cut at 5. The file is the canvas size; leave platform out. A still: {"format":"png","time":4}.
-An 8 s 1080p video takes a few minutes to render: wait for this call, and do not send it again while it runs.
+8 s 1080p video can take minutes: wait for it rather than retrying.
 
-RETURNS "File: <path>", plus file {sha256, bytes}: the sha256 of the file on disk. studioBuild is the rendering build. MP4 and WebM add frameDigest and frames, a digest of every rendered frame (equal frameDigest: the same pictures went into the encoder; whether the files match byte for byte is video.bitExact); unreadFrames counts frames the digest could not read. A small SVG comes back inline, with no file. video.frames {fed, distinct} says whether anything moved. fidelity.warnings names what the format could not carry. A failed export is an error naming the reason; it never reports a file it did not write.`,
+RETURNS "File: <path>", plus file {sha256, bytes}: the sha256 of the file on disk. studioBuild is the rendering build. MP4 and WebM add frameDigest and frames, a digest of every rendered frame (equal frameDigest = identical rendered frames; video.bitExact = byte-identical); unreadFrames counts frames the digest could not read. A small SVG comes back inline, with no file. video.frames {fed, distinct} says whether anything moved. fidelity.warnings names what the format could not carry. A failed export is an error naming the reason; it never reports a file it did not write.`,
     inputSchema: {
       type: 'object',
       properties: {

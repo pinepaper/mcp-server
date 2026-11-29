@@ -15,10 +15,12 @@ interface Options {
 
 export function exitWhenClientGone(server: { onclose?: () => void }, options: Options = {}): void {
   const { closeBrowser = resetBrowserController, exit = process.exit, timeoutMs = 5_000 } = options;
+  const prev = server.onclose;
   let leaving = false;
   server.onclose = () => {
     if (leaving) return;
     leaving = true;
+    prev?.();
     console.error('[PinePaper] The client has gone: closing the browser and exiting.');
     const limit = new Promise((resolve) => setTimeout(resolve, timeoutMs));
     void Promise.race([Promise.resolve().then(closeBrowser).catch(() => undefined), limit]).then(() => exit(0));

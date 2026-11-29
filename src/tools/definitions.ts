@@ -2028,6 +2028,7 @@ EXAMPLE: { checks: ["contrast", "flash"], duration: 6, fps: 20 }`,
   {
     name: 'pinepaper_generate',
     annotations: { title: 'Generate Image (cloud)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    execution: { taskSupport: 'optional' },
     description: `Generate images with an AI model in the PinePaper cloud, and optionally place the first one on the canvas. CHARGED per output — price it first with pinepaper_generate_estimate (free).
 
 PLAN FIRST; GENERATE ONLY WHAT THE EDIT USES. Every output is paid in full whether or not it is used, so generate-then-trim is waste:
@@ -2128,6 +2129,7 @@ The result: assets [{assetId, ref, width, height}] — the sizes the files HAVE 
       idempotentHint: false,
       openWorldHint: false,
     },
+    execution: { taskSupport: 'optional' },
     description: `Render one creative per row of data from the current scene: for each row, apply its changes (modify_item per item, and / or a template's params), then export with the shared export options. For variants, translations and dynamic creative (DCO).
 
 Each row runs through the same tools you would call yourself, so every check applies per row: unread properties, text fit, export fidelity. A row that fails is reported by index and the batch continues.
@@ -9449,6 +9451,7 @@ Held exports last until released, or until a LATER export needs the space — an
       idempotentHint: true,
       openWorldHint: false,
     },
+    execution: { taskSupport: 'optional' },
     description: `Smart export with automatic format detection and platform optimization.
 
 WHAT quality ACTUALLY SETS, because it bundles three things and only one of them is "quality": draft = 15fps / 72dpi / compression 0.6, standard = 30fps / 150dpi / 0.85, high = 60fps / 300dpi / 0.95. So asking for high DOUBLES the frame count and the render time against standard. Override either half directly - fps for frame rate, scale for resolution.
