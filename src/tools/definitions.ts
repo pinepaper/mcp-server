@@ -3785,11 +3785,11 @@ Relations are COMPOSITIONAL - an item can have multiple relations that work toge
       properties: {
         sourceId: {
           type: 'string',
-          description: 'Registry ID of the source item (the item that will be affected)',
+          description: 'The source item (the one that will be affected): its id, or its name when exactly one item holds that name. The reply gives the id it resolved to.',
         },
         targetId: {
           type: ['string', 'null'],
-          description: 'Registry ID of the target item (the item being related to, can be null for self-animations like animates)',
+          description: 'The target item (the one being related to): its id, or its name when exactly one item holds that name. null for self-animations such as animates.',
         },
         relationType: {
           type: 'string',
@@ -3833,8 +3833,8 @@ USE WHEN:
     inputSchema: {
       type: 'object',
       properties: {
-        sourceId: { type: 'string', description: 'Source item ID' },
-        targetId: { type: 'string', description: 'Target item ID' },
+        sourceId: { type: 'string', description: 'Source item: its id, or its name when one item holds it' },
+        targetId: { type: 'string', description: 'Target item: its id, or its name when one item holds it. A pair with no relation between them is an error, not a success.' },
         relationType: {
           type: 'string',
           enum: [...RelationTypeSchema.options],
@@ -3863,7 +3863,7 @@ USE WHEN:
     inputSchema: {
       type: 'object',
       properties: {
-        itemId: { type: 'string', description: 'Item to query relations for' },
+        itemId: { type: 'string', description: 'Item to query relations for: its id, or its name when one item holds it' },
         relationType: {
           type: 'string',
           enum: [...RelationTypeSchema.options],

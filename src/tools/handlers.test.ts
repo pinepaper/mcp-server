@@ -161,7 +161,7 @@ describe('handleToolCall', () => {
 
       expect(result.isError).toBeFalsy();
       const text = (result.content[0] as { type: string; text: string }).text;
-      expect(text).toContain('app.removeRelation("item_2", "item_1"');
+      expect(text).toContain('app.removeRelation(__rs, __rt');
     });
 
     it('should generate code for removing all relations between items', async () => {
@@ -183,7 +183,8 @@ describe('handleToolCall', () => {
 
       expect(result.isError).toBeFalsy();
       const text = (result.content[0] as { type: string; text: string }).text;
-      expect(text).toContain('app.getRelations("item_1"');
+      expect(text).toContain('app.getRelations(');
+      expect(text).toContain('("item_1"), ');
     });
 
     it('should generate code for querying incoming relations', async () => {
@@ -194,7 +195,8 @@ describe('handleToolCall', () => {
 
       expect(result.isError).toBeFalsy();
       const text = (result.content[0] as { type: string; text: string }).text;
-      expect(text).toContain('app.queryByRelationTarget("item_1"');
+      expect(text).toContain('app.queryByRelationTarget(');
+      expect(text).toContain('("item_1"), ');
     });
   });
 

@@ -360,20 +360,21 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ### Added
 
-- `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Keyframes were not readable through any tool before, and relations took a call per item.
+- `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Before, reading a track meant exporting the project file, and relations took a call per item.
 - `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
-- `pinepaper_add_relation` accepts an item's name for `sourceId` and `targetId`, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do. The reply gives the ids it resolved to in `resolvedNames`; a name held by several items is refused with the count.
+- The relation tools accept an item's name where they took an id, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do: `pinepaper_add_relation` (`sourceId`, `targetId`; the reply gives the ids it resolved to in `resolvedNames`, and a name held by several items is refused with the count), `pinepaper_remove_relation` and `pinepaper_query_relations`.
 
 ### Changed
 
 - `pinepaper_get_items` always reports an image's `scale` and its drawn `size`, and reports `scale` for any item whose scale is keyed. The field used to be left out at 1, so it vanished from a masked import and from an import whose scale track sat at 1 when read.
 
 - `pinepaper-mcp render` reports the studio build that drew the file, whether the file repeats byte for byte (`bitExact`, for MP4 and WebM), and every warning the export raised. With `--json` these are the `studioBuild`, `liveBuild`, `bitExact` and `warnings` fields; before, the command printed the hash and dropped them.
-- `pinepaper_keyframe_animate` and the batch `keyframe_animate` op say two things a track does that the reply left out. `firstKeyWarning`: when the first key is later than time 0, the item is drawn with that key's values from the start, not the ones it was created with; the warning names the properties and how to hold the created look. `reflowWarning`: a wrapped text keeps the line breaks it was made with, so a keyed `fontSize` grows or shrinks the block past its wrap width.
+- `pinepaper_keyframe_animate` and the batch `keyframe_animate` op say two things a track does that the reply left out. `firstKeyWarning`: when the first key is later than time 0 and changes a value the item was created with, the item is drawn with that key's value from the start; the warning names those properties and how to hold the created look. A first key that repeats the created values is not warned about. `reflowWarning`: a wrapped text keeps the line breaks it was made with, so a keyed `fontSize` grows or shrinks the block past its wrap width.
 - `pinepaper_execute_generator` and the batch `execute_generator` op refuse a generator the running studio does not have, by name, with the count it does have. The server's list can be newer than the studio in front of it, and such a call used to answer success with nothing drawn.
 
 ### Fixed
 
+- `pinepaper_remove_relation` reports an error when there is no relation between the two items, and `removed` with the count when there is. It used to answer success for any pair, including a pair given by name, where it removed nothing. `pinepaper_query_relations` by name returned an empty list; it now reads the item.
 - `pinepaper_agent_export` with `broadcast: true` and an explicit `bitrate` now warns `bitrate_below_floor` when the file comes out well under the rate asked for. The warning was raised only for the default broadcast floor, so this case returned no bitrate warning at all.
 - `motionBlur: { subframes: 1 }` no longer warns `motion_blur_not_applied`. One render per frame is no blur, as documented, so there is nothing to report.
 

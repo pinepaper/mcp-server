@@ -30,6 +30,14 @@ const RELATIONS_READBACK_CAP = 200;
  */
 const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p || {}).filter(([k, v]) => k.charAt(0) !== '_' && typeof v !== 'function')))";
 
+/**
+ * An item reference as its id. Tools that take an item take its name as well (modify, keyframes, patch, add_relation);
+ * the relation readers and remove_relation passed a name straight to the studio, which keys relations by id, so a
+ * name read back nothing and removed nothing while answering success. An id is returned as it is; a name held by
+ * exactly one item becomes that item's id; anything else is returned unchanged for the studio to answer.
+ */
+const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
+
 function oneLine(v: unknown): string {
   return String(v).replace(/[\r\n\u2028\u2029]+/g, ' ');
 }
@@ -2560,11 +2568,19 @@ function generateRemoveRelationCode(
   const relationArg = relationType ? jsLiteral(relationType) : 'undefined';
   return `
 // Remove relation: ${oneLine(sourceId)} -> ${oneLine(targetId)}${relationType ? ` (${oneLine(relationType)})` : ''}
-app.removeRelation(${jsLiteral(sourceId)}, ${jsLiteral(targetId)}, ${relationArg});
-app.historyManager.saveState();
+const __rs = ${ITEM_REF_ID_JS}(${jsLiteral(sourceId)});
+const __rt = ${ITEM_REF_ID_JS}(${jsLiteral(targetId)});
+const __countRel = () => { try { return app.getRelations(__rs).filter(r => (r.target ?? r.targetId) === __rt).length; } catch (_) { return null; } };
+const __before = __countRel();
+app.removeRelation(__rs, __rt, ${relationArg});
+const __after = __countRel();
+const __removed = (__before === null || __after === null) ? null : __before - __after;
+if (__removed !== 0) app.historyManager.saveState();
 
-// Return success
-({ success: true, sourceId: ${jsLiteral(sourceId)}, targetId: ${jsLiteral(targetId)} });
+// A remove that found nothing to remove is not a success: it used to answer success for any pair of strings.
+(__removed === 0
+  ? { success: false, sourceId: __rs, targetId: __rt, removed: 0, error: 'there is no ' + ${relationType ? jsLiteral(relationType + ' ') : "''"} + 'relation from ' + __rs + ' to ' + __rt + ', so nothing was removed. pinepaper_query_relations on the source lists what it has.' }
+  : { success: true, sourceId: __rs, targetId: __rt, ...(__removed === null ? {} : { removed: __removed }) });
 `.trim();
 }
 
@@ -2581,11 +2597,11 @@ function generateQueryRelationsCode(
     const typeArg = relationType ? jsLiteral(relationType) : 'undefined';
     return `
 // Query outgoing relations for ${ID}
-const relations = app.getRelations(${ID}, ${typeArg});
+const relations = app.getRelations(${ITEM_REF_ID_JS}(${ID}), ${typeArg});
 
 // Format results
 const formatted = relations.map(r => ({
-  sourceId: r.sourceId || ${ID},
+  sourceId: r.sourceId || ${ITEM_REF_ID_JS}(${ID}),
   // RelationRegistry.getAssociations returns { relation, target, params } —
   // there is no \`targetId\` on it. Reading the wrong field made EVERY edge come
   // back with an undefined destination, so the graph was unreadable through
@@ -2601,12 +2617,12 @@ const formatted = relations.map(r => ({
     const typeArg = relationType ? jsLiteral(relationType) : 'undefined';
     return `
 // Query incoming relations for ${ID}
-const results = app.queryByRelationTarget(${ID}, ${typeArg});
+const results = app.queryByRelationTarget(${ITEM_REF_ID_JS}(${ID}), ${typeArg});
 
 // Format results
 const relations = results.map(r => ({
   sourceId: r.itemId,
-  targetId: ${ID},
+  targetId: ${ITEM_REF_ID_JS}(${ID}),
   // queryByTarget returns the real relation name on each result. Hardcoding
   // the filter string labelled every edge 'unknown' on an unfiltered query —
   // which is exactly the query you make when exploring an unfamiliar graph.
@@ -2866,8 +2882,15 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   // pose unless that is said. An appended tail continues a track that already starts earlier.
   const firstKey = keyframes.length ? keyframes.reduce((a, k) => (k.time < a.time ? k : a)) : null;
   const firstProps = firstKey ? Object.keys((firstKey as { properties?: object }).properties ?? {}) : [];
+  // Only for what really changes: a first key that repeats the created values is the ordinary hold-then-move, and
+  // saying "not the ones it was created with" there would be false. The studio keeps the pre-track state on the item
+  // (data.originalKeyframeState); a property it cannot be compared on (a colour, a position object) is still named.
+  const firstKeyHead = firstKey ? `the first key is at time ${firstKey.time}: until then the item is drawn with that key's ` : '';
+  const firstKeyTail = ', not the value it was created with. To hold the created look first, add a key at time 0 with the created values, and a second one where the move should begin.';
   const firstKeyNote = firstKey && firstKey.time > 0 && !append && firstProps.length
-    ? `, firstKeyWarning: ${JSON.stringify(`the first key is at time ${firstKey.time}: until then the item is drawn with that key's values (${firstProps.join(', ')}), not the ones it was created with. To hold the created look first, add a key at time 0 with those values, and a second one where the move should begin.`)}`
+    ? (itemExpr
+      ? `, ...((function() { const fk = ${JSON.stringify((firstKey as { properties?: object }).properties ?? {})}; const it = app.getItemById ? app.getItemById(${itemExpr}) : null; const o = it && it.data && it.data.originalKeyframeState; const cur = o ? { x: o.position && o.position.x, y: o.position && o.position.y, opacity: o.opacity, rotation: o.rotation, scale: o.scaling && o.scaling.x, scaleX: o.scaling && o.scaling.x, scaleY: o.scaling && o.scaling.y, fontSize: o.paint && o.paint.fontSize } : {}; const diff = Object.keys(fk).filter(function(k) { return !(typeof cur[k] === 'number' && typeof fk[k] === 'number' && Math.abs(cur[k] - fk[k]) < 1e-6); }); return diff.length ? { firstKeyWarning: ${JSON.stringify(firstKeyHead)} + diff.join(', ') + ${JSON.stringify(firstKeyTail)} } : {}; })())`
+      : `, firstKeyWarning: ${JSON.stringify(firstKeyHead + firstProps.join(', ') + firstKeyTail)}`)
     : '';
   // A WRAP IS COMPUTED ONCE (FITREFLOW40, TXTFLOW170): the studio does not re-break lines as a keyed size changes.
   const reflowNote = itemExpr && allProps.includes('fontSize')
@@ -3318,7 +3341,7 @@ const GET_ITEMS_GRAPH_JS = `(out, entry) => {
   if (d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe') out.animation = { type: d.animationType, ...(typeof d.animationSpeed === 'number' ? { speed: d.animationSpeed } : {}), ...(typeof d.animationIntensity === 'number' ? { intensity: d.animationIntensity } : {}) };
   if (Array.isArray(d.keyframes) && d.keyframes.length) {
     out.keyframes = d.keyframes.map(k => ({ time: k.time, ...(k.easing && k.easing !== 'linear' ? { easing: k.easing } : {}), properties: k.properties || {} }));
-    if (d.keyframeLoop || d.loop) out.keyframesLoop = true;
+    if (d.keyframeLoop) out.keyframesLoop = true;
   }
   out.edges = app.getRelations(id).map(r => ({ type: r.relation || r.type, to: r.target ?? r.targetId ?? null, params: ${RELATION_PUBLIC_PARAMS_JS}(r.params) }));
   delete out.relations;

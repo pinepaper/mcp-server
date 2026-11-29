@@ -49,3 +49,44 @@ describe('add_relation endpoints by name', () => {
     expect(r.error).toContain('"nobody" is not an item');
   });
 });
+
+describe('remove_relation and query_relations by name (they answered success / an empty list for a name)', () => {
+  const world = () => {
+    const entries = [{ id: 'item_1', item: { name: 'hub', data: {} } }, { id: 'item_2', item: { name: 'tail', data: {} } }];
+    const rels: Record<string, Array<{ relation: string; target: string; params: object }>> = { item_2: [{ relation: 'follows', target: 'item_1', params: {} }] };
+    const app = {
+      itemRegistry: { getAll: () => entries },
+      getRelations: (id: string, type?: string) => (rels[id] ?? []).filter((r) => !type || r.relation === type),
+      removeRelation: (s: string, t: string, type?: string) => { rels[s] = (rels[s] ?? []).filter((r) => !(r.target === t && (!type || r.relation === type))); },
+      queryByRelationTarget: (id: string) => Object.entries(rels).flatMap(([src, list]) => list.filter((r) => r.target === id).map((r) => ({ itemId: src, relation: r.relation, params: r.params }))),
+      historyManager: { saveState() {} },
+    };
+    return { app, rels };
+  };
+  // These emitters end in an expression statement; the last one is the reply.
+  const run = (code: string, app: unknown) => {
+    const body = code.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n').trim().replace(/;\s*$/, '');
+    const at = body.lastIndexOf('\n(');
+    return new Function('app', `${body.slice(0, at)}\nreturn ${body.slice(at + 1)};`)(app);
+  };
+
+  it('remove by name removes the relation and says how many', () => {
+    const w = world();
+    const r = run(codeGenerator.generateRemoveRelation('tail', 'hub', 'follows' as never), w.app);
+    expect(r).toMatchObject({ success: true, sourceId: 'item_2', targetId: 'item_1', removed: 1 });
+    expect(w.rels.item_2).toHaveLength(0);
+  });
+  it('a pair with no relation between them is an error, not a success', () => {
+    const w = world();
+    const r = run(codeGenerator.generateRemoveRelation('hub', 'tail'), w.app);
+    expect(r.success).toBe(false);
+    expect(r.error).toContain('nothing was removed');
+  });
+  it('query by name reads the item, outgoing and incoming', () => {
+    const w = world();
+    const out = run(codeGenerator.generateQueryRelations('tail'), w.app);
+    expect(out.relations).toEqual([{ sourceId: 'item_2', targetId: 'item_1', relationType: 'follows', params: {} }]);
+    const inc = run(codeGenerator.generateQueryRelations('hub', undefined, 'incoming'), w.app);
+    expect(inc.relations).toEqual([{ sourceId: 'item_2', targetId: 'item_1', relationType: 'follows', params: {} }]);
+  });
+});

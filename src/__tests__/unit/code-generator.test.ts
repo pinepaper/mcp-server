@@ -225,13 +225,14 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate remove relation code with type', () => {
       const code = codeGenerator.generateRemoveRelation('item_2', 'item_1', 'orbits');
 
-      expect(code).toContain('app.removeRelation("item_2", "item_1", "orbits"');
+      expect(code).toContain('app.removeRelation(__rs, __rt, "orbits"');
+      expect(code).toContain('("item_2")');
     });
 
     it('should generate remove relation code without type', () => {
       const code = codeGenerator.generateRemoveRelation('item_2', 'item_1');
 
-      expect(code).toContain('app.removeRelation("item_2", "item_1", undefined');
+      expect(code).toContain('app.removeRelation(__rs, __rt, undefined');
     });
   });
 
@@ -239,13 +240,15 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate outgoing relations query', () => {
       const code = codeGenerator.generateQueryRelations('item_1', undefined, 'outgoing');
 
-      expect(code).toContain('app.getRelations("item_1"');
+      expect(code).toContain('app.getRelations(');
+      expect(code).toContain('("item_1"), ');
     });
 
     it('should generate incoming relations query', () => {
       const code = codeGenerator.generateQueryRelations('item_1', undefined, 'incoming');
 
-      expect(code).toContain('app.queryByRelationTarget("item_1"');
+      expect(code).toContain('app.queryByRelationTarget(');
+      expect(code).toContain('("item_1"), ');
     });
 
     it('should filter by relation type', () => {

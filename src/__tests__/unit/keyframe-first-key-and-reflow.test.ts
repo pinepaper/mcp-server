@@ -28,6 +28,13 @@ describe('a first key later than 0', () => {
     expect(r.firstKeyWarning).toContain('x, opacity');
     expect(r.firstKeyWarning).toContain('time 0');
   });
+  it('is silent for hold-then-move: a first key that repeats the created values changes nothing', () => {
+    const created = { originalKeyframeState: { position: { x: 300, y: 300 }, scaling: { x: 1, y: 1 }, rotation: 0, opacity: 1, paint: { fontSize: 40 } } };
+    expect(run([{ time: 1, properties: { x: 300, opacity: 1 } }, { time: 2, properties: { x: 900, opacity: 1 } }], created).firstKeyWarning).toBeUndefined();
+    const r = run([{ time: 1, properties: { x: 300, opacity: 0.2, fillColor: '#00ff00' } }, { time: 2, properties: { x: 900, opacity: 1, fillColor: '#00ff00' } }], created);
+    expect(r.firstKeyWarning).toContain('opacity, fillColor');
+    expect(r.firstKeyWarning).not.toContain("key's x");
+  });
   it('is silent when the track starts at 0', () => {
     const r = run([{ time: 0, properties: { x: 300 } }, { time: 2, properties: { x: 1000 } }]);
     expect(r.firstKeyWarning).toBeUndefined();
