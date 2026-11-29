@@ -1,0 +1,124 @@
+/**
+ * agent_export { parallel: N } through the REAL tool path: handleToolCall -> exportParallelSegments -> real isolated
+ * browser pages -> the real studio's exporter -> real ffmpeg. Opt-in (the package carries no studio):
+ *
+ *   PINEPAPER_TEST_STUDIO_DIR=<studio checkout with a built dist/> bun test src/__tests__/integration/parallel-export-real-studio.test.ts
+ *
+ * Without it, the describe block is registered as `todo`, so the run says so instead of passing silently.
+ * What is asserted is what a person sees: the frames of the film. Per-frame hashes of a parallel export must equal the
+ * single pass's (or the export must say, with a named reason, that it ran on one page, and then they equal it too).
+ */
+import { describe, it, expect, afterAll, beforeAll } from 'bun:test';
+import type { Server } from 'node:http';
+import { hasFfmpeg } from '../../tools/export-file-receipt.js';
+import { getBrowserController, resetBrowserController, type PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
+import { handleToolCall } from '../../tools/handlers.js';
+import { chromePath, realStudioDir, SCENES, serveStudio } from '../helpers/real-studio.js';
+
+const dir = realStudioDir();
+const ready = !!dir && !!chromePath();
+const suite = ready ? describe : describe.todo;
+
+type Res = { isError?: boolean; content?: Array<{ text?: string }>; structuredContent?: Record<string, any> };
+type Captured = { startTime: number; hashes: unknown[] };
+
+let server: Server | undefined;
+let studioUrl = '';
+
+/** Every export result a worker page returns, with the window it covered, in the order the windows tile. */
+function spyOnWorkers(ctl: PinePaperBrowserController): Captured[] {
+  const captured: Captured[] = [];
+  const orig = ctl.withIsolatedStudioPage.bind(ctl);
+  (ctl as any).withIsolatedStudioPage = (fn: (w: any) => Promise<unknown>) =>
+    orig((worker: any) => fn({
+      executeCode: async (code: string, shot?: boolean, opts?: unknown) => {
+        const r = await worker.executeCode(code, shot, opts);
+        const v = (r.result as any)?.video;
+        const hashes = v?.frameHashes?.hashes;
+        if (Array.isArray(hashes)) captured.push({ startTime: Number(v?.range?.startTime ?? 0), hashes });
+        return r;
+      },
+    }));
+  return captured;
+}
+
+/**
+ * What the gate would see if the engine's own interaction callback were not counted (the first defect's fix on its own):
+ * the old probe's callback count is read as 0. A probe that no longer reads it is untouched.
+ */
+function ignoreEngineCallbackCount(ctl: PinePaperBrowserController): void {
+  const orig = ctl.executeCode.bind(ctl);
+  (ctl as any).executeCode = (code: string, ...rest: unknown[]) =>
+    orig(code.replace('(a._onFrameCallbacks && a._onFrameCallbacks.size) ? a._onFrameCallbacks.size : 0', '0'), ...(rest as []));
+}
+
+async function open(scene: keyof typeof SCENES, opts: { whatIfGateFixed?: boolean } = {}) {
+  await resetBrowserController();
+  const ctl = getBrowserController({ studioUrl, headless: true });
+  await ctl.connect();
+  const built = await ctl.executeCode(SCENES[scene], false, { bypassGovernor: true });
+  expect(built.success).toBe(true);
+  const captured = spyOnWorkers(ctl);
+  if (opts.whatIfGateFixed) ignoreEngineCallbackCount(ctl);
+  return { ctl, captured };
+}
+
+const EXPORT = { format: 'mp4', duration: 2, fps: 30 } as const;
+const run = (ctl: PinePaperBrowserController, extra: Record<string, unknown>): Promise<Res> =>
+  handleToolCall('pinepaper_agent_export', { ...EXPORT, ...extra }, { executeInBrowser: true, browserController: ctl }) as Promise<Res>;
+
+async function singlePassHashes(ctl: PinePaperBrowserController): Promise<unknown[]> {
+  const r = await run(ctl, {});
+  expect(r.isError).toBeFalsy();
+  const h = r.structuredContent?.video?.frameHashes?.hashes;
+  expect(Array.isArray(h) && h.length).toBe(60);
+  return h;
+}
+
+/** The film's per-frame hashes from whichever route made it. */
+/** 'equal', or what differs, in a line (the hashes themselves are 60 strings a side). */
+function diff(a: unknown[], b: unknown[]): string {
+  if (a.length !== b.length) return `${a.length} frames against ${b.length}`;
+  const k = a.findIndex((h, i) => h !== b[i]);
+  return k < 0 ? 'equal' : `first differing frame ${k} of ${a.length} (${a.filter((h, i) => h !== b[i]).length} differ)`;
+}
+
+function filmHashes(r: Res, captured: Captured[]): unknown[] {
+  if (r.structuredContent?.parallel?.workers > 1) {
+    return [...captured].sort((a, b) => a.startTime - b.startTime).flatMap((c) => c.hashes);
+  }
+  return r.structuredContent?.video?.frameHashes?.hashes ?? [];
+}
+const text = (r: Res) => (r.content ?? []).map((c) => c.text ?? '').join('\n');
+
+suite('agent_export parallel, real studio, real frames', () => {
+  beforeAll(async () => {
+    process.env.PUPPETEER_EXECUTABLE_PATH = chromePath()!;
+    expect(await hasFfmpeg()).toBe(true);
+    const s = await serveStudio(dir!);
+    server = s.server; studioUrl = s.url;
+  });
+  afterAll(async () => { await resetBrowserController(); server?.close(); });
+
+  it('the gate: a plain keyframed scene may be split (it is refused for the engine\'s own interaction callback)', async () => {
+    const { ctl, captured } = await open('keyframed');
+    const single = await singlePassHashes(ctl);
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    expect(text(r).split('\n')[0]).not.toContain('parallel was not used');
+    expect(r.structuredContent?.parallel?.workers).toBe(2);
+    expect(diff(filmHashes(r, captured), single)).toBe('equal');
+  }, 240_000);
+
+  // Each scene below is one the gate would let through once the first defect is gone; what matters is the film.
+  for (const scene of ['customRule', 'physics', 'emitter'] as const) {
+    it(`${scene}: split or refused with a reason, never a different film and never a thrown export`, async () => {
+      const { ctl, captured } = await open(scene, { whatIfGateFixed: true });
+      const single = await singlePassHashes(ctl);
+      const r = await run(ctl, { parallel: 2 });
+      expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+      expect(diff(filmHashes(r, captured), single)).toBe('equal');
+      if (!(r.structuredContent?.parallel?.workers > 1)) expect(text(r)).toContain('parallel was not used');
+    }, 240_000);
+  }
+});
