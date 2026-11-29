@@ -8,7 +8,21 @@
         },
         "resources": {},
         "prompts": {},
-        "logging": {}
+        "logging": {},
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "tools": {
+              "call": {}
+            }
+          }
+        },
+        "experimental": {
+          "io.modelcontextprotocol/skills": {
+            "version": "2026-07-28"
+          }
+        }
       },
       "serverInfo": {
         "name": "pinepaper-mcp",
@@ -88,7 +102,12 @@
         "pinepaper://docs/readme/de",
         "pinepaper://docs/readme/hi",
         "pinepaper://docs/custom-paths",
-        "pinepaper://docs/paperjs-in-pinepaper"
+        "pinepaper://docs/paperjs-in-pinepaper",
+        "skill://pinepaper-cinema-export/SKILL.md",
+        "skill://pinepaper-edm-stage/SKILL.md",
+        "skill://pinepaper-character-choreography/SKILL.md",
+        "skill://pinepaper-3d-usd-world/SKILL.md",
+        "skill://pinepaper-token-efficient-lane/SKILL.md"
       ]
     },
     "jsonrpc": "2.0",

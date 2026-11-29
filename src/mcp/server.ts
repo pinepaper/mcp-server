@@ -22,9 +22,12 @@
  */
 import { z } from 'zod';
 import {
-  CallToolRequestSchema, CallToolResultSchema, CancelledNotificationSchema, ErrorCode, InitializeRequestSchema,
-  JSONRPCNotificationSchema, JSONRPCRequestSchema, JSONRPC_VERSION, LATEST_PROTOCOL_VERSION, LoggingLevelSchema, McpError,
-  PingRequestSchema, SetLevelRequestSchema, SUPPORTED_PROTOCOL_VERSIONS,
+  CallToolRequestSchema, CallToolResultSchema, CancelledNotificationSchema, CreateTaskResultSchema,
+  ElicitResultSchema, ErrorCode, InitializeRequestSchema, JSONRPCErrorResponseSchema,
+  JSONRPCNotificationSchema, JSONRPCRequestSchema, JSONRPCResultResponseSchema, JSONRPC_VERSION,
+  LATEST_PROTOCOL_VERSION, LoggingLevelSchema, McpError, PingRequestSchema, SetLevelRequestSchema,
+  SUPPORTED_PROTOCOL_VERSIONS,
+  type ElicitRequestFormParams, type ElicitRequestUrlParams, type ElicitResult,
   type Implementation, type JSONRPCMessage, type JSONRPCNotification, type JSONRPCRequest, type LoggingLevel,
   type RequestId, type RequestSchema, type ServerCapabilities,
 } from './types.js';
@@ -74,6 +77,12 @@ export class Server {
   // unchanged, those tests check this server the way they checked the SDK's.
   private readonly _requestHandlers = new Map<string, Handler>();
   private readonly inFlight = new Map<RequestId, AbortController>();
+  private readonly pendingClientRequests = new Map<RequestId, {
+    resolve: (value: unknown) => void;
+    reject: (error: unknown) => void;
+    timer?: ReturnType<typeof setTimeout>;
+  }>();
+  private nextServerRequestId = 1;
   private drained?: () => void;
   private readonly drainMs: number;
   private clientVersion?: Implementation;
@@ -108,7 +117,12 @@ export class Server {
       if (method !== 'tools/call') return handler(parsed, extra);
       const valid = CallToolRequestSchema.safeParse(request);
       if (!valid.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${valid.error.message}`);
-      const result = CallToolResultSchema.safeParse(await handler(parsed, extra));
+      const raw = await handler(parsed, extra);
+      if (valid.data.params.task !== undefined) {
+        const taskResult = CreateTaskResultSchema.safeParse(raw);
+        if (taskResult.success) return taskResult.data;
+      }
+      const result = CallToolResultSchema.safeParse(raw);
       if (!result.success) throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call result: ${result.error.message}`);
       return result.data;
     });
@@ -143,6 +157,78 @@ export class Server {
     await this.transport.send({ jsonrpc: JSONRPC_VERSION, ...notification } as JSONRPCMessage);
   }
 
+  /** Send an outbound JSON-RPC request to the connected client and await its response. */
+  async sendRequest<T = unknown>(
+    method: string,
+    params?: Record<string, unknown>,
+    opts?: { timeoutMs?: number },
+  ): Promise<T> {
+    const transport = this.transport;
+    if (!transport) throw new McpError(ErrorCode.ConnectionClosed, 'Not connected');
+
+    const id: RequestId = `srv_${this.nextServerRequestId++}`;
+    const timeoutMs = opts?.timeoutMs ?? 60_000;
+
+    return new Promise<T>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+        timer = setTimeout(() => {
+          const pending = this.pendingClientRequests.get(id);
+          if (!pending) return;
+          this.pendingClientRequests.delete(id);
+          reject(new McpError(ErrorCode.RequestTimeout, `Request ${method} timed out`));
+        }, timeoutMs);
+        timer.unref?.();
+      }
+
+      this.pendingClientRequests.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        timer,
+      });
+
+      const msg: JSONRPCMessage = {
+        jsonrpc: JSONRPC_VERSION,
+        id,
+        method,
+        ...(params !== undefined ? { params } : {}),
+      } as JSONRPCMessage;
+
+      transport.send(msg).catch((error) => {
+        const pending = this.pendingClientRequests.get(id);
+        if (!pending) return;
+        if (pending.timer) clearTimeout(pending.timer);
+        this.pendingClientRequests.delete(id);
+        reject(error);
+      });
+    });
+  }
+
+  /**
+   * Elicit structured user input or out-of-band URL interaction from the client.
+   * Returns `{ action: 'unsupported' }` immediately if the client did not advertise elicitation support.
+   */
+  async elicitInput(
+    params: ElicitRequestFormParams | ElicitRequestUrlParams,
+    opts?: { timeoutMs?: number },
+  ): Promise<ElicitResult | { action: 'unsupported' }> {
+    const cap = this.clientCapabilities?.elicitation;
+    if (!cap || typeof cap !== 'object') return { action: 'unsupported' };
+    const capObj = cap as Record<string, unknown>;
+    const isUrl = (params as { mode?: string }).mode === 'url';
+    if (isUrl) {
+      if (!capObj.url || typeof capObj.url !== 'object') return { action: 'unsupported' };
+    } else {
+      const keys = Object.keys(capObj);
+      const supportsForm = keys.length === 0 || (capObj.form !== undefined && capObj.form !== null && typeof capObj.form === 'object');
+      if (!supportsForm) return { action: 'unsupported' };
+    }
+    if (!this.transport) return { action: 'unsupported' };
+
+    const raw = await this.sendRequest('elicitation/create', params as Record<string, unknown>, opts);
+    return ElicitResultSchema.parse(raw);
+  }
+
   private initialize(request: z.infer<typeof InitializeRequestSchema>) {
     const requested = request.params.protocolVersion;
     this.clientCapabilities = request.params.capabilities;
@@ -160,7 +246,25 @@ export class Server {
     if (asRequest.success) { this.request(asRequest.data); return; }
     const asNotification = JSONRPCNotificationSchema.safeParse(message);
     if (asNotification.success) { this.notified(asNotification.data); return; }
-    // A response: this server sends no requests, so there is nothing waiting for one.
+    const asResult = JSONRPCResultResponseSchema.safeParse(message);
+    if (asResult.success) {
+      const pending = this.pendingClientRequests.get(asResult.data.id);
+      if (pending) {
+        if (pending.timer) clearTimeout(pending.timer);
+        this.pendingClientRequests.delete(asResult.data.id);
+        pending.resolve(asResult.data.result);
+      }
+      return;
+    }
+    const asError = JSONRPCErrorResponseSchema.safeParse(message);
+    if (asError.success && asError.data.id !== undefined) {
+      const pending = this.pendingClientRequests.get(asError.data.id);
+      if (pending) {
+        if (pending.timer) clearTimeout(pending.timer);
+        this.pendingClientRequests.delete(asError.data.id);
+        pending.reject(new McpError(asError.data.error.code, asError.data.error.message, asError.data.error.data));
+      }
+    }
   }
 
   private notified(notification: JSONRPCNotification): void {
@@ -238,6 +342,11 @@ export class Server {
   private closed(): void {
     for (const controller of this.inFlight.values()) controller.abort(new McpError(ErrorCode.ConnectionClosed, 'Connection closed'));
     this.inFlight.clear();
+    for (const pending of this.pendingClientRequests.values()) {
+      if (pending.timer) clearTimeout(pending.timer);
+      pending.reject(new McpError(ErrorCode.ConnectionClosed, 'Connection closed'));
+    }
+    this.pendingClientRequests.clear();
     this.transport = undefined;
     this.onclose?.();
   }
