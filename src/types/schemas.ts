@@ -1810,6 +1810,23 @@ export const DiagnosticReportInputSchema = z.object({
 export type DiagnosticReportInput = z.infer<typeof DiagnosticReportInputSchema>;
 
 // =============================================================================
+// AUTHENTICATED CLOUD BUG REPORT SCHEMA
+// =============================================================================
+
+export const ReportBugInputSchema = z.object({
+  summary: z.string().min(5).max(500).describe('Short, specific summary of the bug or regression.'),
+  category: z.enum(['animation', 'effects', 'export', 'text', 'rigging', 'audio', 'ui', 'api', 'other']).optional().describe('Problem area (default: other).'),
+  severity: z.enum(['low', 'medium', 'high', 'blocker']).optional().describe('Impact level (default: medium).'),
+  expected: z.string().max(4000).optional().describe('What you expected to happen.'),
+  actual: z.string().max(4000).optional().describe('What actually happened (errors, measurements, frame diffs).'),
+  reproCode: z.string().max(12000).optional().describe('Minimal reproducible steps or script (optional).'),
+  toolName: z.string().max(120).optional().describe('MCP tool name where the issue occurred, if applicable.'),
+  includeDiagnostics: z.boolean().optional().describe('Attach bounded live canvas/browser diagnostics (<= 8 KB) if a session is connected (default: false).'),
+});
+
+export type ReportBugInput = z.infer<typeof ReportBugInputSchema>;
+
+// =============================================================================
 // TOOL GUIDE SCHEMA
 // =============================================================================
 

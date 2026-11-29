@@ -198,6 +198,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Performance ---
   pinepaper_get_performance_metrics: 'Get execution timing and performance statistics.',
   pinepaper_diagnostic_report: 'Generate diagnostic report with token budget analysis.',
+  pinepaper_report_bug: 'Report a PinePaper bug (authenticated; requires PINEPAPER_API_KEY). {title, description, category?, severity?, stepsToReproduce?}',
 
   // --- Agent Flow ---
   pinepaper_agent_start_job: 'Start job. description: user prompt (gets design tips). clearCanvas: true, canvasPreset: instagram|youtube|tiktok. Returns canvasSize.',
