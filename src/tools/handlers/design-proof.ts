@@ -150,8 +150,19 @@ export function checkDesignProof(input: unknown, toolNames: ReadonlySet<string> 
     ...Object.fromEntries(Object.entries(edges).map(([e, ids]) => [`pp:${e}`, ids.map((id) => ({ '@id': id }))])),
     ...Object.fromEntries(unknownKeys.map((k) => [k, node[k]])),
   };
-  // The id is the content's: the same proof recorded twice is one node, and a changed proof is a different one.
-  const digest = createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  // The id is the CLAIM's: what was built, how, on which builds, with what verdict and edges, and the artifact's
+  // hash. Two people who measure the same thing get the same node. What is one author's own is left out of it:
+  // notes, the date, the cost of that run, where their files are, and keys this node does not have. Those are also
+  // the fields a shared store may refuse (free text, local paths), so the id survives their removal.
+  const claim = {
+    subject: String(node.subject).trim().toLowerCase().replace(/\s+/g, ' '),
+    technique: str(node.technique) ? node.technique.trim().toLowerCase() : null,
+    route: node.route, verdict: node.verdict,
+    build: [String(build.serverVersion).trim(), String(build.studioBuildId).trim()],
+    artifact: (artifact && artifact['pp:sha256']) || null,
+    edges: Object.fromEntries(Object.entries(edges).sort(([a], [b]) => a.localeCompare(b)).map(([e, ids]) => [e, [...ids].sort()])),
+  };
+  const digest = createHash('sha256').update(JSON.stringify(claim)).digest('hex');
   const id = str(node['@id']) ? node['@id'].trim() : `proof:${slug(String(node.subject))}-${slug(String(build.studioBuildId)).slice(-12)}-${digest.slice(0, 8)}`;
   return { ok: true, problems: [], unknownKeys, proof: { '@context': PROOF_CONTEXT, '@type': PROOF_TYPE, '@id': id, ...body } };
 }
@@ -180,6 +191,9 @@ export function designProofSchema(): Record<string, unknown> {
       instanceOf: 'the design pattern it demonstrates',
     },
     keys: 'with or without the pp: prefix; a reference is an id string or { "@id": id }',
+    identity: 'the @id is made from subject, technique, route, verdict, engineBuild, the artifact sha256 and the edges. notes, measuredAt, cost, file locations and unknown keys are not part of it.',
+    local: ['notes', 'measuredAt', 'cost', 'sceneSpec @id', 'artifact @id', 'subject as free text'],
+    localNote: 'these describe one author\'s run or are written in their words. A shared store may refuse free text and local paths; an artifact\'s sha256 and the edges are what travel.',
     example: {
       '@type': PROOF_TYPE, subject: 'Sankey diagram, 27 nodes, 40 links', technique: 'native batch', route: 'native', verdict: 'feasible',
       engineBuild: { serverVersion: '1.7.2', studioBuildId: '0.6.0-beta+3e2e046d' }, cost: { wireBytes: 18400, toolCalls: 3 },

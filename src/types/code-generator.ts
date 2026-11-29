@@ -2466,6 +2466,9 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   return `
 // moves_along_path: ${oneLine(sourceId)}${ref ? ` along ${oneLine(ref)}` : ''}
 (function() {
+  // The item and the path may be given by name, as in the other relation doors.
+  const __ms = ${ITEM_REF_ID_JS}(${jsLiteral(sourceId)});
+  const __mr = ${ref ? `${ITEM_REF_ID_JS}(${jsLiteral(ref)})` : 'null'};
   const params = ${JSON.stringify(params)};
   const hasPoints = Array.isArray(params.path) && params.path.length >= 2;
   // A STUDIO THAT RIDES THE PATH ITSELF. From FxTool c16c9dd3 the rule
@@ -2480,19 +2483,19 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
     ${hasDuration ? `params.duration = ${duration};` : ''}
     ${hasDelay ? `params.delay = ${delay};` : ''}
     ${off ? `params.offset = ${JSON.stringify(off)};` : ''}
-    const okN = app.addRelation(${JSON.stringify(sourceId)}, ${JSON.stringify(ref ?? sourceId)}, 'moves_along_path', params);
+    const okN = app.addRelation(__ms, (__mr === null ? __ms : __mr), 'moves_along_path', params);
     if (!okN) return { success: false, error: 'the studio refused the moves_along_path relation.' };
     app.historyManager.saveState();
-    return { success: true, sourceId: ${JSON.stringify(sourceId)}, relationType: 'moves_along_path', route: 'live-path', target: ${JSON.stringify(ref)}, params: params };
+    return { success: true, sourceId: __ms, relationType: 'moves_along_path', route: 'live-path', target: __mr, params: params };
   }
   if (!hasPoints && !params.equation) {
-    ${ref ? `const e = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(ref)});
+    ${ref ? `const e = app.itemRegistry && app.itemRegistry.get(__mr);
     let p = e && e.item;
     if (p && p.className !== 'Path' && p.className !== 'CompoundPath' && typeof p.getItem === 'function') {
       p = p.getItem({ className: 'Path' });
     }
     if (!p || typeof p.getPointAt !== 'function' || !(p.length > 0)) {
-      return { success: false, error: ${JSON.stringify(ref)} + ' is not a path with length — moves_along_path needs a path item, or params.path as points [[x, y], …].' };
+      return { success: false, error: __mr + ' is not a path with length — moves_along_path needs a path item, or params.path as points [[x, y], …].' };
     }
     const N = Math.min(240, Math.max(16, Math.ceil(p.length / 6)));
     params.path = Array.from({ length: N + 1 }, function(_, i) { const q = p.getPointAt(Math.min(p.length, p.length * i / N)); return [q.x, q.y]; });
@@ -2536,16 +2539,16 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   // Before its window opens the relation does not run, so the item stays where
   // it was left — the retest saw it parked at the path END. Put it at the start.
   if (Array.isArray(params.path) && params.path.length) {
-    const src = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(sourceId)});
+    const src = app.itemRegistry && app.itemRegistry.get(__ms);
     const q0 = params.path[0];
     if (src && src.item && src.item.position) { src.item.position.x = Array.isArray(q0) ? q0[0] : q0.x; src.item.position.y = Array.isArray(q0) ? q0[1] : q0.y; }
   }
-  const ok = app.addRelation(${JSON.stringify(sourceId)}, ${JSON.stringify(sourceId)}, 'moves_along_path', params);
+  const ok = app.addRelation(__ms, __ms, 'moves_along_path', params);
   if (!ok) return { success: false, error: 'the studio refused the moves_along_path relation.' };
   app.historyManager.saveState();
-  return { success: true, sourceId: ${JSON.stringify(sourceId)}, relationType: 'moves_along_path', route: 'sampled-points',
+  return { success: true, sourceId: __ms, relationType: 'moves_along_path', route: 'sampled-points',
     points: Array.isArray(params.path) ? params.path.length : 0, speed: params.speed, closed: params.closed,
-    ${ref ? `pathFrom: ${JSON.stringify(ref)},` : ''} window: params.window,
+    ${ref ? `pathFrom: __mr,` : ''} window: params.window,
     ...(__eqTimed ? { duration: params.duration } : {}), ...(__warnings.length ? { warnings: __warnings } : {}) };
 })();`.trim();
 }
@@ -4727,7 +4730,7 @@ export class PinePaperCodeGenerator {
 // Adopt relation preset ${jsLiteral(validated.presetId)} on ${jsLiteral(validated.sourceId)}
 (async function() {
   if (typeof app.applyRelationPreset !== 'function') { return { success: false, error: 'app.applyRelationPreset unavailable — update FxTool' }; }
-  const r = await app.applyRelationPreset(${JSON.stringify(validated.sourceId)}, ${JSON.stringify(validated.presetId)}, ${JSON.stringify(validated.presetValues ?? {})});
+  const r = await app.applyRelationPreset(${ITEM_REF_ID_JS}(${jsLiteral(validated.sourceId)}), ${JSON.stringify(validated.presetId)}, ${JSON.stringify(validated.presetValues ?? {})});
   if (!r || r.ok === false) {
     const why = (r && Array.isArray(r.errors))
       ? r.errors.map(function(e) { return e.field + ': ' + e.reason; }).join('; ')

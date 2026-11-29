@@ -32,6 +32,13 @@ describe('checkDesignProof', () => {
     expect(checkDesignProof(prefixed).proof!['@id']).toBe(checkDesignProof(SANKEY).proof!['@id']);
     expect(checkDesignProof({ ...SANKEY, verdict: 'feasible-with-gaps' }).proof!['@id']).not.toBe(checkDesignProof(SANKEY).proof!['@id']);
   });
+  it('the id is the claim: notes, date, cost and file locations do not change it; a different artifact does', () => {
+    const id = checkDesignProof(SANKEY).proof!['@id'];
+    const mine = { ...SANKEY, notes: 'ran on my laptop', measuredAt: '2026-11-20', cost: { wallMs: 9000 }, sceneSpec: '/Users/me/sankey.json', artifact: '/Users/me/out.mp4', subject: '  Sankey  diagram, 27 NODES, 40 links ' };
+    expect(checkDesignProof(mine).proof!['@id']).toBe(id);
+    expect(checkDesignProof({ ...SANKEY, artifact: { '@id': 'out.mp4', sha256: 'a'.repeat(64) } }).proof!['@id']).not.toBe(id);
+    expect(checkDesignProof({ ...SANKEY, exercises: ['tool:pinepaper_create_item'] }).proof!['@id']).not.toBe(id);
+  });
   it('names every problem at once', () => {
     const c = checkDesignProof({ '@type': 'pp:Circle', route: 'js', cost: { tokens: -1, pixels: 4 }, exercises: ['tool:pinepaper_nope'], artifact: { '@id': 'out.mp4', sha256: 'abc' } });
     expect(c.ok).toBe(false);

@@ -178,7 +178,7 @@ describe('relation presets', () => {
 
   it('a presetId takes the preset path, not the addRelation path', () => {
     const code = genRel({ sourceId: 'a', presetId: 'gentle_orbit' });
-    expect(code).toContain('app.applyRelationPreset("a", "gentle_orbit", {})');
+    expect(code).toContain('("a"), "gentle_orbit", {})');
     expect(code).not.toContain('app.addRelation(');
   });
 
