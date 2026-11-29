@@ -3162,6 +3162,16 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     const __gc = __gd && __gd.category;
     if (__gc === 'ui' || __gc === 'infographics' || __gc === 'captions') { __gp.interactive = true; __interactiveDefault = true; }
   }
+  // THE STUDIO'S OWN LIST DECIDES. This server's names come from the engine's source and can be ahead of the build a
+  // studio serves; the studio answered success for a name it did not have and drew nothing. A studio that cannot say
+  // what it has (no list, an empty one, or one still loading) is not second-guessed.
+  if (typeof app.listGenerators === 'function') {
+    const __gl = await app.listGenerators();
+    const __gn = Array.isArray(__gl) && __gl.pending !== true ? __gl.map(function(g) { return typeof g === 'string' ? g : g && g.name; }).filter(Boolean) : [];
+    if (__gn.length && __gn.indexOf(${jsLiteral(generatorName)}) === -1) {
+      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. It is in the list this server ships, which can be newer than the studio that is running. pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
+    }
+  }
   await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
   return { success: true, generator: ${jsLiteral(generatorName)}, ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
@@ -8395,6 +8405,11 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
     if (!__engineBitrate && __vr && typeof __vr.achievedBitrate === 'number' && typeof __vr.bitrateFloor === 'number' && __vr.achievedBitrate < __vr.bitrateFloor * 0.95) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against a ' + (__vr.bitrateFloor / 1e6).toFixed(1) + ' Mbps floor: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the floor.' });
     }
+    // Broadcast with an explicit bitrate: the studio reports a bitrateFloor only for its own default floor, so this
+    // case came back with no bitrate warning while the file was a twelfth of the constant rate asked for (BCASTBIT170).
+    if (!__engineBitrate && __vr && __asked.broadcast && typeof __asked.bitrate === 'number' && typeof __vr.bitrateFloor !== 'number' && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.95) {
+      __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against the ' + (__asked.bitrate / 1e6).toFixed(1) + ' Mbps constant rate this broadcast export asked for: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the rate.' });
+    }
     if (!__vr || typeof __vr !== 'object') {
       __vw.push({ code: 'encode_options_not_applied', message: 'this studio did not report its encode, so ' + Object.keys(__asked).join(', ') + ' cannot be confirmed — it likely has no broadcast / bitrate support, and the file is an ordinary web encode.' });
     } else {
@@ -8417,7 +8432,8 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
   if (result && result.success) {
     const __mb = __vx && __vx.lastMotionBlur;
     if (__mb) result.motionBlur = __mb;
-    else {
+    else if (${motionBlur.subframes === 1 ? 'false' : 'true'}) {
+      // subframes: 1 is one render per frame, which is no blur: there is nothing for the studio to report (SUBBLUR170).
       result.fidelity = result.fidelity || { warnings: [] };
       result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'motion_blur_not_applied', message: 'motionBlur was asked for, but this studio did not report applying it: it predates motion blur (FxTool #55), so the video has none.' }]);
     }

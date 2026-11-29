@@ -358,7 +358,15 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ## What's new in 1.7.2
 
+### Changed
+
+- `pinepaper-mcp render` reports the studio build that drew the file, whether the file repeats byte for byte (`bitExact`, for MP4 and WebM), and every warning the export raised. With `--json` these are the `studioBuild`, `liveBuild`, `bitExact` and `warnings` fields; before, the command printed the hash and dropped them.
+- `pinepaper_execute_generator` and the batch `execute_generator` op refuse a generator the running studio does not have, by name, with the count it does have. The server's list can be newer than the studio in front of it, and such a call used to answer success with nothing drawn.
+
 ### Fixed
+
+- `pinepaper_agent_export` with `broadcast: true` and an explicit `bitrate` now warns `bitrate_below_floor` when the file comes out well under the rate asked for. The warning was raised only for the default broadcast floor, so this case returned no bitrate warning at all.
+- `motionBlur: { subframes: 1 }` no longer warns `motion_blur_not_applied`. One render per frame is no blur, as documented, so there is nothing to report.
 
 - `pinepaper_camera` (`zoom`, `pan`, `move_to`, `reset`) and `pinepaper_font` (`create_space`, `create_glyph`) now check their arguments before using them. A `duration`, `level`, `amount`, `x`, `y`, `zoom` or `width` that is not a finite number is refused with the argument's name, and a path id containing a quote is reported as written.
 

@@ -60,6 +60,38 @@ const STILL_FORMATS = new Set(['png', 'pdf', 'jpg', 'jpeg', 'webp']);
  * refuses an fps for one, so `render -f png` failed on every starter. For a still only a flag the person typed is
  * passed (and the export says why it is refused).
  */
+
+/**
+ * The part of an export reply that says what was rendered and how far to trust it, for `render --json`: which studio
+ * build drew it, whether the file repeats byte for byte, and every warning the export raised. The command used to
+ * print the hash and drop these, so a script could not tell which build made a file or that a warning had been raised.
+ */
+export function renderReceipt(data: Record<string, unknown> | null | undefined): {
+  studioBuild?: string;
+  liveBuild?: string;
+  bitExact?: boolean;
+  warnings: Array<{ code?: string; message: string }>;
+} {
+  const d = data ?? {};
+  const video = (d.video ?? {}) as Record<string, unknown>;
+  const fidelity = (d.fidelity ?? {}) as { warnings?: unknown };
+  const warnings: Array<{ code?: string; message: string }> = [];
+  for (const w of Array.isArray(fidelity.warnings) ? fidelity.warnings : []) {
+    if (typeof w === 'string') warnings.push({ message: w });
+    else if (w && typeof w === 'object' && typeof (w as { message?: unknown }).message === 'string') {
+      const { code, message } = w as { code?: unknown; message: string };
+      warnings.push(typeof code === 'string' ? { code, message } : { message });
+    }
+  }
+  if (typeof d.warning === 'string' && d.warning) warnings.push({ message: d.warning });
+  return {
+    ...(typeof d.studioBuild === 'string' ? { studioBuild: d.studioBuild } : {}),
+    ...(typeof d.liveBuild === 'string' ? { liveBuild: d.liveBuild } : {}),
+    ...(typeof video.bitExact === 'boolean' ? { bitExact: video.bitExact } : {}),
+    warnings,
+  };
+}
+
 export function timingFor(
   format: string,
   flags: { fps?: number; duration?: number },
@@ -160,6 +192,9 @@ export const renderCommand: CliCommand = {
             format,
             bytes,
             sha256,
+            frameDigest: undefined as string | undefined,
+            frames: undefined as number | undefined,
+            ...renderReceipt(extRes.data as Record<string, unknown> | null),
             loadMs: loaded.loadMs,
             exportMs: Date.now() - expStart,
           };
@@ -207,6 +242,7 @@ export const renderCommand: CliCommand = {
           frameDigest: receipt.frameDigest,
           frames: receipt.frames,
           warning: dataObj.warning,
+          ...renderReceipt(dataObj as Record<string, unknown>),
           loadMs: loaded.loadMs,
           exportMs,
         };
@@ -228,7 +264,8 @@ export const renderCommand: CliCommand = {
       console.log(`  SHA256: ${result.sha256}`);
       if (result.frameDigest) console.log(`  Digest: ${result.frameDigest} (${result.frames ?? '?'} frames)`);
       console.log(`  Time:   load ${result.loadMs} ms, export ${result.exportMs} ms`);
-      if (result.warning) console.log(`  Warn:   ${result.warning}`);
+      if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
+      for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
       return 0;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
