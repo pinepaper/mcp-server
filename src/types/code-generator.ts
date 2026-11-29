@@ -2816,7 +2816,7 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
   return `easing ${name} is on the first keyframe, where it has no effect by default: easing shapes the segment ARRIVING at a keyframe. Put it on the keyframe you are moving to, or pass easingAt: 'departure' to read every easing as the move LEAVING its key (current studio).`;
 }
 
-function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt }: { append?: boolean; easingAt?: 'arrival' | 'departure' } = {}): string {
+function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt, itemExpr }: { append?: boolean; easingAt?: 'arrival' | 'departure'; itemExpr?: string } = {}): string {
   // A KEY THAT LEAVES A PROPERTY OUT (round 9 HH, engine 2.30): the engine
   // treats the gap as a break in that property's track rather than holding or
   // interpolating across it, silently. Named here — which keys lack which
@@ -2842,7 +2842,19 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
     : '';
   const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt });
   const easingNote = firstEase ? `, note: ${JSON.stringify(firstEase)}` : '';
-  return `${easingNote}${sizekeyPairNote}${gapNote}`;
+  // HOLD BEFORE THE FIRST KEY (FONTSZFS40 … IMGSCALE170). The studio draws the first key's values from the start of
+  // the timeline, whatever the item was created with, so a track that begins later than 0 cannot stage an entrance
+  // pose unless that is said. An appended tail continues a track that already starts earlier.
+  const firstKey = keyframes.length ? keyframes.reduce((a, k) => (k.time < a.time ? k : a)) : null;
+  const firstProps = firstKey ? Object.keys((firstKey as { properties?: object }).properties ?? {}) : [];
+  const firstKeyNote = firstKey && firstKey.time > 0 && !append && firstProps.length
+    ? `, firstKeyWarning: ${JSON.stringify(`the first key is at time ${firstKey.time}: until then the item is drawn with that key's values (${firstProps.join(', ')}), not the ones it was created with. To hold the created look first, add a key at time 0 with those values, and a second one where the move should begin.`)}`
+    : '';
+  // A WRAP IS COMPUTED ONCE (FITREFLOW40, TXTFLOW170): the studio does not re-break lines as a keyed size changes.
+  const reflowNote = itemExpr && allProps.includes('fontSize')
+    ? `, ...((function() { const w = app.getItemById ? app.getItemById(${itemExpr}) : null; return w && w.data && typeof w.data.wrapWidth === 'number' ? { reflowWarning: 'this text is wrapped to ' + w.data.wrapWidth + ' px, and the wrap does not follow a keyed fontSize: the line breaks stay as they were made, so the block grows or shrinks past that width as the size changes. For a size change that keeps the wrap, key scale; or re-wrap at the final size with pinepaper_modify_item.' } : {}; })())`
+    : '';
+  return `${easingNote}${sizekeyPairNote}${gapNote}${firstKeyNote}${reflowNote}`;
 }
 
 /**
@@ -2973,7 +2985,7 @@ function generateKeyframeAnimateCode(
   // never applies — a Ken Burns eased only there rendered linear. Said in the
   // result rather than silently moved: moving it would change what the other
   // keys the caller wrote mean.
-  const __notes = keyframeResultNotes(keyframes, { append, easingAt });
+  const __notes = keyframeResultNotes(keyframes, { append, easingAt, itemExpr: ID });
   const textKeysJs = unanimatedTextKeysJs(keyframes.flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
   const textKeyCheck = textKeysJs ? `
   const __ignored = ${textKeysJs};
@@ -6796,7 +6808,7 @@ ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}
 app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
-return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend })}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
+return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, itemExpr: 'targetId' })}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;
       }
 

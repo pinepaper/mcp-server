@@ -1,0 +1,57 @@
+/**
+ * Two things a keyframe track does that the reply did not say, measured on production 2026-11-29 (build 3e2e046d):
+ *
+ * - A track whose first key is later than 0 shows that key's values from the start: an item created at x 300,
+ *   opacity 1 with a first key at t=1 {x: 800, opacity: 0.2} is drawn at 800 / 0.2 from t=0 (FONTSZFS40 … IMGSCALE170).
+ * - A wrapped text keeps the line breaks it was created with: fontSize keyed 30 -> 90 on a 400 px wrap stays three
+ *   lines and grows to 1106 px wide (FITREFLOW40, TXTFLOW170).
+ */
+import { describe, it, expect } from 'bun:test';
+import { codeGenerator } from '../../types/code-generator.js';
+
+const run = (keyframes: Array<Record<string, unknown>>, data: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => {
+  const item: any = { data: { ...data }, content: 'a\nb' };
+  const entry = { item, id: 'item_1' };
+  const app: any = {
+    getItemById: () => item, itemRegistry: { get: () => entry, getAll: () => [entry] }, historyManager: { saveState() {} },
+    addAnimation: (_id: unknown, keys: any[]) => { item.data.keyframes = keys; },
+  };
+  const code = codeGenerator.generateKeyframeAnimate({ itemId: 'item_1', keyframes, ...extra } as never);
+  return new Function('app', 'return ' + code.replace(/^\/\/.*\n/, '').replace(/;\s*$/, ''))(app) as { success: boolean; firstKeyWarning?: string; reflowWarning?: string };
+};
+
+describe('a first key later than 0', () => {
+  it('says the item shows that key from the start, and how to stage the created look', () => {
+    const r = run([{ time: 1, properties: { x: 800, opacity: 0.2 } }, { time: 2, properties: { x: 1000, opacity: 1 } }]);
+    expect(r.success).toBe(true);
+    expect(r.firstKeyWarning).toContain('first key is at time 1');
+    expect(r.firstKeyWarning).toContain('x, opacity');
+    expect(r.firstKeyWarning).toContain('time 0');
+  });
+  it('is silent when the track starts at 0', () => {
+    const r = run([{ time: 0, properties: { x: 300 } }, { time: 2, properties: { x: 1000 } }]);
+    expect(r.firstKeyWarning).toBeUndefined();
+  });
+  it('is silent for an appended tail, which continues a track that already starts earlier', () => {
+    const r = run([{ time: 3, properties: { x: 5 } }], { keyframes: [{ time: 0, properties: { x: 0 } }] }, { append: true });
+    expect(r.firstKeyWarning).toBeUndefined();
+  });
+});
+
+describe('fontSize keyed on a wrapped text', () => {
+  const keys = [{ time: 0, properties: { fontSize: 30 } }, { time: 2, properties: { fontSize: 90 } }];
+  it('says the wrap does not follow', () => {
+    const r = run(keys, { wrapWidth: 400 });
+    expect(r.reflowWarning).toContain('wrapped to 400 px');
+    expect(r.reflowWarning).toContain('line breaks');
+  });
+  it('is silent on text that is not wrapped, and for keys that do not change the size', () => {
+    expect(run(keys).reflowWarning).toBeUndefined();
+    expect(run([{ time: 0, properties: { x: 1 } }, { time: 1, properties: { x: 2 } }], { wrapWidth: 400 }).reflowWarning).toBeUndefined();
+  });
+  it('the batch op carries both warnings too', () => {
+    const batch = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'keyframe_animate', itemId: 'item_1', keyframes: [{ time: 1, properties: { fontSize: 30 } }, { time: 2, properties: { fontSize: 90 } }] }] } as never);
+    expect(batch).toContain('firstKeyWarning');
+    expect(batch).toContain('reflowWarning');
+  });
+});

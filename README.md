@@ -361,6 +361,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 ### Changed
 
 - `pinepaper-mcp render` reports the studio build that drew the file, whether the file repeats byte for byte (`bitExact`, for MP4 and WebM), and every warning the export raised. With `--json` these are the `studioBuild`, `liveBuild`, `bitExact` and `warnings` fields; before, the command printed the hash and dropped them.
+- `pinepaper_keyframe_animate` and the batch `keyframe_animate` op say two things a track does that the reply left out. `firstKeyWarning`: when the first key is later than time 0, the item is drawn with that key's values from the start, not the ones it was created with; the warning names the properties and how to hold the created look. `reflowWarning`: a wrapped text keeps the line breaks it was made with, so a keyed `fontSize` grows or shrinks the block past its wrap width.
 - `pinepaper_execute_generator` and the batch `execute_generator` op refuse a generator the running studio does not have, by name, with the count it does have. The server's list can be newer than the studio in front of it, and such a call used to answer success with nothing drawn.
 
 ### Fixed
