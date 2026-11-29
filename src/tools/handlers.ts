@@ -331,7 +331,7 @@ const SAVE_THRESHOLD_BYTES = 180_000; // ~180KB base64 ≈ 135KB decoded
  * raising PINEPAPER_TIMEOUT just moves the execution to a protocol error —
  * which is why that case says so out loud rather than failing obscurely later.
  */
-const EXPORT_GOVERNOR_DEFAULT_MS = 300_000;
+const EXPORT_GOVERNOR_DEFAULT_MS = 600_000;
 
 function exportGovernorTimeoutMs(): number {
   const raw = Number(env('PINEPAPER_EXPORT_TIMEOUT'));
@@ -2344,6 +2344,7 @@ export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   set_canvas_size: ['height', 'preset', 'width'],
   apply_mask: ['itemId', 'maskOptions', 'maskPreset', 'maskType'],
   apply_effect: ['effectParams', 'effectType', 'itemId'],
+  add_filter: ['filterType', 'itemId', 'itemIds', 'layer', 'namePattern', 'params'],
   pattern: ['action', 'id', 'kind', 'members', 'params', 'window'],
 };
 /** Hints for the slips that land on a key another op type reads. */
@@ -3924,9 +3925,16 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             return errorResult(ErrorCodes.VALIDATION_ERROR, `${input.filterType} ${k} must be ${r[0]}..${r[1]} (got ${v}).`, { filterType: input.filterType, param: k, range: r });
           }
         }
+        const target = {
+          ...(input.layer !== undefined ? { layer: input.layer } : {}),
+          ...(input.itemId !== undefined ? { itemId: input.itemId } : {}),
+          ...(input.itemIds !== undefined ? { itemIds: input.itemIds } : {}),
+          ...(input.namePattern !== undefined ? { namePattern: input.namePattern } : {}),
+        };
         const code = codeGenerator.generateAddFilter(
           input.filterType,
-          input.params as Record<string, unknown>
+          input.params as Record<string, unknown>,
+          Object.keys(target).length ? target : undefined,
         );
         const description = `Adds ${input.filterType} filter to the canvas`;
         return executeOrGenerate(code, description, options, 'pinepaper_add_filter');
