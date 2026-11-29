@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool 3e2e046d 3e2e046dfb3b9fc98201713a1fab1f624b77f161
+ * Source: FxTool origin/main 785d593830e9a352a2205d3d87f87b279787fe2d
  *   js/core/KeyframeInterpolator.js  sha256: cd14cee8d3da63f7
  *   js/world3d/worlds.js  sha256: 0e0973f7587c06e1
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -15,9 +15,9 @@
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/RelationRegistry.js  sha256: 02fae7561ad649d3
  *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: af7bb654e4699908
+ *   js/PinePaper.js  sha256: 4f4af992e04f8124
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
- *   js/GeneratorRegistry.js  sha256: 9ffc650e32482431
+ *   js/GeneratorRegistry.js  sha256: b3bdf7418327ab37
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
  */
@@ -245,7 +245,7 @@ export const ENGINE_SFX = [
   'vinyl_crackle',
 ] as const;
 
-/** 97 generators: every name GeneratorRegistry.js registers. */
+/** 106 generators: every name GeneratorRegistry.js registers. */
 export const ENGINE_GENERATOR_NAMES = [
   'drawTruchet',
   'drawHalftone',
@@ -269,6 +269,15 @@ export const ENGINE_GENERATOR_NAMES = [
   'drawFunnel',
   'drawComparisonSplit',
   'drawBeatCaptions',
+  'drawStoryboardPanel',
+  'drawSpeechScene',
+  'drawChapterCard',
+  'drawQuoteCard',
+  'drawAnnouncementBanner',
+  'drawGreetingCard',
+  'drawFlashcard',
+  'drawConceptExplainer',
+  'drawQuizCard',
   'drawWorksheet',
   'drawWordSearch',
   'drawTracingSheet',
