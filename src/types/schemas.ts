@@ -5717,9 +5717,9 @@ export const RiggingInputSchema = z.object({
    * animation that is literally a graph over the poses in the Poses panel.
    */
   sequence: z.array(z.object({
-    t: z.number().describe('Time (normalized within the clip unless duration is given).'),
+    t: z.number().describe('Time of the key on the scene clock, in seconds.'),
     pose: z.string().optional().describe('Saved pose id.'),
-    angles: z.record(z.string(), z.number()).optional().describe('Inline { boneId: angleDeg }.'),
+    angles: z.record(z.string(), z.number()).optional().describe('Inline { boneId: angleDeg }, in degrees.'),
     ease: z.string().optional(),
   })).optional().describe('Pose keys — play_pose_sequence.'),
   /**

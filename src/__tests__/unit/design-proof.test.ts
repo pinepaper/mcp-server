@@ -81,6 +81,12 @@ describe('pinepaper_design_proof', () => {
     expect(JSON.parse(readFileSync(a.j.filePath, 'utf8'))['pp:subject']).toBe(SANKEY.subject);
     expect((await call({ action: 'record', proof: SANKEY })).j).toMatchObject({ recorded: false, alreadyRecorded: true });
     expect(readdirSync(join(dir, 'proofs'))).toHaveLength(1);
+    // The same claim with other notes is the same node: it is not written twice, and it does not replace the first.
+    const renoted = await call({ action: 'record', proof: { ...SANKEY, notes: 'second look' } });
+    expect(renoted.j.id).toBe(a.j.id);
+    expect(renoted.r.isError).toBe(true);
+    expect(renoted.j.error).toContain('same claim');
+    expect(readdirSync(join(dir, 'proofs'))).toHaveLength(1);
     const clash = await call({ action: 'record', proof: { ...SANKEY, '@id': a.j.id, verdict: 'infeasible' } });
     expect(clash.r.isError).toBe(true);
     expect(clash.j.error).toContain('supersedes');

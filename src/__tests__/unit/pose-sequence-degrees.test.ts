@@ -23,3 +23,14 @@ describe('play_pose_sequence units', () => {
     expect(sequenceSent([{ t: 0, pose: 'pose_1' }])).toEqual([{ t: 0, pose: 'pose_1' }]);
   });
 });
+
+describe('pose angles read back in the unit a pose takes', () => {
+  const run = (code: string, R: unknown) => new Function('app', `return ${code.replace(/^(\s*\/\/[^\n]*\n)+/, '').trim().replace(/;\s*$/, '')}`)({ riggingSystem: R, historyManager: { saveState() {} } });
+  it('list_bones adds angleDeg beside the stored radians', async () => {
+    const R = { listBones: () => [{ id: 'bone_1', name: 'upper', angle: Math.PI / 2 }] };
+    const r = await run(codeGenerator.generateRigging({ action: 'list_bones', skeletonId: 'skeleton_1' } as never), R);
+    expect(r.bones[0]).toMatchObject({ id: 'bone_1', angleDeg: 90 });
+    expect(r.bones[0].angle).toBeCloseTo(Math.PI / 2, 10);
+    expect(r.units).toContain('degrees');
+  });
+});

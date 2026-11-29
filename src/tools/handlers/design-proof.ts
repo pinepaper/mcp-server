@@ -236,7 +236,7 @@ async function dispatchDesignProof(args: Record<string, unknown>, _options?: Han
     if (existsSync(path)) {
       const had = await readFile(path, 'utf8');
       if (had === text) return reply({ success: true, action, recorded: false, alreadyRecorded: true, id, filePath: path, proof: check.proof, ...unknown });
-      return reply({ success: false, action, id, filePath: path, error: `a different proof is already recorded as ${id}. A proof is not edited: record the new measurement under its own @id (or leave @id out) and name the old one in supersedes.` }, true);
+      return reply({ success: false, action, id, filePath: path, error: `${id} is already recorded with different content. A proof is not edited. If this is a new measurement (another build, another verdict, another artifact), its claim differs and it gets its own id: record it with the old one named in supersedes. If only the notes, date, cost or file locations differ, it is the same claim and the recorded file stands.` }, true);
     }
     await mkdir(proofsDir(), { recursive: true });
     await writeFile(path, text, 'utf8');

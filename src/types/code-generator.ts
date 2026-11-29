@@ -17370,8 +17370,10 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         // { boneId: angleDeg } and nothing else returns a bone id.
         return wrap('Rigging: list bones',
           `  if (typeof R.listBones !== 'function') { return { success: false, error: 'listBones unavailable — update FxTool' }; }
-  const bones = R.listBones(${S(input.skeletonId)});
-  return { success: true, action: 'list_bones', bones: bones, count: bones.length };`);
+  // A bone's angle is stored in RADIANS, and every door that WRITES an angle takes DEGREES. Read back as stored, a
+  // listed angle put into a pose was 57 times too large; angleDeg is the same angle in the unit a pose takes.
+  const bones = R.listBones(${S(input.skeletonId)}).map(function(b) { return typeof b.angle === 'number' ? Object.assign({}, b, { angleDeg: Math.round(b.angle * 180 / Math.PI * 1000) / 1000 }) : b; });
+  return { success: true, action: 'list_bones', bones: bones, count: bones.length, units: 'angleDeg is degrees, the unit an inline pose takes; angle is the same value in radians, as the studio stores it' };`);
       case 'list_pose_libraries':
         return wrap('Rigging: list pose libraries',
           `  return (async function() {
@@ -17420,7 +17422,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (!skeletonId || typeof R.applyBoneAngles !== 'function') { return { success: false, action: 'interpolate_poses', boneAngles: angles, error: 'the blend was computed but could not be applied: this studio does not say which skeleton pose ' + ${S(input.poseIdA)} + ' belongs to. Apply boneAngles yourself, or key them with add_pose_keyframe.' }; }
   R.applyBoneAngles(skeletonId, angles);
   if (app.historyManager) app.historyManager.saveState();
-  return { success: true, action: 'interpolate_poses', t: ${input.t ?? 0.5}, skeletonId: skeletonId, applied: true, boneAngles: angles };`);
+  return { success: true, action: 'interpolate_poses', t: ${input.t ?? 0.5}, skeletonId: skeletonId, applied: true, boneAngles: angles, boneAnglesDeg: Object.fromEntries(Object.entries(angles).map(function(e) { return [e[0], typeof e[1] === 'number' ? Math.round(e[1] * 180 / Math.PI * 1000) / 1000 : e[1]]; })), units: 'boneAnglesDeg is degrees, the unit an inline pose takes; boneAngles is radians, as the studio stores it' };`);
       case 'play_pose_sequence': {
         const opts = S({
           ...(input.loop !== undefined ? { loop: input.loop } : {}),

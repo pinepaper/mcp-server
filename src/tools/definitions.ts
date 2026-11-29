@@ -3466,7 +3466,7 @@ NOT LIP SYNC. \`say\` opens and closes a mouth for the length of a line. Matchin
 WORKFLOW: create_skeleton → add_bone (×N, parent them into a hierarchy) → attach_item (bind shapes to bones) → optionally create_ik_chain → animate with add_pose_keyframe (or save_pose then reference it).
 
 POSE MOTION — build a performance out of saved poses:
-- START HERE on a rig you did not build yourself: list_bones gives the ids an inline pose needs ({ boneId: angleDeg }), and list_pose_libraries + load_pose_library give a fresh rig a stock walk/run/jump set to work with. A newly rigged character has ZERO saved poses, so without one of these there is nothing to sequence.
+- START HERE on a rig you did not build yourself: list_bones gives the ids an inline pose needs ({ boneId: angleDeg }) and each bone's current angle as angleDeg, and list_pose_libraries + load_pose_library give a fresh rig a stock walk/run/jump set to work with. A newly rigged character has ZERO saved poses, so without one of these there is nothing to sequence.
 - save_pose / list_poses / load_pose / interpolate_poses: the pose library. A pose is a snapshot of bone angles; everything below is a graph over these.
 - play_pose_sequence: one clip — { skeletonId, sequence: [{ t (seconds), pose (a saved pose id) | angles ({ boneId: angleDeg }), ease? }], loop? }. Angles are DEGREES, relative to the parent bone, as in add_pose_keyframe. ONE sequence per skeleton — starting another replaces it.
 - stitch_poses: join CLIPS into one continuous performance (walk ×3 → jump → land → idle) and install it as a single sequence. This is how you get a transition rather than a cut.
