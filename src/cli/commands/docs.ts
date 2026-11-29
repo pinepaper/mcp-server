@@ -3,7 +3,7 @@
  * examples, and official PinePaper web URLs.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { RESOURCE_CONTENTS, RESOURCES } from '../../index.js';
 import { boolFlag, suggestCommand } from '../args.js';

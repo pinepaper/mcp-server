@@ -9,7 +9,7 @@
  * - `save`:   the bytes could not be prepared for disk (a data URL with no payload, a decode that produced nothing).
  * - `write`:  the file system refused the write, or the file is missing or empty when read back.
  */
-import { stat } from 'node:fs/promises';
+import { stat } from '../utils/fs.js';
 
 export type ExportStep = 'export' | 'save' | 'write';
 

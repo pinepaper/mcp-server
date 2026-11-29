@@ -6109,7 +6109,7 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
       }
       const file = lang ? `README.${lang}.md` : 'README.md';
       try {
-        const { readFileSync } = await import('node:fs');
+        const { readFileSync } = await import('./utils/fs.js');
         const { fileURLToPath } = await import('node:url');
         const { dirname, join } = await import('node:path');
         const here = dirname(fileURLToPath(import.meta.url));

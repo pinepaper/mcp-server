@@ -7,7 +7,7 @@
  *   H.264 files whose bytes differ still prove the same pictures when their frame digests agree.
  */
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream } from '../utils/fs.js';
 import { resolve as resolvePath } from 'node:path';
 import { env } from '../utils/env.js';
 
@@ -262,7 +262,7 @@ export async function segmentStreams(filePath: string): Promise<{ ok: boolean; s
  * list file holds absolute paths, quoted for the demuxer; -safe 0 lets it read them.
  */
 export async function concatSegments(segments: string[], listFile: string, outFile: string, opts: { audio?: boolean; format?: string; videoOnly?: boolean } = {}): Promise<{ ok: boolean; reason?: string }> {
-  const { writeFile } = await import('node:fs/promises');
+  const { writeFile } = await import('../utils/fs.js');
   const quote = (p: string) => `'${resolvePath(p).replace(/'/g, "'\\''")}'`;
   await writeFile(listFile, segments.map((p) => `file ${quote(p)}`).join('\n') + '\n', 'utf-8');
   const audio = opts.videoOnly ? ['-an'] : opts.audio ? (opts.format === 'webm' ? ['-c:a', 'libopus', '-b:a', '128k'] : ['-c:a', 'aac', '-b:a', '192k']) : [];
@@ -324,11 +324,11 @@ export async function deliverAacIfOpus(filePath: string, format: string, exportR
     const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', resolvePath(filePath), '-map', '0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', AAC_REMUX_BITRATE,
       '-movflags', '+faststart', resolvePath(tmp)], 300_000);
     if (r.ok) {
-      const { rename } = await import('node:fs/promises');
+      const { rename } = await import('../utils/fs.js');
       await rename(tmp, filePath);
       return { action: 'transcoded', audio: { codec: 'aac', transcodedFrom: 'opus', bitrate: AAC_REMUX_BITRATE }, preRemux: before };
     }
-    await (await import('node:fs/promises')).unlink(tmp).catch(() => undefined);
+    await (await import('../utils/fs.js')).unlink(tmp).catch(() => undefined);
     if (!shareReady) return { action: 'kept-opus', note: `the audio is Opus (this browser has no AAC encoder) and re-encoding it to AAC failed: ${r.stderr.trim() || 'ffmpeg gave no reason'}. The file plays in browsers; WhatsApp and many players reject it.` };
     return { action: 'refuse', message: `refused for ${platform}: the audio could only be Opus and re-encoding it to AAC failed (${r.stderr.trim() || 'no reason'}), and ${platform} needs H.264 + AAC in MP4.` };
   }

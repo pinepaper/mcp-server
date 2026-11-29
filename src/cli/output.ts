@@ -2,7 +2,7 @@
  * Shared CLI output formatting, JSON envelopes, and project/scene file loading.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from '../utils/fs.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CallToolResult } from '../mcp/index.js';

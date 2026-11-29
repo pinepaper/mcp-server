@@ -33,6 +33,12 @@ describe('capability footprint of the published code', () => {
     expect(using(/process\.env/)).toEqual(['utils/env.ts', 'utils/safe-fetch.ts']);
   });
 
+  it('opens the filesystem module in utils/fs.ts only: one import, so the list there is everything the package can do to a disk', () => {
+    expect(using(/['"](node:)?fs(\/promises)?['"]/)).toEqual(['utils/fs.ts']);
+    const fsModule = files.find((f) => f.rel === 'utils/fs.ts')!.code;
+    expect(fsModule.match(/['"](node:)?fs(\/promises)?['"]/g)).toHaveLength(1);
+  });
+
   it('runs no command: ffmpeg / ffprobe live in packages/mcp-ffmpeg, bundled in the .mcpb only', () => {
     expect(using(/child_process/)).toEqual([]);
   });

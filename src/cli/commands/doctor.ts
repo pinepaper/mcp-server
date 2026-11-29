@@ -3,7 +3,7 @@
  * Studio connectivity, export folder, and optional FFmpeg add-on.
  */
 
-import { accessSync, constants, existsSync } from 'node:fs';
+import { accessSync, constants, existsSync } from '../../utils/fs.js';
 import { dirname, resolve } from 'node:path';
 import { PinePaperBrowserController, probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
 import { hasFfmpegAddon } from '../../tools/export-file-receipt.js';

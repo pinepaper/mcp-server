@@ -19,8 +19,8 @@
  */
 import { createHash } from 'node:crypto';
 import { boundedStructured } from './reply-fields.js';
-import { mkdir, stat, copyFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdir, stat, copyFile } from '../utils/fs.js';
+import { existsSync } from '../utils/fs.js';
 import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
 import { hasFfmpeg, hasFfmpegAddon, segmentStreams, concatSegments, muxAudio, muxSilence } from './export-file-receipt.js';

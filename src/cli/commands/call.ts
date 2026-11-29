@@ -3,7 +3,7 @@
  * PinePaper's MCP tools from shell scripts, CI, or coding agents.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync } from '../../utils/fs.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { GUARDED_TOOLS } from '../../tools/stale-build-guard.js';

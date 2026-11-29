@@ -6,7 +6,7 @@
  * choice and is not checked here.
  */
 
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from '../utils/fs.js';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 function realOrSelf(p: string): string {

@@ -20,7 +20,7 @@
  * (a saved scene, a brand_kit logo), so it is read without the switch, and a
  * save / restore round trip keeps working.
  */
-import { realpath } from 'node:fs/promises';
+import { realpath } from './fs.js';
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path';
 import { env } from './env.js';
 import { getExportDir } from './export-dir.js';

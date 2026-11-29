@@ -15,7 +15,7 @@
  * function below, so it is unit-tested without a browser.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from '../../utils/fs.js';
 import { join } from 'node:path';
 import type { Page } from 'puppeteer';
 import { checkUrl, safeFetch } from '../../utils/safe-fetch.js';

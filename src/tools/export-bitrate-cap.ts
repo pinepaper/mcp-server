@@ -31,7 +31,7 @@
  * with an argument array, absolute paths, a timeout. No user string is placed in an argument: the only values are
  * paths this server made absolute, and integers checked here.
  */
-import { rename, unlink } from 'node:fs/promises';
+import { rename, unlink } from '../utils/fs.js';
 import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
 import { hasFfmpeg, hasFfmpegAddon, runFfmpegTool, sha256OfFile } from './export-file-receipt.js';
 

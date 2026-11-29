@@ -12,7 +12,7 @@ import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from '../utils/fs.js';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 

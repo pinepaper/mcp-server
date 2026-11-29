@@ -7,7 +7,7 @@
  */
 
 import type { CallToolResult } from '../../mcp/index.js';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { errorResult, executeOrGenerate, getExecutionMode, type HandlerOptions } from '../handlers.js';
 import { getBrowserController } from '../../browser/puppeteer-controller.js';

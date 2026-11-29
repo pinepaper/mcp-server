@@ -8,7 +8,7 @@
  * Don't hardcode version strings anywhere else.
  */
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from './utils/fs.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 

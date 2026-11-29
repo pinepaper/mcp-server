@@ -197,7 +197,7 @@ import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
-import { writeFile, mkdir, appendFile, unlink, readFile, stat } from 'node:fs/promises';
+import { writeFile, mkdir, appendFile, unlink, readFile, stat } from '../utils/fs.js';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
@@ -5295,7 +5295,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             );
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform);
             if (delivery.action === 'refuse') {
-              await (await import('node:fs/promises')).unlink(filePath).catch(() => undefined);
+              await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
@@ -5373,7 +5373,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const { filePath, fileSize: savedSize } = await saveExportToFile(data, format, input.platform || 'auto');
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform);
             if (delivery.action === 'refuse') {
-              await (await import('node:fs/promises')).unlink(filePath).catch(() => undefined);
+              await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });

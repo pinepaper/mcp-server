@@ -3,7 +3,7 @@
  * load a scene or batch onto the canvas, and optionally watch for file edits.
  */
 
-import { watch, type FSWatcher } from 'node:fs';
+import { watch, type FSWatcher } from '../../utils/fs.js';
 import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 import { handleToolCall, type HandlerOptions } from '../../tools/handlers.js';
 import { env } from '../../utils/env.js';

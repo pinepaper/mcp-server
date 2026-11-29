@@ -7,7 +7,7 @@
  */
 
 import type { CallToolResult } from '../../mcp/index.js';
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confineAssetPath } from '../../utils/asset-paths.js';

@@ -3,7 +3,7 @@
  * and render throughput/determinism using built-in presets or a user scene.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from '../../utils/fs.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sha256OfFile } from '../../tools/export-file-receipt.js';

@@ -3,7 +3,7 @@
  * into MP4, WebM, GIF, APNG, SVG, PNG, PDF, or standalone HTML.
  */
 
-import { copyFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
 import { sha256OfFile } from '../../tools/export-file-receipt.js';
 import { handleToolCall } from '../../tools/handlers.js';

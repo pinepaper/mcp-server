@@ -3,7 +3,7 @@
  * keyframe PNGs or a tiled contact sheet from a PinePaper scene or batch.
  */
 
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from '../../utils/fs.js';
 import { dirname, join, resolve } from 'node:path';
 import { handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';

@@ -11,8 +11,8 @@
  * (asset-paths.ts): two copies of the default would refuse the server's own
  * exports the day they disagreed.
  */
-import { existsSync } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { existsSync } from './fs.js';
+import { readFile, realpath, stat } from './fs.js';
 import { homedir, tmpdir } from 'node:os';
 import { basename, extname, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

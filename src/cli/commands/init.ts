@@ -3,7 +3,7 @@
  * (`pinepaper.json` + `scene.batch.json`).
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from '../../utils/fs.js';
 import { basename, join, resolve } from 'node:path';
 import { boolFlag, strFlag, suggestCommand } from '../args.js';
 import { emitJson, failWith, type ProjectConfig } from '../output.js';

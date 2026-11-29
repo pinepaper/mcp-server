@@ -8,7 +8,7 @@
  * scene uses 3D world or unserialized JS callbacks, or `N` clamps to 1), falls back cleanly to a
  * single-page export and explains why.
  */
-import { mkdtemp, mkdir, rename, rm, stat, copyFile, unlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, rename, rm, stat, copyFile, unlink } from '../utils/fs.js';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
