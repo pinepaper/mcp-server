@@ -66,8 +66,10 @@ describe('pinepaper_font create_glyph', () => {
  */
 describe('no top-level argument of any tool is written into page code as code', () => {
   type Prop = { type?: string; enum?: unknown[] };
+  const REACHED_FLOOR = 2500;
   const NUM = `0); globalThis.${MARK} = 1; ((0`;
-  const STR = `x'"\`); globalThis.${MARK} = 1; (('`;
+  // One payload per quote kind: with both in one string, a raw landing inside '…' could be hidden by the later ".
+  const STRS = [`x'); globalThis.${MARK} = 1; (('`, `x"); globalThis.${MARK} = 1; (("`, `x\`); globalThis.${MARK} = 1; ((\``];
   const sample = (p?: Prop): unknown =>
     p?.enum ? p.enum[0] : p?.type === 'number' || p?.type === 'integer' ? 1 : p?.type === 'boolean' ? true : p?.type === 'array' ? [] : p?.type === 'object' ? {} : 'a';
   const outsideStrings = (code: string) => code.replace(/\\[\s\S]/g, '__').replace(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g, 'S');
@@ -75,6 +77,7 @@ describe('no top-level argument of any tool is written into page code as code', 
   it('holds across the catalogue', async () => {
     const hits: string[] = [];
     let probes = 0;
+    let reachedCode = 0;
     for (const tool of PINEPAPER_TOOLS) {
       const schema = tool.inputSchema as { properties?: Record<string, Prop>; required?: string[] };
       const props = schema.properties ?? {};
@@ -84,23 +87,31 @@ describe('no top-level argument of any tool is written into page code as code', 
           if (key === 'action' || prop.enum || !['number', 'integer', 'string'].includes(prop.type ?? '')) continue;
           const args: Record<string, unknown> = {};
           for (const r of schema.required ?? []) args[r] = sample(props[r]);
+          // An optional choice often gates the branch that reads a number (camera zoom reads level only with a direction).
+          for (const [k, q] of Object.entries(props)) if (q.enum && args[k] === undefined) args[k] = q.enum[0];
           if (action) args.action = action;
-          args[key] = prop.type === 'string' ? STR : NUM;
-          probes++;
-          let text = '';
-          try {
-            const r = await handleToolCall(tool.name, args, { executionMode: 'code' } as never);
-            if (r.isError) continue;
-            text = r.content.map((c) => ('text' in c ? c.text : '')).join('\n');
-          } catch {
-            continue;
+          for (const payload of prop.type === 'string' ? STRS : [NUM]) {
+            args[key] = payload;
+            probes++;
+            let text = '';
+            try {
+              const r = await handleToolCall(tool.name, args, { executionMode: 'code' } as never);
+              if (r.isError) continue;
+              text = r.content.map((c) => ('text' in c ? c.text : '')).join('\n');
+            } catch {
+              continue;
+            }
+            const code = /```javascript\n([\s\S]*?)```/.exec(text)?.[1] ?? '';
+            if (code) reachedCode++;
+            if (outsideStrings(code).includes(MARK)) hits.push(`${tool.name}${action ? ':' + action : ''}.${key}`);
           }
-          const code = /```javascript\n([\s\S]*?)```/.exec(text)?.[1] ?? '';
-          if (outsideStrings(code).includes(MARK)) hits.push(`${tool.name}${action ? ':' + action : ''}.${key}`);
         }
       }
     }
     expect(probes).toBeGreaterThan(3000);
+    // A probe that is refused proves nothing; this many have to get as far as generated code.
+    expect(reachedCode).toBeGreaterThan(REACHED_FLOOR);
+    if (process.env.SWEEP_REPORT) console.log('sweep', { probes, reachedCode });
     expect(hits).toEqual([]);
   }, 120_000);
 });

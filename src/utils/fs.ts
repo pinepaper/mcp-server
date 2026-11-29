@@ -46,14 +46,18 @@ export {
   type FSWatcher,
 };
 
-export const appendFile = promises.appendFile;
-export const copyFile = promises.copyFile;
-export const mkdir = promises.mkdir;
-export const mkdtemp = promises.mkdtemp;
-export const readFile = promises.readFile;
-export const realpath = promises.realpath;
-export const rename = promises.rename;
-export const rm = promises.rm;
-export const stat = promises.stat;
-export const unlink = promises.unlink;
-export const writeFile = promises.writeFile;
+// A runtime that stubs the module without its promise half must still be able to load this file: the functions are
+// then undefined and fail where they are called, as they did when each file imported them itself.
+const p: typeof promises = promises ?? ({} as typeof promises);
+
+export const appendFile = p.appendFile;
+export const copyFile = p.copyFile;
+export const mkdir = p.mkdir;
+export const mkdtemp = p.mkdtemp;
+export const readFile = p.readFile;
+export const realpath = p.realpath;
+export const rename = p.rename;
+export const rm = p.rm;
+export const stat = p.stat;
+export const unlink = p.unlink;
+export const writeFile = p.writeFile;

@@ -7,13 +7,14 @@
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 
-async function run(name: string, listed: unknown) {
+async function run(name: string, listed: unknown, custom?: () => void) {
   let ran = 0;
   const app: Record<string, unknown> = {
     generatorRegistry: { get: () => undefined },
     executeGenerator: async () => { ran++; },
   };
   if (listed !== undefined) app.listGenerators = async () => listed;
+  if (custom) app[name] = custom;
   const code = codeGenerator.generateExecuteGenerator({ generatorName: name, params: {} } as never);
   const body = code.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   const r = await new Function('app', `return ${body.trim().replace(/;\s*$/, '')}`)(app);
@@ -38,6 +39,15 @@ describe('execute_generator on a studio that lacks the generator', () => {
     expect((await run('drawQuizCard', undefined)).ran).toBe(1);
     expect((await run('drawQuizCard', [])).ran).toBe(1);
     expect((await run('drawQuizCard', Object.assign([{ name: 'drawSunburst' }], { pending: true }))).ran).toBe(1);
+  });
+
+  it('a generator defined as an app method (the custom draw contract) is in no list, and still runs', async () => {
+    expect((await run('drawQuizCard', [{ name: 'drawSunburst' }], () => undefined)).ran).toBe(1);
+    // The custom route is the batch op, which takes any name: the same exemption is in its code.
+    const batch = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'execute_generator', generatorName: 'drawMyArt' }] } as never);
+    expect(batch).toContain(`typeof app["drawMyArt"] !== 'function'`);
+    expect(batch).toContain('It is not a built-in name');
+    expect(batch).not.toContain('the list this server ships');
   });
 
   it('the batch op refuses it too', () => {

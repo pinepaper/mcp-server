@@ -8,7 +8,7 @@
 import { compileChoreography } from '../tools/choreograph.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
-import { WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
+import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -3164,12 +3164,13 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   }
   // THE STUDIO'S OWN LIST DECIDES. This server's names come from the engine's source and can be ahead of the build a
   // studio serves; the studio answered success for a name it did not have and drew nothing. A studio that cannot say
-  // what it has (no list, an empty one, or one still loading) is not second-guessed.
+  // what it has (no list, an empty one, or one still loading) is not second-guessed, and a custom generator defined
+  // as an app method (the draw contract: no registration) is not in any list and still runs.
   if (typeof app.listGenerators === 'function') {
     const __gl = await app.listGenerators();
     const __gn = Array.isArray(__gl) && __gl.pending !== true ? __gl.map(function(g) { return typeof g === 'string' ? g : g && g.name; }).filter(Boolean) : [];
-    if (__gn.length && __gn.indexOf(${jsLiteral(generatorName)}) === -1) {
-      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. It is in the list this server ships, which can be newer than the studio that is running. pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
+    if (__gn.length && __gn.indexOf(${jsLiteral(generatorName)}) === -1 && typeof app[${jsLiteral(generatorName)}] !== 'function') {
+      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
     }
   }
   await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});${shaped ? `
@@ -8407,7 +8408,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
     }
     // Broadcast with an explicit bitrate: the studio reports a bitrateFloor only for its own default floor, so this
     // case came back with no bitrate warning while the file was a twelfth of the constant rate asked for (BCASTBIT170).
-    if (!__engineBitrate && __vr && __asked.broadcast && typeof __asked.bitrate === 'number' && typeof __vr.bitrateFloor !== 'number' && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.95) {
+    if (!__engineBitrate && __vr && __asked.broadcast && __vr.bitrateMode === 'constant' && typeof __asked.bitrate === 'number' && typeof __vr.bitrateFloor !== 'number' && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.95) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against the ' + (__asked.bitrate / 1e6).toFixed(1) + ' Mbps constant rate this broadcast export asked for: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the rate.' });
     }
     if (!__vr || typeof __vr !== 'object') {

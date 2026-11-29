@@ -53,6 +53,9 @@ describe('broadcast with an explicit bitrate', () => {
     expect(codes).toContain('bitrate_not_honoured');
     expect(codes).not.toContain('bitrate_below_floor');
   });
+  it('a broadcast export the studio encoded in variable mode is not called a missed constant rate', async () => {
+    expect((await run({ ...live, bitrateMode: 'variable' }, { broadcast: true, bitrate: 6_000_000 })).codes).not.toContain('bitrate_below_floor');
+  });
   it('a plain export with a bitrate is a ceiling, and is not held to it', async () => {
     expect((await run({ bitrate: 6_000_000, achievedBitrate: 494_760 }, { bitrate: 6_000_000 })).codes).not.toContain('bitrate_below_floor');
   });
