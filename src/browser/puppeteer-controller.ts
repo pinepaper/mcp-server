@@ -214,7 +214,7 @@ export function pinePaperIsReady(): boolean {
  * not be the thing that kills an export first, or the error blames the wrong
  * layer. PINEPAPER_TIMEOUT raises it past this floor.
  */
-const MIN_PROTOCOL_TIMEOUT_MS = 300_000;
+const MIN_PROTOCOL_TIMEOUT_MS = 900_000;
 
 /**
  * Names the editor bootstrap attaches AFTER the instance exists.

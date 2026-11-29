@@ -3608,13 +3608,25 @@ app.setBackgroundColor(${jsLiteral(color)});
 /**
  * Template for canvas size
  */
+const PRESET_4K_ALIASES: Record<string, string> = {
+  '4k': 'uhd-4k-16x9',
+  uhd: 'uhd-4k-16x9',
+  '3840x2160': 'uhd-4k-16x9',
+  'youtube-4k': 'uhd-4k-16x9',
+  '4k-portrait': 'dooh-4k-portrait',
+};
+
+function resolveCanvasSizePresetArg(preset: string): string {
+  return PRESET_4K_ALIASES[preset] || preset;
+}
+
 function generateSetCanvasSizeCode(
   width: number | undefined,
   height: number | undefined,
   preset?: string
 ): string {
   const sizeArg = preset
-    ? JSON.stringify(preset)
+    ? JSON.stringify(resolveCanvasSizePresetArg(preset))
     : `{ width: ${width}, height: ${height} }`;
   return `
 // Set canvas size
@@ -4364,6 +4376,11 @@ const PLATFORM_TO_CANVAS_PRESET: Record<string, string> = {
   'instagram-story': 'instagram-story',
   tiktok: 'tiktok',
   youtube: 'full-hd-1080p',          // the video frame, 1920x1080
+  'youtube-4k': 'uhd-4k-16x9',       // 3840x2160
+  '4k': 'uhd-4k-16x9',               // 3840x2160
+  uhd: 'uhd-4k-16x9',                // 3840x2160
+  '3840x2160': 'uhd-4k-16x9',        // 3840x2160
+  '4k-portrait': 'dooh-4k-portrait', // 2160x3840
   'youtube-thumbnail': 'youtube-thumbnail',
   twitter: 'twitter-post',
   linkedin: 'linkedin-post',
@@ -5261,12 +5278,20 @@ throw new Error('Either svgString or url must be provided');
    */
   generateAddFilter(
     filterType: string,
-    params: Record<string, unknown> = {}
+    params: Record<string, unknown> = {},
+    target?: { layer?: string; itemId?: string; itemIds?: string[]; namePattern?: string }
   ): string {
+    const cleanTarget = target && typeof target === 'object'
+      ? Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined))
+      : null;
+    const hasTarget = cleanTarget && Object.keys(cleanTarget).length > 0;
+    const filterArgs = hasTarget
+      ? `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}, ${JSON.stringify(cleanTarget)}`
+      : `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}`;
     return `
 // Add ${oneLine(filterType)} filter
-const filterId = app.filterSystem.addFilter(${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)});
-({ success: true, filterId, filterType: ${jsLiteral(filterType)} });
+const filterId = app.filterSystem.addFilter(${filterArgs});
+({ success: true, filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? `, target: ${JSON.stringify(cleanTarget)}` : ''} });
 `.trim();
   }
 
@@ -5468,7 +5493,10 @@ app.historyManager.saveState();
   generateCreateScene(input: CreateSceneInput): string {
     const validated = CreateSceneInputSchema.parse(input);
     const {
-      items,
+      width,
+      height,
+      canvasPreset,
+      items = [],
       relations = [],
       animations = [],
       backgroundColor,
@@ -5482,6 +5510,12 @@ app.historyManager.saveState();
     codeParts.push('// Create complete scene');
     codeParts.push('const nameToId = {};');
     codeParts.push('const results = { items: [], relations: [], animations: [] };');
+
+    if (width !== undefined && height !== undefined) {
+      codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`);
+    } else if (canvasPreset) {
+      codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`);
+    }
 
     // Clear canvas if requested
     if (clearFirst) {
@@ -6851,7 +6885,7 @@ return { success: true, backgroundColor: ${JSON.stringify(String(bgColor))} };
       case 'set_canvas_size': {
         const w = op.width || 1080;
         const h = op.height || 1080;
-        const sizeArg = op.preset ? JSON.stringify(op.preset) : `{ width: ${w}, height: ${h} }`;
+        const sizeArg = op.preset ? JSON.stringify(resolveCanvasSizePresetArg(op.preset)) : `{ width: ${w}, height: ${h} }`;
         return `
 // Read the verdict, as the standalone tool now does: an unknown preset or an
 // out-of-range dimension is refused by name, and reporting the size we ASKED
@@ -6969,6 +7003,30 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
 `;
       }
 
+      case 'add_filter': {
+        const ft = op.filterType || 'blur';
+        const fp = JSON.stringify(op.params || {});
+        const hasLayer = op.layer !== undefined;
+        const hasItem = op.itemId !== undefined;
+        const hasItems = Array.isArray(op.itemIds) && op.itemIds.length > 0;
+        const hasPattern = op.namePattern !== undefined;
+        const itemRefExpr = hasItem ? batchRef(op.itemId) : 'undefined';
+        const itemRefsExpr = hasItems ? `[${(op.itemIds as string[]).map((id) => batchRef(id)).join(', ')}]` : 'undefined';
+        const hasAnyTarget = hasLayer || hasItem || hasItems || hasPattern;
+        return `
+const _fTarget = ${hasAnyTarget ? `{
+  ${hasLayer ? `layer: ${jsLiteral(op.layer)},` : ''}
+  ${hasItem ? `itemId: ${itemRefExpr},` : ''}
+  ${hasItems ? `itemIds: ${itemRefsExpr},` : ''}
+  ${hasPattern ? `namePattern: ${jsLiteral(op.namePattern)},` : ''}
+}` : 'undefined'};
+const filterId = _fTarget
+  ? app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp}, _fTarget)
+  : app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp});
+return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fTarget' : ''} };
+`;
+      }
+
       case 'play_timeline': {
         const ptAction = op.action || 'play';
         const ptDuration = op.duration || 5;
@@ -7072,7 +7130,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, fps, pdf: pdfOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever, so 0 played for ever there (LOOPZERO37). Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -7147,6 +7205,11 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       'instagram-story': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
       'tiktok': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
       'youtube': { width: 1920, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
+      'youtube-4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      'uhd': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '3840x2160': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '4k-portrait': { width: 2160, height: 3840, staticFormat: 'png', animatedFormat: 'mp4' },
       'youtube-thumbnail': { width: 1280, height: 720, staticFormat: 'png', animatedFormat: 'png' },
       'twitter': { width: 1200, height: 675, staticFormat: 'png', animatedFormat: 'gif' },
       'linkedin': { width: 1200, height: 627, staticFormat: 'png', animatedFormat: 'gif' },
@@ -7157,37 +7220,30 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       'print-letter-landscape': { width: 3300, height: 2550, staticFormat: 'pdf', animatedFormat: 'pdf' },
     };
 
-    const preset = platformPresets[platform] || platformPresets['web'];
+    const resolutionBoxes: Record<string, { width: number; height: number }> = {
+      '720p': { width: 1280, height: 720 },
+      '1080p': { width: 1920, height: 1080 },
+      '1440p': { width: 2560, height: 1440 },
+      '4k': { width: 3840, height: 2160 },
+      'uhd': { width: 3840, height: 2160 },
+      '3840x2160': { width: 3840, height: 2160 },
+    };
 
-    // SCALE is the only honest size control this surface has.
-    //
-    // A caller who wants a smaller file reaches for a bitrate, and there is
-    // nowhere to put one: VideoExporter computes its own target from
-    // resolution, quality and fps via _calculateBitrate and never reads a
-    // caller-supplied value — passing one would be a knob that silently does
-    // nothing. Resolution is an INPUT to that calculation, so halving the
-    // frame genuinely halves the encode target, and it is also what makes a
-    // preview render fast. One number, both jobs, and it is real.
-    //
-    // Rounded to EVEN: H.264 chroma subsampling is 4:2:0, and an odd dimension
-    // is rejected by the encoder rather than rounded for you.
+    const preset = platformPresets[platform] || platformPresets['web'];
+    const baseBox = (resolution && resolutionBoxes[resolution]) || { width: preset.width, height: preset.height };
+
+    // Rounded to EVEN and capped at 3840x2160 (4K UHD pixel budget).
     const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+    const clamp4k = (w: number, h: number) => {
+      const capScale = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h));
+      return capScale < 1 ? { width: even(w * capScale), height: even(h * capScale) } : { width: w, height: h };
+    };
     const scaled = scale !== undefined && scale !== 1
-      ? { width: even(preset.width * scale), height: even(preset.height * scale) }
-      : { width: preset.width, height: preset.height };
-    // 'auto' MEANS THE CANVAS, NOT A PRESET THAT HAPPENS TO BE FIRST.
-    //
-    // `platform` defaults to 'auto', 'auto' is not a key in platformPresets,
-    // and the lookup falls through to `web` — so an export that named no
-    // platform silently rendered 800x600. A beta probe measured exactly that:
-    // three exports of a 960x540 canvas all came back 800x600, reported as a
-    // dimension mismatch because from outside it is one. Nothing said the
-    // canvas had been replaced by a preset.
-    //
-    // Resolved in the generated code rather than here, because the canvas size
-    // is only known in the page. The preset stays the fallback for a studio
-    // too old to report one, and `scale` still applies either way.
-    const usesCanvasSize = !platformPresets[platform];
+      ? (scale > 1
+        ? clamp4k(even(baseBox.width * scale), even(baseBox.height * scale))
+        : { width: even(baseBox.width * scale), height: even(baseBox.height * scale) })
+      : { width: baseBox.width, height: baseBox.height };
+    const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
 
@@ -7328,8 +7384,12 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   const __presetDims = ${JSON.stringify(scaled)};
   const __canvasDims = app.canvasSize || (app.view && app.view.viewSize) || null;
   const __even = (n) => Math.max(2, Math.round((n * ${scale !== undefined ? scale : 1}) / 2) * 2);
+  const __cap4k = (w, h) => {
+    const k = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h));
+    return k < 1 ? { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) } : { width: w, height: h };
+  };
   const dimensions = (__canvasDims && __canvasDims.width && __canvasDims.height)
-    ? { width: __even(__canvasDims.width), height: __even(__canvasDims.height) }
+    ? __cap4k(__even(__canvasDims.width), __even(__canvasDims.height))
     : __presetDims;
   const __fit = null;` : `  // A PRESET IS A SIZE, NOT PERMISSION TO STRETCH.
   //

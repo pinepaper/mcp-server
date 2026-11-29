@@ -342,11 +342,11 @@ USE WHEN:
 - Custom canvas size requirements
 - Design elements extend beyond current canvas bounds
 
-COMMON PRESETS (studio keys; an unknown key is refused with the full list):
+COMMON PRESETS (studio keys or platform aliases; an unknown key is refused with the full list):
 - instagram-post: 1080x1080 · instagram-portrait · instagram-story: 1080x1920
 - youtube-thumbnail: 1280x720 · youtube-short · tiktok: 1080x1920
 - twitter-post: 1200x675 · facebook-post · linkedin-post · pinterest-pin
-- full-hd-1080p: 1920x1080 · hd-720p: 1280x720 · a4-portrait / a4-landscape and other print sizes
+- full-hd-1080p: 1920x1080 · hd-720p: 1280x720 · 4k / uhd / 3840x2160 / uhd-4k-16x9: 3840x2160 · 4k-portrait: 2160x3840 · a4-portrait / a4-landscape and other print sizes
 
 Max canvas size: 16384 per side (a 12000 px DOOH or projection canvas fits); above 8192 Safari / iOS may not render it, Chrome and Firefox do. For wedding invitations, event cards, or detailed designs, use at least 1080x1080 or larger.`,
     inputSchema: {
@@ -4796,6 +4796,22 @@ SUPPORTED ANIMATIONS: bounce, breathe, fade, glow, jelly, path, pulse, rotate, s
     inputSchema: {
       type: 'object',
       properties: {
+        name: {
+          type: 'string',
+          description: 'Optional scene name',
+        },
+        width: {
+          type: 'number',
+          description: 'Optional canvas width in pixels (100-16384)',
+        },
+        height: {
+          type: 'number',
+          description: 'Optional canvas height in pixels (100-16384)',
+        },
+        canvasPreset: {
+          type: 'string',
+          description: 'Optional canvas size preset (e.g. "4k", "youtube", "instagram")',
+        },
         items: {
           type: 'array',
           items: {
@@ -4883,7 +4899,7 @@ SUPPORTED ANIMATIONS: bounce, breathe, fade, glow, jelly, path, pulse, rotate, s
           description: 'Clear canvas before creating scene (default: true)',
         },
       },
-      required: ['items'],
+      required: [],
     },
   },
 
@@ -8010,13 +8026,12 @@ EXAMPLE — gold liquid-metal aura outside a logo:
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `Add a visual filter effect to the canvas. Filters are scene-wide effects that can be stacked.
+    description: `Add a visual filter effect to the canvas, or target a specific layer, item, or name glob pattern.
 
 USE WHEN:
-- User wants visual effects like blur, grayscale, vintage look
+- User wants visual effects like blur, grayscale, vintage look, dither
 - Creating mood or atmosphere (cinematic, dreamy, noir)
-- Post-processing the entire scene
-- User says "make it look vintage", "add blur", "black and white"
+- Post-processing either the whole scene or only specific items/layers (pass layer, itemId, itemIds, or namePattern — leaving crisp typography or hero subjects unblurred)
 
 AVAILABLE FILTERS (the engine's own list, with each one's parameters):
 ${FILTER_TYPES.map((f) => `- ${f}: ${FILTER_DOCS[f]}`).join('\n')}
@@ -8025,7 +8040,7 @@ ${FILTER_TYPES.map((f) => `- ${f}: ${FILTER_DOCS[f]}`).join('\n')}
 EXAMPLES:
 - "Make it black and white" → filterType: "grayscale"
 - "Add vintage look" → filterType: "vintage", params: {intensity: 0.8}
-- "Blur the background" → filterType: "blur", params: {radius: 5}
+- "Blur the background particles only" → filterType: "blur", params: {radius: 8}, namePattern: "p-*"
 - "Increase contrast" → filterType: "contrast", params: {value: 30}
 - "Print it like a comic" → filterType: "halftoneCMYK", params: {size: 6}
 - "8-bit / retro screen" → filterType: "dither", params: {levels: 4}
@@ -8043,6 +8058,23 @@ Filters can be stacked - call multiple times to combine effects.`,
           type: 'object',
           description: 'Filter-specific parameters',
           additionalProperties: true,
+        },
+        layer: {
+          type: 'string',
+          description: 'Optional target layer name or id (isolates filter pass to items on that layer)',
+        },
+        itemId: {
+          type: 'string',
+          description: 'Optional single target item ID (isolates filter pass to that item)',
+        },
+        itemIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of target item IDs',
+        },
+        namePattern: {
+          type: 'string',
+          description: 'Optional glob matching item names (e.g. "p-*" to blur particles while keeping typography sharp)',
         },
       },
       required: ['filterType'],
@@ -8933,7 +8965,7 @@ CANVAS PRESETS: instagram (1080x1080), instagram-story (1080x1920), tiktok (1080
         },
         canvasPreset: {
           type: 'string',
-          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: 'Set canvas size to platform preset',
         },
         clearCanvas: {
@@ -9042,7 +9074,7 @@ EXAMPLES:
       properties: {
         canvasPreset: {
           type: 'string',
-          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: 'Set canvas size to platform preset after reset',
         },
         backgroundColor: {
@@ -9162,7 +9194,7 @@ EXAMPLE — Animated sky scene with timed reveals:
             properties: {
               type: {
                 type: 'string',
-                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern'],
+                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern'],
                 description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup
@@ -9239,13 +9271,20 @@ EXAMPLE — Animated sky scene with timed reveals:
               },
               maskType: { type: 'string', description: 'For apply_mask: mask shape' },
               maskOptions: { type: 'object', description: 'For apply_mask: options' },
-              // Effects
+              // Effects & Filters
               effectType: {
                 type: 'string',
                 enum: [...EffectTypeSchema.options],
                 description: 'For apply_effect: effect type',
               },
               effectParams: { type: 'object', description: 'For apply_effect: parameters' },
+              filterType: {
+                type: 'string',
+                enum: [...FILTER_TYPES],
+                description: 'For add_filter: filter type (blur, grayscale, dither, noise, etc.)',
+              },
+              layer: { type: 'string', description: 'For add_filter: optional target layer name/id' },
+              namePattern: { type: 'string', description: 'For add_filter: glob matching item names (e.g. "p-*")' },
               // Timeline & Pattern action
               action: {
                 type: 'string',
@@ -9426,8 +9465,8 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
       properties: {
         platform: {
           type: 'string',
-          enum: ['auto', 'instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
-          description: "Target platform, which sets the output DIMENSIONS. 'auto' (the default) renders the canvas at its own size — use it when the canvas is already the size you want, otherwise a preset sets the output SIZE from the platform's short edge. The canvas aspect is kept, never stretched: on a canvas of a different aspect the output is not the platform's frame (an 800x600 canvas on instagram exports 1440x1080), and the result's platformFit says so. To get the exact frame, set the canvas to the platform's aspect first.",
+          enum: ['auto', 'instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          description: "Target platform, which sets the output DIMENSIONS. 'auto' (the default) renders the canvas at its own size — use it when the canvas is already the size you want, otherwise a preset ('4k' / 'youtube-4k' for 3840x2160, etc.) sets the output SIZE from the platform's short edge. The canvas aspect is kept, never stretched. To get the exact frame, set the canvas to the platform's aspect first.",
         },
         format: {
           type: 'string',
@@ -9509,11 +9548,16 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
           anyOf: [{ type: 'number', minimum: 1, maximum: 120 }, { type: 'string', pattern: '^[0-9]+/[0-9]+$' }],
           description: 'Video only: frames per second, overriding whatever `quality` implies. Integers, NTSC rates (23.976, 29.97, 59.94 — snapped to the exact 24000/1001, 30000/1001, 60000/1001, which CTV / OTT specs require) or a rational string "30000/1001". At an NTSC rate a duration of N seconds is round(N x fps) frames, so 6 s at 29.97 is 180 frames = 6.006 s — the result says when that overruns the duration you asked for. The bitrate is a ceiling. A picture that needs it gets fewer bits per frame at a higher fps, at about the same size; one under it costs what its frames need, so its file grows with fps.',
         },
+        resolution: {
+          type: 'string',
+          enum: ['720p', '1080p', '1440p', '4k', 'uhd', '3840x2160'],
+          description: 'Optional output resolution tier (e.g. "4k" -> 3840x2160).',
+        },
         scale: {
           type: 'number',
           minimum: 0.1,
-          maximum: 1,
-          description: 'Video only: render at this fraction of the platform preset dimensions (0.1-1). The engine derives its encode target from RESOLUTION unless bitrate is given, so this is the size control; halving the frame roughly quarters the pixels and the file. It is also the preview knob: scale 0.5 with quality "draft" is the fast look-check before committing to a full render. Rounded to even dimensions, which H.264 requires.',
+          maximum: 2,
+          description: 'Video only: render at this multiplier of the preset or canvas dimensions (0.1-2, capped at 3840x2160). scale 0.5 with quality "draft" is a fast preview; scale 2 on 1080p renders 4K (3840x2160). Rounded to even dimensions.',
         },
         framing: {
           type: 'string',
