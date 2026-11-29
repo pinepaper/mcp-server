@@ -338,6 +338,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
     'pinepaper_instantiate_ontology',
     'pinepaper_lint_scene',
     'pinepaper_query_ontology',
+    'pinepaper_design_proof',
   ],
 
   // --- On-demand guide & runtime config (included in every profile but lane) ---

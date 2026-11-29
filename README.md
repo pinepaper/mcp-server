@@ -30,7 +30,7 @@
 
 PinePaper MCP Server enables AI assistants to create and animate graphics in [PinePaper Studio](https://pinepaper.studio) via the Model Context Protocol (MCP). Works with any AI that supports MCP tool calling (Claude, GPT, Gemini, local models, etc.).
 
-The server exposes **180 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
+The server exposes **181 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
 
 - Create geometric shapes, text collages, diagrams, and data charts
 - Apply 37+ character-level text effects and 28+ vertex deformation presets
@@ -41,7 +41,7 @@ The server exposes **180 tools** across drawing, animation, diagrams, maps, typo
 
 ## Running it: local or hosted
 
-**Local is free and complete.** Every one of the 180 tools works when you run
+**Local is free and complete.** Every one of the 181 tools works when you run
 this server yourself. There is no reduced tier and nothing held back.
 
 What it needs:
@@ -360,6 +360,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ### Added
 
+- `pinepaper_design_proof` records what a build proved as a node others can query: a `pp:DesignProof` in JSON-LD with a subject, the route taken (`native`, `custom-js`, `relations`, `mixed`), a verdict, the server and studio builds it ran on, what it cost, and edges to the tools it exercised, the claims it verifies or refutes, the findings it exhibits, the proof it supersedes and the pattern it is an instance of. `schema` describes the node, `validate` names every problem, `record` writes one `.jsonld` file per proof under `proofs/` in the export folder, and `list` filters them (`current: true` leaves out superseded proofs). It draws nothing and works in every execution mode. The store is local to the machine; the tool does not publish a proof anywhere.
 - `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Before, reading a track meant exporting the project file, and relations took a call per item.
 - Small edits by name in `pinepaper_agent_batch_execute`. A `patch` (or `modify`) whose name has a `*`, such as `"accent-*"`, changes every item named like it in one op and lists the ids it changed. A `patch` with `keyframes` merges those keys into the item's track, so one key's value is replaced by sending that key alone. Changing three items' colour is an 88-byte request, and replacing one key is 96 bytes, with no read-back needed.
 - `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
@@ -2778,7 +2779,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 ## Toolkits & Token Budget
 
-180 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
+181 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
 
 **Toolkit profiles** (`PINEPAPER_TOOLKIT`):
 
@@ -2976,7 +2977,7 @@ Generate instruction/code pairs for LLM fine-tuning:
 
 ## Tools Reference
 
-All 180 tools, grouped by the tag used for toolkit filtering.
+All 181 tools, grouped by the tag used for toolkit filtering.
 
 ### Canvas (`canvas`)
 | Tool | Description |
@@ -3214,6 +3215,7 @@ All 180 tools, grouped by the tag used for toolkit filtering.
 |------|-------------|
 | `pinepaper_get_canvas_ontology` | Get the canvas design graph |
 | `pinepaper_query_ontology` | Query the design graph |
+| `pinepaper_design_proof` | Record and query measured design proofs |
 | `pinepaper_analyze_design` | Analyze design quality |
 | `pinepaper_validate_design` | Validate against design rules |
 | `pinepaper_validate` | General validation |

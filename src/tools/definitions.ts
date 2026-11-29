@@ -9933,6 +9933,49 @@ mode:'scene' (default) audits the whole canvas. mode:'op' validates a single pro
   },
 
   {
+    name: 'pinepaper_design_proof',
+    annotations: {
+      title: 'Design Proof (a measured proof as a graph node)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    description: `Record what a build PROVED, as a node others can query: "this design was built by this route, on these builds, at this cost, and it held (or did not)". A proof is a pp:DesignProof node in JSON-LD. It is knowledge about a design, not a drawing: nothing is put on the canvas, and it works in every execution mode.
+
+USE WHEN: you have just built and measured something worth not re-deriving — a diagram type made natively, a technique that needed custom code, a route that turned out infeasible — or before building, to see whether it has been proved already.
+
+ACTIONS:
+- schema: the node's fields, its edges and an example. Read it before writing a proof.
+- validate: { proof } → every problem by name, or the node as it would be stored (pp: keys, references as { "@id" }, an @id made from the content when none is given). Nothing is written.
+- record: { proof } → validates, then writes one .jsonld file under proofs/ in the export folder and returns filePath and sha256. The same proof recorded twice is one file. A proof is not edited: a different proof under an @id already recorded is refused; record the new measurement and name the old one in supersedes.
+- list: { filter?: { verdict, route, exercises (a tool name), subject (text), current (true: leave out superseded proofs) } } → the recorded proofs, each with its builds and cost.
+
+THE NODE: @type "pp:DesignProof"; subject; route (native | custom-js | relations | mixed); verdict (feasible | feasible-with-gaps | infeasible); engineBuild { serverVersion, studioBuildId } — the studio build is studioBuild in any export reply. Optional: technique, sceneSpec and artifact (a path or URL, or { "@id", sha256 }), cost { wireBytes, tokens, toolCalls, wallMs }, measuredAt, notes.
+EDGES, each one reference or a list: exercises (what it used: "tool:<name>" is checked against this server), verifies and refutes (claims), exhibits (findings), supersedes (an earlier proof of the same design), instanceOf (the pattern).
+
+THE STORE IS LOCAL: the files are in this machine's export folder. Sharing a proof means sending its file on; this tool does not publish it anywhere.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['schema', 'validate', 'record', 'list'] },
+        proof: { type: 'object', additionalProperties: true, description: 'validate, record: the pp:DesignProof node. Keys with or without the pp: prefix.' },
+        filter: {
+          type: 'object',
+          description: 'list: which proofs.',
+          properties: {
+            verdict: { type: 'string', enum: ['feasible', 'feasible-with-gaps', 'infeasible'] },
+            route: { type: 'string', enum: ['native', 'custom-js', 'relations', 'mixed'] },
+            exercises: { type: 'string', description: 'A tool name, or a "tool:<name>" reference.' },
+            subject: { type: 'string', description: 'Text the subject contains.' },
+            current: { type: 'boolean', description: 'true: leave out proofs that another proof supersedes.' },
+          },
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'pinepaper_query_ontology',
     annotations: {
       title: 'Query Ontology',

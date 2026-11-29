@@ -1610,6 +1610,20 @@ export const GetItemsInputSchema = z.object({
   graph: z.boolean().optional().describe('true: the scene as a graph in this one call. Each item adds keyframes (its track: time, easing, properties), animation (a loop animation and its settings) and edges (its relations, each with type, to and params) in place of the relation-type names; the reply adds patterns (the declared patterns) and graph (counts).'),
 });
 
+// Design proof: a proof is checked by the handler (checkDesignProof), which names every problem; the schema only
+// fixes the envelope.
+export const DesignProofInputSchema = z.object({
+  action: z.enum(['schema', 'validate', 'record', 'list']),
+  proof: z.record(z.string(), z.unknown()).optional().describe('validate, record: the pp:DesignProof node (JSON-LD). schema gives its fields.'),
+  filter: z.object({
+    verdict: z.string().optional(),
+    route: z.string().optional(),
+    exercises: z.string().optional().describe('a tool name or a "tool:<name>" reference'),
+    subject: z.string().optional().describe('text the subject contains'),
+    current: z.boolean().optional().describe('true: leave out proofs another proof supersedes'),
+  }).optional().describe('list: which proofs'),
+});
+
 // Play Timeline
 export const PlayTimelineInputSchema = z.object({
   action: z.enum([

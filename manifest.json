@@ -770,6 +770,10 @@
       "description": "Semantic validation of the live scene/op → structured diagnostics {code, severity, message, fix}. mode:'scene'|'op'. Catches missing targets (+did-you-mean), bad params, cycles."
     },
     {
+      "name": "pinepaper_design_proof",
+      "description": "Record what a build PROVED, as a node others can query: \"this design was built by this route, on these builds, at this cost, and it held (or"
+    },
+    {
       "name": "pinepaper_query_ontology",
       "description": "Query design knowledge graph. query: list_types|list_edges|list_generators|list_effects|type_hierarchy|type_properties|animatable_properties|is_subtype|node_type|edge_type."
     },

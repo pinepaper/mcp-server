@@ -222,6 +222,7 @@ import {
 import { compileBatchTimelines } from './timeline.js';
 import { cameraHandlers } from './handlers/camera.js';
 import { fontHandlers } from './handlers/font.js';
+import { designProofHandlers } from './handlers/design-proof.js';
 import { toolGuideHandlers } from './handlers/tool-guide.js';
 import { mapHandlers } from './handlers/maps.js';
 import { ontologyHandlers } from './handlers/ontology.js';
@@ -252,6 +253,7 @@ function getDomainHandlers(): Array<Record<string, (args: Record<string, unknown
   return [
     cameraHandlers,
     fontHandlers,
+    designProofHandlers,
     toolGuideHandlers,
     mapHandlers,
     ontologyHandlers,
@@ -5848,6 +5850,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             'pinepaper_globe',
             // Font tools
             'pinepaper_font',
+            // Design proofs (server-side: a knowledge node, not a drawing)
+            'pinepaper_design_proof',
             // Image import tools
             'pinepaper_import_image',
             // Paper.js direct access tools

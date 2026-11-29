@@ -120,6 +120,9 @@ export const PP_VOCABULARY: PinePaperVocabulary = {
     // (relational compositing). Concrete classes (pp:DetectedPerson, …) are dynamic,
     // each rdfs:subClassOf its Wikidata entity; this is their shared root.
     'pp:DetectedObject':       { anchor: null, description: 'An object detected in an image (on-device DETR/YOLO), promoted to a typed, raster-anchored design node that relations can bind to. Concrete classes (pp:DetectedPerson, pp:DetectedCat, …) are Wikidata-aliased subtypes emitted at detection time.', parentType: 'pp:Concept', mcpTool: 'pinepaper_detect_objects' },
+    // A design proof: one measured answer to "can this be built, by which route, at what cost, on which build".
+    // Not a canvas item: pinepaper_design_proof checks and records it without compiling a scene.
+    'pp:DesignProof':          { anchor: null, description: 'A measured proof that a design is (or is not) buildable: subject, route, scene and artifact references, the server and studio builds, cost, and a verdict, with edges to what it exercises, verifies, refutes, exhibits, supersedes and is an instance of.', parentType: 'pp:Concept', mcpTool: 'pinepaper_design_proof' },
     // Relative timing, staggers, FLIP, playback rate and input-driven playback.
     // GSAP's vocabulary for concepts the engine had no NAME for; the maths and
     // the implementations are PinePaper's own.

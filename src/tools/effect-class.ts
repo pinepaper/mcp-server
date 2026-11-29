@@ -164,6 +164,8 @@ export const ACTION_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze
   'pinepaper_path:set_locked': 'unchecked',        // a lock flag the fingerprint does not read
   'pinepaper_path:unlock_all': 'unchecked',
   'pinepaper_instances:rules': 'read-only',
+  'pinepaper_design_proof:schema': 'read-only',
+  'pinepaper_design_proof:record': 'side-effect',   // writes a proof file; the canvas is not involved
   'pinepaper_instances:modify': 'unchecked',   // the swarm's spec lives in its data, outside the fingerprint
 });
 
