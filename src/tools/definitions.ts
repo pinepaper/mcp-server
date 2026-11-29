@@ -3468,7 +3468,7 @@ WORKFLOW: create_skeleton → add_bone (×N, parent them into a hierarchy) → a
 POSE MOTION — build a performance out of saved poses:
 - START HERE on a rig you did not build yourself: list_bones gives the ids an inline pose needs ({ boneId: angleDeg }), and list_pose_libraries + load_pose_library give a fresh rig a stock walk/run/jump set to work with. A newly rigged character has ZERO saved poses, so without one of these there is nothing to sequence.
 - save_pose / list_poses / load_pose / interpolate_poses: the pose library. A pose is a snapshot of bone angles; everything below is a graph over these.
-- play_pose_sequence: one clip. Keys name a saved pose id or an inline { boneId: angleDeg } map. ONE sequence per skeleton — starting another replaces it.
+- play_pose_sequence: one clip — { skeletonId, sequence: [{ t (seconds), pose (a saved pose id) | angles ({ boneId: angleDeg }), ease? }], loop? }. Angles are DEGREES, relative to the parent bone, as in add_pose_keyframe. ONE sequence per skeleton — starting another replaces it.
 - stitch_poses: join CLIPS into one continuous performance (walk ×3 → jump → land → idle) and install it as a single sequence. This is how you get a transition rather than a cut.
   · A cyclic clip (loop: true) is entered at the phase CLOSEST to where the previous clip ended, so the legs do not teleport mid-stride. matchPhase: false to disable.
   · Every seam reports 'residual' — the angular mismatch, in degrees, that the blend could not remove. Near zero is a real match; a large number means the blend is HIDING a cut. Read it.
@@ -3518,7 +3518,7 @@ BREAKDOWN POSES (S12): a breakdown keyframe shapes the ARC + SPACING between key
         poseIdA: { type: 'string', description: 'First pose — interpolate_poses.' },
         poseIdB: { type: 'string', description: 'Second pose — interpolate_poses.' },
         t: { type: 'number', description: 'Blend 0=A … 1=B — interpolate_poses.' },
-        sequence: { type: 'array', items: { type: 'object' }, description: 'Pose keys [{ t, pose | angles, ease }] — play_pose_sequence.' },
+        sequence: { type: 'array', items: { type: 'object' }, description: 'Pose keys [{ t, pose | angles, ease }] — play_pose_sequence. t is seconds; pose is a saved pose id; angles is { boneId: angleDeg }, in degrees.' },
         clips: { type: 'array', items: { type: 'object' }, description: 'Clips in order for stitch_poses: [{ keys | poses, duration, repeat, loop, blend, matchPhase }]. A clip key names a SAVED pose id or an inline { boneId: angleDeg } map.' },
         blend: { type: 'number', description: 'Seam overlap in seconds (default 0.25) — stitch_poses.' },
         blendSteps: { type: 'number', description: 'Keys emitted across a seam (default 6) — stitch_poses.' },

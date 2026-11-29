@@ -38,6 +38,21 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
 
+/**
+ * play_pose_sequence keys with their inline angles in the engine's unit. The tool documents an inline pose as
+ * { boneId: angleDeg }, as add_pose_keyframe and stitch_poses take it, and the engine's playPoseSequence reads
+ * RADIANS: the keys went through unconverted, so 10 degrees was drawn as 10 radians (213 degrees) and a swing's
+ * size bore no relation to the number given (measured on production 2026-11-29; POSEWEAK170 describes the same
+ * curve). A key naming a saved pose by id is untouched: saved poses are already in the engine's unit.
+ */
+function poseSequenceInRadians(sequence: readonly unknown[]): unknown[] {
+  return sequence.map((key) => {
+    const k = key as { angles?: unknown };
+    if (!k || typeof k !== 'object' || !k.angles || typeof k.angles !== 'object') return key;
+    return { ...k, angles: Object.fromEntries(Object.entries(k.angles as Record<string, unknown>).map(([bone, deg]) => [bone, typeof deg === 'number' ? (deg * Math.PI) / 180 : deg])) };
+  });
+}
+
 function oneLine(v: unknown): string {
   return String(v).replace(/[\r\n\u2028\u2029]+/g, ' ');
 }
@@ -17409,7 +17424,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
           ...(input.options ?? {}),
         });
         return wrap('Rigging: play pose sequence',
-          `  const ok = R.playPoseSequence(${S(input.skeletonId)}, ${S(input.sequence ?? [])}, ${opts});
+          `  const ok = R.playPoseSequence(${S(input.skeletonId)}, ${S(poseSequenceInRadians(input.sequence ?? []))}, ${opts});
   if (!ok) { return { success: false, action: 'play_pose_sequence', error: "no such skeleton, or the sequence was empty. Each key needs a 'pose' id or an inline 'angles' map — call list_poses for the saved ids" }; }
   return { success: true, action: 'play_pose_sequence', keys: ${(input.sequence ?? []).length} };`);
       }

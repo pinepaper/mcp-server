@@ -375,6 +375,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ### Fixed
 
+- `pinepaper_rigging` `play_pose_sequence` reads inline `angles` as degrees, as documented and as `add_pose_keyframe` and `stitch_poses` already did. They were applied as radians, so 10 was drawn as 213 degrees and the size of a swing bore no relation to the number given. A key that names a saved pose is unchanged. The description now gives the key shape: `sequence: [{ t, pose | angles, ease }]`.
 - `pinepaper_remove_relation` reports an error when there is no relation between the two items, and `removed` with the count when there is. It used to answer success for any pair, including a pair given by name, where it removed nothing. `pinepaper_query_relations` by name returned an empty list; it now reads the item.
 - `pinepaper_agent_export` with `broadcast: true` and an explicit `bitrate` now warns `bitrate_below_floor` when the file comes out well under the rate asked for. The warning was raised only for the default broadcast floor, so this case returned no bitrate warning at all.
 - `motionBlur: { subframes: 1 }` no longer warns `motion_blur_not_applied`. One render per frame is no blur, as documented, so there is nothing to report.
