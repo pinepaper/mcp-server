@@ -39,6 +39,24 @@ export function capabilityAllowed(capability: Capability): boolean {
   return v === '1' || v === 'true' || v === 'yes' || v === 'on';
 }
 
+/**
+ * Running FFmpeg, a third switch with its own name because it is not about what a model may ask for but about a
+ * program PinePaper does not own. The server never includes, downloads or installs FFmpeg. With
+ * PINEPAPER_ALLOW_FFMPEG=1 it starts the `ffmpeg` and `ffprobe` the user installed themselves, found on PATH, and
+ * nothing else (utils/ffmpeg-runner.ts). Environment only: no tool argument turns it on.
+ */
+export const FFMPEG_SWITCH = 'PINEPAPER_ALLOW_FFMPEG';
+let ffmpegOverride: boolean | undefined;
+/** Tests and embedders; undefined goes back to the environment. */
+export function setFfmpegAllowed(on: boolean | undefined): void { ffmpegOverride = on; }
+export function ffmpegAllowed(): boolean {
+  if (ffmpegOverride !== undefined) return ffmpegOverride;
+  const v = (env('PINEPAPER_ALLOW_FFMPEG') ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+/** What to tell a user whose export needed FFmpeg: it is theirs to install, and theirs to allow. */
+export const FFMPEG_HOW_TO = `PinePaper does not include, download or install FFmpeg. To use it, install FFmpeg yourself (ffmpeg.org or your package manager; your copy comes under its own licence), then start the server with ${FFMPEG_SWITCH}=1 in its "env" so it may run the ffmpeg and ffprobe on your PATH. No tool call can turn this on`;
+
 /** The tools behind PINEPAPER_ALLOW_CODE, as the notice and the docs name them. */
 export const CODE_GATED_TOOLS = Object.freeze([
   'pinepaper_execute_custom_code',
@@ -67,5 +85,6 @@ export function securityBoundaryNotice(): string {
   return `SECURITY BOUNDARY (set by the person running this server; no tool call can change it):
 - Running JavaScript you write is ${on('code')} on this server (${CAPABILITY_SWITCH.code}=1 turns it on): ${CODE_GATED_TOOLS.join(', ')}.
 - Reading files from disk outside the export folder is ${on('localFiles')} (${CAPABILITY_SWITCH.localFiles}=1 turns it on). URLs and the export folder always work.
+- Running the user's own FFmpeg is ${ffmpegAllowed() ? 'ON' : 'OFF'} (${FFMPEG_SWITCH}=1 turns it on; the user installs FFmpeg themselves, PinePaper provides none). It re-encodes an Opus soundtrack to AAC, joins perScene and parallel segments, holds a bitrate cap and reads a saved video back.
 When a switch is OFF, build with the other tools. If the user needs one of these, tell them which switch to set in their MCP client config (or the Claude Desktop extension's settings) and to restart the server; do not retry the call.`;
 }

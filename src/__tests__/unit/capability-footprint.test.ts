@@ -39,8 +39,13 @@ describe('capability footprint of the published code', () => {
     expect(fsModule.match(/['"](node:)?fs(\/promises)?['"]/g)).toHaveLength(1);
   });
 
-  it('runs no command: ffmpeg / ffprobe live in packages/mcp-ffmpeg, bundled in the .mcpb only', () => {
-    expect(using(/child_process/)).toEqual([]);
+  it('starts a process from utils/ffmpeg-runner.ts only, and that file is loaded only behind PINEPAPER_ALLOW_FFMPEG', () => {
+    expect(using(/['"](node:)?child_process['"]/)).toEqual(['utils/ffmpeg-runner.ts']);
+    const loaders = files.filter((f) => /ffmpeg-runner\.js/.test(f.code)).map((f) => f.rel);
+    expect(loaders).toEqual(['tools/export-file-receipt.ts']);
+    const receipt = files.find((f) => f.rel === 'tools/export-file-receipt.ts')!.code;
+    expect(receipt).toMatch(/if \(!runner && ffmpegAllowed\(\)\) \{\s*try \{ runner = \(await import\('\.\.\/utils\/ffmpeg-runner\.js'\)\)/);
+    expect(receipt).not.toMatch(/^import .*ffmpeg-runner/m);
   });
 
   it('reaches the network in safe-fetch.ts only: every outbound request goes through the guarded fetch', () => {

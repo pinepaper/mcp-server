@@ -104,7 +104,7 @@ export const infoCommand: CliCommand = {
       `Export folder:   ${payload.config.exportDir}`,
       `Browser driver:  ${driverText}`,
       `Local browsers:  ${browser.detectedBrowsers.length ? [...new Set(browser.detectedBrowsers.map((b) => b.name))].join(', ') : 'none detected in standard paths'}`,
-      `FFmpeg runner:   ${ffmpegAddon ? 'bundled (.mcpb)' : 'not bundled (npm package starts no child processes)'}`,
+      `FFmpeg:          ${ffmpegAddon ? 'allowed (runs the ffmpeg / ffprobe on your PATH)' : 'off (install FFmpeg yourself, then set PINEPAPER_ALLOW_FFMPEG=1)'}`,
       `Security flags:  allowCode=${payload.security.allowCode}, allowLocalFiles=${payload.security.allowLocalFiles}, allowPrivateNetwork=${payload.security.allowPrivateNetwork}`,
     ].join('\n'));
     return 0;

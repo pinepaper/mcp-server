@@ -86,6 +86,12 @@ provide an FFmpeg build. If you want it, install it yourself from
 under FFmpeg's own licence and the licences of whatever codecs your build includes, and
 following those terms is up to you.
 
+The server runs your FFmpeg only if you allow it. Start it with
+`PINEPAPER_ALLOW_FFMPEG=1` in its `env` and it may start the `ffmpeg` and `ffprobe` found
+on your `PATH`, and no other program. Without the switch it starts no process at all,
+and an export that needed FFmpeg tells you so, with these two steps: install FFmpeg, then
+set the switch. An agent cannot set it from a tool call.
+
 Most exports don't need it: MP4, WebM and the other formats are made in your browser.
 You need your own FFmpeg for these:
 
@@ -104,10 +110,18 @@ You need your own FFmpeg for these:
   settings stay the same, but a different browser build can produce different frames. The
   frames carry no audio, so add any sound in FFmpeg.
 - **Formats browsers can't encode,** such as ProRes and HAP, from the same frames.
-- **In the Claude Desktop extension,** joining a `perScene` export and checking a saved
-  video. These use the `ffmpeg` and `ffprobe` on your `PATH`; the extension bundles a small
-  script that starts them, not the programs themselves. Without them, a `perScene` export
-  runs whole and the check is skipped. The npm package never starts FFmpeg.
+- **An MP4 with an AAC soundtrack on Linux.** Chromium on Linux has no AAC encoder, so a
+  sounded MP4 comes out with Opus audio, which WhatsApp and several social platforms
+  reject. With the switch on, the server re-encodes the soundtrack to AAC and copies the
+  video unchanged. This covers `audioCodec: 'aac'` and the social platform presets.
+- **Joining a `perScene` or `parallel` export, holding a hard bitrate cap
+  (`enforceBitrate`), and checking a saved video.** Without FFmpeg a `perScene` or
+  `parallel` export runs whole, the cap is not applied and the check is skipped; each
+  result says so.
+
+The Claude Desktop extension does the same with the `ffmpeg` and `ffprobe` on your `PATH`
+and needs no switch. It bundles a small script that starts them, not the programs
+themselves.
 
 ### Quick start
 
@@ -144,6 +158,7 @@ real browser, install Puppeteer **in the same `npx` call**. A separate
 > |---|---|
 > | `PINEPAPER_ALLOW_CODE=1` | Running JavaScript the agent writes: `pinepaper_execute_custom_code`, `pinepaper_p5_draw`, `pinepaper_render_hook` (register), `pinepaper_register_custom_relation`, and the custom relations saved in a scene file (`pinepaper_import_scene` `registerCustomRelations`). |
 > | `PINEPAPER_ALLOW_LOCAL_FILES=1` | Importing images, audio, video and scenes from your disk (the working folder and `PINEPAPER_ASSET_DIRS`). URLs and the export folder always work. |
+> | `PINEPAPER_ALLOW_FFMPEG=1` | Running the `ffmpeg` and `ffprobe` you installed yourself, for an AAC soundtrack on Linux and the other features under [FFmpeg is yours to install](#ffmpeg-is-yours-to-install). PinePaper provides no FFmpeg. |
 >
 > With a switch off, those calls are refused with the switch named, and
 > everything else works. Turn one on only if you trust what your agent reads,
@@ -353,7 +368,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Code an agent writes runs with whatever that browser page has. Give this server the same trust you would give anything else you let write and run code on your machine — which is the trust you already extend to an MCP client with tool access.
 - Puppeteer mode launches Chrome with `--no-sandbox` and `--disable-setuid-sandbox`. That is routine for headless automation and it does weaken Chrome's own process sandbox. If that matters where you are running it, use `code` mode or put the server in a container.
 - Puppeteer itself is not a dependency at all (it was an optional peer until 1.6.25), kept out of the tree precisely because a headless browser plus an install script is what scanners flag hardest. Install it only if you want the executing mode. The server loads it only from where its own dependencies would be found (the same `npx` call, a global install, a project install) or from a folder you name in `PINEPAPER_PUPPETEER_FROM`; never from the folder it happens to be started in. puppeteer 22 or newer is required.
-- The npm package starts no process. Four export features use `ffprobe` and `ffmpeg`: checking a saved video against what the studio encoded, joining the cached segments of a `perScene` export (`ffmpeg -f concat`), re-encoding an MP4's Opus soundtrack to AAC (the browser on Linux has no AAC encoder; the video is copied), and, only when asked with `enforceBitrate: true`, re-encoding an MP4 that came out over its `bitrate`. Only the Claude Desktop extension runs them, through a small runner it bundles that allows those two binaries alone, via `execFile` (no shell, argument lists the server writes, absolute paths). From npm, the check is skipped and said so, a `perScene` export runs whole, and an Opus MP4 is kept and named, or refused for a social platform. With `enforceBitrate` the browser's file is delivered and a `bitrateCap` note says why nothing was capped.
+- The server starts no process unless you set `PINEPAPER_ALLOW_FFMPEG=1`, and then only `ffmpeg` and `ffprobe`, the copies you installed, found on `PATH`. One file of the package can start a process (`utils/ffmpeg-runner.js`); it is loaded only with the switch on, allows those two program names alone, and calls them with `execFile` (no shell, argument lists the server writes, absolute paths). Five export features use them: checking a saved video against what the studio encoded, joining the cached segments of a `perScene` export, joining `parallel` segments, re-encoding an MP4's Opus soundtrack to AAC (the browser on Linux has no AAC encoder; the video is copied), and, only when asked with `enforceBitrate: true`, re-encoding an MP4 that came out over its `bitrate`. With the switch off, the check is skipped and said so, a `perScene` or `parallel` export runs whole, and an Opus MP4 is kept and named, or refused where AAC was required. The Claude Desktop extension runs the same two programs through a runner it bundles.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
 ## What's new in 1.7.2
@@ -363,6 +378,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - `pinepaper_design_proof` records what a build proved as a node others can query: a `pp:DesignProof` in JSON-LD with a subject, the route taken (`native`, `custom-js`, `relations`, `mixed`), a verdict, the server and studio builds it ran on, what it cost, and edges to the tools it exercised, the claims it verifies or refutes, the findings it exhibits, the proof it supersedes and the pattern it is an instance of. `schema` describes the node, `validate` names every problem, `record` writes one `.jsonld` file per proof under `proofs/` in the export folder, and `list` filters them (`current: true` leaves out superseded proofs). It draws nothing and works in every execution mode. A proof's `@id` is made from the claim (subject, technique, route, verdict, builds, the artifact's hash and the edges), so notes, the date, the cost of a run and file locations do not change which node it is. The subject is part of the id as written, so two authors get the same node only when they word it the same way. The store is local to the machine; the tool does not publish a proof anywhere.
 - `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Before, reading a track meant exporting the project file, and relations took a call per item.
 - Small edits by name in `pinepaper_agent_batch_execute`. A `patch` (or `modify`) whose name has a `*`, such as `"accent-*"`, changes every item named like it in one op and lists the ids it changed. A `patch` with `keyframes` merges those keys into the item's track, so one key's value is replaced by sending that key alone. Changing three items' colour is an 88-byte request, and replacing one key is 96 bytes, with no read-back needed.
+- A sounded MP4 with AAC audio on Linux, from the npm package. Chromium on Linux has no AAC encoder, so the soundtrack came out as Opus, which WhatsApp and several social platforms reject, and only the Claude Desktop extension could re-encode it. Now the server does it with your own FFmpeg when you allow it: install FFmpeg, start the server with `PINEPAPER_ALLOW_FFMPEG=1`, and an export with `audioCodec: 'aac'` or a social platform preset delivers H.264 with AAC (video copied, `audioDelivered` in the result). The same switch turns on `perScene` and `parallel` joins, the `enforceBitrate` cap and the ffprobe check of a saved video. PinePaper still does not include, download or install FFmpeg: see [FFmpeg is yours to install](#ffmpeg-is-yours-to-install). With the switch off the server starts no process, as before, and the refusal or note now gives the two steps.
 - `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
 - The relation tools accept an item's name where they took an id, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do: `pinepaper_add_relation` (`sourceId`, `targetId`; the reply gives the ids it resolved to in `resolvedNames`, and a name held by several items is refused with the count; `moves_along_path` and a `presetId` take names too), `pinepaper_remove_relation` and `pinepaper_query_relations`.
 
@@ -3527,6 +3543,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_ASSET_DIRS` | Extra folders local image and media imports may read from, separated by `:` (`;` on Windows). Read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, which also opens the working directory. The export folder is always readable | unset |
 | `PINEPAPER_ALLOW_PRIVATE_NETWORK` | `1` lets URL imports reach loopback, private and LAN addresses, for a local dev server. Cloud metadata addresses stay refused | unset |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The standard proxy variables (either case; `ALL_PROXY` as a fallback). Used only for a URL import whose host resolves to a placeholder address of a fake-IP DNS proxy (198.18.0.0/15): it is then fetched through this `http://` proxy by name. Other imports connect directly | unset |
+| `PINEPAPER_ALLOW_FFMPEG` | `1` lets the server run the `ffmpeg` and `ffprobe` on your `PATH`. You install FFmpeg yourself; the server never downloads or installs it | unset |
 | `PINEPAPER_FFPROBE` | `off` skips the ffprobe check of a saved video export. Without `ffprobe` on `PATH` the check is skipped and the result says so | on |
 
 Behind a proxy, or against a Studio with analytics or polling connections open,

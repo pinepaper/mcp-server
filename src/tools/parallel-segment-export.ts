@@ -15,6 +15,7 @@ import type { CallToolResult } from '../mcp/index.js';
 import {
   hasFfmpeg,
   hasFfmpegAddon,
+  ffmpegUnavailableWhy,
   segmentStreams,
   concatSegments,
   muxAudio,
@@ -291,7 +292,7 @@ export async function exportParallelSegments(
     return whole(
       hasAddon
         ? 'ffmpeg is not on PATH, and parallel segments are joined with it'
-        : 'joining parallel segments requires ffmpeg (the npm package starts no external programs; use the Claude Desktop extension or single-page export)'
+        : `joining parallel segments requires ffmpeg, so this export ran on a single page: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`
     );
   }
 

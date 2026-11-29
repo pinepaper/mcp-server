@@ -120,9 +120,14 @@ describe('supply-chain surface', () => {
     }
   });
 
-  test('no child process in the package; the add-on runs only ffmpeg / ffprobe through execFile', () => {
+  test('one file can start a process; it and the add-on run only ffmpeg / ffprobe through execFile', () => {
     const users = SRC.filter((p) => /(from|import\(|require\()\s*['"](node:)?child_process['"]/.test(readFileSync(p, 'utf8')));
-    expect(users).toEqual([]);
+    expect(users.map((p) => p.slice(ROOT.length + 1))).toEqual(['src/utils/ffmpeg-runner.ts']);
+    const builtIn = readFileSync(join(ROOT, 'src', 'utils', 'ffmpeg-runner.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(builtIn).toMatch(/import \{ execFile \} from 'node:child_process'/);
+    expect(builtIn).not.toMatch(/\b(exec|execSync|spawn|spawnSync|fork)\b\s*\(/);
+    expect(builtIn).not.toMatch(/\bshell\s*:/);
+    expect(builtIn).toMatch(/new Set\(\['ffmpeg', 'ffprobe'\]\)/);
     expect(Object.keys(pkg.dependencies ?? {})).not.toContain('@pinepaper.studio/mcp-ffmpeg');
     expect(Object.keys(pkg.optionalDependencies ?? {})).not.toContain('@pinepaper.studio/mcp-ffmpeg');
     const receipt = readFileSync(join(ROOT, 'src', 'tools', 'export-file-receipt.ts'), 'utf8');

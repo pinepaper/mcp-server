@@ -6,7 +6,8 @@
 import { accessSync, constants, existsSync } from '../../utils/fs.js';
 import { dirname, resolve } from 'node:path';
 import { PinePaperBrowserController, probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
-import { hasFfmpegAddon } from '../../tools/export-file-receipt.js';
+import { hasFfmpeg, hasFfmpegAddon } from '../../tools/export-file-receipt.js';
+import { FFMPEG_HOW_TO } from '../../utils/capabilities.js';
 import { env } from '../../utils/env.js';
 import { getExportDir } from '../../utils/export-dir.js';
 import { trustedFetch } from '../../utils/safe-fetch.js';
@@ -205,11 +206,13 @@ export const doctorCommand: CliCommand = {
     const ffmpeg = await hasFfmpegAddon();
     checks.push({
       id: 'ffmpeg',
-      status: ffmpeg ? 'PASS' : 'INFO',
-      label: 'FFmpeg add-on',
+      status: ffmpeg && (await hasFfmpeg()) ? 'PASS' : 'INFO',
+      label: 'FFmpeg',
       detail: ffmpeg
-        ? 'Desktop extension runner present (.mcpb); it runs the ffprobe/ffmpeg installed on PATH'
-        : 'Not present: the npm package starts no external programs by design; the Desktop extension (.mcpb) runs your installed ffprobe/ffmpeg',
+        ? ((await hasFfmpeg())
+          ? 'Allowed, and ffmpeg was found on PATH (your own copy; PinePaper provides none)'
+          : 'Allowed, but no ffmpeg on PATH: install FFmpeg yourself (ffmpeg.org or your package manager)')
+        : `Off. ${FFMPEG_HOW_TO}.`,
     });
 
     if (launch) {

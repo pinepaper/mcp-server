@@ -23,7 +23,7 @@ import { mkdir, stat, copyFile } from '../utils/fs.js';
 import { existsSync } from '../utils/fs.js';
 import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
-import { hasFfmpeg, hasFfmpegAddon, segmentStreams, concatSegments, muxAudio, muxSilence } from './export-file-receipt.js';
+import { hasFfmpeg, ffmpegUnavailableWhy, segmentStreams, concatSegments, muxAudio, muxSilence } from './export-file-receipt.js';
 import { exportFileLink } from '../utils/export-dir.js';
 
 interface ChainEntry { sceneId: string; duration: number; transition: string | null; cutSound: boolean }
@@ -127,9 +127,9 @@ export async function exportPerScene(args: Record<string, unknown>, format: stri
   const ranges = !!refusal && needsRanges(info.chain) && info.ranges === true && (format === 'mp4' || format === 'webm');
   if (refusal && !ranges) return whole(refusal + (needsRanges(info.chain) && !info.ranges ? ' (a studio that renders time ranges keeps them: update PinePaper Studio)' : ''));
   if (!(await ff.available())) {
-    return whole((deps.ffmpeg || await hasFfmpegAddon())
+    return whole(deps.ffmpeg
       ? 'ffmpeg is not on PATH, and the segments are joined with it (install ffmpeg to cache per scene)'
-      : 'the segments are joined with ffmpeg, which the npm package does not run (it starts no external programs); the Claude Desktop extension caches per scene when ffmpeg is on PATH');
+      : `the segments are joined with ffmpeg: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`);
   }
 
   let scenesById = new Map<string, unknown>();

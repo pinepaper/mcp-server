@@ -6,6 +6,7 @@
  * - `frameDigest`, `frames` and `unreadFrames` from the studio's own per-frame hashes (lastVideoReport.frameHashes): two
  *   H.264 files whose bytes differ still prove the same pictures when their frame digests agree.
  */
+import { ffmpegAllowed, FFMPEG_HOW_TO } from '../utils/capabilities.js';
 import { createHash } from 'node:crypto';
 import { createReadStream } from '../utils/fs.js';
 import { resolve as resolvePath } from 'node:path';
@@ -79,8 +80,10 @@ export function probeFromResult(exportResult: unknown): ProbeSummary | null {
 
 let ffprobeAvailable: boolean | null = null;
 /**
- * ffprobe and ffmpeg run through packages/mcp-ffmpeg, which is never published: only the Claude Desktop extension
- * (.mcpb) carries it, in its node_modules. So the npm package starts no process. The runner allows only those two
+ * ffprobe and ffmpeg run through one of two runners with the same rules: packages/mcp-ffmpeg, which is never
+ * published and only the Claude Desktop extension (.mcpb) carries, or utils/ffmpeg-runner.ts in the npm package, loaded
+ * only when the user set PINEPAPER_ALLOW_FFMPEG=1. Either starts the user's own binaries from PATH; PinePaper ships no
+ * FFmpeg. Otherwise the server starts no process. The runner allows only those two
  * binaries, through execFile (no shell), with the arguments array this file writes; file paths are made absolute
  * first, so none can be read as an option (a leading `-`) or an ffmpeg protocol (`concat:`, `http:`). Without it both
  * are unavailable: the receipt says the file was not read back, and a per-scene export runs whole. Turn the
@@ -102,14 +105,27 @@ async function loadRunner(): Promise<Runner | null> {
       const mod = (await import(spec)) as { run?: unknown };
       runner = typeof mod.run === 'function' ? (mod.run as Runner) : null;
     } catch { runner = null; }
+    // The npm package: the built-in runner, loaded only when the person running the server allowed it.
+    if (!runner && ffmpegAllowed()) {
+      try { runner = (await import('../utils/ffmpeg-runner.js')).run as Runner; } catch { runner = null; }
+    }
   }
   return runner;
 }
-/** Whether the add-on is installed (the binaries may still be missing from PATH). */
+/**
+ * Why ffmpeg cannot be used right now, in the words a user can act on. Three states: not allowed (no runner), allowed
+ * but not installed, ready (null).
+ */
+export async function ffmpegUnavailableWhy(): Promise<string | null> {
+  if (!(await loadRunner())) return FFMPEG_HOW_TO;
+  if (await hasFfmpeg()) return null;
+  return 'this server may run FFmpeg, but no ffmpeg was found on PATH. PinePaper does not provide one: install FFmpeg yourself (ffmpeg.org or your package manager) and restart the server';
+}
+/** Whether this server may start ffmpeg at all: the extension's runner, or the user's PINEPAPER_ALLOW_FFMPEG=1 (the binaries may still be missing from PATH). */
 export async function hasFfmpegAddon(): Promise<boolean> { return (await loadRunner()) !== null; }
 async function run(cmd: 'ffprobe' | 'ffmpeg', args: string[], timeout = 30_000): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   const r = await loadRunner();
-  if (!r) return { ok: false, stdout: '', stderr: `${cmd} is not run by the npm package (it starts no external programs); the Claude Desktop extension runs it` };
+  if (!r) return { ok: false, stdout: '', stderr: `${cmd} was not run: ${FFMPEG_HOW_TO}` };
   return r(cmd, args, timeout);
 }
 
@@ -138,7 +154,7 @@ export async function verifyWithFfprobe(filePath: string, probe: ProbeSummary): 
   if (!ffprobeAvailable) {
     return { tool: null, reason: (await hasFfmpegAddon())
       ? 'ffprobe is not on PATH, so the file was not read back; the summary is what the studio encoded'
-      : 'the file was not read back: the npm package runs no external programs (the Claude Desktop extension checks a saved video with ffprobe); the summary is what the studio encoded' };
+      : 'the file was not read back: the server runs ffprobe only when allowed (PINEPAPER_ALLOW_FFMPEG=1 with your own FFmpeg installed, or the Claude Desktop extension); the summary is what the studio encoded' };
   }
   const r = await run('ffprobe', ['-v', 'error', '-show_entries',
     'format=format_name,duration:stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames', '-of', 'json', resolvePath(filePath)]);
@@ -315,9 +331,12 @@ export type AudioDelivery =
   | { action: 'kept-opus'; note: string }
   | { action: 'refuse'; message: string };
 
-export async function deliverAacIfOpus(filePath: string, format: string, exportResult: unknown, platform: string | undefined): Promise<AudioDelivery> {
+export async function deliverAacIfOpus(filePath: string, format: string, exportResult: unknown, platform: string | undefined, requireAac = false): Promise<AudioDelivery> {
   if (!isOpusMp4(format, exportResult)) return { action: 'none' };
-  const shareReady = !!platform && SHARE_READY_PLATFORMS.has(platform);
+  // An AAC soundtrack is owed either to a platform that plays nothing else or to a caller who asked for audioCodec 'aac'.
+  const shareReady = requireAac || (!!platform && SHARE_READY_PLATFORMS.has(platform));
+  const forWhom = !!platform && SHARE_READY_PLATFORMS.has(platform) ? platform : "audioCodec 'aac'";
+  const needs = forWhom === platform ? `${platform} needs H.264 + AAC in MP4` : 'an AAC soundtrack was asked for';
   if (await hasFfmpeg()) {
     const before = await sha256OfFile(filePath);
     const tmp = filePath.replace(/\.mp4$/i, '') + '.aac-remux.mp4';
@@ -330,10 +349,12 @@ export async function deliverAacIfOpus(filePath: string, format: string, exportR
     }
     await (await import('../utils/fs.js')).unlink(tmp).catch(() => undefined);
     if (!shareReady) return { action: 'kept-opus', note: `the audio is Opus (this browser has no AAC encoder) and re-encoding it to AAC failed: ${r.stderr.trim() || 'ffmpeg gave no reason'}. The file plays in browsers; WhatsApp and many players reject it.` };
-    return { action: 'refuse', message: `refused for ${platform}: the audio could only be Opus and re-encoding it to AAC failed (${r.stderr.trim() || 'no reason'}), and ${platform} needs H.264 + AAC in MP4.` };
+    return { action: 'refuse', message: `refused for ${forWhom}: the audio could only be Opus and re-encoding it to AAC failed (${r.stderr.trim() || 'no reason'}), and ${needs}.` };
   }
+  const reason = (await ffmpegUnavailableWhy()) ?? FFMPEG_HOW_TO;
+  const why = reason.charAt(0).toUpperCase() + reason.slice(1);
   if (shareReady) {
-    return { action: 'refuse', message: `refused for ${platform}: this machine's browser has no AAC encoder (Chromium on Linux has none), so the soundtrack could only be Opus, which ${platform} and WhatsApp-class players reject, and this server cannot re-encode it (the npm package runs no external programs; the Claude Desktop extension re-encodes with ffmpeg). Export WebM (browsers play it; WhatsApp still wants H.264 + AAC in MP4), export without sound, or re-encode yourself: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.` };
+    return { action: 'refuse', message: `refused for ${forWhom}: this machine's browser has no AAC encoder (Chromium on Linux has none), so the soundtrack could only be Opus, which WhatsApp-class players reject, and this server did not re-encode it. ${why}. Otherwise export WebM (browsers play it; WhatsApp still wants H.264 + AAC in MP4), export without sound, or re-encode the file yourself: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.` };
   }
-  return { action: 'kept-opus', note: 'the audio is Opus (this browser has no AAC encoder; Chromium on Linux has none). The file plays in browsers; WhatsApp and many players reject it. The Claude Desktop extension re-encodes it to AAC automatically; elsewhere: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.' };
+  return { action: 'kept-opus', note: `the audio is Opus (this browser has no AAC encoder; Chromium on Linux has none). The file plays in browsers; WhatsApp and many players reject it. The server re-encodes it to AAC when it may run FFmpeg. ${why}. Or do it yourself: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.` };
 }

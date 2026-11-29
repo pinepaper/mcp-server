@@ -191,7 +191,7 @@ import { ZodError, z } from 'zod';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, type AudioDelivery } from './export-file-receipt.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
@@ -5180,7 +5180,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             });
           }
         }
-        const code = codeGenerator.generateAgentExport(input);
+        let code = codeGenerator.generateAgentExport(input);
+        // audioCodec 'aac' with ffmpeg ready: the studio is not asked to refuse an Opus soundtrack, the server re-encodes it.
+        let requireAac = false;
         const description = `Smart export for ${input.platform} as ${input.format || 'auto'}`;
 
         // In code mode, return generated code as usual
@@ -5191,6 +5193,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         // Execute in browser and intercept result for file saving
         const controller = options.browserController || getBrowserController();
+        if (input.audioCodec === 'aac' && input.format === 'mp4' && (await hasFfmpeg())) {
+          requireAac = true;
+          code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
+        }
 
         // Auto-connect if needed
         if (!controller.connected) {
@@ -5265,6 +5271,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               ? ' — that is the browser transport failing to carry the result back, not necessarily the render failing.'
                 + " Call pinepaper_export_store action 'list' BEFORE re-rendering: the bytes may already be held, and a"
                 + ' fresh export can evict an earlier one to make room.'
+              : '')
+            // The browser has no AAC encoder: the server re-encodes with the user's own FFmpeg once they allow it.
+            + (exportResult.code === 'audio_codec_unavailable'
+              ? ` The server can re-encode the soundtrack to AAC with FFmpeg: ${await ffmpegUnavailableWhy()}.`
               : ''),
             // The studio's own code for the refusal (e.g. audio_codec_unavailable) is the cause; EXECUTION_ERROR
             // said only that something threw (AACCODEC envelope nit).
@@ -5296,7 +5306,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               },
               input.platform || 'auto'
             );
-            const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform);
+            const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
             if (delivery.action === 'refuse') {
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
@@ -5374,7 +5384,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (shouldSaveToFile) {
           try {
             const { filePath, fileSize: savedSize } = await saveExportToFile(data, format, input.platform || 'auto');
-            const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform);
+            const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
             if (delivery.action === 'refuse') {
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });

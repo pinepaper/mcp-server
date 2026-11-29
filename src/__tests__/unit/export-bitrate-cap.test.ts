@@ -139,19 +139,20 @@ describe('asked, and why nothing was capped (the export is never failed)', () =>
     expect(bitrateCapNoFile('png')).toMatchObject({ code: 'format_unsupported' });
     expect(s.calls).toEqual([]);
   });
-  it('no runner at all (the npm package): says it starts no process', async () => {
+  it('no runner at all: says FFmpeg is the user\'s to install and to allow', async () => {
     setFfmpegRunner(null);
     const f = tmpFile();
     const o = await enforceBitrateCap(f, 'mp4', { enforceBitrate: true, bitrate: 6_000_000 });
     expect(o).toMatchObject({ action: 'skipped', code: 'ffmpeg_unavailable' });
-    expect(o!.note).toContain('npm package does not run');
+    expect(o!.note).toContain('PINEPAPER_ALLOW_FFMPEG=1');
+    expect(o!.note).toContain('does not include, download or install FFmpeg');
     expect(readFileSync(f, 'utf8')).toBe('BROWSER-ENCODE-BYTES');
   });
   it('a runner whose ffmpeg is not on PATH', async () => {
     install({ calls: [], original: over, noFfmpeg: true });
     const o = await enforceBitrateCap(tmpFile(), 'mp4', { enforceBitrate: true, bitrate: 6_000_000 });
     expect(o).toMatchObject({ code: 'ffmpeg_unavailable' });
-    expect(o!.note).toContain('not on PATH');
+    expect(o!.note).toContain('no ffmpeg was found on PATH');
   });
 });
 
