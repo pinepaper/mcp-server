@@ -361,6 +361,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 ### Added
 
 - `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Before, reading a track meant exporting the project file, and relations took a call per item.
+- Small edits by name in `pinepaper_agent_batch_execute`. A `patch` (or `modify`) whose name has a `*`, such as `"accent-*"`, changes every item named like it in one op and lists the ids it changed. A `patch` with `keyframes` merges those keys into the item's track, so one key's value is replaced by sending that key alone. Changing three items' colour is an 88-byte request, and replacing one key is 96 bytes, with no read-back needed.
 - `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
 - The relation tools accept an item's name where they took an id, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do: `pinepaper_add_relation` (`sourceId`, `targetId`; the reply gives the ids it resolved to in `resolvedNames`, and a name held by several items is refused with the count), `pinepaper_remove_relation` and `pinepaper_query_relations`.
 

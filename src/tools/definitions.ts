@@ -9163,7 +9163,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               type: {
                 type: 'string',
                 enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern'],
-                description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it).',
+                description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup
               width: { type: 'number', description: 'Canvas width for set_canvas_size (100-16384)' },
@@ -9265,7 +9265,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               cols: { type: 'integer', minimum: 1, description: 'grid: columns (rows × cols up to 200)' },
               origin: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, description: 'grid: the first item {x, y} (default 100, 100)' },
               spacing: { oneOf: [{ type: 'number' }, { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }], description: 'grid: gap between centres, or [dx, dy] (default 50)' },
-              name: { type: 'string', description: 'ring, grid: name prefix (items are name_0, name_1 … or name_row_col). orbit: the made item\'s name. patch: the item to change.' },
+              name: { type: 'string', description: 'ring, grid: name prefix (items are name_0, name_1 … or name_row_col). orbit: the made item\'s name. patch: the item to change, or a pattern with * for every item named like it.' },
               speed: { type: 'number', description: 'orbit: the orbits relation\'s speed (its own units; omit for the studio default)' },
               phaseDegrees: { type: 'number', description: 'orbit: starting angle in degrees' },
               // GSAP-shaped timeline (src/tools/timeline.ts)

@@ -222,9 +222,17 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
       }
       case 'patch': {
         // modify, addressed by name: the engine resolves a name, and the modify op refuses one held by several items.
+        // A name with * is a pattern: every item named like it is changed (the modify op matches it in the page).
+        // keyframes changes the track instead of the item: the keys are merged into the track the item has, so one
+        // key's value can be replaced by giving that key alone.
         const target = op.itemId ?? op.name;
         if (typeof target !== 'string' || !target) throw new BatchMacroError(`${tag}: name the item to change with name (or itemId).`);
-        out.push({ type: 'modify', itemId: target, properties: props, _step: tag });
+        const kfs = keyframesOf(op, tag);
+        const hasProps = Object.keys(props).length > 0 || op.position !== undefined;
+        if (!kfs && !hasProps) throw new BatchMacroError(`${tag}: give properties (what to change on the item) or keyframes (keys to merge into its track).`);
+        if (kfs && target.includes('*')) throw new BatchMacroError(`${tag}: keyframes go to one item; ${JSON.stringify(target)} is a name pattern. Patch each item's track by its own name, or change properties across the pattern.`);
+        if (hasProps) out.push({ type: 'modify', itemId: target, properties: props, ...(op.position !== undefined ? { position: op.position } : {}), _step: tag });
+        if (kfs) out.push({ type: 'keyframe_animate', itemId: target, keyframes: kfs, append: true, _step: `${tag} keyframes` });
         return;
       }
       case 'create_many': {

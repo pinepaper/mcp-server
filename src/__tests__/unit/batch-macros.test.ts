@@ -31,7 +31,7 @@ function studio() {
       items.set(id, item);
       return item;
     },
-    itemRegistry: { getItem: (id: string) => items.get(id), get: (id: string) => (items.get(id) ? { item: items.get(id) } : undefined) },
+    itemRegistry: { getItem: (id: string) => items.get(id), get: (id: string) => (items.get(id) ? { item: items.get(id) } : undefined), getAll: () => [...items.entries()].map(([id, item]) => ({ id, item })) },
     getItemById: (id: string) => items.get(id) ?? byName(id)[0] ?? null,
     getItemsByName: byName,
     addAnimation(id: string, keyframes: unknown[], opts: Record<string, unknown>) { anims.push({ id, keyframes, opts }); return true; },
@@ -148,6 +148,34 @@ describe('patch (modify by name)', () => {
     expect(r.result.success).toBe(false);
     expect(r.result.error).toContain('2 items are named "dup" (item_1, item_2)');
     expect(r.modified).toEqual([]);
+  });
+});
+
+describe('patch by name pattern, and patch of a track (1.7.2)', () => {
+  const row = [
+    { type: 'create', itemType: 'circle', position: { x: 1, y: 1 }, properties: { name: 'accent-1' } },
+    { type: 'create', itemType: 'circle', position: { x: 2, y: 2 }, properties: { name: 'accent-2' } },
+    { type: 'create', itemType: 'circle', position: { x: 3, y: 3 }, properties: { name: 'title' } },
+  ];
+  it('"accent-*" changes every item named like it, in one op, and lists them', async () => {
+    const r = await runBatch({ operations: [...row, { type: 'patch', name: 'accent-*', properties: { fillColor: '#ff0000' } }] });
+    expect(r.result.success).toBe(true);
+    expect(r.modified.map((m) => m.id)).toEqual(['item_1', 'item_2']);
+    const last = r.result.results[r.result.results.length - 1].result;
+    expect(last).toMatchObject({ pattern: 'accent-*', count: 2, itemIds: ['item_1', 'item_2'] });
+  });
+  it('a pattern nothing matches is an error', async () => {
+    const r = await runBatch({ operations: [...row, { type: 'patch', name: 'nope-*', properties: { opacity: 0 } }] });
+    expect(r.result.success).toBe(false);
+    expect(JSON.stringify(r.result)).toContain('no item has a name matching \\"nope-*\\"');
+  });
+  it('keyframes are merged into the named item\'s track (append), so one key can be replaced alone', () => {
+    const ops = expandBatchMacros([{ type: 'patch', name: 'title', keyframes: [{ time: 2, properties: { x: 950 } }] }]);
+    expect(ops).toEqual([{ type: 'keyframe_animate', itemId: 'title', keyframes: [{ time: 2, properties: { x: 950 } }], append: true, _step: 'op 0 (patch) keyframes' }]);
+  });
+  it('a patch that changes nothing, or keys for a pattern, is refused by name', () => {
+    expect(() => expandBatchMacros([{ type: 'patch', name: 'title' }])).toThrow(BatchMacroError);
+    expect(() => expandBatchMacros([{ type: 'patch', name: 'accent-*', keyframes: [{ time: 1, properties: { x: 1 } }] }])).toThrow(/name pattern/);
   });
 });
 

@@ -6624,6 +6624,35 @@ return { success: false, itemId: ${itemRef}, error: 'modify changes nothing: pas
           .replace(/"__MID__"/g, '__mid')
           .replace(/__MID__/g, "' + __mid + '")
           .replace(/;\s*$/, '');
+        // A NAME PATTERN ("accent-*") CHANGES EVERY ITEM NAMED LIKE IT, IN ONE OP. A two-value edit across a row of
+        // items was one op per item, or a rebuild; the relation op already bound a pattern this way.
+        if (typeof op.itemId === 'string' && op.itemId.includes('*') && !/^\$\d+$/.test(op.itemId)) {
+          return `
+const __pat = ${jsLiteral(op.itemId)};
+const __segs = __pat.split('*');
+const __like = function(n) {
+  if (typeof n !== 'string') return false;
+  let p = 0;
+  for (let i = 0; i < __segs.length; i++) {
+    const sg = __segs[i];
+    if (i === 0) { if (n.indexOf(sg) !== 0) return false; p = sg.length; }
+    else if (i === __segs.length - 1) return sg === '' || (n.length - sg.length >= p && n.lastIndexOf(sg) === n.length - sg.length);
+    else { const k = n.indexOf(sg, p); if (k < 0) return false; p = k + sg.length; }
+  }
+  return n.length === p;
+};
+const __entries = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+const __hits = __entries.filter(function(e) { const it = (e && e.item) || {}; return __like(it.name || e.name || (it.data && it.data.name)); }).map(function(e) { return e.id || e.itemId; });
+if (!__hits.length) return { success: false, itemId: __pat, error: 'no item has a name matching ' + JSON.stringify(__pat) + ', so nothing was changed. pinepaper_get_items lists the names.' };
+const __done = [];
+const __failed = [];
+for (const __mid of __hits) {
+  const __r = await ${single};
+  if (__r && __r.success !== false) __done.push(__mid); else __failed.push({ itemId: __mid, error: (__r && __r.error) || 'not modified' });
+}
+return { success: __failed.length === 0, pattern: __pat, modified: __done.length > 0, count: __done.length, itemIds: __done, ...(__failed.length ? { failed: __failed, error: __failed.length + ' of ' + __hits.length + ' items matching ' + JSON.stringify(__pat) + ' were not changed: ' + __failed[0].error } : {}) };
+`;
+        }
         return `
 const __mid = ${itemRef};
 if (app.itemRegistry && app.itemRegistry.getItem && !app.itemRegistry.getItem(__mid) && typeof app.getItemsByName === 'function') {
