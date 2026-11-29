@@ -345,6 +345,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
   guide: [
     'pinepaper_tool_guide',
     'pinepaper_set_toolkit',
+    'pinepaper_report_bug',
   ],
 };
 

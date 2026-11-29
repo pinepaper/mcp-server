@@ -99,6 +99,7 @@ export const TOOL_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze({
   pinepaper_p5_draw: 'mutates',
   pinepaper_register_item: 'mutates',
   pinepaper_set_toolkit: 'side-effect',
+  pinepaper_report_bug: 'side-effect',              // submits an authenticated bug report to PinePaper Cloud
 });
 
 /** Whole action-dispatched tools whose state the fingerprint cannot see. */

@@ -718,6 +718,10 @@
       "description": "Generate diagnostic report with token budget analysis."
     },
     {
+      "name": "pinepaper_report_bug",
+      "description": "Report a PinePaper bug (authenticated; requires PINEPAPER_API_KEY). {title, description, category?, severity?, stepsToReproduce?}"
+    },
+    {
       "name": "pinepaper_agent_start_job",
       "description": "Start an agent job session for batch content creation workflows"
     },

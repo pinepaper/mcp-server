@@ -8387,8 +8387,9 @@ ACTIONS:
 - set: { itemId, spec } — merges the spec's top-level keys onto the emitter's. An array it names replaces the old array whole: set with bursts: [one] leaves one burst. To add a burst, pass all of them; the reply's burstsReplaced gives the counts before and after.
 
 SPEC:
-- mode: 'burst' (default) — bursts: [{ t, x, y, count, …per-burst overrides }]: a pop of particles at scene time t. A burst belongs to the emitter item: move that item (keyframes, a relation) and its bursts, with the particles already in the air, move with it. For particles that stay where they were shed while the source moves on, use mode 'trail' with a target, which sheds in canvas space.
-- mode: 'trail' (or give target) — target (an item id), rate (per second), emitWindows [[t0, t1], …] (when it sheds), window [t0, t1] (when the WHOLE trail shows: it switches on and off at those times, with what was shed before t0 already there), offset ([dx, dy] or {x, y}): particles shed from a moving item. rate, start and end are trail settings: a burst emitter does not read them.
+- mode: 'burst' (default) — bursts: [{ t, x, y, count, …per-burst overrides }]: a pop of particles at scene time t. A burst belongs to the emitter item: move that item (keyframes, a relation) and its bursts, with the particles already in the air, move with it. For particles that stay where they were shed while the source moves on, use mode 'trail' with a target (or 'continuous' for stationary/point continuous emission), which sheds in canvas space.
+- mode: 'trail' (or give target) — target (an item id), rate (per second), emitWindows [[t0, t1], …] (when it sheds), window [t0, t1] (when the WHOLE trail shows: it switches on and off at those times, with what was shed before t0 already there), offset ([dx, dy] or {x, y}): particles shed from a moving item.
+- mode: 'continuous' — continuous rate-based stream at fixed canvas point (x, y) (or optional target), using rate (per second), start, end, emitWindows, window, and lifetime. No target required. rate, start, end and emitWindows are continuous/trail settings: a burst emitter does not read them.
 - look and physics (per emitter or per burst): shape ('circle' | 'rect' | 'dash' | 'star' | 'confetti', or an array; size is a circle's diameter, a rect's or confetti's width (height is half of it), and a star's extent is 0.8 of it; a dash is a thin line drawn forward from the particle along its velocity; confetti tumbles, with a seeded tilt and a darker back, and a rect does not), palette [colours], colorEnd (a colour, or a list cycled like palette) and opacityEnd (a number or [min, max]): what each particle ramps to over its life, as sizeEnd (a studio before FxTool #401 drops both), size / sizes / sizeEnd, speed + angle ranges or velocities ([[vx, vy], …] px/s, or [{x, y}, …]; particle i takes velocities[i % length], so give one per particle — the reply warns when count and the list differ), gravity (px/s², +down), drag (slows the launch velocity only: what gravity adds is not damped, so a falling particle has no terminal velocity), friction, lifetime, fadeIn / fadeOut, spin, opacity, jitter, jitterGrow, seed.
 UNITS (a number, or a [min, max] range picked per particle where it says range):
 - spawn: where particles start, as a box [width, height] in px on the canvas axes, centred on the burst point (one number is a square). It is not a range and does not turn with angle: spawn [0, 200] is a vertical line of start points whatever the angle. Default [0, 0], a single point.
@@ -8923,6 +8924,34 @@ PRIVACY: No screenshots, no tool call arguments, no user content — only struct
           description: 'Max metrics entries to include (default: 100)',
         },
       },
+    },
+  },
+
+  {
+    name: 'pinepaper_report_bug',
+    annotations: {
+      title: 'Report Bug (Cloud)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    description: `Submit an authenticated bug report to the PinePaper cloud triage queue (/v1/report, free). Requires PINEPAPER_API_KEY (account holder or org service-account key); unauthenticated calls are refused.
+
+Pass a clear summary, optional expected/actual observations, minimal reproCode, toolName, and includeDiagnostics: true to attach bounded live session context.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string', description: 'Short, specific summary of the bug or regression (5-500 chars).' },
+        category: { type: 'string', enum: ['animation', 'effects', 'export', 'text', 'rigging', 'audio', 'ui', 'api', 'other'], description: 'Problem area (default: other).' },
+        severity: { type: 'string', enum: ['low', 'medium', 'high', 'blocker'], description: 'Impact level (default: medium).' },
+        expected: { type: 'string', description: 'What you expected to happen.' },
+        actual: { type: 'string', description: 'What actually happened (errors, measurements, frame diffs).' },
+        reproCode: { type: 'string', description: 'Minimal reproducible code or steps (optional).' },
+        toolName: { type: 'string', description: 'MCP tool name where the issue occurred, if applicable.' },
+        includeDiagnostics: { type: 'boolean', description: 'Attach bounded live canvas/browser diagnostics (<= 8 KB) when connected (default: false).' },
+      },
+      required: ['summary'],
     },
   },
 

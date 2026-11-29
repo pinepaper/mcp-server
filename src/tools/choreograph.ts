@@ -39,6 +39,8 @@ export interface ChoreoActor {
    * of the figure. Absent for a plain item, where each defaults to half its box.
    */
   feetBelow?: number; headAbove?: number; leftOf?: number; rightOf?: number;
+  /** The height authored when the character was created (CHOREOHEIGHT37): used for default fly/hop/bounce arc sizing. */
+  authoredHeight?: number;
 }
 export interface ChoreoFrame { x: number; y: number; width: number; height: number }
 export interface ChoreoEvent { time: number; kind: 'pop' | 'whoosh' | 'contact' | 'shake'; strength: number }
@@ -62,7 +64,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
   const ext = (v: number | undefined, d: number) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : d);
   const below = ext(actor.feetBelow, h / 2), above = ext(actor.headAbove, h / 2);
   const leftOf = ext(actor.leftOf, w / 2), rightOf = ext(actor.rightOf, w / 2);
-  const H = above + below, W = leftOf + rightOf;
+  const H = ext(actor.authoredHeight, above + below), W = leftOf + rightOf;
   const warnings: string[] = [];
   const defaultsUsed: Array<{ beat: number; verb: string; setting: string; value: number; rule: string }> = [];
   const dflt = function (beat: number, verb: string, setting: string, value: number, rule: string) { defaultsUsed.push({ beat: beat, verb: verb, setting: setting, value: Math.round(value * 1000) / 1000, rule: rule }); return value; };

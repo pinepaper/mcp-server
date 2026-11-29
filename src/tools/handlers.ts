@@ -229,6 +229,7 @@ import { ontologyHandlers } from './handlers/ontology.js';
 import * as designSystems from '../design/design-systems.js';
 import { exportHandlers } from './handlers/export.js';
 import { generateHandlers } from './handlers/generate.js';
+import { reportHandlers } from './handlers/report.js';
 import { beatHandlers } from './handlers/beats.js';
 import { planCharacter, generateCharacterCode } from './handlers/character.js';
 import { jsLiteral } from '../utils/js-literal.js';
@@ -259,6 +260,7 @@ function getDomainHandlers(): Array<Record<string, (args: Record<string, unknown
     ontologyHandlers,
     exportHandlers,
     generateHandlers,
+    reportHandlers,
     beatHandlers,
   ];
 }
