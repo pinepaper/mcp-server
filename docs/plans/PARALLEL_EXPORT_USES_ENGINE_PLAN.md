@@ -115,7 +115,7 @@ hashes differ from the single pass in 15 of 180 frames, in both windows, while t
 pixel by pixel on both pages the differences are one level (of 255) in 1 to 13 channels of 518,400: the document stores geometry to five decimals.
 Two single passes of the same scene are identical (180 of 180). So: for a scene with long-decimal geometry the parallel film is not hash-identical
 to a single pass, `file.frameDigest` differs from a single pass's, and the probe, comparing exact hashes, can only say that the frames it drew
-matched. The result says exactly that (`parallel.framesChecked`), not "identical". A scene of round numbers (the test's keyframed circle) is
+matched. The result says exactly that (`parallel.framesChecked` at the time; now `parallel.framesIdentical`), not "identical". A scene of round numbers (the test's keyframed circle) is
 hash-identical, 180 of 180. This is an engine-side property (`exportProject` precision), reported to the engine owner; options for a
 stricter guard (more probe frames: each costs a preroll; a pixel tolerance) are the owner's call (decision 4).
 
@@ -133,4 +133,10 @@ Timings are measured through the tool path and reported with the machine (4 vCPU
 2. Refuse vs fall back when ffmpeg is missing stays as shipped (a note and one page), recorded in `parallel.used: false`.
 4. The precision finding above: accept "equal at the probed frames, within one level elsewhere", ask the engine for an exact document
    (`exportProject({ precision })`), or probe more frames at the price of more preroll?
+   **Recorded 2026-11-30: the owner decided, 2026-11-29, "keep full precision".** The editor now writes every number of a project
+   document at full precision and says so (`app.exportEngine.projectExportIsExact === true`, editor #499). This repo reads that flag:
+   with it, `parallel.framesIdentical` is `"expected: exact project round-trip; verified at probed frames 0.000 s and 3.000 s"` and the
+   real-studio test for the keyframed card scene requires all 180 hashes equal to the single pass (180 of 180 in three runs); without
+   it (an older studio) the field says frames may differ by one level on a few pixels. The probe stays as the guard. The older figures
+   in section 6a are the history that led to this.
 3. Option (a), a call journal, as its own plan if the owner wants custom-rule scenes split rather than refused.

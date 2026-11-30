@@ -92,6 +92,8 @@ export interface ParallelSnapshotProbe {
   unserializedCount?: number;
   canvasSize?: { width: number; height: number } | null;
   project?: unknown;
+  /** `app.exportEngine.projectExportIsExact === true`: the studio writes every number of a project document at full precision. Absent on an older studio. */
+  projectExact?: boolean;
 }
 
 export interface ParallelExportDeps {
@@ -153,6 +155,7 @@ export function readParallelSnapshotCode(o: {
     plan: plan || undefined,
     frameCallbacks: callbacks,
     customRules: rules,
+    projectExact: E.projectExportIsExact === true,
     canvasSize: cs && cs.width > 0 && cs.height > 0 ? { width: cs.width, height: cs.height } : null,
     project: project,
   };
@@ -702,10 +705,12 @@ export async function exportParallelSegments(
         ...(plannerNote ? { plannerNote } : {}),
         join: 'ffmpeg-concat-copy',
         boundaryProbe: { ran: true, passed: true, atSeconds: probeTimes, ms: probeVerdict.ms },
-        // What is and is not claimed: a worker loads the scene from a project document, which stores numbers to five decimals, so
-        // a frame can differ from the single pass's by one level on a few pixels (measured on a 24-card effects scene) and
-        // `frameDigest` then differs from a single pass's. Only the probed frames are known to be equal.
-        framesChecked: `the original page and a worker page drew equal frames at ${probeTimes.map(secs).join(' and ')}; the other frames were not compared. A project document stores numbers to five decimals, so a frame can differ from a single pass's by one level on a few pixels, and frameDigest can differ from a single pass's.`,
+        // What is and is not claimed. A studio that writes exact project numbers (`projectExportIsExact`) round-trips the scene, so the
+        // frames are expected to equal a single pass's; the probe checked two of them. An older studio stores five decimals, so a frame
+        // can differ by one level on a few pixels and `frameDigest` can differ from a single pass's.
+        framesIdentical: probe.projectExact === true
+          ? `expected: exact project round-trip; verified at probed frames ${probeTimes.map(secs).join(' and ')}`
+          : `not guaranteed: this studio's project document stores numbers to five decimals, so a frame can differ from a single pass's by one level on a few pixels, and frameDigest can differ from a single pass's; the original page and a worker page drew equal frames at ${probeTimes.map(secs).join(' and ')}`,
         ...(filmDigest ? { frameDigest: filmDigest } : {}),
         wallMs,
         windows: windows.map((w) => ({
