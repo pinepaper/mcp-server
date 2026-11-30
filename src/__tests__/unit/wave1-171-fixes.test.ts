@@ -29,19 +29,15 @@ describe('1.7.1 Wave-1 companion fixes', () => {
     expect(codeLoop).not.toContain('keyframe_last_easing_unused');
   });
 
-  it('EMITCONT170: continuous mode with rate/start/end does not emit burst-only trailOnly warning', () => {
-    const res = normalizeEmitterSpec({
-      mode: 'continuous',
-      color: '#ff0000',
-      size: 20,
-      speed: 400,
-      rate: 10,
-      x: 480,
-      y: 720,
-      end: 2,
-      lifetime: 5,
-    });
+  it('EMITCONT170: continuous mode with rate/start/end AND bursts does not emit the burst-only warning', () => {
+    // The warning is only reachable when the spec has `bursts` (Array.isArray(spec.bursts)); without them this
+    // passes on main too and proves nothing.
+    const base = { color: '#ff0000', size: 20, speed: 400, rate: 10, x: 480, y: 720, end: 2, lifetime: 5, bursts: [{ at: 0, count: 20 }] };
+    const res = normalizeEmitterSpec({ ...base, mode: 'continuous' });
     expect(res.warnings).toEqual([]);
+    // The same spec as a plain burst emitter DOES warn: the check can fail.
+    const burst = normalizeEmitterSpec({ ...base });
+    expect(burst.warnings.some((w: string) => /not read by a burst emitter/.test(w))).toBe(true);
   });
 
   it('CHOREOHEIGHT37: compileChoreography uses authoredHeight when supplied (480 -> arc 960, hop 576)', () => {
