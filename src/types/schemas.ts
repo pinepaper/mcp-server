@@ -1248,6 +1248,10 @@ export type GetCanvasOntologyInput = z.infer<typeof GetCanvasOntologyInputSchema
 export const AddFilterInputSchema = z.object({
   filterType: FilterTypeSchema,
   params: z.record(z.string(), z.unknown()).optional().default({}),
+  layer: z.string().optional().describe('Optional target layer name or id'),
+  itemId: z.string().optional().describe('Optional single target item ID'),
+  itemIds: z.array(z.string()).optional().describe('Optional list of target item IDs'),
+  namePattern: z.string().optional().describe('Optional glob pattern matching item names (e.g. "p-*")'),
 });
 
 // Create Item
@@ -1806,6 +1810,23 @@ export const DiagnosticReportInputSchema = z.object({
 export type DiagnosticReportInput = z.infer<typeof DiagnosticReportInputSchema>;
 
 // =============================================================================
+// AUTHENTICATED CLOUD BUG REPORT SCHEMA
+// =============================================================================
+
+export const ReportBugInputSchema = z.object({
+  summary: z.string().min(5).max(500).describe('Short, specific summary of the bug or regression.'),
+  category: z.enum(['animation', 'effects', 'export', 'text', 'rigging', 'audio', 'ui', 'api', 'other']).optional().describe('Problem area (default: other).'),
+  severity: z.enum(['low', 'medium', 'high', 'blocker']).optional().describe('Impact level (default: medium).'),
+  expected: z.string().max(4000).optional().describe('What you expected to happen.'),
+  actual: z.string().max(4000).optional().describe('What actually happened (errors, measurements, frame diffs).'),
+  reproCode: z.string().max(12000).optional().describe('Minimal reproducible steps or script (optional).'),
+  toolName: z.string().max(120).optional().describe('MCP tool name where the issue occurred, if applicable.'),
+  includeDiagnostics: z.boolean().optional().describe('Attach bounded live canvas/browser diagnostics (<= 8 KB) if a session is connected (default: false).'),
+});
+
+export type ReportBugInput = z.infer<typeof ReportBugInputSchema>;
+
+// =============================================================================
 // TOOL GUIDE SCHEMA
 // =============================================================================
 
@@ -1915,8 +1936,16 @@ export const SceneAnimationSchema = z.object({
 });
 
 export const CreateSceneInputSchema = z.object({
+  /** Optional scene name */
+  name: z.string().optional().describe('Optional scene name'),
+  /** Optional canvas width (100-16384) */
+  width: z.number().min(100).max(16384).optional().describe('Optional canvas width in pixels (100-16384)'),
+  /** Optional canvas height (100-16384) */
+  height: z.number().min(100).max(16384).optional().describe('Optional canvas height in pixels (100-16384)'),
+  /** Optional canvas preset name */
+  canvasPreset: z.string().optional().describe('Optional canvas size preset'),
   /** Items to create in the scene */
-  items: z.array(SceneItemSchema).describe('Array of items to create'),
+  items: z.array(SceneItemSchema).optional().default([]).describe('Array of items to create'),
   /** Relations between items */
   relations: z.array(SceneRelationSchema).optional().describe('Array of relations to establish'),
   /** Animations to apply */
@@ -2390,6 +2419,11 @@ export const AgentPlatformSchema = z.enum([
   'instagram-story',
   'tiktok',
   'youtube',
+  'youtube-4k',
+  '4k',
+  'uhd',
+  '3840x2160',
+  '4k-portrait',
   'youtube-thumbnail',
   'twitter',
   'linkedin',
@@ -2498,7 +2532,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'set_canvas_size', 'set_background', 'execute_generator',
   'create', 'modify', 'delete', 'group',
   'animate', 'keyframe_animate', 'relation',
-  'apply_mask', 'apply_effect',
+  'apply_mask', 'apply_effect', 'add_filter',
   'play_timeline',
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
   'timeline', 'pattern',
@@ -2559,6 +2593,10 @@ export const AgentBatchOperationSchema = z.object({
   // Apply effect fields
   effectType: z.string().optional().describe('Effect type for apply_effect (sparkle, blast)'),
   effectParams: z.record(z.string(), z.unknown()).optional().describe('Effect parameters'),
+  // Add filter fields (scene-wide or targeted to layer/itemId/itemIds/namePattern)
+  filterType: z.string().optional().describe('Filter type for add_filter (blur, grayscale, dither, noise, etc.)'),
+  layer: z.string().optional().describe('Target layer name/id for add_filter'),
+  namePattern: z.string().optional().describe('Glob pattern matching target item names for add_filter (e.g. "p-*")'),
   // Timeline (GSAP-shaped, compiled onto keyframe tracks: src/tools/timeline.ts)
   tweens: z.array(z.record(z.string(), z.unknown())).optional().describe('timeline: [{to, vars, from, duration, at, stagger, ease, repeat, yoyo}] — GSAP tweens, compiled onto keyframe tracks'),
   defaults: z.record(z.string(), z.unknown()).optional().describe('timeline: {ease, duration} for every tween that does not give its own'),
@@ -2788,7 +2826,8 @@ export const AgentExportInputSchema = z.object({
     const ntsc: Record<string, number> = { '23.976': 24000 / 1001, '29.97': 30000 / 1001, '59.94': 60000 / 1001, '119.88': 120000 / 1001 };
     return ntsc[(Math.round(n * 1000) / 1000).toString()] ?? ntsc[(Math.round(n * 100) / 100).toString()] ?? n;
   })).optional().describe('Video only: frames per second — an integer, an NTSC rate (23.976, 29.97, 59.94; snapped to the exact 24000/1001 …), or a rational string like "30000/1001". Overrides whatever `quality` implies. The tiers set it — draft 15, standard 30, high 60 — so asking for higher quality DOUBLES the frame count and the render time unless you say otherwise. The bitrate is a ceiling. A picture that needs it gets fewer bits per frame at a higher fps, at about the same size; one under it costs what its frames need, so its file grows with fps.'),
-  scale: z.number().min(0.1).max(1).optional().describe('Video only: render at this fraction of the platform preset\'s dimensions (0.1-1). The engine derives its encode target from RESOLUTION unless bitrate is given, so this is the size control; halving the frame roughly quarters the pixels and the file. It is also the preview knob: scale 0.5 with quality "draft" is the fast look-check before committing to a full render. Rounded to even dimensions, which H.264 requires.'),
+  resolution: z.enum(['720p', '1080p', '1440p', '4k', 'uhd', '3840x2160']).optional().describe('Optional output resolution tier (e.g. "4k" for 3840x2160).'),
+  scale: z.number().min(0.1).max(2).optional().describe('Video only: render at this multiplier of the preset/canvas dimensions (0.1-2, output clamped to <= 3840x2160). scale 0.5 with quality "draft" is a fast preview; scale 2 on 1080p renders 4K (3840x2160). Rounded to even dimensions.'),
   sampleRate: z.number().int().positive().optional().describe('wav only: samples per second (default 48000). Ignored by every other format.'),
   bitDepth: z.union([z.literal(16), z.literal(32)]).optional().describe('wav only: 16 (default) or 32-bit float. Ignored by every other format.'),
   pdf: z.object({

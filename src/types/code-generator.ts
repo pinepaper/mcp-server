@@ -870,7 +870,15 @@ const __scale = (function(it) {
     code += `\nif (item && typeof paper !== 'undefined') { const __so = item.shadowOffset || { x: 0, y: 0 }; item.shadowOffset = new paper.Point(${createShadowX ?? '__so.x'}, ${createShadowY ?? '__so.y'}); }`;
   }
   if (textStrokePos) code += emitStrokePositionCheck('item', textStrokePos);
-  if (textFit) code += `\nlet __textFit = null;${emitTextFit('item', textFit, JSON.stringify(anchorHold(properties.anchor ?? properties.origin) ?? null))}`;
+  if (textFit) {
+    const rawAlign = properties.textAlign ?? properties.align ?? properties.justification;
+    const alignNorm = rawAlign !== undefined ? cssAlignToJustification(rawAlign) : undefined;
+    const fitBox = (alignNorm === 'center' || alignNorm === 'right')
+      && textFit.boxLeft === undefined && textFit.x === undefined && textFit.left === undefined
+      ? { ...textFit, boxLeft: position.x }
+      : textFit;
+    code += `\nlet __textFit = null;${emitTextFit('item', fitBox, JSON.stringify(anchorHold(properties.anchor ?? properties.origin) ?? null))}`;
+  }
   const wrapWidth = textWrap?.width;
   if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin));
 
@@ -2332,8 +2340,8 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   // rate, start and end drive a trail. Beside bursts they drew nothing and said nothing (EMITCONT31).
   // emitWindows gates a trail's emission the same way and is as unread on a burst (TRAILBURST170).
   const trailOnly = ['rate', 'start', 'end', 'emitWindows'].filter((k) => spec[k] !== undefined);
-  if (trailOnly.length && Array.isArray(spec.bursts) && spec.mode !== 'trail' && spec.target === undefined) {
-    warnings.push(`${trailOnly.join(', ')} ${trailOnly.length > 1 ? 'are' : 'is'} not read by a burst emitter, so ${trailOnly.length > 1 ? 'they had' : 'it had'} no effect: only the bursts' own count is drawn. For particles over time, add bursts, or use mode 'trail' with a target.`);
+  if (trailOnly.length && Array.isArray(spec.bursts) && spec.mode !== 'trail' && spec.mode !== 'continuous' && spec.target === undefined) {
+    warnings.push(`${trailOnly.join(', ')} ${trailOnly.length > 1 ? 'are' : 'is'} not read by a burst emitter, so ${trailOnly.length > 1 ? 'they had' : 'it had'} no effect: only the bursts' own count is drawn. For particles over time, add bursts, or use mode 'trail' with a target or mode 'continuous'.`);
   }
   if (Array.isArray(spec.bursts)) out.bursts = spec.bursts.map((b) => (b && typeof b === 'object' ? fix(b as Record<string, unknown>) : b));
   // The studio's default count per burst (ParticleEmitter DEFAULT_LOOK).
@@ -2869,7 +2877,7 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
   return `easing ${name} is on the first keyframe, where it has no effect by default: easing shapes the segment ARRIVING at a keyframe. Put it on the keyframe you are moving to, or pass easingAt: 'departure' to read every easing as the move LEAVING its key (current studio).`;
 }
 
-function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt, itemExpr }: { append?: boolean; easingAt?: 'arrival' | 'departure'; itemExpr?: string } = {}): string {
+function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt, loop = false, itemExpr }: { append?: boolean; easingAt?: 'arrival' | 'departure'; loop?: boolean; itemExpr?: string } = {}): string {
   // A KEY THAT LEAVES A PROPERTY OUT (round 9 HH, engine 2.30): the engine
   // treats the gap as a break in that property's track rather than holding or
   // interpolating across it, silently. Named here — which keys lack which
@@ -2893,8 +2901,9 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
     // A studio that writes text size before position (FxTool #262, which also brought _applyScaleParams) holds x.
     ? `, ...(typeof app._applyScaleParams !== 'function' ? { sizekeyPairWarning: ${JSON.stringify('x (or position) and fontSize keyed on the same text item drift off the keyed position in an export on this studio (SIZEKEY-PAIR). Animate scaleX / scaleY instead of fontSize, or move a group that holds the text; or update the studio.')} } : {})`
     : '';
-  const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt });
-  const easingNote = firstEase ? `, note: ${JSON.stringify(firstEase)}` : '';
+  const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
+  const firstEaseCode = easingAt === 'departure' ? 'keyframe_last_easing_unused' : 'keyframe_first_easing_unused';
+  const easingNote = firstEase ? `, note: ${JSON.stringify(firstEase)}, warningCode: ${JSON.stringify(firstEaseCode)}` : '';
   // HOLD BEFORE THE FIRST KEY (FONTSZFS40 … IMGSCALE170). The studio draws the first key's values from the start of
   // the timeline, whatever the item was created with, so a track that begins later than 0 cannot stage an entrance
   // pose unless that is said. An appended tail continues a track that already starts earlier.
@@ -3045,7 +3054,7 @@ function generateKeyframeAnimateCode(
   // never applies — a Ken Burns eased only there rendered linear. Said in the
   // result rather than silently moved: moving it would change what the other
   // keys the caller wrote mean.
-  const __notes = keyframeResultNotes(keyframes, { append, easingAt, itemExpr: ID });
+  const __notes = keyframeResultNotes(keyframes, { append, easingAt, loop, itemExpr: ID });
   const textKeysJs = unanimatedTextKeysJs(keyframes.flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
   const textKeyCheck = textKeysJs ? `
   const __ignored = ${textKeysJs};
@@ -3085,8 +3094,10 @@ ${guard.before}
   // A ROTATION TRACK ON A HORIZONTALLY FLIPPED ITEM (FLIPKEY0). The studio stores that flip as a vertical mirror plus
   // a half turn, and a rotation key replaces rotation outright, so a key at 0 drew the item flipped vertically.
   // Read before the keys are added. A vertical flip is stored with no rotation and is not affected.
+  // @engine-surface-exempt _preservesFlipRotation — capability flag added in FxTool FLIPKEY0 PR, strictly compared === true
   const __flipRot = ${keyframes.some((k) => k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'rotation')) ? `(function() {
     try {
+      if (app._preservesFlipRotation === true) return null;
       if (!__ki || !__ki.scaling || !(__ki.scaling.x * __ki.scaling.y < 0)) return null;
       const rot = typeof app.authoredRotation === 'function' ? app.authoredRotation(__ki) : (((__ki.data && __ki.data._bakedRotation) || 0) + (__ki.rotation || 0));
       const turn = ((rot % 360) + 360) % 360;
@@ -3608,13 +3619,25 @@ app.setBackgroundColor(${jsLiteral(color)});
 /**
  * Template for canvas size
  */
+const PRESET_4K_ALIASES: Record<string, string> = {
+  '4k': 'uhd-4k-16x9',
+  uhd: 'uhd-4k-16x9',
+  '3840x2160': 'uhd-4k-16x9',
+  'youtube-4k': 'uhd-4k-16x9',
+  '4k-portrait': 'dooh-4k-portrait',
+};
+
+function resolveCanvasSizePresetArg(preset: string): string {
+  return PRESET_4K_ALIASES[preset] || preset;
+}
+
 function generateSetCanvasSizeCode(
   width: number | undefined,
   height: number | undefined,
   preset?: string
 ): string {
   const sizeArg = preset
-    ? JSON.stringify(preset)
+    ? JSON.stringify(resolveCanvasSizePresetArg(preset))
     : `{ width: ${width}, height: ${height} }`;
   return `
 // Set canvas size
@@ -4364,6 +4387,11 @@ const PLATFORM_TO_CANVAS_PRESET: Record<string, string> = {
   'instagram-story': 'instagram-story',
   tiktok: 'tiktok',
   youtube: 'full-hd-1080p',          // the video frame, 1920x1080
+  'youtube-4k': 'uhd-4k-16x9',       // 3840x2160
+  '4k': 'uhd-4k-16x9',               // 3840x2160
+  uhd: 'uhd-4k-16x9',                // 3840x2160
+  '3840x2160': 'uhd-4k-16x9',        // 3840x2160
+  '4k-portrait': 'dooh-4k-portrait', // 2160x3840
   'youtube-thumbnail': 'youtube-thumbnail',
   twitter: 'twitter-post',
   linkedin: 'linkedin-post',
@@ -5261,12 +5289,20 @@ throw new Error('Either svgString or url must be provided');
    */
   generateAddFilter(
     filterType: string,
-    params: Record<string, unknown> = {}
+    params: Record<string, unknown> = {},
+    target?: { layer?: string; itemId?: string; itemIds?: string[]; namePattern?: string }
   ): string {
+    const cleanTarget = target && typeof target === 'object'
+      ? Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined))
+      : null;
+    const hasTarget = cleanTarget && Object.keys(cleanTarget).length > 0;
+    const filterArgs = hasTarget
+      ? `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}, ${JSON.stringify(cleanTarget)}`
+      : `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}`;
     return `
 // Add ${oneLine(filterType)} filter
-const filterId = app.filterSystem.addFilter(${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)});
-({ success: true, filterId, filterType: ${jsLiteral(filterType)} });
+const filterId = app.filterSystem.addFilter(${filterArgs});
+({ success: true, filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? `, target: ${JSON.stringify(cleanTarget)}` : ''} });
 `.trim();
   }
 
@@ -5468,7 +5504,10 @@ app.historyManager.saveState();
   generateCreateScene(input: CreateSceneInput): string {
     const validated = CreateSceneInputSchema.parse(input);
     const {
-      items,
+      width,
+      height,
+      canvasPreset,
+      items = [],
       relations = [],
       animations = [],
       backgroundColor,
@@ -5482,6 +5521,12 @@ app.historyManager.saveState();
     codeParts.push('// Create complete scene');
     codeParts.push('const nameToId = {};');
     codeParts.push('const results = { items: [], relations: [], animations: [] };');
+
+    if (width !== undefined && height !== undefined) {
+      codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`);
+    } else if (canvasPreset) {
+      codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`);
+    }
 
     // Clear canvas if requested
     if (clearFirst) {
@@ -6851,7 +6896,7 @@ return { success: true, backgroundColor: ${JSON.stringify(String(bgColor))} };
       case 'set_canvas_size': {
         const w = op.width || 1080;
         const h = op.height || 1080;
-        const sizeArg = op.preset ? JSON.stringify(op.preset) : `{ width: ${w}, height: ${h} }`;
+        const sizeArg = op.preset ? JSON.stringify(resolveCanvasSizePresetArg(op.preset)) : `{ width: ${w}, height: ${h} }`;
         return `
 // Read the verdict, as the standalone tool now does: an unknown preset or an
 // out-of-range dimension is refused by name, and reporting the size we ASKED
@@ -6898,6 +6943,10 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
           const v = Number((op as any)[key]);
           if ((op as any)[key] !== undefined && Number.isFinite(v)) kfExtra.push(`${key}: ${v}`);
         }
+        const kfEasingAt = (op as { easingAt?: unknown }).easingAt === 'departure'
+          ? 'departure'
+          : ((op as { easingAt?: unknown }).easingAt === 'arrival' ? 'arrival' : undefined);
+        if (kfEasingAt) kfExtra.push(`easingAt: ${jsLiteral(kfEasingAt)}`);
         // Seconds unless the op says ms: the studio's own guess read every time as ms once one passed 100 (GRIEF).
         const kfUnitsGiven = (op as any).timeUnits === 'seconds' || (op as any).timeUnits === 'ms';
         const kfUnits = kfUnitsGiven ? (op as any).timeUnits : 'seconds';
@@ -6909,11 +6958,12 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         const kfExtraStr = kfExtra.length > 0 ? `, ${kfExtra.join(', ')}` : '';
         const kfGuard = keyTimeGuard({ target: 'targetId', item: '_kfItem', keyframes: (kfSource || []) as Keyframe[], timeUnits: kfUnits as 'seconds' | 'ms',
           append: kfAppend, timeOffsetGiven: (op as any).timeOffset !== undefined, loop: kfLoop,
-          opts: { duration: kfDuration, loop: kfLoop, ...(kfAppend ? { mode: 'merge' } : {}) }, duration: kfDuration });
+          opts: { duration: kfDuration, loop: kfLoop, ...(kfEasingAt ? { easingAt: kfEasingAt } : {}), ...(kfAppend ? { mode: 'merge' } : {}) }, duration: kfDuration });
+        const kfHasRotation = Array.isArray(kfSource) && (kfSource as any[]).some((k) => k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'rotation'));
         const kfTextKeysJs = unanimatedTextKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
         const kfFilterKeysJs = unanimatedFilterKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
         const kfTextCheck = `\nconst _kfIgnored = ${kfTextKeysJs || '[]'};\nconst _kfFilterIgnored = ${kfFilterKeysJs};`;
-        const kfIgnored = `, ...(_kfIgnored.length || _kfFilterIgnored.length ? { ignoredProperties: _kfIgnored.concat(_kfFilterIgnored), warning: [_kfIgnored.length ? _kfIgnored.join(', ') + ${UNANIMATED_TEXT_KEYS_SENTENCE} : '', _kfFilterIgnored.length ? _kfFilterIgnored.join(', ') + ${UNANIMATED_FILTER_KEYS_SENTENCE} : ''].filter(Boolean).join(' ') } : {})`;
+        const kfIgnored = `, ...(_kfIgnored.length || _kfFilterIgnored.length ? { ignoredProperties: _kfIgnored.concat(_kfFilterIgnored) } : {}), ...(_kfIgnored.length || _kfFilterIgnored.length || _kfFlipRot !== null ? { warning: [_kfFlipRot !== null ? 'this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + _kfFlipRot + ' degrees. Start rotation keys at ' + _kfFlipRot + ', or animate scale instead.' : '', _kfIgnored.length ? _kfIgnored.join(', ') + ${UNANIMATED_TEXT_KEYS_SENTENCE} : '', _kfFilterIgnored.length ? _kfFilterIgnored.join(', ') + ${UNANIMATED_FILTER_KEYS_SENTENCE} : ''].filter(Boolean).join(' ') } : {})`;
         return `
 const targetId = ${kfItemRef};
 const _target = (app.getItemById && app.getItemById(targetId))
@@ -6923,11 +6973,20 @@ if (!_target) {
 }
 const _kfItem = _target.item || _target;
 const _prevKeys = (_kfItem.data && Array.isArray(_kfItem.data.keyframes)) ? _kfItem.data.keyframes.length : 0;
+const _kfFlipRot = ${kfHasRotation ? `(function() {
+  try {
+    if (app._preservesFlipRotation === true) return null;
+    if (!_kfItem || !_kfItem.scaling || !(_kfItem.scaling.x * _kfItem.scaling.y < 0)) return null;
+    const rot = typeof app.authoredRotation === 'function' ? app.authoredRotation(_kfItem) : (((_kfItem.data && _kfItem.data._bakedRotation) || 0) + (_kfItem.rotation || 0));
+    const turn = ((rot % 360) + 360) % 360;
+    return Math.abs(turn - 180) < 1 ? Math.round(rot * 1000) / 1000 : null;
+  } catch (_) { return null; }
+})()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}
 app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
-return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, itemExpr: 'targetId' })}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
+return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;
       }
 
@@ -6966,6 +7025,30 @@ if (_eff && (_eff.success === false || _eff.ok === false)) {
     error: _eff.error || _eff.reason || 'the effect was refused without a reason' };
 }
 return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} };
+`;
+      }
+
+      case 'add_filter': {
+        const ft = op.filterType || 'blur';
+        const fp = JSON.stringify(op.params || {});
+        const hasLayer = op.layer !== undefined;
+        const hasItem = op.itemId !== undefined;
+        const hasItems = Array.isArray(op.itemIds) && op.itemIds.length > 0;
+        const hasPattern = op.namePattern !== undefined;
+        const itemRefExpr = hasItem ? batchRef(op.itemId) : 'undefined';
+        const itemRefsExpr = hasItems ? `[${(op.itemIds as string[]).map((id) => batchRef(id)).join(', ')}]` : 'undefined';
+        const hasAnyTarget = hasLayer || hasItem || hasItems || hasPattern;
+        return `
+const _fTarget = ${hasAnyTarget ? `{
+  ${hasLayer ? `layer: ${jsLiteral(op.layer)},` : ''}
+  ${hasItem ? `itemId: ${itemRefExpr},` : ''}
+  ${hasItems ? `itemIds: ${itemRefsExpr},` : ''}
+  ${hasPattern ? `namePattern: ${jsLiteral(op.namePattern)},` : ''}
+}` : 'undefined'};
+const filterId = _fTarget
+  ? app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp}, _fTarget)
+  : app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp});
+return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fTarget' : ''} };
 `;
       }
 
@@ -7072,7 +7155,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, fps, pdf: pdfOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever, so 0 played for ever there (LOOPZERO37). Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -7147,6 +7230,11 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       'instagram-story': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
       'tiktok': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
       'youtube': { width: 1920, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
+      'youtube-4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      'uhd': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '3840x2160': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+      '4k-portrait': { width: 2160, height: 3840, staticFormat: 'png', animatedFormat: 'mp4' },
       'youtube-thumbnail': { width: 1280, height: 720, staticFormat: 'png', animatedFormat: 'png' },
       'twitter': { width: 1200, height: 675, staticFormat: 'png', animatedFormat: 'gif' },
       'linkedin': { width: 1200, height: 627, staticFormat: 'png', animatedFormat: 'gif' },
@@ -7157,37 +7245,30 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       'print-letter-landscape': { width: 3300, height: 2550, staticFormat: 'pdf', animatedFormat: 'pdf' },
     };
 
-    const preset = platformPresets[platform] || platformPresets['web'];
+    const resolutionBoxes: Record<string, { width: number; height: number }> = {
+      '720p': { width: 1280, height: 720 },
+      '1080p': { width: 1920, height: 1080 },
+      '1440p': { width: 2560, height: 1440 },
+      '4k': { width: 3840, height: 2160 },
+      'uhd': { width: 3840, height: 2160 },
+      '3840x2160': { width: 3840, height: 2160 },
+    };
 
-    // SCALE is the only honest size control this surface has.
-    //
-    // A caller who wants a smaller file reaches for a bitrate, and there is
-    // nowhere to put one: VideoExporter computes its own target from
-    // resolution, quality and fps via _calculateBitrate and never reads a
-    // caller-supplied value — passing one would be a knob that silently does
-    // nothing. Resolution is an INPUT to that calculation, so halving the
-    // frame genuinely halves the encode target, and it is also what makes a
-    // preview render fast. One number, both jobs, and it is real.
-    //
-    // Rounded to EVEN: H.264 chroma subsampling is 4:2:0, and an odd dimension
-    // is rejected by the encoder rather than rounded for you.
+    const preset = platformPresets[platform] || platformPresets['web'];
+    const baseBox = (resolution && resolutionBoxes[resolution]) || { width: preset.width, height: preset.height };
+
+    // Rounded to EVEN and capped at 3840x2160 (4K UHD pixel budget).
     const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+    const clamp4k = (w: number, h: number) => {
+      const capScale = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h));
+      return capScale < 1 ? { width: even(w * capScale), height: even(h * capScale) } : { width: w, height: h };
+    };
     const scaled = scale !== undefined && scale !== 1
-      ? { width: even(preset.width * scale), height: even(preset.height * scale) }
-      : { width: preset.width, height: preset.height };
-    // 'auto' MEANS THE CANVAS, NOT A PRESET THAT HAPPENS TO BE FIRST.
-    //
-    // `platform` defaults to 'auto', 'auto' is not a key in platformPresets,
-    // and the lookup falls through to `web` — so an export that named no
-    // platform silently rendered 800x600. A beta probe measured exactly that:
-    // three exports of a 960x540 canvas all came back 800x600, reported as a
-    // dimension mismatch because from outside it is one. Nothing said the
-    // canvas had been replaced by a preset.
-    //
-    // Resolved in the generated code rather than here, because the canvas size
-    // is only known in the page. The preset stays the fallback for a studio
-    // too old to report one, and `scale` still applies either way.
-    const usesCanvasSize = !platformPresets[platform];
+      ? (scale > 1
+        ? clamp4k(even(baseBox.width * scale), even(baseBox.height * scale))
+        : { width: even(baseBox.width * scale), height: even(baseBox.height * scale) })
+      : { width: baseBox.width, height: baseBox.height };
+    const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
 
@@ -7328,8 +7409,12 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   const __presetDims = ${JSON.stringify(scaled)};
   const __canvasDims = app.canvasSize || (app.view && app.view.viewSize) || null;
   const __even = (n) => Math.max(2, Math.round((n * ${scale !== undefined ? scale : 1}) / 2) * 2);
+  const __cap4k = (w, h) => {
+    const k = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h));
+    return k < 1 ? { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) } : { width: w, height: h };
+  };
   const dimensions = (__canvasDims && __canvasDims.width && __canvasDims.height)
-    ? { width: __even(__canvasDims.width), height: __even(__canvasDims.height) }
+    ? __cap4k(__even(__canvasDims.width), __even(__canvasDims.height))
     : __presetDims;
   const __fit = null;` : `  // A PRESET IS A SIZE, NOT PERMISSION TO STRETCH.
   //
@@ -14896,7 +14981,7 @@ ${guard}
     ? { x: __pose.x, y: __pose.y, w: __pose.width, h: __pose.height, sx: __pose.scaleX || 1, sy: __pose.scaleY || 1, rot: isFinite(__pose.rotation) ? __pose.rotation : (__it.rotation || 0) + __baked, hasTrack: __hasTrack,
         rollRadius: __pose.drawnHeight ? __pose.drawnHeight / 2 : undefined,
         // A character root: the whole figure's reach (SQUASHRIG37 / CHOREOHEIGHT37). width/height are the torso's.
-        feetBelow: __pose.feetBelow, headAbove: __pose.headAbove, leftOf: __pose.leftOf, rightOf: __pose.rightOf }
+        feetBelow: __pose.feetBelow, headAbove: __pose.headAbove, leftOf: __pose.leftOf, rightOf: __pose.rightOf, authoredHeight: __pose.authoredHeight }
     : { x: __it.position.x, y: __it.position.y,
       w: __b.width / (Math.abs(__sc.x) || 1), h: __b.height / (Math.abs(__sc.y) || 1),
       sx: __sc.x || 1, sy: __sc.y || 1, rot: (__it.rotation || 0) + __baked, hasTrack: __hasTrack };

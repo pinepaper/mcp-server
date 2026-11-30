@@ -30,7 +30,7 @@
 
 PinePaper MCP Server enables AI assistants to create and animate graphics in [PinePaper Studio](https://pinepaper.studio) via the Model Context Protocol (MCP). Works with any AI that supports MCP tool calling (Claude, GPT, Gemini, local models, etc.).
 
-The server exposes **181 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
+The server exposes **182 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
 
 - Create geometric shapes, text collages, diagrams, and data charts
 - Apply 37+ character-level text effects and 28+ vertex deformation presets
@@ -41,7 +41,7 @@ The server exposes **181 tools** across drawing, animation, diagrams, maps, typo
 
 ## Running it: local or hosted
 
-**Local is free and complete.** Every one of the 181 tools works when you run
+**Local is free and complete.** Every one of the 182 tools works when you run
 this server yourself. There is no reduced tier and nothing held back.
 
 What it needs:
@@ -383,6 +383,12 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - The relation tools accept an item's name where they took an id, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do: `pinepaper_add_relation` (`sourceId`, `targetId`; the reply gives the ids it resolved to in `resolvedNames`, and a name held by several items is refused with the count; `moves_along_path` and a `presetId` take names too), `pinepaper_remove_relation` and `pinepaper_query_relations`.
 
 ### Changed
+
+- Behaviour changes for calls that already exist (each is the intended fix; a call that relied on the old result will see a different one):
+  - `pinepaper_choreograph` (CHOREOHEIGHT37): when the studio reports the item's authored height, the default arc and hop sizes are taken from it, so the same call can draw a larger or smaller arc than before.
+  - Text with `fit` and a `textAlign` of `center` or `right` (TXTALIGN40): the box's left edge is now the item's `x`, so such text is laid out inside its box instead of centred on `x`. Where the studio's text fitting does not read `boxLeft` the layout is unchanged.
+  - The batch `keyframe_animate` op forwards `easingAt` (it was dropped before), so a batch that passed `easingAt: 'departure'` now reads its easings that way.
+- `pinepaper_report_bug` scrubs what it sends (keys, tokens, header values, query secrets and your home directory), says what was removed and what was sent, and can be turned off with `PINEPAPER_BUG_REPORTS=off`. A request that carries your API key goes only to the origin it was configured for: `PINEPAPER_CLOUD_URL` must be https (http only for `localhost`, `127.0.0.1` or `[::1]`), the key is never sent to another origin after a redirect, and a redirect to another origin is followed without it (GET) or stopped (anything else). This also holds for `pinepaper_generate`.
 
 - `pinepaper_get_items` always reports an image's `scale` and its drawn `size`, and reports `scale` for any item whose scale is keyed. The field used to be left out at 1, so it vanished from a masked import and from an import whose scale track sat at 1 when read.
 
@@ -2796,7 +2802,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 ## Toolkits & Token Budget
 
-181 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
+182 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
 
 **Toolkit profiles** (`PINEPAPER_TOOLKIT`):
 
@@ -2994,7 +3000,7 @@ Generate instruction/code pairs for LLM fine-tuning:
 
 ## Tools Reference
 
-All 181 tools, grouped by the tag used for toolkit filtering.
+All 182 tools, grouped by the tag used for toolkit filtering.
 
 ### Canvas (`canvas`)
 | Tool | Description |
@@ -3282,6 +3288,7 @@ All 181 tools, grouped by the tag used for toolkit filtering.
 | `pinepaper_set_toolkit` | Switch toolkit profile at runtime |
 | `pinepaper_get_performance_metrics` | Get execution timing metrics |
 | `pinepaper_diagnostic_report` | Diagnostic report |
+| `pinepaper_report_bug` | Submit an authenticated bug report to PinePaper Cloud (requires `PINEPAPER_API_KEY`) |
 
 ### Escape Hatches (`custom_code`, `p5`, `register`)
 | Tool | Description |
@@ -3524,6 +3531,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_STALE_EXPORT` | Set to `allow` to export even when the studio page reports it is on an old build (the result carries a `stale_build` warning). Unset, such an export is refused with `STALE_BUILD` and nothing is exported; `allowStaleBuild: true` on one call (CLI `--allow-stale-build`) allows just that call | unset |
 | `PINEPAPER_API_KEY` | Service-account key (`pp_sa_…`) for the cloud-backed tools (`pinepaper_generate`) | — |
 | `PINEPAPER_CLOUD_URL` | The PinePaper cloud those tools call | `https://cloud.pinepaper.studio` |
+| `PINEPAPER_BUG_REPORTS` | Set to `off` to turn `pinepaper_report_bug` off on this machine: it is not listed and sends nothing. When on, its text is scrubbed of keys, tokens, header values, query secrets and your home directory before it is sent | on |
+| `PINEPAPER_SKIP_CONFIRMATIONS` | Set to `1` to answer the confirmation prompts (clearing the canvas, paid generation) for an unattended run. Without it, a client that supports elicitation asks the person, and nothing the model passes as a tool argument skips that. A client that cannot be asked behaves as before; a prompt that cannot be answered stops the action | unset |
 | `PINEPAPER_EXECUTION_MODE` | `puppeteer` (execute in a real browser) or `code` (return generated code only) | `puppeteer` |
 | `PINEPAPER_PUPPETEER_FROM` | An absolute project folder to load `puppeteer` / `puppeteer-core` from, for a strict layout (pnpm `hoist=false`, Yarn PnP strict) where the server cannot see its project's packages | unset |
 | `PINEPAPER_CHROME_PATH` | A Chromium-based browser for the canvas tools when full `puppeteer` is not installed (the Desktop extension uses your installed Chrome by default) | installed Google Chrome |

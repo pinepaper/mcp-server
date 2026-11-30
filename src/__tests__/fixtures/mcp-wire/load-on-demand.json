@@ -8,7 +8,21 @@
         },
         "resources": {},
         "prompts": {},
-        "logging": {}
+        "logging": {},
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "tools": {
+              "call": {}
+            }
+          }
+        },
+        "experimental": {
+          "io.modelcontextprotocol/skills": {
+            "version": "2026-07-28"
+          }
+        }
       },
       "serverInfo": {
         "name": "pinepaper-mcp",
@@ -82,6 +96,7 @@
         "pinepaper_browser_disconnect",
         "pinepaper_browser_screenshot",
         "pinepaper_browser_status",
+        "pinepaper_report_bug",
         "pinepaper_agent_start_job",
         "pinepaper_agent_end_job",
         "pinepaper_agent_reset",
@@ -182,6 +197,7 @@
         "pinepaper_browser_disconnect",
         "pinepaper_browser_screenshot",
         "pinepaper_browser_status",
+        "pinepaper_report_bug",
         "pinepaper_agent_start_job",
         "pinepaper_agent_end_job",
         "pinepaper_agent_reset",

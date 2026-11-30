@@ -28,6 +28,10 @@ const NAMES = [
   'PINEPAPER_EXPORT_DIR', 'PINEPAPER_EXPORT_TIMEOUT', 'PINEPAPER_ASSET_DIRS', 'PINEPAPER_FFPROBE',
   // PinePaper Cloud generation (opt-in; the key is sent only to the cloud URL, see tools/handlers/generate.ts)
   'PINEPAPER_API_KEY', 'PINEPAPER_CLOUD_URL',
+  // 'off' turns pinepaper_report_bug off on this machine: not listed, nothing sent
+  'PINEPAPER_BUG_REPORTS',
+  // '1' answers the confirmation prompts (clear canvas, paid generation) for an unattended run; set by the person, never a tool argument
+  'PINEPAPER_SKIP_CONFIRMATIONS',
   // Language of tool descriptions and messages
   'PINEPAPER_LOCALE', 'LC_ALL', 'LC_MESSAGES', 'LANG',
 ] as const;

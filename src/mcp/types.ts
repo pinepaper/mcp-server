@@ -66,8 +66,8 @@ const ResultSchema = z.looseObject({ _meta: RequestMetaSchema.optional() });
 
 export const JSONRPCRequestSchema = z.object({ jsonrpc: z.literal(JSONRPC_VERSION), id: RequestIdSchema, ...RequestShape }).strict();
 export const JSONRPCNotificationSchema = z.object({ jsonrpc: z.literal(JSONRPC_VERSION), ...NotificationShape }).strict();
-const JSONRPCResultResponseSchema = z.object({ jsonrpc: z.literal(JSONRPC_VERSION), id: RequestIdSchema, result: ResultSchema }).strict();
-const JSONRPCErrorResponseSchema = z.object({
+export const JSONRPCResultResponseSchema = z.object({ jsonrpc: z.literal(JSONRPC_VERSION), id: RequestIdSchema, result: ResultSchema }).strict();
+export const JSONRPCErrorResponseSchema = z.object({
   jsonrpc: z.literal(JSONRPC_VERSION),
   id: RequestIdSchema.optional(),
   error: z.object({ code: z.number().int(), message: z.string(), data: z.unknown().optional() }),
@@ -97,7 +97,7 @@ export const ListToolsRequestSchema = paginated('tools/list');
 export const CallToolRequestSchema = request('tools/call', BaseRequestParamsSchema.extend({
   name: z.string(),
   arguments: z.record(z.string(), z.unknown()).optional(),
-  task: z.object({ ttl: z.number().optional() }).optional(),
+  task: z.object({ ttl: z.number().nullable().optional() }).optional(),
 }));
 export const ListResourcesRequestSchema = paginated('resources/list');
 export const ReadResourceRequestSchema = request('resources/read', BaseRequestParamsSchema.extend({ uri: z.string() }));
@@ -191,5 +191,179 @@ export interface ServerCapabilities {
   resources?: { subscribe?: boolean; listChanged?: boolean };
   prompts?: { listChanged?: boolean };
   logging?: Record<string, never>;
+  tasks?: {
+    list?: Record<string, never>;
+    cancel?: Record<string, never>;
+    requests?: {
+      tools?: {
+        call?: Record<string, never>;
+      };
+    };
+  };
+  experimental?: Record<string, Record<string, unknown>>;
   [key: string]: unknown;
 }
+
+// ── MCP Tasks (2025-11-25) ──────────────────────────────────────────────────
+
+export const TaskStatusSchema = z.enum(['working', 'input_required', 'completed', 'failed', 'cancelled']);
+export type TaskStatus = z.infer<typeof TaskStatusSchema>;
+
+export const TaskSchema = z.object({
+  taskId: z.string(),
+  status: TaskStatusSchema,
+  ttl: z.union([z.number(), z.null()]),
+  createdAt: z.string(),
+  lastUpdatedAt: z.string(),
+  pollInterval: z.optional(z.number()),
+  statusMessage: z.optional(z.string()),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+export const CreateTaskResultSchema = ResultSchema.extend({
+  task: TaskSchema,
+});
+export type CreateTaskResult = z.infer<typeof CreateTaskResultSchema>;
+
+export const TaskStatusNotificationSchema = z.object({
+  method: z.literal('notifications/tasks/status'),
+  params: z.object({ _meta: RequestMetaSchema.optional() }).merge(TaskSchema),
+});
+
+export const GetTaskRequestSchema = request('tasks/get', BaseRequestParamsSchema.extend({
+  taskId: z.string(),
+}));
+export const GetTaskPayloadRequestSchema = request('tasks/result', BaseRequestParamsSchema.extend({
+  taskId: z.string(),
+}));
+export const CancelTaskRequestSchema = request('tasks/cancel', BaseRequestParamsSchema.extend({
+  taskId: z.string(),
+}));
+export const ListTasksRequestSchema = paginated('tasks/list');
+
+// ── Skills over MCP (io.modelcontextprotocol/skills) ────────────────────────
+
+export const ListSkillsRequestSchema = paginated('skills/list');
+export const GetSkillRequestSchema = request('skills/get', BaseRequestParamsSchema.extend({
+  name: z.string().min(1),
+}));
+
+export interface SkillDescriptor {
+  name: string;
+  description: string;
+  uri: string;
+  sha256: string;
+  byteSize: number;
+  compatibility?: string;
+  metadata?: Record<string, string>;
+}
+
+// ── MCP Elicitation (2025-11-25) ────────────────────────────────────────────
+
+const TaskMetadataSchema = z.object({ ttl: z.number().nullable().optional() });
+const TaskAugmentedRequestParamsSchema = BaseRequestParamsSchema.extend({
+  task: TaskMetadataSchema.optional(),
+});
+
+const BooleanSchemaSchema = z.object({
+  type: z.literal('boolean'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  default: z.boolean().optional(),
+});
+const StringSchemaSchema = z.object({
+  type: z.literal('string'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  minLength: z.number().optional(),
+  maxLength: z.number().optional(),
+  format: z.enum(['email', 'uri', 'date', 'date-time']).optional(),
+  default: z.string().optional(),
+});
+const NumberSchemaSchema = z.object({
+  type: z.enum(['number', 'integer']),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  minimum: z.number().optional(),
+  maximum: z.number().optional(),
+  default: z.number().optional(),
+});
+const UntitledSingleSelectEnumSchema = z.object({
+  type: z.literal('string'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  enum: z.array(z.string()),
+  default: z.string().optional(),
+});
+const TitledSingleSelectEnumSchema = z.object({
+  type: z.literal('string'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  oneOf: z.array(z.object({ const: z.string(), title: z.string() })),
+  default: z.string().optional(),
+});
+const LegacyTitledEnumSchema = z.object({
+  type: z.literal('string'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  enum: z.array(z.string()),
+  enumNames: z.array(z.string()).optional(),
+  default: z.string().optional(),
+});
+const UntitledMultiSelectEnumSchema = z.object({
+  type: z.literal('array'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  minItems: z.number().optional(),
+  maxItems: z.number().optional(),
+  items: z.object({ type: z.literal('string'), enum: z.array(z.string()) }),
+  default: z.array(z.string()).optional(),
+});
+const TitledMultiSelectEnumSchema = z.object({
+  type: z.literal('array'),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  minItems: z.number().optional(),
+  maxItems: z.number().optional(),
+  items: z.object({ anyOf: z.array(z.object({ const: z.string(), title: z.string() })) }),
+  default: z.array(z.string()).optional(),
+});
+const PrimitiveSchemaDefinitionSchema = z.union([
+  LegacyTitledEnumSchema,
+  UntitledSingleSelectEnumSchema,
+  TitledSingleSelectEnumSchema,
+  UntitledMultiSelectEnumSchema,
+  TitledMultiSelectEnumSchema,
+  BooleanSchemaSchema,
+  StringSchemaSchema,
+  NumberSchemaSchema,
+]);
+
+export const ElicitRequestFormParamsSchema = TaskAugmentedRequestParamsSchema.extend({
+  mode: z.literal('form').optional(),
+  message: z.string(),
+  requestedSchema: z.object({
+    type: z.literal('object'),
+    properties: z.record(z.string(), PrimitiveSchemaDefinitionSchema),
+    required: z.array(z.string()).optional(),
+  }),
+});
+
+export const ElicitRequestUrlParamsSchema = TaskAugmentedRequestParamsSchema.extend({
+  mode: z.literal('url'),
+  message: z.string(),
+  elicitationId: z.string(),
+  url: z.string().url(),
+});
+
+export const ElicitResultSchema = ResultSchema.extend({
+  action: z.enum(['accept', 'decline', 'cancel']),
+  content: z.preprocess(
+    (val) => (val === null ? undefined : val),
+    z.record(z.string(), z.unknown()).optional(),
+  ),
+});
+
+export type ElicitRequestFormParams = z.infer<typeof ElicitRequestFormParamsSchema>;
+export type ElicitRequestUrlParams = z.infer<typeof ElicitRequestUrlParamsSchema>;
+export type ElicitResult = z.infer<typeof ElicitResultSchema>;

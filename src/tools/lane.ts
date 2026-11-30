@@ -104,6 +104,7 @@ Each line is a correct op:
 {"type":"pattern","action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
+{"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 
 RULES (each one has cost a failed build):
 - position {x,y} goes at the op's top level. content, fontSize, color, radius, width, height, opacity, name and anchor go inside properties.
@@ -129,16 +130,22 @@ itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, 
           items: {
             type: 'object',
             properties: {
-              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern'] },
+              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'add_filter', 'apply_effect'] },
               width: { type: 'number', description: 'set_canvas_size' },
               height: { type: 'number', description: 'set_canvas_size' },
+              preset: { type: 'string', description: 'set_canvas_size ("4k")' },
               backgroundColor: { type: 'string', description: 'set_background' },
               itemType: { type: 'string', description: 'create' },
               position: POSITION,
               properties: { type: 'object', description: 'create / modify: item props' },
-              itemId: { type: 'string', description: 'modify / delete / keyframe_animate: id or "$N"' },
-              itemIds: { type: 'array', items: { type: 'string' }, description: 'group: member ids' },
+              itemId: { type: 'string', description: 'modify / delete / keyframe_animate / add_filter / apply_effect' },
+              itemIds: { type: 'array', items: { type: 'string' }, description: 'group / add_filter' },
               groupName: { type: 'string', description: 'group' },
+              filterType: { type: 'string', description: 'add_filter' },
+              layer: { type: 'string', description: 'add_filter' },
+              namePattern: { type: 'string', description: 'add_filter glob' },
+              effectType: { type: 'string', description: 'apply_effect' },
+              effectParams: { type: 'object', description: 'apply_effect' },
               keyframes: { ...KEYFRAMES, description: 'keyframe_animate' },
               keys: KEYS,
               items: { type: 'array', description: 'create_many' },
@@ -222,13 +229,16 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
     description: `Render the scene to a file and return where it is.
 
 A video needs format, duration and fps: {"format":"mp4","duration":8,"fps":30}. duration defaults to 5 s, so an 8 s piece without it is cut at 5. The file is the canvas size; leave platform out. A still: {"format":"png","time":4}.
-An 8 s 1080p video takes a few minutes to render: wait for this call, and do not send it again while it runs.
+8 s 1080p video can take minutes: wait for it rather than retrying.
 
-RETURNS "File: <path>", plus file {sha256, bytes}: the sha256 of the file on disk. studioBuild is the rendering build. MP4 and WebM add frameDigest and frames, a digest of every rendered frame (equal frameDigest: the same pictures went into the encoder; whether the files match byte for byte is video.bitExact); unreadFrames counts frames the digest could not read. A small SVG comes back inline, with no file. video.frames {fed, distinct} says whether anything moved. fidelity.warnings names what the format could not carry. A failed export is an error naming the reason; it never reports a file it did not write.`,
+RETURNS "File: <path>", plus file {sha256, bytes}: the sha256 of the file on disk. studioBuild is the rendering build. MP4 and WebM add frameDigest and frames, a digest of every rendered frame (equal frameDigest = identical rendered frames; video.bitExact = byte-identical); unreadFrames counts frames the digest could not read. A small SVG comes back inline, with no file. video.frames {fed, distinct} says whether anything moved. fidelity.warnings names what the format could not carry. A failed export is an error naming the reason; it never reports a file it did not write.`,
     inputSchema: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf'] },
+        platform: { type: 'string', enum: ['auto', '4k', 'youtube', 'instagram'], description: 'size preset' },
+        resolution: { type: 'string', enum: ['720p', '1080p', '1440p', '4k'] },
+        scale: { type: 'number', description: '0.1-2 (capped at 4K)' },
         duration: { type: 'number', description: 'video: seconds (default 5)' },
         fps: { type: 'number', description: 'video: frames per second' },
         time: { type: 'number', description: 'still: the moment to render, in seconds' },
