@@ -11,6 +11,7 @@
  */
 
 import { Server } from './mcp/index.js';
+import { confirmWithPerson, type Confirmation, confirmationsSkipped, unavailableMessage, apiKeysUrl, ELICITATION_TIMEOUT_MS } from './mcp/confirm.js';
 import { boundedStructured } from './tools/reply-fields.js';
 import { StdioServerTransport } from './mcp/index.js';
 import { exitWhenClientGone } from './utils/exit-when-client-gone.js';
@@ -30,7 +31,6 @@ import {
   TaskManager,
   type TaskContext,
   type CallToolResult,
-  maybeElicitForm,
   maybeElicitUrl,
   McpError,
   ErrorCode,
@@ -5859,6 +5859,8 @@ export interface ServerOptions {
   toolkit?: ToolkitProfile;
   /** How often a running tool reports progress to a client that asked for it (ms, default 3000). */
   progressIntervalMs?: number;
+  /** How long the person has to answer a confirmation prompt (ms, default 120000). */
+  elicitationTimeoutMs?: number;
 }
 
 // =============================================================================
@@ -5894,6 +5896,9 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
           },
         },
       },
+      // Skills over MCP is an EXPERIMENTAL extension (skills/list, skills/get, skill:// resources) that this server
+      // defines itself under `experimental`: the pinned @modelcontextprotocol/sdk (^1.32.1) has no skills capability
+      // or schema to cite, and the version string is this server's own. Clients that do not know it ignore it.
       experimental: {
         'io.modelcontextprotocol/skills': {
           version: '2026-07-28',
@@ -5983,8 +5988,11 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
   const executeInBrowser = options.browserMode ?? true; // Default to browser mode
   const executionMode = options.executionMode ?? getExecutionMode();
 
-  const stripConfirm = (raw: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
+  // A `confirm` argument was never part of these tools; it is dropped and never decides anything. Whether the person
+  // is asked is the client's capability and PINEPAPER_SKIP_CONFIRMATIONS (src/mcp/confirm.ts), not a tool argument.
+  const stripConfirm = (toolName: string, raw: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
     if (!raw || typeof raw !== 'object' || !('confirm' in raw)) return raw;
+    if (toolName !== 'pinepaper_clear_canvas' && toolName !== 'pinepaper_generate') return raw;
     const { confirm: _ignored, ...rest } = raw;
     return rest;
   };
@@ -6003,13 +6011,18 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
       }
 
       const rawObj = rawArgs && typeof rawArgs === 'object' ? (rawArgs as Record<string, unknown>) : undefined;
-      const confirmed = rawObj?.confirm === true;
-      const args = stripConfirm(rawObj);
+      const args = stripConfirm(name, rawObj);
+      const askTimeout = options.elicitationTimeoutMs ?? ELICITATION_TIMEOUT_MS;
+      const couldNotAsk = (done: string, c: { detail: string }): CallToolResult => ({
+        content: [{ type: 'text' as const, text: unavailableMessage(done, c.detail) }],
+        isError: true,
+      });
 
-      // Elicitation hooks: only active when the client advertised elicitation support and confirm !== true.
-      if (name === 'pinepaper_clear_canvas' && !confirmed) {
+      // Elicitation hooks (src/mcp/confirm.ts has the rule): a client that supports elicitation is asked, and a
+      // `confirm` argument from the model does not skip it. Unsupported: as before. Unanswerable: no action.
+      if (name === 'pinepaper_clear_canvas') {
         if (taskCtx) taskCtx.setStatus('input_required', 'Waiting for confirmation to clear canvas');
-        const elicit = await maybeElicitForm(server, {
+        const c = await confirmWithPerson(server, {
           message: 'Clear all items from the PinePaper canvas? This removes all current items permanently.',
           requestedSchema: {
             type: 'object',
@@ -6018,26 +6031,31 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
             },
             required: ['confirm'],
           },
-        });
-        if (elicit.action !== 'unsupported') {
-          if (taskCtx) taskCtx.setStatus('working', 'Confirmation received');
-          if (elicit.action !== 'accept' || elicit.content?.confirm !== true) {
-            return {
-              content: [{ type: 'text' as const, text: 'Cancelled: canvas was not cleared (user declined confirmation).' }],
-              isError: true,
-            };
-          }
+        }, { timeoutMs: askTimeout });
+        if (taskCtx) taskCtx.setStatus('working', 'Confirmation step finished');
+        if (!c.proceed) {
+          if (c.reason === 'unavailable') return couldNotAsk('the canvas was not cleared', c);
+          return {
+            content: [{ type: 'text' as const, text: 'Cancelled: canvas was not cleared (user declined confirmation).' }],
+            isError: true,
+          };
         }
       }
 
       if (name === 'pinepaper_generate') {
         const hasApiKey = Boolean((env('PINEPAPER_API_KEY') || '').trim());
-        if (!hasApiKey) {
+        const keysUrl = apiKeysUrl();
+        // Not destructive and not paid: where the link cannot be offered or the prompt cannot be answered, the tool
+        // goes on and gives its own missing-key answer, as it did before elicitation.
+        if (!hasApiKey && keysUrl && !confirmationsSkipped()) {
           if (taskCtx) taskCtx.setStatus('input_required', 'Waiting for PinePaper API key setup');
-          const urlElicit = await maybeElicitUrl(server, {
-            message: 'PinePaper cloud generation requires a PINEPAPER_API_KEY. Open the PinePaper API keys page to mint or copy your key.',
-            url: 'https://pinepaper.studio/account/api-keys',
-          });
+          let urlElicit: Awaited<ReturnType<typeof maybeElicitUrl>> = { action: 'unsupported' };
+          try {
+            urlElicit = await maybeElicitUrl(server, {
+              message: 'PinePaper cloud generation requires a PINEPAPER_API_KEY. Open the PinePaper account page to mint a service-account key.',
+              url: keysUrl,
+            }, { timeoutMs: askTimeout });
+          } catch { /* unanswerable: fall through to the tool's own answer */ }
           if (urlElicit.action !== 'unsupported') {
             if (taskCtx) taskCtx.setStatus('working', 'API key prompt completed');
             if (urlElicit.action !== 'accept') {
@@ -6048,9 +6066,11 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
             }
           }
         }
-        if (!confirmed) {
+        // Without a key nothing can be spent: the tool's own missing-key answer follows, so there is nothing to confirm.
+        let c: Confirmation = { proceed: true };
+        if (hasApiKey) {
           if (taskCtx) taskCtx.setStatus('input_required', 'Waiting for paid generation confirmation');
-          const formElicit = await maybeElicitForm(server, {
+          c = await confirmWithPerson(server, {
             message: 'pinepaper_generate uses paid PinePaper cloud credits. Confirm generation?',
             requestedSchema: {
               type: 'object',
@@ -6059,16 +6079,15 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
               },
               required: ['confirm'],
             },
-          });
-          if (formElicit.action !== 'unsupported') {
-            if (taskCtx) taskCtx.setStatus('working', 'Confirmation received');
-            if (formElicit.action !== 'accept' || formElicit.content?.confirm !== true) {
-              return {
-                content: [{ type: 'text' as const, text: 'Cancelled: paid generation declined by user.' }],
-                isError: true,
-              };
-            }
-          }
+          }, { timeoutMs: askTimeout });
+        }
+        if (taskCtx) taskCtx.setStatus('working', 'Confirmation step finished');
+        if (!c.proceed) {
+          if (c.reason === 'unavailable') return couldNotAsk('nothing was generated', c);
+          return {
+            content: [{ type: 'text' as const, text: 'Cancelled: paid generation declined by user.' }],
+            isError: true,
+          };
         }
       }
 
@@ -6198,7 +6217,13 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
     };
 
     if (taskParam !== undefined) {
-      const task = taskManager.createTask((ctx) => executeTool(ctx.signal, ctx), { ttl: taskParam.ttl });
+      // Only a tool that declares execution.taskSupport may run as a task; any other is refused before it runs.
+      const declared = PINEPAPER_TOOLS.find((t) => t.name === name)?.execution?.taskSupport;
+      if (declared !== 'optional' && declared !== 'required') {
+        throw new McpError(ErrorCode.MethodNotFound, `${name} does not support task-augmented calls. Call it without \`task\`.`);
+      }
+      // Cancelling stops an export (the studio's encoder is stopped); no other tool can be stopped once it has begun.
+      const task = taskManager.createTask((ctx) => executeTool(ctx.signal, ctx), { ttl: taskParam.ttl, cancellable: name === 'pinepaper_agent_export' });
       return { task };
     }
 

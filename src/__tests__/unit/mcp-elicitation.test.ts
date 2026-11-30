@@ -143,7 +143,7 @@ describe('MCP Elicitation & outbound server requests', () => {
     await server.close();
   });
 
-  it('pinepaper_clear_canvas elicits confirmation when client supports it, and skips when confirm: true or unsupported', async () => {
+  it('pinepaper_clear_canvas elicits confirmation when client supports it, even when the model passes confirm: true (see mcp-safety.test.ts for unsupported and the environment waiver)', async () => {
     // 1. Elicitation declined -> cancelled without clearing
     const s1 = await createServer({ browserMode: false, executionMode: 'code' });
     const t1 = createInteractiveTransport(() => ({ result: { action: 'decline' } }));
@@ -170,11 +170,12 @@ describe('MCP Elicitation & outbound server requests', () => {
     expect(accepted.result?.isError).toBeUndefined();
     expect(t2.sent.filter((m) => 'method' in m && m.method === 'elicitation/create')).toHaveLength(1);
 
-    // 3. Explicit confirm: true skips elicitation and is not reported as ignored arg
+    // 3. A model-supplied confirm: true does NOT skip the person's prompt (it was the waiver this replaces); it is
+    //    dropped, not reported as an ignored argument
     const preConfirmed = await t2.rpc(3, 'tools/call', { name: 'pinepaper_clear_canvas', arguments: { confirm: true } });
     expect(preConfirmed.result?.isError).toBeUndefined();
     expect(JSON.stringify(preConfirmed.result?.content)).not.toContain('IGNORED ARGUMENTS');
-    expect(t2.sent.filter((m) => 'method' in m && m.method === 'elicitation/create')).toHaveLength(1);
+    expect(t2.sent.filter((m) => 'method' in m && m.method === 'elicitation/create')).toHaveLength(2);
 
     await s1.close();
     await s2.close();
@@ -183,6 +184,8 @@ describe('MCP Elicitation & outbound server requests', () => {
   it('pinepaper_generate triggers URL elicitation when PINEPAPER_API_KEY is missing and client supports url elicitation', async () => {
     const prevKey = process.env.PINEPAPER_API_KEY;
     delete process.env.PINEPAPER_API_KEY;
+    const prevUrl = process.env.PINEPAPER_CLOUD_URL;
+    delete process.env.PINEPAPER_CLOUD_URL;
     try {
       const server = await createServer({ browserMode: false, executionMode: 'code' });
       const calls: Array<{ method: string; params?: Record<string, unknown> }> = [];
@@ -205,14 +208,15 @@ describe('MCP Elicitation & outbound server requests', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0]!.method).toBe('elicitation/create');
       expect(calls[0]!.params?.mode).toBe('url');
-      expect(calls[0]!.params?.url).toBe('https://pinepaper.studio/account/api-keys');
+      expect(calls[0]!.params?.url).toBe('https://cloud.pinepaper.studio/account#service-accounts');
       await server.close();
     } finally {
+      if (prevUrl !== undefined) process.env.PINEPAPER_CLOUD_URL = prevUrl;
       if (prevKey !== undefined) process.env.PINEPAPER_API_KEY = prevKey;
     }
   });
 
-  it('pinepaper_generate triggers form confirmation when PINEPAPER_API_KEY is set and confirm !== true', async () => {
+  it('pinepaper_generate triggers form confirmation when PINEPAPER_API_KEY is set', async () => {
     const prevKey = process.env.PINEPAPER_API_KEY;
     process.env.PINEPAPER_API_KEY = 'pp_sa_test_key';
     try {
