@@ -384,6 +384,12 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ### Changed
 
+- Behaviour changes for calls that already exist (each is the intended fix; a call that relied on the old result will see a different one):
+  - `pinepaper_choreograph` (CHOREOHEIGHT37): when the studio reports the item's authored height, the default arc and hop sizes are taken from it, so the same call can draw a larger or smaller arc than before.
+  - Text with `fit` and a `textAlign` of `center` or `right` (TXTALIGN40): the box's left edge is now the item's `x`, so such text is laid out inside its box instead of centred on `x`. Where the studio's text fitting does not read `boxLeft` the layout is unchanged.
+  - The batch `keyframe_animate` op forwards `easingAt` (it was dropped before), so a batch that passed `easingAt: 'departure'` now reads its easings that way.
+- `pinepaper_report_bug` scrubs what it sends (keys, tokens, header values, query secrets and your home directory), says what was removed and what was sent, and can be turned off with `PINEPAPER_BUG_REPORTS=off`. A request that carries your API key goes only to the origin it was configured for: `PINEPAPER_CLOUD_URL` must be https (http only for `localhost`, `127.0.0.1` or `[::1]`), the key is never sent to another origin after a redirect, and a redirect to another origin is followed without it (GET) or stopped (anything else). This also holds for `pinepaper_generate`.
+
 - `pinepaper_get_items` always reports an image's `scale` and its drawn `size`, and reports `scale` for any item whose scale is keyed. The field used to be left out at 1, so it vanished from a masked import and from an import whose scale track sat at 1 when read.
 
 - `pinepaper-mcp render` reports the studio build that drew the file, whether the file repeats byte for byte (`bitExact`, for MP4 and WebM), and every warning the export raised. With `--json` these are the `studioBuild`, `liveBuild`, `bitExact` and `warnings` fields; before, the command printed the hash and dropped them.
