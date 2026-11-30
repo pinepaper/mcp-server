@@ -10,6 +10,7 @@
 
 import { applyLane, EDIT_TOOL_NAMES, STARTER_TOOL_NAMES } from './lane.js';
 import { env } from '../utils/env.js';
+import { bugReportsEnabled } from '../utils/bug-reports.js';
 
 export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'font' | 'minimal' | 'lane' | 'edit' | 'starter';
 
@@ -488,6 +489,12 @@ export function unknownLoadNames(load: readonly string[], allToolNames: Readonly
  * listed too. Cached per tools array, so a tools/list costs the closure once.
  */
 export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[] = []): T[] {
+  const picked = toolsForProfile(tools, profile, load);
+  // PINEPAPER_BUG_REPORTS=off: the bug-report tool is not offered at all on this machine.
+  return bugReportsEnabled() ? picked : picked.filter((t) => t.name !== 'pinepaper_report_bug');
+}
+
+function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[]): T[] {
   if (profile === 'full') {
     return tools;
   }
