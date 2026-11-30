@@ -589,7 +589,7 @@ interface AdExportResult {
 async function saveAdExport(r: AdExportResult, input: { ad?: { clickUrl?: string; maxBytes?: number } }, platform: string) {
   const exportDir = getExportDir();
   await mkdir(exportDir, { recursive: true });
-  const stamp = `pinepaper_${platform}_${Date.now()}`;
+  const stamp = `pinepaper_${fileLabel(platform)}_${Date.now()}`;
   const opts = { width: r.adSize.width, height: r.adSize.height, clickUrl: input.ad?.clickUrl, cta: r.cta, background: r.background };
   const warnings = [...(r.fidelity?.warnings ?? [])];
   // The renderer paints SCENE.background over the page CSS, so the scene's own

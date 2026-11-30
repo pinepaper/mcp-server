@@ -3,9 +3,9 @@
  * and AgentExportInputSchema.parallel validation.
  */
 import { describe, it, expect } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { AgentExportInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import {
@@ -188,6 +188,57 @@ describe('exportParallelSegments orchestration', () => {
       expect(readdirSync(dir).some((f) => f.startsWith('.parallel-'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the joined film is written inside the export folder whatever the caller's platform label says", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pp-parallel-label-'));
+    const dir = join(root, 'a', 'b', 'exports');
+    // Without the rule, join(dir, 'pinepaper_x/../../escaped/y_parallel_…') is a file in this sibling folder.
+    const outside = join(root, 'a', 'b', 'escaped');
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    try {
+      const res = await exportParallelSegments(
+        { format: 'mp4', duration: 6, fps: 30, parallel: 3, boundedEffects: 'decompose', platform: 'x/../../escaped/y' },
+        'mp4',
+        {
+          exportDir: dir,
+          availableCores: 4,
+          governorTimeoutMs: 60_000,
+          exec: async (code) => stubProbeFrame(code) ?? ({
+            success: true,
+            result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, canvasSize: { width: 1920, height: 1080 }, project: { kind: 'pinepaper-project', version: '1.0.0' } },
+          }),
+          runWorker: async (fn) => fn({
+            executeCode: async (code) => {
+              if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+              return stubProbeFrame(code) ?? {
+                success: true,
+                result: { success: true, format: 'mp4', data: 'data:video/mp4;base64,AAA=', video: { encode: { container: 'mp4', codec: 'avc1.42E01E', width: 1920, height: 1080, fps: 30, durationS: 2, frames: 60, audio: null } } },
+              };
+            },
+          }),
+          generateSegmentCode: (segArgs) => JSON.stringify(segArgs),
+          exportOnce: async () => { throw new Error('fallback exportOnce should not be called'); },
+          saveRetained: async () => { throw new Error('not retained'); },
+          saveInline: async (_data, _fmt, _plat, filePath) => { writeFileSync(filePath, 'segment-bytes'); return { filePath, fileSize: 13 }; },
+          ffmpeg: {
+            available: async () => true,
+            streams: async () => ({ ok: true, signature: '[["video","h264"]]' }),
+            concat: async (_files, _listFile, o) => { writeFileSync(o, 'joined-video-bytes'); return { ok: true }; },
+          },
+          receipt: async () => ({ sha256: 'deadbeef', bytes: 18, probe: { container: 'mp4', codec: 'avc1.42E01E', width: 1920, height: 1080, fps: 30, durationS: 6, frames: 180, audio: null }, probeCheck: { tool: null, reason: 'mocked' } }),
+        }
+      );
+      expect(res.isError).not.toBe(true);
+      // The film reported is directly in the export folder, it exists, and nothing was written beside that folder.
+      const filePath = String((res.structuredContent as Record<string, unknown>).filePath);
+      expect(dirname(filePath)).toBe(dir);
+      expect(existsSync(filePath)).toBe(true);
+      expect(readdirSync(outside)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
