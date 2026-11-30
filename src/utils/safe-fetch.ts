@@ -404,18 +404,81 @@ async function proxyTunnel(proxy: URL, host: string, port: number, signal?: Abor
   });
 }
 
+/** A request carrying one of these is a credentialed request: the key may only go where it was configured to go. */
+const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+/** A credentialed request follows at most this many redirects, all on its own origin. */
+export const MAX_CREDENTIALED_REDIRECTS = 3;
+
+/** Raised when a credentialed request is refused; the message never contains the credential. */
+export class CredentialRefusedError extends Error {
+  constructor(message: string) { super(message); this.name = 'CredentialRefusedError'; }
+}
+
+function carriesCredentials(init: RequestInit): boolean {
+  if (!init.headers) return false;
+  let found = false;
+  new Headers(init.headers).forEach((_v, k) => { if (CREDENTIAL_HEADERS.includes(k.toLowerCase())) found = true; });
+  return found;
+}
+
+function withoutCredentials(init: RequestInit): RequestInit {
+  const headers = new Headers(init.headers);
+  for (const h of CREDENTIAL_HEADERS) headers.delete(h);
+  return { ...init, headers };
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** https, or http to this machine (a local worker). Nothing else may be sent a key, and no key rides in the URL. */
+function assertMayReceiveCredentials(url: URL): void {
+  if (url.username || url.password) {
+    throw new CredentialRefusedError(`refused ${url.origin}: the URL carries a user name or password. The API key was not sent.`);
+  }
+  if (url.protocol === 'https:') return;
+  if (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)) return;
+  throw new CredentialRefusedError(
+    `refused ${url.origin}: PINEPAPER_CLOUD_URL must be https (http is accepted only for localhost, 127.0.0.1 or [::1], for local development). The API key was not sent.`,
+  );
+}
+
 /**
  * A request to a service the server itself is configured with: the hosted API (PINEPAPER_CLOUD_URL, which may be a
- * local dev server) and the icon libraries' fixed hosts. Not a URL a model named, so no private-address check; it
- * follows redirects like fetch. Kept here so the package's network access is this one file.
+ * local dev server) and the icon libraries' fixed hosts. Not a URL a model named, so no private-address check.
+ * Kept here so the package's network access is this one file.
+ *
+ * A request with no credentials follows redirects like fetch. One that carries Authorization/Cookie (the account
+ * key) is held to the origin it was sent to: https or loopback only, no credentials in the URL, at most
+ * MAX_CREDENTIALED_REDIRECTS hops, and the header is sent ONLY to the original origin. A redirect to another origin
+ * is followed without credentials when the request is a GET or HEAD and stopped (an error, nothing sent there)
+ * otherwise; https -> http is never followed.
  */
 export async function trustedFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
   let url = typeof input === 'string' ? new URL(input) : input;
+  let current = init;
+  let credentialed = carriesCredentials(init);
+  if (credentialed) assertMayReceiveCredentials(url);
+  const origin = url.origin;
+  const method = (init.method || 'GET').toUpperCase();
   for (let hop = 0; ; hop++) {
-    const res = await safeFetchDeps.trusted(url, init);
+    const res = await safeFetchDeps.trusted(url, current);
     if (!REDIRECT.has(res.status) || init.redirect === 'manual') return res;
     const location = res.headers.get('location');
-    if (!location || hop >= MAX_REDIRECTS) return res;
-    url = new URL(location, url);
+    if (!location) return res;
+    if (hop >= (credentialed ? MAX_CREDENTIALED_REDIRECTS : MAX_REDIRECTS)) {
+      if (credentialed) throw new CredentialRefusedError(`stopped ${origin}: more than ${MAX_CREDENTIALED_REDIRECTS} redirects.`);
+      return res;
+    }
+    const next = new URL(location, url);
+    if (credentialed && next.origin !== origin) {
+      if (url.protocol === 'https:' && next.protocol !== 'https:') {
+        throw new CredentialRefusedError(`stopped ${origin}: it redirected from https to ${next.protocol.replace(':', '')}. The API key was not sent there.`);
+      }
+      if (method !== 'GET' && method !== 'HEAD') {
+        throw new CredentialRefusedError(`stopped ${origin}: it redirected a ${method} to another origin (${next.origin}). The API key was not sent there.`);
+      }
+      current = withoutCredentials(current);
+      credentialed = false;
+    }
+    url = next;
   }
 }
