@@ -35,6 +35,9 @@ import {
 import { boundedStructured } from './reply-fields.js';
 import { exportFileLink } from '../utils/export-dir.js';
 
+/** A caller's label as a file-name part (the same rule as handlers.ts `fileLabel`; kept here so this module does not import the handlers). */
+export const safeFileLabel = (label: unknown): string => String(label ?? '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'export';
+
 export const MAX_PARALLEL_WORKERS = 8;
 
 const QUALITY_FPS: Record<string, number> = {
@@ -610,7 +613,8 @@ export async function exportParallelSegments(
     const totalSeconds = Math.round((totalFrames / fps) * 1000) / 1000;
     const hasAudio = /"audio"/.test(sigs[0].signature ?? '');
     const useProgramAudio = probe.programAudio === true && !!deps.programAudio && !!ff.mux && hasAudio;
-    const finalFile = join(deps.exportDir, `pinepaper_${platform}_parallel_${Date.now()}.${format}`);
+    // The label is the caller's: only [A-Za-z0-9_-] of it reaches a file name, so the film cannot be written outside exportDir.
+    const finalFile = join(deps.exportDir, `pinepaper_${safeFileLabel(platform)}_parallel_${Date.now()}.${format}`);
     finalFileHolder.path = finalFile;
     const listFile = join(tempDir, 'concat.txt');
 
