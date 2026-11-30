@@ -97,7 +97,7 @@ export const ListToolsRequestSchema = paginated('tools/list');
 export const CallToolRequestSchema = request('tools/call', BaseRequestParamsSchema.extend({
   name: z.string(),
   arguments: z.record(z.string(), z.unknown()).optional(),
-  task: z.object({ ttl: z.number().optional() }).optional(),
+  task: z.object({ ttl: z.number().nullable().optional() }).optional(),
 }));
 export const ListResourcesRequestSchema = paginated('resources/list');
 export const ReadResourceRequestSchema = request('resources/read', BaseRequestParamsSchema.extend({ uri: z.string() }));
@@ -260,7 +260,7 @@ export interface SkillDescriptor {
 
 // ── MCP Elicitation (2025-11-25) ────────────────────────────────────────────
 
-const TaskMetadataSchema = z.object({ ttl: z.number().optional() });
+const TaskMetadataSchema = z.object({ ttl: z.number().nullable().optional() });
 const TaskAugmentedRequestParamsSchema = BaseRequestParamsSchema.extend({
   task: TaskMetadataSchema.optional(),
 });

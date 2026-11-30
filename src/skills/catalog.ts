@@ -147,7 +147,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '',
       '## Workflow',
       '1. Switch to the compact 8-tool surface with `pinepaper_set_toolkit` (`toolkit: "lane"`).',
-      '2. Clear any welcome scene with `pinepaper_clear_canvas` (`confirm: true` if pre-confirmed).',
+      '2. Clear any welcome scene with `pinepaper_clear_canvas`. The person may be asked to confirm; wait for their answer, and do not try to answer for them.',
       '3. Build all shapes, text, and relations in a single `pinepaper_agent_batch_execute` call.',
       '4. Add timed motion with `pinepaper_keyframe_animate` and interactive triggers with `pinepaper_event`.',
       '5. Run `pinepaper_lint_scene` before rendering via `pinepaper_agent_export`.',

@@ -37,11 +37,20 @@ export async function maybeElicitForm(
   );
 }
 
+/** An elicitation URL is https, or http to this machine, with no user name and no query. */
+export function isSafeElicitationUrl(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.username || u.password || u.search) return false;
+  return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
+}
+
 export async function maybeElicitUrl(
   server: Pick<Server, 'elicitInput'>,
   input: UrlElicitationInput,
   opts?: { timeoutMs?: number },
 ): Promise<ElicitationOutcome> {
+  if (!isSafeElicitationUrl(input.url)) throw new Error('refused an elicitation URL that is not https (or local http) or that carries credentials or a query');
   return server.elicitInput(
     {
       mode: 'url',
