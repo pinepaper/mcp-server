@@ -308,6 +308,22 @@ export { getExportDir };
 // look-frame session, 2026-09-29), while bigger PNGs saved to a file. Same
 // format, two shapes, decided by file size. An image is never useful as
 // base64 in a text result, so png/jpg/webp always save and name the path.
+/** A caller's label inside a file name: letters, digits, - and _ only, so it can never name a folder ("x/../../y"). */
+export const fileLabel = (label: unknown): string => String(label ?? '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'export';
+/**
+ * After the soundtrack was re-encoded to AAC, the studio's summary still described the Opus file: the read-back then
+ * reported a codec mismatch on a file that was right, and the Opus warning stayed beside audioDelivered. The summary
+ * is made to describe the delivered file; what the studio first wrote stays under audioDelivered.
+ */
+export function markAudioDelivered(exportResult: unknown): void {
+  const r = exportResult as { video?: Record<string, unknown>; probe?: { audio?: Record<string, unknown> | null }; warnings?: unknown; fidelity?: { warnings?: unknown } } | null;
+  if (!r || typeof r !== 'object') return;
+  if (r.video && r.video.audioCodec === 'opus') r.video.audioCodec = 'aac';
+  if (r.probe && r.probe.audio && r.probe.audio.codec === 'opus') r.probe.audio.codec = 'aac';
+  const keep = (w: unknown) => !(w && typeof w === 'object' && (w as { code?: unknown }).code === 'audio_codec_opus');
+  if (Array.isArray(r.warnings)) r.warnings = r.warnings.filter(keep);
+  if (r.fidelity && Array.isArray(r.fidelity.warnings)) r.fidelity.warnings = r.fidelity.warnings.filter(keep);
+}
 export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp']);
 // 500_000 was chosen against the bridge's limits, not the CALLER's. A pilot
 // session hit a 263K-character end_job result — comfortably under this, so it
@@ -644,7 +660,7 @@ async function saveExportToFile(
 
   const ext = getFileExtension(format);
   const timestamp = Date.now();
-  const fileName = `pinepaper_${platform}_${timestamp}.${ext}`;
+  const fileName = `pinepaper_${fileLabel(platform)}_${timestamp}.${ext}`;
   const filePath = saveOpts?.filePath ?? join(exportDir, fileName);
 
   // A data URL is decoded (base64 or percent-encoded); plain text (SVG, captions) is written as UTF-8. Nothing to
@@ -688,7 +704,7 @@ async function streamRetainedExportToFile(
   await mkdir(exportDir, { recursive: true });
 
   const ext = getFileExtension(retained.format);
-  const fileName = `pinepaper_${platform}_${Date.now()}.${ext}`;
+  const fileName = `pinepaper_${fileLabel(platform)}_${Date.now()}.${ext}`;
   const filePath = saveOpts?.filePath ?? join(exportDir, fileName);
 
   const chunkBytes = retained.chunkBytes && retained.chunkBytes > 0 ? retained.chunkBytes : 4 * 1024 * 1024;
@@ -5216,11 +5232,6 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         // Execute in browser and intercept result for file saving
         const controller = options.browserController || getBrowserController();
-        if (input.audioCodec === 'aac' && input.format === 'mp4' && (await hasFfmpeg())) {
-          requireAac = true;
-          code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
-        }
-
         // Auto-connect if needed
         if (!controller.connected) {
           console.error('[PinePaper] Auto-connecting browser for export...');
@@ -5230,6 +5241,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             // Fall back to executeOrGenerate which handles the fallback gracefully
             return executeOrGenerate(code, description, options, 'pinepaper_agent_export');
           }
+        }
+        // Only from here on is the file certain to pass through deliverAacIfOpus, so only here is the demand taken
+        // from the studio ('auto' is the default format and may resolve to mp4; 'aac' is refused for any other).
+        if (input.audioCodec === 'aac' && (input.format === 'mp4' || input.format === 'auto' || input.format === undefined) && (await hasFfmpeg())) {
+          requireAac = true;
+          code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
         }
 
         // Auto-start agent session if not active
@@ -5297,7 +5314,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               : '')
             // The browser has no AAC encoder: the server re-encodes with the user's own FFmpeg once they allow it.
             + (exportResult.code === 'audio_codec_unavailable'
-              ? ` The server can re-encode the soundtrack to AAC with FFmpeg: ${await ffmpegUnavailableWhy()}.`
+              ? await ffmpegUnavailableWhy().then((why) => (why ? ` The server can re-encode the soundtrack to AAC with FFmpeg. ${why.charAt(0).toUpperCase() + why.slice(1)}.` : ''))
               : ''),
             // The studio's own code for the refusal (e.g. audio_codec_unavailable) is the cause; EXECUTION_ERROR
             // said only that something threw (AACCODEC envelope nit).
@@ -5334,6 +5351,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
+            if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);
@@ -5412,6 +5430,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
+            if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);

@@ -332,7 +332,13 @@ export type AudioDelivery =
   | { action: 'refuse'; message: string };
 
 export async function deliverAacIfOpus(filePath: string, format: string, exportResult: unknown, platform: string | undefined, requireAac = false): Promise<AudioDelivery> {
-  if (!isOpusMp4(format, exportResult)) return { action: 'none' };
+  if (!isOpusMp4(format, exportResult)) {
+    // The studio's word is enough to act on, not enough to rest on: where AAC was demanded and the file can be
+    // read, the file is asked. A studio that muxed Opus without saying so is then still re-encoded.
+    if (!(requireAac && format === 'mp4' && (await hasFfmpeg()))) return { action: 'none' };
+    const a = await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', resolvePath(filePath)]);
+    if (!(a.ok && a.stdout.trim() === 'opus')) return { action: 'none' };
+  }
   // An AAC soundtrack is owed either to a platform that plays nothing else or to a caller who asked for audioCodec 'aac'.
   const shareReady = requireAac || (!!platform && SHARE_READY_PLATFORMS.has(platform));
   const forWhom = !!platform && SHARE_READY_PLATFORMS.has(platform) ? platform : "audioCodec 'aac'";

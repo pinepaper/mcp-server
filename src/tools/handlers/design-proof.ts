@@ -136,7 +136,10 @@ export function checkDesignProof(input: unknown, toolNames: ReadonlySet<string> 
   const unknownKeys = Object.keys(node).filter((k) => !KNOWN_KEYS.has(k));
   if (problems.length) return { ok: false, problems, unknownKeys, proof: null };
 
+  // A key this node does not have is kept, but never under a name the node does have: "pp:pp:verdict" reads as
+  // pp:verdict once stored, and would have replaced the checked value.
   const body: Record<string, unknown> = {
+    ...Object.fromEntries(unknownKeys.filter((k) => !/^(pp:|@)/.test(k)).map((k) => [k, node[k]])),
     'pp:subject': String(node.subject).trim(),
     ...(str(node.technique) ? { 'pp:technique': node.technique.trim() } : {}),
     'pp:route': node.route,
@@ -148,7 +151,6 @@ export function checkDesignProof(input: unknown, toolNames: ReadonlySet<string> 
     ...(typeof node.measuredAt === 'string' ? { 'pp:measuredAt': node.measuredAt } : {}),
     ...(str(node.notes) ? { 'pp:notes': node.notes } : {}),
     ...Object.fromEntries(Object.entries(edges).map(([e, ids]) => [`pp:${e}`, ids.map((id) => ({ '@id': id }))])),
-    ...Object.fromEntries(unknownKeys.map((k) => [k, node[k]])),
   };
   // The id is the CLAIM's: what was built, how, on which builds, with what verdict and edges, and the artifact's
   // hash. Two people who measure the same thing get the same node. What is one author's own is left out of it:
@@ -203,7 +205,11 @@ export function designProofSchema(): Record<string, unknown> {
 }
 
 const proofsDir = () => join(getExportDir(), 'proofs');
-const fileFor = (id: string) => join(proofsDir(), `${id.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120)}.jsonld`);
+// Two ids must not share a file ("a/b" and "a_b" both cleaned to a_b): an id that had to be cleaned carries its own hash.
+const fileFor = (id: string) => {
+  const clean = id.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120);
+  return join(proofsDir(), `${clean === id ? clean : `${clean.slice(0, 100)}-${createHash('sha256').update(id).digest('hex').slice(0, 12)}`}.jsonld`);
+};
 
 const reply = (result: Record<string, unknown>, isError = false): CallToolResult => ({
   structuredContent: result,

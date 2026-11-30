@@ -146,6 +146,16 @@ export const cameraHandlers: Record<string, CameraHandler> = {
     // same — a newer engine infers it, an older one clamped at 2 s.
     const lastKey = Array.isArray(keyframes) && keyframes.length ? Math.max(...keyframes.map((k) => Number(k.time) || 0)) : 0;
     const duration = typeof args.duration === 'number' && args.duration > 0 ? args.duration as number : (lastKey > 0 ? lastKey : 2);
+    // These three are written into page code as they are, so each is checked to be what it claims (a string in a
+    // number's place became part of the program).
+    for (const k of ['delay', 'fov'] as const) {
+      if (args[k] !== undefined && !(typeof args[k] === 'number' && Number.isFinite(args[k]))) {
+        return errorResult(ErrorCodes.INVALID_INPUT, `${k} must be a finite number; got ${JSON.stringify(args[k])}.`);
+      }
+    }
+    if (args.loop !== undefined && typeof args.loop !== 'boolean') {
+      return errorResult(ErrorCodes.INVALID_INPUT, `loop must be true or false; got ${JSON.stringify(args.loop)}.`);
+    }
     const loop = (args.loop as boolean) ?? false;
     const delay = (args.delay as number) ?? 0;
     const fov = (args.fov as number) ?? 60;

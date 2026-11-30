@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 21fb88d8872943c4a7df7a21b3f5bfb29ab6e364
- * sha256:    d4f9a38e4477a97f59cf63dd56db0b0bb3050621307a8b1897b5f6f26419f44f   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 631a7dc5b658fb9c927a13afb075b18c31ff6879
+ * sha256:    ae0ccba237e28249cf8fec2affc7540c376b0b1d3ae94c38a369f6e19a794cf9   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1668 names, from FxTool/js/PinePaper.js. */
+/** 1670 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -77,7 +77,9 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _audioBakeSeq: 'property',
   _audioFeatureCache: 'property',
   _audioReactivePending: 'property',
+  _backingExact: 'property',
   _backingRatioTarget: 'method',
+  _backingScale: 'method',
   _basePropertyValue: 'method',
   _benchReferenceClip: 'method',
   _bendAlongField: 'method',

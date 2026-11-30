@@ -522,6 +522,8 @@ export async function exportParallelSegments(
 
       const segArgs: Record<string, unknown> = { ...baseArgs, format, fps, startTime: w.startTime, frames: w.frameCount };
       delete segArgs.duration;
+      // The join writes the soundtrack as AAC, so a worker must not refuse its segment for having only Opus.
+      if (format === 'mp4') delete segArgs.audioCodec;
       const expRes = await worker.executeCode(deps.generateSegmentCode(segArgs), false, { governorTimeoutMs: deps.governorTimeoutMs });
       aborted();
       if (!expRes.success) {
