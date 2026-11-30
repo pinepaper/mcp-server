@@ -119,6 +119,30 @@ suite('agent_export parallel, real studio, real frames', () => {
     expect(r.structuredContent?.file?.frameDigest).toBe(lastSingleDigest);
   }, 240_000);
 
+  it('an exact studio: 8 keyframed cards with shadows, a multiply blend and non-round numbers split, and all 180 frames equal the single pass', async () => {
+    const { ctl, captured } = await open('cards');
+    expect(await ctl.executeCode('app.exportEngine.projectExportIsExact === true', false, { bypassGovernor: true }).then((r) => r.result), 'the studio under test writes exact project numbers').toBe(true);
+    const single = await singlePassHashes(ctl);
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    const par = r.structuredContent?.parallel;
+    expect(par).toMatchObject({ used: true, workers: 2, planner: 'engine', boundaryProbe: { ran: true, passed: true } });
+    expect(par.framesIdentical).toMatch(/^expected: exact project round-trip; verified at probed frames 0\.000 s and 3\.000 s$/);
+    // every frame, not the probed two
+    expect(diff(filmHashes(r, captured), single)).toBe('equal');
+    expect(r.structuredContent?.file?.frameDigest).toBe(lastSingleDigest);
+  }, 300_000);
+
+  it('an older studio (no projectExportIsExact) says the frames may differ by rounding', async () => {
+    const { ctl } = await open('keyframed');
+    await ctl.executeCode('Object.defineProperty(app.exportEngine, "projectExportIsExact", { value: undefined, configurable: true }); app.exportEngine.projectExportIsExact === undefined', false, { bypassGovernor: true });
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    const par = r.structuredContent?.parallel;
+    expect(par?.used).toBe(true);
+    expect(par.framesIdentical).toMatch(/^not guaranteed: .*five decimals.*one level/);
+  }, 240_000);
+
   it('a studio without a planner: the older rule decides, minus the broken callback count, and the probe still guards', async () => {
     const { ctl, captured } = await open('keyframed');
     await ctl.executeCode('delete app.exportEngine.supportsParallelPlan; app.exportEngine.planParallelExport = undefined; true', false, { bypassGovernor: true });
@@ -144,19 +168,27 @@ suite('agent_export parallel, real studio, real frames', () => {
     expect(diff(filmHashes(r, captured), single)).toBe('equal');
   }, 240_000);
 
-  // Each scene below is one the gate would let through once the first defect is gone; what matters is the film.
-  for (const scene of ['customRule', 'physics', 'emitter'] as const) {
-    it(`${scene}: split or refused with a reason, never a different film and never a thrown export`, async () => {
+  // The scenes a project document cannot carry are refused with the reason named; one it can carry now (a seeded emitter) splits.
+  it('emitter: split, and every frame equals the single pass', async () => {
+    const { ctl, captured } = await open('emitter');
+    const single = await singlePassHashes(ctl);
+    const r = await run(ctl, { parallel: 2 });
+    expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
+    expect(r.structuredContent?.parallel).toMatchObject({ used: true, workers: 2, planner: 'engine' });
+    expect(diff(filmHashes(r, captured), single)).toBe('equal');
+  }, 240_000);
+
+  for (const [scene, named] of [['customRule', /drift/], ['physics', /physics world/]] as const) {
+    it(`${scene}: refused on one page with the reason named, never a different film and never a thrown export`, async () => {
       const { ctl, captured } = await open(scene, { whatIfGateFixed: true });
       const single = await singlePassHashes(ctl);
       const r = await run(ctl, { parallel: 2 });
       expect(r.isError, text(r).slice(0, 300)).toBeFalsy();
       expect(diff(filmHashes(r, captured), single)).toBe('equal');
-      // a refusal names its reason, in the reply's first line and in the structured result
-      if (!(r.structuredContent?.parallel?.workers > 1)) {
-        expect(text(r)).toContain('parallel was not used');
-        expect(r.structuredContent?.parallel).toMatchObject({ used: false });
-      }
+      expect(r.structuredContent?.parallel).toMatchObject({ used: false, planner: 'engine' });
+      expect(text(r)).toContain('parallel was not used');
+      expect(text(r)).toMatch(named);
+      expect(r.structuredContent?.parallel?.boundaryProbe?.ran ?? false, 'refused by the engine\'s plan, before any worker page').toBe(false);
     }, 240_000);
   }
 });

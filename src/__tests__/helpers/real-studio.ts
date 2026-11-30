@@ -71,6 +71,11 @@ export const SCENES = {
     const a = app.create('circle', { x: 40, y: 90, radius: 20, fillColor: '#f43f5e' });
     app.addAnimation(a, [{ time: 0, properties: { x: 40, y: 40 } }, { time: 2, properties: { x: 280, y: 140 } }, { time: 4, properties: { x: 40, y: 140 } }, { time: 6, properties: { x: 280, y: 40 } }], { timeUnits: 'seconds' });
     return 'ok'; })()`,
+  /** 8 keyframed cards with shadows, a multiply blend and non-round numbers (6 s): the scene the engine's plans measure */
+  cards: `(() => { app.setCanvasSize(320, 180); app.setBackgroundColor('#e2e8f0');
+    for (let i = 0; i < 8; i++) { const c = app.create('rectangle', { x: 30.3 + i * 31.7, y: 90.1, width: 41.37, height: 57.91, cornerRadius: 6.7, fillColor: i % 2 ? '#0e7490' : '#fb7185', opacity: 0.91, shadowColor: 'rgba(0,0,0,0.4)', shadowBlur: 9.7, shadowOffset: [0, 4.3], blendMode: i % 2 ? 'multiply' : 'normal' });
+      app.addAnimation(c, [{ time: 0, properties: { y: 41.7 + i * 1.3 } }, { time: 1.43, properties: { y: 131.9, opacity: 0.55 } }, { time: 3.1, properties: { y: 62.3 } }, { time: 4.7, properties: { y: 120.37, opacity: 0.8 } }, { time: 6, properties: { y: 41.7 + i * 1.3 } }], { timeUnits: 'seconds' }); }
+    return 'ok'; })()`,
   /** a custom relation rule: code, which a project document cannot carry */
   customRule: `(() => { app.setCanvasSize(320, 180); app.setBackgroundColor('#e2e8f0');
     app.registerRelationRule('drift', { description: 'drift', params: {}, continuous: true, priority: 0, templates: [],
