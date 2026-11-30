@@ -8940,7 +8940,9 @@ PRIVACY: No screenshots, no tool call arguments, no user content — only struct
     },
     description: `Submit an authenticated bug report to the PinePaper cloud triage queue (/v1/report, free). Requires PINEPAPER_API_KEY (account holder or org service-account key); unauthenticated calls are refused.
 
-Pass a clear summary, optional expected/actual observations, minimal reproCode, toolName, and includeDiagnostics: true to attach bounded live session context.`,
+Pass a clear summary, optional expected/actual observations, minimal reproCode, toolName, and includeDiagnostics: true to attach bounded live session context.
+
+The text is scrubbed before it is sent (API keys, bearer tokens, header values, query secrets, your home directory) and the reply says how many items were removed and what was sent. Do not paste secrets or private content. PINEPAPER_BUG_REPORTS=off turns this tool off on the machine.`,
     inputSchema: {
       type: 'object',
       properties: {

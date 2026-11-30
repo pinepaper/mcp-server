@@ -3524,6 +3524,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_STALE_EXPORT` | Set to `allow` to export even when the studio page reports it is on an old build (the result carries a `stale_build` warning). Unset, such an export is refused with `STALE_BUILD` and nothing is exported; `allowStaleBuild: true` on one call (CLI `--allow-stale-build`) allows just that call | unset |
 | `PINEPAPER_API_KEY` | Service-account key (`pp_sa_…`) for the cloud-backed tools (`pinepaper_generate`) | — |
 | `PINEPAPER_CLOUD_URL` | The PinePaper cloud those tools call | `https://cloud.pinepaper.studio` |
+| `PINEPAPER_BUG_REPORTS` | Set to `off` to turn `pinepaper_report_bug` off on this machine: it is not listed and sends nothing. When on, its text is scrubbed of keys, tokens, header values, query secrets and your home directory before it is sent | on |
 | `PINEPAPER_EXECUTION_MODE` | `puppeteer` (execute in a real browser) or `code` (return generated code only) | `puppeteer` |
 | `PINEPAPER_PUPPETEER_FROM` | An absolute project folder to load `puppeteer` / `puppeteer-core` from, for a strict layout (pnpm `hoist=false`, Yarn PnP strict) where the server cannot see its project's packages | unset |
 | `PINEPAPER_CHROME_PATH` | A Chromium-based browser for the canvas tools when full `puppeteer` is not installed (the Desktop extension uses your installed Chrome by default) | installed Google Chrome |
