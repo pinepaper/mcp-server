@@ -4,9 +4,9 @@
  * FxTool's ITEM_TYPE_MAP and type classes (anchor, description, parentType,
  * mcpTool, mcpAction), read from the loaded module.
  *
- * Source: FxTool origin/main b94f131a21a35ea437aa7e2f1d03e727e7295dba
+ * Source: FxTool origin/main 04fd530b774c0fe74f7e018369d97afc2ad91814
  *   js/ontology/Vocabulary.js
- * sha256: 766089d7fc3ceec8
+ * sha256: 7e35b62e026afdac
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -92,11 +92,6 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
 });
 
 export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.freeze({
-  "pp:AggregateRatingBadge": {
-    "anchor": "schema:AggregateRating",
-    "description": "Animated star score, percentile dial, and verified review-count emblem pinned onto a commercial product card or quote.",
-    "parentType": "pp:CanvasContainer"
-  },
   "pp:AnalyticalTask": {
     "description": "Abstract analytical task — the question a visualization helps answer"
   },
@@ -137,22 +132,12 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_media",
     "mcpAction": "upload_audio"
   },
-  "pp:AudioReleaseScene": {
-    "anchor": "schema:MusicRecording",
-    "description": "Track drop visualizer with album cover art, BPM pulse, and streaming CTA.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:AudioSync": {
     "anchor": null,
     "description": "A composition timed to an audio track — the detected tempo and onset times that decide when each item lands. Held in the graph so a beat-synced piece can be re-cut or re-timed rather than re-detected.",
     "parentType": "pp:Concept",
     "mcpTool": "pinepaper_compose",
     "mcpAction": "set_treatment"
-  },
-  "pp:AudioTrackNode": {
-    "anchor": "schema:AudioObject",
-    "description": "Synchronized soundtrack, narration, or Foley audio track carrying waveform peaks and beat onset markers.",
-    "parentType": "pp:CanvasElement"
   },
   "pp:BarChart": {
     "description": "Bar chart — rectangular marks on Cartesian axes for categorical comparison",
@@ -186,27 +171,12 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Verlet integration layer over a skeleton — each bone has a particle at its tip, distance constraints preserve bone lengths, spring motors pull toward animated angles. Enabled per skeleton; blendWeight per bone mixes animated vs simulated. Use for hit reactions, hair/tail secondary motion, ragdoll.",
     "parentType": "pp:Concept"
   },
-  "pp:BookPromoScene": {
-    "anchor": "schema:Book",
-    "description": "Editorial book/digest launch reel with spine/cover mockup and pull quote.",
-    "parentType": "pp:MotionScene"
-  },
-  "pp:BrandMarkNode": {
-    "anchor": "schema:Brand",
-    "description": "Brand identity lockup carrying logo mark, monogram, and wordmark typography.",
-    "parentType": "pp:CanvasContainer"
-  },
   "pp:BreakdownPose": {
     "anchor": null,
     "description": "A pose keyframe that shapes the ARC and SPACING of the transition between key poses rather than being a storytelling extreme. Carries `favor` (−1..1, biases spacing toward the previous/next key) and a `breakdown` flag; interpolation naturally arcs in bone-angle space. Breakdowns are what turn robotic pose-to-pose into believable motion (traditional keys → breakdowns → in-betweens).",
     "parentType": "pp:Pose",
     "mcpTool": "pinepaper_rigging",
     "mcpAction": "add_pose_keyframe"
-  },
-  "pp:BroadcastTickerScene": {
-    "anchor": "schema:BroadcastEvent",
-    "description": "Live broadcast lower-third and breaking ticker chyron overlay.",
-    "parentType": "pp:MotionScene"
   },
   "pp:BubbleChart": {
     "description": "Bubble chart — scatter plot with size-encoded third variable",
@@ -322,11 +292,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:NetworkShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
-  "pp:CodeSnippetScene": {
-    "anchor": "schema:SoftwareSourceCode",
-    "description": "Animated developer terminal and syntax-highlighted code walkthrough panel with sequential line reveals.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:CollagePattern": {
     "anchor": null,
     "description": "A named arrangement of N sibling items (grid-2x2, hero-plus-strip, editorial-split, stacked-depth). Instantiating one positions a single root and wires beside/below/on_top_of edges for the rest.",
@@ -392,16 +357,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:CoordinateSystem": {
     "description": "Abstract coordinate system for spatial data mapping (its three concrete members carry Wikidata anchors; the rest of the visualization taxonomy — marks, encoding channels, analytical tasks, composition modes — deliberately does NOT, because Vega-Lite and the Grammar of Graphics are specifications rather than published RDF vocabularies, and Wikidata has chart TYPES where we have mark PRIMITIVES. A bar mark is not a bar chart, and asserting it is would publish a claim we do not mean) The choice decides which comparisons are easy: Cartesian favours magnitude, polar favours cycles, geographic favours location."
   },
-  "pp:CourseLessonScene": {
-    "anchor": "schema:Course",
-    "description": "Educational module intro and curriculum explainer motion template.",
-    "parentType": "pp:MotionScene"
-  },
-  "pp:CreatorProfileBadge": {
-    "anchor": "schema:Person",
-    "description": "Author, speaker, or creator attribution card pairing portrait mask, name lockup, and credential subtitle.",
-    "parentType": "pp:CanvasContainer"
-  },
   "pp:CustomShaderEffect": {
     "anchor": null,
     "description": "A fragment shader supplied by the author and rendered over an item's silhouette. Registered at runtime through registerShaderEffect, which COMPILES AND LINKS it first and refuses it with the driver log — a shader that fails otherwise renders nothing while appearing to apply, because the error goes to a console production strips.",
@@ -423,11 +378,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A parallelogram: input or output crossing the process boundary. Distinct from pp:DatabaseShape, which is where data RESTS rather than where it moves.",
     "parentType": "pp:FlowchartShape",
     "mcpTool": "pinepaper_create_diagram_shape"
-  },
-  "pp:DataStoryScene": {
-    "anchor": "schema:Dataset",
-    "description": "Data journalism animated visualization backed by tabular series.",
-    "parentType": "pp:MotionScene"
   },
   "pp:DataVisualization": {
     "anchor": "schema:CreativeWork",
@@ -462,11 +412,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A flowchart, UML or network node — a shape that carries PORTS, so connectors attach to it and keep tracking it when it moves. That attachment is the whole difference from the plain shape of the same outline: choose this whenever anything will be connected to it, and a plain pp:Rectangle or pp:Ellipse when nothing will.",
     "parentType": "pp:Diagram",
     "mcpTool": "pinepaper_create_diagram_shape"
-  },
-  "pp:DiningPromoScene": {
-    "anchor": "schema:Restaurant",
-    "description": "Hospitality chef-special promotion and evening table-booking motion card with culinary highlights.",
-    "parentType": "pp:MotionScene"
   },
   "pp:Disk": {
     "anchor": "wd:Q238231",
@@ -524,29 +469,9 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Event announcement and schedule card with date, venue, and RSVP callout.",
     "parentType": "pp:MotionScene"
   },
-  "pp:EventScheduleBoard": {
-    "anchor": "schema:Schedule",
-    "description": "Multi-slot timetable and conference session agenda board with progressive row reveal and speaker times.",
-    "parentType": "pp:MotionScene"
-  },
-  "pp:ExhibitionPlacardScene": {
-    "anchor": "schema:ExhibitionEvent",
-    "description": "Gallery vernissage and museum exhibition placard with specimen typography.",
-    "parentType": "pp:EventLineupScene"
-  },
-  "pp:FAQCardScene": {
-    "anchor": "schema:FAQPage",
-    "description": "Structured question-and-answer customer explainer motion sequence with clear visual hierarchy.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:FacetedSeries": {
     "description": "Small multiples — separate panels per series Small multiples: each panel is simple and all share a scale, so comparison is across panels rather than within one. The scale must be shared or the panels lie.",
     "parentType": "pp:CompositionMode"
-  },
-  "pp:FestivalPosterScene": {
-    "anchor": "schema:Festival",
-    "description": "Multi-act festival lineup poster layered with ink-drum Risograph overprint grain and stacked typography.",
-    "parentType": "pp:EventLineupScene"
   },
   "pp:FlowchartShape": {
     "anchor": null,
@@ -613,21 +538,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Show nested structure (how is it organized?) Favours treemaps, sunbursts and node-link trees. Treemaps show magnitude well and structure poorly; node-link trees do the reverse.",
     "parentType": "pp:AnalyticalTask"
   },
-  "pp:HiringSpotlightScene": {
-    "anchor": "schema:JobPosting",
-    "description": "Recruiting spotlight card with role, team, location, and apply CTA.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:Histogram": {
     "description": "Histogram — binned bar chart showing value distribution Bin width is the analysis, not a display detail — the same data tells different stories at different widths.",
     "parentType": "pp:DataVisualization",
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
-  },
-  "pp:HospitalityStayScene": {
-    "anchor": "schema:Hotel",
-    "description": "Boutique stay and hospitality suite walkthrough vignette highlighting nightly tariff, rooms, and booking CTA.",
-    "parentType": "pp:MotionScene"
   },
   "pp:HowToStepScene": {
     "anchor": "schema:HowTo",
@@ -669,11 +584,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:PhysicsBody",
     "mcpTool": "pinepaper_physics",
     "mcpAction": "add_body"
-  },
-  "pp:LandmarkGuideScene": {
-    "anchor": "schema:TouristAttraction",
-    "description": "Travel destination card pairing map geometry and landmark highlights.",
-    "parentType": "pp:MotionScene"
   },
   "pp:LayeredSeries": {
     "description": "Series overlaid with transparency Preserves each series' own baseline, but overlapping fills obscure one another; best with two or three.",
@@ -729,39 +639,14 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:CanvasElement",
     "mcpTool": "pinepaper_apply_custom_mask"
   },
-  "pp:MatchdayScoreboardScene": {
-    "anchor": "schema:SportsEvent",
-    "description": "Broadcast sports matchup graphic displaying opposing crests, live score bug ticks, and kickoff countdown.",
-    "parentType": "pp:EventLineupScene"
-  },
   "pp:MediaRef": {
     "anchor": null,
     "description": "Shared media handle for a video / audio source. Multiple clips can reference the same source — two timeline copies of one uploaded video share one MediaRef. Use this to deduplicate media across a scene and across exports.",
     "parentType": "pp:Concept"
   },
-  "pp:MenuItemNode": {
-    "anchor": "schema:MenuItem",
-    "description": "Formatted menu entry pairing dish title, tasting note, and price.",
-    "parentType": "pp:CanvasContainer"
-  },
-  "pp:MenuReelScene": {
-    "anchor": "schema:Menu",
-    "description": "Animated restaurant or cafe tasting menu board organizing structured courses, pairings, and price lines.",
-    "parentType": "pp:MotionScene"
-  },
-  "pp:MetricCounterNode": {
-    "anchor": "schema:StatisticalVariable",
-    "description": "Animated numeric counter displaying KPI growth, deltas, and units.",
-    "parentType": "pp:CanvasText"
-  },
   "pp:MotionScene": {
     "anchor": "schema:VisualArtwork",
     "description": "Dynamic 2.5D vector motion canvas scene containing animation, procedural backgrounds, shaders, and audio synthesis.",
-    "parentType": "pp:CanvasElement"
-  },
-  "pp:MotionVideoClipNode": {
-    "anchor": "schema:VideoObject",
-    "description": "Embedded or composited video layer with trim bounds, playback speed, and frame-locked timeline sync.",
     "parentType": "pp:CanvasElement"
   },
   "pp:MovingHold": {
@@ -776,20 +661,10 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Abstract: shapes in network-topology notation, where the subject is what CONNECTS to what rather than what happens first.",
     "parentType": "pp:DiagramShape"
   },
-  "pp:NewsBriefScene": {
-    "anchor": "schema:NewsArticle",
-    "description": "Editorial news digest card with masthead, kicker, and kinetic pull-quote.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:NoiseNode": {
     "anchor": null,
     "description": "Band-limited continuous noise: smooth between lattice points, random at them. The difference from a hash is interpolation — a hash is discontinuous everywhere, so it reads as static; a noise node reads as cloud, smoke or flow.",
     "parentType": "pp:ShaderNode"
-  },
-  "pp:NutritionLabelNode": {
-    "anchor": "schema:NutritionInformation",
-    "description": "Structured dietary facts panel displaying calories, macros, and allergen callouts inside recipe and food promo scenes.",
-    "parentType": "pp:CanvasContainer"
   },
   "pp:OceanField": {
     "anchor": "wd:Q9430",
@@ -806,11 +681,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Open path (trajectory/stroke) — has start and end points, does not enclose area. Defined by curveType: the mathematical function governing its segments.",
     "parentType": "pp:Path",
     "mcpTool": "pinepaper_create_item"
-  },
-  "pp:OrgIdentityScene": {
-    "anchor": "schema:Organization",
-    "description": "Corporate and studio end-card lockup featuring primary emblem, URL sign-off, and partner wall.",
-    "parentType": "pp:MotionScene"
   },
   "pp:OutroScene": {
     "anchor": "schema:VisualArtwork",
@@ -865,25 +735,10 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
   },
-  "pp:PlaceMapScene": {
-    "anchor": "schema:Place",
-    "description": "Cartographic location explainer highlighting geographic coordinates, transit links, and neighborhood pins.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:PlasmaField": {
     "anchor": "wd:Q661134",
     "description": "Domain-warped fractal noise through a cosine palette — the demoscene plasma, which is what the anchor names: a DEMO EFFECT, not the physical state of matter (that is a different Wikidata concept and anchoring to it would be a category error a model would then repeat).",
     "parentType": "pp:ProceduralField"
-  },
-  "pp:PodcastClipScene": {
-    "anchor": "schema:PodcastEpisode",
-    "description": "Audiogram wave clip with speaker attribution and episode title.",
-    "parentType": "pp:MotionScene"
-  },
-  "pp:PodcastShowScene": {
-    "anchor": "schema:PodcastSeries",
-    "description": "Seasonal podcast show branding card highlighting series artwork, host lockup, and episode schedule cadence.",
-    "parentType": "pp:MotionScene"
   },
   "pp:PointMark": {
     "description": "Discrete position mark (scatter, bubble, dot) Position is read accurately, so scatter is the right mark for correlation; it degrades fastest under overplotting.",
@@ -931,11 +786,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:FlowchartShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
-  "pp:PriceBadgeNode": {
-    "anchor": "schema:PriceSpecification",
-    "description": "Kinetic price tag or multi-currency callout badge attached to a commercial offer.",
-    "parentType": "pp:CanvasContainer"
-  },
   "pp:ProceduralField": {
     "anchor": "wd:Q3519388",
     "description": "A full-canvas surface whose pixels are COMPUTED rather than drawn — a generator's output, materialized as one raster the registry holds under its own id. It is a PLACE, not a decoration, and that distinction is the reason it is a node at all: a tunnel is a thing you can put something inside, so a rigged figure can run through one and a boat can sit on an ocean. A pp:ShaderEffectRelation, by contrast, is applied TO an item and dies with it. NOISE PROVENANCE: these programs call the SHARED pp:ShaderNode primitives from js/gpu/AuraNoiseGLSL.js, so a walk can descend from a field to the maths that draws it. Each used to inline its own hash and value noise — a third family beside the original auras' inline set and the shared one — which meant no usesShaderNode edge could be declared for any of them; that was corrected 2026-09-11 by porting them onto the shared module. pp:OceanField and pp:TunnelField declare no edge and that is not an omission: one is a sum of sine waves and the other a rotation, and neither hashes anything.",
@@ -962,11 +812,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Kinetic typography quote/couplet poster supporting LTR & Nastaliq RTL scripts.",
     "parentType": "pp:MotionScene"
   },
-  "pp:RecipeCardScene": {
-    "anchor": "schema:Recipe",
-    "description": "Step-by-step culinary reel showing ingredients, prep timing, and dish photo.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:RectCollider": {
     "anchor": null,
     "description": "Axis-aligned rectangular obstacle. Bones pushed out to the nearest edge. Use for boxes, walls, platforms.",
@@ -981,11 +826,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:RelationshipTask": {
     "description": "Show correlation between variables (how do they relate?) Favours scatter plots. Beware of implying causation from a visible correlation — the chart cannot distinguish them.",
     "parentType": "pp:AnalyticalTask"
-  },
-  "pp:ReviewCardScene": {
-    "anchor": "schema:Review",
-    "description": "Customer testimonial and verified quote card with star badge highlights.",
-    "parentType": "pp:MotionScene"
   },
   "pp:RevoluteJoint": {
     "anchor": null,
@@ -1073,11 +913,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:CanvasContainer",
     "mcpTool": "pinepaper_rigging",
     "mcpAction": "create_skeleton"
-  },
-  "pp:SocialReelScene": {
-    "anchor": "schema:SocialMediaPosting",
-    "description": "Vertical 9:16 social feed story or reel composition optimized for hook pacing, captions, and share CTAs.",
-    "parentType": "pp:MotionScene"
   },
   "pp:Sound": {
     "anchor": "schema:AudioObject",
@@ -1196,11 +1031,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A single synthesized voice: a pitch (note or base frequency), a timbre (waveform → additive harmonic partials), an ADSR envelope, gain, and pan. The atomic building block of a pp:Sound.",
     "parentType": "pp:Sound"
   },
-  "pp:TrailerReelScene": {
-    "anchor": "schema:Movie",
-    "description": "Widescreen theatrical title sequence and film trailer teaser placard with credit billing and release date.",
-    "parentType": "pp:MotionScene"
-  },
   "pp:TransitionScene": {
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured as a dynamic transition layer or section break.",
@@ -1253,11 +1083,6 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "schema:VisualArtwork",
     "description": "Non-printing 25% cornflower blue-pencil construction scaffold toggled via app.toggleUnderdrawing() and excluded from exports.",
     "parentType": "pp:CanvasElement"
-  },
-  "pp:VenueLocationCard": {
-    "anchor": "schema:EventVenue",
-    "description": "Architectural venue callout badge pairing map pin marker, street address, and doors-open timing.",
-    "parentType": "pp:CanvasContainer"
   },
   "pp:VideoClip": {
     "anchor": "schema:VideoObject",
