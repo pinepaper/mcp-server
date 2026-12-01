@@ -91,7 +91,7 @@ describe('runtime dependencies', () => {
     expect(shape.safeParse({ n: 'x' }).success).toBe(false);
   });
 
-  it('zod never reaches the Function constructor while the server parses a tool call', async () => {
+  it('zod never reaches the Function constructor while the server parses a call to any tool', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const Real = globalThis.Function;
     let built = 0;
@@ -100,11 +100,24 @@ describe('runtime dependencies', () => {
     try {
       await handleToolCall('pinepaper_create_item', { itemType: 'circle', position: { x: 1, y: 2 }, properties: { radius: 3 } }, { executionMode: 'code' } as never);
       await handleToolCall('pinepaper_create_item', { itemType: 'circle', position: { x: 'left' } }, { executionMode: 'code' } as never);
+      // Every tool once with nothing and once with a sample of each required argument: each one's schema is parsed.
+      const { PINEPAPER_TOOLS } = await import('../../tools/definitions.js');
+      type Prop = { type?: string; enum?: unknown[] };
+      const sample = (p?: Prop): unknown =>
+        p?.enum ? p.enum[0] : p?.type === 'number' || p?.type === 'integer' ? 1 : p?.type === 'boolean' ? true : p?.type === 'array' ? [] : p?.type === 'object' ? {} : 'a';
+      for (const tool of PINEPAPER_TOOLS) {
+        const schema = tool.inputSchema as { properties?: Record<string, Prop>; required?: string[] };
+        const args: Record<string, unknown> = {};
+        for (const r of schema.required ?? []) args[r] = sample(schema.properties?.[r]);
+        for (const a of [{}, args]) {
+          try { await handleToolCall(tool.name, a, { executionMode: 'code' } as never); } catch { /* a refusal still parsed */ }
+        }
+      }
     } finally {
       (globalThis as { Function: unknown }).Function = Real;
     }
     expect(built).toBe(0);
-  });
+  }, 120_000);
 
   it('no shipped file imports @modelcontextprotocol/sdk (a devDependency, for the tests)', () => {
     expect(using(/from\s+['"]@modelcontextprotocol\/sdk/)).toEqual([]);
