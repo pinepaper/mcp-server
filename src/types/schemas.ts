@@ -2583,8 +2583,9 @@ export const AgentBatchOperationSchema = z.object({
     properties: z.record(z.string(), z.unknown()),
     easing: z.string().optional(),
   })).optional().describe('Keyframes for keyframe_animate [{time, properties, easing}]'),
-  duration: z.number().optional().describe('Duration in seconds for keyframe_animate or play_timeline'),
-  loop: z.boolean().optional().describe('Loop for keyframe_animate or play_timeline'),
+  duration: z.number().optional().describe('Duration in seconds for keyframe_animate, play_timeline, or create_many'),
+  easing: z.string().optional().describe('create_many: default easing for inline motion (default "linear")'),
+  loop: z.boolean().optional().describe('Loop for keyframe_animate, play_timeline, or create_many'),
   append: z.boolean().optional().describe("For keyframe_animate: add these keys to the item's existing track instead of replacing it (a key at the same time merges, the new values win). Without it the op replaces the track; the op's result says which happened."),
   // Apply mask fields
   maskPreset: z.string().optional().describe('Mask preset for apply_mask (wipeLeft, wipeRight, wipeUp, wipeDown, iris, irisOut, star, heart, curtainHorizontal, curtainVertical, cinematic, diagonalWipe, revealUp, revealDown)'),
@@ -2606,7 +2607,7 @@ export const AgentBatchOperationSchema = z.object({
   time: z.number().optional().describe('Seek time for play_timeline'),
   // The same keyframes by column (batch-macros.ts): checked there, so a malformed one is refused by name.
   keys: z.unknown().optional().describe('keyframe_animate, ring, grid, stagger: the keyframes by column instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. A null means that key does not set that property. time may be {step, count, from?} for evenly spaced keys.'),
-  items: z.array(z.unknown()).optional().describe('create_many: each item, as [x, y] or {x, y, …what differs from properties}'),
+  items: z.array(z.unknown()).optional().describe('create_many: [x, y], [x, y, vx, vy] (with duration), or {x, y, vx?, vy?, keys?, …what differs from properties}'),
   // Macros (batch-macros.ts): expanded into create / keyframe_animate / relation / modify ops.
   count: z.number().int().min(1).max(200).optional().describe('ring: how many items (default 12)'),
   center: PositionSchema.optional().describe('ring: the centre (default 400, 300)'),
