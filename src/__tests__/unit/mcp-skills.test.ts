@@ -36,7 +36,7 @@ const EXPECTED_SKILLS = [
   'pinepaper-cinema-export',
   'pinepaper-edm-stage',
   'pinepaper-character-choreography',
-  'pinepaper-3d-usd-world',
+  'pinepaper-3d-world',
   'pinepaper-token-efficient-lane',
 ];
 
