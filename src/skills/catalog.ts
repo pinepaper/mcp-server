@@ -116,12 +116,12 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
     ],
   },
   {
-    name: 'pinepaper-3d-usd-world',
+    name: 'pinepaper-3d-world',
     description: '3D scene authoring, camera director walkthroughs, procedural meshes, extrusions, and GLB/BVH export in PinePaper World3D.',
     compatibility: 'PinePaper MCP >=1.7.0 (browser WebGL context required)',
     version: '1.0.0',
     bodyLines: [
-      '# PinePaper 3D & USD World',
+      '# PinePaper 3D World',
       '',
       '## When to use',
       '- Building 3D worlds, extruded vector logos, globe flyovers, or GLB asset pipelines.',
