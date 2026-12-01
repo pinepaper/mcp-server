@@ -15,7 +15,7 @@
  * devDependency, and mcp-sdk-parity.test.ts holds these to its own schemas and
  * protocol-version list, so a copy that drifts fails a test rather than a client.
  */
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 
 // ── Protocol versions ───────────────────────────────────────────────────────
 

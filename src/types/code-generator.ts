@@ -364,7 +364,7 @@ import {
   StyledSceneInput,
 } from './schemas.js';
 import { OntologyCompiler } from '../ontology/ontology-compiler.js';
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 
 // =============================================================================
 // HELPER FUNCTIONS

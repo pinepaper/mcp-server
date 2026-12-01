@@ -63,9 +63,40 @@ describe('capability footprint of the published code', () => {
 });
 
 describe('runtime dependencies', () => {
-  it('ships with zod only; the MCP layer is the server\'s own (src/mcp), the fetch is node:http (utils/safe-fetch)', () => {
-    const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(['zod']);
+  it('installs nothing: zod is copied into dist by the build (scripts/vendor-zod.mjs), the MCP layer is src/mcp, the fetch is node:http', () => {
+    const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>; devDependencies: Record<string, string>; scripts: Record<string, string>;
+    };
+    expect(Object.keys(pkg.dependencies ?? {})).toEqual([]);
+    expect(pkg.devDependencies.zod).toBeDefined();
+    // The copy is made by every build and verified before a publish; without both, dist would import a package nobody installs.
+    expect(pkg.scripts.build).toMatch(/&& node scripts\/vendor-zod\.mjs$/);
+    expect(pkg.scripts.prepublishOnly).toContain('node scripts/vendor-zod.mjs --check');
+  });
+
+  it('imports zod in utils/zod.ts only, where its code-writing parser is turned off before any schema exists', async () => {
+    expect(using(/from\s+['"]zod(\/[^'"]*)?['"]|import\(\s*['"]zod|require\(\s*['"]zod/)).toEqual(['utils/zod.ts']);
+    const { z } = await import('../../utils/zod.js');
+    expect(z.config().jitless).toBe(true);
+    // The interpreted parser still accepts and refuses as before.
+    const shape = z.object({ n: z.number(), s: z.string().optional() });
+    expect(shape.safeParse({ n: 1 }).success).toBe(true);
+    expect(shape.safeParse({ n: 'x' }).success).toBe(false);
+  });
+
+  it('zod never reaches the Function constructor while the server parses a tool call', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const Real = globalThis.Function;
+    let built = 0;
+    const Spy = new Proxy(Real, { construct(target, args) { built++; return Reflect.construct(target, args); }, apply(target, self, args) { built++; return Reflect.apply(target, self, args); } });
+    (globalThis as { Function: unknown }).Function = Spy;
+    try {
+      await handleToolCall('pinepaper_create_item', { itemType: 'circle', position: { x: 1, y: 2 }, properties: { radius: 3 } }, { executionMode: 'code' } as never);
+      await handleToolCall('pinepaper_create_item', { itemType: 'circle', position: { x: 'left' } }, { executionMode: 'code' } as never);
+    } finally {
+      (globalThis as { Function: unknown }).Function = Real;
+    }
+    expect(built).toBe(0);
   });
 
   it('no shipped file imports @modelcontextprotocol/sdk (a devDependency, for the tests)', () => {
