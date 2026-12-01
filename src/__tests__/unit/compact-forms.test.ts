@@ -192,6 +192,48 @@ describe('create_many: one type, shared defaults', () => {
     ] }, opts);
     expect(textOf(r)).toMatch(/outside canvas bounds/);
   });
+
+  it('expands [x, y, vx, vy] and per-item vx/vy with duration into create + linear keyframe_animate', () => {
+    const ops = expandBatchMacros([{
+      type: 'create_many', itemType: 'circle', name: 'p', duration: 8,
+      properties: { radius: 4 },
+      items: [[10, 20, 5, -2.5], { x: 100, y: 200, vx: -10, vy: 0, id: 'custom-p' }],
+    }]);
+    expect(ops.map(({ _step, ...o }) => o)).toEqual([
+      { type: 'create', itemType: 'circle', position: { x: 10, y: 20 }, properties: { radius: 4, name: 'p-0' } },
+      { type: 'keyframe_animate', itemId: '$0', duration: 8, loop: false, keyframes: [
+        { time: 0, properties: { x: 10, y: 20 }, easing: 'linear' },
+        { time: 8, properties: { x: 50, y: 0 }, easing: 'linear' },
+      ] },
+      { type: 'create', itemType: 'circle', position: { x: 100, y: 200 }, properties: { radius: 4, id: 'custom-p', name: 'p-1' } },
+      { type: 'keyframe_animate', itemId: '$1', duration: 8, loop: false, keyframes: [
+        { time: 0, properties: { x: 100, y: 200 }, easing: 'linear' },
+        { time: 8, properties: { x: 20, y: 200 }, easing: 'linear' },
+      ] },
+    ]);
+  });
+
+  it('expands per-item keys without leaking motion keys into create preflight', async () => {
+    const ops = expandBatchMacros([{
+      type: 'create_many', itemType: 'circle', duration: 4,
+      items: [{ x: 10, y: 20, keys: { time: [0, 4], opacity: [0, 1] } }],
+    }]);
+    expect(ops).toHaveLength(2);
+    expect(ops[0].properties).toEqual({});
+    expect(ops[1]).toMatchObject({
+      type: 'keyframe_animate', itemId: '$0', duration: 4,
+      keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 4, properties: { opacity: 1 } }],
+    });
+    const res = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
+      { type: 'create_many', itemType: 'circle', duration: 8, properties: { radius: 5 }, items: [[10, 20, 3, -1]] },
+    ] }, opts);
+    expect(res.isError).toBeFalsy();
+  });
+
+  it('refuses vx/vy without positive duration', () => {
+    expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', items: [[10, 20, 5, 5]] }])).toThrow(/duration/);
+    expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', duration: 0, items: [[10, 20, 5, 5]] }])).toThrow(/duration/);
+  });
 });
 
 describe('the starter profile', () => {

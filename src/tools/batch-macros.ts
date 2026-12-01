@@ -100,19 +100,43 @@ function keyframesOf(op: Op, tag: string): unknown[] | null {
   return Array.isArray(k) && k.length ? k : null;
 }
 
-const CREATE_MANY_KEYS = new Set(['type', 'itemType', 'name', 'properties', 'items', '_step']);
+const CREATE_MANY_KEYS = new Set(['type', 'itemType', 'name', 'properties', 'items', 'duration', 'easing', 'loop', '_step']);
 
-/** One entry of create_many as a create's parts, or null when it is not an item at all. */
-function manyItemParts(op: Op, item: unknown): { itemType: unknown; position: unknown; properties: Record<string, unknown> } | null {
+interface ManyItemMotion {
+  vx?: unknown;
+  vy?: unknown;
+  keys?: unknown;
+  keyframes?: unknown;
+  duration?: unknown;
+  easing?: unknown;
+  loop?: unknown;
+}
+
+/** One entry of create_many as a create's parts (+ optional inline motion), or null when not an item. */
+function manyItemParts(op: Op, item: unknown): {
+  itemType: unknown;
+  position: unknown;
+  properties: Record<string, unknown>;
+  motion: ManyItemMotion | null;
+  badArrayLen?: boolean;
+} | null {
   const shared = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
-  if (Array.isArray(item)) return { itemType: op.itemType, position: item, properties: { ...shared } };
+  if (Array.isArray(item)) {
+    if (item.length === 2) return { itemType: op.itemType, position: item, properties: { ...shared }, motion: null };
+    if (item.length === 4) {
+      return { itemType: op.itemType, position: [item[0], item[1]], properties: { ...shared }, motion: { vx: item[2], vy: item[3] } };
+    }
+    return { itemType: op.itemType, position: item, properties: { ...shared }, motion: null, badArrayLen: true };
+  }
   if (!item || typeof item !== 'object') return null;
-  const { x, y, position, itemType, properties, ...rest } = item as Record<string, unknown>;
+  const { x, y, position, itemType, properties, vx, vy, keys, keyframes, duration, easing, loop, ...rest } = item as Record<string, unknown>;
   const own = (properties && typeof properties === 'object' ? properties : {}) as Record<string, unknown>;
+  const hasMotion = vx !== undefined || vy !== undefined || keys !== undefined || keyframes !== undefined;
   return {
     itemType: itemType ?? op.itemType,
     position: position ?? (x !== undefined || y !== undefined ? { x, y } : undefined),
     properties: { ...shared, ...own, ...rest },
+    motion: hasMotion ? { vx, vy, keys, keyframes, duration, easing, loop } : null,
   };
 }
 
@@ -239,17 +263,66 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         // A key the op would drop is refused here: BATCH_OP_READS lists generated-code ops, and this one has no code.
         const extra = Object.keys(op).filter((k) => !CREATE_MANY_KEYS.has(k));
         if (extra.length) throw new BatchMacroError(`${tag}: ${extra.join(', ')} is not read here. What every item shares goes in properties; what one item has goes on that item.`);
+        if (op.duration !== undefined && (typeof op.duration !== 'number' || !Number.isFinite(op.duration) || op.duration <= 0)) {
+          throw new BatchMacroError(`${tag}: duration must be a positive number of seconds.`);
+        }
         const items = op.items;
-        if (!Array.isArray(items) || !items.length) throw new BatchMacroError(`${tag}: items lists the items: [x, y], or {x, y, …what differs}.`);
+        if (!Array.isArray(items) || !items.length) throw new BatchMacroError(`${tag}: items lists the items: [x, y], [x, y, vx, vy], or {x, y, …what differs}.`);
         items.forEach((item, i) => {
           const parts = manyItemParts(op, item);
-          if (!parts) throw new BatchMacroError(`${tag}: items[${i}] must be [x, y] or {x, y, …what differs}.`);
+          if (!parts) throw new BatchMacroError(`${tag}: items[${i}] must be [x, y], [x, y, vx, vy], or {x, y, …what differs}.`);
+          if (parts.badArrayLen) throw new BatchMacroError(`${tag}: items[${i}] array must be [x, y] or [x, y, vx, vy].`);
           const at = finitePoint(parts.position);
-          if (!at) throw new BatchMacroError(`${tag}: items[${i}] has no position: give [x, y], x and y, or position.`);
+          if (!at) throw new BatchMacroError(`${tag}: items[${i}] has no position: give [x, y], [x, y, vx, vy], x and y, or position.`);
           if (typeof parts.itemType !== 'string' || !parts.itemType) throw new BatchMacroError(`${tag}: items[${i}] has no type: give itemType on the op or on the item.`);
           const named = parts.properties.name === undefined && op.name !== undefined ? { ...parts.properties, name: `${String(op.name)}-${i}` } : parts.properties;
+          const slot = slots.n++;
           out.push({ type: 'create', itemType: parts.itemType, position: at, properties: named, _step: `${tag} items[${i}]` });
-          slots.n++;
+
+          const m = parts.motion;
+          if (!m) return;
+          const itemDur = m.duration ?? op.duration;
+          if (itemDur !== undefined && (typeof itemDur !== 'number' || !Number.isFinite(itemDur) || itemDur <= 0)) {
+            throw new BatchMacroError(`${tag}: items[${i}] duration must be a positive number of seconds.`);
+          }
+          if (m.vx !== undefined || m.vy !== undefined) {
+            if (m.keys !== undefined || m.keyframes !== undefined) {
+              throw new BatchMacroError(`${tag}: items[${i}] cannot pass both vx/vy and keys/keyframes.`);
+            }
+            const vx = m.vx ?? 0;
+            const vy = m.vy ?? 0;
+            if (typeof vx !== 'number' || !Number.isFinite(vx) || typeof vy !== 'number' || !Number.isFinite(vy)) {
+              throw new BatchMacroError(`${tag}: items[${i}] vx and vy must be finite numbers.`);
+            }
+            if (itemDur === undefined) {
+              throw new BatchMacroError(`${tag}: items[${i}] needs a positive duration (on create_many or the item) to animate vx/vy.`);
+            }
+            const easing = m.easing ?? op.easing ?? 'linear';
+            const loop = Boolean(m.loop ?? op.loop ?? false);
+            out.push(withKeyColumns({
+              type: 'keyframe_animate',
+              itemId: `$${slot}`,
+              keys: { time: [0, itemDur], x: [at.x, round(at.x + vx * itemDur)], y: [at.y, round(at.y + vy * itemDur)], easing },
+              duration: itemDur,
+              loop,
+              _step: `${tag} items[${i}] motion`,
+            }, `${tag} items[${i}]`));
+            return;
+          }
+          if (m.keys !== undefined || m.keyframes !== undefined) {
+            const ease = m.easing ?? op.easing;
+            const keysObj = m.keys && typeof m.keys === 'object' && !Array.isArray(m.keys) && (m.keys as Record<string, unknown>).easing === undefined && ease !== undefined
+              ? { ...(m.keys as Record<string, unknown>), easing: ease }
+              : m.keys;
+            out.push(withKeyColumns({
+              type: 'keyframe_animate',
+              itemId: `$${slot}`,
+              ...(keysObj !== undefined ? { keys: keysObj } : { keyframes: m.keyframes }),
+              ...(itemDur !== undefined ? { duration: itemDur } : {}),
+              ...(m.loop !== undefined || op.loop !== undefined ? { loop: Boolean(m.loop ?? op.loop) } : {}),
+              _step: `${tag} items[${i}] motion`,
+            }, `${tag} items[${i}]`));
+          }
         });
         return;
       }
