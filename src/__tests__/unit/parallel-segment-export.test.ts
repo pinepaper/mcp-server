@@ -535,6 +535,32 @@ describe('exportParallelSegments: the studio\'s planner, the older rule, the bou
     });
   });
 
+  // What the reply CLAIMS about the frames follows what the studio reports, never more (merged #73). The real-studio test is opt-in,
+  // so these two hold the wording on every run, with the stub studio.
+  const framesIdenticalWith = async (extra: Record<string, unknown>) => {
+    let said = '';
+    await withDir(async (dir) => {
+      const { deps } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 120], [120, 300]]), ...extra }) });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      expect((res.structuredContent as any).parallel.used).toBe(true);
+      said = (res.structuredContent as any).parallel.framesIdentical;
+    });
+    return said;
+  };
+  it('a studio that reports projectExportIsExact: the reply says the frames are "expected" equal and names the probed frames', async () => {
+    const said = await framesIdenticalWith({ projectExact: true });
+    expect(said).toMatch(/^expected: exact project round-trip; verified at probed frames /);
+    expect(said).not.toContain('not guaranteed');
+  });
+  it('a studio that does not report it (older, or false): the reply says "not guaranteed" and never "expected"', async () => {
+    for (const extra of [{}, { projectExact: false }, { projectExact: 'yes' }]) {
+      const said = await framesIdenticalWith(extra);
+      expect(said).toMatch(/^not guaranteed: .*five decimals/);
+      expect(said).not.toContain('expected: exact');
+    }
+  });
+
   it('a studio that says no is believed: its reasons are the reply, and the export runs on one page', async () => {
     await withDir(async (dir) => {
       const plan = { ok: false, workers: 1, windows: [], reasons: ['not splittable: motion blur (a frame reads the paint of the frame before it)'], eligibility: { splittable: false } };
