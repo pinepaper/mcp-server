@@ -385,8 +385,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 ### Changed
 
 - The package now installs nothing but itself. zod, which checks tool input, used to be installed as a dependency; its compiled files now ship inside the package under `dist/vendor/zod`, unmodified, with zod's licence and a `VERSION.json` that names the zod version and the sha256 of each file. A tool that lists installed packages will no longer show zod, so read its version from that file.
-- Nothing in the server process turns text into code. zod's optional code-generating parser is switched off, so tool input is checked by its ordinary parser, with the same results.
-- `SECURITY.md` is brought up to date: it described the package as starting no process, which stopped being true with the `PINEPAPER_ALLOW_FFMPEG` switch. It now lists that switch, the single file that touches the filesystem, and what `pinepaper_report_bug` sends.
+- Checking a tool call's input no longer generates code in the server process. zod's optional code-generating parser is switched off, so input is checked by its ordinary parser, with the same results.
+- `SECURITY.md` covers this release: the `PINEPAPER_ALLOW_FFMPEG` switch and the one file that can start a process, the single file that touches the filesystem, the copy of zod, and what `pinepaper_report_bug` sends.
 - Behaviour changes for calls that already exist (each is the intended fix; a call that relied on the old result will see a different one):
   - `pinepaper_choreograph` (CHOREOHEIGHT37): when the studio reports the item's authored height, the default arc and hop sizes are taken from it, so the same call can draw a larger or smaller arc than before.
   - Text with `fit` and a `textAlign` of `center` or `right` (TXTALIGN40): the box's left edge is now the item's `x`, so such text is laid out inside its box instead of centred on `x`. Where the studio's text fitting does not read `boxLeft` the layout is unchanged.
