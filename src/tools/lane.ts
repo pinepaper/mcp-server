@@ -111,7 +111,7 @@ RULES (each one has cost a failed build):
 - position is the item's CENTRE. A text grows both ways from it, so a title near an edge runs off the frame ("IGNAL / NOISE"). For a corner/edge ("top-left at (200, 130)"), pass properties.anchor: "top-left" (or top, top-right, left, center, right, bottom-left, bottom, bottom-right). A bar growing up from a baseline: anchor "bottom-left" at baseline, key scaleY.
 - ${KEYFRAME_RULE}
 - keys is keyframes by column: one list per property matching time (or "time":{"step":0.033333,"count":180}); null skips a key.
-- create_many makes one item per entry: shared properties once, items as [x, y] or {x, y, …}; each takes the next "$N"; name is a prefix.
+- create_many makes one item per entry: shared properties once, items as [x, y] or {x, y, …}; each takes the next "$N"; name is a prefix. Moving: [x, y, vx, vy] + op duration.
 - Two keyframe_animate ops on one item merge into one track.
 - timeline is GSAP JSON compiled onto keyframe tracks: tweens [{to: name/id/"$N"/array/"bar-*", vars, from, duration, at: s/"<"/">", stagger, ease, repeat, yoyo}]. x/y are offsets; scaleY on bottom-anchored holds baseline; drawSVG "0%"→"100%" draws a path. Do not mix timeline and keyframe_animate on one item.
 - pattern declares phase_wave, stagger, ring or orbit over named items ("bar-*") without per-item keys.

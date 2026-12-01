@@ -119,6 +119,8 @@ function manyItemParts(op: Op, item: unknown): {
   properties: Record<string, unknown>;
   motion: ManyItemMotion | null;
   badArrayLen?: boolean;
+  /** duration / easing / loop given on an item that has no motion to apply them to. */
+  unread?: string[];
 } | null {
   const shared = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
   if (Array.isArray(item)) {
@@ -137,6 +139,7 @@ function manyItemParts(op: Op, item: unknown): {
     position: position ?? (x !== undefined || y !== undefined ? { x, y } : undefined),
     properties: { ...shared, ...own, ...rest },
     motion: hasMotion ? { vx, vy, keys, keyframes, duration, easing, loop } : null,
+    ...(hasMotion ? {} : { unread: Object.entries({ duration, easing, loop }).filter(([, v]) => v !== undefined).map(([k]) => k) }),
   };
 }
 
@@ -266,12 +269,17 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         if (op.duration !== undefined && (typeof op.duration !== 'number' || !Number.isFinite(op.duration) || op.duration <= 0)) {
           throw new BatchMacroError(`${tag}: duration must be a positive number of seconds.`);
         }
+        if (op.loop !== undefined && typeof op.loop !== 'boolean') throw new BatchMacroError(`${tag}: loop must be true or false.`);
+        if (op.easing !== undefined && typeof op.easing !== 'string') throw new BatchMacroError(`${tag}: easing must be an easing name.`);
         const items = op.items;
         if (!Array.isArray(items) || !items.length) throw new BatchMacroError(`${tag}: items lists the items: [x, y], [x, y, vx, vy], or {x, y, …what differs}.`);
+        let moving = 0;
         items.forEach((item, i) => {
           const parts = manyItemParts(op, item);
           if (!parts) throw new BatchMacroError(`${tag}: items[${i}] must be [x, y], [x, y, vx, vy], or {x, y, …what differs}.`);
           if (parts.badArrayLen) throw new BatchMacroError(`${tag}: items[${i}] array must be [x, y] or [x, y, vx, vy].`);
+          // An option with nothing to apply to is refused, as any other key this op does not read.
+          if (parts.unread?.length) throw new BatchMacroError(`${tag}: items[${i}] has ${parts.unread.join(', ')} and no motion: ${parts.unread.length > 1 ? 'they time' : 'it times'} vx / vy, keys or keyframes on the same item.`);
           const at = finitePoint(parts.position);
           if (!at) throw new BatchMacroError(`${tag}: items[${i}] has no position: give [x, y], [x, y, vx, vy], x and y, or position.`);
           if (typeof parts.itemType !== 'string' || !parts.itemType) throw new BatchMacroError(`${tag}: items[${i}] has no type: give itemType on the op or on the item.`);
@@ -281,6 +289,9 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
           const m = parts.motion;
           if (!m) return;
+          moving++;
+          if (m.loop !== undefined && typeof m.loop !== 'boolean') throw new BatchMacroError(`${tag}: items[${i}] loop must be true or false.`);
+          if (m.easing !== undefined && typeof m.easing !== 'string') throw new BatchMacroError(`${tag}: items[${i}] easing must be an easing name.`);
           const itemDur = m.duration ?? op.duration;
           if (itemDur !== undefined && (typeof itemDur !== 'number' || !Number.isFinite(itemDur) || itemDur <= 0)) {
             throw new BatchMacroError(`${tag}: items[${i}] duration must be a positive number of seconds.`);
@@ -297,12 +308,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             if (itemDur === undefined) {
               throw new BatchMacroError(`${tag}: items[${i}] needs a positive duration (on create_many or the item) to animate vx/vy.`);
             }
+            const end = { x: round(at.x + vx * itemDur), y: round(at.y + vy * itemDur) };
+            if (!Number.isFinite(end.x) || !Number.isFinite(end.y)) throw new BatchMacroError(`${tag}: items[${i}] vx / vy over ${itemDur} s ends at no finite position.`);
             const easing = m.easing ?? op.easing ?? 'linear';
-            const loop = Boolean(m.loop ?? op.loop ?? false);
+            const loop = m.loop ?? op.loop ?? false;
             out.push(withKeyColumns({
               type: 'keyframe_animate',
               itemId: `$${slot}`,
-              keys: { time: [0, itemDur], x: [at.x, round(at.x + vx * itemDur)], y: [at.y, round(at.y + vy * itemDur)], easing },
+              keys: { time: [0, itemDur], x: [at.x, end.x], y: [at.y, end.y], easing },
               duration: itemDur,
               loop,
               _step: `${tag} items[${i}] motion`,
@@ -310,6 +323,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             return;
           }
           if (m.keys !== undefined || m.keyframes !== undefined) {
+            if (m.keys !== undefined && m.keyframes !== undefined) throw new BatchMacroError(`${tag}: items[${i}]: pass keys or keyframes, not both.`);
             const ease = m.easing ?? op.easing;
             const keysObj = m.keys && typeof m.keys === 'object' && !Array.isArray(m.keys) && (m.keys as Record<string, unknown>).easing === undefined && ease !== undefined
               ? { ...(m.keys as Record<string, unknown>), easing: ease }
@@ -317,13 +331,20 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             out.push(withKeyColumns({
               type: 'keyframe_animate',
               itemId: `$${slot}`,
-              ...(keysObj !== undefined ? { keys: keysObj } : { keyframes: m.keyframes }),
+              // The default easing reaches keyframes as it reaches keys: every key that names none of its own.
+              ...(keysObj !== undefined ? { keys: keysObj } : { keyframes: ease !== undefined && Array.isArray(m.keyframes)
+                ? m.keyframes.map((k) => (k && typeof k === 'object' && !Array.isArray(k) && (k as Record<string, unknown>).easing === undefined ? { ...(k as Record<string, unknown>), easing: ease } : k))
+                : m.keyframes }),
               ...(itemDur !== undefined ? { duration: itemDur } : {}),
-              ...(m.loop !== undefined || op.loop !== undefined ? { loop: Boolean(m.loop ?? op.loop) } : {}),
+              ...(m.loop !== undefined || op.loop !== undefined ? { loop: m.loop ?? op.loop } : {}),
               _step: `${tag} items[${i}] motion`,
             }, `${tag} items[${i}]`));
           }
         });
+        if (!moving) {
+          const idle = ['duration', 'easing', 'loop'].filter((k) => op[k] !== undefined);
+          if (idle.length) throw new BatchMacroError(`${tag}: ${idle.join(', ')} ${idle.length > 1 ? 'time' : 'times'} the items' motion, and no item moves. Give an item [x, y, vx, vy], vx / vy, keys or keyframes.`);
+        }
         return;
       }
       case 'keyframe_animate':

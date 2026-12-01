@@ -9193,7 +9193,7 @@ PLAYBACK:
   play_timeline — {action: "play"|"stop"|"seek", duration, loop}
 
 COMPACT FORMS (they run as the long forms do, and cost a third as much to send on a dense scene):
-  create_many — {itemType, name, properties, items}: one create per item. properties is what they share; an item is [x, y] or {x, y, …what differs}. name is a prefix (name-0, name-1 …) unless an item names itself. A batch saves and draws once, so thousands are fast (2,000 in under a second).
+  create_many — {itemType, name, properties, items}: one create per item. properties is what they share; an item is [x, y] or {x, y, …what differs}. name is a prefix (name-0, name-1 …) unless an item names itself. An item that moves is [x, y, vx, vy] or {x, y, vx, vy}: it travels vx, vy units a second for duration seconds (duration on the op, or on the item). An item may carry keys or keyframes instead. easing and loop on the op are the defaults for every moving item (linear, no loop). A batch saves and draws once, so thousands are fast (2,000 in under a second).
   keys on keyframe_animate — {"time":[0,1,2],"x":[100,400,700],"y":[300,null,500],"easing":"easeOut"} in place of keyframes: one list per property, each as long as time; a null means that key does not set that property; easing is a name or a list with one per key. Evenly spaced keys: "time":{"step":0.033333,"count":180}.
 
 VARIABLE REFERENCES: "$0", "$1" etc. reference the items this batch makes, in op order: create and group ops each take the next number (a ring / grid / orbit / create_many that makes items takes one per item); no other op does. [create, create, group, …] makes the group "$2". Place the ops that make an item before any op that references it.
@@ -9281,9 +9281,10 @@ EXAMPLE — Animated sky scene with timed reveals:
                 description: 'For keyframe_animate: [{time, properties, easing}], or send keys instead',
               },
               keys: { type: 'object', description: 'For keyframe_animate, ring, grid and stagger: the keyframes by column instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. One list per property, each as long as time; a null means that key does not set that property. time may be {step, count, from?} for evenly spaced keys.' },
-              items: { type: 'array', description: 'For create_many: each item, as [x, y] or {x, y, …what differs from properties}' },
-              duration: { type: 'number', description: 'Duration in seconds for keyframe_animate or play_timeline' },
-              loop: { type: 'boolean', description: 'Loop for keyframe_animate or play_timeline' },
+              items: { type: 'array', description: 'For create_many: each item, as [x, y], [x, y, vx, vy] (moves for duration seconds), or {x, y, vx?, vy?, keys?, keyframes?, duration?, easing?, loop?, …what differs from properties}' },
+              duration: { type: 'number', description: 'Duration in seconds for keyframe_animate or play_timeline; for create_many, how long its moving items travel' },
+              easing: { type: 'string', description: 'For create_many: the easing of its moving items (default linear); an item or a key may name its own' },
+              loop: { type: 'boolean', description: 'Loop for keyframe_animate or play_timeline; for create_many, whether its moving items loop' },
               append: { type: 'boolean', description: "For keyframe_animate: add these keys to the item's existing track instead of replacing it (a key at the same time merges, the new values win). Without it the op replaces the track; the op's result says which happened." },
               mode: { type: 'string', description: "For keyframe_animate: the studio's spelling of append — 'merge' is append: true; 'replace' (the default) replaces the track." },
               // Relations

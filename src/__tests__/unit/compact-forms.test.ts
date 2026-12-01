@@ -230,6 +230,40 @@ describe('create_many: one type, shared defaults', () => {
     expect(res.isError).toBeFalsy();
   });
 
+  it('an option with no motion to apply to is refused, not dropped', () => {
+    const many = (extra: Record<string, unknown>, items: unknown[]) => () => expandBatchMacros([{ type: 'create_many', itemType: 'circle', ...extra, items }]);
+    expect(many({}, [{ x: 1, y: 2, duration: 3 }])).toThrow(/items\[0\] has duration and no motion/);
+    expect(many({}, [{ x: 1, y: 2, easing: 'easeOut', loop: true }])).toThrow(/items\[0\] has easing, loop and no motion/);
+    expect(many({ duration: 5 }, [[1, 2]])).toThrow(/duration times the items' motion, and no item moves/);
+    expect(many({ loop: true, easing: 'easeOut' }, [[1, 2], { x: 3, y: 4 }])).toThrow(/easing, loop time the items' motion/);
+    // One moving item is enough for the op's defaults to mean something.
+    expect(many({ duration: 5 }, [[1, 2], [3, 4, 1, 1]])).not.toThrow();
+  });
+
+  it('loop is a boolean and easing a name, on the op and on an item', () => {
+    const many = (extra: Record<string, unknown>, item: unknown) => () => expandBatchMacros([{ type: 'create_many', itemType: 'circle', duration: 2, ...extra, items: [item] }]);
+    expect(many({}, { x: 1, y: 2, vx: 1, loop: 'false' })).toThrow(/items\[0\] loop must be true or false/);
+    expect(many({ loop: 'false' }, [1, 2, 3, 4])).toThrow(/loop must be true or false/);
+    expect(many({}, { x: 1, y: 2, vx: 1, easing: 7 })).toThrow(/items\[0\] easing must be an easing name/);
+    expect(many({ easing: {} }, [1, 2, 3, 4])).toThrow(/easing must be an easing name/);
+    const [, anim] = expandBatchMacros([{ type: 'create_many', itemType: 'circle', duration: 2, loop: true, items: [{ x: 1, y: 2, vx: 1, loop: false }] }]);
+    expect(anim!.loop).toBe(false);
+  });
+
+  it('the default easing reaches keyframes as it reaches keys, and a key keeps its own', () => {
+    const [, anim] = expandBatchMacros([{ type: 'create_many', itemType: 'circle', easing: 'easeOut', items: [
+      { x: 1, y: 2, keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 }, easing: 'linear' }] },
+    ] }]);
+    expect(anim!.keyframes).toEqual([{ time: 0, properties: { opacity: 0 }, easing: 'easeOut' }, { time: 1, properties: { opacity: 1 }, easing: 'linear' }]);
+    expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', items: [
+      { x: 1, y: 2, keys: { time: [0, 1], opacity: [0, 1] }, keyframes: [{ time: 0, properties: { opacity: 0 } }] },
+    ] }])).toThrow(/keys or keyframes, not both/);
+  });
+
+  it('a velocity that ends at no finite position is refused', () => {
+    expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', duration: 1e200, items: [[1, 2, 1e200, 0]] }])).toThrow(/ends at no finite position/);
+  });
+
   it('refuses vx/vy without positive duration', () => {
     expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', items: [[10, 20, 5, 5]] }])).toThrow(/duration/);
     expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', duration: 0, items: [[10, 20, 5, 5]] }])).toThrow(/duration/);
