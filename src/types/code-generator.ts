@@ -7409,8 +7409,10 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   const __presetDims = ${JSON.stringify(scaled)};
   const __canvasDims = app.canvasSize || (app.view && app.view.viewSize) || null;
   const __even = (n) => Math.max(2, Math.round((n * ${scale !== undefined ? scale : 1}) / 2) * 2);
+  // The 4K cap is on scale above 1 only, as it is for a named platform. Applied to every canvas-size export it shrank a
+  // canvas that was simply large: an A4 print canvas (2480x3508) came out 2160x3056, stills included, with nothing said.
   const __cap4k = (w, h) => {
-    const k = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h));
+    const k = ${scale !== undefined && scale > 1 ? 'Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h))' : '1'};
     return k < 1 ? { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) } : { width: w, height: h };
   };
   const dimensions = (__canvasDims && __canvasDims.width && __canvasDims.height)
