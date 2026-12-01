@@ -11,9 +11,9 @@
  * THE BROWSER: the bundle carries puppeteer-core, which drives the user's own
  * Chrome (or PINEPAPER_CHROME_PATH, the manifest's chrome_path setting), not
  * Puppeteer's Chrome download. puppeteer-core goes in the BUNDLE's
- * node_modules only. The npm package's dependency stays zod alone
- * (capability-footprint.test.ts), because the npm package is what supply-chain
- * scores read.
+ * node_modules only. The npm package has no dependencies at all
+ * (capability-footprint.test.ts; zod is copied into dist by vendor-zod.mjs),
+ * because the npm package is what supply-chain scores read.
  *
  * THE FFMPEG RUNNER (packages/mcp-ffmpeg, never published) is copied into
  * the bundle's node_modules for the same reason: the npm package starts no
@@ -65,4 +65,4 @@ rmSync(OUT, { force: true });
 execFileSync('zip', ['-q', '-r', '-X', OUT, '.'], { cwd: STAGE });
 const mb = (statSync(OUT).size / 1048576).toFixed(1);
 const packages = execFileSync('npm', ['ls', '--all', '--parseable', '--omit=dev'], { cwd: STAGE, encoding: 'utf8' }).trim().split('\n').length - 1;
-console.log(`✅ ${OUT.replace(ROOT + '/', '')}: ${mb} MB, ${packages} packages (zod, puppeteer-core ${coreVersion} and theirs, and the ffmpeg runner)`);
+console.log(`✅ ${OUT.replace(ROOT + '/', '')}: ${mb} MB, ${packages} packages (puppeteer-core ${coreVersion} and theirs, and the ffmpeg runner; zod is inside dist)`);

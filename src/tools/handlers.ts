@@ -188,7 +188,6 @@ import {
   ItemType,
 } from '../types/schemas.js';
 import { ZodError, z } from '../utils/zod.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../utils/capabilities.js';
 import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, type AudioDelivery } from './export-file-receipt.js';
@@ -898,6 +897,11 @@ export interface HandlerOptions {
   /** Internal: an atomic batch removes the items it created when it fails (see customCodeRollback). */
   rollbackCreatedOnFailure?: boolean;
   /**
+   * The tool and action of the call in flight, for executeOrGenerate's effect check. Set by handleToolCall for each
+   * call (a nested call sets its own), and carried in the options every handler already passes on; never an argument.
+   */
+  callInFlight?: { toolName: string; action?: string };
+  /**
    * The HOST runs the generated code later (the hosted service records each
    * call and replays it when the scene renders). The agent is then told the
    * step was recorded, not handed a script and told to paste it into a
@@ -990,8 +994,6 @@ function dataResult(value: unknown): CallToolResult {
 export const TIMING_META_KEY = 'pinepaper.studio/timing';
 export const EFFECT_META_KEY = 'pinepaper.studio/effect';
 
-/** The tool and action of the call in flight, for executeOrGenerate's effect check. */
-const callContext = new AsyncLocalStorage<{ toolName: string; action?: string }>();
 let READ_ONLY_TOOLS: Set<string> | null = null;
 async function readOnlyTools(): Promise<Set<string>> {
   if (!READ_ONLY_TOOLS) {
@@ -1850,7 +1852,7 @@ ${code}
 
   // NO SILENT SUCCESS (effect-class.ts / effect-check.ts): fingerprint a
   // mutating call before and after it runs.
-  const ctx = callContext.getStore();
+  const ctx = options.callInFlight;
   const action = ctx && ctx.toolName === toolName ? ctx.action : undefined;
   const effect = effectClass(toolName, action, (await readOnlyTools()).has(toolName));
   const checkEffect = effect === 'mutates' && !rollbackOnFailure;
@@ -2494,10 +2496,8 @@ export async function handleToolCall(
     const stale = staleGuardApplies(toolName, args)
       ? await staleBuildRefusal(toolName, args, options, peekBrowserController, errorResult)
       : null;
-    result = stale ?? await callContext.run(
-      { toolName, action: typeof args.action === 'string' ? args.action : undefined },
-      () => handleToolCallInner(toolName, args, options, tracker, baseTimerId),
-    );
+    const callInFlight = { toolName, action: typeof args.action === 'string' ? args.action : undefined };
+    result = stale ?? await handleToolCallInner(toolName, args, { ...options, callInFlight }, tracker, baseTimerId);
   } finally {
     if (idleBefore && typeof idleBefore.endActivity === 'function') idleBefore.endActivity();
     else {

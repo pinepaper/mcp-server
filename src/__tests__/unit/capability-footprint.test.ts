@@ -57,6 +57,13 @@ describe('capability footprint of the published code', () => {
     expect(using(/['"](node:)?(http|https|net|tls|dns|dgram)(\/promises)?['"]/)).toEqual(['utils/safe-fetch.ts']);
   });
 
+  it('loads none of the modules a scanner files under debug access, except node:module in the browser controller', () => {
+    // node:async_hooks carried the tool in flight until 1.7.2; HandlerOptions.callInFlight does now.
+    expect(using(/['"](node:)?(async_hooks|v8|vm|inspector|worker_threads|repl|cluster|trace_events|diagnostics_channel)(\/promises)?['"]/)).toEqual([]);
+    // createRequire, for PINEPAPER_PUPPETEER_FROM: a literal package name required from a folder the user names.
+    expect(using(/['"](node:)?module['"]/)).toEqual(['browser/puppeteer-controller.ts']);
+  });
+
   it('has no eval or new Function: page code runs through CDP Runtime.evaluate', () => {
     expect(using(/\beval\s*\(|new\s+Function\s*\(/)).toEqual([]);
   });
