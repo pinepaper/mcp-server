@@ -151,7 +151,8 @@
     "safer-buffer": "npm:@socketregistry/safer-buffer@^1.0.10",
     "side-channel": "npm:@socketregistry/side-channel@^1.0.10",
     "ws": "^8.21.1",
-    "hono": "^4.13.18"
+    "hono": "^4.13.18",
+    "@hono/node-server": "^2.1.8"
   },
   "homepage": "https://pinepaper.studio",
   "bugs": {
