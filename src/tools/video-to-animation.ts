@@ -15,7 +15,7 @@
  * Held out of 1.7.0 (parked as backup/v2a-4425e6a: it loaded WASM from a sibling checkout or a home path, and its
  * stateless compile tool has no door in the studio, so it was dropped with the owner's agreement, 2026-11-21).
  */
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 
 const FrameSchema = z.object({
   t: z.number().finite(),

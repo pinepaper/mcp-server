@@ -7,7 +7,7 @@
  * a refused split is named.
  */
 import type { CallToolResult } from '../../mcp/index.js';
-import { z } from 'zod';
+import { z } from '../../utils/zod.js';
 import { errorResult, getExecutionMode, handleToolCall, type HandlerOptions } from '../handlers.js';
 import { ErrorCodes } from '../../types/schemas.js';
 import { beatGrid, cutPoints, tempoCandidates } from '../../utils/beats.js';

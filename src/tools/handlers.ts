@@ -187,7 +187,7 @@ import {
   RelationType,
   ItemType,
 } from '../types/schemas.js';
-import { ZodError, z } from 'zod';
+import { ZodError, z } from '../utils/zod.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../utils/capabilities.js';

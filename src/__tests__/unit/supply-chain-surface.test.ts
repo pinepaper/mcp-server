@@ -49,8 +49,8 @@ function noComments(p: string): string {
 const SRC = sourceFiles(join(ROOT, 'src'));
 
 describe('supply-chain surface', () => {
-  test('the install tree is zod; puppeteer is neither a dependency nor a peer', () => {
-    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(['zod']);
+  test('the install tree is this package alone; puppeteer is neither a dependency nor a peer', () => {
+    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([]);
     expect(pkg.peerDependencies).toBeUndefined();
     expect(pkg.peerDependenciesMeta).toBeUndefined();
     expect(pkg.optionalDependencies).toBeUndefined();

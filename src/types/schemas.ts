@@ -8,7 +8,7 @@
  * 3. TypeScript type inference
  */
 
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 
 /**
  * Read by the stale-build guard before the tool runs (tools/stale-build-guard.ts), so nothing here uses it: it is

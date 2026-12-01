@@ -5,7 +5,7 @@
  * and platform presets for content automation pipelines.
  */
 
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 
 // =============================================================================
 // PLATFORM PRESETS

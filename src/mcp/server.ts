@@ -20,7 +20,7 @@
  * connect() takes any transport of the SDK's shape, so a caller that passes the
  * SDK's own StdioServerTransport still works.
  */
-import { z } from 'zod';
+import { z } from '../utils/zod.js';
 import {
   CallToolRequestSchema, CallToolResultSchema, CancelledNotificationSchema, CreateTaskResultSchema,
   ElicitResultSchema, ErrorCode, InitializeRequestSchema, JSONRPCErrorResponseSchema,

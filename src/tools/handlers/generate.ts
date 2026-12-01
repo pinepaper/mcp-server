@@ -13,7 +13,7 @@
  * longer poll, so the timeout is a parameter, not a per-model constant.
  */
 import type { CallToolResult } from '../../mcp/index.js';
-import { z } from 'zod';
+import { z } from '../../utils/zod.js';
 import { errorResult, handleToolCall, type HandlerOptions } from '../handlers.js';
 import { ErrorCodes } from '../../types/schemas.js';
 import { emitTextLayersPlacement } from '../../types/code-generator.js';
