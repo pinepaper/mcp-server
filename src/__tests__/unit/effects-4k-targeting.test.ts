@@ -43,6 +43,27 @@ describe('4K presets, export scaling, per-layer filter targeting, and timeouts',
     expect(codeGenerator.generateAgentExport({ format: 'mp4', platform: '4k', scale: 2 })).toContain('"width":3840,"height":2160');
   });
 
+  // The canvas-size path ('auto'), run as the page would run it: the cap belongs to scale above 1, not to a large canvas.
+  const autoDims = (args: Record<string, unknown>, canvas: { width: number; height: number }) => {
+    const code = codeGenerator.generateAgentExport(args as never);
+    const from = code.indexOf('const __presetDims');
+    const to = code.indexOf('const __fit = null;');
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    return new Function('app', `${code.slice(from, to)} return dimensions;`)({ canvasSize: canvas }) as { width: number; height: number };
+  };
+  it('an export at the canvas size keeps a canvas larger than 4K: print stills and video alike', () => {
+    expect(autoDims({ format: 'png' }, { width: 2480, height: 3508 })).toEqual({ width: 2480, height: 3508 });
+    expect(autoDims({ format: 'pdf' }, { width: 3508, height: 2480 })).toEqual({ width: 3508, height: 2480 });
+    expect(autoDims({ format: 'mp4' }, { width: 5120, height: 2880 })).toEqual({ width: 5120, height: 2880 });
+    expect(autoDims({ format: 'mp4', scale: 0.5 }, { width: 5120, height: 2880 })).toEqual({ width: 2560, height: 1440 });
+  });
+  it('scale above 1 at the canvas size is still capped at 3840x2160', () => {
+    expect(autoDims({ format: 'mp4', scale: 2 }, { width: 1920, height: 1080 })).toEqual({ width: 3840, height: 2160 });
+    expect(autoDims({ format: 'mp4', scale: 2 }, { width: 3840, height: 2160 })).toEqual({ width: 3840, height: 2160 });
+    expect(autoDims({ format: 'mp4', scale: 1.5 }, { width: 2480, height: 3508 })).toEqual({ width: 2160, height: 3056 });
+  });
+
   it('emits per-layer / per-item / namePattern targets in pinepaper_add_filter and batch add_filter', () => {
     const parsedFilter = AddFilterInputSchema.parse({ filterType: 'blur', params: { radius: 8 }, namePattern: 'p-*' });
     expect(parsedFilter.namePattern).toBe('p-*');
