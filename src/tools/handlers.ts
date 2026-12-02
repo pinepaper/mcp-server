@@ -5201,21 +5201,33 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             });
           }
         }
-        if ((input.parallel ?? 1) > 1 && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
+        const explicitParallel = (args as { parallel?: unknown }).parallel;
+        const wantFormat = String(input.format ?? '').toLowerCase();
+        const autoParallelEligible = explicitParallel === undefined
+          && !input.perScene
+          && !input.deterministic
+          && input.motionBlur === undefined
+          && input.estimateOnly !== true
+          && (wantFormat === 'mp4' || wantFormat === 'webm');
+        if (((input.parallel ?? 1) > 1 || autoParallelEligible) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected && typeof (ctl as PinePaperBrowserController).withIsolatedStudioPage === 'function') {
-            return exportParallelSegments(args as Record<string, unknown>, String(input.format), {
+            const effectiveArgs = autoParallelEligible
+              ? { ...(args as Record<string, unknown>), parallel: 2 }
+              : (args as Record<string, unknown>);
+            return exportParallelSegments(effectiveArgs, wantFormat, {
               exec: (c, takeShot = false, opts = {}) => ctl.executeCode(c, takeShot, opts),
               runWorker: (fn) => (ctl as PinePaperBrowserController).withIsolatedStudioPage(fn),
               generateSegmentCode: (segArgs) => codeGenerator.generateAgentExport(AgentExportInputSchema.parse(segArgs)),
-              exportOnce: (a) => handleToolCall('pinepaper_agent_export', a, { ...options, staleBuildChecked: true }),
+              exportOnce: (a) => handleToolCall('pinepaper_agent_export', autoParallelEligible ? { ...a, parallel: 1 } : a, { ...options, staleBuildChecked: true }),
               saveRetained: (worker, retained, plat, filePath) => streamRetainedExportToFile(worker, retained, plat, { filePath }),
               saveInline: (data, fmt, plat, filePath) => saveExportToFile(data, fmt, plat, { filePath }),
               exportDir: getExportDir(),
               governorTimeoutMs: exportGovernorTimeoutMs(),
               releaseCode: (exportId) => codeGenerator.generateReleaseExport(exportId),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
+              auto: autoParallelEligible,
             });
           }
         }
