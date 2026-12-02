@@ -767,6 +767,35 @@ describe('handleToolCall', () => {
       const text = (result.content[0] as { type: string; text: string }).text;
       expect(text).toContain('high');
     });
+
+    it('should auto-consider parallel only when parallel is omitted on non-deterministic mp4/webm browser exports', async () => {
+      // Explicit parallel: 1 stays single-page even in browser execution mode without calling withIsolatedStudioPage.
+      let isolatedCalled = 0;
+      const execCalls: string[] = [];
+      const mockController = {
+        connected: true,
+        executeCode: async (code: string) => {
+          execCalls.push(code);
+          return {
+            success: true,
+            result: { success: true, data: Buffer.from('fake-mp4').toString('base64'), format: 'mp4', size: 8, duration: 8, fps: 30 },
+          };
+        },
+        withIsolatedStudioPage: async () => {
+          isolatedCalled++;
+          return { file: '/tmp/unused.mp4', payload: undefined };
+        },
+      };
+      const resExplicit1 = await handleToolCall('pinepaper_agent_export', {
+        platform: 'auto',
+        format: 'mp4',
+        duration: 8,
+        fps: 30,
+        parallel: 1,
+      }, { executionMode: 'mcp', executeInBrowser: true, browserController: mockController as never });
+      expect(resExplicit1.isError).toBeFalsy();
+      expect(isolatedCalled).toBe(0);
+    });
   });
 
   describe('pinepaper_agent_analyze', () => {

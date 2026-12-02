@@ -121,6 +121,8 @@ export interface ParallelExportDeps {
   programAudio?: (seconds: number) => Promise<{ file: string } | { none: true } | { reason: string }>;
   enforceBitrateCap?: (filePath: string, format: string, opts: { enforceBitrate?: boolean; bitrate?: number }) => Promise<BitrateCapOutcome>;
   receipt?: (filePath: string, exportResult: unknown) => Promise<ExportFileReceipt | { receiptError: string }>;
+  /** When true, fall back silently to single-page export unless 4K+ (>= 3840x2160) and >= 120 frames, without warning text. */
+  auto?: boolean;
   ffmpeg?: {
     available: () => Promise<boolean>;
     addonInstalled?: () => Promise<boolean>;
@@ -354,9 +356,10 @@ export async function exportParallelSegments(
   let planner: 'engine' | 'fallback' | undefined;
   let plannerNote: string | undefined;
 
-  /** One page, with the reason in the reply's own words AND in its structured result. */
+  /** One page, with the reason in the reply's own words AND in its structured result (silent when auto-selected). */
   const whole = async (why: string, extra: Record<string, unknown> = {}): Promise<CallToolResult> => {
     const r = await deps.exportOnce(baseArgs);
+    if (deps.auto) return r;
     const note = `parallel was not used: ${why}.`;
     const info = { used: false, requested: requestedWorkers, reason: why, ...(planner ? { planner } : {}), ...extra };
     const structured = r.structuredContent && typeof r.structuredContent === 'object' ? { ...(r.structuredContent as Record<string, unknown>), parallel: info } : undefined;
@@ -411,6 +414,13 @@ export async function exportParallelSegments(
   }
   if (probe.world3d) {
     return whole('scene not splittable: the scene uses a 3D world layer, which requires drawing pre-roll frames continuously');
+  }
+  if (deps.auto) {
+    const scale = Math.max(1, Number(args.scale) || 1);
+    const px = ((Number(probe.canvasSize?.width) || 0) * scale) * ((Number(probe.canvasSize?.height) || 0) * scale);
+    if (px < 3840 * 2160 || totalFramesAsked < 120) {
+      return whole('auto-parallel applies to 4K+ (>= 3840x2160) exports with >= 120 frames');
+    }
   }
   if (!probe.project) {
     return whole('studio could not serialize the project snapshot (app.exportProject)');
