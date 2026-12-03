@@ -17,7 +17,27 @@ export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'fo
 export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter'];
 
 /** The profile a session starts on when nothing chooses one. */
-export const DEFAULT_TOOLKIT: ToolkitProfile = 'core';
+export const DEFAULT_TOOLKIT: ToolkitProfile = 'minimal';
+
+/**
+ * Cloud-only tools that require a PinePaper Cloud API key (`PINEPAPER_API_KEY`).
+ * Hidden from `tools/list` unless `PINEPAPER_API_KEY` is configured or
+ * `PINEPAPER_SHOW_CLOUD_TOOLS=1`, keeping local MCP zero-account and free.
+ * Direct `handleToolCall` dispatch remains unfiltered so explicit callers still get helpful guidance.
+ */
+export const CLOUD_API_KEY_TOOLS: ReadonlySet<string> = new Set([
+  'pinepaper_generate',
+  'pinepaper_generate_estimate',
+  'pinepaper_generate_status',
+  'pinepaper_report_bug',
+]);
+
+/** Whether cloud-only tools should be advertised in `tools/list`. */
+export function cloudToolsVisible(): boolean {
+  if ((env('PINEPAPER_API_KEY') || '').trim().length > 0) return true;
+  const show = (env('PINEPAPER_SHOW_CLOUD_TOOLS') || '').trim().toLowerCase();
+  return ['1', 'true', 'yes', 'on'].includes(show);
+}
 
 // =============================================================================
 // TAG GROUPS — each maps a category to its tool names
@@ -489,9 +509,15 @@ export function unknownLoadNames(load: readonly string[], allToolNames: Readonly
  * listed too. Cached per tools array, so a tools/list costs the closure once.
  */
 export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[] = []): T[] {
-  const picked = toolsForProfile(tools, profile, load);
-  // PINEPAPER_BUG_REPORTS=off: the bug-report tool is not offered at all on this machine.
-  return bugReportsEnabled() ? picked : picked.filter((t) => t.name !== 'pinepaper_report_bug');
+  let picked = toolsForProfile(tools, profile, load);
+  // Hide cloud-only tools unless PINEPAPER_API_KEY (or PINEPAPER_SHOW_CLOUD_TOOLS=1) is set.
+  if (!cloudToolsVisible()) {
+    picked = picked.filter((t) => !CLOUD_API_KEY_TOOLS.has(t.name));
+  } else if (!bugReportsEnabled()) {
+    // PINEPAPER_BUG_REPORTS=off: the bug-report tool is not offered at all on this machine.
+    picked = picked.filter((t) => t.name !== 'pinepaper_report_bug');
+  }
+  return picked;
 }
 
 function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[]): T[] {

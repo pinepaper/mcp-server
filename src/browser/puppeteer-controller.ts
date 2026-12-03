@@ -11,6 +11,7 @@ import { LAZY_HEAVY_SUBSYSTEMS, LAZY_HEAVY_CLASSES, ENGINE_SURFACE } from '../to
 import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
+import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from '../utils/fs.js';
 import { isAbsolute, join } from 'node:path';
@@ -377,12 +378,23 @@ function majorVersionOf(version: string | null): number {
 
 /** Probe installed Puppeteer driver, env configuration, and local Chromium-family binaries. */
 export async function probeBrowserEnvironment(): Promise<BrowserDriverProbe> {
+  const coreLoaded = await importOptional('puppeteer-core');
   const full = await importOptional('puppeteer');
-  const loaded = full ? { name: 'puppeteer' as const, ...full } : null;
-  const fallback = !loaded ? await importOptional('puppeteer-core') : null;
-  const chosen = loaded ?? (fallback ? { name: 'puppeteer-core' as const, ...fallback } : null);
   const puppeteerFromEnv = env('PINEPAPER_PUPPETEER_FROM')?.trim() || null;
   const chromePathEnv = env('PINEPAPER_CHROME_PATH')?.trim() || null;
+  const chromePathExists = chromePathEnv ? existsSync(chromePathEnv) : null;
+  const detectedBrowsers = detectInstalledBrowsers();
+
+  // Prefer puppeteer-core whenever a local browser is available, falling back to puppeteer.
+  const hasLocalBrowser = Boolean(chromePathExists || detectedBrowsers.length > 0);
+  const chosen = (coreLoaded && (hasLocalBrowser || !full))
+    ? { name: 'puppeteer-core' as const, ...coreLoaded }
+    : full
+      ? { name: 'puppeteer' as const, ...full }
+      : coreLoaded
+        ? { name: 'puppeteer-core' as const, ...coreLoaded }
+        : null;
+
   const version = chosen?.version ?? null;
   const major = majorVersionOf(version);
   return {
@@ -393,8 +405,8 @@ export async function probeBrowserEnvironment(): Promise<BrowserDriverProbe> {
     source: chosen?.source ?? null,
     puppeteerFromEnv,
     chromePathEnv,
-    chromePathExists: chromePathEnv ? existsSync(chromePathEnv) : null,
-    detectedBrowsers: detectInstalledBrowsers(),
+    chromePathExists,
+    detectedBrowsers,
   };
 }
 
@@ -406,31 +418,53 @@ function refuseOldPuppeteer(name: string, version: string | null): void {
 }
 
 async function loadPuppeteer(): Promise<{ launch: (opts: Record<string, unknown>) => Promise<Browser> }> {
-  const full = await importOptional('puppeteer');
-  if (full) {
-    refuseOldPuppeteer('puppeteer', full.version);
-    return { launch: (opts) => full.mod.default.launch(opts) };
-  }
   const coreLoaded = await importOptional('puppeteer-core');
   if (coreLoaded) refuseOldPuppeteer('puppeteer-core', coreLoaded.version);
-  const core = coreLoaded?.mod ?? null;
-  if (core) {
-    const executablePath = env('PINEPAPER_CHROME_PATH')?.trim();
+  const full = await importOptional('puppeteer');
+  if (full) refuseOldPuppeteer('puppeteer', full.version);
+
+  const explicitExe = env('PINEPAPER_CHROME_PATH')?.trim();
+  const detectedExe = explicitExe || detectInstalledBrowsers()[0]?.path;
+
+  // Prefer puppeteer-core reusing the user's installed Chrome/Edge/Brave/Chromium
+  // so no redundant ~300 MB Chromium binary download is required.
+  if (coreLoaded && detectedExe) {
+    const core = coreLoaded.mod;
     return {
       launch: async (opts) => {
         try {
-          return await core.default.launch({ ...opts, ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+          return await core.default.launch({ ...opts, executablePath: detectedExe });
         } catch (e) {
           const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
-          throw new Error(executablePath
-            ? `Could not start the browser at PINEPAPER_CHROME_PATH (${executablePath}): ${why}`
-            : `The canvas tools drive your installed Google Chrome, and it could not be started (${why}). Install Chrome from https://www.google.com/chrome/, or set PINEPAPER_CHROME_PATH to another Chromium-based browser (Edge, Brave, Chromium), then retry.`);
+          throw new Error(explicitExe
+            ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
+            : `The canvas tools tried to start ${detectedExe} via puppeteer-core, and it failed (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH, or install \`puppeteer\`, then retry.`);
+        }
+      },
+    };
+  }
+  if (full) {
+    return {
+      launch: (opts) => full.mod.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : {}) }),
+    };
+  }
+  if (coreLoaded) {
+    const core = coreLoaded.mod;
+    return {
+      launch: async (opts) => {
+        try {
+          return await core.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : { channel: 'chrome' }) });
+        } catch (e) {
+          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          throw new Error(explicitExe
+            ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
+            : `The canvas tools drive your installed Google Chrome via puppeteer-core, and it could not be started (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH to Chromium/Edge/Brave, or install \`puppeteer\`, then retry.`);
         }
       },
     };
   }
   throw new Error(
-    'The browser tools need puppeteer, which this package does not install: install puppeteer to use the browser tools (npm i puppeteer). Under npx, add it to the same call — args ["-y", "-p", "puppeteer", "-p", "@pinepaper.studio/mcp-server", "pinepaper-mcp"] — since a separate `npm i puppeteer` is not visible to npx\'s copy. Installed globally: `npm i -g puppeteer`; in a project: `npm i puppeteer` (with pnpm hoist=false or Yarn PnP strict, also set PINEPAPER_PUPPETEER_FROM to the project folder). Then retry. It is kept out of the dependency tree for supply-chain hygiene.',
+    'The browser tools need puppeteer-core (reuses your existing Chrome/Edge/Brave with 0 MB browser download) or puppeteer, neither of which is bundled: under npx, run `-y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp` (or `-p puppeteer` if no browser is installed). Installed globally: `npm i -g @pinepaper.studio/mcp-server puppeteer-core`; in a project: `npm i puppeteer-core` (with pnpm hoist=false or Yarn PnP strict, also set PINEPAPER_PUPPETEER_FROM). For browser-free code generation, set PINEPAPER_EXECUTION_MODE=code.',
   );
 }
 
@@ -441,10 +475,15 @@ export class PinePaperBrowserController {
   private isConnected = false;
   private isAgentMode = false;
   private connectingPromise: Promise<void> | null = null;
+  private readonly hasExplicitStudioUrl: boolean;
+  private localStudioClose: (() => Promise<void>) | null = null;
+  private desktopAuth: { origin: string; token: string } | null = null;
+  private resolvedSource: ResolvedStudioSource['source'] | null = null;
 
   constructor(config: BrowserControllerConfig = {}) {
+    this.hasExplicitStudioUrl = Boolean(config.studioUrl?.trim());
     // Ensure URL points to /editor where the code console and API are available
-    let studioUrl = config.studioUrl || 'https://pinepaper.studio';
+    let studioUrl = config.studioUrl?.trim() || 'https://pinepaper.studio';
     const originalUrl = studioUrl;
 
     if (!studioUrl.includes('/editor')) {
@@ -596,6 +635,28 @@ export class PinePaperBrowserController {
     }
   }
 
+  private async ensureStudioSource(): Promise<void> {
+    if (this.hasExplicitStudioUrl || this.resolvedSource !== null) return;
+    const resolved = await resolveStudioSource();
+    this.resolvedSource = resolved.source;
+    const raw = resolved.url.includes('/editor') ? resolved.url : resolved.url.replace(/\/$/, '') + '/editor';
+    const nextUrl = this.getAgentUrl(raw);
+    this.config.studioUrl = nextUrl;
+
+    if (resolved.source === 'studio-dir') {
+      this.localStudioClose = resolved.close;
+      this.desktopAuth = null;
+      console.error(`[PinePaper] Using local Studio directory: ${resolved.dir} (${resolved.url})`);
+    } else if (resolved.source === 'desktop-app') {
+      this.desktopAuth = { origin: new URL(resolved.url).origin, token: resolved.token };
+      this.localStudioClose = null;
+      console.error(`[PinePaper] Using local PinePaper Desktop loopback (${resolved.url}${resolved.version ? ` v${resolved.version}` : ''})`);
+    } else {
+      this.desktopAuth = null;
+      this.localStudioClose = null;
+    }
+  }
+
   /**
    * Run `fn` on an isolated browser context navigated to PinePaper Studio in agent mode.
    * Used by host-side parallel segment export so multiple segments can render concurrently
@@ -606,7 +667,7 @@ export class PinePaperBrowserController {
   ): Promise<T> {
     return this.withIsolatedPage(async (page) => {
       await page.setViewport({ width: this.config.viewportWidth, height: this.config.viewportHeight });
-      await page.goto(this.studioTargetUrl(), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
+      await page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
       await page.waitForFunction(pinePaperIsReady, { timeout: this.config.timeout });
       return fn({
         executeCode: (code, _takeScreenshot = false, opts = {}) => this.evaluateInStudioPage(page, code, opts),
@@ -698,6 +759,7 @@ export class PinePaperBrowserController {
         this.page = null;
       }
 
+      await this.ensureStudioSource();
       const puppeteer = await loadPuppeteer();
 
       console.error('[PinePaper] Launching browser...');
@@ -725,8 +787,9 @@ export class PinePaperBrowserController {
         height: this.config.viewportHeight,
       });
 
+      const navUrl = this.navigationTargetUrl(false);
       console.error(`[PinePaper] Navigating to ${redactUrl(this.config.studioUrl)}...`);
-      await this.page.goto(this.config.studioUrl, {
+      await this.page.goto(navUrl, {
         waitUntil: this.config.waitUntil,
         timeout: this.config.timeout,
       });
@@ -874,6 +937,12 @@ export class PinePaperBrowserController {
         console.error(`[PinePaper] The browser did not close within ${PinePaperBrowserController.CLOSE_TIMEOUT_MS} ms; its process was stopped.`);
       }
     }
+    if (this.localStudioClose) {
+      await this.localStudioClose().catch(() => {});
+      this.localStudioClose = null;
+    }
+    this.desktopAuth = null;
+    this.resolvedSource = null;
     this.browser = null;
     this.page = null;
     this.isConnected = false;
@@ -990,9 +1059,22 @@ export class PinePaperBrowserController {
     try { await this.page.evaluate((t: string) => { (window as any).__ppSessionToken = t; }, this.sessionToken); this.tokenPlanted = true; } catch { /* next call retries */ }
   }
 
-  /** The studio URL in agent mode (what connect() navigates to). */
+  /** The studio URL in agent mode (clean, without embedded tokens). */
   private studioTargetUrl(): string {
     return this.config.studioUrl.includes('agent=') ? this.config.studioUrl : this.getAgentUrl(this.config.studioUrl);
+  }
+
+  /** Navigation URL including desktop loopback `/__pp_auth` bootstrap when authenticating to local Desktop. */
+  private navigationTargetUrl(agent = true): string {
+    const clean = agent ? this.studioTargetUrl() : this.config.studioUrl;
+    if (!this.desktopAuth) return clean;
+    try {
+      const parsed = new URL(clean);
+      const nextPath = `${parsed.pathname}${parsed.search}`;
+      return `${this.desktopAuth.origin}/__pp_auth?token=${encodeURIComponent(this.desktopAuth.token)}&next=${encodeURIComponent(nextPath)}`;
+    } catch {
+      return clean;
+    }
   }
 
   /**
@@ -1016,7 +1098,7 @@ export class PinePaperBrowserController {
     const plant = () => this.plantSessionToken();
     if (!state.hasApp) {
       try {
-        await this.page.goto(this.studioTargetUrl(), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
+        await this.page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
         await this.waitForPinePaper();
         await plant();
         console.error('[PinePaper] No studio in the page (about:blank?); navigated back to it');
@@ -1497,6 +1579,7 @@ export class PinePaperBrowserController {
         this.page = null;
       }
 
+      await this.ensureStudioSource();
       const puppeteer = await loadPuppeteer();
 
       // Agent mode defaults to visible browser so user can see PinePaper Studio
@@ -1563,14 +1646,13 @@ export class PinePaperBrowserController {
       });
 
       // Ensure URL has agent parameters (double-check)
-      const targetUrl = this.config.studioUrl.includes('agent=')
-        ? this.config.studioUrl
-        : this.getAgentUrl(this.config.studioUrl);
+      const targetUrl = this.studioTargetUrl();
+      const navUrl = this.navigationTargetUrl(true);
 
       console.error(`[PinePaper] Navigating to agent URL: ${redactUrl(targetUrl)}`);
 
       // Navigate the existing page to PinePaper (converts about:blank to PinePaper)
-      await this.page.goto(targetUrl, {
+      await this.page.goto(navUrl, {
         waitUntil: this.config.waitUntil,
         timeout: this.config.timeout,
       });

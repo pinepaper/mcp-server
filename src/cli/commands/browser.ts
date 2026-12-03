@@ -3,6 +3,7 @@
  * local Chrome/Chromium installations, and verify live headless Studio launch.
  */
 
+import { readDesktopDiscovery } from '../../browser/local-studio.js';
 import { PinePaperBrowserController, probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
 import { env } from '../../utils/env.js';
 import { strFlag } from '../args.js';
@@ -26,9 +27,10 @@ OPTIONS:
   -h, --help            Show help`;
 
 const INSTALL_HINTS = {
-  npx: 'npx -y -p puppeteer -p @pinepaper.studio/mcp-server pinepaper-mcp',
-  global: 'npm install -g @pinepaper.studio/mcp-server puppeteer',
-  project: 'npm install puppeteer @pinepaper.studio/mcp-server',
+  npx: 'npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp',
+  npxDownloadBrowser: 'npx -y -p puppeteer -p @pinepaper.studio/mcp-server pinepaper-mcp',
+  global: 'npm install -g @pinepaper.studio/mcp-server puppeteer-core',
+  project: 'npm install puppeteer-core @pinepaper.studio/mcp-server',
   strictLayout: 'PINEPAPER_PUPPETEER_FROM=/path/to/your/project',
   customBrowser: 'PINEPAPER_CHROME_PATH=/path/to/chrome-or-chromium',
   codeOnly: 'PINEPAPER_EXECUTION_MODE=code',
@@ -52,22 +54,27 @@ export const browserCommand: CliCommand = {
       return 2;
     }
 
-    const studioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL') || 'https://pinepaper.studio';
+    const explicitStudioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
+    const desktop = !explicitStudioUrl ? readDesktopDiscovery() : null;
+    const studioDir = !explicitStudioUrl ? env('PINEPAPER_STUDIO_DIR')?.trim() || null : null;
+    const displayStudioUrl = explicitStudioUrl || (studioDir ? `dir://${studioDir}` : desktop?.url || 'https://pinepaper.studio');
     const probe = await probeBrowserEnvironment();
 
     if (action === 'status') {
       if (parsed.json) {
-        emitJson('browser', { action: 'status', studioUrl: redactUrl(studioUrl), probe, install: INSTALL_HINTS });
+        emitJson('browser', { action: 'status', studioUrl: redactUrl(displayStudioUrl), probe, install: INSTALL_HINTS });
         return 0;
       }
       console.log('PinePaper Browser Environment\n');
       console.log(`Driver:            ${probe.driver ? `${probe.driver}${probe.version ? ` v${probe.version}` : ''} (${probe.source})` : 'none installed'}`);
       console.log(`Minimum version:   >= ${probe.minMajor} (${probe.driver ? (probe.meetsMinVersion ? 'OK' : 'TOO OLD') : 'N/A'})`);
+      console.log(`Studio source:     ${redactUrl(displayStudioUrl)}`);
       console.log(`PINEPAPER_CHROME_PATH:      ${probe.chromePathEnv ? `${probe.chromePathEnv} (${probe.chromePathExists ? 'exists' : 'MISSING'})` : 'unset'}`);
       console.log(`PINEPAPER_PUPPETEER_FROM:   ${probe.puppeteerFromEnv || 'unset'}`);
       console.log(`Detected browsers: ${probe.detectedBrowsers.length ? probe.detectedBrowsers.map((b) => `${b.name} (${b.path})`).join('\n                   ') : 'none in standard paths'}`);
       console.log('\nInstall / Setup Options:');
-      console.log(`  npx with Puppeteer:   ${INSTALL_HINTS.npx}`);
+      console.log(`  npx (reuse Chrome):   ${INSTALL_HINTS.npx}`);
+      console.log(`  npx (download Chrome):${INSTALL_HINTS.npxDownloadBrowser}`);
       console.log(`  Global install:       ${INSTALL_HINTS.global}`);
       console.log(`  pnpm/Yarn strict:     ${INSTALL_HINTS.strictLayout}`);
       console.log(`  Custom browser:       ${INSTALL_HINTS.customBrowser}`);
@@ -75,10 +82,11 @@ export const browserCommand: CliCommand = {
       return 0;
     }
 
-    const controller = new PinePaperBrowserController({ studioUrl, headless: true });
+    const controller = new PinePaperBrowserController({ ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}), headless: true });
     const start = Date.now();
     try {
       await controller.connect();
+      const activeStudioUrl = controller.studioUrl;
       const evalRes = await controller.executeCode(
         `(function() {
           var gl = false;
@@ -98,7 +106,7 @@ export const browserCommand: CliCommand = {
       const ok = evalRes.success && details.ready === true;
 
       if (parsed.json) {
-        emitJson('browser', { action: 'verify', ok, studioUrl: redactUrl(studioUrl), elapsedMs, probe, capabilities: details, error: evalRes.error });
+        emitJson('browser', { action: 'verify', ok, studioUrl: redactUrl(activeStudioUrl), elapsedMs, probe, capabilities: details, error: evalRes.error });
         return ok ? 0 : 1;
       }
       if (!ok) {
@@ -107,7 +115,7 @@ export const browserCommand: CliCommand = {
       }
       console.log([
         `Browser verification succeeded (${elapsedMs} ms)`,
-        `  Studio URL:   ${redactUrl(studioUrl)}`,
+        `  Studio URL:   ${redactUrl(activeStudioUrl)}`,
         `  Studio Build: ${details.buildId || 'unknown'}`,
         `  WebCodecs:    ${details.webCodecs ? 'available (MP4/WebM export ready)' : 'unavailable (SVG/GIF/PNG work; MP4 needs WebCodecs)'}`,
         `  WebGL:        ${details.webGL ? 'available' : 'unavailable'}`,
@@ -116,7 +124,7 @@ export const browserCommand: CliCommand = {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (parsed.json) {
-        emitJson('browser', { action: 'verify', ok: false, studioUrl: redactUrl(studioUrl), probe, error: msg });
+        emitJson('browser', { action: 'verify', ok: false, studioUrl: redactUrl(displayStudioUrl), probe, error: msg });
       } else {
         console.error(`Browser launch failed: ${msg}`);
       }

@@ -68,7 +68,7 @@
     "toolkit": {
       "type": "string",
       "title": "Tool list",
-      "description": "Optional. Empty or \"core\" starts with the core tools and loads more on demand; \"agent\" or \"full\" lists everything up front (much more context).",
+      "description": "Optional. Empty or \"minimal\" starts slim (~20 tools) and loads more on demand via pinepaper_set_toolkit; \"lane\" exposes 8 scripted-scene tools; \"core\", \"agent\", or \"full\" lists more up front.",
       "required": false
     },
     "allow_code": {

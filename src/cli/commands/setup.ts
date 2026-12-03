@@ -28,7 +28,7 @@ USAGE:
 
 OPTIONS:
   --mode <mode>           Execution mode: puppeteer (default) or code
-  --toolkit <profile>     Toolkit profile (${TOOLKIT_PROFILES_LIST.join('|')}; default: core; pass lane for token-efficient scripted scenes)
+  --toolkit <profile>     Toolkit profile (${TOOLKIT_PROFILES_LIST.join('|')}; default: minimal (~20 tools, loads more on demand); pass lane for 8-tool scripted scenes or core/agent for more)
   --allow-code            Include PINEPAPER_ALLOW_CODE=1 in generated env
   --allow-local-files     Include PINEPAPER_ALLOW_LOCAL_FILES=1 in generated env
   --json                  Emit machine-readable JSON output
@@ -49,7 +49,7 @@ interface SetupSpec {
 function buildNpxArgs(mode: string): string[] {
   return mode === 'code'
     ? ['-y', '@pinepaper.studio/mcp-server', '--mode', 'code']
-    : ['-y', '-p', 'puppeteer', '-p', '@pinepaper.studio/mcp-server', 'pinepaper-mcp'];
+    : ['-y', '-p', 'puppeteer-core', '-p', '@pinepaper.studio/mcp-server', 'pinepaper-mcp'];
 }
 
 function buildEnvBlock(opts: { mode: string; toolkit?: string; allowCode: boolean; allowLocalFiles: boolean }): Record<string, string> {

@@ -1,12 +1,29 @@
 /**
- * Remove the `user:password@` part of any URL in a string, so a Studio URL that carries credentials is never printed.
+ * Remove credentials (`user:password@` and `token=<value>` query params) from any URL in a string.
  * Applies to every URL inside the text (a thrown message may quote one), not only to a bare URL.
  *
- * A scan, not a regex: an unanchored scheme pattern backtracks quadratically on long runs of letters (CodeQL
- * js/polynomial-redos). Each `://` is looked at once, so the cost is linear in the text.
+ * A linear scan, not a backtracking regex (CodeQL js/polynomial-redos).
  */
 const SCHEME_CHAR = /[a-z0-9+.-]/i;
 const USERINFO_END = new Set(['/', '?', '#', '@']);
+const TOKEN_VALUE_END = new Set(['&', '#', ' ', '\t', '\r', '\n', '"', "'", ')', '>']);
+
+function redactTokenParams(text: string): string {
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ((ch === '?' || ch === '&') && text.startsWith('token=', i + 1)) {
+      const valStart = i + 7; // after "?token=" or "&token="
+      let valEnd = valStart;
+      while (valEnd < text.length && !TOKEN_VALUE_END.has(text[valEnd])) valEnd++;
+      out += text.slice(from, valStart) + 'REDACTED';
+      from = valEnd;
+      i = valEnd - 1;
+    }
+  }
+  return out + text.slice(from);
+}
 
 export function redactUrl(text: string): string {
   let out = '';
@@ -23,5 +40,5 @@ export function redactUrl(text: string): string {
     out += text.slice(from, start);
     from = e + 1;
   }
-  return out + text.slice(from);
+  return redactTokenParams(out + text.slice(from));
 }

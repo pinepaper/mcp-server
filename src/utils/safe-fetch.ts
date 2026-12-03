@@ -482,3 +482,90 @@ export async function trustedFetch(input: string | URL, init: RequestInit = {}):
     url = next;
   }
 }
+
+/**
+ * Direct HTTP GET/health probe restricted strictly to loopback (127.0.0.1 / [::1]).
+ * Kept in safe-fetch.ts so every node:http call in the package stays in one module.
+ */
+export async function loopbackHealthFetch(
+  rawUrl: string,
+  headers: Record<string, string>,
+  timeoutMs = 1000,
+): Promise<{ status: number; body: string } | null> {
+  let target: URL;
+  try {
+    target = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== 'http:') return null;
+  if (target.hostname !== '127.0.0.1' && target.hostname !== '[::1]') return null;
+  const port = Number(target.port);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+
+  const { request: httpRequest } = await import('node:http');
+  return new Promise<{ status: number; body: string } | null>((resolvePromise) => {
+    const req = httpRequest(
+      {
+        hostname: target.hostname.replace(/^\[|\]$/g, ''),
+        port,
+        path: `${target.pathname}${target.search}`,
+        method: 'GET',
+        headers,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolvePromise({ status, body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      resolvePromise(null);
+    });
+    req.on('error', () => resolvePromise(null));
+    req.end();
+  });
+}
+
+/**
+ * Bind a read-only HTTP server strictly on IPv4 loopback (127.0.0.1:0).
+ * Kept in safe-fetch.ts so node:http stays confined to this single file.
+ */
+export async function createLoopbackHttpServer(
+  handler: (
+    req: { method: string; url: string },
+    send: (status: number, headers: Record<string, string | number>, body?: Buffer | string, headOnly?: boolean) => void,
+  ) => void,
+): Promise<{ url: string; close: () => Promise<void> }> {
+  const { createServer } = await import('node:http');
+  const server = createServer((req, res) => {
+    const send = (status: number, headers: Record<string, string | number>, body?: Buffer | string, headOnly = false) => {
+      res.writeHead(status, headers);
+      if (headOnly || body === undefined) res.end();
+      else res.end(body);
+    };
+    handler({ method: (req.method || 'GET').toUpperCase(), url: req.url || '/' }, send);
+  });
+
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', rejectListen);
+      resolveListen();
+    });
+  });
+
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') {
+    await new Promise<void>((r) => server.close(() => r()));
+    throw new Error('Loopback server failed to bind an IPv4 loopback port');
+  }
+
+  return {
+    url: `http://127.0.0.1:${addr.port}`,
+    close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose())),
+  };
+}

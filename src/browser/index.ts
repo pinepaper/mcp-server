@@ -26,3 +26,15 @@ export {
   type AgentConnectOptions,
   type BatchExecuteResult,
 } from './puppeteer-controller.js';
+
+export {
+  readDesktopDiscovery,
+  probeDesktopHealth,
+  startLocalStudioServer,
+  resolveStudioSource,
+  defaultDesktopDiscoveryPath,
+  isOfflineMode,
+  type DesktopDiscovery,
+  type LocalStudioServer,
+  type ResolvedStudioSource,
+} from './local-studio.js';
