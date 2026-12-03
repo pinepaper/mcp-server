@@ -99,11 +99,12 @@ MCP SERVER OPTIONS:
   --help, -h              Show this help message
   --version, -v           Show version number
   --mode <mode>           Execution mode: 'puppeteer' (default) or 'code'
-  --toolkit <profile>     Tool visibility profile (default: core)
+  --toolkit <profile>     Tool visibility profile (default: minimal)
+                          - minimal: The slim start (${countFor('minimal')}); load more via pinepaper_set_toolkit
                           - core: Craft tools, agent workflow, canvas and query (${countFor('core')}); load more via pinepaper_set_toolkit
                           - full: Every tool (${countFor('full')})
                           - agent: Everything except diagnostics and register_item (${countFor('agent')})
-                          - diagram | map | font | minimal | lane | edit | starter
+                          - diagram | map | font | lane | edit | starter
   --verbosity <level>     Tool description detail: verbose | compact (default) | minimal
 
 ENVIRONMENT VARIABLES:
@@ -111,6 +112,9 @@ ENVIRONMENT VARIABLES:
   PINEPAPER_VERBOSITY         Description verbosity (same values as --verbosity)
   PINEPAPER_EXECUTION_MODE    Execution mode ('puppeteer' or 'code')
   PINEPAPER_STUDIO_URL        Studio URL (default: https://pinepaper.studio)
+  PINEPAPER_STUDIO_DIR        Folder holding a built Studio, served on 127.0.0.1 for this session
+  PINEPAPER_OFFLINE           '1' refuses the hosted Studio when no local one is found
+  PINEPAPER_SHOW_CLOUD_TOOLS  '1' lists the PinePaper Cloud tools without PINEPAPER_API_KEY
   PINEPAPER_EXPORT_DIR        Output folder (default: ~/Downloads/PinePaper)
   PINEPAPER_CHROME_PATH       Path to Chrome/Chromium/Edge/Brave executable
   PINEPAPER_PUPPETEER_FROM    Project folder to resolve puppeteer/puppeteer-core
