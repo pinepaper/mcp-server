@@ -377,6 +377,16 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - The server starts no process unless you set `PINEPAPER_ALLOW_FFMPEG=1`, and then only `ffmpeg` and `ffprobe`, the copies you installed, found on `PATH`. One file of the package can start a process (`utils/ffmpeg-runner.js`); it is loaded only with the switch on, allows those two program names alone, and calls them with `execFile` (no shell, argument lists the server writes, absolute paths). Five export features use them: checking a saved video against what the studio encoded, joining the cached segments of a `perScene` export, joining `parallel` segments, re-encoding an MP4's Opus soundtrack to AAC (the browser on Linux has no AAC encoder; the video is copied), and, only when asked with `enforceBitrate: true`, re-encoding an MP4 that came out over its `bitrate`. With the switch off, the check is skipped and said so, a `perScene` or `parallel` export runs whole, and an Opus MP4 is kept and named, or refused where AAC was required. The Claude Desktop extension runs the same two programs through a runner it bundles.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
+## What's new in 1.7.3
+
+### Added & Changed
+
+- **Offline PinePaper Desktop auto-discovery (`PINEPAPER_OFFLINE=1` & `PINEPAPER_STUDIO_DIR`):** Connects automatically to the running PinePaper Desktop app's token-authenticated loopback server (`~/.pinepaper/desktop-studio.json`), supports `PINEPAPER_STUDIO_DIR` local build directories, and fails explicitly on `PINEPAPER_OFFLINE=1` rather than falling back online.
+- **Slim default tool surface (`minimal`):** Starts on the `minimal` toolkit instead of `core`, cutting default prompt overhead roughly in half while loading `core` and domain groups on demand via `pinepaper_set_toolkit`.
+- **Zero-download `puppeteer-core` first:** Reuses your existing Chrome, Chromium, Brave, or Edge via `puppeteer-core` (or `PINEPAPER_CHROME_PATH`) before falling back to full `puppeteer`.
+- **Cloud commands gated behind `PINEPAPER_API_KEY`:** Hides `pinepaper_generate`, `pinepaper_generate_estimate`, `pinepaper_generate_status`, and `pinepaper_report_bug` from `tools/list` unless `PINEPAPER_API_KEY` or `PINEPAPER_SHOW_CLOUD_TOOLS=1` is set.
+- **Faster MP4 export & hardening:** Pure-JS ISO-BMFF MP4 segment concatenation (`7fa6137`) and linear-time parser hardening for URL/timeline/SVG inputs.
+
 ## What's new in 1.7.2
 
 ### Added
