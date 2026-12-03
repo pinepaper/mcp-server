@@ -5922,7 +5922,7 @@ WORKFLOW (always follow this):
 3. pinepaper_agent_end_job — returns a screenshot to show the user
 4. pinepaper_agent_export — exports as MP4, GIF, PNG, SVG, or PDF
 
-MORE TOOLS LOAD ON DEMAND: the list starts with the core tools. Maps, diagrams, fonts, physics, ontology and the rest load with pinepaper_set_toolkit {load: ["map"]} (a group) or {load: ["pinepaper_map"]} (a tool); the list updates at once.
+MORE TOOLS LOAD ON DEMAND: the list starts slim (minimal default, ~20 core batch/canvas/export/browser tools). Load craft/core tools or domain groups with pinepaper_set_toolkit {load: ["core"]}, {load: ["map"]}, or {load: ["pinepaper_map"]}; the list updates at once.
 
 A scripted build of shapes, text, keyframes and relations needs none of the craft tools: PINEPAPER_TOOLKIT=lane serves an eight-tool agent lane whose descriptions carry the whole contract, and PINEPAPER_TOOLKIT=starter its first five, for a first scene (pinepaper_tool_guide says more).
 

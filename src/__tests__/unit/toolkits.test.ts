@@ -119,14 +119,44 @@ describe('TOOLKIT_PROFILES', () => {
 });
 
 describe('getToolsForToolkit', () => {
-  it('full profile returns all tools', () => {
-    const result = getToolsForToolkit(PINEPAPER_TOOLS, 'full');
-    expect(result).toBe(PINEPAPER_TOOLS);
+  it('full profile returns all non-cloud tools without PINEPAPER_API_KEY and all tools with PINEPAPER_SHOW_CLOUD_TOOLS=1', () => {
+    const prevKey = process.env.PINEPAPER_API_KEY;
+    const prevShow = process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+    const prevBug = process.env.PINEPAPER_BUG_REPORTS;
+    try {
+      delete process.env.PINEPAPER_API_KEY;
+      delete process.env.PINEPAPER_BUG_REPORTS;
+      process.env.PINEPAPER_SHOW_CLOUD_TOOLS = '1';
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full')).toBe(PINEPAPER_TOOLS);
+
+      delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      const gated = getToolsForToolkit(PINEPAPER_TOOLS, 'full');
+      expect(gated.length).toBe(PINEPAPER_TOOLS.length - 4);
+      expect(gated.some((t) => t.name === 'pinepaper_generate')).toBe(false);
+    } finally {
+      if (prevKey === undefined) delete process.env.PINEPAPER_API_KEY;
+      else process.env.PINEPAPER_API_KEY = prevKey;
+      if (prevShow === undefined) delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      else process.env.PINEPAPER_SHOW_CLOUD_TOOLS = prevShow;
+      if (prevBug === undefined) delete process.env.PINEPAPER_BUG_REPORTS;
+      else process.env.PINEPAPER_BUG_REPORTS = prevBug;
+    }
   });
 
-  it('unknown profile returns all tools', () => {
-    const result = getToolsForToolkit(PINEPAPER_TOOLS, 'nonexistent' as ToolkitProfile);
-    expect(result).toBe(PINEPAPER_TOOLS);
+  it('unknown profile falls through without tag filtering (respecting cloud gating)', () => {
+    const prevShow = process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+    const prevBug = process.env.PINEPAPER_BUG_REPORTS;
+    try {
+      delete process.env.PINEPAPER_BUG_REPORTS;
+      process.env.PINEPAPER_SHOW_CLOUD_TOOLS = '1';
+      const result = getToolsForToolkit(PINEPAPER_TOOLS, 'nonexistent' as ToolkitProfile);
+      expect(result).toBe(PINEPAPER_TOOLS);
+    } finally {
+      if (prevShow === undefined) delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      else process.env.PINEPAPER_SHOW_CLOUD_TOOLS = prevShow;
+      if (prevBug === undefined) delete process.env.PINEPAPER_BUG_REPORTS;
+      else process.env.PINEPAPER_BUG_REPORTS = prevBug;
+    }
   });
 
   it('minimal profile returns fewer tools than full', () => {
@@ -211,9 +241,9 @@ describe('detectToolkitFromEnvironment', () => {
     }
   });
 
-  it('defaults to core when not set (1.6.25: the lean default; more loads on demand)', () => {
+  it('defaults to minimal when not set (slim ~20-tool default; core/domain groups load on demand)', () => {
     delete process.env.PINEPAPER_TOOLKIT;
-    expect(detectToolkitFromEnvironment()).toBe('core');
+    expect(detectToolkitFromEnvironment()).toBe('minimal');
   });
 
   it('returns explicit value when set', () => {
@@ -221,9 +251,9 @@ describe('detectToolkitFromEnvironment', () => {
     expect(detectToolkitFromEnvironment()).toBe('full');
   });
 
-  it('returns core for invalid value', () => {
+  it('returns minimal for invalid value', () => {
     process.env.PINEPAPER_TOOLKIT = 'nonexistent';
-    expect(detectToolkitFromEnvironment()).toBe('core');
+    expect(detectToolkitFromEnvironment()).toBe('minimal');
   });
 });
 

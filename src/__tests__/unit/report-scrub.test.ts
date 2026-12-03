@@ -123,12 +123,28 @@ describe('pinepaper_report_bug sends scrubbed text and says what it sent', () =>
     expect(JSON.parse(res.content[0].text).sent).toBe(false);
   });
 
-  it('is not listed when off, and is listed otherwise', () => {
-    delete process.env.PINEPAPER_BUG_REPORTS;
-    expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full').some((t) => t.name === 'pinepaper_report_bug')).toBe(true);
-    expect(getToolsForToolkit(PINEPAPER_TOOLS, 'core').some((t) => t.name === 'pinepaper_report_bug')).toBe(true);
-    process.env.PINEPAPER_BUG_REPORTS = 'off';
-    expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
-    expect(getToolsForToolkit(PINEPAPER_TOOLS, 'core').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
+  it('is hidden when no PINEPAPER_API_KEY is set, and respects PINEPAPER_BUG_REPORTS=off when cloud tools are visible', () => {
+    const prevKey = process.env.PINEPAPER_API_KEY;
+    const prevShow = process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+    try {
+      delete process.env.PINEPAPER_API_KEY;
+      delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      delete process.env.PINEPAPER_BUG_REPORTS;
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'core').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
+
+      process.env.PINEPAPER_API_KEY = 'pp_sa_fake_account_key_0001';
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full').some((t) => t.name === 'pinepaper_report_bug')).toBe(true);
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'core').some((t) => t.name === 'pinepaper_report_bug')).toBe(true);
+
+      process.env.PINEPAPER_BUG_REPORTS = 'off';
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'full').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
+      expect(getToolsForToolkit(PINEPAPER_TOOLS, 'core').some((t) => t.name === 'pinepaper_report_bug')).toBe(false);
+    } finally {
+      if (prevKey === undefined) delete process.env.PINEPAPER_API_KEY;
+      else process.env.PINEPAPER_API_KEY = prevKey;
+      if (prevShow === undefined) delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      else process.env.PINEPAPER_SHOW_CLOUD_TOOLS = prevShow;
+    }
   });
 });

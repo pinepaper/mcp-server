@@ -41,16 +41,23 @@ The server exposes **182 tools** across drawing, animation, diagrams, maps, typo
 
 ## Running it: local or hosted
 
-**Local is free and complete.** Every one of the 182 tools works when you run
-this server yourself. There is no reduced tier and nothing held back.
+**Local is free, private, and works offline with PinePaper Desktop.** Every local animation, vector, typography, relation, and video/SVG export tool works free of charge with no PinePaper account and no credits. Cloud-only AI media tools (`pinepaper_generate`, `pinepaper_generate_estimate`, `pinepaper_generate_status`, `pinepaper_report_bug`) are hidden from the default tool list unless you configure `PINEPAPER_API_KEY`.
 
-What it needs:
+By default, a session starts on the slim `minimal` toolkit (a compact subset of ~20 core batch, canvas, browser, and export commands) — or set `PINEPAPER_TOOLKIT=lane` (8 commands) — to keep your prompt compact, loading domain groups on demand via `pinepaper_set_toolkit`.
+
+How local Studio discovery works when connecting a browser:
+1. **Explicit URL**: `PINEPAPER_STUDIO_URL` (if set)
+2. **Local build folder**: `PINEPAPER_STUDIO_DIR=/path/to/built/studio` (starts an ephemeral `127.0.0.1` server)
+3. **PinePaper Desktop (offline app)**: auto-discovers the running Desktop app's token-authenticated loopback server (`~/.pinepaper/desktop-studio.json`)
+4. **Hosted fallback**: `https://pinepaper.studio` (blocked automatically if `PINEPAPER_OFFLINE=1` is set)
+
+What it needs locally:
 
 | | |
 |---|---|
 | Node | 22.13 or newer (any supported Node release: 22, 24 or 26) |
-| Disk | With Puppeteer (below), Chrome is downloaded on install — roughly **320 MB** per version |
-| Memory | a Chrome process plus the Studio canvas, so budget ~1 GB while a job runs |
+| Browser | Uses your existing **Chrome, Chromium, Brave, or Edge** via `puppeteer-core` (**0 MB browser download**); or use full `puppeteer` in headless containers without Chrome |
+| Memory | a browser process plus the Studio canvas, so budget ~1 GB while a job runs |
 
 That is fine on a laptop and awkward on a small VPS, a locked-down work machine,
 or a container you would rather keep thin.
@@ -60,7 +67,7 @@ for you** — same tools, same version, over HTTP with no install and no browser
 on your machine. It exists for three cases: you have no MCP client, you cannot
 install one, or your machine cannot spare the browser.
 
-Hosting costs money, so the hosted option is paid — it runs on credits. See
+Hosting costs money, so the hosted option is paid — it runs on credits (optional `PINEPAPER_API_KEY`). See
 [cloud.pinepaper.studio](https://cloud.pinepaper.studio) for current pricing. Run it
 locally if you can, but it is not identical, and the differences run both ways.
 
@@ -133,22 +140,21 @@ browser, the export folder and the tool list. Each
 [release](https://github.com/pinepaper/mcp-server/releases) lists the file's
 SHA-256.
 
-For other MCP clients: this package does not install Puppeteer, so a plain
-`npx @pinepaper.studio/mcp-server` has no browser, and every tool returns the
-code it would run instead of running it (the result says so). To execute in a
-real browser, install Puppeteer **in the same `npx` call**. A separate
-`npm i puppeteer` in your project is not visible to `npx`'s copy of the server:
+For other MCP clients: this package does not bundle Puppeteer, so a plain
+`npx @pinepaper.studio/mcp-server` without a browser driver runs in code mode (returns JavaScript instead of executing it). To drive your **existing** Chrome, Chromium, Brave, or Edge with **0 MB browser download**, pair it with `puppeteer-core`:
 
 ```json
 {
   "mcpServers": {
     "pinepaper": {
       "command": "npx",
-      "args": ["-y", "-p", "puppeteer", "-p", "@pinepaper.studio/mcp-server", "pinepaper-mcp"]
+      "args": ["-y", "-p", "puppeteer-core", "-p", "@pinepaper.studio/mcp-server", "pinepaper-mcp"]
     }
   }
 }
 ```
+
+Or install globally once (`npm i -g @pinepaper.studio/mcp-server puppeteer-core`) and use `"command": "pinepaper-mcp"`. If the machine has no Chrome-family browser installed, swap `puppeteer-core` for `puppeteer` to fetch Chromium automatically.
 
 > **Security switches: off by default.** Two capabilities are a security
 > boundary and stay off until you, the person running the server, turn them on.
@@ -170,17 +176,17 @@ real browser, install Puppeteer **in the same `npx` call**. A separate
 > "env": { "PINEPAPER_ALLOW_CODE": "1", "PINEPAPER_ALLOW_LOCAL_FILES": "1" }
 > ```
 
-For code-only use (no Chrome, no 320 MB download), use
+For code-only use (no Chrome, no browser driver), use
 `"args": ["-y", "@pinepaper.studio/mcp-server"]` and set
-`"env": { "PINEPAPER_EXECUTION_MODE": "code" }`. A global install works too:
-`npm i -g @pinepaper.studio/mcp-server puppeteer`, then `"command": "pinepaper-mcp"`.
+`"env": { "PINEPAPER_EXECUTION_MODE": "code" }`. To require strictly local execution via PinePaper Desktop (`~/.pinepaper/desktop-studio.json`) or `PINEPAPER_STUDIO_DIR` with zero hosted fallback, set `"PINEPAPER_OFFLINE": "1"`. A global install works cleanly too:
+`npm i -g @pinepaper.studio/mcp-server puppeteer-core`, then `"command": "pinepaper-mcp"`.
 
 ## CLI Commands
 
 In addition to running as an MCP server (default with no subcommand), `pinepaper-mcp` provides a full CLI workflow for diagnostics, browsing docs and tool schemas, scaffolding scenes, validating, previewing, rendering videos, and benchmarking. Every command supports `--json` (with a versioned `_meta` envelope) for scripting and AI coding agents:
 
 ```bash
-# With a global install (`npm i -g @pinepaper.studio/mcp-server puppeteer`):
+# With a global install (`npm i -g @pinepaper.studio/mcp-server puppeteer-core`):
 pinepaper-mcp doctor
 pinepaper-mcp init my-video --template solar-system
 pinepaper-mcp check ./my-video
@@ -191,7 +197,7 @@ pinepaper-mcp benchmark --preset wave --runs 2
 
 # Without installing globally (`npx`):
 npx -y @pinepaper.studio/mcp-server doctor
-npx -y -p puppeteer -p @pinepaper.studio/mcp-server pinepaper-mcp render ./my-video -f mp4
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp render ./my-video -f mp4
 ```
 
 | Workflow | Command(s) | Description |

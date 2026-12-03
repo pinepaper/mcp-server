@@ -51,10 +51,10 @@ describe('every tool a profile points at, that profile lists', () => {
     expect(danglingIn('agent')).toEqual([]);
   });
 
-  // THE DEFAULT since 1.6.25. Closed by construction (getToolsForToolkit follows references), and checked here so
+  // Closed by construction (getToolsForToolkit follows references), and checked here so
   // the construction is proved rather than assumed — at every verbosity, since descriptions differ by verbosity.
-  it('core — the default — has no dangling reference at any verbosity', () => {
-    expect(DEFAULT_TOOLKIT).toBe('core');
+  it('DEFAULT_TOOLKIT is minimal and well under core and agent; core has no dangling reference at any verbosity', () => {
+    expect(DEFAULT_TOOLKIT).toBe('minimal');
     for (const v of ['minimal', 'compact', 'verbose'] as const) {
       const tools = getToolsForVerbosity(v);
       const listed = getToolsForToolkit(tools, 'core');
@@ -73,8 +73,9 @@ describe('every tool a profile points at, that profile lists', () => {
     expect(named.filter((n) => !core.has(n))).toEqual([]);
   });
 
-  it('core is the lean default: well under the agent profile', () => {
+  it('minimal (default) is far smaller than core and agent profiles', () => {
     const size = (p: string) => Buffer.byteLength(JSON.stringify(getToolsForToolkit(getToolsForVerbosity('compact'), p as never)));
+    expect(size('minimal')).toBeLessThan(size('core') * 0.5);
     expect(size('core')).toBeLessThan(size('agent') * 0.6);
   });
 
@@ -131,7 +132,14 @@ describe('every tool a profile points at, that profile lists', () => {
     expect(Object.keys(counts).sort()).toEqual(Object.keys(DOMAIN_DANGLING).sort());
   });
 
-  it('full lists everything, so it can never dangle', () => {
-    expect(getToolsForToolkit(PINEPAPER_TOOLS as never, 'full' as never).length).toBe(ALL.length);
+  it('full lists everything when PINEPAPER_SHOW_CLOUD_TOOLS=1, so it can never dangle', () => {
+    const prev = process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+    process.env.PINEPAPER_SHOW_CLOUD_TOOLS = '1';
+    try {
+      expect(getToolsForToolkit(PINEPAPER_TOOLS as never, 'full' as never).length).toBe(ALL.length);
+    } finally {
+      if (prev === undefined) delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
+      else process.env.PINEPAPER_SHOW_CLOUD_TOOLS = prev;
+    }
   });
 });

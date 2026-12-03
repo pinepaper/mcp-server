@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /**
- * Repository-wide zero-leakage gate for public PinePaper repositories.
+ * Repository-wide internal-marker & credential leak guard for public PinePaper repos.
  *
  * Scans tracked/non-ignored files in the current repository (or any directory
- * passed via `--dir <path>` / `--partner <path>`) for restricted benchmark
- * terms using explicit ASCII word boundaries (avoiding macOS BSD `\b` quirks
- * and avoiding false positives on internal identifiers like `_restoreMotionOntoMask`).
+ * passed via `--dir <path>` / `--partner <path>`) for accidental internal-only
+ * doc markers, internal benchmark paths, private repo names, and real API keys.
  *
  * Usage:
- *   node scripts/check-no-competitors.mjs
- *   node scripts/check-no-competitors.mjs --partner /path/to/FxTool
- *   node scripts/check-no-competitors.mjs --dir /path/to/dir [--json]
+ *   node scripts/check-internal-leaks.mjs
+ *   node scripts/check-internal-leaks.mjs --partner /path/to/FxTool
+ *   node scripts/check-internal-leaks.mjs --dir /path/to/dir [--json]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -21,9 +20,35 @@ import { fileURLToPath } from 'node:url';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 
-const RESTRICTED_TERMS = ['hyper' + 'frames?', 're' + 'motion'];
-export const COMPETITOR_WORD_PATTERN = new RegExp(
-  '(^|[^a-z0-9_])(' + RESTRICTED_TERMS.join('|') + ')([^a-z0-9_]|$)',
+// Built dynamically so this scanner file never self-matches.
+export const INTERNAL_LEAK_PATTERNS = [
+  {
+    id: 'internal-marker',
+    description: 'Internal-only header or marker',
+    regex: new RegExp('(^|[^A-Za-z0-9_])INTERNAL' + '(?:\\s+\\u2014\\s+|\\s+--\\s+|\\s+ONLY([^A-Za-z0-9_]|$))'),
+  },
+  {
+    id: 'internal-benchmarks-path',
+    description: 'Internal benchmark folder path',
+    regex: new RegExp('benchmarks/' + 'restricted-'),
+  },
+  {
+    id: 'private-repo',
+    description: 'Private repository name',
+    regex: new RegExp('pinepaper-' + 'private-repo'),
+  },
+  {
+    id: 'real-api-key',
+    description: 'Potential real PinePaper service/live API key',
+    regex: new RegExp(
+      '(^|[^A-Za-z0-9_])(?:pp_' + 'sa_|pp_' + 'live_)(?![A-Za-z0-9_]*(?:fake|test|secret|example|sample|dummy|placeholder|redacted|xxx|diag))[A-Za-z0-9]{16,}([^A-Za-z0-9_]|$)',
+      'i',
+    ),
+  },
+];
+
+export const INTERNAL_LEAK_COMBINED_PATTERN = new RegExp(
+  INTERNAL_LEAK_PATTERNS.map((p) => p.regex.source).join('|'),
   'i',
 );
 
@@ -97,7 +122,14 @@ function listFilesViaWalk(rootDir) {
   return files.sort();
 }
 
-export function scanDirectoryForCompetitors(targetDir, opts = {}) {
+export function matchInternalLeak(line) {
+  for (const p of INTERNAL_LEAK_PATTERNS) {
+    if (p.regex.test(line)) return p.id;
+  }
+  return null;
+}
+
+export function scanDirectoryForInternalLeaks(targetDir, opts = {}) {
   const rootDir = resolve(targetDir);
   if (!existsSync(rootDir)) {
     throw new Error(`Directory does not exist: ${rootDir}`);
@@ -106,10 +138,12 @@ export function scanDirectoryForCompetitors(targetDir, opts = {}) {
   const matches = [];
 
   for (const relPath of files) {
-    if (COMPETITOR_WORD_PATTERN.test(relPath)) {
+    const pathHit = matchInternalLeak(relPath);
+    if (pathHit) {
       matches.push({
         file: relPath,
         line: 0,
+        rule: pathHit,
         snippet: `[filename] ${relPath}`,
       });
     }
@@ -118,10 +152,12 @@ export function scanDirectoryForCompetitors(targetDir, opts = {}) {
     if (isLikelyBinary(abs, buf)) continue;
     const lines = buf.toString('utf8').split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      if (COMPETITOR_WORD_PATTERN.test(lines[i])) {
+      const hit = matchInternalLeak(lines[i]);
+      if (hit) {
         matches.push({
           file: relPath,
           line: i + 1,
+          rule: hit,
           snippet: lines[i].trim().slice(0, 160),
         });
       }
@@ -147,7 +183,7 @@ function parseArgs(argv) {
       targets.push({ dir: resolve(val), forceWalk: true });
       i++;
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node scripts/check-no-competitors.mjs [--dir <path>] [--partner <path>] [--json]');
+      console.log('Usage: node scripts/check-internal-leaks.mjs [--dir <path>] [--partner <path>] [--json]');
       process.exit(0);
     }
   }
@@ -159,7 +195,7 @@ function parseArgs(argv) {
 
 if (import.meta.main || process.argv[1] === fileURLToPath(import.meta.url)) {
   const { targets, json } = parseArgs(process.argv.slice(2));
-  const reports = targets.map((t) => scanDirectoryForCompetitors(t.dir, { forceWalk: t.forceWalk }));
+  const reports = targets.map((t) => scanDirectoryForInternalLeaks(t.dir, { forceWalk: t.forceWalk }));
   const totalMatches = reports.reduce((acc, r) => acc + r.matches.length, 0);
 
   if (json) {
@@ -169,11 +205,11 @@ if (import.meta.main || process.argv[1] === fileURLToPath(import.meta.url)) {
 
   for (const r of reports) {
     if (r.matches.length === 0) {
-      console.log(`✅ check-no-competitors: 0 matches across ${r.scannedFiles} file(s) in ${r.rootDir}`);
+      console.log(`✅ check-internal-leaks: 0 matches across ${r.scannedFiles} file(s) in ${r.rootDir}`);
     } else {
-      console.error(`❌ check-no-competitors: ${r.matches.length} match(es) in ${r.rootDir}:`);
+      console.error(`❌ check-internal-leaks: ${r.matches.length} match(es) in ${r.rootDir}:`);
       for (const m of r.matches) {
-        console.error(`${m.file}:${m.line}: ${m.snippet}`);
+        console.error(`${m.file}:${m.line} [${m.rule}]: ${m.snippet}`);
       }
     }
   }

@@ -49,7 +49,7 @@ export async function withCliBrowser<T>(
   opts: RunSessionOptions,
   fn: (controller: PinePaperBrowserController, handlerOpts: HandlerOptions) => Promise<T>,
 ): Promise<T> {
-  const studioUrl = opts.studioUrl || env('PINEPAPER_STUDIO_URL') || 'https://pinepaper.studio';
+  const studioUrl = opts.studioUrl || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
   const controller = new PinePaperBrowserController({
     studioUrl,
     headless: opts.headless ?? true,

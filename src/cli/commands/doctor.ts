@@ -4,7 +4,8 @@
  */
 
 import { accessSync, constants, existsSync } from '../../utils/fs.js';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { isOfflineMode, probeDesktopHealth, readDesktopDiscovery } from '../../browser/local-studio.js';
 import { PinePaperBrowserController, probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
 import { hasFfmpeg, hasFfmpegAddon } from '../../tools/export-file-receipt.js';
 import { FFMPEG_HOW_TO } from '../../utils/capabilities.js';
@@ -122,9 +123,12 @@ export const doctorCommand: CliCommand = {
 
     const offline = boolFlag(parsed.parsed.flags, 'offline') === true;
     const launch = boolFlag(parsed.parsed.flags, 'launch') === true;
-    const studioUrlRaw = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL') || 'https://pinepaper.studio';
+    const explicitStudioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
+    const studioDir = !explicitStudioUrl ? env('PINEPAPER_STUDIO_DIR')?.trim() || undefined : undefined;
+    const desktop = !explicitStudioUrl && !studioDir ? readDesktopDiscovery() : null;
+    const studioUrlRaw = explicitStudioUrl || desktop?.url || 'https://pinepaper.studio';
     // The URL is only ever printed without credentials (user:token@host); studioUrlRaw is what is fetched.
-    const studioUrl = redactUrl(studioUrlRaw);
+    const studioUrl = redactUrl(studioDir ? `dir://${studioDir}` : studioUrlRaw);
 
     const probe = await probeBrowserEnvironment();
     const checks: DoctorCheck[] = [checkNodeRuntime()];
@@ -134,8 +138,8 @@ export const doctorCommand: CliCommand = {
         id: 'driver',
         status: 'WARN',
         label: 'Browser driver',
-        detail: 'Neither `puppeteer` nor `puppeteer-core` is visible (code mode still works).',
-        fix: 'Run `npx -y -p puppeteer -p @pinepaper.studio/mcp-server pinepaper-mcp ...` or `npm i puppeteer`.',
+        detail: 'Neither `puppeteer-core` nor `puppeteer` is visible (code mode still works).',
+        fix: 'Run `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp ...` (reuses installed Chrome) or `npm i -g @pinepaper.studio/mcp-server puppeteer-core`.',
       });
     } else if (!probe.meetsMinVersion) {
       checks.push({
@@ -193,9 +197,41 @@ export const doctorCommand: CliCommand = {
     if (offline) {
       checks.push({
         id: 'studio',
-        status: 'INFO',
+        status: desktop ? 'PASS' : studioDir ? (existsSync(join(studioDir, 'editor.html')) || existsSync(join(studioDir, 'index.html')) ? 'PASS' : 'WARN') : 'INFO',
         label: 'PinePaper Studio',
-        detail: `Skipped offline check (${studioUrl})`,
+        detail: desktop
+          ? `Local PinePaper Desktop detected (${studioUrl}${desktop.version ? ` v${desktop.version}` : ''})`
+          : studioDir
+            ? `Local Studio dir (${studioDir})`
+            : `Skipped offline check (${studioUrl})`,
+      });
+    } else if (studioDir) {
+      const hasEntry = existsSync(join(studioDir, 'editor.html')) || existsSync(join(studioDir, 'index.html'));
+      checks.push({
+        id: 'studio',
+        status: hasEntry ? 'PASS' : 'FAIL',
+        label: 'PinePaper Studio',
+        detail: hasEntry ? `Local PINEPAPER_STUDIO_DIR ready (${studioDir})` : `PINEPAPER_STUDIO_DIR missing editor.html/index.html: ${studioDir}`,
+        ...(hasEntry ? {} : { fix: 'Build FxTool or point PINEPAPER_STUDIO_DIR to a built Studio folder.' }),
+      });
+    } else if (desktop && !explicitStudioUrl) {
+      const healthy = await probeDesktopHealth(desktop);
+      checks.push({
+        id: 'studio',
+        status: healthy ? 'PASS' : 'WARN',
+        label: 'PinePaper Studio',
+        detail: healthy
+          ? `Local PinePaper Desktop loopback ready (${desktop.url}${desktop.version ? ` v${desktop.version}` : ''})`
+          : `Desktop discovery file present (${desktop.url}) but /__pp_health did not respond`,
+        ...(healthy ? {} : { fix: 'Restart PinePaper Desktop or unset PINEPAPER_OFFLINE.' }),
+      });
+    } else if (isOfflineMode()) {
+      checks.push({
+        id: 'studio',
+        status: 'WARN',
+        label: 'PinePaper Studio',
+        detail: 'PINEPAPER_OFFLINE=1 is set and no running PinePaper Desktop or PINEPAPER_STUDIO_DIR was found.',
+        fix: 'Start PinePaper Desktop (for offline local Studio) or set PINEPAPER_STUDIO_DIR.',
       });
     } else {
       checks.push(await checkStudioConnectivity(studioUrlRaw));
@@ -216,7 +252,7 @@ export const doctorCommand: CliCommand = {
     });
 
     if (launch) {
-      const controller = new PinePaperBrowserController({ studioUrl: studioUrlRaw, headless: true });
+      const controller = new PinePaperBrowserController({ ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}), headless: true });
       const start = Date.now();
       try {
         await controller.connect();

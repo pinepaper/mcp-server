@@ -55,10 +55,10 @@ export const previewCommand: CliCommand = {
     const autoPlay = boolFlag(parsed.parsed.flags, 'play') === true;
     const allowCode = boolFlag(parsed.parsed.flags, 'allow-code') === true;
     const allowLocalFiles = boolFlag(parsed.parsed.flags, 'allow-local-files') === true;
-    const studioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL') || 'https://pinepaper.studio';
+    const explicitStudioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
 
     const controller = new PinePaperBrowserController({
-      studioUrl,
+      ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}),
       headless: false,
       waitUntil: 'domcontentloaded',
       governor: env('PINEPAPER_GOVERNOR')?.trim().toLowerCase() !== 'off',
@@ -98,7 +98,7 @@ export const previewCommand: CliCommand = {
         }
 
         if (parsed.json) {
-          emitJson('preview', { ok: true, file: input.filePath, studioUrl: redactUrl(studioUrl), loadMs: initial.loadMs, watching: doWatch });
+          emitJson('preview', { ok: true, file: input.filePath, studioUrl: redactUrl(controller.studioUrl), loadMs: initial.loadMs, watching: doWatch });
         } else {
           console.log(`Preview open in PinePaper Studio: ${input.filePath} (loaded in ${initial.loadMs} ms)`);
           if (doWatch) console.log(`Watching ${input.filePath} for changes...`);
