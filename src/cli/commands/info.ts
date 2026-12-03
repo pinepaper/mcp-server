@@ -2,7 +2,7 @@
  * `pinepaper-mcp info` — Print version, build SHA, environment, tools, and driver status.
  */
 
-import { readDesktopDiscovery } from '../../browser/local-studio.js';
+import { isOfflineMode, readDesktopDiscovery } from '../../browser/local-studio.js';
 import { probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
 import { hasFfmpegAddon } from '../../tools/export-file-receipt.js';
 import { getToolsForToolkit, getToolsForVerbosity, PINEPAPER_TOOLS } from '../../tools/index.js';
@@ -47,14 +47,18 @@ export const infoCommand: CliCommand = {
     const explicitStudioUrl = env('PINEPAPER_STUDIO_URL')?.trim();
     const studioDir = !explicitStudioUrl ? env('PINEPAPER_STUDIO_DIR')?.trim() : undefined;
     const desktop = !explicitStudioUrl && !studioDir ? readDesktopDiscovery() : null;
+    const offlineMode = isOfflineMode();
     const studioSource = explicitStudioUrl
       ? 'explicit'
       : studioDir
         ? 'studio-dir'
         : desktop
           ? 'desktop-app'
-          : 'hosted';
-    const resolvedDisplayUrl = explicitStudioUrl || (studioDir ? `dir://${studioDir}` : desktop?.url || 'https://pinepaper.studio');
+          : offlineMode
+            ? 'offline-unconfigured'
+            : 'hosted';
+    const resolvedDisplayUrl = explicitStudioUrl
+      || (studioDir ? `dir://${studioDir}` : desktop?.url || (offlineMode ? null : 'https://pinepaper.studio'));
     const payload = {
       package: '@pinepaper.studio/mcp-server',
       version: SERVER_VERSION,
@@ -73,9 +77,10 @@ export const infoCommand: CliCommand = {
         executionMode: env('PINEPAPER_EXECUTION_MODE') || 'puppeteer',
         toolkit: detectToolkitFromEnvironment(),
         verbosity: env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact',
+        offlineMode,
         // Never print credentials a URL may carry (https://user:token@host or ?token=...).
         studioSource,
-        studioUrl: redactUrl(resolvedDisplayUrl),
+        studioUrl: resolvedDisplayUrl ? redactUrl(resolvedDisplayUrl) : null,
         cloudUrl,
         cloudKeyConfigured,
         exportDir: getExportDir(),
@@ -112,7 +117,10 @@ export const infoCommand: CliCommand = {
       `Tools:           ${payload.tools.total} total (minimal: ${toolkitCounts.minimal}, core: ${toolkitCounts.core}, lane: ${toolkitCounts.lane}, agent: ${toolkitCounts.agent})`,
       `Execution mode:  ${payload.config.executionMode}`,
       `Toolkit / Detail:${' '}${payload.config.toolkit} / ${payload.config.verbosity}`,
-      `Studio (${payload.config.studioSource}): ${payload.config.studioUrl}`,
+      ...(offlineMode ? [`Offline mode:    on (PINEPAPER_OFFLINE=1 — hosted fallback disabled)`] : []),
+      studioSource === 'offline-unconfigured'
+        ? `Studio (offline): not running (start PinePaper Desktop or set PINEPAPER_STUDIO_DIR)`
+        : `Studio (${payload.config.studioSource}): ${payload.config.studioUrl}`,
       `Cloud (optional):${cloudKeyConfigured ? ` ${cloudUrl} (PINEPAPER_API_KEY set)` : ` not configured — local tools are free; hosted MCP & AI media: ${cloudUrl}/pricing`}`,
       `Export folder:   ${payload.config.exportDir}`,
       `Browser driver:  ${driverText}`,
