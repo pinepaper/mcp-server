@@ -2,10 +2,11 @@
  * `pinepaper-mcp info` — Print version, build SHA, environment, tools, and driver status.
  */
 
+import { readDesktopDiscovery } from '../../browser/local-studio.js';
 import { probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
 import { hasFfmpegAddon } from '../../tools/export-file-receipt.js';
 import { getToolsForToolkit, getToolsForVerbosity, PINEPAPER_TOOLS } from '../../tools/index.js';
-import { TOOLKIT_PROFILES_LIST, type ToolkitProfile } from '../../tools/toolkits.js';
+import { detectToolkitFromEnvironment, TOOLKIT_PROFILES_LIST, type ToolkitProfile } from '../../tools/toolkits.js';
 import { capabilityAllowed } from '../../utils/capabilities.js';
 import { env } from '../../utils/env.js';
 import { getExportDir } from '../../utils/export-dir.js';
@@ -43,6 +44,17 @@ export const infoCommand: CliCommand = {
     const ffmpegAddon = await hasFfmpegAddon();
     const cloudUrl = (env('PINEPAPER_CLOUD_URL') || 'https://cloud.pinepaper.studio').replace(/\/+$/, '');
     const cloudKeyConfigured = Boolean((env('PINEPAPER_API_KEY') || '').trim());
+    const explicitStudioUrl = env('PINEPAPER_STUDIO_URL')?.trim();
+    const studioDir = !explicitStudioUrl ? env('PINEPAPER_STUDIO_DIR')?.trim() : undefined;
+    const desktop = !explicitStudioUrl && !studioDir ? readDesktopDiscovery() : null;
+    const studioSource = explicitStudioUrl
+      ? 'explicit'
+      : studioDir
+        ? 'studio-dir'
+        : desktop
+          ? 'desktop-app'
+          : 'hosted';
+    const resolvedDisplayUrl = explicitStudioUrl || (studioDir ? `dir://${studioDir}` : desktop?.url || 'https://pinepaper.studio');
     const payload = {
       package: '@pinepaper.studio/mcp-server',
       version: SERVER_VERSION,
@@ -59,10 +71,11 @@ export const infoCommand: CliCommand = {
       },
       config: {
         executionMode: env('PINEPAPER_EXECUTION_MODE') || 'puppeteer',
-        toolkit: env('PINEPAPER_TOOLKIT') || 'core',
+        toolkit: detectToolkitFromEnvironment(),
         verbosity: env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact',
-        // Never print credentials a URL may carry (https://user:token@host).
-        studioUrl: redactUrl(env('PINEPAPER_STUDIO_URL') || 'https://pinepaper.studio'),
+        // Never print credentials a URL may carry (https://user:token@host or ?token=...).
+        studioSource,
+        studioUrl: redactUrl(resolvedDisplayUrl),
         cloudUrl,
         cloudKeyConfigured,
         exportDir: getExportDir(),
@@ -91,15 +104,15 @@ export const infoCommand: CliCommand = {
 
     const driverText = browser.driver
       ? `${browser.driver}${browser.version ? ` v${browser.version}` : ''} (${browser.source})`
-      : 'not installed (code mode or install puppeteer)';
+      : 'not installed (code mode or install puppeteer-core)';
     console.log([
       `PinePaper CLI & MCP Server v${SERVER_VERSION_WITH_BUILD}`,
       '',
       `Node.js:         ${payload.runtime.node} (${payload.runtime.platform}/${payload.runtime.arch})`,
-      `Tools:           ${payload.tools.total} total (core: ${toolkitCounts.core}, agent: ${toolkitCounts.agent}, minimal: ${toolkitCounts.minimal})`,
+      `Tools:           ${payload.tools.total} total (minimal: ${toolkitCounts.minimal}, core: ${toolkitCounts.core}, lane: ${toolkitCounts.lane}, agent: ${toolkitCounts.agent})`,
       `Execution mode:  ${payload.config.executionMode}`,
       `Toolkit / Detail:${' '}${payload.config.toolkit} / ${payload.config.verbosity}`,
-      `Studio URL:      ${payload.config.studioUrl}`,
+      `Studio (${payload.config.studioSource}): ${payload.config.studioUrl}`,
       `Cloud (optional):${cloudKeyConfigured ? ` ${cloudUrl} (PINEPAPER_API_KEY set)` : ` not configured — local tools are free; hosted MCP & AI media: ${cloudUrl}/pricing`}`,
       `Export folder:   ${payload.config.exportDir}`,
       `Browser driver:  ${driverText}`,

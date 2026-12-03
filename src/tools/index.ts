@@ -3,6 +3,9 @@ export type { ToolVerbosity } from './definitions.js';
 export { handleToolCall, studioJobGate } from './handlers.js';
 export {
   getToolsForToolkit,
+  CLOUD_API_KEY_TOOLS,
+  cloudToolsVisible,
+  DEFAULT_TOOLKIT,
   detectToolkitFromEnvironment,
   isToolkitExplicitlySet,
   detectVerbosityFromEnvironment,

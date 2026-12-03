@@ -1,10 +1,10 @@
 /**
  * PinePaper Studio Public Verification Harness
  *
- * Competitor-free public verification CLI for external agents and CI:
+ * Self-contained public verification CLI for external agents and CI:
  *   - `--offline` (fast, zero Chrome/ffmpeg):
- *       1. Competitor leakage gate (0 restricted terms in mcp-server; optional `--partner-fxtool <dir>`)
- *       2. Default `core` MCP toolkit preserved (`DEFAULT_TOOLKIT === 'core'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
+ *       1. Zero internal-leakage gate (`node scripts/check-internal-leaks.mjs`; optional `--partner-fxtool <dir>`)
+ *       2. Slim `minimal` MCP toolkit default (`DEFAULT_TOOLKIT === 'minimal'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
  *       3. `PINEPAPER_TOOLKIT=lane` contract size (`tools/list <= 21,500 B`, contract text `<= 10,000 tok`, 8 tools)
  *       4. `T2` (`<= 3,500 B` / `<= 875 tok`) and `N1–N4` (`< 150 tok` C_total) byte/token + codegen compilation
  *       5. 9-way `anchor` parity (`top-left`, `top`, `top-right`, `left`, `center`, `centre`, `right`, `bottom-left`, `bottom`, `bottom-right` accepted; invalid rejected listing all 9)
@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // @ts-ignore - JS helper script in scripts/
-import { scanDirectoryForCompetitors } from '../check-no-competitors.mjs';
+import { scanDirectoryForInternalLeaks } from '../check-internal-leaks.mjs';
 import { runCliCommand } from '../../src/cli/index.js';
 import { createServer } from '../../src/index.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../src/tools/definitions.js';
@@ -87,11 +87,11 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
   const checks: HarnessCheck[] = [];
   const record = (name: string, ok: boolean, detail: string) => checks.push({ phase: 'offline', name, ok, detail });
 
-  // 1. Competitor leakage gate
+  // 1. Internal-leakage gate
   try {
-    const repoScan = scanDirectoryForCompetitors(REPO_ROOT);
+    const repoScan = scanDirectoryForInternalLeaks(REPO_ROOT);
     record(
-      'competitor leakage (mcp-server)',
+      'internal leakage (mcp-server)',
       repoScan.matches.length === 0,
       repoScan.matches.length === 0
         ? `0 matches across ${repoScan.scannedFiles} files`
@@ -99,9 +99,9 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
     );
 
     if (opts.partnerFxtool) {
-      const fxScan = scanDirectoryForCompetitors(resolve(opts.partnerFxtool), { forceWalk: true });
+      const fxScan = scanDirectoryForInternalLeaks(resolve(opts.partnerFxtool), { forceWalk: true });
       record(
-        'competitor leakage (partner FxTool)',
+        'internal leakage (partner FxTool)',
         fxScan.matches.length === 0,
         fxScan.matches.length === 0
           ? `0 matches across ${fxScan.scannedFiles} files`
@@ -109,37 +109,37 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
       );
     }
   } catch (e) {
-    record('competitor leakage', false, e instanceof Error ? e.message : String(e));
+    record('internal leakage', false, e instanceof Error ? e.message : String(e));
   }
 
-  // 2. Default `core` MCP toolkit preserved (initialize + tools/list without PINEPAPER_TOOLKIT)
+  // 2. Default `minimal` MCP toolkit (initialize + tools/list without PINEPAPER_TOOLKIT)
   const prevToolkit = process.env.PINEPAPER_TOOLKIT;
   try {
     delete process.env.PINEPAPER_TOOLKIT;
     const server = await createServer({ browserMode: false, executionMode: 'code' } as never);
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
-    const client = new Client({ name: 'public-harness-core-check', version: '1.0.0' });
+    const client = new Client({ name: 'public-harness-default-check', version: '1.0.0' });
     await client.connect(b);
     const listed = await client.listTools();
     await client.close();
 
-    const expectedCore = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'core');
+    const expectedDefault = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'minimal');
     const listedNames = listed.tools.map((t) => t.name);
-    const expectedNames = expectedCore.map((t) => t.name);
+    const expectedNames = expectedDefault.map((t) => t.name);
     const ok =
-      DEFAULT_TOOLKIT === 'core' &&
+      DEFAULT_TOOLKIT === 'minimal' &&
       listedNames.length === expectedNames.length &&
       listedNames.every((n, idx) => n === expectedNames[idx]) &&
       listedNames.length > LANE_TOOL_NAMES.length &&
       client.getInstructions() !== LANE_INSTRUCTIONS;
     record(
-      'core MCP default preserved',
+      'slim minimal MCP default',
       ok,
-      `DEFAULT_TOOLKIT=${DEFAULT_TOOLKIT}, tools/list=${listed.tools.length} (expected ${expectedCore.length}, lane=${LANE_TOOL_NAMES.length})`,
+      `DEFAULT_TOOLKIT=${DEFAULT_TOOLKIT}, tools/list=${listed.tools.length} (expected ${expectedDefault.length}, lane=${LANE_TOOL_NAMES.length})`,
     );
   } catch (e) {
-    record('core MCP default preserved', false, e instanceof Error ? e.message : String(e));
+    record('slim minimal MCP default', false, e instanceof Error ? e.message : String(e));
   } finally {
     if (prevToolkit !== undefined) process.env.PINEPAPER_TOOLKIT = prevToolkit;
     else delete process.env.PINEPAPER_TOOLKIT;

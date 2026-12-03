@@ -47,9 +47,9 @@ function parseCodeModeJs(res: { isError?: boolean; content: Array<{ type: string
   return m![1];
 }
 
-describe('Track 1: core default & lane parity', () => {
-  it('preserves core as DEFAULT_TOOLKIT while lane exposes pattern + 9-way anchors', () => {
-    expect(DEFAULT_TOOLKIT).toBe('core');
+describe('Track 1: slim minimal default & lane parity', () => {
+  it('uses minimal as DEFAULT_TOOLKIT while lane exposes pattern + 9-way anchors', () => {
+    expect(DEFAULT_TOOLKIT).toBe('minimal');
     const laneNames = getToolsForToolkit(PINEPAPER_TOOLS as never, 'lane').map((t) => t.name);
     expect(laneNames).toContain('pinepaper_pattern');
     expect(laneNames).toContain('pinepaper_agent_batch_execute');

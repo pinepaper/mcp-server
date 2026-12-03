@@ -14,7 +14,7 @@ import { ExecutionMode } from './tools/handlers.js';
 import { TOOLKIT_PROFILES_LIST } from './tools/toolkits.js';
 import type { ToolkitProfile } from './tools/toolkits.js';
 import type { ToolVerbosity } from './tools/definitions.js';
-import { getToolsForToolkit, getToolsForVerbosity } from './tools/index.js';
+import { detectToolkitFromEnvironment, getToolsForToolkit, getToolsForVerbosity } from './tools/index.js';
 import { SERVER_VERSION } from './version.js';
 import { env } from './utils/env.js';
 import { formatMainHelp, routeFirstArg, runCliCommand } from './cli/index.js';
@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     const transport = new StdioServerTransport();
 
     const modeDisplay = executionMode || env('PINEPAPER_EXECUTION_MODE') || 'puppeteer';
-    const toolkitDisplay = toolkit || env('PINEPAPER_TOOLKIT') || 'core';
+    const toolkitDisplay = toolkit || detectToolkitFromEnvironment();
     const verbosityDisplay = verbosity || env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact';
     const toolCount = getToolsForToolkit(getToolsForVerbosity(verbosityDisplay as ToolVerbosity), toolkitDisplay as ToolkitProfile).length;
 
