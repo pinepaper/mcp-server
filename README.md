@@ -377,6 +377,24 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - The server starts no process unless you set `PINEPAPER_ALLOW_FFMPEG=1`, and then only `ffmpeg` and `ffprobe`, the copies you installed, found on `PATH`. One file of the package can start a process (`utils/ffmpeg-runner.js`); it is loaded only with the switch on, allows those two program names alone, and calls them with `execFile` (no shell, argument lists the server writes, absolute paths). Five export features use them: checking a saved video against what the studio encoded, joining the cached segments of a `perScene` export, joining `parallel` segments, re-encoding an MP4's Opus soundtrack to AAC (the browser on Linux has no AAC encoder; the video is copied), and, only when asked with `enforceBitrate: true`, re-encoding an MP4 that came out over its `bitrate`. With the switch off, the check is skipped and said so, a `perScene` or `parallel` export runs whole, and an Opus MP4 is kept and named, or refused where AAC was required. The Claude Desktop extension runs the same two programs through a runner it bundles.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
+## What's new in 1.7.3
+
+### Changed
+
+- A session starts with a short list of tools, 20 of them, instead of the core set. The default toolkit is now `minimal`: the batch, canvas, browser, job and export tools, plus `pinepaper_set_toolkit` and `pinepaper_tool_guide`. Everything else loads on demand, and the list updates at once: `pinepaper_set_toolkit { load: ["core"] }` for the craft tools, a group such as `["map"]` or `["rigging"]`, or a single tool by name. To start with the previous list, set `PINEPAPER_TOOLKIT=core` (or pass `--toolkit core`).
+- The PinePaper Cloud tools are listed only when they can work. `pinepaper_generate`, `pinepaper_generate_estimate`, `pinepaper_generate_status` and `pinepaper_report_bug` need `PINEPAPER_API_KEY`, so without a key they are left out of the tool list. `PINEPAPER_SHOW_CLOUD_TOOLS=1` lists them anyway.
+- The browser tools use a browser you already have. When `puppeteer-core` is installed and Chrome, Chromium, Brave or Edge is found in its standard location, the server starts that browser, so nothing is downloaded: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp`. `PINEPAPER_CHROME_PATH` chooses the browser. With only `puppeteer` installed, its own Chrome is used as before. If you have both `puppeteer` and an installed browser, the installed browser is now the one that runs; `pinepaper-mcp browser` shows which.
+
+### Added
+
+- A local studio. With PinePaper Desktop running, the server finds it and opens the studio from your machine instead of `pinepaper.studio`. `PINEPAPER_STUDIO_DIR` does the same for a folder holding a built Studio. `PINEPAPER_OFFLINE=1` refuses the hosted studio when no local one is found, so a session that must stay offline fails with a message instead of going online. `pinepaper-mcp doctor` and `pinepaper-mcp info` report the source in use.
+- Long 4K films export on several pages at once. An MP4 or WebM of 3840x2160 or more and 480 frames or more is split across two or three browser pages and joined, when the scene draws the same frames either way; otherwise it exports on one page as before. Pass `parallel: 1` to keep a single page.
+- Parallel MP4 segments are joined without FFmpeg. The server joins video-only MP4 segments itself, so `parallel` no longer needs `PINEPAPER_ALLOW_FFMPEG=1` for a film without sound. A film with a soundtrack, and WebM, still need it.
+
+### Fixed
+
+- A very long malformed value no longer stalls the server. A timeline position (such as `"+=0.2"`), a `letterSpacing` value and the text of an item with a font to load were each read by a pattern whose time grew with the square of the input's length; 60,000 characters took several seconds. Each is now read in one pass.
+
 ## What's new in 1.7.2
 
 ### Added
