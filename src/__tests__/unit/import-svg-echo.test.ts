@@ -14,7 +14,7 @@ describe('pinepaper_import_svg answers with what is drawn', () => {
     const r = await handleToolCall('pinepaper_import_svg', { svgString: svg }, { executionMode: 'code' } as never);
     const t = JSON.stringify(r);
     expect(t).not.toMatch(/INJECT/);
-    for (const keep of [style, transform, 'data-n=', 'aria-label=', 'foreignObject']) expect(t).toContain(keep.replace(/"/g, '\\"'));
+    for (const keep of [style, transform, 'data-n=', 'aria-label=', 'foreignObject']) expect(t).toContain(JSON.stringify(keep).slice(1, -1));
     // The svg inside the code IS the record-level copy, byte for byte: what draws is what the file drew (the pixel proof of the
     // record level, with resvg, is in mcp-cloud services/echo-safe.test.ts).
     const inCode = /let svgString = `([^`]*)`/.exec((r as { content: Array<{ text: string }> }).content[0]!.text)?.[1];

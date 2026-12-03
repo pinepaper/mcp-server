@@ -327,15 +327,17 @@ function resolveAt(at: unknown, cur: Cursor, labels: Record<string, number>): nu
   if (typeof at === 'number') return Number.isFinite(at) && at >= 0 ? at : { error: 'an absolute position is seconds ≥ 0' };
   if (typeof at !== 'string') return { error: 'at is seconds, "<", ">", "+=N", "-=N" or a label' };
   const s = at.trim();
-  let m = /^([<>])\s*(?:([+-]=?)?\s*(\d*\.?\d+))?$/.exec(s);
+  // A number is written so each character has one way to match (digits then an optional fraction, or a bare fraction),
+  // and each run of spaces has one owner: these read a caller's string, and \d*\.?\d+ or two adjacent \s* go quadratic.
+  let m = /^([<>])\s*(?:(?:([+-]=?)\s*)?(\d+(?:\.\d+)?|\.\d+))?$/.exec(s);
   if (m) {
     const base = m[1] === '<' ? cur.prevStart : cur.prevEnd;
     const off = m[3] ? Number(m[3]) * (m[2] && m[2].startsWith('-') ? -1 : 1) : 0;
     return Math.max(0, base + off);
   }
-  m = /^([+-])=\s*(\d*\.?\d+)$/.exec(s);
+  m = /^([+-])=\s*(\d+(?:\.\d+)?|\.\d+)$/.exec(s);
   if (m) return Math.max(0, cur.end + Number(m[2]) * (m[1] === '-' ? -1 : 1));
-  m = /^([A-Za-z_][\w-]*)\s*(?:([+-])=\s*(\d*\.?\d+))?$/.exec(s);
+  m = /^([A-Za-z_][\w-]*)\s*(?:([+-])=\s*(\d+(?:\.\d+)?|\.\d+))?$/.exec(s);
   if (m) {
     if (!(m[1] in labels)) return { error: `no label "${m[1]}"; labels: ${Object.keys(labels).join(', ') || 'none (give the timeline labels: {"name": seconds})'}` };
     return Math.max(0, labels[m[1]] + (m[3] ? Number(m[3]) * (m[2] === '-' ? -1 : 1) : 0));
