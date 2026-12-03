@@ -9,9 +9,10 @@
  * single-page export and explains why.
  */
 import { mkdtemp, mkdir, rename, rm, stat, copyFile, unlink } from '../utils/fs.js';
-import { cpus, freemem } from 'node:os';
+import { cpus, freemem, totalmem } from 'node:os';
 import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
+import { concatMp4VideoFiles } from './mp4-concat.js';
 import {
   hasFfmpeg,
   hasFfmpegAddon,
@@ -121,8 +122,12 @@ export interface ParallelExportDeps {
   programAudio?: (seconds: number) => Promise<{ file: string } | { none: true } | { reason: string }>;
   enforceBitrateCap?: (filePath: string, format: string, opts: { enforceBitrate?: boolean; bitrate?: number }) => Promise<BitrateCapOutcome>;
   receipt?: (filePath: string, exportResult: unknown) => Promise<ExportFileReceipt | { receiptError: string }>;
-  /** When true, fall back silently to single-page export unless 4K+ (>= 3840x2160) and >= 120 frames, without warning text. */
+  /** When true, fall back silently to single-page export unless 4K+ (>= 3840x2160) and >= 480 frames, without warning text. */
   auto?: boolean;
+  /** Shortest worker window when consulting engine planner (frames; default engine 90). */
+  minWindowFrames?: number;
+  /** Allow pure-JS ISO-BMFF concat for video-only MP4s when ffmpeg is unavailable (default true). */
+  pureJsMp4?: boolean;
   ffmpeg?: {
     available: () => Promise<boolean>;
     addonInstalled?: () => Promise<boolean>;
@@ -135,7 +140,7 @@ export interface ParallelExportDeps {
 
 /** The probe the primary page answers: the studio's own plan when it has one, the facts the older rule reads when not, and the project document. */
 export function readParallelSnapshotCode(o: {
-  workers: number; duration: number; fps: number; startTime: number; format: string; cores: number; memoryMb: number;
+  workers: number; duration: number; fps: number; startTime: number; format: string; cores: number; memoryMb: number; minWindowFrames?: number;
 }): string {
   return `(function () {
   var a = (typeof app !== 'undefined' && app) || window.PinePaper;
@@ -375,13 +380,18 @@ export async function exportParallelSegments(
   if (args.motionBlur !== undefined) {
     return whole('scene not splittable: motion blur spans across pre-roll subframes and renders best on a single page');
   }
+  let usePureJsJoin = false;
   if (!(await ff.available())) {
-    const hasAddon = ff.addonInstalled ? await ff.addonInstalled() : await hasFfmpegAddon();
-    return whole(
-      hasAddon
-        ? 'ffmpeg not found: it is not on PATH, and parallel segments are joined with it'
-        : `ffmpeg not available: joining parallel segments requires it, so this export ran on a single page: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`
-    );
+    if (format === 'mp4' && deps.pureJsMp4 !== false) {
+      usePureJsJoin = true;
+    } else {
+      const hasAddon = ff.addonInstalled ? await ff.addonInstalled() : await hasFfmpegAddon();
+      return whole(
+        hasAddon
+          ? 'ffmpeg not found: it is not on PATH, and parallel segments are joined with it'
+          : `ffmpeg not available: joining parallel segments requires it, so this export ran on a single page: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg did not start'}`
+      );
+    }
   }
 
   const fps = resolveEffectiveFps(args);
@@ -389,8 +399,14 @@ export async function exportParallelSegments(
   const startTime = typeof args.startTime === 'number' ? args.startTime : 0;
   const explicitFrames = typeof args.frames === 'number' ? args.frames : undefined;
   const hostCores = deps.availableCores ?? cpus().length;
-  const hostMemoryMb = deps.availableMemoryMb ?? Math.floor(freemem() / 1048576);
+  // macOS keeps large reclaimable file/inactive page caches so freemem() drastically underreports usable RAM.
+  const freeMb = Math.floor(freemem() / 1048576);
+  const macFloorMb = process.platform === 'darwin' ? Math.floor((totalmem() * 0.45) / 1048576) : 0;
+  const hostMemoryMb = deps.availableMemoryMb ?? Math.max(freeMb, macFloorMb);
   const totalFramesAsked = singlePassFrameCount({ duration, fps, frames: explicitFrames });
+  if (deps.auto && totalFramesAsked < 480) {
+    return whole('auto-parallel applies to 4K+ (>= 3840x2160) exports with >= 480 frames');
+  }
 
   const probeRes = await deps.exec(
     readParallelSnapshotCode({
@@ -401,6 +417,7 @@ export async function exportParallelSegments(
       format,
       cores: hostCores,
       memoryMb: hostMemoryMb,
+      ...(deps.minWindowFrames ? { minWindowFrames: deps.minWindowFrames } : {}),
     }),
     false,
     { bypassGovernor: true }
@@ -418,8 +435,8 @@ export async function exportParallelSegments(
   if (deps.auto) {
     const scale = Math.max(1, Number(args.scale) || 1);
     const px = ((Number(probe.canvasSize?.width) || 0) * scale) * ((Number(probe.canvasSize?.height) || 0) * scale);
-    if (px < 3840 * 2160 || totalFramesAsked < 120) {
-      return whole('auto-parallel applies to 4K+ (>= 3840x2160) exports with >= 120 frames');
+    if (px < 3840 * 2160 || totalFramesAsked < 480) {
+      return whole('auto-parallel applies to 4K+ (>= 3840x2160) exports with >= 480 frames');
     }
   }
   if (!probe.project) {
@@ -613,50 +630,67 @@ export async function exportParallelSegments(
     const probeVerdict = await verdict;
 
     const files = segmentFiles.map((s) => s.file);
-    const sigs = await Promise.all(files.map((f) => ff.streams(f)));
-    const badIdx = sigs.findIndex((s) => !s.ok || s.signature !== sigs[0].signature);
-    if (badIdx >= 0) {
-      return whole(`segment ${badIdx + 1} stream layout differed from segment 1 (${sigs[badIdx].reason || 'mismatch'})`);
-    }
-
     const totalFrames = windows.reduce((acc, w) => acc + w.frameCount, 0);
     const totalSeconds = Math.round((totalFrames / fps) * 1000) / 1000;
-    const hasAudio = /"audio"/.test(sigs[0].signature ?? '');
-    const useProgramAudio = probe.programAudio === true && !!deps.programAudio && !!ff.mux && hasAudio;
     // The label is the caller's: only [A-Za-z0-9_-] of it reaches a file name, so the film cannot be written outside exportDir.
     const finalFile = join(deps.exportDir, `pinepaper_${safeFileLabel(platform)}_parallel_${Date.now()}.${format}`);
     finalFileHolder.path = finalFile;
     const listFile = join(tempDir, 'concat.txt');
 
     let audioNote: string | undefined;
-    if (useProgramAudio) {
-      const videoOnly = join(tempDir, `video_only.${format}`);
-      const joined = await ff.concat(files, listFile, videoOnly, { format, videoOnly: true });
-      if (!joined.ok) throw new Error(`ffmpeg concat failed: ${joined.reason || 'unknown error'}`);
-      const wav = await deps.programAudio!(totalSeconds);
-      if ('none' in wav) {
-        const quiet = ff.silence ? await ff.silence(videoOnly, finalFile, { format, seconds: totalSeconds }) : { ok: false };
-        if (!quiet.ok) await copyFile(videoOnly, finalFile);
-        audioNote = 'the program has no sound';
-      } else if ('reason' in wav) {
-        return whole(`program audio could not be rendered: ${wav.reason}`);
-      } else {
-        try {
-          const muxed = await ff.mux!(videoOnly, wav.file, finalFile, { format, seconds: totalSeconds });
-          if (!muxed.ok) throw new Error(`ffmpeg audio mux failed: ${muxed.reason || 'unknown error'}`);
-          audioNote = 'program audio rendered whole and muxed without seam gaps';
-        } finally {
-          await unlink(wav.file).catch(() => undefined);
-        }
-      }
-    } else {
-      const tempOut = join(tempDir, `joined.${format}`);
-      const joined = await ff.concat(files, listFile, tempOut, { audio: hasAudio, format });
-      if (!joined.ok) throw new Error(`ffmpeg concat failed: ${joined.reason || 'unknown error'}`);
-      await rename(tempOut, finalFile).catch(async () => {
-        await copyFile(tempOut, finalFile);
+    let joinMethod: string = 'ffmpeg-concat-copy';
+    if (usePureJsJoin) {
+      const allAudioSilentOrAbsent = segmentFiles.every((s) => {
+        const p = s.payload as { video?: { audioTrack?: unknown }; audio?: { silent?: unknown } } | undefined;
+        if (p?.audio?.silent === false) return false;
+        const track = p?.video?.audioTrack;
+        if (typeof track === 'string' && track !== 'silent' && track !== 'none') return false;
+        return true;
       });
-      if (hasAudio) audioNote = 'audio re-encoded cleanly across segment boundaries';
+      const joined = await concatMp4VideoFiles(files, finalFile, { allowAudio: allAudioSilentOrAbsent });
+      if (!joined.ok) {
+        finalFileHolder.path = undefined;
+        await Promise.all(files.map((f) => unlink(f).catch(() => undefined)));
+        return whole(joined.reason);
+      }
+      joinMethod = 'pure-js-mp4-concat';
+    } else {
+      const sigs = await Promise.all(files.map((f) => ff.streams(f)));
+      const badIdx = sigs.findIndex((s) => !s.ok || s.signature !== sigs[0].signature);
+      if (badIdx >= 0) {
+        return whole(`segment ${badIdx + 1} stream layout differed from segment 1 (${sigs[badIdx].reason || 'mismatch'})`);
+      }
+      const hasAudio = /"audio"/.test(sigs[0].signature ?? '');
+      const useProgramAudio = probe.programAudio === true && !!deps.programAudio && !!ff.mux && hasAudio;
+      if (useProgramAudio) {
+        const videoOnly = join(tempDir, `video_only.${format}`);
+        const joined = await ff.concat(files, listFile, videoOnly, { format, videoOnly: true });
+        if (!joined.ok) throw new Error(`ffmpeg concat failed: ${joined.reason || 'unknown error'}`);
+        const wav = await deps.programAudio!(totalSeconds);
+        if ('none' in wav) {
+          const quiet = ff.silence ? await ff.silence(videoOnly, finalFile, { format, seconds: totalSeconds }) : { ok: false };
+          if (!quiet.ok) await copyFile(videoOnly, finalFile);
+          audioNote = 'the program has no sound';
+        } else if ('reason' in wav) {
+          return whole(`program audio could not be rendered: ${wav.reason}`);
+        } else {
+          try {
+            const muxed = await ff.mux!(videoOnly, wav.file, finalFile, { format, seconds: totalSeconds });
+            if (!muxed.ok) throw new Error(`ffmpeg audio mux failed: ${muxed.reason || 'unknown error'}`);
+            audioNote = 'program audio rendered whole and muxed without seam gaps';
+          } finally {
+            await unlink(wav.file).catch(() => undefined);
+          }
+        }
+      } else {
+        const tempOut = join(tempDir, `joined.${format}`);
+        const joined = await ff.concat(files, listFile, tempOut, { audio: hasAudio, format });
+        if (!joined.ok) throw new Error(`ffmpeg concat failed: ${joined.reason || 'unknown error'}`);
+        await rename(tempOut, finalFile).catch(async () => {
+          await copyFile(tempOut, finalFile);
+        });
+        if (hasAudio) audioNote = 'audio re-encoded cleanly across segment boundaries';
+      }
     }
 
     const cap = await (deps.enforceBitrateCap ?? enforceBitrateCap)(finalFile, format, {
@@ -719,7 +753,7 @@ export async function exportParallelSegments(
         workers: windows.length,
         planner,
         ...(plannerNote ? { plannerNote } : {}),
-        join: 'ffmpeg-concat-copy',
+        join: joinMethod,
         boundaryProbe: { ran: true, passed: true, atSeconds: probeTimes, ms: probeVerdict.ms },
         // What is and is not claimed. A studio that writes exact project numbers (`projectExportIsExact`) round-trips the scene, so the
         // frames are expected to equal a single pass's; the probe checked two of them. An older studio stores five decimals, so a frame
