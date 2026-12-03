@@ -941,7 +941,13 @@ app.historyManager[app.historyManager.saveStateDebounced ? 'saveStateDebounced' 
   // text — so only this case becomes an async IIFE; every other create stays a
   // plain snippet ending in its (-led result.
   if (loadsFont) {
-    const body = code.trim().replace(/\(\{ itemId([\s\S]*)\}\);$/, 'return { itemId$1 };');
+    // The first `({ itemId` to the closing `});` becomes a return. By position, not by a regex: the snippet carries the
+    // caller's text, and /\(\{ itemId([\s\S]*)\}\);$/ rescans to the end from every `({ itemId` in it.
+    const trimmed = code.trim();
+    const open = trimmed.indexOf('({ itemId');
+    const body = open >= 0 && trimmed.endsWith('});') && open + 9 <= trimmed.length - 3
+      ? `${trimmed.slice(0, open)}return { itemId${trimmed.slice(open + 9, -3)} };`
+      : trimmed;
     return `(async function() {${emitEnsureFont(properties.fontFamily as string)}\n${body}\n})();`;
   }
 
@@ -1410,7 +1416,7 @@ const TEXT_STYLE_KEYS = ['fontWeight', 'fontStyle', 'leading', 'lineHeight', 'le
  */
 function letterSpacingCss(v: unknown): string | undefined {
   if (typeof v === 'number' && Number.isFinite(v)) return `${v}px`;
-  if (typeof v === 'string' && /^-?\d*\.?\d+(px|em)?$/.test(v.trim())) return /\d$/.test(v.trim()) ? `${v.trim()}px` : v.trim();
+  if (typeof v === 'string' && /^-?(?:\d+(?:\.\d+)?|\.\d+)(px|em)?$/.test(v.trim())) return /\d$/.test(v.trim()) ? `${v.trim()}px` : v.trim();
   return undefined;
 }
 
@@ -2064,8 +2070,33 @@ function editDistance(a: string, b: string): number {
  * name a key that works; null means no check, never a wrong one (RELWARN27: a bogus option on a built-in relation was
  * named, the same option on a custom one was stored in silence).
  */
+/**
+ * A source with its comments removed, as /\/\*[\s\S]*?\*\/|\/\/[^\n]*\/g removed them (strings are not understood, as
+ * they were not), in one pass: the regex rescanned to the end from every unclosed block-comment opener, which a
+ * caller's function source could repeat.
+ */
+function stripJsComments(src: string): string {
+  let out = '';
+  let i = 0;
+  let blockCanClose = true;
+  while (i < src.length) {
+    if (src[i] === '/' && src[i + 1] === '*' && blockCanClose) {
+      const end = src.indexOf('*/', i + 2);
+      if (end >= 0) { i = end + 2; continue; }
+      blockCanClose = false;
+    } else if (src[i] === '/' && src[i + 1] === '/') {
+      const nl = src.indexOf('\n', i);
+      if (nl < 0) break;
+      i = nl;
+      continue;
+    }
+    out += src[i++];
+  }
+  return out;
+}
+
 export function customRelationReads(params: unknown, computeFunction: unknown, applyFunction: unknown): string[] | null {
-  const src = `${String(computeFunction ?? '')}\n${String(applyFunction ?? '')}`.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  const src = stripJsComments(`${String(computeFunction ?? '')}\n${String(applyFunction ?? '')}`);
   const bare = [...src.matchAll(/\bparams\b(?!\s*\??\.\s*[A-Za-z_$])/g)];
   if (bare.length) return null;
   const keys = new Set<string>(['index', 'count']);

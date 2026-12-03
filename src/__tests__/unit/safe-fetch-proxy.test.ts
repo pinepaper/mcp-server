@@ -108,7 +108,7 @@ describe('the proxied transport (node)', () => {
   let proxy: Server;
   const seen: string[] = [];
   beforeAll(async () => {
-    origin = createServer((req, res) => { res.setHeader('x-host', String(req.headers.host)); res.end(`ORIGIN:${req.url}`); });
+    origin = createServer((req, res) => { res.setHeader('x-host', String(req.headers.host)); res.setHeader('content-type', 'text/plain'); res.end(`ORIGIN:${req.url}`); });
     await new Promise<void>((r) => origin.listen(0, '127.0.0.1', () => r()));
     proxy = createServer((req, res) => {
       seen.push(`${req.method} ${req.url}`);
