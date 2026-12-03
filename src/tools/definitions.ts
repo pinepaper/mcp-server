@@ -9602,7 +9602,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         startTime: { type: 'number', description: 'mp4 / webm: start at this time (seconds) on the timeline, the chain\'s when there is one; duration is the length of the range. Frames match a full export. The frames before startTime are always stepped, and painted too unless the studio can skip that (see prerollDraw). result.video.range says where it snapped and what the pre-roll did.' },
         prerollDraw: { type: 'string', enum: ['auto', 'always'], description: "mp4 / webm with startTime: 'auto' (default) lets a studio that can skip painting compatible pre-roll frames before startTime do so; 'always' forces full pre-roll painting. A studio without the option paints every pre-roll frame either way; the frames are the same." },
         perScene: { type: 'boolean', description: 'mp4 / webm of a scene chain: one cached segment per scene, joined (video copied, audio re-encoded), so after an edit only the scenes that changed render again. Needs your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); a chain with crossfades or cut sounds is exported whole and the result says why.' },
-        parallel: { type: 'integer', minimum: 1, maximum: 8, description: 'mp4 / webm: render contiguous whole-frame segments across up to N isolated browser pages in parallel and join with ffmpeg (-c copy). Clamped by host CPU cores; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Falls back to single-page export with a note when ffmpeg is unavailable or the scene cannot split.' },
+        parallel: { type: 'integer', minimum: 1, maximum: 8, description: 'mp4 / webm: render contiguous whole-frame segments across up to N isolated browser pages in parallel and join them: an mp4 without sound is joined by the server, sound and webm are joined with ffmpeg (-c copy). Clamped by host CPU cores; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Left out, a film of 3840x2160 or more and 480 frames or more is split automatically when the scene allows; 1 keeps a single page. Falls back to single-page export with a note when the segments cannot be joined or the scene cannot split.' },
         estimateOnly: {
           type: 'boolean',
           description: 'Preflight only — return the estimated file size for these exact settings and render nothing. Modeled for mp4/webm/gif; png/pdf/svg report confidence "none" (no dimension-based model exists for them); wav reports confidence "exact", because uncompressed PCM size is arithmetic. Also answers what THIS scene would lose to this format — a png of an animated scene is one frame, a gif drops the soundtrack — under "fidelity", which is present only when there is something to lose.',
@@ -10204,7 +10204,7 @@ VERBOSITY:
       properties: {
         toolkit: {
           type: 'string',
-          description: 'Toolkit profile: core (default), full, agent, diagram, map, font, minimal, lane',
+          description: 'Toolkit profile: minimal (default), core, full, agent, diagram, map, font, lane, edit, starter',
           enum: ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter'],
         },
         load: {

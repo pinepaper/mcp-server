@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'bun:test';
 import { listSkillsMetadata, getSkillBundle } from '../../skills/catalog.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
-import { unknownLoadNames } from '../../tools/toolkits.js';
+import { unknownLoadNames, getToolsForToolkit, DEFAULT_TOOLKIT, type ToolkitProfile } from '../../tools/toolkits.js';
 
 type Prop = { enum?: unknown[] };
 const TOOLS = new Map(PINEPAPER_TOOLS.map((t) => [t.name, (t.inputSchema as { properties?: Record<string, Prop> }).properties ?? {}]));
@@ -33,6 +33,21 @@ describe('what a skill names exists', () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(bad).toEqual([]);
+  });
+
+  // A client offers a model only the tools that are listed. When the default list became the slim one, three skills
+  // named tools it does not show and loaded nothing, so their first step could not be taken.
+  it('every tool is listed once the skill has loaded what it says to load, starting from the default list', () => {
+    const missing: string[] = [];
+    for (const s of skills) {
+      const text = s.lines.join('\n');
+      const loads = [...text.matchAll(/load: (\[[^\]]*\])/g)].flatMap((m) => JSON.parse(m[1]!) as string[]);
+      const profile = (/`toolkit: "([a-z]+)"`/.exec(text)?.[1] ?? DEFAULT_TOOLKIT) as ToolkitProfile;
+      // A skill that switches toolkit calls set_toolkit from the default list, then works from the one it chose.
+      const listed = new Set([DEFAULT_TOOLKIT, profile].flatMap((p) => getToolsForToolkit(PINEPAPER_TOOLS, p, loads).map((t) => t.name)));
+      for (const n of new Set(s.lines.flatMap(toolsOn))) if (!listed.has(n)) missing.push(`${s.name}: ${n}`);
+    }
+    expect(missing).toEqual([]);
   });
 
   it('every `key: "value"` beside a tool is a value that tool takes, where the tool lists its values', () => {
