@@ -197,6 +197,7 @@ import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { writeFile, mkdir, appendFile, unlink, readFile, stat } from '../utils/fs.js';
+import { cpus } from 'node:os';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
@@ -5213,8 +5214,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected && typeof (ctl as PinePaperBrowserController).withIsolatedStudioPage === 'function') {
+            const autoParallelWorkers = Math.min(3, Math.max(2, Math.floor(cpus().length / 2)));
             const effectiveArgs = autoParallelEligible
-              ? { ...(args as Record<string, unknown>), parallel: 2 }
+              ? { ...(args as Record<string, unknown>), parallel: autoParallelWorkers }
               : (args as Record<string, unknown>);
             return exportParallelSegments(effectiveArgs, wantFormat, {
               exec: (c, takeShot = false, opts = {}) => ctl.executeCode(c, takeShot, opts),
@@ -5228,6 +5230,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               releaseCode: (exportId) => codeGenerator.generateReleaseExport(exportId),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
               auto: autoParallelEligible,
+              ...(autoParallelEligible ? { minWindowFrames: 60 } : {}),
             });
           }
         }

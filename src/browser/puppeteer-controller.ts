@@ -668,7 +668,7 @@ export class PinePaperBrowserController {
     return this.withIsolatedPage(async (page) => {
       await page.setViewport({ width: this.config.viewportWidth, height: this.config.viewportHeight });
       await page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
-      await page.waitForFunction(pinePaperIsReady, { timeout: this.config.timeout });
+      await page.waitForFunction(pinePaperIsReady, { polling: 50, timeout: this.config.timeout });
       return fn({
         executeCode: (code, _takeScreenshot = false, opts = {}) => this.evaluateInStudioPage(page, code, opts),
       });
@@ -1678,7 +1678,7 @@ export class PinePaperBrowserController {
     if (!this.page) return;
 
     console.error('[PinePaper] Waiting for PinePaper Studio to initialize...');
-    await this.page.waitForFunction(pinePaperIsReady, { timeout: this.config.timeout });
+    await this.page.waitForFunction(pinePaperIsReady, { polling: 50, timeout: this.config.timeout });
   }
 
   /**
