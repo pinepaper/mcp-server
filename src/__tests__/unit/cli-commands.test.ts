@@ -122,6 +122,64 @@ describe('Phase 1 CLI commands', () => {
     }
   });
 
+  it('info reports offline-unconfigured and desktop-app cleanly under PINEPAPER_OFFLINE=1 without leaking tokens', async () => {
+    const dir = makeTempDir();
+    const missingDisc = join(dir, 'missing-desktop.json');
+    const liveDisc = join(dir, 'desktop-studio.json');
+    const desktopToken = 'desktop_secret_token_should_never_leak_0123456789';
+    writeFileSync(
+      liveDisc,
+      JSON.stringify({ url: 'http://127.0.0.1:43123', token: desktopToken, pid: process.pid, version: '0.6.0' }),
+      'utf8',
+    );
+
+    const savedEnv = {
+      PINEPAPER_OFFLINE: process.env.PINEPAPER_OFFLINE,
+      PINEPAPER_STUDIO_URL: process.env.PINEPAPER_STUDIO_URL,
+      PINEPAPER_STUDIO_DIR: process.env.PINEPAPER_STUDIO_DIR,
+      PINEPAPER_DESKTOP_DISCOVERY: process.env.PINEPAPER_DESKTOP_DISCOVERY,
+    };
+
+    try {
+      process.env.PINEPAPER_OFFLINE = '1';
+      delete process.env.PINEPAPER_STUDIO_URL;
+      delete process.env.PINEPAPER_STUDIO_DIR;
+      process.env.PINEPAPER_DESKTOP_DISCOVERY = missingDisc;
+
+      const offlineJson = await captureCli(['info', '--json']);
+      expect(offlineJson.code).toBe(0);
+      const parsedOffline = JSON.parse(offlineJson.stdout);
+      expect(parsedOffline.config.offlineMode).toBe(true);
+      expect(parsedOffline.config.studioSource).toBe('offline-unconfigured');
+      expect(parsedOffline.config.studioUrl).toBeNull();
+
+      const offlineText = await captureCli(['info']);
+      expect(offlineText.code).toBe(0);
+      expect(offlineText.stdout).toContain('Offline mode:    on (PINEPAPER_OFFLINE=1 — hosted fallback disabled)');
+      expect(offlineText.stdout).toContain('Studio (offline): not running');
+      expect(offlineText.stdout).not.toContain('Studio (hosted): https://pinepaper.studio');
+
+      process.env.PINEPAPER_DESKTOP_DISCOVERY = liveDisc;
+      const desktopJson = await captureCli(['info', '--json']);
+      expect(desktopJson.code).toBe(0);
+      expect(desktopJson.stdout).not.toContain(desktopToken);
+      const parsedDesktop = JSON.parse(desktopJson.stdout);
+      expect(parsedDesktop.config.offlineMode).toBe(true);
+      expect(parsedDesktop.config.studioSource).toBe('desktop-app');
+      expect(parsedDesktop.config.studioUrl).toBe('http://127.0.0.1:43123');
+
+      const desktopText = await captureCli(['info']);
+      expect(desktopText.code).toBe(0);
+      expect(desktopText.stdout).not.toContain(desktopToken);
+      expect(desktopText.stdout).toContain('Studio (desktop-app): http://127.0.0.1:43123');
+    } finally {
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it('doctor --offline --json reports core health checks', async () => {
     const r = await captureCli(['doctor', '--offline', '--json']);
     expect(r.code).toBe(0);
