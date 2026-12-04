@@ -7783,7 +7783,11 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   // generator or pattern backdrop never trips it.
   function alphaLoss(fmt) {
     try {
-      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}].indexOf(fmt) === -1) return [];
+      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp') && transparent !== true && !region ? `, ${jsLiteral(format)}` : ''}].indexOf(fmt) === -1) return [];
+      // A WHOLE-BOARD png / webp still is filled too (STILLALPHA171): the studio paints an unset page with its page
+      // colour unless the export asks for alpha or the page is marked transparent. It said nothing, and the note
+      // read "loses nothing to png", for a scene whose apng was 96% clear. Only where the studio can say which.
+      if ((fmt === 'png' || fmt === 'webp') && !(typeof app.isPageTransparent === 'function' && app.isPageTransparent() === false)) return [];
       const bg = app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor;
       const hasColor = !!bg && !/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(bg);
       const hasBgItems = !!(app.patternGroup && app.patternGroup.children && app.patternGroup.children.length);
@@ -7802,8 +7806,10 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       return [{ code: 'alpha_dropped', message: fmt === 'apng'
         ? 'apng with transparent: false and no background colour: the frames are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or drop transparent: false to keep the alpha.'
         : fmt === 'jpg'
-        ? 'jpg has no transparency and this scene has no background, so transparent areas are filled white. Use png or webp to keep them.'
-        : fmt + ' is exported without transparency and this scene has no background, so transparent areas are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or export apng (animated, full alpha) or png to keep it.' }];
+        ? 'jpg has no transparency and this scene has no background, so transparent areas are filled white. Export png or webp with transparent: true to keep them.'
+        : (fmt === 'png' || fmt === 'webp')
+        ? fmt + ' without transparent: true and this scene has no background, so transparent areas are filled with the studio page colour (white in current studios), not a colour this scene chose. Pass transparent: true to keep the alpha, or set a background colour.'
+        : fmt + ' is exported without transparency and this scene has no background, so transparent areas are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or export apng (animated, full alpha) or png with transparent: true to keep it.' }];
     } catch (e) { return []; }
   }
   // TEXT THAT DOES NOT FIT (FxTool 661224ef: textOverflowReport) — text past
@@ -8183,7 +8189,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           const pngScale = pngBoard.width > 0 ? dimensions.width / pngBoard.width : 1;
           // The engine evaluates the scene at time itself (keyframes, relations, loops); without it, a playing
           // scene's still is left as the live frame.
-          const png = await app.exportEngine.exportPNG({ scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {}) });
+          const png = await app.exportEngine.exportPNG({ scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {})${(format === 'png' || format === 'webp') && transparent !== undefined ? `, transparent: ${transparent === true}` : ''} });
           const dataUrl = (png && png.dataUrl) ? png.dataUrl : png;
           result = {
             success: true,
@@ -8843,7 +8849,14 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   // without a word and writes the same frames as a plain export, which read as "applied, no faster".
   if (result && result.success && !(__vr && __vr.boundedEffects && __vr.boundedEffects.on)) {
     result.fidelity = result.fidelity || { warnings: [] };
-    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'bounded_effects_not_applied', message: 'boundedEffects was asked for, but this studio did not report applying it: the export is the ordinary full-buffer render, correct and no faster. The option needs a studio that has it.' }]);
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'bounded_effects_not_applied', message: 'boundedEffects was asked for, but the studio did not report applying it on this export route: the export is the ordinary full-buffer render, correct and no faster.' }]);
+    if (result.fidelity.note) delete result.fidelity.note;
+  }` : ''}${prerollDraw === 'always' ? `
+  // prerollDraw: 'always' is confirmed the same way: the range receipt says whether the pre-roll frames were drawn.
+  // A studio whose export route does not pass the option on skips them as it would for 'auto', and said nothing.
+  if (result && result.success && __vr && __vr.range && __vr.range.preroll && __vr.range.preroll.frames > 0 && __vr.range.preroll.drawn !== true) {
+    result.fidelity = result.fidelity || { warnings: [] };
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'preroll_draw_not_applied', message: "prerollDraw: 'always' was asked for, but the studio reports the " + __vr.range.preroll.frames + ' frame(s) before startTime as not drawn' + (__vr.range.preroll.reason ? ' (' + __vr.range.preroll.reason + ')' : '') + ': the range was reached as it is for the default, by stepping state without painting.' }]);
     if (result.fidelity.note) delete result.fidelity.note;
   }` : ''}${layerCache !== undefined ? `
   // LAYER CACHE: said back as asked. A studio that predates the option ignores it and gives no record of it, so this is
@@ -15687,6 +15700,17 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     if (!Array.isArray(res.filters) || !res.filters.length) res.filtersNote = 'filters lists scene-wide filters only. This look drew ' + r.rasterPasses.join(', ') + ' as passes over the raster of the target itself (rasterPasses), which is why filters is empty.';
   }
   if (Array.isArray(r.sceneOnlySkipped) && r.sceneOnlySkipped.length) res.sceneOnlySkipped = r.sceneOnlySkipped;
+  // images counts the images given a filter OF THEIR OWN. When the look's scene filter already does the same work over
+  // the whole frame the studio skips the per-image one, and a scene apply answered images: 0 for a scene whose
+  // imported picture was restyled (LOOKSCENE171). Said when the restyled items do hold images.
+  if (res.images === 0 && Array.isArray(res.filters) && res.filters.length && Array.isArray(r.ids)) {
+    let __imgs = 0;
+    r.ids.forEach(function (id) {
+      const it = app.getItemById && app.getItemById(id);
+      if (it && (it.className === 'Raster' || (typeof it.getItems === 'function' && it.getItems({ className: 'Raster' }).length))) __imgs++;
+    });
+    if (__imgs) res.imagesNote = 'images counts images given a filter of their own. ' + __imgs + ' restyled item(s) here hold an image and are drawn through the scene filter(s) (' + res.filters.join(', ') + ') instead, which is why images is 0.';
+  }
   if (typeof r.figureParts === 'number') res.figureParts = r.figureParts;
   // The engine's grades: native (the medium itself), faithful (close, with
   // named approximations), impression (an evocation), custom (an ad-hoc spec).
