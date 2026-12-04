@@ -79,11 +79,20 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
       const ij = inspectMp4Tracks(readFileSync(out)).audio!;
       // the two segments hold their priming frame once between them, in the first segment, where the edit list skips it
       expect(ij.sampleCount).toBe(2 * ia.sampleCount - 1);
-      // and the second segment's sound begins exactly where the first one ends: the samples after the seam are the segment's own
+      // and the second segment's sound begins immediately after the first segment's last frame (the priming frame is NOT left in):
       const first = decodedAudio(a);
       const second = decodedAudio(b);
       const joined = decodedAudio(out);
-      const seam = first.length;
+      // A 1.0 s 48 kHz AAC segment has 48 frames (49152 samples): 1024 priming + 48000 audio + 128 trailing frame padding.
+      // FFmpeg 9+ clips trailing elst padding on single-segment decode (first.length === 48000), while a stream-copy join
+      // keeps segment 1's full last AAC frame (48128 post-priming samples). Segment 2 therefore starts at firstKeptSamples
+      // (NOT +1024 later, which is what leaving segment 2's priming frame in would produce).
+      const priming = ia.edits?.[0]?.mediaTime ?? 0;
+      const firstKeptSamples = ia.mdhdDuration - priming;
+      const trailingPad = firstKeptSamples - first.length;
+      expect(trailingPad).toBeGreaterThanOrEqual(0);
+      expect(trailingPad).toBeLessThan(1024);
+      const seam = firstKeptSamples;
       // compare the joined stream with the two segments played one after the other, by correlating a window after the seam
       const probe = second.slice(4000, 4400);
       let best = 0, bestErr = Infinity;
