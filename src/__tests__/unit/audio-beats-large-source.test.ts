@@ -4,12 +4,17 @@
  * failed to decode. Large sources are staged; paths are read by the server.
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { handleToolCall } from '../../tools/handlers.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { allowAssetDir } from '../helpers/public-fetch.js';
+
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 // Local reads are confined to cwd + PINEPAPER_ASSET_DIRS; these tests read from tmpdir.
 const restoreAssetDirs = allowAssetDir(tmpdir());
@@ -41,7 +46,7 @@ describe('audio_beats source handling', () => {
 
   it('a local file path is read by the server', async () => {
     const f = fake();
-    const dir = mkdtempSync(join(tmpdir(), 'pp-beats-'));
+    const dir = tempDir('pp-beats-');
     const path = join(dir, 'beat.wav');
     writeFileSync(path, Buffer.alloc(80_000, 1));
     await handleToolCall('pinepaper_audio_beats', { action: 'analyze', source: path }, opts(f.controller));

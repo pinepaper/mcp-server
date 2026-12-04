@@ -1,12 +1,17 @@
 /** agent_export { perScene: true }: cache per scene, join, and the honest fallbacks. Studio and ffmpeg are faked. */
-import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { describe, it, expect, afterAll } from 'bun:test';
+import { mkdtempSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportPerScene, perSceneRefusal, segmentKey } from '../../tools/scene-cache-export.js';
 
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
 function harness(chain: Array<Record<string, unknown>>, opts: { ffmpeg?: boolean; sig?: (f: string) => string } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'pp-scenecache-'));
+  const dir = tempDir('pp-scenecache-');
   const scenes = JSON.stringify({ scenes: chain.map((e) => ({ id: e.sceneId, data: { color: e.color ?? 'red' } })) });
   const execs: string[] = [];
   let exports = 0;

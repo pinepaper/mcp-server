@@ -4,7 +4,7 @@
  * each has a different next step: not allowed, allowed but not installed, ready.
  */
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'bun:test';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deliverAacIfOpus, ffmpegUnavailableWhy, hasFfmpegAddon, setFfmpegRunner, currentFfmpegRunner } from '../../tools/export-file-receipt.js';
@@ -12,8 +12,13 @@ import { ffmpegAllowed, setFfmpegAllowed, securityBoundaryNotice, FFMPEG_HOW_TO 
 import { run } from '../../utils/ffmpeg-runner.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
 const opus = { video: { audioCodec: 'opus', encode: { container: 'mp4', codec: 'avc1', width: 640, height: 360, fps: 30, durationS: 2, frames: 60 } } };
-const file = () => { const f = join(mkdtempSync(join(tmpdir(), 'ffopt-')), 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
+const file = () => { const f = join(tempDir('ffopt-'), 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
 let prior: ReturnType<typeof currentFfmpegRunner>;
 beforeAll(() => { prior = currentFfmpegRunner(); });
 const restore = () => { setFfmpegRunner(prior); setFfmpegAllowed(undefined); delete process.env.PINEPAPER_ALLOW_FFMPEG; };
