@@ -1364,22 +1364,42 @@ export class PinePaperBrowserController {
   /**
    * Take a screenshot of the current canvas
    */
-  async takeScreenshot(): Promise<string | undefined> {
+  async takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean } = {}): Promise<string | undefined> {
     if (!this.page) {
       return undefined;
     }
     const __shotStart = Date.now();
-    try { return await this._takeScreenshot(); } finally { BROWSER_TIME.screenshotMs += Date.now() - __shotStart; }
+    try { return await this._takeScreenshot(opts); } finally { BROWSER_TIME.screenshotMs += Date.now() - __shotStart; }
   }
 
-  private async _takeScreenshot(): Promise<string | undefined> {
+  private async _takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean } = {}): Promise<string | undefined> {
     if (!this.page) {
       return undefined;
     }
 
     try {
+      if (opts.fullPage === true) {
+        const screenshot = await this.page.screenshot({
+          encoding: 'base64',
+          type: 'png',
+          fullPage: true,
+        });
+        return screenshot as string;
+      }
+
+      if (opts.canvasOnly === true) {
+        const pureCanvas = await this.page.evaluate(() => {
+          const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
+          if (!c || typeof c.toDataURL !== 'function') return null;
+          const url = c.toDataURL('image/png');
+          const prefix = 'data:image/png;base64,';
+          return url.startsWith(prefix) && url.length > prefix.length ? url.slice(prefix.length) : null;
+        }).catch(() => null);
+        if (pureCanvas) return pureCanvas;
+      }
+
       // Try to capture just the canvas element, fallback to full page
-      const canvasElement = await this.page.$('canvas');
+      const canvasElement = await this.page.$('#pinepaper-canvas, canvas');
 
       if (canvasElement) {
         const screenshot = await canvasElement.screenshot({

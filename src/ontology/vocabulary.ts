@@ -551,6 +551,7 @@ export const ITEM_TYPE_MAP: Record<string, string> = {
   'raster':         'pp:Image',
   'shader':         'pp:ShaderSurface',
   'field':          'pp:ParametricField',
+  'equation':       'pp:Text',
   'compound-path':  'pp:CompoundPath',
   'compoundpath':   'pp:CompoundPath',
   'diagram-shape':  'pp:DiagramShape',

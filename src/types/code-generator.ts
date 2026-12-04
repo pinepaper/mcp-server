@@ -362,6 +362,8 @@ import {
   MaskTypeSchema,
   MaskPresetSchema,
   StyledSceneInput,
+  EquationInput,
+  ExportSvgInput,
 } from './schemas.js';
 import { OntologyCompiler } from '../ontology/ontology-compiler.js';
 import { z } from '../utils/zod.js';
@@ -638,6 +640,9 @@ function generateCreateItemCode(
     ...(omitXY ? {} : { x: position.x, y: position.y }),
     ...withRadiusAxes(createProps),
   };
+  if (itemType === 'star' && params.starPoints !== undefined && params.points === undefined) {
+    params.points = params.starPoints;
+  }
 
   // "NO FILL" HAS THREE SPELLINGS, AND NONE OF THEM WORKED (round 7 AA, 1.50).
   // fillColor:null was dropped by a truthiness check, so the engine's default
@@ -675,6 +680,33 @@ function generateCreateItemCode(
   }
   if (strokeColor && !isGradient(strokeColor)) {
     params.strokeColor = strokeColor;
+  }
+
+  if (itemType === 'equation') {
+    const latex = typeof properties.latex === 'string'
+      ? properties.latex
+      : typeof properties.content === 'string'
+        ? properties.content
+        : '';
+    if (!latex.trim()) {
+      return `// Create equation — refused: latex string required\n({ success: false, error: 'itemType "equation" requires properties.latex (or properties.content).' });`;
+    }
+    const eqOpts: Record<string, unknown> = { x: position.x, y: position.y };
+    if (typeof properties.fontSize === 'number') eqOpts.fontSize = properties.fontSize;
+    if (color !== undefined) eqOpts.color = color;
+    else if (fillColor !== undefined) eqOpts.color = fillColor;
+    if (typeof properties.displayMode === 'boolean') eqOpts.displayMode = properties.displayMode;
+    if (typeof properties.id === 'string') eqOpts.id = properties.id;
+    return `
+// Create LaTeX math equation item
+if (typeof app.createEquation !== 'function') {
+  ({ success: false, error: 'app.createEquation unavailable — update FxTool' });
+} else {
+  const item = app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
+  ((item && item.data)
+    ? { itemId: item.data.registryId, type: 'equation', latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
+    : { success: false, error: 'app.createEquation did not create an equation item.' });
+}`.trim();
   }
 
   // RENDER-TIME SURFACES ARE A TAGGED PLATE.
@@ -3783,14 +3815,63 @@ const remaining = app.itemRegistry ? app.itemRegistry.getAll().length : 0;
 /**
  * Template for SVG export
  */
-function generateExportSVGCode(): string {
-  return `
+function generateExportSVGCode(options?: ExportSvgInput): string {
+  const hasDocOpts = Boolean(
+    options && (
+      options.mode !== undefined
+      || options.textToPath !== undefined
+      || options.includeParityReport !== undefined
+      || options.auditOnly !== undefined
+      || options.animated === false
+    ),
+  );
+  if (!hasDocOpts) {
+    return `
 // Export animated SVG. An export that produced nothing is a failure, named, not a success with an empty string.
 const svgString = app.exportAnimatedSVG();
 (typeof svgString !== 'string' || svgString.length === 0)
   ? ({ success: false, step: 'export', error: 'export failed at the export step: exportAnimatedSVG returned ' + (svgString === '' ? 'an empty string' : (svgString === null ? 'null' : typeof svgString)) + ', so there is no SVG to return' })
   : ({ success: true, svgString, hasAnimations: svgString.includes('<animate') });
 `.trim();
+  }
+  const docOpts = {
+    ...(options?.animated !== undefined ? { animated: options.animated } : {}),
+    ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+    ...(options?.textToPath !== undefined ? { textToPath: options.textToPath } : {}),
+    ...(options?.includeParityReport !== undefined ? { includeParityReport: options.includeParityReport } : {}),
+    ...(options?.auditOnly !== undefined ? { auditOnly: options.auditOnly } : {}),
+  };
+  return `
+// Export SVG document (${Object.keys(docOpts).join(', ')})
+(function() {
+  const opts = ${JSON.stringify(docOpts)};
+  const __ee = app.exportEngine;
+  if (__ee && typeof __ee.exportSVGDocument === 'function') {
+    const out = __ee.exportSVGDocument(opts);
+    if (opts.auditOnly) {
+      return { success: true, auditOnly: true, parityReport: out && out.parityReport ? out.parityReport : out };
+    }
+    const svgString = (out && typeof out.svg === 'string') ? out.svg : (typeof out === 'string' ? out : '');
+    if (!svgString) {
+      return { success: false, step: 'export', error: 'exportSVGDocument returned empty SVG' };
+    }
+    return {
+      success: true,
+      svgString,
+      hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes'),
+      ...(out && out.parityReport ? { parityReport: out.parityReport } : {}),
+    };
+  }
+  if (opts.auditOnly) {
+    return { success: false, error: 'app.exportEngine.exportSVGDocument unavailable — update FxTool for SVG parity audits.' };
+  }
+  const svgString = opts.animated === false && typeof app.exportStaticSVG === 'function'
+    ? app.exportStaticSVG()
+    : app.exportAnimatedSVG();
+  return (typeof svgString !== 'string' || svgString.length === 0)
+    ? { success: false, step: 'export', error: 'exportAnimatedSVG returned empty SVG' }
+    : { success: true, svgString, hasAnimations: svgString.includes('<animate') };
+})();`.trim();
 }
 
 /**
@@ -5007,8 +5088,120 @@ ${asReturningBody(code)}
   /**
    * Generate code for SVG export
    */
-  generateExportSVG(): string {
-    return generateExportSVGCode();
+  generateExportSVG(options?: ExportSvgInput): string {
+    return generateExportSVGCode(options);
+  }
+
+  /**
+   * Generate code for native LaTeX equations, morphing, ValueTrackers, and alwaysRedraw.
+   */
+  generateEquation(input: EquationInput): string {
+    switch (input.action) {
+      case 'create': {
+        const opts: Record<string, unknown> = {};
+        if (input.position) {
+          const [px, py] = Array.isArray(input.position)
+            ? input.position
+            : [input.position.x, input.position.y];
+          opts.x = px;
+          opts.y = py;
+        }
+        if (typeof input.x === 'number') opts.x = input.x;
+        if (typeof input.y === 'number') opts.y = input.y;
+        if (typeof input.fontSize === 'number') opts.fontSize = input.fontSize;
+        if (input.color !== undefined) opts.color = input.color;
+        if (typeof input.displayMode === 'boolean') opts.displayMode = input.displayMode;
+        if (input.id) opts.id = input.id;
+        return `
+// Create LaTeX equation
+(function() {
+  if (typeof app.createEquation !== 'function') {
+    return { success: false, error: 'app.createEquation unavailable — update FxTool' };
+  }
+  const item = app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
+  return item && item.data
+    ? { success: true, action: 'create', itemId: item.data.registryId, latex: ${JSON.stringify(input.latex)}, bounds: item.bounds ? { x: item.bounds.x, y: item.bounds.y, width: item.bounds.width, height: item.bounds.height } : null }
+    : { success: false, action: 'create', error: 'app.createEquation failed to produce an item.' };
+})();`.trim();
+      }
+      case 'morph': {
+        const morphOpts: Record<string, unknown> = {};
+        if (input.startTime !== undefined) morphOpts.startTime = input.startTime;
+        if (input.duration !== undefined) morphOpts.duration = input.duration;
+        if (input.easing !== undefined) morphOpts.easing = input.easing;
+        if (input.keyMap !== undefined) morphOpts.keyMap = input.keyMap;
+        return `
+// Morph LaTeX equation terms between two items
+(function() {
+  if (typeof app.morphEquation !== 'function') {
+    return { success: false, error: 'app.morphEquation unavailable — update FxTool' };
+  }
+  const resolveRef = ${ITEM_REF_ID_JS};
+  const r = app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
+  return Object.assign({ success: !(r && r.ok === false), action: 'morph' }, r || {});
+})();`.trim();
+      }
+      case 'create_tracker': {
+        const trackerOpts: Record<string, unknown> = {};
+        if (input.keyframes) trackerOpts.keyframes = input.keyframes;
+        if (input.expression) trackerOpts.expression = input.expression;
+        return `
+// Create math ValueTracker
+(function() {
+  if (typeof app.createValueTracker !== 'function') {
+    return { success: false, error: 'app.createValueTracker unavailable — update FxTool' };
+  }
+  const t = app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
+  return { success: true, action: 'create_tracker', name: ${JSON.stringify(input.name)}, tracker: t };
+})();`.trim();
+      }
+      case 'animate_tracker':
+        return `
+// Keyframe-animate math ValueTracker
+(function() {
+  if (typeof app.animateValueTracker !== 'function') {
+    return { success: false, error: 'app.animateValueTracker unavailable — update FxTool' };
+  }
+  const r = app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
+  return { success: true, action: 'animate_tracker', name: ${JSON.stringify(input.name)}, result: r };
+})();`.trim();
+      case 'get_tracker':
+        return `
+// Read math ValueTracker value
+(function() {
+  if (typeof app.getValueTrackerValue !== 'function') {
+    return { success: false, error: 'app.getValueTrackerValue unavailable — update FxTool' };
+  }
+  const val = app.getValueTrackerValue(${JSON.stringify(input.name)}${input.time !== undefined ? `, ${JSON.stringify(input.time)}` : ''});
+  return { success: true, action: 'get_tracker', name: ${JSON.stringify(input.name)}, value: val };
+})();`.trim();
+      case 'always_redraw': {
+        const spec: Record<string, unknown> = { preset: input.preset };
+        if (input.fn !== undefined) spec.fn = input.fn;
+        if (input.trackers !== undefined) spec.trackers = input.trackers;
+        if (input.xRange !== undefined) spec.xRange = input.xRange;
+        if (input.yRange !== undefined) spec.yRange = input.yRange;
+        if (input.rect !== undefined) spec.rect = input.rect;
+        if (input.domain !== undefined) spec.domain = input.domain;
+        if (input.n !== undefined) spec.n = input.n;
+        if (input.sample !== undefined) spec.sample = input.sample;
+        if (input.samples !== undefined) spec.samples = input.samples;
+        if (input.style !== undefined) spec.style = input.style;
+        if (input.decimals !== undefined) spec.decimals = input.decimals;
+        if (input.template !== undefined) spec.template = input.template;
+        if (input.span !== undefined) spec.span = input.span;
+        return `
+// Register dynamic alwaysRedraw item
+(function() {
+  if (typeof app.alwaysRedraw !== 'function') {
+    return { success: false, error: 'app.alwaysRedraw unavailable — update FxTool' };
+  }
+  const resolveRef = ${ITEM_REF_ID_JS};
+  const r = app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
+  return Object.assign({ success: !(r && r.ok === false), action: 'always_redraw', id: ${JSON.stringify(input.id)} }, r || {});
+})();`.trim();
+      }
+    }
   }
 
   /**
@@ -7186,7 +7379,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever, so 0 played for ever there (LOOPZERO37). Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -7783,18 +7976,36 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
   try {
     // jpg / webp render as png, then re-encode below.
     switch ((format === 'jpg' || format === 'webp') ? 'png' : format) {
-      case 'svg':
-        const svgString = app.exportAnimatedSVG ? app.exportAnimatedSVG() : app.exportSVGWithCSS();
-        result = {
-          success: true,
-          platform,
-          format: 'svg',
-          data: svgString,
-          mimeType: 'image/svg+xml',
-          size: new Blob([svgString]).size,
-          hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes')
-        };
+      case 'svg': {
+        const __eeSvg = app.exportEngine;
+        if (${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} && __eeSvg && typeof __eeSvg.exportSVGDocument === 'function') {
+          const svgDoc = __eeSvg.exportSVGDocument(${JSON.stringify(svgOpts ?? {})});
+          const svgMarkup = (svgDoc && typeof svgDoc.svg === 'string') ? svgDoc.svg : '';
+          result = {
+            success: true,
+            platform,
+            format: 'svg',
+            data: svgMarkup,
+            mimeType: 'image/svg+xml',
+            size: new Blob([svgMarkup]).size,
+            hasAnimations: svgMarkup.includes('<animate') || svgMarkup.includes('@keyframes'),
+            ...(svgDoc && svgDoc.parityReport ? { parityReport: svgDoc.parityReport } : {}),
+            ...(svgDoc && svgDoc.auditOnly ? { auditOnly: true } : {}),
+          };
+        } else {
+          const svgString = app.exportAnimatedSVG ? app.exportAnimatedSVG() : app.exportSVGWithCSS();
+          result = {
+            success: true,
+            platform,
+            format: 'svg',
+            data: svgString,
+            mimeType: 'image/svg+xml',
+            size: new Blob([svgString]).size,
+            hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes')
+          };
+        }
         break;
+      }
 
       case 'png':
         ${region ? `// A REGION, not the whole board — carousel slices, crops. renderRegionToDataURL
@@ -8334,7 +8545,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           }
           const pdfOut = await app.exportEngine.exportPDF({
             dpi: ${pdfOpts?.dpi ?? 'settings.dpi'},
-            download: false,${pdfOpts?.searchableText === false ? '\n            searchableText: false,' : ''}${pdfOpts?.paperFormat ? `\n            format: ${JSON.stringify(pdfOpts.paperFormat)},` : ''}${pdfOpts?.orientation ? `\n            orientation: ${JSON.stringify(pdfOpts.orientation)},` : ''}${pdfOpts?.bleed !== undefined ? `\n            includeBleed: ${pdfOpts.bleed > 0}, bleed: ${pdfOpts.bleed},` : ''}${pdfOpts?.trimMarks !== undefined ? `\n            trimMarks: ${pdfOpts.trimMarks},` : ''}
+            download: false,${pdfOpts?.searchableText === false ? '\n            searchableText: false,' : ''}${pdfOpts?.paperFormat ? `\n            format: ${JSON.stringify(pdfOpts.paperFormat)},` : ''}${pdfOpts?.orientation ? `\n            orientation: ${JSON.stringify(pdfOpts.orientation)},` : ''}${pdfOpts?.bleed !== undefined ? `\n            includeBleed: ${pdfOpts.bleed > 0}, bleed: ${pdfOpts.bleed},` : ''}${pdfOpts?.trimMarks !== undefined ? `\n            trimMarks: ${pdfOpts.trimMarks},` : ''}${pdfOpts?.perScene !== undefined ? `\n            perScene: ${pdfOpts.perScene},` : ''}${pdfOpts?.vectorText !== undefined ? `\n            vectorText: ${pdfOpts.vectorText},` : ''}${pdfOpts?.embedFonts !== undefined ? `\n            embedFonts: ${pdfOpts.embedFonts},` : ''}${pdfOpts?.hyperlinks !== undefined ? `\n            hyperlinks: ${pdfOpts.hyperlinks},` : ''}${pdfOpts?.tagged !== undefined ? `\n            tagged: ${pdfOpts.tagged},` : ''}${pdfOpts?.pdfA !== undefined ? `\n            pdfA: ${pdfOpts.pdfA},` : ''}${pdfOpts?.metadata ? `\n            metadata: ${JSON.stringify(pdfOpts.metadata)},` : ''}${pdfOpts?.links ? `\n            links: ${JSON.stringify(pdfOpts.links)},` : ''}
           });
           const blob = asBlob(pdfOut);
           if (!blob) {

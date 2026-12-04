@@ -634,6 +634,10 @@
       "description": "Get statistics about relations"
     },
     {
+      "name": "pinepaper_equation",
+      "description": "LaTeX equations & Manim-style math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw."
+    },
+    {
       "name": "pinepaper_export_svg",
       "description": "Export canvas as animated SVG"
     },

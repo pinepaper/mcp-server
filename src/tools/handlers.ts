@@ -183,6 +183,7 @@ import {
   DrawSubdivisionInputSchema,
   UiKitInputSchema,
   StyledSceneInputSchema,
+  EquationInputSchema,
   ErrorCodes,
   RelationType,
   ItemType,
@@ -1110,7 +1111,7 @@ function executedResult(
     // agent can act on keyframe_track_replaced without parsing prose.
     const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
     if (engineWarnings.length) governor.engineWarnings = engineWarnings;
-    if (items && typeof items.created === 'number') governor.itemsCreated = items.created;
+    if (env('PINEPAPER_VERBOSE') === '1' && items && typeof items.created === 'number') governor.itemsCreated = items.created;
     if ((report.guard as { tripped?: boolean } | undefined)?.tripped) governor.loopGuardTripped = true;
     if (Object.keys(governor).length) resultObj.governor = governor;
     // AR-1 R2: what each engine call did with what it was given (FxTool js/core/Receipt.js) — only when a call
@@ -2256,7 +2257,6 @@ export const HIDDEN_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   pinepaper_agent_export: ['includeRecommendations'],
   pinepaper_agent_reset: ['preserveCanvasSize'],
   pinepaper_agent_start_job: ['headless', 'canvasSize', 'backgroundColor'],
-  pinepaper_font: ['fontFamily'],
   pinepaper_import_svg: ['source'],
   // load takes its options flat as well as under `options`.
   pinepaper_map: ['quality', 'fillColor', 'strokeColor', 'strokeWidth', 'scale', 'rotate', 'enableHover', 'enableClick', 'hoverFill', 'hoverStroke', 'animate', 'geoJson'],
@@ -4092,7 +4092,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
       }
 
       case 'pinepaper_browser_screenshot': {
-        const controller = getBrowserController();
+        const controller = options.browserController || getBrowserController();
 
         if (!controller.connected) {
           return errorResult(
@@ -4101,7 +4101,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           );
         }
 
-        const screenshot = await controller.takeScreenshot();
+        const fullPage = args.fullPage === true;
+        const canvasOnly = fullPage ? false : args.canvasOnly !== false;
+        const screenshot = await controller.takeScreenshot({ canvasOnly, fullPage });
 
         if (!screenshot) {
           // Capture canvas state for debugging
@@ -5911,6 +5913,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
       // -----------------------------------------------------------------------
       // MAP TOOLS — extracted to src/tools/handlers/maps.ts
       // -----------------------------------------------------------------------
+
+      case 'pinepaper_equation': {
+        const parsed = EquationInputSchema.parse(args ?? {});
+        const code = codeGenerator.generateEquation(parsed);
+        return executeOrGenerate(code, `Math equation: ${parsed.action}`, options, 'pinepaper_equation');
+      }
 
       case 'pinepaper_register_item': {
         const code = codeGenerator.generateRegisterItem({

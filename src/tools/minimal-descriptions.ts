@@ -168,7 +168,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_get_relation_stats: 'Get relation statistics and counts.',
 
   // --- Export ---
-  pinepaper_export_svg: 'Export canvas as animated SVG.',
+  pinepaper_export_svg: 'Export canvas as SVG (SMIL/CSS/static, textToPath outlines, or parity audit); for Lottie JSON/.lottie locally use pinepaper_interchange.',
   pinepaper_export_training_data: 'Export instruction/code pairs for LLM training.',
   pinepaper_export_scene: 'Scene summary for inspection; full: true saves a restorable project document to a file. {full?, name?}',
   pinepaper_look: "Restyle an item / subtree / the scene as a look (8-bit, blueprint, ink sketch…). action: list|describe (fidelity!)|apply {look, target}|remove|get|grid.",
@@ -192,7 +192,8 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Browser ---
   pinepaper_browser_connect: 'Connect to PinePaper Studio browser instance.',
   pinepaper_browser_disconnect: 'Disconnect from browser.',
-  pinepaper_browser_screenshot: 'Take screenshot of the canvas.',
+  pinepaper_equation: 'LaTeX equations & Manim-style math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw.',
+  pinepaper_browser_screenshot: 'Take canvas screenshot (canvasOnly: true default strips UI chrome; fullPage: true captures full viewport).',
   pinepaper_browser_status: 'Check browser connection status.',
 
   // --- Performance ---

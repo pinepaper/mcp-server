@@ -67,7 +67,7 @@ describe('the engine shape registry is reachable', () => {
     // and shader/field never enter the scene tree at all — so they are
     // legitimately absent from the registry and excluded here BY NAME rather
     // than by a pattern that would also hide a typo.
-    const NON_REGISTRY = new Set(['text', 'path', 'line', 'arc', 'shader', 'field']);
+    const NON_REGISTRY = new Set(['text', 'path', 'line', 'arc', 'shader', 'field', 'equation']);
     const known = new Set(REGISTRY.map((r) => r.id));
     expect(ItemTypeSchema.options.filter((t) => !known.has(t) && !NON_REGISTRY.has(t)),
       'itemType offers a shape the engine cannot make').toEqual([]);
