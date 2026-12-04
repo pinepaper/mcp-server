@@ -82,3 +82,54 @@ describe('boundedEffects is confirmed from the studio report, not assumed', () =
     expect(gen.generateAgentExport({ format: 'mp4', boundedEffects: false } as any)).not.toContain('bounded_effects_not_applied');
   });
 });
+
+describe('layerCache: false | exact | layers', () => {
+  const gen = new PinePaperCodeGenerator();
+  const props = () => (PINEPAPER_TOOLS as any[]).find((t) => t.name === 'pinepaper_agent_export').inputSchema.properties;
+
+  it('is published in the tool list, with the three values and what an older studio does', () => {
+    const p = props().layerCache;
+    expect(p).toBeDefined();
+    expect(JSON.stringify(p.anyOf)).toContain('"exact"');
+    expect(JSON.stringify(p.anyOf)).toContain('"layers"');
+    expect(JSON.stringify(p.anyOf)).toContain('false');
+    expect(String(p.description)).toContain('predate');
+  });
+
+  it('accepts false, exact and layers on mp4 / webm / auto and rejects anything else', () => {
+    for (const v of [false, 'exact', 'layers']) {
+      expect(AgentExportInputSchema.safeParse({ format: 'mp4', layerCache: v }).success).toBe(true);
+      expect(AgentExportInputSchema.safeParse({ format: 'webm', layerCache: v }).success).toBe(true);
+      expect(AgentExportInputSchema.safeParse({ format: 'auto', layerCache: v }).success).toBe(true);
+    }
+    for (const v of [true, 'off', 'Exact', 'all', 0, 1, null, '']) {
+      expect(AgentExportInputSchema.safeParse({ format: 'mp4', layerCache: v }).success).toBe(false);
+    }
+    expect(AgentExportInputSchema.safeParse({ format: 'png', layerCache: 'exact' }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'gif', layerCache: false }).success).toBe(false);
+  });
+
+  it('sends the value to the studio, false included, and sends nothing when omitted', () => {
+    expect(gen.generateAgentExport({ format: 'mp4', layerCache: 'layers' } as any)).toContain('"layerCache":"layers"');
+    expect(gen.generateAgentExport({ format: 'mp4', layerCache: 'exact' } as any)).toContain('"layerCache":"exact"');
+    expect(gen.generateAgentExport({ format: 'webm', layerCache: false } as any)).toContain('"layerCache":false');
+    const omitted = gen.generateAgentExport({ format: 'mp4' } as any);
+    expect(omitted).not.toContain('layerCache');
+  });
+
+  it('says what was requested in the result, only on a successful video export that asked', () => {
+    const code = gen.generateAgentExport({ format: 'mp4', layerCache: 'layers' } as any);
+    const a = code.indexOf('// LAYER CACHE: said back as asked');
+    expect(a).toBeGreaterThan(-1);
+    const line = code.slice(code.indexOf('if (result', a), code.indexOf('\n', code.indexOf('if (result', a)));
+    const ok: any = { success: true };
+    new Function('result', 'format', line)(ok, 'mp4');
+    expect(ok.layerCache.requested).toBe('layers');
+    const failed: any = { success: false };
+    new Function('result', 'format', line)(failed, 'mp4');
+    expect(failed.layerCache).toBeUndefined();
+    const off: any = { success: true };
+    new Function('result', 'format', gen.generateAgentExport({ format: 'mp4', layerCache: false } as any).split('\n').find((l) => l.includes('result.layerCache = ')) as string)(off, 'webm');
+    expect(off.layerCache.requested).toBe(false);
+  });
+});
