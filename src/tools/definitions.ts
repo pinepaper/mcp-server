@@ -8881,7 +8881,7 @@ Returns a base64-encoded PNG image of the canvas.`,
       properties: {
         canvasOnly: {
           type: 'boolean',
-          description: 'Capture pure canvas pixels without editor chrome/rulers/overlays (default: true). Pass false (or fullPage: true) to include UI framing.',
+          description: 'The picture of the design alone (default: true). Where the studio offers its own frame, the picture is that frame: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the selection marks. Otherwise the canvas\'s own pixels are read when they are what the page shows in its box; when they are not (transparent pixels over the page, another element above or beneath the canvas, a CSS transform, filter or opacity), the canvas element is captured as the page shows it. The reply names the method (frame, canvas or element) and, on a fallback, the reason. Pass false to always capture the element (or fullPage: true for the viewport).',
         },
         fullPage: {
           type: 'boolean',

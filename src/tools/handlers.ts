@@ -209,6 +209,7 @@ import {
   getBrowserController,
   peekBrowserController,
   resetBrowserController,
+  type ScreenshotInfo,
 } from '../browser/puppeteer-controller.js';
 import { sameStudioTarget, validateStudioUrl } from '../browser/url-target.js';
 import { getPerformanceTracker, MetricsExportFormat } from '../metrics/index.js';
@@ -4191,7 +4192,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           );
         }
 
-        return screenshotResult(screenshot);
+        // Which picture this is: the canvas's own pixels, or the canvas as the page shows it, and why it fell back.
+        const info = (controller as { lastScreenshotInfo?: ScreenshotInfo | null }).lastScreenshotInfo;
+        const shot = screenshotResult(screenshot);
+        if (info) shot.content.push({ type: 'text', text: JSON.stringify({ screenshot: info }) } as TextContent);
+        return shot;
       }
 
       case 'pinepaper_browser_status': {
