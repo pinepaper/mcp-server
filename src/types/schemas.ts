@@ -6044,7 +6044,11 @@ export const EquationInputSchema = z.object({
   keyframes: z.array(TrackerKeyframeSchema).optional().describe('create_tracker / animate_tracker: value keyframes over timeline seconds.'),
   expression: z.string().optional().describe('create_tracker: time expression driving the tracker value.'),
   time: z.number().min(0).optional().describe('get_tracker: query time in seconds.'),
-  preset: z.enum(['tangentLine', 'secantLine', 'riemannRects', 'areaUnderCurve', 'valueReadout', 'pointOnCurve', 'custom']).optional().describe('always_redraw: built-in math visual preset or custom.'),
+  preset: z.enum([
+    'tangent_line', 'secant_line', 'point_on_curve', 'riemann_sum', 'area_under_curve', 'derivative_callout',
+    'tangentLine', 'secantLine', 'pointOnCurve', 'riemannRects', 'areaUnderCurve', 'valueReadout',
+    'custom',
+  ]).optional().describe('always_redraw: built-in math visual preset (snake_case or camelCase alias) or custom.'),
   fn: z.string().optional().describe('always_redraw: JS/math expression y(x) for curve presets, e.g. "x*x" or "Math.sin(x)".'),
   trackers: z.array(z.string()).optional().describe('always_redraw: ValueTracker names depended on.'),
   xRange: z.array(z.number()).length(2).optional(),

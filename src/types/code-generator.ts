@@ -699,14 +699,17 @@ function generateCreateItemCode(
     if (typeof properties.id === 'string') eqOpts.id = properties.id;
     return `
 // Create LaTeX math equation item
+let __eqOut;
 if (typeof app.createEquation !== 'function') {
-  ({ success: false, error: 'app.createEquation unavailable — update FxTool' });
+  __eqOut = { success: false, error: 'app.createEquation unavailable — update FxTool' };
 } else {
-  const item = app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
-  ((item && item.data)
-    ? { itemId: item.data.registryId, type: 'equation', latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
-    : { success: false, error: 'app.createEquation did not create an equation item.' });
-}`.trim();
+  const __eqRes = await app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
+  const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
+  __eqOut = __eqId
+    ? { itemId: __eqId, type: 'equation', latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
+    : { success: false, error: 'app.createEquation did not create an equation item.' };
+}
+(__eqOut);`.trim();
   }
 
   // RENDER-TIME SURFACES ARE A TAGGED PLATE.
@@ -3843,13 +3846,14 @@ const svgString = app.exportAnimatedSVG();
   };
   return `
 // Export SVG document (${Object.keys(docOpts).join(', ')})
-(function() {
+(async function() {
   const opts = ${JSON.stringify(docOpts)};
   const __ee = app.exportEngine;
   if (__ee && typeof __ee.exportSVGDocument === 'function') {
-    const out = __ee.exportSVGDocument(opts);
+    const out = await __ee.exportSVGDocument(opts);
+    const parity = (out && (out.parity || out.parityReport)) || null;
     if (opts.auditOnly) {
-      return { success: true, auditOnly: true, parityReport: out && out.parityReport ? out.parityReport : out };
+      return { success: true, auditOnly: true, parityReport: parity, parity };
     }
     const svgString = (out && typeof out.svg === 'string') ? out.svg : (typeof out === 'string' ? out : '');
     if (!svgString) {
@@ -3859,7 +3863,7 @@ const svgString = app.exportAnimatedSVG();
       success: true,
       svgString,
       hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes'),
-      ...(out && out.parityReport ? { parityReport: out.parityReport } : {}),
+      ...(parity ? { parityReport: parity, parity } : {}),
     };
   }
   if (opts.auditOnly) {
@@ -5114,14 +5118,23 @@ ${asReturningBody(code)}
         if (input.id) opts.id = input.id;
         return `
 // Create LaTeX equation
-(function() {
+(async function() {
   if (typeof app.createEquation !== 'function') {
     return { success: false, error: 'app.createEquation unavailable — update FxTool' };
   }
-  const item = app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
-  return item && item.data
-    ? { success: true, action: 'create', itemId: item.data.registryId, latex: ${JSON.stringify(input.latex)}, bounds: item.bounds ? { x: item.bounds.x, y: item.bounds.y, width: item.bounds.width, height: item.bounds.height } : null }
-    : { success: false, action: 'create', error: 'app.createEquation failed to produce an item.' };
+  const __res = await app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
+  const itemId = typeof __res === 'string' ? __res : (__res && __res.data && __res.data.registryId);
+  if (!itemId) {
+    return { success: false, action: 'create', error: 'app.createEquation failed to produce an item.' };
+  }
+  const __it = typeof app.getItemById === 'function' ? app.getItemById(itemId) : null;
+  return {
+    success: true,
+    action: 'create',
+    itemId,
+    latex: ${JSON.stringify(input.latex)},
+    bounds: __it && __it.bounds ? { x: __it.bounds.x, y: __it.bounds.y, width: __it.bounds.width, height: __it.bounds.height } : null,
+  };
 })();`.trim();
       }
       case 'morph': {
@@ -5132,12 +5145,12 @@ ${asReturningBody(code)}
         if (input.keyMap !== undefined) morphOpts.keyMap = input.keyMap;
         return `
 // Morph LaTeX equation terms between two items
-(function() {
+(async function() {
   if (typeof app.morphEquation !== 'function') {
     return { success: false, error: 'app.morphEquation unavailable — update FxTool' };
   }
   const resolveRef = ${ITEM_REF_ID_JS};
-  const r = app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
+  const r = await app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
   return Object.assign({ success: !(r && r.ok === false), action: 'morph' }, r || {});
 })();`.trim();
       }
@@ -5147,22 +5160,22 @@ ${asReturningBody(code)}
         if (input.expression) trackerOpts.expression = input.expression;
         return `
 // Create math ValueTracker
-(function() {
+(async function() {
   if (typeof app.createValueTracker !== 'function') {
     return { success: false, error: 'app.createValueTracker unavailable — update FxTool' };
   }
-  const t = app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
+  const t = await app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
   return { success: true, action: 'create_tracker', name: ${JSON.stringify(input.name)}, tracker: t };
 })();`.trim();
       }
       case 'animate_tracker':
         return `
 // Keyframe-animate math ValueTracker
-(function() {
+(async function() {
   if (typeof app.animateValueTracker !== 'function') {
     return { success: false, error: 'app.animateValueTracker unavailable — update FxTool' };
   }
-  const r = app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
+  const r = await app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
   return { success: true, action: 'animate_tracker', name: ${JSON.stringify(input.name)}, result: r };
 })();`.trim();
       case 'get_tracker':
@@ -5176,7 +5189,16 @@ ${asReturningBody(code)}
   return { success: true, action: 'get_tracker', name: ${JSON.stringify(input.name)}, value: val };
 })();`.trim();
       case 'always_redraw': {
-        const spec: Record<string, unknown> = { preset: input.preset };
+        const presetMap: Record<string, string> = {
+          tangentLine: 'tangent_line',
+          secantLine: 'secant_line',
+          pointOnCurve: 'point_on_curve',
+          riemannRects: 'riemann_sum',
+          areaUnderCurve: 'area_under_curve',
+          valueReadout: 'derivative_callout',
+        };
+        const resolvedPreset = (input.preset && presetMap[input.preset]) || input.preset;
+        const spec: Record<string, unknown> = { preset: resolvedPreset };
         if (input.fn !== undefined) spec.fn = input.fn;
         if (input.trackers !== undefined) spec.trackers = input.trackers;
         if (input.xRange !== undefined) spec.xRange = input.xRange;
@@ -5192,12 +5214,12 @@ ${asReturningBody(code)}
         if (input.span !== undefined) spec.span = input.span;
         return `
 // Register dynamic alwaysRedraw item
-(function() {
+(async function() {
   if (typeof app.alwaysRedraw !== 'function') {
     return { success: false, error: 'app.alwaysRedraw unavailable — update FxTool' };
   }
   const resolveRef = ${ITEM_REF_ID_JS};
-  const r = app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
+  const r = await app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
   return Object.assign({ success: !(r && r.ok === false), action: 'always_redraw', id: ${JSON.stringify(input.id)} }, r || {});
 })();`.trim();
       }
@@ -7979,8 +8001,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       case 'svg': {
         const __eeSvg = app.exportEngine;
         if (${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} && __eeSvg && typeof __eeSvg.exportSVGDocument === 'function') {
-          const svgDoc = __eeSvg.exportSVGDocument(${JSON.stringify(svgOpts ?? {})});
-          const svgMarkup = (svgDoc && typeof svgDoc.svg === 'string') ? svgDoc.svg : '';
+          const svgDoc = await __eeSvg.exportSVGDocument(${JSON.stringify(svgOpts ?? {})});
+          const parity = (svgDoc && (svgDoc.parity || svgDoc.parityReport)) || null;
+          const svgMarkup = (svgDoc && typeof svgDoc.svg === 'string') ? svgDoc.svg : (typeof svgDoc === 'string' ? svgDoc : '');
           result = {
             success: true,
             platform,
@@ -7989,8 +8012,8 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             mimeType: 'image/svg+xml',
             size: new Blob([svgMarkup]).size,
             hasAnimations: svgMarkup.includes('<animate') || svgMarkup.includes('@keyframes'),
-            ...(svgDoc && svgDoc.parityReport ? { parityReport: svgDoc.parityReport } : {}),
-            ...(svgDoc && svgDoc.auditOnly ? { auditOnly: true } : {}),
+            ...(parity ? { parityReport: parity, parity } : {}),
+            ...(svgDoc && ${Boolean(svgOpts?.auditOnly)} ? { auditOnly: true } : {}),
           };
         } else {
           const svgString = app.exportAnimatedSVG ? app.exportAnimatedSVG() : app.exportSVGWithCSS();
