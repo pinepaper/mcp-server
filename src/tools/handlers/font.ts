@@ -17,6 +17,7 @@ import { getExportDir, exportFileLink } from '../../utils/export-dir.js';
 import { ErrorCodes } from '../../types/schemas.js';
 import { emitEnsureFont } from '../../types/code-generator.js';
 import { jsLiteral } from '../../utils/js-literal.js';
+import { olderStudioRefusalJs } from '../../utils/older-studio.js';
 
 /** Extensions a font file may have, and the largest one read (the bytes travel into the page as a data URI). */
 const FONT_EXTENSIONS: readonly string[] = ['.ttf', '.otf', '.woff', '.woff2'];
@@ -61,7 +62,7 @@ export type FontHandler = (
 /** The font as bytes the page can hand back: an ArrayBuffer does not survive the trip out of the page, base64 does. */
 const FONT_OTF_CODE = `(function() {
   var fs = app.fontStudio;
-  if (!fs || typeof fs.exportAsOTF !== 'function') return { success: false, error: 'app.fontStudio.exportAsOTF unavailable — update the studio.' };
+  if (!fs || typeof fs.exportAsOTF !== 'function') return ${olderStudioRefusalJs('app.fontStudio.exportAsOTF unavailable — update the studio.', 'app.fontStudio.exportAsOTF')};
   var buf = fs.exportAsOTF();
   var u8 = new Uint8Array(buf && buf.buffer ? buf.buffer : buf);
   if (!u8.length) return { success: false, error: 'the font compiled to no bytes — add glyphs with create_glyph first (see get_status).' };
@@ -72,7 +73,7 @@ const FONT_OTF_CODE = `(function() {
 
 const FONT_JSON_CODE = `(function() {
   var fs = app.fontStudio;
-  if (!fs || typeof fs.exportData !== 'function') return { success: false, error: 'app.fontStudio.exportData unavailable — update the studio.' };
+  if (!fs || typeof fs.exportData !== 'function') return ${olderStudioRefusalJs('app.fontStudio.exportData unavailable — update the studio.', 'app.fontStudio.exportData')};
   var data = fs.exportData();
   return { success: true, fontName: fs.fontName || 'font', glyphs: data && data.glyphs ? Object.keys(data.glyphs).length : null, json: JSON.stringify(data) };
 })();`;
@@ -153,7 +154,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       // shape Font Studio produces, and the shape a naive probe gets wrong.
       const code = `(async function() {
   if (typeof app.checkFont !== 'function') {
-    return { success: false, error: 'app.checkFont unavailable — update the studio. document.fonts.check() is not a substitute: it returns true for a family that does not exist.' };
+    return ${olderStudioRefusalJs('app.checkFont unavailable — update the studio. document.fonts.check() is not a substitute: it returns true for a family that does not exist.', 'app.checkFont')};
   }
   const r = app.checkFont(${JSON.stringify(name)}${text !== undefined ? `, ${JSON.stringify(text)}` : ''});
   // LOADED, BUT DRAWS NONE OF THIS TEXT (CHECKCOVER37). The studio measures availability against the text given, so a
@@ -197,7 +198,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       }
       const code = `(async function() {
   if (typeof app.checkFont !== 'function') {
-    return { success: false, error: 'app.checkFont unavailable — update the studio.' };
+    return ${olderStudioRefusalJs('app.checkFont unavailable — update the studio.', 'app.checkFont')};
   }${emitEnsureFont(name)}
   if (__font && __font.available === false) return { success: false, action: 'load', ...__font, error: __font.warning };
   return { success: true, action: 'load', family: ${JSON.stringify(name)}, available: true, ...(__font || { alreadyLoaded: true }) };
@@ -212,7 +213,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       // flight first — bounded, so a stalled download cannot hang the call.
       const code = `(async function() {
   if (typeof app.fontFallbacks !== 'function') {
-    return { success: false, error: 'app.fontFallbacks unavailable — update the studio.' };
+    return ${olderStudioRefusalJs('app.fontFallbacks unavailable — update the studio.', 'app.fontFallbacks')};
   }
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
     await Promise.race([document.fonts.ready, new Promise(function(r) { setTimeout(r, 5000); })]);
@@ -232,7 +233,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       // already use", which previously had no answer short of reading source.
       const code = `(async function() {
   if (typeof app.listFonts !== 'function') {
-    return { success: false, error: 'app.listFonts unavailable — update the studio. Font families can still be SET by name on a text item; this action only lists them.' };
+    return ${olderStudioRefusalJs('app.listFonts unavailable — update the studio. Font families can still be SET by name on a text item; this action only lists them.', 'app.listFonts')};
   }
   const r = await app.listFonts(${JSON.stringify(opts)});
   return { success: true, ...r };
@@ -383,7 +384,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (typeof textTransform === 'string') spec.textTransform = textTransform;
       const code = `(function() {
   if (typeof app.measureText !== 'function') {
-    return { success: false, error: 'app.measureText unavailable — update FxTool.' };
+    return ${olderStudioRefusalJs('app.measureText unavailable — update FxTool.', 'app.measureText')};
   }
   const m = app.measureText(${JSON.stringify(spec)});
   return { success: true, action: 'measure_text', ...(m || {}) };
@@ -441,7 +442,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       const descLiteral = descriptors ? JSON.stringify(descriptors) : 'undefined';
       const code = `(async function() {
   if (typeof app.registerFont !== 'function') {
-    return { success: false, error: 'app.registerFont unavailable — update FxTool.' };
+    return ${olderStudioRefusalJs('app.registerFont unavailable — update FxTool.', 'app.registerFont')};
   }
   const r = await app.registerFont(${JSON.stringify(name.trim())}, ${JSON.stringify(source)}, ${descLiteral});
   return { success: true, action: 'register_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
@@ -456,7 +457,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       const weightsArg = Array.isArray(weights) && weights.length ? JSON.stringify(weights) : 'undefined';
       const code = `(async function() {
   if (typeof app.loadGoogleFont !== 'function') {
-    return { success: false, error: 'app.loadGoogleFont unavailable — update FxTool.' };
+    return ${olderStudioRefusalJs('app.loadGoogleFont unavailable — update FxTool.', 'app.loadGoogleFont')};
   }
   const r = await app.loadGoogleFont(${JSON.stringify(name.trim())}, ${weightsArg});
   return { success: true, action: 'load_google_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };

@@ -95,6 +95,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   'dollyWorldCamera',
   'ensureHeavyModules',
   'estimateExportSize',
+  'exportAnimatedSVG',
   'exportBVH',
   'exportDotLottie',
   'exportEngine._loadPDFLibraries',
