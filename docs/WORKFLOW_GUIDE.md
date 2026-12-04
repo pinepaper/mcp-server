@@ -702,7 +702,7 @@ of these that applies:
    are the picture the page shows.
 3. **The canvas element as the page shows it** (`method: "element"`, as `canvasOnly: false` does), when the canvas has
    transparent pixels, another visible element is above or beneath it inside its box, or a CSS transform, filter,
-   blend mode or opacity is on it or an ancestor. The reply says why.
+   blend mode, clip, mask or opacity is on it or an ancestor. The reply says why.
 
 ```typescript
 pinepaper_browser_screenshot()
@@ -711,10 +711,11 @@ pinepaper_browser_screenshot()
 // or: {"screenshot":{"method":"element","fallbackReason":"the canvas has transparent pixels (...)"}}
 ```
 
-If the page's own screenshot cannot be taken at all, the canvas's pixels are returned as they are and the reply carries
-`differsFromPage` with the reason.
-
-`fullPage: true` captures the whole viewport, as before.
+The studio's own controls over the canvas (zoom buttons, artboard label, panel toggle) do not count: the canvas read
+leaves them out and names them in `controlsLeftOut`. `fallback: false` returns the canvas's own pixels whatever the page
+shows (transparent where nothing was drawn), without asking the studio for its frame, with `differsFromPage` saying why
+they differ. If the page's own screenshot cannot be taken at all, the canvas's pixels are returned as they are and the
+reply carries `differsFromPage` with the reason. `fullPage: true` captures the whole viewport, as before.
 
 ### Check Metrics to Identify Bottlenecks
 
