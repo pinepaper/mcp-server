@@ -131,7 +131,7 @@ export class BackgroundExportRegistry {
     rec.cancelFn = undefined;
   }
 
-  async cancel(exportId: string): Promise<{ found: boolean; cancelled: boolean; record?: BackgroundExportRecord }> {
+  async cancel(exportId: string): Promise<{ found: boolean; cancelled: boolean; stopped?: boolean; record?: BackgroundExportRecord }> {
     const rec = this.records.get(exportId);
     if (!rec) return { found: false, cancelled: false };
     if (rec.status !== 'running') {
@@ -147,7 +147,8 @@ export class BackgroundExportRegistry {
     if (fn) {
       try { driverCancelled = Boolean(await fn()); } catch { driverCancelled = false; }
     }
-    return { found: true, cancelled: true || driverCancelled, record: rec };
+    // `cancelled` is the job's state (its result will be discarded); `stopped` is whether the studio really stopped encoding.
+    return { found: true, cancelled: true, stopped: driverCancelled, record: rec };
   }
 
   toPublicStatus(rec: BackgroundExportRecord): BackgroundExportPublicStatus {

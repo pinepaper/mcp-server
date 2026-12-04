@@ -5104,7 +5104,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (!cancelled.found) {
             return errorResult(ErrorCodes.INVALID_PARAMS, `No background export with id "${input.exportId}".`, { exportId: input.exportId }, { toolName: 'pinepaper_export_store' });
           }
-          return dataResult(bgRegistry.toPublicStatus(cancelled.record!));
+          return dataResult({
+            ...bgRegistry.toPublicStatus(cancelled.record!),
+            ...(cancelled.stopped === undefined ? {} : { encoderStopped: cancelled.stopped }),
+            ...(cancelled.stopped === false && cancelled.cancelled ? { note: 'The job is marked cancelled and its result will be discarded, but the studio reported no running encode to stop (it may already have finished).' } : {}),
+          });
         }
 
         const controller = options.browserController || getBrowserController();
