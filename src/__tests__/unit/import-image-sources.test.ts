@@ -106,7 +106,11 @@ describe('resolveImageSource', () => {
 
   it('reads a file in a subfolder of process.cwd() when localFiles is allowed, and names the switch when off (#669)', async () => {
     const { mkdir } = await import('node:fs/promises');
-    const { setCapability } = await import('../../utils/capabilities.js');
+    const { setCapability, capabilityAllowed } = await import('../../utils/capabilities.js');
+    // Put the switch back as it was found. Setting it to undefined handed it to the environment, where it is off, and
+    // every test file that ran after this one in the same `bun test` process lost local reads (seven failures in a
+    // full run that never happen file by file: safe-fetch.test.ts and audio-beats-large-source.test.ts).
+    const localFilesBefore = capabilityAllowed('localFiles');
     const sub = join(process.cwd(), '.tmp-sub-' + Date.now());
     const nested = join(sub, 'nested');
     const file = join(nested, 'card.png');
@@ -124,7 +128,7 @@ describe('resolveImageSource', () => {
       expect('error' in denied).toBe(true);
       if ('error' in denied) expect(denied.error).toContain('PINEPAPER_ALLOW_LOCAL_FILES');
     } finally {
-      setCapability('localFiles', undefined);
+      setCapability('localFiles', localFilesBefore);
       await rm(sub, { recursive: true, force: true });
     }
   });
