@@ -768,7 +768,7 @@ pinepaper_add_relation sourceId: "ball" targetId: null relationType: "moves_alon
 **Great for:** Procedural motion along an author-defined trajectory, scripted camera fly-throughs, decorative paths
 
 ### camera_follows
-Camera pans to follow a target item (like Manim MovingCameraScene).
+Camera pans to follow a target item, keeping it in frame as it moves.
 - \`smoothing\`: 0-1 (higher = smoother following)
 - \`offset\`: [x, y] offset from target
 - \`zoom\`: Zoom level to maintain

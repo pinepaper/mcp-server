@@ -571,7 +571,8 @@ export const AnimatesParamsSchema = z.object({
   loop: z.boolean().optional().default(false).describe('Whether to loop the animation'),
 });
 
-// Manim-inspired relation parameter schemas
+// Parameter schemas for the presentation relations: an item grows in, staggers, is indicated or circled, a wave
+// passes through, the camera follows or animates, and one shape or group morphs into another.
 export const GrowsFromParamsSchema = z.object({
   origin: z.enum(['center', 'top', 'bottom', 'left', 'right', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight']).optional().default('center').describe('Growth origin point'),
   duration: z.number().optional().default(1).describe('Growth duration in seconds'),

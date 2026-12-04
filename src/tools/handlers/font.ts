@@ -8,7 +8,7 @@
 
 import type { CallToolResult } from '../../mcp/index.js';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from '../../utils/fs.js';
-import { extname, join, resolve, sep } from 'node:path';
+import { basename, extname, join, resolve, sep } from 'node:path';
 import { env } from '../../utils/env.js';
 import { confineAssetPath } from '../../utils/asset-paths.js';
 import { errorResult, executeOrGenerate, getExecutionMode, type HandlerOptions } from '../handlers.js';
@@ -481,6 +481,11 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
         };
       }
       const fontDir = resolve(rawDir);
+      // FILE NAMES, NOT THE PERSON'S FOLDER PATH (owner's decision, review of #97). The listing goes to the model, and
+      // an absolute path names the person's own folders (often their user name). register_font { filePath } takes the
+      // file name and finds it in PINEPAPER_FONT_DIR, so the name is all a caller needs; `filePath` keeps its key and
+      // now holds that name, and `fontDir` is the folder's own name.
+      const folderName = basename(fontDir) || 'PINEPAPER_FONT_DIR';
       try {
         const fontDirReal = await realpath(fontDir);
         const entries = await readdir(fontDir);
@@ -498,7 +503,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
           fonts.push({
             family: entry.slice(0, -ext.length).replace(/[-_]+/g, ' '),
             filename: entry,
-            filePath: fp,
+            filePath: entry,
             format: ext.slice(1),
             bytes: st.size,
           });
@@ -506,11 +511,12 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
         return {
           content: [{
             type: 'text' as const,
-            text: JSON.stringify({ success: true, configured: true, fontDir, count: fonts.length, fonts }, null, 2),
+            text: JSON.stringify({ success: true, configured: true, fontDir: folderName, count: fonts.length, fonts }, null, 2),
           }],
         };
       } catch (err) {
-        return errorResult(ErrorCodes.EXECUTION_ERROR, `Could not list PINEPAPER_FONT_DIR (${fontDir}): ${err instanceof Error ? err.message : String(err)}`);
+        const why = (err instanceof Error ? err.message : String(err)).split(fontDir).join(folderName);
+        return errorResult(ErrorCodes.EXECUTION_ERROR, `Could not list PINEPAPER_FONT_DIR (${folderName}): ${why}`);
       }
     }
     default:

@@ -3570,8 +3570,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_EXECUTION_MODE` | `puppeteer` (execute in a real browser) or `code` (return generated code only) | `puppeteer` |
 | `PINEPAPER_PUPPETEER_FROM` | An absolute project folder to load `puppeteer` / `puppeteer-core` from, for a strict layout (pnpm `hoist=false`, Yarn PnP strict) where the server cannot see its project's packages | unset |
 | `PINEPAPER_CHROME_PATH` | A Chromium-based browser for the canvas tools when full `puppeteer` is not installed (the Desktop extension uses your installed Chrome by default) | installed Google Chrome |
-| `PINEPAPER_FONT_DIR` | A folder of `.ttf`/`.otf`/`.woff`/`.woff2` files that `pinepaper_font` `list_local_fonts` lists and `register_font { filePath }` reads (regular files inside it only, at most 16 MiB; links that lead out are refused). A font read from it is sent to the studio page as bytes. Unset: no folder is listed | unset |
-| `PINEPAPER_VERBOSE` | Set to `1` to add the routine `governor.itemsCreated` count to each tool result. Warnings are always shown | off |
+| `PINEPAPER_FONT_DIR` | A folder of `.ttf`/`.otf`/`.woff`/`.woff2` files that `pinepaper_font` `list_local_fonts` lists and `register_font { filePath }` reads (the listing gives each file's name, which `register_font` takes; regular files inside it only, at most 16 MiB; links that lead out are refused). A font read from it is sent to the studio page as bytes. Unset: no folder is listed | unset |
+| `PINEPAPER_VERBOSE` | Set to `1` to add the routine `governor.itemsCreated` count to each tool result. A call that created nothing always says `itemsCreated: 0`, and warnings are always shown | off |
 | `PINEPAPER_EXPORT_DIR` | Directory for exported files | `~/Downloads/PinePaper` (`<tmpdir>/pinepaper-exports` where there is no Downloads folder) |
 | `PINEPAPER_LOCALE` | Language locale code | `en` |
 | `PINEPAPER_TOOLKIT` | Toolkit profile (`core`/`full`/`agent`/`diagram`/`map`/`font`/`minimal`/`lane`) | `minimal` (`core` up to 1.7.2) |
