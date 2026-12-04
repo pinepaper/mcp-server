@@ -116,3 +116,37 @@ describe('persistent PINEPAPER_SCENE_DIR store (Item #6)', () => {
     expect(importedStageDoc).toBe(docJson);
   });
 });
+
+describe('scene store file safety (review of #96)', () => {
+  it('creates the folder 0700 and files 0600, and does not write through a planted symlink', async () => {
+    const { symlinkSync, statSync, writeFileSync, readFileSync, lstatSync } = await import('node:fs');
+    const base = makeTempDir();
+    const dir = join(base, 'store');
+    process.env.PINEPAPER_SCENE_DIR = dir;
+    const saved = await saveSceneToStore('first', '{"a":1}');
+    expect(saved.ok).toBe(true);
+    if (process.platform !== 'win32') {
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      expect(statSync(join(dir, 'first.pinepaper.json')).mode & 0o777).toBe(0o600);
+    }
+    const victim = join(base, 'victim.txt');
+    writeFileSync(victim, 'KEEP');
+    symlinkSync(victim, join(dir, 'w.pinepaper.json'));
+    const again = await saveSceneToStore('w', 'OVERWRITTEN');
+    expect(again.ok).toBe(true);
+    expect(readFileSync(victim, 'utf-8')).toBe('KEEP');
+    expect(lstatSync(join(dir, 'w.pinepaper.json')).isSymbolicLink()).toBe(false);
+  });
+
+  it('refuses to read a stored scene that is a symlink', async () => {
+    const { symlinkSync, writeFileSync } = await import('node:fs');
+    const base = makeTempDir();
+    const secret = join(base, 'secret.txt');
+    writeFileSync(secret, 'SECRET');
+    await saveSceneToStore('seed', '{}');
+    symlinkSync(secret, join(base, 'evil.pinepaper.json'));
+    const loaded = await loadSceneFromStore('evil');
+    expect(loaded.ok).toBe(false);
+    if (!loaded.ok) expect(loaded.error).toContain('regular file');
+  });
+});

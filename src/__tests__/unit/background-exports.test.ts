@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { getBackgroundExportRegistry, resetBackgroundExportRegistry } from '../../tools/background-exports.js';
+import { BackgroundExportRegistry, getBackgroundExportRegistry, resetBackgroundExportRegistry } from '../../tools/background-exports.js';
 import { startProgress } from '../../utils/progress.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { ExportStoreInputSchema, AgentExportInputSchema } from '../../types/schemas.js';
@@ -118,5 +118,18 @@ describe('background exports & progress polling (Item #5)', () => {
       { executeInBrowser: true, browserController: mockController as never },
     );
     expect((finalRes.content[0] as { text: string }).text).toContain('<svg');
+  });
+});
+
+describe('cancel reports whether the studio really stopped (review of #96)', () => {
+  it('says stopped: false when the driver had nothing to stop, and stopped: true when it did', async () => {
+    const r = new BackgroundExportRegistry();
+    const none = r.register({}, () => false);
+    const a = await r.cancel(none.exportId);
+    expect(a.cancelled).toBe(true);
+    expect(a.stopped).toBe(false);
+    const some = r.register({}, () => true);
+    const b = await r.cancel(some.exportId);
+    expect(b.stopped).toBe(true);
   });
 });
