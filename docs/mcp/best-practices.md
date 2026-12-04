@@ -20,6 +20,19 @@ Screenshots are expensive. Use them strategically:
 
 **Rule of Thumb:** Take 1 screenshot per creative task, not per operation.
 
+**What the screenshot shows.** By default (`canvasOnly: true`) the screenshot is the design alone. A current studio
+draws its own frame for it: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the
+selection marks (`{"screenshot":{"method":"frame"}}`). Where the studio has no frame call (an older build), the canvas's
+own pixels are read with `canvas.toDataURL()` when that is what the page shows in the canvas's box
+(`{"screenshot":{"method":"canvas"}}`). When it is not, it takes a screenshot of the canvas element as the page shows
+it (what `canvasOnly: false` always does) and says why
+(`{"screenshot":{"method":"element","fallbackReason":"..."}}`). It falls back when the canvas has transparent pixels
+(the page colour or a stage drawn beneath shows through), when another visible element sits above or beneath the canvas
+inside its box (an overlay, a second canvas, an on-canvas control), or when a CSS transform, filter, blend mode or
+opacity is on the canvas or an ancestor. `fullPage: true` is unchanged: the whole viewport. Note that an older studio
+page shows its zoom buttons and artboard label over the canvas, so there the default usually comes back as `element`,
+with those controls in the picture.
+
 ### 2. Batch Operations
 
 Instead of:
