@@ -29,6 +29,9 @@ deform_fluid_bleed
 deform_fold
 deform_inflate
 deform_melt
+deform_modal_breathe
+deform_modal_chord
+deform_modal_jiggle
 deform_pinch
 deform_ripple
 deform_shear
