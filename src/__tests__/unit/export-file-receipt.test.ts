@@ -1,12 +1,17 @@
-import { describe, it, expect } from 'bun:test';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { describe, it, expect, afterAll } from 'bun:test';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { exportFileReceipt, sha256OfFile } from '../../tools/export-file-receipt.js';
 
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
 describe('export file receipt (hash first)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pp-receipt-'));
+  const dir = tempDir('pp-receipt-');
   const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251));
   const file = join(dir, 'x.mp4');
   writeFileSync(file, bytes);

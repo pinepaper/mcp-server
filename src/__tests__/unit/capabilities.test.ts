@@ -5,7 +5,7 @@
  * runs nothing, and that the export folder (the server's own results) stays readable.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { handleToolCall, getExportDir } from '../../tools/handlers.js';
@@ -13,6 +13,11 @@ import { setCapability, capabilityAllowed, capabilityRefusal, securityBoundaryNo
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { setFfmpegRunner, verifyWithFfprobe } from '../../tools/export-file-receipt.js';
 import { run as ffmpegAddonRun } from '../../../packages/mcp-ffmpeg/index.js';
+
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 function controller() {
   const codes: string[] = [];
@@ -133,7 +138,7 @@ describe('without the ffmpeg runner (the npm package)', () => {
   afterAll(() => setFfmpegRunner(ffmpegAddonRun));
   it('the receipt says the file was not read back and where it is', async () => {
     setFfmpegRunner(null);
-    const f = join(mkdtempSync(join(tmpdir(), 'pp-cap-')), 'v.mp4');
+    const f = join(tempDir('pp-cap-'), 'v.mp4');
     writeFileSync(f, 'x');
     const r = await verifyWithFfprobe(f, { container: 'mp4', codec: 'avc1', width: 2, height: 2, fps: 30, durationS: 1, frames: 30, audio: null } as never);
     expect(r.tool).toBeNull();

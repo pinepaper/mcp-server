@@ -2,19 +2,24 @@
  * Exports land where a Desktop user can find them, come back as resource_links,
  * and resources/read serves them from the export folder only (utils/export-dir.ts).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, writeFileSync, symlinkSync, mkdirSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, writeFileSync, symlinkSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getExportDir, exportFileLink, readExportFile, EXPORT_READ_MAX_BYTES } from '../../utils/export-dir.js';
 import { allowedAssetRoots } from '../../utils/asset-paths.js';
 
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
 let saved: string | undefined;
 let dir: string;
 beforeEach(() => {
   saved = process.env.PINEPAPER_EXPORT_DIR;
-  dir = mkdtempSync(join(tmpdir(), 'pp-export-dir-'));
+  dir = tempDir('pp-export-dir-');
   process.env.PINEPAPER_EXPORT_DIR = dir;
 });
 afterEach(() => { if (saved === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = saved; });
@@ -56,7 +61,7 @@ describe('readExportFile', () => {
   });
 
   it('refuses a file outside the export folder, including through a symlink', async () => {
-    const outside = mkdtempSync(join(tmpdir(), 'pp-outside-'));
+    const outside = tempDir('pp-outside-');
     writeFileSync(join(outside, 'secret.txt'), 'x');
     expect((await readExportFile(pathToFileURL(join(outside, 'secret.txt')).href)).ok).toBe(false);
     mkdirSync(join(dir, 'sub'));

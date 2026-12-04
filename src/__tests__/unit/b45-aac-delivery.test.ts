@@ -1,12 +1,17 @@
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'bun:test';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deliverAacIfOpus, isOpusMp4, setFfmpegRunner, currentFfmpegRunner } from '../../tools/export-file-receipt.js';
 
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
 const opusResult = { video: { audioCodec: 'opus', encode: { container: 'mp4', codec: 'avc1', width: 640, height: 360, fps: 30, durationS: 2, frames: 60 } } };
 const aacResult = { video: { audioCodec: 'aac', encode: { container: 'mp4', codec: 'avc1', width: 640, height: 360, fps: 30, durationS: 2, frames: 60 } } };
-const file = () => { const d = mkdtempSync(join(tmpdir(), 'b45-')); const f = join(d, 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
+const file = () => { const d = tempDir('b45-'); const f = join(d, 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
 // Put back exactly the runner that was in place: the suites after this one read the real ffprobe through it.
 let prior: ReturnType<typeof currentFfmpegRunner>;
 beforeAll(() => { prior = currentFfmpegRunner(); });
