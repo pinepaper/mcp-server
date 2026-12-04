@@ -2821,7 +2821,7 @@ export const AgentExportInputSchema = z.object({
   perScene: z.boolean().optional().describe('mp4 / webm of a scene chain: export it as one cached segment per scene, joined without re-encoding, so after an edit only the scenes that changed are rendered again. Needs your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); a chain this cannot cache (crossfades, cut sounds) is exported whole and the result says why.'),
   parallel: z.number().int().min(1).max(8).optional().describe('mp4 / webm: split a long or heavy timeline into up to N contiguous whole-frame worker segments across isolated browser pages and join with ffmpeg (-c copy video, clean seam audio). Automatically clamped by host CPU cores and frame count; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Requires your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); falls back to single-page export with a note when unavailable.'),
   estimateOnly: z.boolean().optional().default(false).describe('Preflight only: return the estimated file size AND what this scene would lose to this format, rendering nothing. Use before a long or high-quality export to check the size first. Modeled for mp4/webm/gif; png/pdf/svg return confidence "none" because no dimension-based model exists for them; wav is reported as "exact", because uncompressed PCM size is arithmetic rather than a guess.'),
-  background: z.boolean().optional().default(false).describe('Start the export in the background and return { exportId, status: "running" } immediately instead of blocking the tool call. Poll pinepaper_export_store { action: "status", exportId } for progress %, retrieve the final reply with action "result", or stop it with action "cancel".'),
+  background: z.boolean().optional().default(false).describe('Start the export in the background and return { exportId, status: "running" } immediately instead of blocking the tool call. Poll pinepaper_export_store { action: "status", exportId } for progress %, retrieve the final reply with action "result", or stop it with action "cancel". One export at a time: while a background export runs, another export (background or not) is refused with its exportId.'),
   // NTSC rates (round 9 FF, 1.75): CTV / OTT spots require 29.97 and it was
   // refused as "Expected integer", though the engine exports true 30000/1001.
   // A rational string ('30000/1001') or the NTSC decimals snap to the exact
@@ -4638,14 +4638,14 @@ export const ExportSceneInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
   full: z.boolean().optional().describe('Save a RESTORABLE project document to a file (keyframes, relations, rigging, scene chains), not the summary. Restore it with pinepaper_import_scene.'),
   name: z.string().optional().describe('full: a name recorded in the document.'),
-  projectId: z.string().optional().describe('Save into the persistent project store (PINEPAPER_SCENE_DIR, default ~/.pinepaper/scenes) under this key so later sessions can restore by projectId. Implies full: true.'),
+  projectId: z.string().optional().describe('Save into the persistent project store (PINEPAPER_SCENE_DIR, default ~/.pinepaper/scenes) under this key so later sessions can restore by projectId. Implies full: true. 1-96 characters of A-Z a-z 0-9 . _ - (not starting or ending with . or -); any other id is refused, not rewritten. With PINEPAPER_SCENE_DIR unset, the first save asks the person to allow the default folder; without a Yes nothing is written.'),
   description: z.string().optional().describe('Optional note saved alongside projectId in the persistent scene store.'),
   listProjects: z.boolean().optional().describe('List saved projectIds in PINEPAPER_SCENE_DIR without touching the browser canvas.'),
 });
 
 export const ImportSceneInputSchema = z.object({
   path: z.string().min(1).optional().describe('The project document a full pinepaper_export_scene saved (absolute path, or relative to the server working directory).'),
-  projectId: z.string().min(1).optional().describe('Restore a persistent project previously saved via pinepaper_export_scene { projectId } in PINEPAPER_SCENE_DIR.'),
+  projectId: z.string().min(1).optional().describe('Restore a persistent project previously saved via pinepaper_export_scene { projectId } in PINEPAPER_SCENE_DIR (the same allowed form; reading never asks).'),
   strict: z.boolean().optional().describe('Refuse a document with validation problems (default true). false loads anyway and returns the problems as warnings.'),
   registerCustomRelations: z.boolean().optional().describe('Register the custom relation definitions saved in the file before loading it, so its relations of those types run. Their compute and apply code runs in the studio: pass true only for a file you trust (one this server saved). Default false: the result names them.'),
 }).refine((v) => Boolean(v.path || v.projectId), {

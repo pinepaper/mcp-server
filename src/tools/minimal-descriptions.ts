@@ -170,7 +170,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Export ---
   pinepaper_export_svg: 'Export canvas as SVG (SMIL/CSS/static, textToPath outlines, or parity audit); for Lottie JSON/.lottie locally use pinepaper_interchange.',
   pinepaper_export_training_data: 'Export instruction/code pairs for LLM training.',
-  pinepaper_export_scene: 'Scene summary for inspection; full: true saves a restorable project document to a file. {full?, name?}',
+  pinepaper_export_scene: 'Scene summary; full: true saves a restorable project file; projectId saves it in the scene store (first save may ask). {full?, name?, projectId?, description?, listProjects?}',
   pinepaper_look: "Restyle an item / subtree / the scene as a look (8-bit, blueprint, ink sketch…). action: list|describe (fidelity!)|apply {look, target}|remove|get|grid.",
   pinepaper_original_character: 'Original characters from a base (person|robot|cat|bird|blob) + variant. action: bases|describe (read first)|random {base, seed}|create {base, variant, at}.',
   pinepaper_morph_sequence: 'One element through N states, no cuts: {itemId, states:[{at, to | shape}], camera?: true (rides the morphs), sound?: true}.',
@@ -187,7 +187,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_draw_sashiko: 'Japanese sashiko running-stitch pattern on ground cloth: seigaiha, asanoha, hishi, kaki_no_hana. {pattern?, threadColor?, groundColor?, scale?}',
   pinepaper_draw_subdivision: 'Recursive rectangle composition: mondrian, swiss, bauhaus, minimal. {preset?, seed?, maxDepth?, accentColors?, bounds?}',
   pinepaper_ui_kit: 'Product UI mockups on brand. action: phone_lock_screen (notifications + typing prompt) | notification | prompt_box | toggle | ad_card | calendar_card. {action, brand?}',
-  pinepaper_import_scene: 'Restore a scene from a full export file (replaces the scene); returns counts to compare. {path, strict?}',
+  pinepaper_import_scene: 'Restore a scene from a full export file or a stored projectId (replaces the scene); returns counts. {path | projectId, strict?, registerCustomRelations?}',
 
   // --- Browser ---
   pinepaper_browser_connect: 'Connect to PinePaper Studio browser instance.',
@@ -206,7 +206,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_agent_end_job: 'End job and get summary with screenshot.',
   pinepaper_agent_reset: 'Quick canvas reset without page refresh.',
   pinepaper_agent_batch_execute: 'Primitive ops in ONE call: canvas, items, keyframes ("$0","$1"), relations, masks, effects, play_timeline (REQUIRED). Styled scenes, characters, titles: their own tools first.',
-  pinepaper_agent_export: 'Export video, stills, apng, ads, captions or wav (format enum). platform: instagram|tiktok|youtube|twitter. framing: canvas|camera. scale 0.1-1. Fail: export_store list.',
+  pinepaper_agent_export: 'Export video, stills, apng, ads, captions or wav (format enum). platform: instagram|tiktok|youtube|twitter. framing: canvas|camera. scale 0.1-1. background: true→exportId. Fail: export_store list.',
   pinepaper_export_store: 'Recover held exports & poll background exports. action: list|save|release|status|result|cancel (most need exportId).',
   pinepaper_agent_analyze: 'Analyze canvas content for export recommendations.',
 

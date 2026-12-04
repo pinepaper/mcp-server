@@ -139,7 +139,7 @@ SHAPE TYPES: ${DIAGRAM_SHAPES}.`,
   // -------------------------------------------------------------------------
   // agent_export
   // -------------------------------------------------------------------------
-  pinepaper_agent_export: `Export video, stills, animation, ads, captions or audio. Formats: ${AgentExportFormatSchema.options.join(', ')}. Quality: draft, standard, high — compression, and a default frame rate (15/30/60) that fps overrides. Video size control is scale 0.1-1, not a bitrate; scale 0.5 + quality draft is the fast preview. Framing: canvas (default) or camera (camera_animates viewport — video formats only).`,
+  pinepaper_agent_export: `Export video, stills, animation, ads, captions or audio. Formats: ${AgentExportFormatSchema.options.join(', ')}. Quality: draft, standard, high — compression, and a default frame rate (15/30/60) that fps overrides. Video size control is scale 0.1-1, not a bitrate; scale 0.5 + quality draft is the fast preview. Framing: canvas (default) or camera (camera_animates viewport — video formats only). background: true answers an exportId at once (one export at a time); read it with pinepaper_export_store status/result/cancel.`,
 
   // -------------------------------------------------------------------------
   // design_system
