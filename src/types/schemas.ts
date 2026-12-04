@@ -2888,7 +2888,7 @@ export const AgentExportInputSchema = z.object({
     ctaItemId: z.string().min(1).optional().describe('The item whose bounds are the click target. html5-ad: optional (default: the whole ad). playable: required — a playable is interactive, so only the CTA clicks through. The hotspot is where the item is at export time; it does not follow an animated CTA.'),
     maxBytes: z.number().int().positive().optional().describe('Size budget for the upload (the zip for html5-ad, the HTML for playable). html5-ad defaults to 150000: Google Ads display HTML5 is 150 KB; some uploads allow 600 KB — set it to your network\'s figure. Over budget is a fidelity warning, not a refusal.'),
   }).optional().describe('html5-ad / playable options.'),
-  transparent: z.boolean().optional().describe('apng: keep the alpha channel (the default; false fills the background colour). webm: true writes a VP9 alpha channel where the studio supports it (result.video.alpha confirms it).'),
+  transparent: z.boolean().optional().describe('png / webp still: true keeps the alpha channel; without it a page with no background is filled with the studio page colour (white), and fidelity says so. apng: keep the alpha channel (the default; false fills the background colour). webm: true writes a VP9 alpha channel where the studio supports it (result.video.alpha confirms it).'),
   alphaQuantizer: z.number().int().min(0).max(63).optional().describe('webm with transparent: quality of the alpha stream, 0 = lossless … 63 (the studio\'s default otherwise).'),
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
@@ -2966,8 +2966,8 @@ export const AgentExportInputSchema = z.object({
     if (val.format === 'playable' && (!val.ad?.ctaItemId || !val.ad?.clickUrl)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ad'], message: 'a playable needs ad.ctaItemId (the install button — only it clicks through, so the rest stays playable) and ad.clickUrl (the store URL it opens).' });
     }
-    if (val.transparent !== undefined && val.format !== 'apng' && val.format !== 'webm') {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['transparent'], message: 'transparent applies to apng and webm: png keeps alpha already, and mp4 (H.264) / gif cannot carry it. For animation with alpha, export "webm" or "apng".' });
+    if (val.transparent !== undefined && !['apng', 'webm', 'png', 'webp'].includes(String(val.format))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['transparent'], message: 'transparent applies to png, webp, apng and webm: jpg, mp4 (H.264) and gif cannot carry an alpha channel. For a still with alpha export "png" or "webp" with transparent: true; for animation, "webm" or "apng".' });
     }
     if (val.alphaQuantizer !== undefined && !(val.format === 'webm' && val.transparent === true)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['alphaQuantizer'], message: 'alphaQuantizer applies to a transparent webm (format "webm", transparent: true).' });

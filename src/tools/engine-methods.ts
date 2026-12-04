@@ -314,6 +314,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'getUnitGridEnabled',
   'hashFrame',
   'instantiateOntology',
+  'isPageTransparent',
   'itemRegistry.get',
   'itemRegistry.rebind',
   'listContraptions',

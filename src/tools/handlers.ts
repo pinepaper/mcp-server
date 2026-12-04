@@ -1259,7 +1259,9 @@ export function noteEncoderRan(exportResult: unknown): void {
   if (v.bitrateCeilingHeld === false) {
     const who = `the encoder that ran: ${codec || 'codec not reported'}${hw ? `, hardwareAcceleration ${hw}` : ''}${v.bitrateMode ? `, bitrateMode ${v.bitrateMode}` : ''}.`;
     const tag = (w: unknown) => (typeof w === 'string' && /^bitrate_exceeded/.test(w)) || (!!w && typeof w === 'object' && (w as { code?: unknown }).code === 'bitrate_exceeded');
-    for (const list of [r!.warnings, v.warnings]) {
+    // fidelity.warnings holds its own copy of each coded video warning (the export code makes one), and it is the
+    // block an agent reads first: left out, the reply carried the corrected advice and the studio's stale one together.
+    for (const list of [r!.warnings, v.warnings, (r as { fidelity?: { warnings?: unknown } }).fidelity?.warnings]) {
       if (!Array.isArray(list)) continue;
       list.forEach((w, i) => {
         if (!tag(w)) return;
