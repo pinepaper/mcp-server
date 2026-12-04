@@ -8881,7 +8881,11 @@ Returns a base64-encoded PNG image of the canvas.`,
       properties: {
         canvasOnly: {
           type: 'boolean',
-          description: 'The picture of the design alone (default: true). Where the studio offers its own frame, the picture is that frame: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the selection marks. Otherwise the canvas\'s own pixels are read when they are what the page shows in its box; when they are not (transparent pixels over the page, another element above or beneath the canvas, a CSS transform, filter or opacity), the canvas element is captured as the page shows it. The reply names the method (frame, canvas or element) and, on a fallback, the reason. Pass false to always capture the element (or fullPage: true for the viewport).',
+          description: 'The picture of the design alone (default: true). Where the studio offers its own frame, the picture is that frame: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the selection marks. Otherwise the canvas\'s own pixels are read when they are what the page shows in its box. The editor\'s own controls over the canvas (zoom buttons, artboard label, panel toggle) are left out, as before, and named in controlsLeftOut. When the pixels are not the picture (transparent pixels over the page, another element above the canvas or showing through it, a CSS transform, filter, clip, mask or opacity), the canvas element is captured as the page shows it. The reply names the method (frame, canvas or element) and, on a fallback, the reason. Pass false to always capture the element (or fullPage: true for the viewport).',
+        },
+        fallback: {
+          type: 'boolean',
+          description: 'With canvasOnly (default true): pass false to get the canvas\'s own pixels as they are, even when the page shows something else there (transparent where nothing was drawn). The studio\'s frame is not asked for. The reply then says how the pixels differ from the page, in differsFromPage.',
         },
         fullPage: {
           type: 'boolean',

@@ -4177,7 +4177,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         const fullPage = args.fullPage === true;
         const canvasOnly = fullPage ? false : args.canvasOnly !== false;
-        const screenshot = await controller.takeScreenshot({ canvasOnly, fullPage });
+        // fallback: false (the canvas's own pixels whatever the page shows) is passed only when asked for.
+        const screenshot = await controller.takeScreenshot({ canvasOnly, fullPage, ...(args.fallback === false ? { fallback: false } : {}) });
 
         if (!screenshot) {
           // Capture canvas state for debugging
