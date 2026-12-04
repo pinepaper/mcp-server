@@ -14,7 +14,7 @@ import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engin
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { jsLiteral } from '../utils/js-literal.js';
-import { olderStudioRefusalJs } from '../utils/older-studio.js';
+import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -3838,10 +3838,13 @@ function generateExportSVGCode(options?: ExportSvgInput): string {
   if (!hasDocOpts) {
     return `
 // Export animated SVG. An export that produced nothing is a failure, named, not a success with an empty string.
-const svgString = app.exportAnimatedSVG();
-(typeof svgString !== 'string' || svgString.length === 0)
-  ? ({ success: false, step: 'export', error: 'export failed at the export step: exportAnimatedSVG returned ' + (svgString === '' ? 'an empty string' : (svgString === null ? 'null' : typeof svgString)) + ', so there is no SVG to return' })
-  : ({ success: true, svgString, hasAnimations: svgString.includes('<animate') });
+// A studio without exportAnimatedSVG gets the older-studio refusal, not "is not a function" (review of #102, C7).
+const svgString = typeof app.exportAnimatedSVG === 'function' ? app.exportAnimatedSVG() : undefined;
+(typeof app.exportAnimatedSVG !== 'function')
+  ? ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update FxTool', 'app.exportAnimatedSVG')}
+  : (typeof svgString !== 'string' || svgString.length === 0)
+    ? ({ success: false, step: 'export', error: 'export failed at the export step: exportAnimatedSVG returned ' + (svgString === '' ? 'an empty string' : (svgString === null ? 'null' : typeof svgString)) + ', so there is no SVG to return' })
+    : ({ success: true, svgString, hasAnimations: svgString.includes('<animate') });
 `.trim();
   }
   const docOpts = {
@@ -4400,7 +4403,7 @@ function generateBatchCreateCode(items: BatchCreateItem[]): string {
     const r${i} = await (async function() {
 ${body}
     })();
-    if (r${i} && r${i}.success === false) errors.push({ index: ${i}, error: r${i}.error });
+    if (r${i} && r${i}.success === false) errors.push(r${i}.code === ${JSON.stringify(STUDIO_TOO_OLD_CODE)} ? older(${i}, r${i}) : { index: ${i}, error: r${i}.error });
     else results.push(Object.assign({ index: ${i} }, r${i}));
   } catch (e) { errors.push({ index: ${i}, error: (e && e.message) || String(e) }); }`;
   });
@@ -4409,11 +4412,26 @@ ${body}
 (async function() {
   const results = [];
   const errors = [];
+  // An older studio's refusal: its short sentence per item, what to do said once (review of #102, B4).
+  let advice = null;
+  const older = function (index, r) {
+    const full = String(r.error || '');
+    const short = (typeof r.refusal === 'string' && r.refusal && full.indexOf(r.refusal) === 0) ? r.refusal : full;
+    advice = advice || full.slice(short.length).trim() || null;
+    return { index: index, error: short, code: r.code, studioBuild: r.studioBuild === undefined ? null : r.studioBuild, missing: r.missing };
+  };
 ${blocks.join('\n')}
   if (app.historyManager) app.historyManager.saveState();
   // Bulk creates skipped their redraws: one for the batch.
   try { if (typeof paper !== 'undefined' && paper.view) paper.view.draw(); } catch (_) { /* the frame loop draws */ }
-  return { success: errors.length === 0, items: results, count: results.length, errors: errors };
+  const out = { success: errors.length === 0, items: results, count: results.length, errors: errors };
+  if (advice) {
+    const old = errors.find(function (e) { return e.code; });
+    out.error = errors.length + ' of ' + (results.length + errors.length) + ' items were not created: ' + errors.map(function (e) { return 'item ' + e.index + ': ' + e.error; }).join('; ') + ' ' + advice;
+    out.code = old.code;
+    out.studioBuild = old.studioBuild;
+  }
+  return out;
 })();`.trim();
 }
 
@@ -6733,8 +6751,22 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       return [{ code: 'LINT_FAILED', severity: 'info', message: 'the scene lint could not run: ' + ((e && typeof e.message === 'string' && e.message) || 'no reason given') }];
     }
   };
+  // AN OLDER STUDIO'S REFUSAL (code STUDIO_TOO_OLD) keeps its code, its build and what is missing on the op, and its
+  // short sentence as the op's reason; the advice (what to do) is said once, on the batch (review of #102, B4).
+  const _older = (v) => {
+    if (!v || typeof v !== 'object' || v.code !== ${JSON.stringify(STUDIO_TOO_OLD_CODE)}) return null;
+    const full = String(v.error || '');
+    const short = (typeof v.refusal === 'string' && v.refusal && full.indexOf(v.refusal) === 0) ? v.refusal : full;
+    return { code: v.code, studioBuild: v.studioBuild === undefined ? null : v.studioBuild, missing: v.missing, refusal: short, advice: full.slice(short.length).trim() };
+  };
+  const _olderFields = (o) => (o ? { code: o.code, studioBuild: o.studioBuild, missing: o.missing } : {});
+  const _adviceOnce = (base) => {
+    const o = results.find((r) => r.__advice);
+    return o ? { error: base + (base ? ' ' : '') + o.__advice, code: ${JSON.stringify(STUDIO_TOO_OLD_CODE)}, studioBuild: o.studioBuild } : { error: base };
+  };
+  const _strip = (list) => list.map((r) => { if (!r.__advice) return r; const c = Object.assign({}, r); delete c.__advice; return c; });
   // Every failed op as { step, itemId, reason }, beside the per-op results.
-  const _failures = () => results.filter((r) => !r.success).map((r) => ({ step: r.step, itemId: r.itemId, reason: r.reason }));
+  const _failures = () => results.filter((r) => !r.success).map((r) => Object.assign({ step: r.step, itemId: r.itemId, reason: r.reason }, r.code ? { code: r.code, studioBuild: r.studioBuild } : {}));
   // ONE UNDO SNAPSHOT FOR THE BATCH, NOT ONE PER OP. Each create saved a full-project snapshot
   // (exportJSON), so a batch on a big scene cost O(items) per op: 200 creates on 2,000 items took
   // 14 s against 0.76 s for the bare creates. History batch mode skips the per-op saves; the batch
@@ -6756,17 +6788,20 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   const __op = async (index, type, step, opItem, claims, fn) => {
     try {
       const result = await fn();
-      const failed = _opFailure(result);
-      if (failed) {
+      const failedFull = _opFailure(result);
+      if (failedFull) {
+        const old = _older(result);
+        const failed = old && typeof old.refusal === 'string' ? old.refusal : failedFull;
         const itemId = (result && typeof result.itemId === 'string') ? result.itemId : opItem();
-        ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; throw e;" : "results.push({ index, success: false, step, itemId, reason: failed, error: failed, result }); success = false;"}
+        ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
         if (claims && result && result.itemId) itemIds.push(result.itemId);
       }
     } catch (opError) {
       const r = _why(opError, 'operation ' + index + ' (' + type + ') threw with no message');
-      results.push({ index, success: false, step, itemId: (opError && typeof opError.itemId === 'string') ? opError.itemId : opItem(), reason: r, error: r });
+      const old = opError && opError.__older ? opError.__older : null;
+      results.push(Object.assign({ index, success: false, step, itemId: (opError && typeof opError.itemId === 'string') ? opError.itemId : opItem(), reason: r, error: r }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {}));
       ${isAtomic ? 'throw opError;' : 'success = false;'}
     }
   };
@@ -6819,9 +6854,9 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (typeof window !== 'undefined' && itemIds.length) {
       window.__pinepaper_batch_item_ids = itemIds;
     }
-    return { success, itemIds, results, operationCount: ${operations.length},
+    return { success, itemIds, results: _strip(results), operationCount: ${operations.length},
       failedCount: _failed.length,
-      ...(_failed.length ? { error: _failed.map((r) => 'op ' + r.index + ': ' + r.error).join('; '), failures: _failures() } : {}),
+      ...(_failed.length ? Object.assign(_adviceOnce(_failed.map((r) => 'op ' + r.index + ': ' + r.error).join('; ')), { failures: _failures() }) : {}),
       canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) };
   } catch (e) {
     __hmEnd();
@@ -6835,9 +6870,9 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const _cs = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 };
     const __fails = _failures();
     const __reason = _why(e, 'the batch failed with no message');
-    return { success: false, error: __reason, itemIds, results, operationCount: ${operations.length},
+    return Object.assign({ success: false, itemIds, results: _strip(results), operationCount: ${operations.length},
       failures: __fails.length ? __fails : [{ step: 'batch', itemId: null, reason: __reason }],
-      canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) };
+      canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) }, _adviceOnce(__reason));
   }
 })();
 `;
