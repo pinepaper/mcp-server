@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, linkSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -152,5 +152,35 @@ describe('scene store file safety (review of #96)', () => {
     const loaded = await loadSceneFromStore('evil');
     expect(loaded.ok).toBe(false);
     if (!loaded.ok) expect(loaded.error).toContain('regular file');
+  });
+});
+
+describe('two ids that differ only in case (review of #101)', () => {
+  // A disk that ignores case (macOS by default, Windows) opens "p1.pinepaper.json" as the file "P1.pinepaper.json".
+  // This sandbox's disk does not, so the case is made with a hard link: two names, ONE file, which is exactly what such
+  // a disk does. The check looks at the file, not at the names, so it is the same check there.
+  it('refuses a save whose name opens a project saved under the same id in another case, and leaves that file alone', async () => {
+    const dir = makeTempDir();
+    const first = await saveSceneToStore('Hero', '{"kind":"pinepaper.project","formatVersion":"1","a":1}');
+    expect(first.ok).toBe(true);
+    linkSync(join(dir, 'Hero.pinepaper.json'), join(dir, 'hero.pinepaper.json'));
+    const second = await saveSceneToStore('hero', '{"kind":"pinepaper.project","formatVersion":"1","b":2}');
+    expect(second.ok).toBe(false);
+    if (!second.ok) {
+      expect(second.error).toContain('"Hero"');
+      expect(second.error).toContain('Nothing was written');
+    }
+    expect(readFileSync(join(dir, 'Hero.pinepaper.json'), 'utf-8')).toContain('"a":1');
+  });
+
+  it('on a disk that tells case apart, "P1" and "p1" are two projects, as before', async () => {
+    const dir = makeTempDir();
+    expect((await saveSceneToStore('P1', '{"kind":"pinepaper.project","formatVersion":"1","a":1}')).ok).toBe(true);
+    expect((await saveSceneToStore('p1', '{"kind":"pinepaper.project","formatVersion":"1","b":2}')).ok).toBe(true);
+    expect(readdirSync(dir).filter((n) => n.endsWith('.pinepaper.json')).sort()).toEqual(['P1.pinepaper.json', 'p1.pinepaper.json']);
+    const p1 = await loadSceneFromStore('P1');
+    expect(p1.ok && p1.json).toContain('"a":1');
+    // Saving the same id again in the same case is an ordinary overwrite.
+    expect((await saveSceneToStore('P1', '{"kind":"pinepaper.project","formatVersion":"1","c":3}')).ok).toBe(true);
   });
 });
