@@ -1388,14 +1388,37 @@ export class PinePaperBrowserController {
       }
 
       if (opts.canvasOnly === true) {
-        const pureCanvas = await this.page.evaluate(() => {
+        const artboardShot = await this.page.evaluate(() => {
+          const prefix = 'data:image/png;base64,';
+          const win = window as unknown as {
+            app?: {
+              canvasSize?: { width?: number; unbounded?: boolean };
+              captureFrameDataURL?: (opts?: Record<string, unknown>) => string;
+            };
+          };
+          const app = win.app;
+          if (app && typeof app.captureFrameDataURL === 'function') {
+            try {
+              const unbounded = Boolean(app.canvasSize?.unbounded);
+              const cw = Number(app.canvasSize?.width);
+              const captureOpts: Record<string, unknown> = { format: 'png' };
+              if (!unbounded && Number.isFinite(cw) && cw > 0) {
+                captureOpts.width = Math.min(Math.round(cw), 1280);
+              }
+              const frameUrl = app.captureFrameDataURL(captureOpts);
+              if (typeof frameUrl === 'string' && frameUrl.startsWith(prefix) && frameUrl.length > prefix.length) {
+                return frameUrl.slice(prefix.length);
+              }
+            } catch {
+              // Fall back to raw canvas element pixels
+            }
+          }
           const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
           if (!c || typeof c.toDataURL !== 'function') return null;
           const url = c.toDataURL('image/png');
-          const prefix = 'data:image/png;base64,';
           return url.startsWith(prefix) && url.length > prefix.length ? url.slice(prefix.length) : null;
         }).catch(() => null);
-        if (pureCanvas) return pureCanvas;
+        if (artboardShot) return artboardShot;
       }
 
       // Try to capture just the canvas element, fallback to full page

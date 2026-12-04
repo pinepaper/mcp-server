@@ -1681,10 +1681,14 @@ export const SetCanvasSizeInputSchema = z.object({
   // small" left a caller to export the preset instead (round 8 BB, 1.48).
   width: z.number().min(100, "a canvas side under 100 px is not supported. For small assets (a 728x90 or 320x50 banner, a 28 px emote) design at 2-4x — e.g. 1456x180 — and export with agent_export region {x:0, y:0, width, height, outputWidth:728, outputHeight:90}. For VIDEO at a small size, design at 2x and export with agent_export scale: 0.5.").max(16384).optional().describe('Canvas width (100-16384; above 8192 Safari / iOS may fail)'),
   height: z.number().min(100, "a canvas side under 100 px is not supported. For small assets (a 728x90 or 320x50 banner, a 28 px emote) design at 2-4x — e.g. 1456x180 — and export with agent_export region {x:0, y:0, width, height, outputWidth:728, outputHeight:90}. For VIDEO at a small size, design at 2x and export with agent_export scale: 0.5.").max(16384).optional().describe('Canvas height (100-16384; above 8192 Safari / iOS may fail)'),
-  preset: z.string().optional().describe('A named size instead of width/height; an unknown name is refused with the known ones listed.'),
-}).refine((v) => !!v.preset || (v.width !== undefined && v.height !== undefined), {
+  preset: z.string().optional().describe('A named size instead of width/height (or "custom" when passing explicit width and height); an unknown name is refused with the known ones listed.'),
+}).refine((v) => {
+  const isCustom = typeof v.preset === 'string' && v.preset.trim().toLowerCase() === 'custom';
+  if (isCustom) return v.width !== undefined && v.height !== undefined;
+  return !!v.preset || (v.width !== undefined && v.height !== undefined);
+}, {
   // {preset} alone was refused for a missing width (1.6.19 gate).
-  message: 'pass width and height, or a preset', path: ['width'],
+  message: 'pass width and height (required for preset "custom"), or a named preset', path: ['width'],
 });
 
 // Export
