@@ -8,10 +8,13 @@ import {
   ExportSvgInputSchema,
   StarPropertiesSchema,
   CreateItemInputSchema,
+  SetCanvasSizeInputSchema,
+  AgentBatchExecuteInputSchema,
 } from '../../types/schemas.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { ACCEPTED_CREATE_PARAMS } from '../../tools/shape-params.js';
+import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 
 const origVerbose = process.env.PINEPAPER_VERBOSE;
 const origFontDir = process.env.PINEPAPER_FONT_DIR;
@@ -238,5 +241,73 @@ describe('10-gap audit PR D coverage', () => {
     }));
     expect(code).toContain('"points": 8');
     expect(code).toContain('"innerRadius": 20');
+  });
+
+  it('Follow-up: set_canvas_size treats preset "custom" with width/height as { width, height } and rejects missing dims', () => {
+    expect(SetCanvasSizeInputSchema.safeParse({ preset: 'custom' }).success).toBe(false);
+    const parsed = SetCanvasSizeInputSchema.parse({ width: 960, height: 540, preset: 'custom' });
+    const code = codeGenerator.generateSetCanvasSize(parsed);
+    expect(code).toContain('app.setCanvasSize({ width: 960, height: 540 })');
+    expect(code).not.toContain('app.setCanvasSize("custom")');
+
+    const batchParsed = AgentBatchExecuteInputSchema.parse({
+      operations: [{ type: 'set_canvas_size', width: 960, height: 540, preset: 'custom' }],
+    });
+    const batchCode = codeGenerator.generateAgentBatchExecute(batchParsed);
+    expect(batchCode).toContain('app.setCanvasSize({ width: 960, height: 540 })');
+  });
+
+  it('Follow-up: takeScreenshot({ canvasOnly: true }) tight-crops via captureFrameDataURL (capped at 1280px) and falls back cleanly', async () => {
+    const ctl = new PinePaperBrowserController();
+    const calls: Array<Record<string, unknown>> = [];
+    (ctl as unknown as { page: unknown }).page = {
+      evaluate: async (fn: () => string | null) => {
+        const origWin = (globalThis as { window?: unknown }).window;
+        const origDoc = (globalThis as { document?: unknown }).document;
+        try {
+          (globalThis as { window: unknown }).window = {
+            app: {
+              canvasSize: { width: 3840, unbounded: false },
+              captureFrameDataURL: (opts: Record<string, unknown>) => {
+                calls.push(opts);
+                return 'data:image/png;base64,TIGHTCROP';
+              },
+            },
+          };
+          (globalThis as { document: unknown }).document = { querySelector: () => null };
+          return fn();
+        } finally {
+          if (origWin === undefined) delete (globalThis as { window?: unknown }).window;
+          else (globalThis as { window: unknown }).window = origWin;
+          if (origDoc === undefined) delete (globalThis as { document?: unknown }).document;
+          else (globalThis as { document: unknown }).document = origDoc;
+        }
+      },
+    };
+    const shot = await ctl.takeScreenshot({ canvasOnly: true });
+    expect(shot).toBe('TIGHTCROP');
+    expect(calls[0]).toEqual({ format: 'png', width: 1280 });
+
+    // Fallback to raw canvas.toDataURL when captureFrameDataURL is unavailable
+    (ctl as unknown as { page: unknown }).page = {
+      evaluate: async (fn: () => string | null) => {
+        const origWin = (globalThis as { window?: unknown }).window;
+        const origDoc = (globalThis as { document?: unknown }).document;
+        try {
+          (globalThis as { window: unknown }).window = {};
+          (globalThis as { document: unknown }).document = {
+            querySelector: () => ({ toDataURL: () => 'data:image/png;base64,FALLBACKCANVAS' }),
+          };
+          return fn();
+        } finally {
+          if (origWin === undefined) delete (globalThis as { window?: unknown }).window;
+          else (globalThis as { window: unknown }).window = origWin;
+          if (origDoc === undefined) delete (globalThis as { document?: unknown }).document;
+          else (globalThis as { document: unknown }).document = origDoc;
+        }
+      },
+    };
+    const fallbackShot = await ctl.takeScreenshot({ canvasOnly: true });
+    expect(fallbackShot).toBe('FALLBACKCANVAS');
   });
 });
