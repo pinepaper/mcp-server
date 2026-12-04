@@ -3869,12 +3869,16 @@ const svgString = app.exportAnimatedSVG();
   if (opts.auditOnly) {
     return { success: false, error: 'app.exportEngine.exportSVGDocument unavailable — update FxTool for SVG parity audits.' };
   }
+  const __asked = Object.keys(opts).filter(function(k) { return k !== 'animated'; });
+  const __staticMissing = opts.animated === false && !(typeof app.exportStaticSVG === 'function');
+  if (__staticMissing) __asked.push('animated');
   const svgString = opts.animated === false && typeof app.exportStaticSVG === 'function'
     ? app.exportStaticSVG()
     : app.exportAnimatedSVG();
+  // This studio has no exportSVGDocument: the options named here were NOT applied, and the file says so.
   return (typeof svgString !== 'string' || svgString.length === 0)
     ? { success: false, step: 'export', error: 'exportAnimatedSVG returned empty SVG' }
-    : { success: true, svgString, hasAnimations: svgString.includes('<animate') };
+    : { success: true, svgString, hasAnimations: svgString.includes('<animate'), ...(__asked.length ? { ignoredOptions: __asked, warning: 'This studio is older than these SVG options (' + __asked.join(', ') + '): they were not applied and the plain animated SVG was returned. Reload the studio page to get the live build.' } : {}) };
 })();`.trim();
 }
 
@@ -8024,7 +8028,8 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             data: svgString,
             mimeType: 'image/svg+xml',
             size: new Blob([svgString]).size,
-            hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes')
+            hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes'),
+            ...(${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} ? { ignoredOptions: ${JSON.stringify(Object.keys(svgOpts ?? {}).filter((k) => (svgOpts as Record<string, unknown>)[k] !== undefined))}, warning: 'This studio is older than these SVG options: they were not applied and the plain animated SVG was returned. Reload the studio page to get the live build.' } : {})
           };
         }
         break;

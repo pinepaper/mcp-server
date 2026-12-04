@@ -7,7 +7,7 @@
  */
 
 import type { CallToolResult } from '../../mcp/index.js';
-import { mkdir, readFile, readdir, stat, writeFile } from '../../utils/fs.js';
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from '../../utils/fs.js';
 import { extname, join, resolve, sep } from 'node:path';
 import { env } from '../../utils/env.js';
 import { confineAssetPath } from '../../utils/asset-paths.js';
@@ -17,6 +17,41 @@ import { getExportDir, exportFileLink } from '../../utils/export-dir.js';
 import { ErrorCodes } from '../../types/schemas.js';
 import { emitEnsureFont } from '../../types/code-generator.js';
 import { jsLiteral } from '../../utils/js-literal.js';
+
+/** Extensions a font file may have, and the largest one read (the bytes travel into the page as a data URI). */
+const FONT_EXTENSIONS: readonly string[] = ['.ttf', '.otf', '.woff', '.woff2'];
+const FONT_FILE_MAX_BYTES = 16 * 1024 * 1024;
+
+function insideDir(path: string, dir: string): boolean {
+  return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+}
+
+/**
+ * The REAL path of a font file inside PINEPAPER_FONT_DIR, or null. Symlinks are resolved on both sides, so a link in
+ * the folder that points elsewhere is not inside it; only a regular file with a font extension and a bounded size is
+ * accepted.
+ */
+async function fontFileInDir(fontDirRaw: string, requested: string): Promise<string | null> {
+  try {
+    const baseReal = await realpath(resolve(fontDirRaw));
+    const real = await realpath(resolve(baseReal, requested));
+    if (!insideDir(real, baseReal)) return null;
+    return real;
+  } catch {
+    return null;
+  }
+}
+
+/** A refusal reason for a path that is not a plain, bounded font file; null when it is one. */
+async function fontFileProblem(path: string): Promise<string | null> {
+  if (!FONT_EXTENSIONS.includes(extname(path).toLowerCase())) {
+    return `only ${FONT_EXTENSIONS.join(', ')} files can be registered as fonts`;
+  }
+  const st = await stat(path);
+  if (!st.isFile()) return 'it is not a regular file';
+  if (st.size > FONT_FILE_MAX_BYTES) return `it is ${st.size} bytes; the limit is ${FONT_FILE_MAX_BYTES}`;
+  return null;
+}
 
 export type FontHandler = (
   args: Record<string, unknown>,
@@ -378,20 +413,18 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (!source && typeof filePath === 'string' && filePath.trim()) {
         const fontDirRaw = (env('PINEPAPER_FONT_DIR') || '').trim();
         let resolvedPath: string | null = null;
-        if (fontDirRaw) {
-          const baseDir = resolve(fontDirRaw);
-          const candidate = resolve(baseDir, filePath);
-          const prefix = baseDir.endsWith(sep) ? baseDir : baseDir + sep;
-          if (candidate === baseDir || candidate.startsWith(prefix)) {
-            resolvedPath = candidate;
-          }
-        }
+        if (fontDirRaw) resolvedPath = await fontFileInDir(fontDirRaw, filePath);
         if (!resolvedPath) {
           const confined = await confineAssetPath(filePath);
           if ('error' in confined) {
             return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { filePath }, { toolName: 'pinepaper_font' });
           }
           resolvedPath = confined.path;
+        }
+        let problem: string | null;
+        try { problem = await fontFileProblem(resolvedPath); } catch (err) { problem = err instanceof Error ? err.message : String(err); }
+        if (problem) {
+          return errorResult(ErrorCodes.INVALID_PARAMS, `font register_font cannot use "${filePath}": ${problem}.`, { filePath }, { toolName: 'pinepaper_font' });
         }
         try {
           const bytes = await readFile(resolvedPath);
@@ -448,13 +481,19 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       }
       const fontDir = resolve(rawDir);
       try {
+        const fontDirReal = await realpath(fontDir);
         const entries = await readdir(fontDir);
         const fonts: Array<{ family: string; filename: string; filePath: string; format: string; bytes: number }> = [];
         for (const entry of entries) {
           const ext = extname(entry).toLowerCase();
           if (!['.ttf', '.otf', '.woff', '.woff2'].includes(ext)) continue;
           const fp = join(fontDir, entry);
-          const st = await stat(fp);
+          // Only a regular file that really lives in the folder: a link that leads out is not listed, and its size is not read.
+          let real: string;
+          try { real = await realpath(fp); } catch { continue; }
+          if (!insideDir(real, fontDirReal)) continue;
+          const st = await stat(real);
+          if (!st.isFile()) continue;
           fonts.push({
             family: entry.slice(0, -ext.length).replace(/[-_]+/g, ' '),
             filename: entry,

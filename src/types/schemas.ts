@@ -2858,7 +2858,7 @@ export const AgentExportInputSchema = z.object({
       lang: z.string().optional(),
     }).optional().describe('PDF document metadata dictionary (Title, Author, Subject, Keywords, Lang).'),
     links: z.array(z.object({
-      url: z.string(),
+      url: z.string().refine((u) => { try { return ['http:', 'https:', 'mailto:', 'tel:'].includes(new URL(u).protocol); } catch { return false; } }, { message: 'link url must be an http, https, mailto or tel address (javascript:, file: and other schemes are refused).' }),
       x: z.number(),
       y: z.number(),
       width: z.number().positive(),
