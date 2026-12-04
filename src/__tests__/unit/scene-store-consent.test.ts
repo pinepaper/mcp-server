@@ -171,6 +171,37 @@ describe('two ids never land on one file (finding 12)', () => {
     }
   });
 
+  it('the nearest allowed id has no dot or hyphen at either end, as before', () => {
+    const nearest = (id: string): string | null => {
+      const r = sanitizeProjectId(id);
+      if (r.ok) return r.slug;
+      const m = /The nearest allowed id is "([^"]*)"/.exec(r.error);
+      return m ? m[1] : null;
+    };
+    expect(nearest('--a--')).toBe('a');
+    expect(nearest('..a.b..')).toBe('a.b');
+    expect(nearest('.-a-.')).toBe('a');
+    expect(nearest('a//')).toBe('a');
+    expect(nearest('//a')).toBe('a');
+    expect(nearest('-.-')).toBeNull();
+    expect(nearest('....')).toBeNull();
+    expect(nearest('a-.-b')).toBe('a-.-b');
+  });
+
+  it('a very long id is refused at once: a long run of hyphens used to take seconds to check', () => {
+    // 200,000 hyphens took about half a minute with the pattern this replaced; read once from each end it is a few ms.
+    const long = `a${'-'.repeat(200_000)}x`;
+    const started = performance.now();
+    const r = sanitizeProjectId(long);
+    const ms = performance.now() - started;
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.length).toBeLessThan(1_000);
+    expect(ms).toBeLessThan(1_000);
+    const edges = sanitizeProjectId(`${'-'.repeat(200_000)}a${'.'.repeat(200_000)}`);
+    expect(edges.ok).toBe(false);
+    if (!edges.ok) expect(edges.error).toContain('The nearest allowed id is "a"');
+  });
+
   it('"a/b" is refused and does not overwrite "a-b"', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-scenes-'));
     temps.push(dir);

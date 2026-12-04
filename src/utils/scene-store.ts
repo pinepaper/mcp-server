@@ -98,6 +98,21 @@ export function resolveSceneDir(): string {
 }
 
 /**
+ * `s` without the dots and hyphens at its two ends, read once from each end. This was a pattern
+ * (`/^[.-]+|[.-]+$/g`) that tries its second half again from every position: on an id of 40,000 hyphens and a
+ * letter it took more than a second, and four times as long for each doubling. An id comes from the caller, so
+ * its length is not ours to trust.
+ */
+function trimDotsAndHyphens(s: string): string {
+  const isEdge = (code: number): boolean => code === 0x2e || code === 0x2d; // "." or "-"
+  let start = 0;
+  let end = s.length;
+  while (start < end && isEdge(s.charCodeAt(start))) start += 1;
+  while (end > start && isEdge(s.charCodeAt(end - 1))) end -= 1;
+  return s.slice(start, end);
+}
+
+/**
  * A projectId is used AS the file name, so it must already be in the allowed form: 1 to 96 characters, only ASCII
  * letters, digits, dot, underscore and hyphen, not starting or ending with a dot or hyphen. An id that would have to be
  * changed is refused, never rewritten: "a/b" and "a-b" once both became "a-b", and two names cut at 96 characters
@@ -105,10 +120,7 @@ export function resolveSceneDir(): string {
  */
 export function sanitizeProjectId(raw: string): { ok: true; slug: string } | { ok: false; error: string } {
   const given = String(raw ?? '');
-  const cleaned = given
-    .trim()
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^[.-]+|[.-]+$/g, '')
+  const cleaned = trimDotsAndHyphens(given.trim().replace(/[^a-zA-Z0-9._-]+/g, '-'))
     .slice(0, MAX_PROJECT_ID_LENGTH);
   if (cleaned && cleaned === given) return { ok: true, slug: cleaned };
   const form = `A projectId is used as the file name, so it must be 1 to ${MAX_PROJECT_ID_LENGTH} characters of A-Z, a-z, 0-9, dot (.), underscore (_) and hyphen (-), not starting or ending with a dot or hyphen, for example "campaign-hero_v2".`;
