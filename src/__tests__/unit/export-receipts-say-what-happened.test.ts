@@ -49,6 +49,13 @@ describe('png / webp stills and the alpha channel', () => {
     }
   });
 
+  it('with no format given (auto, which a still resolves to png in the page) it is said too', () => {
+    const code = exportCode({});
+    const start = code.indexOf('function alphaLoss(fmt) {');
+    const fn = new Function('app', `${code.slice(start, code.indexOf('\n  }\n', start) + 4)}\nreturn alphaLoss;`)(bare) as (fmt: string) => Array<{ code: string }>;
+    expect(fn('png').map((x) => x.code)).toEqual(['alpha_dropped']);
+  });
+
   it('not when alpha was asked for, the page is marked transparent, a background is set, or it is a region', () => {
     expect(alphaLoss({ format: 'png', transparent: true }, bare)).toEqual([]);
     expect(alphaLoss({ format: 'png' }, { ...bare, isPageTransparent: () => true })).toEqual([]);

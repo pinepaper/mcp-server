@@ -7836,7 +7836,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   // generator or pattern backdrop never trips it.
   function alphaLoss(fmt) {
     try {
-      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp') && transparent !== true && !region ? `, ${jsLiteral(format)}` : ''}].indexOf(fmt) === -1) return [];
+      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp' || format === 'auto') && transparent !== true && !region ? (format === 'auto' ? ", 'png', 'webp'" : `, ${jsLiteral(format)}`) : ''}].indexOf(fmt) === -1) return [];
       // A WHOLE-BOARD png / webp still is filled too (STILLALPHA171): the studio paints an unset page with its page
       // colour unless the export asks for alpha or the page is marked transparent. It said nothing, and the note
       // read "loses nothing to png", for a scene whose apng was 96% clear. Only where the studio can say which.

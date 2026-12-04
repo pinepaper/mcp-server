@@ -84,8 +84,9 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
       const second = decodedAudio(b);
       const joined = decodedAudio(out);
       // A 1.0 s 48 kHz AAC segment has 48 frames (49152 samples): 1024 priming + 48000 audio + 128 trailing frame padding.
-      // FFmpeg 9+ clips trailing elst padding on single-segment decode (first.length === 48000), while a stream-copy join
-      // keeps segment 1's full last AAC frame (48128 post-priming samples). Segment 2 therefore starts at firstKeptSamples
+      // FFmpeg 9+ clips trailing elst padding on single-segment decode (first.length === 48000), while a raw decode of the
+      // joined file plays segment 1's full last AAC frame (48128 post-priming samples), whatever the timestamps say.
+      // In this raw decode segment 2 therefore starts at firstKeptSamples
       // (NOT +1024 later, which is what leaving segment 2's priming frame in would produce).
       const priming = ia.edits?.[0]?.mediaTime ?? 0;
       const firstKeptSamples = ia.mdhdDuration - priming;
