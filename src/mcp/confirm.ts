@@ -13,6 +13,7 @@
  *    be obtained and how to go on.
  */
 import { env } from '../utils/env.js';
+import { ffmpegAllowed, ffmpegExplicitlyDenied, setFfmpegAllowed } from '../utils/capabilities.js';
 import type { Server } from './server.js';
 import { maybeElicitForm, type FormElicitationInput } from './elicitation.js';
 
@@ -66,4 +67,67 @@ export function apiKeysUrl(): string | null {
   try { u = new URL(base); } catch { return null; }
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOOPBACK.has(u.hostname))) return null;
   return `${u.origin}/account#service-accounts`;
+}
+
+export interface FfmpegConsentResult {
+  allowed: boolean;
+  declined?: boolean;
+  unsupported?: boolean;
+}
+
+const ffmpegDecisions = new WeakMap<Pick<Server, 'elicitInput'>, 'accepted' | 'declined'>();
+
+/**
+ * Interactive first-run consent for running the user's own FFmpeg/FFprobe on PATH.
+ * Only activates when client supports form elicitation AND the operator did not
+ * explicitly forbid FFmpeg in env; otherwise leaves FFmpeg disabled cleanly.
+ */
+export async function elicitFfmpegConsent(
+  server: Pick<Server, 'elicitInput'>,
+  reason: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<FfmpegConsentResult> {
+  if (ffmpegAllowed()) return { allowed: true };
+  if (ffmpegExplicitlyDenied()) return { allowed: false, declined: true };
+  const cached = ffmpegDecisions.get(server);
+  if (cached === 'accepted') {
+    setFfmpegAllowed(true);
+    return { allowed: true };
+  }
+  if (cached === 'declined') {
+    return { allowed: false, declined: true };
+  }
+  let outcome;
+  try {
+    outcome = await maybeElicitForm(
+      server,
+      {
+        message: `PinePaper needs local FFmpeg on PATH to ${reason}. PinePaper does not download or bundle FFmpeg — it only runs the ffmpeg and ffprobe already installed on your system. Allow local FFmpeg for this session?`,
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            allowFfmpeg: {
+              type: 'boolean',
+              title: 'Allow local FFmpeg on PATH for this session?',
+              default: true,
+            },
+          },
+          required: ['allowFfmpeg'],
+        },
+      },
+      { timeoutMs: opts.timeoutMs ?? ELICITATION_TIMEOUT_MS },
+    );
+  } catch {
+    return { allowed: false, declined: true };
+  }
+  if (outcome.action === 'unsupported') {
+    return { allowed: false, unsupported: true };
+  }
+  if (outcome.action === 'accept' && outcome.content?.allowFfmpeg === true) {
+    ffmpegDecisions.set(server, 'accepted');
+    setFfmpegAllowed(true);
+    return { allowed: true };
+  }
+  ffmpegDecisions.set(server, 'declined');
+  return { allowed: false, declined: true };
 }

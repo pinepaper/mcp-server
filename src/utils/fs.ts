@@ -57,6 +57,7 @@ export const copyFile = p.copyFile;
 export const mkdir = p.mkdir;
 export const mkdtemp = p.mkdtemp;
 export const readFile = p.readFile;
+export const readdir = p.readdir;
 export const realpath = p.realpath;
 export const rename = p.rename;
 export const rm = p.rm;
