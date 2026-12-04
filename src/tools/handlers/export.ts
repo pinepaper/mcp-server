@@ -100,7 +100,9 @@ export const exportHandlers: Record<string, ExportHandler> = {
         }],
       };
     }
-    if (input.projectId !== undefined) {
+    // An empty projectId names no project, as before: the call answers as if it were not given. Any other id must
+    // already be in the allowed form (a blank of spaces is refused, as it was).
+    if (input.projectId !== undefined && input.projectId !== '') {
       const id = sanitizeProjectId(input.projectId);
       if (!id.ok) return errorResult(ErrorCodes.INVALID_PARAMS, id.error, { projectId: input.projectId }, { toolName: 'pinepaper_export_scene' });
     }
