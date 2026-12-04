@@ -62,7 +62,10 @@ export async function restoreStoredProject(
   const res = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
   const page = (res.result ?? null) as { success?: boolean; error?: string } | null;
   if (res.success && page && page.success !== false) return { restored: true, note: `restored project "${projectId}"` };
-  return { restored: false, note: `failed to restore project "${projectId}": ${(page && page.error) || res.error || 'the studio did not load it'}` };
+  // The studio's own words, cut as render_batch cuts a row's error: the page's text is not the server's to pass on whole.
+  const said = String((page && page.error) || res.error || 'the studio did not load it');
+  const cut = said.length > 600 ? `${said.slice(0, 600)}... (cut: ${said.length} characters)` : said;
+  return { restored: false, note: `failed to restore project "${projectId}": ${cut}` };
 }
 
 export type ExportHandler = (
