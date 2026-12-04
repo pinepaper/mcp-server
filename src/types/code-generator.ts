@@ -14,6 +14,7 @@ import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engin
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { jsLiteral } from '../utils/js-literal.js';
+import { olderStudioRefusalJs } from '../utils/older-studio.js';
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -697,19 +698,21 @@ function generateCreateItemCode(
     else if (fillColor !== undefined) eqOpts.color = fillColor;
     if (typeof properties.displayMode === 'boolean') eqOpts.displayMode = properties.displayMode;
     if (typeof properties.id === 'string') eqOpts.id = properties.id;
+    // ONE ASYNC FUNCTION, LIKE EVERY OTHER EMITTER. This was a bare top-level `await` ending in `(__eqOut);`: the
+    // governed runner (an async function body) ran it, but with the governor off, or on a studio that has none, the
+    // code is sent as a plain script and a top-level await is a SyntaxError, so the equation was never made.
     return `
 // Create LaTeX math equation item
-let __eqOut;
-if (typeof app.createEquation !== 'function') {
-  __eqOut = { success: false, error: 'app.createEquation unavailable — update FxTool' };
-} else {
+(async function() {
+  if (typeof app.createEquation !== 'function') {
+    return ${olderStudioRefusalJs('app.createEquation unavailable — update FxTool', 'app.createEquation')};
+  }
   const __eqRes = await app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
   const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
-  __eqOut = __eqId
+  return __eqId
     ? { itemId: __eqId, type: 'equation', latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
     : { success: false, error: 'app.createEquation did not create an equation item.' };
-}
-(__eqOut);`.trim();
+})();`.trim();
   }
 
   // RENDER-TIME SURFACES ARE A TAGGED PLATE.
@@ -3871,10 +3874,14 @@ const svgString = app.exportAnimatedSVG();
     };
   }
   if (opts.auditOnly) {
-    return { success: false, error: 'app.exportEngine.exportSVGDocument unavailable — update FxTool for SVG parity audits.' };
+    return ${olderStudioRefusalJs('app.exportEngine.exportSVGDocument unavailable — update FxTool for SVG parity audits.', 'app.exportEngine.exportSVGDocument')};
   }
   const __asked = Object.keys(opts).filter(function(k) { return k !== 'animated'; });
   const __staticMissing = opts.animated === false && !(typeof app.exportStaticSVG === 'function');
+  // A studio with neither export threw "app.exportAnimatedSVG is not a function" here.
+  if (typeof app.exportAnimatedSVG !== 'function' && !(opts.animated === false && typeof app.exportStaticSVG === 'function')) {
+    return ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update FxTool', 'app.exportEngine.exportSVGDocument or app.exportAnimatedSVG')};
+  }
   if (__staticMissing) __asked.push('animated');
   const svgString = opts.animated === false && typeof app.exportStaticSVG === 'function'
     ? app.exportStaticSVG()
@@ -5128,7 +5135,7 @@ ${asReturningBody(code)}
 // Create LaTeX equation
 (async function() {
   if (typeof app.createEquation !== 'function') {
-    return { success: false, error: 'app.createEquation unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.createEquation unavailable — update FxTool', 'app.createEquation')};
   }
   const __res = await app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
   const itemId = typeof __res === 'string' ? __res : (__res && __res.data && __res.data.registryId);
@@ -5155,7 +5162,7 @@ ${asReturningBody(code)}
 // Morph LaTeX equation terms between two items
 (async function() {
   if (typeof app.morphEquation !== 'function') {
-    return { success: false, error: 'app.morphEquation unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.morphEquation unavailable — update FxTool', 'app.morphEquation')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
   const r = await app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
@@ -5170,7 +5177,7 @@ ${asReturningBody(code)}
 // Create math ValueTracker
 (async function() {
   if (typeof app.createValueTracker !== 'function') {
-    return { success: false, error: 'app.createValueTracker unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.createValueTracker unavailable — update FxTool', 'app.createValueTracker')};
   }
   const t = await app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
   return { success: true, action: 'create_tracker', name: ${JSON.stringify(input.name)}, tracker: t };
@@ -5181,7 +5188,7 @@ ${asReturningBody(code)}
 // Keyframe-animate math ValueTracker
 (async function() {
   if (typeof app.animateValueTracker !== 'function') {
-    return { success: false, error: 'app.animateValueTracker unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.animateValueTracker unavailable — update FxTool', 'app.animateValueTracker')};
   }
   const r = await app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
   return { success: true, action: 'animate_tracker', name: ${JSON.stringify(input.name)}, result: r };
@@ -5191,7 +5198,7 @@ ${asReturningBody(code)}
 // Read math ValueTracker value
 (function() {
   if (typeof app.getValueTrackerValue !== 'function') {
-    return { success: false, error: 'app.getValueTrackerValue unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.getValueTrackerValue unavailable — update FxTool', 'app.getValueTrackerValue')};
   }
   const val = app.getValueTrackerValue(${JSON.stringify(input.name)}${input.time !== undefined ? `, ${JSON.stringify(input.time)}` : ''});
   return { success: true, action: 'get_tracker', name: ${JSON.stringify(input.name)}, value: val };
@@ -5224,7 +5231,7 @@ ${asReturningBody(code)}
 // Register dynamic alwaysRedraw item
 (async function() {
   if (typeof app.alwaysRedraw !== 'function') {
-    return { success: false, error: 'app.alwaysRedraw unavailable — update FxTool' };
+    return ${olderStudioRefusalJs('app.alwaysRedraw unavailable — update FxTool', 'app.alwaysRedraw')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
   const r = await app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
