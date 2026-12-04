@@ -259,3 +259,78 @@ describe('when the server ends, a running background export is told to stop', ()
     expect(exited).toBe(0);
   });
 });
+
+describe('the stop on exit is bounded and leaves the browser close its time (review of #101)', () => {
+  it('cancelBusy answers within its limit when the studio never answers the cancel', async () => {
+    const r = new BackgroundExportRegistry();
+    const job = r.register({}, () => new Promise<boolean>(() => { /* never answers */ }));
+    const t0 = Date.now();
+    const out = await r.cancelBusy('stopped: the server ended', 50);
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(out.exportId).toBe(job.exportId);
+    expect(r.get(job.exportId)?.status).toBe('cancelled');
+  });
+
+  it('with the default limits, a studio that never answers the stop delays the browser close by about a second, not three', async () => {
+    const reg = getBackgroundExportRegistry();
+    reg.register({}, () => new Promise<boolean>(() => { /* never answers */ }));
+    const server: { onclose?: () => void } = {};
+    const t0 = Date.now();
+    let closeStartedAt = -1;
+    let exitedAt = -1;
+    exitWhenClientGone(server, {
+      closeBrowser: async () => { closeStartedAt = Date.now() - t0; await tick(100); },
+      exit: () => { exitedAt = Date.now() - t0; },
+    });
+    server.onclose!();
+    await tick(1_600);
+    expect(closeStartedAt).toBeGreaterThanOrEqual(900);
+    expect(closeStartedAt).toBeLessThan(1_500);
+    // The close finished inside the limit and the process left right after it.
+    expect(exitedAt).toBeGreaterThanOrEqual(closeStartedAt + 90);
+    expect(exitedAt).toBeLessThan(1_600);
+  });
+});
+
+describe('a stop signal also stops a running background export (review of #101)', () => {
+  function withSignals() {
+    const handlers: Partial<Record<'SIGINT' | 'SIGTERM', () => void>> = {};
+    const exits: number[] = [];
+    const order: string[] = [];
+    const server: { onclose?: () => void } = {};
+    exitWhenClientGone(server, {
+      closeBrowser: async () => { order.push('close'); },
+      exit: (c) => { exits.push(c); },
+      timeoutMs: 2_000,
+      onSignal: (sig, h) => { handlers[sig] = h; },
+    });
+    return { handlers, exits, order };
+  }
+
+  it('SIGTERM tells the running job to stop, closes the browser, then exits 143', async () => {
+    const reg = getBackgroundExportRegistry();
+    const s = withSignals();
+    const job = reg.register({}, () => { s.order.push('cancel'); return true; });
+    expect(typeof s.handlers.SIGTERM).toBe('function');
+    s.handlers.SIGTERM!();
+    await tick(50);
+    expect(s.order).toEqual(['cancel', 'close']);
+    expect(s.exits).toEqual([143]);
+    expect(reg.get(job.exportId)?.status).toBe('cancelled');
+  });
+
+  it('SIGINT exits 130; a second signal while leaving exits at once', async () => {
+    getBackgroundExportRegistry().register({}, () => new Promise<boolean>(() => { /* never answers */ }));
+    const s = withSignals();
+    s.handlers.SIGINT!();
+    expect(s.exits).toEqual([]);
+    s.handlers.SIGINT!();
+    expect(s.exits).toEqual([130]);
+  });
+
+  it('a caller that supplies its own exit and no onSignal listens for no signal', () => {
+    const before = process.listenerCount('SIGTERM');
+    exitWhenClientGone({}, { closeBrowser: async () => undefined, exit: () => undefined });
+    expect(process.listenerCount('SIGTERM')).toBe(before);
+  });
+});
