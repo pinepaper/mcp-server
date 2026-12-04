@@ -34,8 +34,12 @@ afterEach(() => {
 });
 
 describe('persistent PINEPAPER_SCENE_DIR store (Item #6)', () => {
-  it('sanitizes projectId and rejects empty or traversal-only ids', () => {
-    expect(sanitizeProjectId('hero/banner .. test')).toEqual({ ok: true, slug: 'hero-banner-..-test' });
+  it('refuses an id it would have to change, and empty or traversal-only ids', () => {
+    // Was rewritten to "hero-banner-..-test" before the review of #96 (finding 12): an id is now used as given or refused.
+    const r = sanitizeProjectId('hero/banner .. test');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('"hero-banner-..-test"');
+    expect(sanitizeProjectId('hero-banner-..-test')).toEqual({ ok: true, slug: 'hero-banner-..-test' });
     expect(sanitizeProjectId('../..').ok).toBe(false);
     expect(sanitizeProjectId('   ').ok).toBe(false);
   });

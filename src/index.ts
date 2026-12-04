@@ -11,7 +11,7 @@
  */
 
 import { Server } from './mcp/index.js';
-import { confirmWithPerson, elicitFfmpegConsent, type Confirmation, confirmationsSkipped, unavailableMessage, apiKeysUrl, ELICITATION_TIMEOUT_MS } from './mcp/confirm.js';
+import { confirmWithPerson, elicitFfmpegConsent, elicitSceneFolderConsent, type Confirmation, confirmationsSkipped, unavailableMessage, apiKeysUrl, ELICITATION_TIMEOUT_MS } from './mcp/confirm.js';
 import { boundedStructured } from './tools/reply-fields.js';
 import { StdioServerTransport } from './mcp/index.js';
 import { exitWhenClientGone } from './utils/exit-when-client-gone.js';
@@ -6176,6 +6176,14 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
               return await elicitFfmpegConsent(server, reason, { timeoutMs: askTimeout });
             } finally {
               if (taskCtx) taskCtx.setStatus('working', 'FFmpeg consent step finished');
+            }
+          },
+          elicitSceneFolderConsent: async (folder: string) => {
+            if (taskCtx) taskCtx.setStatus('input_required', 'Waiting for permission to save scenes');
+            try {
+              return await elicitSceneFolderConsent(server, folder, { timeoutMs: askTimeout });
+            } finally {
+              if (taskCtx) taskCtx.setStatus('working', 'Scene folder permission step finished');
             }
           },
         }) as CallToolResult;

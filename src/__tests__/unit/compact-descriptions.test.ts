@@ -198,3 +198,18 @@ describe('pinepaper_tool_guide tool definition', () => {
     expect(schema.required).toBeUndefined();
   });
 });
+
+describe('the short descriptions name the arguments a caller needs (review of #96, finding 11)', () => {
+  it('export_scene names projectId, import_scene names projectId, agent_export names background', () => {
+    const minimal = new Map(getToolsForVerbosity('minimal').map((t) => [t.name, t.description]));
+    expect(minimal.get('pinepaper_export_scene')).toContain('projectId?');
+    expect(minimal.get('pinepaper_export_scene')).toContain('listProjects?');
+    expect(minimal.get('pinepaper_import_scene')).toContain('projectId');
+    expect(minimal.get('pinepaper_agent_export')).toContain('background');
+    // What the short text said before is still there.
+    expect(minimal.get('pinepaper_agent_export')).toContain('framing: canvas|camera');
+    expect(minimal.get('pinepaper_import_scene')).toContain('strict?');
+    const compact = new Map(getToolsForVerbosity('compact').map((t) => [t.name, t.description]));
+    expect(compact.get('pinepaper_agent_export')).toContain('background: true');
+  });
+});

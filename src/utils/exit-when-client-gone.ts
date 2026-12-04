@@ -6,15 +6,23 @@
  */
 import process from 'node:process';
 import { resetBrowserController } from '../browser/puppeteer-controller.js';
+import { getBackgroundExportRegistry } from '../tools/background-exports.js';
 
 interface Options {
   closeBrowser?: () => Promise<unknown>;
+  /** Tell a running background export to stop before the browser goes (best effort, inside the same time limit). */
+  stopExports?: () => Promise<unknown>;
   exit?: (code: number) => void;
   timeoutMs?: number;
 }
 
 export function exitWhenClientGone(server: { onclose?: () => void }, options: Options = {}): void {
-  const { closeBrowser = resetBrowserController, exit = process.exit, timeoutMs = 5_000 } = options;
+  const {
+    closeBrowser = resetBrowserController,
+    stopExports = () => getBackgroundExportRegistry().cancelBusy('stopped: the server ended'),
+    exit = process.exit,
+    timeoutMs = 5_000,
+  } = options;
   const prev = server.onclose;
   let leaving = false;
   server.onclose = () => {
@@ -23,6 +31,9 @@ export function exitWhenClientGone(server: { onclose?: () => void }, options: Op
     prev?.();
     console.error('[PinePaper] The client has gone: closing the browser and exiting.');
     const limit = new Promise((resolve) => setTimeout(resolve, timeoutMs));
-    void Promise.race([Promise.resolve().then(closeBrowser).catch(() => undefined), limit]).then(() => exit(0));
+    // A background export is told to stop first, so the studio is not left encoding for nobody; a failure or a hang
+    // there never keeps the browser open or the process alive past the limit.
+    const leave = Promise.resolve().then(stopExports).catch(() => undefined).then(closeBrowser).catch(() => undefined);
+    void Promise.race([leave, limit]).then(() => exit(0));
   };
 }

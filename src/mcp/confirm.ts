@@ -109,7 +109,8 @@ export async function elicitFfmpegConsent(
             allowFfmpeg: {
               type: 'boolean',
               title: 'Allow local FFmpeg on PATH for this session?',
-              default: true,
+              // Not ticked for the person: pressing Accept without reading must not allow a program to run.
+              default: false,
             },
           },
           required: ['allowFfmpeg'],
@@ -129,5 +130,69 @@ export async function elicitFfmpegConsent(
     return { allowed: true };
   }
   ffmpegDecisions.set(server, 'declined');
+  return { allowed: false, declined: true };
+}
+
+export interface SceneFolderConsentResult {
+  allowed: boolean;
+  declined?: boolean;
+  unsupported?: boolean;
+  /** The ask could not be answered (an error or no answer in time). */
+  unavailable?: boolean;
+}
+
+/** Yes for a folder lasts the process; a No lasts the session (one server). Unanswered asks are not remembered. */
+const sceneFolderAllowed = new Set<string>();
+const sceneFolderDeclined = new WeakMap<Pick<Server, 'elicitInput'>, Set<string>>();
+
+/** Tests only: forget every answer. */
+export function resetSceneFolderConsent(): void {
+  sceneFolderAllowed.clear();
+}
+
+/**
+ * Before the first save by projectId into the default scene folder (in the home folder; PINEPAPER_SCENE_DIR is not
+ * set), the person is asked once, by name of the exact folder, with the box NOT ticked. Fails closed: a No, a client
+ * that cannot ask, an error or no answer within the bound all refuse the save. Reading never asks.
+ */
+export async function elicitSceneFolderConsent(
+  server: Pick<Server, 'elicitInput'>,
+  folder: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<SceneFolderConsentResult> {
+  if (sceneFolderAllowed.has(folder)) return { allowed: true };
+  if (sceneFolderDeclined.get(server)?.has(folder)) return { allowed: false, declined: true };
+  let outcome;
+  try {
+    outcome = await maybeElicitForm(
+      server,
+      {
+        message: `PinePaper wants to save a scene by projectId in the default scene folder, ${folder} (PINEPAPER_SCENE_DIR is not set). `
+          + 'It writes only scene files there, readable by you alone, and creates the folder if it is missing. Allow saving scenes in this folder for this session?',
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            allowSceneFolder: {
+              type: 'boolean',
+              title: `Allow saving scenes in ${folder}?`,
+              default: false,
+            },
+          },
+          required: ['allowSceneFolder'],
+        },
+      },
+      { timeoutMs: opts.timeoutMs ?? ELICITATION_TIMEOUT_MS },
+    );
+  } catch {
+    return { allowed: false, unavailable: true };
+  }
+  if (outcome.action === 'unsupported') return { allowed: false, unsupported: true };
+  if (outcome.action === 'accept' && outcome.content?.allowSceneFolder === true) {
+    sceneFolderAllowed.add(folder);
+    return { allowed: true };
+  }
+  const declined = sceneFolderDeclined.get(server) ?? new Set<string>();
+  declined.add(folder);
+  sceneFolderDeclined.set(server, declined);
   return { allowed: false, declined: true };
 }

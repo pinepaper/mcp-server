@@ -37,6 +37,8 @@ export interface SceneCacheDeps {
   /** The studio's program audio for `seconds` (exportProgramAudio), saved to a local WAV; null when it cannot. */
   programAudio?: (seconds: number) => Promise<{ file: string } | { none: true } | { reason: string }>;
   ffmpeg?: { available: () => Promise<boolean>; streams: typeof segmentStreams; concat: typeof concatSegments; mux?: typeof muxAudio; silence?: typeof muxSilence };
+  /** Ask the person to allow FFmpeg, once the export knows the join will run (called just before ffmpeg is looked for). */
+  ffmpegConsent?: () => Promise<boolean>;
 }
 
 const READ_CHAIN = `(function () {
@@ -126,6 +128,7 @@ export async function exportPerScene(args: Record<string, unknown>, format: stri
   const refusal = perSceneRefusal(info.chain, format);
   const ranges = !!refusal && needsRanges(info.chain) && info.ranges === true && (format === 'mp4' || format === 'webm');
   if (refusal && !ranges) return whole(refusal + (needsRanges(info.chain) && !info.ranges ? ' (a studio that renders time ranges keeps them: update PinePaper Studio)' : ''));
+  if (deps.ffmpegConsent) await deps.ffmpegConsent();
   if (!(await ff.available())) {
     return whole(deps.ffmpeg
       ? 'ffmpeg is not on PATH, and the segments are joined with it (install ffmpeg to cache per scene)'

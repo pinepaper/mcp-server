@@ -2,6 +2,11 @@
  * In-memory registry of background agent_export jobs so long exports can
  * return an exportId immediately and be polled/retrieved/cancelled via
  * pinepaper_export_store (actions: status, result, cancel).
+ *
+ * ONE AT A TIME. The studio page encodes one export at a time, and every job drives the same page, so a second job
+ * started while one is busy would share (and corrupt) the first one's encode, and a cancel of either stopped whichever
+ * was on the page. A job is BUSY from the moment it is registered until its runner has finished, including the time a
+ * cancelled job takes to unwind: `tryRegister` refuses while one is busy, and names it.
  */
 import type { CallToolResult } from '../mcp/index.js';
 
@@ -29,6 +34,8 @@ export interface BackgroundExportRecord {
   error?: string;
   result?: CallToolResult;
   cancelFn?: () => Promise<boolean> | boolean;
+  /** The runner still has the studio page (set by attachRunner, cleared when its promise settles). */
+  runnerPending?: boolean;
 }
 
 export interface BackgroundExportPublicStatus {
@@ -54,7 +61,60 @@ export class BackgroundExportRegistry {
   private readonly records = new Map<string, BackgroundExportRecord>();
   private seq = 0;
 
+  /** The job that has the studio page now: still running, or cancelled while its runner unwinds. */
+  busy(): BackgroundExportRecord | undefined {
+    for (const rec of this.records.values()) {
+      if (rec.status === 'running' || rec.runnerPending) return rec;
+    }
+    return undefined;
+  }
+
+  /** Register a job unless another one has the page; then nothing is registered and the busy job is named. */
+  tryRegister(
+    meta: { platform?: string; format?: string; duration?: number },
+    cancelFn?: () => Promise<boolean> | boolean,
+  ): { ok: true; record: BackgroundExportRecord } | { ok: false; busy: BackgroundExportRecord } {
+    const busy = this.busy();
+    if (busy) return { ok: false, busy };
+    return { ok: true, record: this.add(meta, cancelFn) };
+  }
+
+  /** Register a job. Throws while another job has the studio page (use tryRegister to be told which). */
   register(
+    meta: { platform?: string; format?: string; duration?: number },
+    cancelFn?: () => Promise<boolean> | boolean,
+  ): BackgroundExportRecord {
+    const r = this.tryRegister(meta, cancelFn);
+    if (!r.ok) throw new Error(`background export ${r.busy.exportId} is still using the studio page`);
+    return r.record;
+  }
+
+  /** The job's runner: the job keeps the page until it settles, whatever its status says. */
+  attachRunner(exportId: string, runner: Promise<unknown>): void {
+    const rec = this.records.get(exportId);
+    if (!rec) return;
+    rec.runnerPending = true;
+    const done = () => { rec.runnerPending = false; };
+    runner.then(done, done);
+  }
+
+  /**
+   * Stop the job that has the page, if one does (the server is ending). Best effort: the driver's answer is awaited
+   * no longer than `timeoutMs`, so an exit never hangs on a studio that does not answer.
+   */
+  async cancelBusy(reason: string, timeoutMs = 3_000): Promise<{ exportId?: string; stopped?: boolean }> {
+    const rec = this.busy();
+    if (!rec || rec.status !== 'running') return rec ? { exportId: rec.exportId } : {};
+    const limit = new Promise<{ found: boolean; cancelled: boolean; stopped?: boolean }>((resolve) => {
+      const t = setTimeout(() => resolve({ found: true, cancelled: true }), timeoutMs);
+      (t as { unref?: () => void }).unref?.();
+    });
+    const out = await Promise.race([this.cancel(rec.exportId), limit]);
+    rec.phase = reason;
+    return { exportId: rec.exportId, ...(out.stopped === undefined ? {} : { stopped: out.stopped }) };
+  }
+
+  private add(
     meta: { platform?: string; format?: string; duration?: number },
     cancelFn?: () => Promise<boolean> | boolean,
   ): BackgroundExportRecord {
@@ -82,7 +142,7 @@ export class BackgroundExportRegistry {
     if (this.records.size <= MAX_RECORDS) return;
     for (const [id, rec] of this.records) {
       if (this.records.size <= MAX_RECORDS) break;
-      if (rec.status !== 'running') this.records.delete(id);
+      if (rec.status !== 'running' && !rec.runnerPending) this.records.delete(id);
     }
   }
 

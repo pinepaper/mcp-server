@@ -25,8 +25,35 @@ export interface SceneProjectMeta {
 
 const SCENE_EXT = '.pinepaper.json';
 const META_EXT = '.meta.json';
-/** The same bound pinepaper_import_scene puts on a file path. */
-const MAX_STORED_BYTES = 200 * 1024 * 1024;
+/** The bound on a project document, from a path or from the store (pinepaper_import_scene and the restore on connect). */
+export const MAX_PROJECT_BYTES = 200 * 1024 * 1024;
+const MAX_STORED_BYTES = MAX_PROJECT_BYTES;
+/** The longest projectId. */
+export const MAX_PROJECT_ID_LENGTH = 96;
+
+/**
+ * The one check every restore makes before a project document reaches the canvas: within the size bound, JSON, and
+ * the document a full export writes (`kind: "pinepaper.project"` with a string `formatVersion`). The engine's loader
+ * also takes legacy shapes (a bare snapshot, raw Paper JSON), so anything else could load as an empty scene and wipe
+ * the canvas. `source` names the file in the message.
+ */
+export function checkProjectDocument(
+  text: string,
+  source: string,
+): { ok: true; doc: Record<string, unknown> } | { ok: false; reason: 'too_large' | 'not_json' | 'not_project'; error: string } {
+  const bytes = Buffer.byteLength(text, 'utf-8');
+  if (bytes > MAX_PROJECT_BYTES) {
+    return { ok: false, reason: 'too_large', error: `${source} is ${(bytes / 1048576).toFixed(0)} MB, over the ${MAX_PROJECT_BYTES / 1048576} MB import limit.` };
+  }
+  let doc: { kind?: unknown; formatVersion?: unknown } | null;
+  try { doc = JSON.parse(text); } catch {
+    return { ok: false, reason: 'not_json', error: `${source} is not a PinePaper scene file (not JSON). Save one with pinepaper_export_scene { full: true }.` };
+  }
+  if (!doc || typeof doc !== 'object' || doc.kind !== 'pinepaper.project' || typeof doc.formatVersion !== 'string') {
+    return { ok: false, reason: 'not_project', error: `${source} is not a PinePaper scene file (no "kind": "pinepaper.project" marker). Nothing was changed. Save one with pinepaper_export_scene { full: true }.` };
+  }
+  return { ok: true, doc: doc as Record<string, unknown> };
+}
 
 /**
  * Write through a temp file made with owner-only permissions, then rename it over the target. A rename replaces a
@@ -51,26 +78,42 @@ async function readStored(path: string): Promise<{ ok: true; text: string } | { 
   return { ok: true, text: await readFile(path, 'utf-8') };
 }
 
+/** True when the person who runs the server chose the scene folder (PINEPAPER_SCENE_DIR); saves then need no ask. */
+export function sceneDirConfigured(): boolean {
+  return Boolean((env('PINEPAPER_SCENE_DIR') || '').trim());
+}
+
+/** Tests only: the home folder the default scene folder is made in (the runtime may not re-read HOME). */
+let homeForTests: string | undefined;
+export function setSceneHomeForTests(dir: string | undefined): void { homeForTests = dir; }
+
 export function resolveSceneDir(): string {
   const configured = env('PINEPAPER_SCENE_DIR');
   if (configured && configured.trim()) return resolve(configured.trim());
   try {
-    const home = homedir();
+    const home = homeForTests ?? homedir();
     if (home) return join(home, '.pinepaper', 'scenes');
   } catch { /* fallback below */ }
   return join(tmpdir(), 'pinepaper-scenes');
 }
 
+/**
+ * A projectId is used AS the file name, so it must already be in the allowed form: 1 to 96 characters, only ASCII
+ * letters, digits, dot, underscore and hyphen, not starting or ending with a dot or hyphen. An id that would have to be
+ * changed is refused, never rewritten: "a/b" and "a-b" once both became "a-b", and two names cut at 96 characters
+ * became one, so one project silently overwrote another. An id in the allowed form is used exactly as given.
+ */
 export function sanitizeProjectId(raw: string): { ok: true; slug: string } | { ok: false; error: string } {
-  const cleaned = String(raw ?? '')
+  const given = String(raw ?? '');
+  const cleaned = given
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^[.-]+|[.-]+$/g, '')
-    .slice(0, 96);
-  if (!cleaned) {
-    return { ok: false, error: 'projectId must contain at least one ASCII letter or digit (a-z, A-Z, 0-9).' };
-  }
-  return { ok: true, slug: cleaned };
+    .slice(0, MAX_PROJECT_ID_LENGTH);
+  if (cleaned && cleaned === given) return { ok: true, slug: cleaned };
+  const form = `A projectId is used as the file name, so it must be 1 to ${MAX_PROJECT_ID_LENGTH} characters of A-Z, a-z, 0-9, dot (.), underscore (_) and hyphen (-), not starting or ending with a dot or hyphen, for example "campaign-hero_v2".`;
+  const nearest = cleaned && cleaned !== given ? ` The nearest allowed id is "${cleaned}"; another project may already use it, so check before saving under it.` : '';
+  return { ok: false, error: `Refused projectId ${JSON.stringify(given.length > 120 ? given.slice(0, 120) + '...' : given)}: ${form}${nearest} Nothing was read or written.` };
 }
 
 function confinedPaths(projectId: string): { ok: true; slug: string; dir: string; scenePath: string; metaPath: string } | { ok: false; error: string } {
