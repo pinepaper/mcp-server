@@ -206,7 +206,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_agent_reset: 'Quick canvas reset without page refresh.',
   pinepaper_agent_batch_execute: 'Primitive ops in ONE call: canvas, items, keyframes ("$0","$1"), relations, masks, effects, play_timeline (REQUIRED). Styled scenes, characters, titles: their own tools first.',
   pinepaper_agent_export: 'Export video, stills, apng, ads, captions or wav (format enum). platform: instagram|tiktok|youtube|twitter. framing: canvas|camera. scale 0.1-1. Fail: export_store list.',
-  pinepaper_export_store: 'Recover a held export. action: list|save|release; save/release need exportId. Page bytes to a file instead of re-rendering — re-rendering evicts older held exports.',
+  pinepaper_export_store: 'Recover held exports & poll background exports. action: list|save|release|status|result|cancel (most need exportId).',
   pinepaper_agent_analyze: 'Analyze canvas content for export recommendations.',
 
   // --- Misc ---

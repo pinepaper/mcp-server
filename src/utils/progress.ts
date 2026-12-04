@@ -11,7 +11,7 @@ export interface ProgressNotifier {
   send: (n: { method: 'notifications/progress'; params: { progressToken: string | number; progress: number; message: string } }) => Promise<void>;
   intervalMs: number;
   label: string;
-  status?: () => Promise<{ percent: number } | null>;
+  status?: () => Promise<{ percent: number; phase?: string } | null>;
   now?: () => number;
 }
 
@@ -27,7 +27,10 @@ export function startProgress(p: ProgressNotifier): () => void {
     let message = `${p.label}: working (${progress} s)`;
     try {
       const s = p.status ? await p.status() : null;
-      if (s) message = `exporting: ${Math.round(s.percent)}%`;
+      if (s) {
+        const pct = Math.round(s.percent);
+        message = s.phase ? `${s.phase}: ${pct}%` : `exporting: ${pct}%`;
+      }
     } catch { /* keep the elapsed message */ }
     if (stopped) return;
     await p.send({ method: 'notifications/progress', params: { progressToken: p.progressToken, progress, message } }).catch(() => {});

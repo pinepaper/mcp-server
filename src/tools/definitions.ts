@@ -8249,6 +8249,9 @@ USE WHEN:
       properties: {
         full: { type: 'boolean', description: 'Save a restorable project document to a file instead of returning the summary.' },
         name: { type: 'string', description: 'full: a name recorded in the document.' },
+        projectId: { type: 'string', description: 'Persistent project key under PINEPAPER_SCENE_DIR (~/.pinepaper/scenes by default). Implies full: true and allows cross-session restore by projectId.' },
+        description: { type: 'string', description: 'Optional description stored alongside the projectId entry.' },
+        listProjects: { type: 'boolean', description: 'List saved persistent projects in PINEPAPER_SCENE_DIR without connecting to the browser.' },
       },
     },
   },
@@ -8679,10 +8682,11 @@ The engine validates the document before applying it: a truncated file, a foreig
       type: 'object',
       properties: {
         path: { type: 'string', description: 'The project document file.' },
+        projectId: { type: 'string', description: 'Persistent project key saved in PINEPAPER_SCENE_DIR via pinepaper_export_scene { projectId }.' },
         strict: { type: 'boolean', description: 'Refuse a document with validation problems (default true).' },
         registerCustomRelations: { type: 'boolean', description: 'Register the custom relation definitions saved in the file first (their code runs in the studio: only for a file you trust).' },
       },
-      required: ['path'],
+      required: [],
     },
   },
 
@@ -8706,6 +8710,10 @@ The engine validates the document before applying it: a truncated file, a foreig
         url: {
           type: 'string',
           description: 'Studio URL to connect to (e.g. "http://localhost:3000" for local dev). Must be http:// or https:// — file:/data:/javascript: are rejected. Overrides the PINEPAPER_STUDIO_URL env var and the prod default. "/editor" and agent-mode params are added automatically. Passing a URL with a different origin/pathname reconnects.',
+        },
+        projectId: {
+          type: 'string',
+          description: 'Optional persistent project key in PINEPAPER_SCENE_DIR (or falls back to PINEPAPER_SCENE_PROJECT env var). If a saved scene exists under that key, restores it automatically after connecting.',
         },
       },
     },
@@ -9414,9 +9422,12 @@ EXAMPLE — Animated sky scene with timed reveals:
 A long export is not returned inline — the studio keeps the encoded file and pinepaper_agent_export pages it out to a file for you. When that PAGING half fails, the render has already succeeded and the bytes are sitting in the store. This is how you go and get them, instead of re-rendering something that already exists.
 
 ACTIONS:
-- list: {} — what is held, newest first: {id, format, size, createdAt}. The id IS the stored filename and the store is origin-persistent, so ids survive a page reload; an id lost with a dropped tool result is recoverable here.
-- save: {exportId} — page it out to a file and release it once the file is whole. Returns a filePath, the same shape agent_export returns. Safe to repeat: reading a held export mutates nothing, so a failed save can simply be run again.
+- list: {} — what is held, newest first: {id, format, size, createdAt}, plus active/recent background exports.
+- save: {exportId} — page it out to a file and release it once the file is whole.
 - release: {exportId} — drop it WITHOUT saving. The store is the only copy; this is not undoable.
+- status: {exportId} — poll a background export (agent_export { background: true }) for status, percent, and phase.
+- result: {exportId} — retrieve the completed result payload of a background export.
+- cancel: {exportId} — abort a running background export.
 
 WHEN TO REACH FOR IT:
 - An export failed with "Failed to write data to data pipe". That is the browser's transport refusing to carry one oversized value, not the encoder failing — the bytes may already be in the store. Call 'list' BEFORE re-rendering.
@@ -9429,12 +9440,12 @@ Held exports last until released, or until a LATER export needs the space — an
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'save', 'release'],
-          description: "'list' (what is held), 'save' (page it to a file, then release), 'release' (drop it unsaved).",
+          enum: ['list', 'save', 'release', 'status', 'result', 'cancel'],
+          description: "'list' (studio held exports + background exports), 'save' (page held studio export to a file, then release), 'release' (drop held studio export unsaved), 'status' (poll background export percent/state), 'result' (fetch completed background export result), 'cancel' (abort running background export).",
         },
         exportId: {
           type: 'string',
-          description: "Required for 'save' and 'release'. From a failed export's error, or from 'list'.",
+          description: "Required for 'save', 'release', 'status', 'result', and 'cancel'.",
         },
         platform: {
           type: 'string',
@@ -9606,6 +9617,10 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         estimateOnly: {
           type: 'boolean',
           description: 'Preflight only — return the estimated file size for these exact settings and render nothing. Modeled for mp4/webm/gif; png/pdf/svg report confidence "none" (no dimension-based model exists for them); wav reports confidence "exact", because uncompressed PCM size is arithmetic. Also answers what THIS scene would lose to this format — a png of an animated scene is one frame, a gif drops the soundtrack — under "fidelity", which is present only when there is something to lose.',
+        },
+        background: {
+          type: 'boolean',
+          description: 'Start the export asynchronously and return { exportId, status: "running" } right away without blocking. Poll progress with pinepaper_export_store { action: "status", exportId } and retrieve the completed reply with { action: "result", exportId }.',
         },
         duration: {
           type: 'number',

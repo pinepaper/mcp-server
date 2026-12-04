@@ -54,6 +54,14 @@ export function ffmpegAllowed(): boolean {
   const v = (env('PINEPAPER_ALLOW_FFMPEG') ?? '').trim().toLowerCase();
   return v === '1' || v === 'true' || v === 'yes' || v === 'on';
 }
+/** True when the operator explicitly disabled FFmpeg in env ('0', 'false', 'no', 'off'). */
+export function ffmpegExplicitlyDenied(): boolean {
+  if (ffmpegOverride === false) return true;
+  const raw = env('PINEPAPER_ALLOW_FFMPEG');
+  if (raw === undefined || raw.trim() === '') return false;
+  const v = raw.trim().toLowerCase();
+  return v === '0' || v === 'false' || v === 'no' || v === 'off';
+}
 /** What to tell a user whose export needed FFmpeg: it is theirs to install, and theirs to allow. */
 export const FFMPEG_HOW_TO = `PinePaper does not include, download or install FFmpeg. To use it, install FFmpeg yourself (ffmpeg.org or your package manager; your copy comes under its own licence), then start the server with ${FFMPEG_SWITCH}=1 in its "env" so it may run the ffmpeg and ffprobe on your PATH. No tool call can turn this on`;
 
