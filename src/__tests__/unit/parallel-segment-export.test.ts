@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AgentExportInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { handleToolCall } from '../../tools/handlers.js';
+import { setFfmpegRunner, currentFfmpegRunner } from '../../tools/export-file-receipt.js';
 import {
   splitExportWindows,
   effectiveWorkerCount,
@@ -697,6 +699,160 @@ describe('exportParallelSegments: the studio\'s planner, the older rule, the bou
     });
   });
 
+  // A joined file is not segment 1's file. The stub segment replies below carry every claim a real one does (bitExact, determinism,
+  // a file hash, a size, a top-level probe, a bitrate); none of them may reach the joined result or the receipt's input.
+  const claimingWindow = (code: string) => {
+    const base = windowResult(code) as any;
+    Object.assign(base.result, {
+      sha256: 'seg1-sha', size: 111, probe: { container: 'mp4', codec: 'avc1', width: 64, height: 64, fps: 30, durationS: 3.333, frames: 100 },
+      video: {
+        ...base.result.video, bitExact: true, achievedBitrate: 123456,
+        determinism: { bitExact: true, encoder: 'pinned', inputDigest: 'seg1-digest' },
+        frameHashes: { ...base.result.video.frameHashes, digest: 'seg1-digest:100', count: 100 },
+        encode: { container: 'mp4', codec: 'avc1.64001f', width: 64, height: 64, fps: 30, durationS: 3.333, frames: 100 },
+      },
+    });
+    return base;
+  };
+  const claimingStudio = (calls: { workerCodes: string[] }) => async (fn: any) => fn({ executeCode: async (code: string) => {
+    calls.workerCodes.push(code);
+    if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+    return stubProbeFrame(code) ?? claimingWindow(code);
+  } });
+  const plan3 = (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf([[0, 100], [100, 200], [200, 300]]) });
+
+  it('a joined result does not carry segment 1\'s bitExact, determinism, hash, size, probe or frame digest', async () => {
+    await withDir(async (dir) => {
+      const seen: any[] = [];
+      const { deps, calls } = mk(dir, {
+        exec: async (code: string) => plan3(code),
+        receipt: async (_f: string, meta: any) => { seen.push(meta); return { sha256: 'x', bytes: 6 } as never; },
+      });
+      deps.runWorker = claimingStudio(calls);
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      // what the receipt is built from: the film's own length and frames, and no claim of segment 1's file
+      const meta = seen[0];
+      expect(JSON.stringify(meta)).not.toMatch(/seg1-sha|seg1-digest|bitExact|achievedBitrate|inputDigest|"determinism"/);
+      expect(meta.size).toBeUndefined();
+      expect(meta.probe).toBeUndefined();
+      expect(meta.video.encode).toMatchObject({ durationS: 10, frames: 300, fps: 30 });
+      // and the result itself says nothing of the kind, in the data or in the words
+      const wire = JSON.stringify(res.structuredContent) + textOf(res);
+      expect(wire).not.toMatch(/seg1-sha|seg1-digest|achievedBitrate|inputDigest/);
+      expect(wire).not.toMatch(/"bitExact"/);
+      expect(wire).not.toContain('"determinism"');
+      const par = (res.structuredContent as any).parallel;
+      expect(par).toMatchObject({ used: true, joined: true, segments: 3, workers: 3 });
+      expect(par.bytes).toMatch(/^not guaranteed: .*container join of 3 segments.*worker count \(3\).*bitExact is not reported/);
+      expect(par.automatic).toBeUndefined();
+      expect(textOf(res)).toContain('Bytes: a container join of 3 segments; byte-identity is not claimed');
+    });
+  });
+
+  it('the joined file\'s sha256 and size come from the joined file itself (the real receipt, no ffprobe)', async () => {
+    const before = currentFfmpegRunner();
+    setFfmpegRunner(null);
+    try {
+      await withDir(async (dir) => {
+        const { deps, calls } = mk(dir, { exec: async (code: string) => plan3(code) });
+        delete deps.receipt; // the real exportFileReceiptOrReason
+        deps.runWorker = claimingStudio(calls);
+        const res = await exportParallelSegments(A, 'mp4', deps);
+        expect(res.isError).not.toBe(true);
+        const sc = res.structuredContent as any;
+        const { createHash } = await import('node:crypto');
+        const { readFileSync } = await import('node:fs');
+        const bytes = readFileSync(sc.filePath);
+        expect(sc.file.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+        expect(sc.file.sha256).not.toBe('seg1-sha');
+        expect(sc.file.bytes).toBe(bytes.length);
+        expect(sc.fileSize).toBe(bytes.length);
+        // the receipt's picture of the file is the film's, not segment 1's window
+        expect(sc.file.probe).toMatchObject({ durationS: 10, frames: 300, fps: 30 });
+        expect(sc.file.frames).toBe(300);
+      });
+    } finally { setFfmpegRunner(before); }
+  });
+
+  it('the joined digest equals a single page\'s digest of the same per-frame hashes, whatever the window split', async () => {
+    const single = digestFrameHashes(Array.from({ length: 300 }, (_v, i) => `f${i}`));
+    for (const windows of [[[0, 100], [100, 200], [200, 300]], [[0, 120], [120, 300]], [[0, 2], [2, 298], [298, 300]]] as Array<Array<[number, number]>>) {
+      await withDir(async (dir) => {
+        const { deps } = mk(dir, { exec: async (code: string) => stubProbeFrame(code) ?? snap({ plan: planOf(windows) }) });
+        const res = await exportParallelSegments(A, 'mp4', deps);
+        expect((res.structuredContent as any).file.frameDigest).toBe(single);
+        expect((res.structuredContent as any).parallel.frameDigest).toBe(single);
+        expect((res.structuredContent as any).parallel.frameDigestNote).toContain('same fold a single page applies');
+      });
+    }
+  });
+
+  it('a segment that returns more frame hashes than its window (a pre-roll frame leaked in) gets no digest claimed', async () => {
+    await withDir(async (dir) => {
+      const { deps, calls } = mk(dir, { exec: async (code: string) => plan3(code) });
+      deps.runWorker = async (fn: any) => fn({ executeCode: async (code: string) => {
+        calls.workerCodes.push(code);
+        if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+        if (stubProbeFrame(code)) return stubProbeFrame(code);
+        const r = windowResult(code) as any;
+        r.result.video.frameHashes.hashes.unshift('preroll');
+        return r;
+      } });
+      const res = await exportParallelSegments(A, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      const sc = res.structuredContent as any;
+      expect(sc.parallel.frameDigest).toBeUndefined();
+      expect(sc.file.frameDigest).toBeUndefined();
+      expect(sc.parallel.frameDigestNote).toMatch(/^no frameDigest: a segment did not return exactly its own frame hashes/);
+    });
+  });
+
+  it('an automatic parallel export says it was automatic and how to turn it off', async () => {
+    await withDir(async (dir) => {
+      const { deps } = mk(dir, {
+        exec: async (code: string) => stubProbeFrame(code) ?? snap({ canvasSize: { width: 3840, height: 2160 }, plan: planOf([[0, 150], [150, 300], [300, 480]]) }),
+        auto: true, minWindowFrames: 60,
+      });
+      const res = await exportParallelSegments({ format: 'mp4', duration: 16, fps: 30, parallel: 3 }, 'mp4', deps);
+      expect(res.isError).not.toBe(true);
+      const par = (res.structuredContent as any).parallel;
+      expect(par.used).toBe(true);
+      expect(par.automatic).toContain('chosen automatically');
+      expect(par.automatic).toContain('parallel: 1');
+      expect(par.automatic).toContain('deterministic: true');
+      expect(textOf(res)).toContain('Parallel was chosen automatically');
+    });
+  });
+});
+
+describe('pinepaper_agent_export at 4K: which requests reach the parallel path (mocked studio)', () => {
+  /** A studio whose every reply is a refusal: what matters is whether the parallel path asked it for a snapshot. */
+  const run = async (args: Record<string, unknown>) => {
+    const asked: string[] = [];
+    let isolated = 0;
+    const controller: any = {
+      connected: true,
+      connect: async () => undefined,
+      withIsolatedStudioPage: async () => { isolated++; throw new Error('no isolated pages in this test'); },
+      executeCode: async (code: string) => { asked.push(code); return { success: false, error: 'stub studio' }; },
+    };
+    try { await handleToolCall('pinepaper_agent_export', { format: 'mp4', duration: 20, fps: 30, ...args }, { executeInBrowser: true, browserController: controller, executionMode: 'puppeteer' } as never); } catch { /* the single page reports its own failure */ }
+    return { snapshotAsked: asked.some((c) => c.includes('planParallelExport')), isolated };
+  };
+  it('no parallel and no deterministic: the automatic path is tried (it asks the studio for its snapshot)', async () => {
+    expect((await run({})).snapshotAsked).toBe(true);
+  });
+  it('an explicit deterministic: true stays single-page: the parallel path is never entered', async () => {
+    const r = await run({ deterministic: true });
+    expect(r.snapshotAsked).toBe(false);
+    expect(r.isolated).toBe(0);
+  });
+  it('an explicit parallel: 1 stays single-page', async () => {
+    const r = await run({ parallel: 1 });
+    expect(r.snapshotAsked).toBe(false);
+    expect(r.isolated).toBe(0);
+  });
   it('digestFrameHashes is the studio\'s own fold (js/core/ExportRandom.js)', () => {
     // from a real export: 60 frames whose digest the studio reported as 14f9c760:60 (see the real-studio test, which compares the whole film)
     expect(digestFrameHashes(['a', null, 'b'])).toMatch(/^[0-9a-f]{8}:3$/);
