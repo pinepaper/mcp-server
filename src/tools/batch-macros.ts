@@ -94,6 +94,29 @@ export function withKeyColumns<T extends Record<string, unknown>>(op: T, tag: st
   return { ...rest, keyframes: expandKeyColumns(keys, tag) } as unknown as T;
 }
 
+/**
+ * keyframe_animate's own `easing`, beside keyframes or keys: the easing of every key that names none. It was read by
+ * neither door (the tool reported it as ignored, the batch op said nothing) and the track drew linear. Returns the op
+ * with keyframes expanded and the default applied, and without `easing`, which nothing downstream reads.
+ */
+export function withKeyframeDefaults<T extends Record<string, unknown>>(op: T, tag: string): T {
+  const expanded = withKeyColumns(
+    op.keys && typeof op.keys === 'object' && !Array.isArray(op.keys) && (op.keys as Record<string, unknown>).easing === undefined && typeof op.easing === 'string' && op.easing
+      ? { ...op, keys: { ...(op.keys as Record<string, unknown>), easing: op.easing } }
+      : op,
+    tag,
+  );
+  if (expanded.easing === undefined) return expanded;
+  const bezier = Array.isArray(expanded.easing) && expanded.easing.length === 4 && expanded.easing.every((n) => typeof n === 'number' && Number.isFinite(n));
+  if (!bezier && (typeof expanded.easing !== 'string' || !expanded.easing)) throw new BatchMacroError(`${tag}: easing is the name of an easing (e.g. "easeOut") or four Bézier numbers, applied to every key that names none.`);
+  const { easing, ...rest } = expanded;
+  const kfs = rest.keyframes;
+  return {
+    ...rest,
+    ...(Array.isArray(kfs) ? { keyframes: kfs.map((k) => (k && typeof k === 'object' && !Array.isArray(k) && (k as Record<string, unknown>).easing === undefined ? { ...(k as Record<string, unknown>), easing } : k)) } : {}),
+  } as unknown as T;
+}
+
 /** Keyframes a macro was given, under any of the names the batch takes. */
 function keyframesOf(op: Op, tag: string): unknown[] | null {
   const k = withKeyColumns(op, tag).keyframes;
@@ -348,7 +371,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         return;
       }
       case 'keyframe_animate':
-        out.push(withKeyColumns(op, tag));
+        out.push(withKeyframeDefaults(op, tag));
         return;
       default:
         // A group makes an item, so it takes a $N slot as a create does (O2).

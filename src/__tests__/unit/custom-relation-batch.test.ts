@@ -46,7 +46,7 @@ describe('mcp-server#37: name patterns, update, read-back', () => {
 
   it('update changes the params of the relation already bound, and says when there is none', () => {
     const code = gen({ sourceId: 'item_1', update: true, relationOptions: { amp: 90 } });
-    expect(code).toContain('app.modifyRelationParams(m.id, targetId, "wave", __p)');
+    expect(code).toContain('app.modifyRelationParams(m.id, __t, "wave", __p)');
     expect(code).not.toContain('app.addRelation(');
     expect(code).toContain('to change: bind it first');
   });
