@@ -7,6 +7,10 @@
  * started while one is busy would share (and corrupt) the first one's encode, and a cancel of either stopped whichever
  * was on the page. A job is BUSY from the moment it is registered until its runner has finished, including the time a
  * cancelled job takes to unwind: `tryRegister` refuses while one is busy, and names it.
+ *
+ * A FOREGROUND export (and a render_batch) uses the same page for as long as its call runs, so it holds the page too
+ * (`holdPage`, released when the call ends): a background job is not registered while one does, or it would encode on
+ * the same page, and cancelling it would stop the foreground encode.
  */
 import type { CallToolResult } from '../mcp/index.js';
 
@@ -60,6 +64,23 @@ const MAX_RECORDS = 50;
 export class BackgroundExportRegistry {
   private readonly records = new Map<string, BackgroundExportRecord>();
   private seq = 0;
+  /** Foreground calls using the page now (a call inside another, such as a batch row's export, adds its own). */
+  private readonly pageUses = new Map<number, string>();
+  private useSeq = 0;
+
+  /** A foreground call is using the studio page until the returned release is called (calling it twice is harmless). */
+  holdPage(what: string): () => void {
+    this.useSeq += 1;
+    const id = this.useSeq;
+    this.pageUses.set(id, what);
+    return () => { this.pageUses.delete(id); };
+  }
+
+  /** The tool of a foreground call using the page now, if any. */
+  pageHeldBy(): string | undefined {
+    for (const what of this.pageUses.values()) return what;
+    return undefined;
+  }
 
   /** The job that has the studio page now: still running, or cancelled while its runner unwinds. */
   busy(): BackgroundExportRecord | undefined {
@@ -73,9 +94,14 @@ export class BackgroundExportRegistry {
   tryRegister(
     meta: { platform?: string; format?: string; duration?: number },
     cancelFn?: () => Promise<boolean> | boolean,
-  ): { ok: true; record: BackgroundExportRecord } | { ok: false; busy: BackgroundExportRecord } {
+  ):
+    | { ok: true; record: BackgroundExportRecord }
+    | { ok: false; busy: BackgroundExportRecord; heldBy?: undefined }
+    | { ok: false; busy?: undefined; heldBy: string } {
     const busy = this.busy();
     if (busy) return { ok: false, busy };
+    const heldBy = this.pageHeldBy();
+    if (heldBy) return { ok: false, heldBy };
     return { ok: true, record: this.add(meta, cancelFn) };
   }
 
@@ -85,7 +111,11 @@ export class BackgroundExportRegistry {
     cancelFn?: () => Promise<boolean> | boolean,
   ): BackgroundExportRecord {
     const r = this.tryRegister(meta, cancelFn);
-    if (!r.ok) throw new Error(`background export ${r.busy.exportId} is still using the studio page`);
+    if (!r.ok) {
+      throw new Error(r.busy
+        ? `background export ${r.busy.exportId} is still using the studio page`
+        : `a foreground ${r.heldBy} call is using the studio page`);
+    }
     return r.record;
   }
 

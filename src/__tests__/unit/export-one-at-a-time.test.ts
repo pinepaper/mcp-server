@@ -176,6 +176,64 @@ describe('the handlers: a second export is refused while a background export run
   });
 });
 
+describe('a foreground export holds the page too (review of #101)', () => {
+  it('a background export is refused while a foreground export encodes, and nothing is registered or started', async () => {
+    const studio = fakeStudio();
+    // A foreground export, left running (MCP clients may send tool calls in parallel).
+    const fg = handleToolCall('pinepaper_agent_export', { platform: 'web', format: 'svg', allowStaleBuild: true }, opts(studio.controller));
+    await tick();
+    expect(studio.exportCalls).toBe(1);
+
+    const bg = await startBackground(studio.controller);
+    expect(bg.isError).toBe(true);
+    expect(said(bg)).toContain('foreground export');
+    expect(said(bg)).toContain('Nothing was started or registered');
+    await tick();
+    expect(studio.exportCalls).toBe(1);
+    expect(getBackgroundExportRegistry().list()).toEqual([]);
+    // Nothing a person could cancel was made, so the foreground encode cannot be stopped through it.
+    expect(studio.cancelCalls).toBe(0);
+
+    studio.finish[0]!(svgDone);
+    const done = await fg;
+    expect(done.isError).toBeFalsy();
+    // The foreground export has finished: the page is free, and a background export starts.
+    const next = await startBackground(studio.controller);
+    expect(next.isError).toBeFalsy();
+    await tick();
+    expect(studio.exportCalls).toBe(2);
+    studio.finish[1]!(svgDone);
+    await tick(60);
+  });
+
+  it('a background export is refused while a render_batch is rendering its rows', async () => {
+    const studio = fakeStudio();
+    const batch = handleToolCall('pinepaper_render_batch', { rows: [{ id: 'r1', changes: { a: { x: 1 } } }], export: { platform: 'web', format: 'svg' }, allowStaleBuild: true }, opts(studio.controller));
+    await tick();
+    expect(studio.exportCalls).toBe(1);
+    const bg = await startBackground(studio.controller);
+    expect(bg.isError).toBe(true);
+    expect(said(bg)).toContain('foreground export');
+    expect(getBackgroundExportRegistry().list()).toEqual([]);
+    studio.finish[0]!(svgDone);
+    await batch;
+    const next = await startBackground(studio.controller);
+    expect(next.isError).toBeFalsy();
+    await tick();
+    studio.finish[1]!(svgDone);
+    await tick(60);
+  });
+
+  it('an estimate is not an export: it holds nothing', async () => {
+    const r = new BackgroundExportRegistry();
+    const release = r.holdPage('pinepaper_agent_export');
+    expect(r.tryRegister({}).ok).toBe(false);
+    release();
+    release(); // twice is harmless
+    expect(r.tryRegister({}).ok).toBe(true);
+  });
+});
+
 describe('when the server ends, a running background export is told to stop', () => {
   it('stops the running job before the browser closes, then exits', async () => {
     const reg = getBackgroundExportRegistry();
