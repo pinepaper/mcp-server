@@ -278,3 +278,20 @@ describe('the restore on connect makes the import checks (finding 7)', () => {
     expect(studio.loads).toBe(0);
   });
 });
+
+describe('an empty projectId is no projectId, as before #96 (review of #101)', () => {
+  it('pinepaper_export_scene { projectId: "" } answers what the same call without it answers', async () => {
+    const studio = captureStudio();
+    const without = await handleToolCall('pinepaper_export_scene', { allowStaleBuild: true }, live(studio.controller));
+    const empty = await handleToolCall('pinepaper_export_scene', { projectId: '', allowStaleBuild: true }, live(studio.controller));
+    expect(empty.isError).toBeFalsy();
+    expect(said(empty)).toBe(said(without));
+    const code = await handleToolCall('pinepaper_export_scene', { projectId: '' }, {});
+    expect(code.isError).toBeFalsy();
+  });
+
+  it('a blank id of spaces is still refused, as it was (it named no project)', async () => {
+    const r = await save('   ', live(captureStudio().controller));
+    expect(r.isError).toBe(true);
+  });
+});
