@@ -7538,7 +7538,7 @@ Most of this tool is glyph authoring — drawing a typeface. If you just want to
 - fallbacks            — {}                          which text items on the canvas are silently drawing in something other than the family they asked for
 - measure_text         — { content, fontFamily?, fontSize?, maxWidth?, ... } exact typography metrics {width, height, ascent, descent, lines, lineCount, fits, overflow} without screenshot loops
 - register_font        — { family, url | dataUrl | base64 | filePath, descriptors? } register a custom/open-source TTF/OTF/WOFF2 font into the studio
-- load_google_font     — { family, weights? }        explicitly fetch & register a Google Fonts family in the studio
+- load_google_font     — { family, weights? }        explicitly fetch & register a Google Fonts family in the studio (the studio page contacts Google Fonts, which sees this machine's IP address; it needs the network even with PINEPAPER_OFFLINE=1, which only controls where the studio comes from)
 - list_local_fonts     — {}                          list .ttf/.otf/.woff/.woff2 fonts in PINEPAPER_FONT_DIR
 
 ACTIONS (authoring):
@@ -7614,7 +7614,7 @@ ACTIONS (authoring):
         url: { type: 'string', description: 'register_font: font URL.' },
         dataUrl: { type: 'string', description: 'register_font: data: URL containing font bytes.' },
         base64: { type: 'string', description: 'register_font: raw base64-encoded TTF/OTF/WOFF2 font bytes.' },
-        filePath: { type: 'string', description: 'register_font: local font file path inside PINEPAPER_FONT_DIR or allowed dirs.' },
+        filePath: { type: 'string', description: 'register_font: path of a .ttf/.otf/.woff/.woff2 file inside PINEPAPER_FONT_DIR (or an allowed folder), at most 16 MiB; symlinks that lead outside are refused.' },
         descriptors: { type: 'object', description: 'register_font: FontFace descriptors (weight, style, etc.).' },
         weights: { type: 'array', items: { anyOf: [{ type: 'number' }, { type: 'string' }] }, description: 'load_google_font: weights to load, e.g. [400, 600, 700].' },
       },
@@ -8194,11 +8194,11 @@ USE WHEN:
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `Native LaTeX equation typesetting, term-matching morphs, and Manim-style ValueTracker/alwaysRedraw derivations.
+    description: `Native LaTeX equation typesetting, term-matching morphs, and ValueTracker/alwaysRedraw math derivations.
 
 ACTIONS:
 - create: { latex, position?, x?, y?, fontSize?, color?, displayMode?, id? } — render a LaTeX equation (\\frac, \\int, \\sum, \\lim, matrices, scripts, \\sqrt, Greek, accents).
-- morph: { sourceId, targetId, startTime?, duration?, easing?, keyMap? } — TransformMatchingTex-style term morphing between two equations.
+- morph: { sourceId, targetId, startTime?, duration?, easing?, keyMap? } — morph matching terms between two equations.
 - create_tracker: { name, initialValue?, keyframes?, expression? } — create a numeric ValueTracker variable on the timeline.
 - animate_tracker: { name, keyframes } — animate a ValueTracker over time [{time, value, easing?}].
 - get_tracker: { name, time? } — inspect ValueTracker value at the given time.
@@ -9696,7 +9696,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
             tagged: { type: 'boolean', description: 'Write PDF document structure/bookmark outline entries for accessibility.' },
             pdfA: { type: 'boolean', description: 'Embed PDF/A archival XMP / OutputIntent metadata.' },
             metadata: { type: 'object', description: 'Document info metadata: { title?, author?, subject?, keywords?, lang? }.' },
-            links: { type: 'array', description: 'Explicit clickable link annotations [{ url, x, y, width, height, page? }].' },
+            links: { type: 'array', description: 'Explicit clickable link annotations [{ url, x, y, width, height, page? }]; url must be http, https, mailto or tel.' },
             dpi: { type: 'integer', minimum: 72, maximum: 600 },
             pages: { anyOf: [{ type: 'string', enum: ['scenes'] }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { sceneId: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' } }, required: ['sceneId', 'width', 'height'] }] }, minItems: 1 }], description: "Multi-page PDF: 'scenes' = one page per saved scene (the scenes tool's save action) in timeline order, or an ordered list of scene ids. Saved scenes do NOT record their canvas size, so every page uses the current canvas size unless you give it: {sceneId, width, height} (pixels) per page. Pages are embedded as JPEG at the quality tier's compression." },
           },

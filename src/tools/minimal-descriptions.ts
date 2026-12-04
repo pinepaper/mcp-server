@@ -192,7 +192,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Browser ---
   pinepaper_browser_connect: 'Connect to PinePaper Studio browser instance.',
   pinepaper_browser_disconnect: 'Disconnect from browser.',
-  pinepaper_equation: 'LaTeX equations & Manim-style math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw.',
+  pinepaper_equation: 'LaTeX equations, term morphs and ValueTracker math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw.',
   pinepaper_browser_screenshot: 'Take canvas screenshot (canvasOnly: true default strips UI chrome; fullPage: true captures full viewport).',
   pinepaper_browser_status: 'Check browser connection status.',
 

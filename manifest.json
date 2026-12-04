@@ -635,7 +635,7 @@
     },
     {
       "name": "pinepaper_equation",
-      "description": "LaTeX equations & Manim-style math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw."
+      "description": "LaTeX equations, term morphs and ValueTracker math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw."
     },
     {
       "name": "pinepaper_export_svg",
