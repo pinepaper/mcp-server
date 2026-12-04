@@ -7405,7 +7405,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever, so 0 played for ever there (LOOPZERO37). Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -7427,6 +7427,8 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
   if (startTime !== undefined) videoEncodeOpts.startTime = startTime;
   if (prerollDraw !== undefined) videoEncodeOpts.prerollDraw = prerollDraw;
   if (boundedEffects !== undefined) videoEncodeOpts.boundedEffects = boundedEffects;
+  // The engine's frame-reuse mode: false (off), 'exact' (its default when omitted) or 'layers'. false is a value, so test for undefined.
+  if (layerCache !== undefined) videoEncodeOpts.layerCache = layerCache;
   if (enforceBitrate === true) videoEncodeOpts.enforceBitrate = true;
   if (broadcast) videoEncodeOpts.broadcast = true;
   // Headroom defaults to 12 with broadcast (retest of caa9560): on a
@@ -8780,7 +8782,10 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
     result.fidelity = result.fidelity || { warnings: [] };
     result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'bounded_effects_not_applied', message: 'boundedEffects was asked for, but this studio did not report applying it: the export is the ordinary full-buffer render, correct and no faster. The option needs a studio that has it.' }]);
     if (result.fidelity.note) delete result.fidelity.note;
-  }` : ''}${headroomDefaulted ? `
+  }` : ''}${layerCache !== undefined ? `
+  // LAYER CACHE: said back as asked. A studio that predates the option ignores it and gives no record of it, so this is
+  // the request, never a confirmation that the studio applied it.
+  if (result && result.success && (format === 'mp4' || format === 'webm')) result.layerCache = { requested: ${JSON.stringify(layerCache)}, note: 'requested; studio builds that predate layerCache ignore it and use their own default' };` : ''}${headroomDefaulted ? `
   // The applied value is the engine's own report where it gives one
   // (5adfcf1c: lastVideoReport.headroom), so the result and the report agree.
   if (result && result.success) result.broadcastHeadroom = { value: (__vr && typeof __vr.headroom === 'number') ? __vr.headroom : 12, defaulted: true, note: 'broadcast defaults to 12 luma codes of headroom, which keeps encoder ringing legal; pass broadcastHeadroom: 0 for the full range.' };` : ''}
