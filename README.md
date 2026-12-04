@@ -397,6 +397,21 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Scenes saved by `projectId`:** `pinepaper_export_scene { projectId }` saves a restorable project in `PINEPAPER_SCENE_DIR`, `pinepaper_import_scene { projectId }` restores it, `listProjects: true` lists them, and `PINEPAPER_SCENE_PROJECT` restores one on `pinepaper_browser_connect`. With `PINEPAPER_SCENE_DIR` unset, the first save asks you before writing to `~/.pinepaper/scenes`. The restore on connect makes the same checks as `pinepaper_import_scene` (a project document within 200 MB) and says in the connect reply why it skipped a file, leaving the canvas as it was.
 - **Asked before running your FFmpeg:** where the client supports form elicitation, an export that needs FFmpeg asks you (box unticked) instead of failing, once per session, and only when an `ffmpeg` is installed.
 
+### Fixed
+
+- `pinepaper_keyframe_animate` and the batch `keyframe_animate` op take an `easing` beside the keys: the easing of every key that names none. It used to be dropped, and the track drew linear.
+- `pinepaper_morph_sequence` takes an `easing` per state, and its camera move takes the easing of the morph it rides (or `camera.easing` for all of them). The camera used to follow `easeInOut` whatever the call said. An easing name the studio does not have is refused.
+- A batch relation op with `update: true` finds a relation an item has to itself whichever tool bound it. It used to answer "bind it first" for a relation bound with `pinepaper_add_relation`.
+- `pinepaper_agent_export` to `png` or `webp` takes `transparent: true` and keeps the alpha channel. Without it, a page with no background is filled white as before, and the result now warns `alpha_dropped` instead of saying the scene loses nothing. The `jpg` warning no longer points to a format that fills the same way.
+- A `bitrate_exceeded` warning says the same thing everywhere in the result. The copy under `fidelity` used to keep advice that does not work.
+- `prerollDraw: 'always'` that the studio did not apply is reported as `preroll_draw_not_applied`.
+- `pinepaper_look` on a scene explains `images: 0` when it restyled an image through the scene filter (`imagesNote`).
+- `pinepaper_import_image` says when the studio stored the image as JPEG (`recompressed`), which it does to a large image with no transparency and which softens fine colour detail.
+- An emitter whose particles have nothing to move them (a continuous emitter with no `speed`, or a burst with `speed: 0`) warns that it draws one dot.
+- `pinepaper_rigging` `add_pose_keyframe` and `play_pose_sequence` name a posed bone that carries no art, and an id that is not a bone of the skeleton. Both used to answer success and move nothing.
+- The emitter and custom mask descriptions state what a keyed emitter's particles do and where a mask's rotation pivots.
+- A joined parallel MP4 with a sound track keeps the sound in step at each join.
+
 ## What's new in 1.7.2
 
 ### Added
