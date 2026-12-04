@@ -75,7 +75,8 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
       const res = await concatMp4VideoFiles([a, b], out, { allowAudio: true });
       expect(res.ok).toBe(true);
       expect(Bun.spawnSync(['ffmpeg', '-v', 'error', '-i', out, '-f', 'null', '-']).stderr.toString()).toBe('');
-      const ia = inspectMp4Tracks(readFileSync(a)).audio!;
+      const inspA = inspectMp4Tracks(readFileSync(a));
+      const ia = inspA.audio!;
       const ij = inspectMp4Tracks(readFileSync(out)).audio!;
       // the two segments hold their priming frame once between them, in the first segment, where the edit list skips it
       expect(ij.sampleCount).toBe(2 * ia.sampleCount - 1);
@@ -88,8 +89,13 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
       // joined file plays segment 1's full last AAC frame (48128 post-priming samples), whatever the timestamps say.
       // In this raw decode segment 2 therefore starts at firstKeptSamples
       // (NOT +1024 later, which is what leaving segment 2's priming frame in would produce).
+      //
+      // The seam is counted in FRAMES, which every FFmpeg writes the same: 48 frames of 1024 samples, less the priming.
+      // The track's stated duration is not the same everywhere (FFmpeg 6.1 writes 49024, without the trailing padding, and
+      // does not clip on decode: first.length === 48128), so a seam taken from it was 128 samples early there.
+      const AAC_FRAME = 1024;
       const priming = ia.edits?.[0]?.mediaTime ?? 0;
-      const firstKeptSamples = ia.mdhdDuration - priming;
+      const firstKeptSamples = ia.sampleCount * AAC_FRAME - priming;
       const trailingPad = firstKeptSamples - first.length;
       expect(trailingPad).toBeGreaterThanOrEqual(0);
       expect(trailingPad).toBeLessThan(1024);
@@ -108,7 +114,8 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
       // as above, plays it whatever the file says).
       const pts = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts', '-of', 'csv=p=0', out]).trim().split('\n').map(Number);
       expect(pts.length).toBe(ij.sampleCount);
-      expect(pts[ia.sampleCount]).toBe(first.length);
+      const statedFirstSamples = Math.round((ia.edits![0]!.segmentDuration * ia.mdhdTimescale) / inspA.mvhdTimescale!);
+      expect(pts[ia.sampleCount]).toBe(statedFirstSamples);
       expect(pts[pts.length - 1]! - pts[ia.sampleCount]!).toBe((ia.sampleCount - 2) * 1024);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
