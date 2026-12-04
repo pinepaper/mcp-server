@@ -54,6 +54,7 @@ const p: typeof promises = promises ?? ({} as typeof promises);
 
 export const appendFile = p.appendFile;
 export const copyFile = p.copyFile;
+export const lstat = p.lstat;
 export const mkdir = p.mkdir;
 export const mkdtemp = p.mkdtemp;
 export const readFile = p.readFile;

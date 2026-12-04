@@ -12,7 +12,7 @@
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { env } from './env.js';
-import { existsSync, mkdir, readFile, readdir, stat, writeFile } from './fs.js';
+import { existsSync, lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from './fs.js';
 
 export interface SceneProjectMeta {
   projectId: string;
@@ -25,6 +25,31 @@ export interface SceneProjectMeta {
 
 const SCENE_EXT = '.pinepaper.json';
 const META_EXT = '.meta.json';
+/** The same bound pinepaper_import_scene puts on a file path. */
+const MAX_STORED_BYTES = 200 * 1024 * 1024;
+
+/**
+ * Write through a temp file made with owner-only permissions, then rename it over the target. A rename replaces a
+ * symlink planted at the target instead of following it, so a write can never land outside the scene folder.
+ */
+async function writePrivate(target: string, data: string): Promise<void> {
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(tmp, data, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
+    await rename(tmp, target);
+  } catch (e) {
+    await unlink(tmp).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** A stored file is read only when it is a plain file (not a symlink) within the size bound. */
+async function readStored(path: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const st = await lstat(path);
+  if (st.isSymbolicLink() || !st.isFile()) return { ok: false, error: `Refused ${path}: a stored scene must be a regular file, not a link.` };
+  if (st.size > MAX_STORED_BYTES) return { ok: false, error: `${path} is ${(st.size / 1048576).toFixed(0)} MB, over the ${MAX_STORED_BYTES / 1048576} MB limit.` };
+  return { ok: true, text: await readFile(path, 'utf-8') };
+}
 
 export function resolveSceneDir(): string {
   const configured = env('PINEPAPER_SCENE_DIR');
@@ -68,8 +93,8 @@ export async function saveSceneToStore(
 ): Promise<{ ok: true; entry: SceneProjectMeta } | { ok: false; error: string }> {
   const paths = confinedPaths(projectId);
   if (!paths.ok) return paths;
-  await mkdir(paths.dir, { recursive: true });
-  await writeFile(paths.scenePath, json, 'utf-8');
+  await mkdir(paths.dir, { recursive: true, mode: 0o700 });
+  await writePrivate(paths.scenePath, json);
   const entry: SceneProjectMeta = {
     projectId: paths.slug,
     filePath: paths.scenePath,
@@ -78,7 +103,7 @@ export async function saveSceneToStore(
     ...(meta?.description ? { description: meta.description } : {}),
     ...(meta?.counts ? { counts: meta.counts } : {}),
   };
-  await writeFile(paths.metaPath, JSON.stringify(entry, null, 2), 'utf-8');
+  await writePrivate(paths.metaPath, JSON.stringify(entry, null, 2));
   return { ok: true, entry };
 }
 
@@ -94,10 +119,15 @@ export async function loadSceneFromStore(
       error: `No saved scene found for projectId "${paths.slug}" in ${paths.dir}. Save one first with pinepaper_export_scene { full: true, projectId: "${paths.slug}" }.`,
     };
   }
-  const json = await readFile(paths.scenePath, 'utf-8');
+  const read = await readStored(paths.scenePath);
+  if (!read.ok) return read;
+  const json = read.text;
   let meta: SceneProjectMeta | undefined;
   if (existsSync(paths.metaPath)) {
-    try { meta = JSON.parse(await readFile(paths.metaPath, 'utf-8')) as SceneProjectMeta; } catch { /* optional */ }
+    try {
+      const m = await readStored(paths.metaPath);
+      if (m.ok) meta = JSON.parse(m.text) as SceneProjectMeta;
+    } catch { /* optional */ }
   }
   return { ok: true, filePath: paths.scenePath, json, meta };
 }
@@ -114,7 +144,9 @@ export async function listSceneProjects(): Promise<SceneProjectMeta[]> {
     const metaPath = join(dir, `${slug}${META_EXT}`);
     if (existsSync(metaPath)) {
       try {
-        const meta = JSON.parse(await readFile(metaPath, 'utf-8')) as SceneProjectMeta;
+        const m = await readStored(metaPath);
+        if (!m.ok) throw new Error(m.error);
+        const meta = JSON.parse(m.text) as SceneProjectMeta;
         out.push({ ...meta, projectId: slug, filePath: scenePath });
         continue;
       } catch { /* fall through to stat */ }
