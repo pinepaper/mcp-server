@@ -7,8 +7,10 @@
  */
 
 import type { CallToolResult } from '../../mcp/index.js';
-import { mkdir, writeFile } from '../../utils/fs.js';
-import { join } from 'node:path';
+import { mkdir, readFile, readdir, stat, writeFile } from '../../utils/fs.js';
+import { extname, join, resolve, sep } from 'node:path';
+import { env } from '../../utils/env.js';
+import { confineAssetPath } from '../../utils/asset-paths.js';
 import { errorResult, executeOrGenerate, getExecutionMode, type HandlerOptions } from '../handlers.js';
 import { getBrowserController } from '../../browser/puppeteer-controller.js';
 import { getExportDir, exportFileLink } from '../../utils/export-dir.js';
@@ -322,10 +324,159 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
         : `app.fontStudio.cleanupPath(${JSON.stringify(pathId)});`;
       return executeOrGenerate(code, `Cleanup path ${pathId}`, options, 'pinepaper_font');
     }
+    case 'measure_text': {
+      const {
+        content, text, fontFamily, family, name: nameArg, fontSize, fontWeight, fontStyle,
+        letterSpacing, wordSpacing, leading, lineHeight, maxWidth, maxHeight, textTransform,
+      } = args as Record<string, unknown>;
+      const measuredContent = typeof content === 'string' ? content : typeof text === 'string' ? text : undefined;
+      if (measuredContent === undefined) {
+        return errorResult(ErrorCodes.INVALID_INPUT, 'font measure_text requires { content: string } (or { text: string }).');
+      }
+      const spec: Record<string, unknown> = { content: measuredContent };
+      const fam = typeof fontFamily === 'string' ? fontFamily : typeof family === 'string' ? family : typeof nameArg === 'string' ? nameArg : undefined;
+      if (fam !== undefined) spec.fontFamily = fam;
+      if (typeof fontSize === 'number') spec.fontSize = fontSize;
+      if (fontWeight !== undefined) spec.fontWeight = fontWeight;
+      if (typeof fontStyle === 'string') spec.fontStyle = fontStyle;
+      if (letterSpacing !== undefined) spec.letterSpacing = letterSpacing;
+      if (wordSpacing !== undefined) spec.wordSpacing = wordSpacing;
+      if (typeof leading === 'number') spec.leading = leading;
+      if (typeof lineHeight === 'number') spec.lineHeight = lineHeight;
+      if (typeof maxWidth === 'number') spec.maxWidth = maxWidth;
+      if (typeof maxHeight === 'number') spec.maxHeight = maxHeight;
+      if (typeof textTransform === 'string') spec.textTransform = textTransform;
+      const code = `(function() {
+  if (typeof app.measureText !== 'function') {
+    return { success: false, error: 'app.measureText unavailable — update FxTool.' };
+  }
+  const m = app.measureText(${JSON.stringify(spec)});
+  return { success: true, action: 'measure_text', ...(m || {}) };
+})();`;
+      return executeOrGenerate(code, 'Measure text layout & metrics', options, 'pinepaper_font');
+    }
+    case 'register_font': {
+      const { name, url, dataUrl, base64, filePath, descriptors } = args as {
+        name?: string;
+        url?: string;
+        dataUrl?: string;
+        base64?: string;
+        filePath?: string;
+        descriptors?: Record<string, string>;
+      };
+      if (typeof name !== 'string' || !name.trim()) {
+        return errorResult(ErrorCodes.INVALID_INPUT, 'font register_font requires { family | name }.');
+      }
+      let source: string | undefined = typeof dataUrl === 'string' && dataUrl
+        ? dataUrl
+        : typeof url === 'string' && url
+          ? url
+          : undefined;
+      if (!source && typeof base64 === 'string' && base64.trim()) {
+        source = base64.trim().startsWith('data:') ? base64.trim() : `data:font/ttf;base64,${base64.trim()}`;
+      }
+      if (!source && typeof filePath === 'string' && filePath.trim()) {
+        const fontDirRaw = (env('PINEPAPER_FONT_DIR') || '').trim();
+        let resolvedPath: string | null = null;
+        if (fontDirRaw) {
+          const baseDir = resolve(fontDirRaw);
+          const candidate = resolve(baseDir, filePath);
+          const prefix = baseDir.endsWith(sep) ? baseDir : baseDir + sep;
+          if (candidate === baseDir || candidate.startsWith(prefix)) {
+            resolvedPath = candidate;
+          }
+        }
+        if (!resolvedPath) {
+          const confined = await confineAssetPath(filePath);
+          if ('error' in confined) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { filePath }, { toolName: 'pinepaper_font' });
+          }
+          resolvedPath = confined.path;
+        }
+        try {
+          const bytes = await readFile(resolvedPath);
+          const ext = extname(resolvedPath).slice(1).toLowerCase() || 'ttf';
+          const mime = ext === 'otf' ? 'font/otf' : ext === 'woff2' ? 'font/woff2' : ext === 'woff' ? 'font/woff' : 'font/ttf';
+          source = `data:${mime};base64,${bytes.toString('base64')}`;
+        } catch (err) {
+          return errorResult(ErrorCodes.EXECUTION_ERROR, `Failed to read font file ${resolvedPath}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (!source) {
+        return errorResult(ErrorCodes.INVALID_INPUT, 'font register_font requires one of { url, dataUrl, base64, filePath }.');
+      }
+      const descLiteral = descriptors ? JSON.stringify(descriptors) : 'undefined';
+      const code = `(async function() {
+  if (typeof app.registerFont !== 'function') {
+    return { success: false, error: 'app.registerFont unavailable — update FxTool.' };
+  }
+  const r = await app.registerFont(${JSON.stringify(name.trim())}, ${JSON.stringify(source)}, ${descLiteral});
+  return { success: true, action: 'register_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
+})();`;
+      return executeOrGenerate(code, `Register font "${name.trim()}"`, options, 'pinepaper_font');
+    }
+    case 'load_google_font': {
+      const { name, weights } = args as { name?: string; weights?: Array<number | string> };
+      if (typeof name !== 'string' || !name.trim()) {
+        return errorResult(ErrorCodes.INVALID_INPUT, 'font load_google_font requires { family | name }.');
+      }
+      const weightsArg = Array.isArray(weights) && weights.length ? JSON.stringify(weights) : 'undefined';
+      const code = `(async function() {
+  if (typeof app.loadGoogleFont !== 'function') {
+    return { success: false, error: 'app.loadGoogleFont unavailable — update FxTool.' };
+  }
+  const r = await app.loadGoogleFont(${JSON.stringify(name.trim())}, ${weightsArg});
+  return { success: true, action: 'load_google_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
+})();`;
+      return executeOrGenerate(code, `Load Google Font "${name.trim()}"`, options, 'pinepaper_font');
+    }
+    case 'list_local_fonts': {
+      const rawDir = (env('PINEPAPER_FONT_DIR') || '').trim();
+      if (!rawDir) {
+        return {
+          content: [{
+            type: 'text' as const,
+            text: JSON.stringify({
+              success: true,
+              configured: false,
+              fontDir: null,
+              fonts: [],
+              note: 'PINEPAPER_FONT_DIR is not set. Set PINEPAPER_FONT_DIR=/path/to/fonts in MCP server env to expose local .ttf/.otf/.woff/.woff2 files, or use load_google_font / register_font { url }.',
+            }, null, 2),
+          }],
+        };
+      }
+      const fontDir = resolve(rawDir);
+      try {
+        const entries = await readdir(fontDir);
+        const fonts: Array<{ family: string; filename: string; filePath: string; format: string; bytes: number }> = [];
+        for (const entry of entries) {
+          const ext = extname(entry).toLowerCase();
+          if (!['.ttf', '.otf', '.woff', '.woff2'].includes(ext)) continue;
+          const fp = join(fontDir, entry);
+          const st = await stat(fp);
+          fonts.push({
+            family: entry.slice(0, -ext.length).replace(/[-_]+/g, ' '),
+            filename: entry,
+            filePath: fp,
+            format: ext.slice(1),
+            bytes: st.size,
+          });
+        }
+        return {
+          content: [{
+            type: 'text' as const,
+            text: JSON.stringify({ success: true, configured: true, fontDir, count: fonts.length, fonts }, null, 2),
+          }],
+        };
+      } catch (err) {
+        return errorResult(ErrorCodes.EXECUTION_ERROR, `Could not list PINEPAPER_FONT_DIR (${fontDir}): ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     default:
       return errorResult(
         ErrorCodes.INVALID_INPUT,
-        `Unknown font action "${action}". Valid: check, load, fallbacks, list_available, show_studio, set_name, get_required_chars, get_status, create_glyph, create_space, remove_glyph, set_metrics, export, load_into_document, export_data, import_data, clear, remove_overlap, correct_direction, cleanup_path.`,
+        `Unknown font action "${action}". Valid: check, load, fallbacks, list_available, measure_text, register_font, load_google_font, list_local_fonts, show_studio, set_name, get_required_chars, get_status, create_glyph, create_space, remove_glyph, set_metrics, export, load_into_document, export_data, import_data, clear, remove_overlap, correct_direction, cleanup_path.`,
       );
   }
 }
