@@ -283,7 +283,7 @@ function buildAnimatedInfographic(args: Record<string, string> = {}): PromptMess
       role: 'user',
       content: {
         type: 'text',
-        text: `Create an animated infographic: ${description}. Use pinepaper_create_chart for the data plot and pinepaper_keyframe_animate or pinepaper_apply_animated_mask for the reveal.`,
+        text: `Create an animated infographic: ${description}. Use pinepaper_create_chart for the data plot and pinepaper_keyframe_animate or pinepaper_apply_animated_mask for the reveal. These are not in the starting tool list: load them first with pinepaper_set_toolkit {load: ["pinepaper_create_chart", "pinepaper_keyframe_animate", "pinepaper_apply_animated_mask"]}.`,
       },
     },
   ];
@@ -300,7 +300,7 @@ function buildMermaidDiagram(args: Record<string, string> = {}): PromptMessage[]
       role: 'user',
       content: {
         type: 'text',
-        text: `Render this Mermaid diagram on the canvas using pinepaper_import_mermaid:\n\n\`\`\`mermaid\n${mermaid}\n\`\`\`${walkthroughLine}`,
+        text: `Render this Mermaid diagram on the canvas using pinepaper_import_mermaid (not in the starting tool list: load it first with pinepaper_set_toolkit {load: ["pinepaper_import_mermaid"]}):\n\n\`\`\`mermaid\n${mermaid}\n\`\`\`${walkthroughLine}`,
       },
     },
   ];
@@ -327,7 +327,7 @@ function buildLetterCollage(args: Record<string, string> = {}): PromptMessage[] 
       role: 'user',
       content: {
         type: 'text',
-        text: `Create a decorative letter collage of "${word}" using pinepaper_create_letter_collage. Style/palette: ${description}. Add a subtle reveal with apply_animated_mask.`,
+        text: `Create a decorative letter collage of "${word}" using pinepaper_create_letter_collage. Style/palette: ${description}. Add a subtle reveal with pinepaper_apply_animated_mask. These are not in the starting tool list: load them first with pinepaper_set_toolkit {load: ["pinepaper_create_letter_collage", "pinepaper_apply_animated_mask"]}.`,
       },
     },
   ];
