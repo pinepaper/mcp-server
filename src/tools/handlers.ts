@@ -1171,7 +1171,9 @@ function executedResult(
     // agent can act on keyframe_track_replaced without parsing prose.
     const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
     if (engineWarnings.length) governor.engineWarnings = engineWarnings;
-    if (env('PINEPAPER_VERBOSE') === '1' && items && typeof items.created === 'number') governor.itemsCreated = items.created;
+    // A call that created NOTHING is the signal that matters, so 0 is always said (owner's decision, review of #97);
+    // a routine positive count only with PINEPAPER_VERBOSE=1.
+    if (items && typeof items.created === 'number' && (items.created === 0 || env('PINEPAPER_VERBOSE') === '1')) governor.itemsCreated = items.created;
     if ((report.guard as { tripped?: boolean } | undefined)?.tripped) governor.loopGuardTripped = true;
     if (Object.keys(governor).length) resultObj.governor = governor;
     // AR-1 R2: what each engine call did with what it was given (FxTool js/core/Receipt.js) — only when a call
