@@ -691,6 +691,31 @@ This means:
 - Only capture when explicitly requested via `pinepaper_browser_screenshot`
 - **Saves ~100-150ms per operation**
 
+### What a Screenshot Shows
+
+`pinepaper_browser_screenshot()` gives the picture of the design alone (`canvasOnly: true`, the default), by the first
+of these that applies:
+
+1. **The studio's own frame** (`method: "frame"`). A current studio draws the artboard itself, cropped to its edges at
+   any zoom or pan, at most 1280 px wide, without the selection marks.
+2. **The canvas's own pixels** (`method: "canvas"`), where the studio has no frame call (an older build) and the pixels
+   are the picture the page shows.
+3. **The canvas element as the page shows it** (`method: "element"`, as `canvasOnly: false` does), when the canvas has
+   transparent pixels, another visible element is above or beneath it inside its box, or a CSS transform, filter,
+   blend mode or opacity is on it or an ancestor. The reply says why.
+
+```typescript
+pinepaper_browser_screenshot()
+// image, then text: {"screenshot":{"method":"frame"}}
+// or: {"screenshot":{"method":"canvas"}}
+// or: {"screenshot":{"method":"element","fallbackReason":"the canvas has transparent pixels (...)"}}
+```
+
+If the page's own screenshot cannot be taken at all, the canvas's pixels are returned as they are and the reply carries
+`differsFromPage` with the reason.
+
+`fullPage: true` captures the whole viewport, as before.
+
 ### Check Metrics to Identify Bottlenecks
 
 ```typescript

@@ -54,6 +54,168 @@ export function governorDropsValue(code: string): boolean {
   return code.length > GOVERNOR_MAX_CODE_CHARS;
 }
 
+/**
+ * How a screenshot was taken: the studio's own frame of the design, the canvas's own pixels, the canvas element as the
+ * page shows it, the viewport, or the full page.
+ */
+export interface ScreenshotInfo {
+  method: 'frame' | 'canvas' | 'element' | 'viewport' | 'fullPage';
+  /** Set when the canvas read was asked for (the default) and not used: what made it differ from what the page shows. */
+  fallbackReason?: string;
+  /** The canvas's own pixels were returned although the page may show something else there, and why. */
+  differsFromPage?: string;
+}
+
+type CanvasReadOutcome = { data?: string; reason?: string };
+
+/**
+ * Runs IN THE PAGE (passed to page.evaluate, so it closes over nothing). The studio's own frame of the design, as a
+ * base64 PNG: `app.captureFrameDataURL` draws the artboard (or the camera's framing, or the artwork's own bounds on an
+ * unbounded canvas) and nothing of the editor around it, so the picture is cropped to the design at any zoom or pan.
+ * At most 1280 px wide on a bounded canvas, so a 4K artboard is not sent whole. Returns null where the page has no
+ * studio, the studio is older than the call, or the call fails: the caller then reads the canvas itself.
+ */
+export function captureStudioFrame(): string | null {
+  const prefix = 'data:image/png;base64,';
+  const win = window as unknown as {
+    app?: {
+      canvasSize?: { width?: number; unbounded?: boolean };
+      captureFrameDataURL?: (opts?: Record<string, unknown>) => string;
+    };
+  };
+  const app = win.app;
+  if (!app || typeof app.captureFrameDataURL !== 'function') return null;
+  try {
+    const unbounded = Boolean(app.canvasSize?.unbounded);
+    const cw = Number(app.canvasSize?.width);
+    const captureOpts: Record<string, unknown> = { format: 'png' };
+    if (!unbounded && Number.isFinite(cw) && cw > 0) {
+      captureOpts.width = Math.min(Math.round(cw), 1280);
+    }
+    const frameUrl = app.captureFrameDataURL(captureOpts);
+    if (typeof frameUrl === 'string' && frameUrl.startsWith(prefix) && frameUrl.length > prefix.length) {
+      return frameUrl.slice(prefix.length);
+    }
+  } catch {
+    // An older or busy studio: the canvas is read instead.
+  }
+  return null;
+}
+
+/** Runs IN THE PAGE. The canvas's own pixels as a base64 PNG, with no judgement of what the page shows; null when there is no canvas to read. */
+export function readCanvasPixels(): string | null {
+  const prefix = 'data:image/png;base64,';
+  const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
+  if (!c || typeof c.toDataURL !== 'function') return null;
+  const url = c.toDataURL('image/png');
+  return typeof url === 'string' && url.startsWith(prefix) && url.length > prefix.length ? url.slice(prefix.length) : null;
+}
+
+/**
+ * Runs IN THE PAGE (passed to page.evaluate, so it closes over nothing). Returns the canvas's own PNG when that is what
+ * a person looking at the page sees in the canvas's box, else the reason it is not. Cheap on any canvas size: the
+ * styles of the canvas and its ancestors, the box of every element on the page (styles only for those that meet the
+ * canvas's box), and a 64 x 64 nearest-pixel sample of its alpha (plus the four corners and the centre), before the one toDataURL.
+ */
+export function readCanvasWhenItIsThePicture(): CanvasReadOutcome {
+  const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
+  if (!c || typeof c.toDataURL !== 'function') return { reason: 'there is no canvas element to read' };
+  const name = (el: Element): string => {
+    const id = el.id ? '#' + el.id : '';
+    const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    return el.tagName.toLowerCase() + id + cls;
+  };
+  const alphaOf = (color: string): number => {
+    if (!color || color === 'transparent') return 0;
+    const m = /rgba?\(([^)]*)\)/.exec(color);
+    if (!m) return 1;
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    return parts.length >= 4 ? parseFloat(parts[3]) : 1;
+  };
+
+  // 1. A transform, filter, blend or opacity on the canvas or any ancestor changes how its pixels are shown.
+  for (let el: Element | null = c; el; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    const st = cs as CSSStyleDeclaration & { rotate?: string; scale?: string; translate?: string };
+    if ((cs.transform && cs.transform !== 'none') || (st.rotate && st.rotate !== 'none') || (st.scale && st.scale !== 'none') || (st.translate && st.translate !== 'none')) {
+      return { reason: `a CSS transform on ${name(el)} changes how the canvas is shown` };
+    }
+    if (cs.filter && cs.filter !== 'none') return { reason: `a CSS filter on ${name(el)} changes how the canvas is shown` };
+    if (parseFloat(cs.opacity) < 1) return { reason: `${name(el)} has CSS opacity ${cs.opacity}, so the page shows through the canvas` };
+    if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') return { reason: `a CSS blend mode (${cs.mixBlendMode}) on ${name(el)} changes how the canvas is shown` };
+  }
+
+  // 2. Anything else visible inside the canvas's box, above it or beneath it.
+  const box = c.getBoundingClientRect();
+  if (box.width >= 1 && box.height >= 1) {
+    // Every element is looked at, not a sample of points: a small badge falls between any grid of hit tests, and an
+    // element that takes no pointer events (a stage canvas drawn beneath) is never hit. Reading a box is cheap; the
+    // computed style is read only for an element whose box meets the canvas's.
+    const found = Array.from(document.body ? document.body.getElementsByTagName('*') : []);
+    for (const el of found) {
+      if (el === c) continue;
+      const r = el.getBoundingClientRect();
+      const w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+      const h = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+      if (w < 1 || h < 1) continue;
+      if (el.contains(c) || c.contains(el)) continue;
+      // The parts of an <svg> are judged as the svg itself.
+      if (el.tagName.toLowerCase() !== 'svg' && el.parentElement && el.parentElement.closest('svg')) continue;
+      let shown = true;
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const acs = getComputedStyle(a);
+        if (acs.display === 'none' || (a === el && (acs.visibility === 'hidden' || acs.visibility === 'collapse')) || parseFloat(acs.opacity) === 0) { shown = false; break; }
+      }
+      if (!shown) continue;
+      const cs = getComputedStyle(el);
+      const tag = el.tagName.toLowerCase();
+      const paints = ['canvas', 'video', 'img', 'svg', 'iframe', 'object', 'embed'].includes(tag)
+        || alphaOf(cs.backgroundColor) > 0
+        || (cs.backgroundImage && cs.backgroundImage !== 'none')
+        || (cs.boxShadow && cs.boxShadow !== 'none')
+        || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && alphaOf(cs.outlineColor) > 0)
+        || (['Top', 'Right', 'Bottom', 'Left'] as const).some((s) => {
+          const k = s as 'Top' | 'Right' | 'Bottom' | 'Left';
+          return parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && alphaOf(cs[`border${k}Color`]) > 0;
+        })
+        || Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent || '').trim() !== '');
+      if (paints) return { reason: `${name(el)} is shown in the canvas's box, above or beneath it, and the canvas's own pixels do not hold it` };
+    }
+  }
+
+  // 3. A transparent pixel shows whatever is beneath the canvas: the page colour, a stage, a blank WebGL buffer.
+  const w = c.width, h = c.height;
+  if (!w || !h) return { reason: 'the canvas has no pixels' };
+  try {
+    const sw = Math.min(64, w), sh = Math.min(64, h);
+    const probe = document.createElement('canvas');
+    probe.width = sw;
+    probe.height = sh + 1;
+    const ctx = probe.getContext('2d');
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(c, 0, 0, w, h, 0, 0, sw, sh);
+      const spots: Array<[number, number]> = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [Math.floor(w / 2), Math.floor(h / 2)]];
+      spots.forEach(([sx, sy], i) => { if (i < sw) ctx.drawImage(c, sx, sy, 1, 1, i, sh, 1, 1); });
+      const px = ctx.getImageData(0, 0, sw, sh + 1).data;
+      const used = sw * sh + Math.min(spots.length, sw);
+      let clear = 0;
+      for (let i = 0; i < used; i++) {
+        const idx = i < sw * sh ? i : sw * sh + (i - sw * sh);
+        if (px[idx * 4 + 3] < 255) clear++;
+      }
+      if (clear > 0) return { reason: `the canvas has transparent pixels (${clear} of ${used} sampled), so what shows through them is not in its own pixels` };
+    }
+  } catch (e) {
+    return { reason: `the canvas cannot be sampled (${e instanceof Error ? e.message : String(e)})` };
+  }
+
+  let url: string;
+  try { url = c.toDataURL('image/png'); } catch (e) { return { reason: `the canvas cannot be read (${e instanceof Error ? e.message : String(e)})` }; }
+  const prefix = 'data:image/png;base64,';
+  return url.startsWith(prefix) && url.length > prefix.length ? { data: url.slice(prefix.length) } : { reason: 'the canvas read returned no image' };
+}
+
 export interface BrowserControllerConfig {
   /** PinePaper Studio URL (default: https://pinepaper.studio) */
   studioUrl?: string;
@@ -1362,9 +1524,16 @@ export class PinePaperBrowserController {
   }
 
   /**
+   * How the last screenshot was taken, and why it fell back when it did. The tool reply names it, so a caller can tell
+   * a picture of the canvas's own pixels from a picture of the page.
+   */
+  lastScreenshotInfo: ScreenshotInfo | null = null;
+
+  /**
    * Take a screenshot of the current canvas
    */
   async takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean } = {}): Promise<string | undefined> {
+    this.lastScreenshotInfo = null;
     if (!this.page) {
       return undefined;
     }
@@ -1377,6 +1546,8 @@ export class PinePaperBrowserController {
       return undefined;
     }
 
+    // Why the canvas read was not used, when it was asked for: kept for the reply, and for the last resort below.
+    let fallbackReason: string | undefined;
     try {
       if (opts.fullPage === true) {
         const screenshot = await this.page.screenshot({
@@ -1384,41 +1555,38 @@ export class PinePaperBrowserController {
           type: 'png',
           fullPage: true,
         });
+        this.lastScreenshotInfo = { method: 'fullPage' };
         return screenshot as string;
       }
 
+      // WHICH PICTURE canvasOnly GIVES, IN ORDER:
+      //   1. the studio's own frame of the design, where the studio offers it;
+      //   2. the canvas's own pixels, when they are what the page shows in the canvas's box;
+      //   3. the canvas element as the page shows it, with the reason 2 was not used.
+      //
+      // THE CANVAS'S OWN PIXELS ARE NOT ALWAYS THE PICTURE (review of #97; the owner took the recommendation on
+      // 2026-12-04: keep the canvas read as the default, fall back to the element screenshot). canvas.toDataURL() holds
+      // only what that canvas drew. Over a coloured page, a stage drawn beneath it, an overlay, or under a CSS transform
+      // it was transparent or wrong where the element screenshot showed the picture (measured: element 0,0,255,255,
+      // canvas read 0,0,0,0). The read is used only when the page shows nothing else in the canvas's box; otherwise the
+      // element screenshot is taken, as before canvasOnly existed, and the reason is kept.
       if (opts.canvasOnly === true) {
-        const artboardShot = await this.page.evaluate(() => {
-          const prefix = 'data:image/png;base64,';
-          const win = window as unknown as {
-            app?: {
-              canvasSize?: { width?: number; unbounded?: boolean };
-              captureFrameDataURL?: (opts?: Record<string, unknown>) => string;
-            };
-          };
-          const app = win.app;
-          if (app && typeof app.captureFrameDataURL === 'function') {
-            try {
-              const unbounded = Boolean(app.canvasSize?.unbounded);
-              const cw = Number(app.canvasSize?.width);
-              const captureOpts: Record<string, unknown> = { format: 'png' };
-              if (!unbounded && Number.isFinite(cw) && cw > 0) {
-                captureOpts.width = Math.min(Math.round(cw), 1280);
-              }
-              const frameUrl = app.captureFrameDataURL(captureOpts);
-              if (typeof frameUrl === 'string' && frameUrl.startsWith(prefix) && frameUrl.length > prefix.length) {
-                return frameUrl.slice(prefix.length);
-              }
-            } catch {
-              // Fall back to raw canvas element pixels
-            }
-          }
-          const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
-          if (!c || typeof c.toDataURL !== 'function') return null;
-          const url = c.toDataURL('image/png');
-          return url.startsWith(prefix) && url.length > prefix.length ? url.slice(prefix.length) : null;
-        }).catch(() => null);
-        if (artboardShot) return artboardShot;
+        // THE STUDIO'S OWN FRAME COMES FIRST. app.captureFrameDataURL draws the design itself, cropped to the
+        // artboard, whatever the editor's zoom, pan or panels. Where the studio has no such call (an older build, a
+        // page that is not the studio) or it fails, the canvas is read as in 2.
+        const frame = await this.page.evaluate(captureStudioFrame).catch(() => null);
+        if (frame) {
+          this.lastScreenshotInfo = { method: 'frame' };
+          return frame;
+        }
+        const read = await this.page.evaluate(readCanvasWhenItIsThePicture).catch((e: unknown) => ({
+          reason: `the canvas read failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`,
+        } as CanvasReadOutcome));
+        if (read.data) {
+          this.lastScreenshotInfo = { method: 'canvas' };
+          return read.data;
+        }
+        fallbackReason = read.reason || 'the canvas read returned no image';
       }
 
       // Try to capture just the canvas element, fallback to full page
@@ -1429,6 +1597,7 @@ export class PinePaperBrowserController {
           encoding: 'base64',
           type: 'png',
         });
+        this.lastScreenshotInfo = { method: 'element', ...(fallbackReason ? { fallbackReason } : {}) };
         return screenshot as string;
       }
 
@@ -1438,8 +1607,22 @@ export class PinePaperBrowserController {
         type: 'png',
         fullPage: false,
       });
+      this.lastScreenshotInfo = { method: 'viewport', fallbackReason: fallbackReason ? `${fallbackReason}; no canvas element to crop to` : 'no canvas element to crop to' };
       return screenshot as string;
-    } catch {
+    } catch (e) {
+      // THE LAST RESORT IS THE CANVAS'S OWN PIXELS, NOT NOTHING. When the page's screenshot itself cannot be taken, a
+      // canvasOnly call still gets what the canvas holds, and the reply says the page may show something else.
+      if (opts.canvasOnly === true && this.page) {
+        const pixels = await this.page.evaluate(readCanvasPixels).catch(() => null);
+        if (pixels) {
+          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          this.lastScreenshotInfo = {
+            method: 'canvas',
+            differsFromPage: `${fallbackReason ? `${fallbackReason}; ` : ''}the page's own screenshot could not be taken (${why}), so the canvas's own pixels are returned as they are`,
+          };
+          return pixels;
+        }
+      }
       return undefined;
     }
   }
