@@ -129,6 +129,27 @@ function confinedPaths(projectId: string): { ok: true; slug: string; dir: string
   return { ok: true, slug: parsed.slug, dir, scenePath, metaPath };
 }
 
+/**
+ * The id of a project already saved whose name differs from `slug` only in case, when this disk opens both names as
+ * ONE file (macOS and Windows ignore case by default: "Hero" and "hero" are the same file there). Saving would
+ * overwrite that project. On a disk that tells case apart the two names are two files and nothing is returned, so
+ * "P1" and "p1" stay two projects there, as before. Judged by the file (same device and inode), not by the names.
+ */
+async function caseTwin(dir: string, slug: string, scenePath: string): Promise<string | undefined> {
+  if (!existsSync(dir)) return undefined;
+  let target: { dev: number; ino: number };
+  try { target = await lstat(scenePath); } catch { return undefined; }
+  const want = `${slug}${SCENE_EXT}`.toLowerCase();
+  for (const name of await readdir(dir)) {
+    if (name === `${slug}${SCENE_EXT}` || name.toLowerCase() !== want) continue;
+    try {
+      const st = await lstat(join(dir, name));
+      if (st.dev === target.dev && st.ino === target.ino) return name.slice(0, -SCENE_EXT.length);
+    } catch { /* gone meanwhile */ }
+  }
+  return undefined;
+}
+
 export async function saveSceneToStore(
   projectId: string,
   json: string,
@@ -136,6 +157,13 @@ export async function saveSceneToStore(
 ): Promise<{ ok: true; entry: SceneProjectMeta } | { ok: false; error: string }> {
   const paths = confinedPaths(projectId);
   if (!paths.ok) return paths;
+  const twin = await caseTwin(paths.dir, paths.slug, paths.scenePath);
+  if (twin) {
+    return {
+      ok: false,
+      error: `Refused projectId "${paths.slug}": this disk does not tell upper and lower case apart, and the project "${twin}" is saved under that name, so saving would overwrite it. Nothing was written. Save under "${twin}" to replace it, or choose another id.`,
+    };
+  }
   await mkdir(paths.dir, { recursive: true, mode: 0o700 });
   await writePrivate(paths.scenePath, json);
   const entry: SceneProjectMeta = {
