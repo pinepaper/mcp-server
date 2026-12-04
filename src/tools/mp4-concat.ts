@@ -675,7 +675,34 @@ function dropLeadingSamples(t: ParsedVideoTrack, chunks: Uint8Array[], skip: num
   };
 }
 
-function mergeTrackSegments(buffers: Uint8Array[], parsedTracks: ParsedVideoTrack[], handler: 'vide' | 'soun'): MergedTrack | string {
+/**
+ * An audio segment's last frame is usually only part sound: the encoder fills the frame, and the segment's edit list says where
+ * the sound ends. Some writers shorten that frame's duration to match; others leave it whole and let the edit list alone carry
+ * the end. Joined as written, the second kind leaves that filler before the next segment, and the sound after every seam comes
+ * late by it. Returns how much of the segment's last frame lies past the end its edit list gives (0 when there is none, or when
+ * the edit list does not say), in the track's timescale.
+ */
+function trailingPaddingToTrim(track: ParsedVideoTrack, movieTimescale: number | undefined): number {
+  const e = track.edits && track.edits.length === 1 ? track.edits[0] : null;
+  if (!e || e.mediaTime < 0 || !movieTimescale || track.stts.length === 0) return 0;
+  let media = 0;
+  for (const x of track.stts) media += x.count * x.delta;
+  const sound = Math.round(e.segmentDuration * (track.mdhdTimescale / movieTimescale));
+  const pad = media - e.mediaTime - sound;
+  const lastDelta = track.stts[track.stts.length - 1].delta;
+  return pad > 0 && pad < lastDelta ? pad : 0;
+}
+
+/** A track's time-to-sample entries with its last sample shortened by `pad`. */
+function shortenLastSample(stts: TimeToSampleEntry[], pad: number): TimeToSampleEntry[] {
+  const out = stts.map((x) => ({ ...x }));
+  const last = out[out.length - 1];
+  if (last.count === 1) last.delta -= pad;
+  else { last.count -= 1; out.push({ count: 1, delta: last.delta - pad }); }
+  return out;
+}
+
+function mergeTrackSegments(buffers: Uint8Array[], parsedTracks: ParsedVideoTrack[], handler: 'vide' | 'soun', movieTimescales: Array<number | undefined> = []): MergedTrack | string {
   const tracks = parsedTracks.slice();
   const perSegmentChunks: Uint8Array[][] = [];
   const segmentByteSizes: number[] = [];
@@ -696,6 +723,8 @@ function mergeTrackSegments(buffers: Uint8Array[], parsedTracks: ParsedVideoTrac
     let t = tracks[i];
     let extracted = extractSegmentChunks(buffers[i], t);
     if (typeof extracted === 'string') return `segment ${i + 1}: ${extracted}`;
+    // Read from the segment as written, before its priming is dropped (that drops its edit list with it).
+    const pad = handler === 'soun' && i < buffers.length - 1 ? trailingPaddingToTrim(t, movieTimescales[i]) : 0;
     const skip = primingSamplesToDrop(t, i, handler);
     if (typeof skip === 'string') return skip;
     if (skip > 0) {
@@ -711,7 +740,7 @@ function mergeTrackSegments(buffers: Uint8Array[], parsedTracks: ParsedVideoTrac
     segmentByteSizes.push(segBytes);
     totalPayloadBytes += segBytes;
 
-    for (const e of t.stts) {
+    for (const e of pad > 0 ? shortenLastSample(t.stts, pad) : t.stts) {
       allStts.push(e);
       totalMdhdDuration += e.count * e.delta;
     }
@@ -937,7 +966,7 @@ export function concatMp4VideoBuffers(buffers: Uint8Array[], options: ConcatMp4O
 
   const mergedVideo = mergeTrackSegments(buffers, inspections.map((ins) => ins.video!), 'vide');
   if (typeof mergedVideo === 'string') return { ok: false, reason: mergedVideo };
-  const mergedAudio = hasAudio ? mergeTrackSegments(buffers, inspections.map((ins) => ins.audio!), 'soun') : null;
+  const mergedAudio = hasAudio ? mergeTrackSegments(buffers, inspections.map((ins) => ins.audio!), 'soun', inspections.map((ins) => ins.mvhdTimescale)) : null;
   if (typeof mergedAudio === 'string') return { ok: false, reason: `audio ${mergedAudio}` };
 
   const ftyp = base.ftyp ?? makeBox('ftyp', TE.encode('isom'), new Uint8Array([0, 0, 2, 0]), TE.encode('isomiso2avc1mp41'));

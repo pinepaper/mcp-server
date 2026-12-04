@@ -102,6 +102,13 @@ describe.skipIf(!HAVE_FFMPEG)('mp4-concat on files FFmpeg wrote', () => {
         if (err < bestErr) { bestErr = err; best = shift; }
       }
       expect(best).toBe(0);
+      // The timestamps a player schedules by put the second segment's sound exactly where the first one's ends: the
+      // filler at the end of the first segment's last frame is taken out of the timeline (a raw decode laid end to end,
+      // as above, plays it whatever the file says).
+      const pts = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts', '-of', 'csv=p=0', out]).trim().split('\n').map(Number);
+      expect(pts.length).toBe(ij.sampleCount);
+      expect(pts[ia.sampleCount]).toBe(first.length);
+      expect(pts[pts.length - 1]! - pts[ia.sampleCount]!).toBe((ia.sampleCount - 2) * 1024);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
