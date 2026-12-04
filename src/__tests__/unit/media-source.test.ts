@@ -4,11 +4,16 @@
  * URL failed "Failed to fetch" on production.
  */
 import { describe, it, expect, afterEach, afterAll } from 'bun:test';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { resolveMediaSource } from '../../tools/handlers.js';
 import { routeSafeFetchThroughGlobalFetch, allowAssetDir } from '../helpers/public-fetch.js';
+
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 // Fetches go through safeFetch; route them to the stubbed globalThis.fetch.
 routeSafeFetchThroughGlobalFetch();
@@ -55,7 +60,7 @@ describe('resolveMediaSource', () => {
   });
 
   it('reads a local audio file, and passes data: through', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ppm-'));
+    const dir = tempDir('ppm-');
     const f = join(dir, 'vo.wav');
     writeFileSync(f, Buffer.from([82, 73, 70, 70]));
     expect(await resolveMediaSource(f)).toEqual({ src: 'data:audio/wav;base64,UklGRg==' });

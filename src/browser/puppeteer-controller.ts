@@ -13,8 +13,9 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from '../utils/fs.js';
-import { isAbsolute, join } from 'node:path';
+import { existsSync, readFileSync, rm } from '../utils/fs.js';
+import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 // =============================================================================
@@ -214,6 +215,26 @@ export function readCanvasWhenItIsThePicture(): CanvasReadOutcome {
   try { url = c.toDataURL('image/png'); } catch (e) { return { reason: `the canvas cannot be read (${e instanceof Error ? e.message : String(e)})` }; }
   const prefix = 'data:image/png;base64,';
   return url.startsWith(prefix) && url.length > prefix.length ? { data: url.slice(prefix.length) } : { reason: 'the canvas read returned no image' };
+}
+
+/**
+ * The throwaway profile folder puppeteer made for a browser it launched (`--user-data-dir=<tmp>/puppeteer_dev_chrome_profile-*`),
+ * or null. A folder the person chose (any other name or place) is never returned, so it is never removed.
+ */
+export function puppeteerTempProfile(spawnargs: readonly string[] | undefined): string | null {
+  const arg = (spawnargs ?? []).find((a) => a.startsWith('--user-data-dir='));
+  if (!arg) return null;
+  const dir = resolvePath(arg.slice('--user-data-dir='.length));
+  if (!basename(dir).startsWith('puppeteer_dev_chrome_profile-')) return null;
+  return dirname(dir) === resolvePath(tmpdir()) ? dir : null;
+}
+
+/** Remove a stopped browser's throwaway profile once its process has exited (at most a second's wait). */
+async function removeStoppedProfile(proc: { exitCode?: number | null; signalCode?: string | null; once?: (e: string, f: () => void) => unknown } | null, dir: string): Promise<void> {
+  if (proc && proc.exitCode === null && proc.signalCode === null && typeof proc.once === 'function') {
+    await new Promise<void>((r) => { const t = setTimeout(r, 1000); proc.once!('exit', () => { clearTimeout(t); r(); }); });
+  }
+  await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => { /* left for the OS to clear */ });
 }
 
 export interface BrowserControllerConfig {
@@ -1095,8 +1116,14 @@ export class PinePaperBrowserController {
       ]);
       if (timer) clearTimeout(timer);
       if (!closed) {
-        try { browser.process()?.kill('SIGKILL'); } catch { /* already gone */ }
+        let proc: ReturnType<Browser['process']> = null;
+        try { proc = browser.process(); } catch { proc = null; }
+        const profile = puppeteerTempProfile(proc?.spawnargs);
+        try { proc?.kill('SIGKILL'); } catch { /* already gone */ }
         console.error(`[PinePaper] The browser did not close within ${PinePaperBrowserController.CLOSE_TIMEOUT_MS} ms; its process was stopped.`);
+        // A stopped browser leaves the profile folder puppeteer made for it in the temp folder (close() removes it, a
+        // kill does not). Only that folder is removed: one puppeteer made, in the temp folder, by its own prefix.
+        if (profile) await removeStoppedProfile(proc, profile);
       }
     }
     if (this.localStudioClose) {

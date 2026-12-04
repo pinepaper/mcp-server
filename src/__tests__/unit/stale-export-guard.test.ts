@@ -14,7 +14,7 @@ import { ENV_VARS } from '../../utils/env.js';
 import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 import { runCliCommand } from '../../cli/index.js';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
@@ -346,7 +346,8 @@ describe('the command line', () => {
     return { dir, file };
   }
   for (const [name, argv] of [
-    ['render', (f: string) => ['render', f, '-f', 'svg', '-o', join(tmpdir(), 'pp-stale-out.svg'), '--json']],
+    // The file goes into the scene's own temp folder, removed after the test (it was left in the temp folder).
+    ['render', (f: string) => ['render', f, '-f', 'svg', '-o', join(dirname(f), 'out.svg'), '--json']],
     ['snapshot', (f: string) => ['snapshot', f, '--times', '0', '--sheet', '--json']],
     ['benchmark', (f: string) => ['benchmark', f, '-f', 'svg', '--json']],
   ] as const) {

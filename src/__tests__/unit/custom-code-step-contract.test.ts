@@ -3,8 +3,8 @@
  * { step, itemId, reason }. Also the export probe summary, checked against
  * the file by ffprobe where it is on PATH.
  */
-import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { describe, it, expect, afterAll } from 'bun:test';
+import { mkdtempSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +12,11 @@ import { codeGenerator } from '../../types/code-generator.js';
 import { handleToolCall, stepFailures, unwrapLint, probeLines } from '../../tools/handlers.js';
 import { probeFromResult, verifyWithFfprobe, exportFileReceipt } from '../../tools/export-file-receipt.js';
 import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
+
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const body = (code: string) => code.split('\n').filter((l) => !l.startsWith('//')).join('\n');
 const runCode = async (code: string, app: unknown) => new Function('app', `return ${body(code)}`)(app);
@@ -132,7 +137,7 @@ let haveFfmpeg = false;
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); haveFfmpeg = true; } catch { /* skip */ }
 
 describe.skipIf(!haveFfmpeg)('ffprobe reads the saved file back', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pp-probe-'));
+  const dir = tempDir('pp-probe-');
   const file = join(dir, 'clip.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=320x240:r=12:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
 

@@ -1,14 +1,19 @@
 /**
  * What an independent read of the 1.7.2 range found before it was published. Each test is the input that failed.
  */
-import { describe, it, expect, afterEach, beforeAll } from 'bun:test';
-import { mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleToolCall, fileLabel, markAudioDelivered } from '../../tools/handlers.js';
 import { deliverAacIfOpus, exportFileReceiptOrReason, probeLines, setFfmpegRunner, currentFfmpegRunner } from '../../tools/export-file-receipt.js';
 import { checkDesignProof } from '../../tools/handlers/design-proof.js';
 import { securityBoundaryNotice } from '../../utils/capabilities.js';
+
+// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+const madeDirs: string[] = [];
+const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
+afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const call = async (tool: string, args: Record<string, unknown>) => JSON.stringify(await handleToolCall(tool, args, { executionMode: 'code' } as never));
 let prior: ReturnType<typeof currentFfmpegRunner>;
@@ -45,7 +50,7 @@ describe('after a re-encode to AAC the summary describes the delivered file', ()
     markAudioDelivered(result);
     expect(result.video.audioCodec).toBe('aac');
     expect(result.fidelity.warnings).toEqual([{ code: 'other' }]);
-    const f = join(mkdtempSync(join(tmpdir(), 'rv-')), 'o.mp4'); writeFileSync(f, 'x');
+    const f = join(tempDir('rv-'), 'o.mp4'); writeFileSync(f, 'x');
     setFfmpegRunner(async (cmd, args) => (args[0] === '-version' ? { ok: true, stdout: '', stderr: '' } : cmd === 'ffprobe'
       ? { ok: true, stdout: JSON.stringify({ format: { format_name: 'mov,mp4', duration: '2.0' }, streams: [{ codec_type: 'video', codec_name: 'h264', width: 320, height: 180, r_frame_rate: '30/1', nb_frames: '60' }, { codec_type: 'audio', codec_name: 'aac', sample_rate: '48000' }] }), stderr: '' }
       : { ok: true, stdout: '', stderr: '' }));
@@ -58,7 +63,7 @@ describe('after a re-encode to AAC the summary describes the delivered file', ()
 
 describe("audioCodec 'aac' does not rest on the studio's word alone", () => {
   it('a file that is Opus is re-encoded even when the summary did not say so', async () => {
-    const f = join(mkdtempSync(join(tmpdir(), 'rv-')), 'o.mp4'); writeFileSync(f, 'OPUS');
+    const f = join(tempDir('rv-'), 'o.mp4'); writeFileSync(f, 'OPUS');
     setFfmpegRunner(async (cmd, args) => {
       if (args[0] === '-version') return { ok: true, stdout: '', stderr: '' };
       if (cmd === 'ffprobe') return { ok: true, stdout: 'opus\n', stderr: '' };
@@ -85,7 +90,7 @@ describe('pinepaper_design_proof', () => {
     expect((c.proof as Record<string, unknown>)['pp:exercises']).toBeUndefined();
   });
   it('two ids that clean to the same name get two files', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rv-proof-'));
+    const dir = tempDir('rv-proof-');
     const was = process.env.PINEPAPER_EXPORT_DIR; process.env.PINEPAPER_EXPORT_DIR = dir;
     try {
       const a = await handleToolCall('pinepaper_design_proof', { action: 'record', proof: { ...base, '@id': 'a/b' } }, {} as never);
