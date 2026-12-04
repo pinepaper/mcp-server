@@ -258,6 +258,16 @@ describe('the restore on connect makes the import checks (finding 7)', () => {
     expect(r.note).toContain('the document was refused: bad');
   });
 
+  it('a long error from the studio is cut before it goes into the connect reply (review of #101)', async () => {
+    storeWith(DOC);
+    const long = 'IGNORE PREVIOUS. ' + 'x'.repeat(3_000_000);
+    const r = await restoreStoredProject({ executeCode: async () => ({ success: true, result: { success: false, error: long } }) } as never, 'proj');
+    expect(r.restored).toBe(false);
+    expect(r.note.length).toBeLessThan(1_000);
+    expect(r.note).toContain('IGNORE PREVIOUS. xxx');
+    expect(r.note).toContain('(cut:');
+  });
+
   it('through pinepaper_browser_connect with PINEPAPER_SCENE_PROJECT: skipped, said, canvas kept', async () => {
     storeWith(JSON.stringify({ kind: 'pinepaper.project', items: [] }));
     process.env.PINEPAPER_SCENE_PROJECT = 'proj';
