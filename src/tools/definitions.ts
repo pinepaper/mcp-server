@@ -4221,6 +4221,10 @@ EXAMPLE — Reveal at 2s, skip first second of keyframe data, end at 4s of keyfr
           type: 'object',
           description: 'The keyframes by column, instead of keyframes, and far cheaper to send for a track of many keys: {"time":[0,1,2],"x":[100,400,700],"y":[300,null,500],"easing":"easeOut"}. One list per property, each as long as time; a null means that key does not set that property; easing is one name, or a list with one per key. Evenly spaced keys take "time":{"step":0.033333,"count":180} (from defaults to 0). Passing both keys and keyframes is refused.',
         },
+        easing: {
+          ...KEYFRAME_EASING_JSON_SCHEMA,
+          description: 'The easing of every key that names none of its own (a key\'s own easing wins).',
+        },
         easingAt: {
           type: 'string',
           enum: ['arrival', 'departure'],
@@ -4418,7 +4422,9 @@ Requires maskType and keyframes array.
 
 KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
 
-COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.`,
+COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.
+
+PIVOT: a keyed rotation or scale turns the mask about the centre of the mask outline's own bounding box. For a rectangle, circle, ellipse and hexagon that is the item's centre and the mask turns in place. A star, triangle and heart are not centred in their bounding box (a triangle's box centre sits about an eighth of the item's height above the item's centre), so where the studio pivots on the box they swing around that point and can clip a vertex, and pinepaper_get_items reports the masked item's position as that box centre.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -8465,10 +8471,10 @@ EXAMPLE: { action: 'create', base: 'person', at: { x: 480, y: 900 }, variant: { 
     annotations: { title: 'Morph Sequence', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description: `ONE element through many states, with no cuts: each state grows out of the last (a pill becomes an input field becomes a dot becomes a card). The one-take UI-launch idiom, from one call.
 
-{ itemId, states: [{ at, duration? (0.8), to: itemId | shape: { itemType, position, properties? }, hideTarget? }], easing?, camera?, sound?, hideTarget? }
+{ itemId, states: [{ at, duration? (0.8), to: itemId | shape: { itemType, position, properties? }, hideTarget?, easing? }], easing?, camera?, sound?, hideTarget? }
 - Each state is the shape the element morphs INTO, starting at \`at\` seconds. Name an existing item (to) or describe one (shape); either way the reference is hidden (hideTarget: false keeps it visible, per state or for the whole call) and the element keeps its own id throughout. States run one after another; an overlap is refused.
-- easing: linear | easeIn | easeOut | easeInOut (default easeInOut) — the four the morph supports.
-- camera: true (or { fill, easing }) keys the camera on the SAME timing: it holds while a state rests and moves with each morph, framing the new state to \`fill\` of the frame (default 0.45).
+- easing: any easing the studio names (default easeInOut), for every morph; a state's own easing wins for the morph into that state.
+- camera: true (or { fill, easing }) keys the camera on the SAME timing: it holds while a state rests and moves with each morph, framing the new state to \`fill\` of the frame (default 0.45). Each camera move takes its morph's easing; camera.easing sets one for all of them.
 - sound: true puts a whoosh at each morph start (or name any catalogue sound).
 
 Shapes morph by kind: path → path point by point, circle → circle by radius, text → text by font, across kinds by a particle transition. Colours and size morph too.
@@ -8483,10 +8489,10 @@ EXAMPLE — pill → field → dot:
       type: 'object',
       properties: {
         itemId: { type: 'string' },
-        states: { type: 'array', items: { type: 'object', properties: { at: { type: 'number' }, duration: { type: 'number' }, to: { type: 'string' }, shape: { type: 'object', additionalProperties: true }, hideTarget: { type: 'boolean' } }, required: ['at'] } },
+        states: { type: 'array', items: { type: 'object', properties: { at: { type: 'number' }, duration: { type: 'number' }, to: { type: 'string' }, shape: { type: 'object', additionalProperties: true }, hideTarget: { type: 'boolean' }, easing: { type: 'string', enum: [...ENGINE_EASING_NAMES], description: "Easing of the morph into this state (default: the call's easing)." } }, required: ['at'] } },
         hideTarget: { type: 'boolean', description: 'Default for every state; false keeps the reference items visible (default true).' },
         easing: { type: 'string', enum: [...ENGINE_EASING_NAMES], description: 'Default easeInOut; back and elastic easings work too.' },
-        camera: { description: 'true, or {fill, easing}', oneOf: [{ type: 'boolean' }, { type: 'object', additionalProperties: true }] },
+        camera: { description: "true, or {fill, easing}. easing: one easing for every camera move (default: each move takes its morph's easing).", oneOf: [{ type: 'boolean' }, { type: 'object', additionalProperties: true }] },
         sound: { description: 'true, or a catalogue sound name', oneOf: [{ type: 'boolean' }, { type: 'string' }] },
       },
       required: ['itemId', 'states'],
@@ -9410,7 +9416,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               keys: { type: 'object', description: 'For keyframe_animate, ring, grid and stagger: the keyframes by column instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. One list per property, each as long as time; a null means that key does not set that property. time may be {step, count, from?} for evenly spaced keys.' },
               items: { type: 'array', description: 'For create_many: each item, as [x, y], [x, y, vx, vy] (moves for duration seconds), or {x, y, vx?, vy?, keys?, keyframes?, duration?, easing?, loop?, …what differs from properties}' },
               duration: { type: 'number', description: 'Duration in seconds for keyframe_animate or play_timeline; for create_many, how long its moving items travel' },
-              easing: { type: 'string', description: 'For create_many: the easing of its moving items (default linear); an item or a key may name its own' },
+              easing: { type: 'string', description: 'For create_many: the easing of its moving items (default linear); an item or a key may name its own. For keyframe_animate: the easing of every key that names none.' },
               loop: { type: 'boolean', description: 'Loop for keyframe_animate or play_timeline; for create_many, whether its moving items loop' },
               append: { type: 'boolean', description: "For keyframe_animate: add these keys to the item's existing track instead of replacing it (a key at the same time merges, the new values win). Without it the op replaces the track; the op's result says which happened." },
               mode: { type: 'string', description: "For keyframe_animate: the studio's spelling of append — 'merge' is append: true; 'replace' (the default) replaces the track." },
