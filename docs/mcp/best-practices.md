@@ -27,11 +27,14 @@ own pixels are read with `canvas.toDataURL()` when that is what the page shows i
 (`{"screenshot":{"method":"canvas"}}`). When it is not, it takes a screenshot of the canvas element as the page shows
 it (what `canvasOnly: false` always does) and says why
 (`{"screenshot":{"method":"element","fallbackReason":"..."}}`). It falls back when the canvas has transparent pixels
-(the page colour or a stage drawn beneath shows through), when another visible element sits above or beneath the canvas
-inside its box (an overlay, a second canvas, an on-canvas control), or when a CSS transform, filter, blend mode or
-opacity is on the canvas or an ancestor. `fullPage: true` is unchanged: the whole viewport. Note that an older studio
-page shows its zoom buttons and artboard label over the canvas, so there the default usually comes back as `element`,
-with those controls in the picture.
+(the page colour or a stage drawn beneath shows through), when another visible element sits above the canvas inside its
+box (an overlay, a caption), or beneath it where the canvas is transparent (a second canvas, a stage), or when a CSS
+transform, filter, blend mode, clip, mask or opacity is on the canvas or an ancestor. `fullPage: true` is unchanged: the
+whole viewport. The studio page's own controls over the canvas (its zoom buttons, artboard label and panel toggle) are
+not part of the picture: the canvas read leaves them out, as it always did, and the reply names them in
+`controlsLeftOut` (or, on a fallback, in `controlsInPicture`, since the element screenshot includes them).
+`fallback: false` returns the canvas's own pixels whatever the page shows, transparent where nothing was drawn, without
+asking the studio for its frame, and says how they differ in `differsFromPage`.
 
 ### 2. Batch Operations
 

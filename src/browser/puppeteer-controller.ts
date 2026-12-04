@@ -63,11 +63,21 @@ export interface ScreenshotInfo {
   method: 'frame' | 'canvas' | 'element' | 'viewport' | 'fullPage';
   /** Set when the canvas read was asked for (the default) and not used: what made it differ from what the page shows. */
   fallbackReason?: string;
-  /** The canvas's own pixels were returned although the page may show something else there, and why. */
+  /**
+   * The page's own controls (buttons, toolbars, sliders and what holds them) seen over the canvas and left out of a
+   * canvas read, as the read always left them out. At most five names.
+   */
+  controlsLeftOut?: string[];
+  /** On a fallback to the element screenshot: the page's own controls seen over the canvas, which that picture includes. */
+  controlsInPicture?: string[];
+  /**
+   * The canvas's own pixels were returned although the page shows, or may show, something else there, and why: with
+   * `fallback: false`, or when the page's own screenshot could not be taken.
+   */
   differsFromPage?: string;
 }
 
-type CanvasReadOutcome = { data?: string; reason?: string };
+type CanvasReadOutcome = { data?: string; reason?: string; controls?: string[] };
 
 /**
  * Runs IN THE PAGE (passed to page.evaluate, so it closes over nothing). The studio's own frame of the design, as a
@@ -114,107 +124,177 @@ export function readCanvasPixels(): string | null {
 
 /**
  * Runs IN THE PAGE (passed to page.evaluate, so it closes over nothing). Returns the canvas's own PNG when that is what
- * a person looking at the page sees in the canvas's box, else the reason it is not. Cheap on any canvas size: the
- * styles of the canvas and its ancestors, the box of every element on the page (styles only for those that meet the
- * canvas's box), and a 64 x 64 nearest-pixel sample of its alpha (plus the four corners and the centre), before the one toDataURL.
+ * a person looking at the page sees in the canvas's box, else the reason it is not. With `raw`, returns the PNG anyway
+ * and the reason beside it. Cheap on any canvas size: the styles of the canvas and its ancestors, the box of every
+ * element on the page (styles only for those that meet the canvas's box), and a nearest-pixel sample of its alpha
+ * (64 x 64, or 256 x 256 when something sits beneath it, plus the four corners and the centre), before the one toDataURL.
+ *
+ * The page's own controls (a button, an input, a toolbar, a slider, and an element that holds them) are not counted as
+ * part of the picture: the hosted editor keeps its zoom buttons, artboard label and panel toggle over the canvas, and
+ * counting them sent every screenshot there to the element method, controls included, with no way to ask for the
+ * design alone (review of #102, B1). They are named in `controls`.
  */
-export function readCanvasWhenItIsThePicture(): CanvasReadOutcome {
+export function readCanvasWhenItIsThePicture(opts?: { raw?: boolean }): CanvasReadOutcome {
+  const raw = !!(opts && opts.raw);
   const c = document.querySelector('#pinepaper-canvas, canvas') as HTMLCanvasElement | null;
   if (!c || typeof c.toDataURL !== 'function') return { reason: 'there is no canvas element to read' };
+  // Page-controlled text reaches the model in the reason: kept short and printable.
+  const clip = (s: string, n: number): string => {
+    const t = s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+    return t.length > n ? t.slice(0, n - 1) + '…' : t;
+  };
   const name = (el: Element): string => {
     const id = el.id ? '#' + el.id : '';
     const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
-    return el.tagName.toLowerCase() + id + cls;
+    return clip(el.tagName.toLowerCase() + id + cls, 60);
   };
+  /** The alpha of any CSS colour as the browser computes it: rgb()/rgba(), and the slash form of every colour function (oklab, oklch, color(), lab, lch, hsl, hwb). */
   const alphaOf = (color: string): number => {
     if (!color || color === 'transparent') return 0;
-    const m = /rgba?\(([^)]*)\)/.exec(color);
+    const slash = /\/\s*([-\d.]+)(%?)\s*\)\s*$/.exec(color);
+    if (slash) return parseFloat(slash[1]) / (slash[2] ? 100 : 1);
+    const m = /^rgba?\(([^)]*)\)$/.exec(color.trim());
     if (!m) return 1;
-    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    const parts = m[1].split(/[\s,]+/).filter(Boolean);
     return parts.length >= 4 ? parseFloat(parts[3]) : 1;
   };
-
-  // 1. A transform, filter, blend or opacity on the canvas or any ancestor changes how its pixels are shown.
-  for (let el: Element | null = c; el; el = el.parentElement) {
-    const cs = getComputedStyle(el);
-    const st = cs as CSSStyleDeclaration & { rotate?: string; scale?: string; translate?: string };
-    if ((cs.transform && cs.transform !== 'none') || (st.rotate && st.rotate !== 'none') || (st.scale && st.scale !== 'none') || (st.translate && st.translate !== 'none')) {
-      return { reason: `a CSS transform on ${name(el)} changes how the canvas is shown` };
+  const CONTROLS = 'button, input, select, textarea, label, [role="button"], [role="toolbar"], [role="slider"], [role="menu"], '
+    + '[role="menubar"], [role="tablist"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="spinbutton"], [role="scrollbar"]';
+  const MEDIA = ['canvas', 'video', 'img', 'svg', 'iframe', 'object', 'embed'];
+  /** What a style paints by itself: a background, a border, an outline or a shadow. */
+  const paintsBox = (cs: CSSStyleDeclaration): boolean => alphaOf(cs.backgroundColor) > 0
+    || (!!cs.backgroundImage && cs.backgroundImage !== 'none')
+    || (!!cs.boxShadow && cs.boxShadow !== 'none')
+    || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && alphaOf(cs.outlineColor) > 0)
+    || (['Top', 'Right', 'Bottom', 'Left'] as const).some((k) => parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && alphaOf(cs[`border${k}Color`]) > 0);
+  /** A ::before or ::after that draws something (its own box is not measurable, so its owner's box stands for it). */
+  const paintedPseudo = (el: Element): string | null => {
+    for (const p of ['::before', '::after']) {
+      const ps = getComputedStyle(el, p);
+      if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none' || ps.visibility === 'hidden' || parseFloat(ps.opacity) === 0) continue;
+      const text = ps.content !== '""' && ps.content !== "''" && alphaOf(ps.color) > 0;
+      if (text || paintsBox(ps)) return p;
     }
-    if (cs.filter && cs.filter !== 'none') return { reason: `a CSS filter on ${name(el)} changes how the canvas is shown` };
-    if (parseFloat(cs.opacity) < 1) return { reason: `${name(el)} has CSS opacity ${cs.opacity}, so the page shows through the canvas` };
-    if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') return { reason: `a CSS blend mode (${cs.mixBlendMode}) on ${name(el)} changes how the canvas is shown` };
-  }
+    return null;
+  };
 
-  // 2. Anything else visible inside the canvas's box, above it or beneath it.
-  const box = c.getBoundingClientRect();
-  if (box.width >= 1 && box.height >= 1) {
-    // Every element is looked at, not a sample of points: a small badge falls between any grid of hit tests, and an
-    // element that takes no pointer events (a stage canvas drawn beneath) is never hit. Reading a box is cheap; the
-    // computed style is read only for an element whose box meets the canvas's.
-    const found = Array.from(document.body ? document.body.getElementsByTagName('*') : []);
-    for (const el of found) {
-      if (el === c) continue;
-      const r = el.getBoundingClientRect();
-      const w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
-      const h = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
-      if (w < 1 || h < 1) continue;
-      if (el.contains(c) || c.contains(el)) continue;
-      // The parts of an <svg> are judged as the svg itself.
-      if (el.tagName.toLowerCase() !== 'svg' && el.parentElement && el.parentElement.closest('svg')) continue;
-      let shown = true;
-      for (let a: Element | null = el; a; a = a.parentElement) {
-        const acs = getComputedStyle(a);
-        if (acs.display === 'none' || (a === el && (acs.visibility === 'hidden' || acs.visibility === 'collapse')) || parseFloat(acs.opacity) === 0) { shown = false; break; }
-      }
-      if (!shown) continue;
+  const controls: string[] = [];
+  const whyNot = (): string | undefined => {
+    // 1. A transform, filter, blend, clip, mask or opacity on the canvas or any ancestor changes how its pixels are shown,
+    //    and a painted ::before / ::after on one of them is drawn in the same box.
+    for (let el: Element | null = c; el; el = el.parentElement) {
       const cs = getComputedStyle(el);
-      const tag = el.tagName.toLowerCase();
-      const paints = ['canvas', 'video', 'img', 'svg', 'iframe', 'object', 'embed'].includes(tag)
-        || alphaOf(cs.backgroundColor) > 0
-        || (cs.backgroundImage && cs.backgroundImage !== 'none')
-        || (cs.boxShadow && cs.boxShadow !== 'none')
-        || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && alphaOf(cs.outlineColor) > 0)
-        || (['Top', 'Right', 'Bottom', 'Left'] as const).some((s) => {
-          const k = s as 'Top' | 'Right' | 'Bottom' | 'Left';
-          return parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && alphaOf(cs[`border${k}Color`]) > 0;
-        })
-        || Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent || '').trim() !== '');
-      if (paints) return { reason: `${name(el)} is shown in the canvas's box, above or beneath it, and the canvas's own pixels do not hold it` };
-    }
-  }
-
-  // 3. A transparent pixel shows whatever is beneath the canvas: the page colour, a stage, a blank WebGL buffer.
-  const w = c.width, h = c.height;
-  if (!w || !h) return { reason: 'the canvas has no pixels' };
-  try {
-    const sw = Math.min(64, w), sh = Math.min(64, h);
-    const probe = document.createElement('canvas');
-    probe.width = sw;
-    probe.height = sh + 1;
-    const ctx = probe.getContext('2d');
-    if (ctx) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(c, 0, 0, w, h, 0, 0, sw, sh);
-      const spots: Array<[number, number]> = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [Math.floor(w / 2), Math.floor(h / 2)]];
-      spots.forEach(([sx, sy], i) => { if (i < sw) ctx.drawImage(c, sx, sy, 1, 1, i, sh, 1, 1); });
-      const px = ctx.getImageData(0, 0, sw, sh + 1).data;
-      const used = sw * sh + Math.min(spots.length, sw);
-      let clear = 0;
-      for (let i = 0; i < used; i++) {
-        const idx = i < sw * sh ? i : sw * sh + (i - sw * sh);
-        if (px[idx * 4 + 3] < 255) clear++;
+      const st = cs as CSSStyleDeclaration & { rotate?: string; scale?: string; translate?: string; webkitMaskImage?: string };
+      if ((cs.transform && cs.transform !== 'none') || (st.rotate && st.rotate !== 'none') || (st.scale && st.scale !== 'none') || (st.translate && st.translate !== 'none')) {
+        return `a CSS transform on ${name(el)} changes how the canvas is shown`;
       }
-      if (clear > 0) return { reason: `the canvas has transparent pixels (${clear} of ${used} sampled), so what shows through them is not in its own pixels` };
+      if (cs.filter && cs.filter !== 'none') return `a CSS filter on ${name(el)} changes how the canvas is shown`;
+      if (parseFloat(cs.opacity) < 1) return `${name(el)} has CSS opacity ${cs.opacity}, so the page shows through the canvas`;
+      if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') return `a CSS blend mode (${cs.mixBlendMode}) on ${name(el)} changes how the canvas is shown`;
+      if (cs.clipPath && cs.clipPath !== 'none') return `a CSS clip-path on ${name(el)} hides part of the canvas`;
+      if ((cs.maskImage && cs.maskImage !== 'none') || (st.webkitMaskImage && st.webkitMaskImage !== 'none')) return `a CSS mask on ${name(el)} hides part of the canvas`;
+      if (el !== c) {
+        const pseudo = paintedPseudo(el);
+        if (pseudo) return `${name(el)}${pseudo} is drawn in the canvas's box, and the canvas's own pixels do not hold it`;
+      }
     }
-  } catch (e) {
-    return { reason: `the canvas cannot be sampled (${e instanceof Error ? e.message : String(e)})` };
-  }
+
+    // 2. Anything else visible inside the canvas's box, above it or beneath it. Open shadow roots are looked into.
+    const box = c.getBoundingClientRect();
+    let beneath: string | null = null;
+    if (box.width >= 1 && box.height >= 1) {
+      // Every element is looked at, not a sample of points: a small badge falls between any grid of hit tests, and an
+      // element that takes no pointer events (a stage canvas drawn beneath) is never hit. Reading a box is cheap; the
+      // computed style is read only for an element whose box meets the canvas's.
+      const all: Element[] = [];
+      const collect = (root: Document | ShadowRoot | Element): void => {
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+          all.push(el);
+          if (el.shadowRoot) collect(el.shadowRoot);
+        }
+      };
+      if (document.body) collect(document.body);
+      for (const el of all) {
+        if (el === c) continue;
+        const r = el.getBoundingClientRect();
+        const w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+        const h = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+        if (w < 1 || h < 1) continue;
+        if (el.contains(c) || c.contains(el)) continue;
+        // The parts of an <svg> are judged as the svg itself.
+        if (el.tagName.toLowerCase() !== 'svg' && el.parentElement && el.parentElement.closest('svg')) continue;
+        let shown = true;
+        for (let a: Element | null = el; a; a = a.parentElement) {
+          const acs = getComputedStyle(a);
+          if (acs.display === 'none' || (a === el && (acs.visibility === 'hidden' || acs.visibility === 'collapse')) || parseFloat(acs.opacity) === 0) { shown = false; break; }
+        }
+        if (!shown) continue;
+        const cs = getComputedStyle(el);
+        const tag = el.tagName.toLowerCase();
+        const paints = MEDIA.includes(tag)
+          || paintsBox(cs)
+          || Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent || '').trim() !== '')
+          || paintedPseudo(el) !== null;
+        if (!paints) continue;
+        // The page's own controls, and what holds them, are not the picture.
+        const control = el.closest(CONTROLS) || (!MEDIA.includes(tag) && el.querySelector(CONTROLS));
+        if (control) {
+          const n = name(el.closest(CONTROLS) || el);
+          if (controls.length < 5 && !controls.includes(n)) controls.push(n);
+          continue;
+        }
+        // Beneath the canvas, it shows only where the canvas is transparent: step 3 decides, with a finer sample. Paint
+        // order is read from a hit test at the middle of the shared box; when either takes no pointer events it cannot be
+        // read, and the element counts as above.
+        const mx = (Math.max(r.left, box.left) + Math.min(r.right, box.right)) / 2;
+        const my = (Math.max(r.top, box.top) + Math.min(r.bottom, box.bottom)) / 2;
+        const stack = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(mx, my) : [];
+        const ci = stack.indexOf(c);
+        const ei = stack.indexOf(el);
+        if (ci >= 0 && ei > ci) { if (!beneath) beneath = name(el); continue; }
+        return `${name(el)} is shown in the canvas's box, above it or where its stacking cannot be read, and the canvas's own pixels do not hold it`;
+      }
+    }
+
+    // 3. A transparent pixel shows whatever is beneath the canvas: the page colour, a stage, a blank WebGL buffer.
+    const w = c.width, h = c.height;
+    if (!w || !h) return 'the canvas has no pixels';
+    try {
+      const grid = beneath ? 256 : 64;
+      const sw = Math.min(grid, w), sh = Math.min(grid, h);
+      const probe = document.createElement('canvas');
+      probe.width = sw;
+      probe.height = sh + 1;
+      const ctx = probe.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(c, 0, 0, w, h, 0, 0, sw, sh);
+        const spots: Array<[number, number]> = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [Math.floor(w / 2), Math.floor(h / 2)]];
+        spots.forEach(([sx, sy], i) => { if (i < sw) ctx.drawImage(c, sx, sy, 1, 1, i, sh, 1, 1); });
+        const px = ctx.getImageData(0, 0, sw, sh + 1).data;
+        const used = sw * sh + Math.min(spots.length, sw);
+        let clear = 0;
+        for (let i = 0; i < used; i++) {
+          const idx = i < sw * sh ? i : sw * sh + (i - sw * sh);
+          if (px[idx * 4 + 3] < 255) clear++;
+        }
+        if (clear > 0) {
+          return `the canvas has transparent pixels (${clear} of ${used} sampled), so what shows through them is not in its own pixels`
+            + (beneath ? ` (${beneath} is beneath it)` : '');
+        }
+      }
+    } catch (e) {
+      return `the canvas cannot be sampled (${e instanceof Error ? e.message : String(e)})`;
+    }
+    return undefined;
+  };
+  const reason = whyNot();
+  if (reason && !raw) return { reason, controls };
 
   let url: string;
-  try { url = c.toDataURL('image/png'); } catch (e) { return { reason: `the canvas cannot be read (${e instanceof Error ? e.message : String(e)})` }; }
+  try { url = c.toDataURL('image/png'); } catch (e) { return { reason: `the canvas cannot be read (${e instanceof Error ? e.message : String(e)})`, controls }; }
   const prefix = 'data:image/png;base64,';
-  return url.startsWith(prefix) && url.length > prefix.length ? { data: url.slice(prefix.length) } : { reason: 'the canvas read returned no image' };
+  return url.startsWith(prefix) && url.length > prefix.length ? { data: url.slice(prefix.length), controls, ...(reason ? { reason } : {}) } : { reason: 'the canvas read returned no image', controls };
 }
 
 /**
@@ -1559,7 +1639,7 @@ export class PinePaperBrowserController {
   /**
    * Take a screenshot of the current canvas
    */
-  async takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean } = {}): Promise<string | undefined> {
+  async takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean; fallback?: boolean } = {}): Promise<string | undefined> {
     this.lastScreenshotInfo = null;
     if (!this.page) {
       return undefined;
@@ -1568,7 +1648,7 @@ export class PinePaperBrowserController {
     try { return await this._takeScreenshot(opts); } finally { BROWSER_TIME.screenshotMs += Date.now() - __shotStart; }
   }
 
-  private async _takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean } = {}): Promise<string | undefined> {
+  private async _takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean; fallback?: boolean } = {}): Promise<string | undefined> {
     if (!this.page) {
       return undefined;
     }
@@ -1597,23 +1677,30 @@ export class PinePaperBrowserController {
       // it was transparent or wrong where the element screenshot showed the picture (measured: element 0,0,255,255,
       // canvas read 0,0,0,0). The read is used only when the page shows nothing else in the canvas's box; otherwise the
       // element screenshot is taken, as before canvasOnly existed, and the reason is kept.
+      // `fallback: false` asks for the canvas's own pixels whatever the page shows (what canvasOnly: true returned before
+      // the fallback existed): the studio's frame is not asked for, and the reply says how the pixels differ from the
+      // page, in differsFromPage.
+      let controlsShown: string[] | undefined;
       if (opts.canvasOnly === true) {
+        const raw = opts.fallback === false;
         // THE STUDIO'S OWN FRAME COMES FIRST. app.captureFrameDataURL draws the design itself, cropped to the
         // artboard, whatever the editor's zoom, pan or panels. Where the studio has no such call (an older build, a
         // page that is not the studio) or it fails, the canvas is read as in 2.
-        const frame = await this.page.evaluate(captureStudioFrame).catch(() => null);
+        const frame = raw ? null : await this.page.evaluate(captureStudioFrame).catch(() => null);
         if (frame) {
           this.lastScreenshotInfo = { method: 'frame' };
           return frame;
         }
-        const read = await this.page.evaluate(readCanvasWhenItIsThePicture).catch((e: unknown) => ({
+        const read = await this.page.evaluate(readCanvasWhenItIsThePicture, { raw }).catch((e: unknown) => ({
           reason: `the canvas read failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`,
         } as CanvasReadOutcome));
+        const controlsLeftOut = read.controls && read.controls.length ? { controlsLeftOut: read.controls } : {};
         if (read.data) {
-          this.lastScreenshotInfo = { method: 'canvas' };
+          this.lastScreenshotInfo = { method: 'canvas', ...controlsLeftOut, ...(raw && read.reason ? { differsFromPage: read.reason } : {}) };
           return read.data;
         }
         fallbackReason = read.reason || 'the canvas read returned no image';
+        controlsShown = read.controls && read.controls.length ? read.controls : undefined;
       }
 
       // Try to capture just the canvas element, fallback to full page
@@ -1624,7 +1711,7 @@ export class PinePaperBrowserController {
           encoding: 'base64',
           type: 'png',
         });
-        this.lastScreenshotInfo = { method: 'element', ...(fallbackReason ? { fallbackReason } : {}) };
+        this.lastScreenshotInfo = { method: 'element', ...(fallbackReason ? { fallbackReason } : {}), ...(controlsShown ? { controlsInPicture: controlsShown } : {}) };
         return screenshot as string;
       }
 
