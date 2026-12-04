@@ -6,7 +6,7 @@
  * binaries (`ffmpeg` / `child_process`).
  */
 
-import { readFile, writeFile } from '../utils/fs.js';
+import { readFile, stat, writeFile } from '../utils/fs.js';
 
 interface BoxSlice {
   type: string;
@@ -46,7 +46,15 @@ export interface ParsedVideoTrack {
   sampleSizes: number[];
   sampleCount: number;
   chunkOffsets: number[];
+  /** The track's edit list as written (`elst`), or null when it has none. Durations are in the movie timescale, media times in the track's. */
+  edits: EditEntry[] | null;
   rawTrakBytes: Uint8Array;
+}
+
+export interface EditEntry {
+  segmentDuration: number;
+  /** -1 is an empty edit (a delay before the track starts). */
+  mediaTime: number;
 }
 
 export interface Mp4Inspection {
@@ -83,6 +91,12 @@ function readI32(b: Uint8Array, off: number): number {
 
 function readU64(b: Uint8Array, off: number): number {
   const hi = readU32(b, off);
+  const lo = readU32(b, off + 4);
+  return hi * 4294967296 + lo;
+}
+
+function readI64(b: Uint8Array, off: number): number {
+  const hi = readI32(b, off);
   const lo = readU32(b, off + 4);
   return hi * 4294967296 + lo;
 }
@@ -297,6 +311,29 @@ function parseTrak(b: Uint8Array, trakBox: BoxSlice): { handler: string; track?:
     }
   }
 
+  let edits: EditEntry[] | null = null;
+  const edtsBox = findBox(trakChildren, 'edts');
+  if (edtsBox) {
+    const edtsChildren = parseBoxes(b, edtsBox.dataStart, edtsBox.end);
+    if (!edtsChildren) return null;
+    const elst = findBox(edtsChildren, 'elst');
+    if (elst) {
+      const d = elst.dataStart;
+      if (d + 8 > elst.end) return null;
+      const ver = b[d];
+      const n = readU32(b, d + 4);
+      const stride = ver === 1 ? 20 : 12;
+      if (d + 8 + n * stride > elst.end) return null;
+      edits = [];
+      for (let i = 0; i < n; i++) {
+        const off = d + 8 + i * stride;
+        edits.push(ver === 1
+          ? { segmentDuration: readU64(b, off), mediaTime: readI64(b, off + 8) }
+          : { segmentDuration: readU32(b, off), mediaTime: readI32(b, off + 4) });
+      }
+    }
+  }
+
   const chunkOffsets: number[] = [];
   if (stcoBox) {
     if (stcoBox.dataStart + 8 > stcoBox.end) return null;
@@ -326,6 +363,7 @@ function parseTrak(b: Uint8Array, trakBox: BoxSlice): { handler: string; track?:
       sampleSizes,
       sampleCount,
       chunkOffsets,
+      edits,
       rawTrakBytes: b.subarray(trakBox.start, trakBox.end),
     },
   };
@@ -559,7 +597,86 @@ interface MergedTrack {
   stblBase: StblBoxesWithoutOffsets;
 }
 
-function mergeTrackSegments(buffers: Uint8Array[], tracks: ParsedVideoTrack[]): MergedTrack | string {
+/**
+ * Joining holds every segment and the joined file in memory at once, and a Node buffer read is limited to 2 GiB. A film whose
+ * segments add up to more than this is not joined here: the caller is told, and runs the export on one page.
+ */
+export const MAX_JOIN_INPUT_BYTES = 2 * 1024 * 1024 * 1024;
+
+/**
+ * What a join can and cannot keep of a track's edit list. The joined track carries segment 1's edit list with its duration
+ * stretched over the whole film, so every segment must have said the same thing: one entry that starts the media at the same
+ * time (0 when there is none). An empty edit (a delayed start) or several entries would be dropped or applied once, and the
+ * track would start in the wrong place; a segment that starts its media later than the first would put that offset in the
+ * middle of the film. Those joins are refused, with the reason, rather than written wrong.
+ */
+function checkEditLists(tracks: ParsedVideoTrack[], label: string): string | null {
+  const first = tracks[0].edits;
+  const firstMediaTime = first && first.length === 1 ? first[0].mediaTime : 0;
+  for (let i = 0; i < tracks.length; i++) {
+    const e = tracks[i].edits;
+    if (e && e.length > 1) return `segment ${i + 1} ${label} track has an edit list of ${e.length} entries (a delayed start), which a join cannot keep`;
+    const mt = e && e.length === 1 ? e[0].mediaTime : 0;
+    if (mt < 0) return `segment ${i + 1} ${label} track starts after an empty edit, which a join cannot keep`;
+    if (mt !== firstMediaTime) return `segment ${i + 1} ${label} track edit list (media time ${mt}) differs from segment 1 (${firstMediaTime})`;
+  }
+  return null;
+}
+
+/**
+ * An audio segment written on its own begins with encoder priming that its edit list skips (media time = the priming). Joined
+ * into one stream, the first segment's edit list skips its priming, and every later segment's priming would stay in the middle
+ * of the film and push all the sound after it later by that much. They are dropped here, so the sound after each seam is where
+ * the picture says it is. Returns the leading samples to drop from segment `i` (0 for the first segment and for video).
+ */
+function primingSamplesToDrop(track: ParsedVideoTrack, index: number, handler: 'vide' | 'soun'): number | string {
+  if (handler !== 'soun' || index === 0) return 0;
+  const mt = track.edits && track.edits.length === 1 ? track.edits[0].mediaTime : 0;
+  if (mt <= 0) return 0;
+  const delta = track.stts[0]?.delta ?? 0;
+  if (delta <= 0 || mt % delta !== 0) return `segment ${index + 1} audio priming (${mt}) is not a whole number of frames (${delta}), which a join cannot remove`;
+  return mt / delta;
+}
+
+/** A parsed track and its chunks without their first `skip` samples (stts, ctts, stss, stsz and the bytes all agree). */
+function dropLeadingSamples(t: ParsedVideoTrack, chunks: Uint8Array[], skip: number): { track: ParsedVideoTrack; chunks: Uint8Array[] } | string {
+  if (skip <= 0) return { track: t, chunks };
+  if (skip >= t.sampleCount) return 'priming covers the whole track';
+  let skipBytes = 0;
+  for (let s = 0; s < skip; s++) skipBytes += t.uniformSampleSize > 0 ? t.uniformSampleSize : t.sampleSizes[s];
+  const outChunks: Uint8Array[] = [];
+  let left = skipBytes;
+  for (const c of chunks) {
+    if (left >= c.length) { left -= c.length; continue; }
+    outChunks.push(left > 0 ? c.subarray(left) : c);
+    left = 0;
+  }
+  const dropEntries = <E extends { count: number }>(entries: E[]): E[] => {
+    let n = skip;
+    const out: E[] = [];
+    for (const e of entries) {
+      if (n >= e.count) { n -= e.count; continue; }
+      out.push({ ...e, count: e.count - n });
+      n = 0;
+    }
+    return out;
+  };
+  return {
+    track: {
+      ...t,
+      stts: dropEntries(t.stts),
+      ctts: t.ctts ? dropEntries(t.ctts) : null,
+      stss: t.stss ? t.stss.filter((x) => x > skip).map((x) => x - skip) : null,
+      sampleSizes: t.uniformSampleSize > 0 ? t.sampleSizes : t.sampleSizes.slice(skip),
+      sampleCount: t.sampleCount - skip,
+      edits: null,
+    },
+    chunks: outChunks,
+  };
+}
+
+function mergeTrackSegments(buffers: Uint8Array[], parsedTracks: ParsedVideoTrack[], handler: 'vide' | 'soun'): MergedTrack | string {
+  const tracks = parsedTracks.slice();
   const perSegmentChunks: Uint8Array[][] = [];
   const segmentByteSizes: number[] = [];
   let totalPayloadBytes = 0;
@@ -576,9 +693,17 @@ function mergeTrackSegments(buffers: Uint8Array[], tracks: ParsedVideoTrack[]): 
   const allStss: number[] = [];
 
   for (let i = 0; i < buffers.length; i++) {
-    const t = tracks[i];
-    const extracted = extractSegmentChunks(buffers[i], t);
+    let t = tracks[i];
+    let extracted = extractSegmentChunks(buffers[i], t);
     if (typeof extracted === 'string') return `segment ${i + 1}: ${extracted}`;
+    const skip = primingSamplesToDrop(t, i, handler);
+    if (typeof skip === 'string') return skip;
+    if (skip > 0) {
+      const trimmed = dropLeadingSamples(t, extracted, skip);
+      if (typeof trimmed === 'string') return `segment ${i + 1}: ${trimmed}`;
+      t = trimmed.track;
+      extracted = trimmed.chunks;
+    }
     perSegmentChunks.push(extracted);
 
     let segBytes = 0;
@@ -711,9 +836,60 @@ function rebuildMoov(
   return makeBox('moov', ...outMoovParts);
 }
 
+/**
+ * A check of the joined file, by reading it back: the layout is fast-start (moov before mdat), every track has the samples and
+ * duration it was meant to have, every sample lies inside the file, and the samples fill the mdat exactly.
+ */
+export function verifyJoinedMp4(
+  data: Uint8Array,
+  expect: { videoSamples: number; videoMdhdDuration: number; audioSamples?: number; audioMdhdDuration?: number }
+): string | null {
+  const top = parseBoxes(data);
+  if (!top) return 'the boxes do not frame the file';
+  const moov = findBox(top, 'moov');
+  const mdat = findBox(top, 'mdat');
+  if (!moov || !mdat) return 'moov or mdat is missing';
+  if (moov.start > mdat.start) return 'moov is after mdat (not fast-start)';
+  const insp = inspectMp4Tracks(data);
+  if (!insp.ok || !insp.video) return `it does not read back: ${insp.reason ?? 'no video track'}`;
+  const sum = (entries: Array<{ count: number; delta: number }>) => entries.reduce((n, e) => n + e.count * e.delta, 0);
+  const tracks: Array<[string, ParsedVideoTrack, number, number]> = [['video', insp.video, expect.videoSamples, expect.videoMdhdDuration]];
+  if (expect.audioSamples !== undefined) {
+    if (!insp.audio) return 'the audio track is missing';
+    tracks.push(['audio', insp.audio, expect.audioSamples, expect.audioMdhdDuration ?? 0]);
+  } else if (insp.audio) {
+    return 'an audio track appeared that was not joined';
+  }
+  let payload = 0;
+  for (const [label, t, samples, duration] of tracks) {
+    if (t.sampleCount !== samples) return `${label} has ${t.sampleCount} samples, expected ${samples}`;
+    if (sum(t.stts) !== duration || t.mdhdDuration !== duration) return `${label} duration ${t.mdhdDuration} (stts ${sum(t.stts)}), expected ${duration}`;
+    if (t.stts.reduce((n, e) => n + e.count, 0) !== samples) return `${label} stts covers a different number of samples than stsz`;
+    if (t.stss) {
+      let prev = 0;
+      for (const x of t.stss) {
+        if (x <= prev || x > samples) return `${label} stss lists sample ${x} out of order or beyond ${samples}`;
+        prev = x;
+      }
+    }
+    const chunks = extractSegmentChunks(data, t);
+    if (typeof chunks === 'string') return `${label}: ${chunks}`;
+    for (const c of chunks) payload += c.length;
+    for (let i = 0; i < t.chunkOffsets.length; i++) {
+      if (t.chunkOffsets[i] < mdat.dataStart || t.chunkOffsets[i] >= mdat.end) return `${label} chunk ${i + 1} starts outside mdat`;
+    }
+  }
+  if (payload !== mdat.end - mdat.dataStart) return `the samples hold ${payload} bytes and mdat ${mdat.end - mdat.dataStart}`;
+  return null;
+}
+
 /** Concatenate multiple MP4 buffers with identical codec configurations into one fast-start MP4. */
 export function concatMp4VideoBuffers(buffers: Uint8Array[], options: ConcatMp4Options = {}): ConcatMp4Result {
   if (buffers.length === 0) return { ok: false, reason: 'no segment buffers to concatenate' };
+  const inputBytes = buffers.reduce((n, b) => n + b.length, 0);
+  if (inputBytes > MAX_JOIN_INPUT_BYTES) {
+    return { ok: false, reason: `the segments add up to ${Math.round(inputBytes / 1048576)} MB, more than the ${MAX_JOIN_INPUT_BYTES / 1048576} MB a join holds in memory` };
+  }
   const inspections = buffers.map(inspectMp4Tracks);
   for (let i = 0; i < inspections.length; i++) {
     const ins = inspections[i];
@@ -755,9 +931,13 @@ export function concatMp4VideoBuffers(buffers: Uint8Array[], options: ConcatMp4O
     }
   }
 
-  const mergedVideo = mergeTrackSegments(buffers, inspections.map((ins) => ins.video!));
+  const editProblem = checkEditLists(inspections.map((ins) => ins.video!), 'video')
+    ?? (hasAudio ? checkEditLists(inspections.map((ins) => ins.audio!), 'audio') : null);
+  if (editProblem) return { ok: false, reason: editProblem };
+
+  const mergedVideo = mergeTrackSegments(buffers, inspections.map((ins) => ins.video!), 'vide');
   if (typeof mergedVideo === 'string') return { ok: false, reason: mergedVideo };
-  const mergedAudio = hasAudio ? mergeTrackSegments(buffers, inspections.map((ins) => ins.audio!)) : null;
+  const mergedAudio = hasAudio ? mergeTrackSegments(buffers, inspections.map((ins) => ins.audio!), 'soun') : null;
   if (typeof mergedAudio === 'string') return { ok: false, reason: `audio ${mergedAudio}` };
 
   const ftyp = base.ftyp ?? makeBox('ftyp', TE.encode('isom'), new Uint8Array([0, 0, 2, 0]), TE.encode('isomiso2avc1mp41'));
@@ -841,6 +1021,14 @@ export function concatMp4VideoBuffers(buffers: Uint8Array[], options: ConcatMp4O
     }
   }
 
+  // Read the joined bytes back with the same parser that read the segments, and check them against what was meant to be written.
+  const problem = verifyJoinedMp4(out, {
+    videoSamples: mergedVideo.totalSamples,
+    videoMdhdDuration: mergedVideo.totalMdhdDuration,
+    ...(mergedAudio ? { audioSamples: mergedAudio.totalSamples, audioMdhdDuration: mergedAudio.totalMdhdDuration } : {}),
+  });
+  if (problem) return { ok: false, reason: `the joined file did not pass its own check: ${problem}` };
+
   return {
     ok: true,
     data: out,
@@ -855,6 +1043,11 @@ export async function concatMp4VideoFiles(
   outputFile: string,
   options: ConcatMp4Options = {}
 ): Promise<ConcatMp4Result> {
+  let onDisk = 0;
+  for (const p of inputFiles) onDisk += (await stat(p)).size;
+  if (onDisk > MAX_JOIN_INPUT_BYTES) {
+    return { ok: false, reason: `the segments add up to ${Math.round(onDisk / 1048576)} MB, more than the ${MAX_JOIN_INPUT_BYTES / 1048576} MB a join holds in memory` };
+  }
   const buffers = await Promise.all(inputFiles.map((p) => readFile(p)));
   const res = concatMp4VideoBuffers(buffers, options);
   if (!res.ok) return res;
