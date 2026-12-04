@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 9faeecf7d4875047556e864a7b397fb6d7f306e8
- * sha256:    5472e05116c694a27bcf680e82e4086b9dd943b4bd53052f09eabdb83884ddac   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 30670a97c9db0f1fe40429491643c718377ec1d3
+ * sha256:    e5c33f3d6c34a6ab587b7dc46692c95e8717cb31aa1b06bb32136d258341b226   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1670 names, from FxTool/js/PinePaper.js. */
+/** 1685 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -308,9 +308,12 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _lastUpdateTimestamp: 'property',
   _lastUsdFailureReason: 'property',
   _lastUsdFailureStage: 'property',
+  _latexMathModule: 'property',
+  _latexMathPromise: 'property',
   _liftGuidesForExport: 'method',
   _lines: 'property',
   _loadedMediaFile: 'method',
+  _loadLatexMath: 'method',
   _loadSceneBasic: 'method',
   _loadSceneFontsSoon: 'method',
   _lockedInSelection: 'method',
@@ -324,6 +327,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _luminanceUnder: 'method',
   _mapTargetBounds: 'property',
   _markViewDirty: 'method',
+  _mathRuntime: 'property',
   _maxCallbacks: 'property',
   _mediumPhoto: 'method',
   _mediumTargets: 'method',
@@ -634,6 +638,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   aiMotionTimelineUI: 'bootstrap',
   alignmentGuides: 'lazy',
   alignSelection: 'method',
+  alwaysRedraw: 'method',
   analyzeAudio: 'method',
   analyzeExportComplexity: 'method',
   analyzePalette: 'method',
@@ -643,6 +648,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   animateItems: 'method',
   animateLetterCollage: 'method',
   animateToBeat: 'method',
+  animateValueTracker: 'method',
   animationPathItem: 'property',
   animationPathPoints: 'property',
   animationStateMachine: 'property',
@@ -810,6 +816,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   createChart: 'method',
   createCursiveText: 'method',
   createCursor: 'method',
+  createEquation: 'method',
   createEquationPath: 'method',
   createEvent: 'method',
   createExtrudedText: 'method',
@@ -839,6 +846,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   createSymbol: 'method',
   createTilemap: 'method',
   createTileText: 'method',
+  createValueTracker: 'method',
   createWaveformPath: 'method',
   createWorld3D: 'method',
   cropImage: 'method',
@@ -1073,6 +1081,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   getTool: 'method',
   getUnitGridEnabled: 'method',
   getUsedRegion: 'method',
+  getValueTrackerValue: 'method',
   getVariable: 'method',
   getViewCenter: 'method',
   getViewPoint: 'method',
@@ -1241,6 +1250,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   listWorldMeshes: 'method',
   listWorldMeshIK: 'method',
   listWorldMeshLayers: 'method',
+  loadGoogleFont: 'method',
   loadPathPointEditor: 'method',
   loadProject: 'method',
   loadProjectDocument: 'method',
@@ -1261,6 +1271,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   MAX_ZOOM: 'property',
   measureCursiveText: 'method',
   measurementSystem: 'lazy',
+  measureText: 'method',
   mediaRecorder: 'property',
   MIN_ZOOM: 'property',
   mirrorLayout: 'method',
@@ -1268,6 +1279,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   modifyItem: 'method',
   modifyPattern: 'method',
   modifyRelationParams: 'method',
+  morphEquation: 'method',
   motionFrameRate: 'property',
   moveAbove: 'method',
   moveBelow: 'method',
@@ -1366,6 +1378,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   refreshTextOutlines: 'method',
   regenerateStroke: 'method',
   registerArrowHead: 'method',
+  registerFont: 'method',
   registerGenerativeFont: 'method',
   registerGenerator: 'method',
   registerInstrument: 'method',
@@ -1606,6 +1619,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   stopSounds: 'method',
   storeStatus: 'method',
   storyFromText: 'method',
+  stratifySvgParts: 'method',
   strokeRegistry: 'accessor',
   styledScene: 'method',
   syncBlendBackground: 'method',
@@ -1665,6 +1679,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   validateSceneDocument: 'method',
   validateSceneGraph: 'method',
   vectorBrushUI: 'bootstrap',
+  verifyMotion: 'method',
   version: 'accessor',
   videoLayer: 'property',
   videoUnderstanding: 'lazy',
@@ -1743,7 +1758,7 @@ export const LAZY_HEAVY_CLASSES: Readonly<Record<string, string>> = Object.freez
 export const ENGINE_FACADES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   cutoutStyles: Object.freeze(['_applyFiltersToItem', '_ctx', '_findRaster', '_getImageData', '_gpuPipeline', '_registerBuiltInPresets', 'applyPreset', 'getPresets', 'presets', 'registerPreset', 'removePreset', 'setGPUPipeline']),
   diagramSystem: Object.freeze(['_connectorConfig', '_createLegacyArrow', '_createLegacyHead', '_findPortOwner', '_itemRegistry', '_legacyArrowMode', '_makeOrthogonal', '_mermaidBridge', '_on', '_resolveLayoutItems', 'activate', 'addPorts', 'app', 'applyLayout', 'arrows', 'clear', 'connect', 'connectPorts', 'connectorManager', 'createArrow', 'createShape', 'currentSettings', 'deactivate', 'deserialize', 'diagramMode', 'dispose', 'exportConnectorData', 'exportMermaid', 'get', 'getConnector', 'getPorts', 'getShapes', 'importMermaid', 'isActive', 'layoutEngine', 'mermaidBridge', 'options', 'portManager', 'rebuildAfterRestore', 'removeArrow', 'serialize', 'setMode', 'setupEventListeners', 'shapeLibrary', 'toggle', 'toggleOption', 'update', 'updateArrowSettings', 'updateConnector', 'updateSettings']),
-  exportEngine: Object.freeze(['FRAMED_FORMATS', 'SIZE_FREE_FORMATS', 'TIME_DRIVEN_RELATIONS', '_acquireStreamTarget', '_addAnimationToElement', '_addAnimationsToSVG', '_addAttachedAnimation', '_addBackground', '_addBounceAnimation', '_addFadeAnimation', '_addInfoLabelsToSVG', '_addJellyAnimation', '_addKeyframeAnimation', '_addMirrorAnimation', '_addOrbitAnimation', '_addPointsAtAnimation', '_addPulseAnimation', '_addRelationAnimations', '_addRotateAnimation', '_addScrollAnimation', '_addShakeAnimation', '_addSlideAnimation', '_addSwingAnimation', '_addTrimMarks', '_addWobbleAnimation', '_attachEditableSource', '_buildSvgDescription', '_calculateKeyframeDuration', '_cleanWidgetRelationParams', '_closeDialog', '_cloudProfileFor', '_collectAnimatedItems', '_contentSizeFix', '_createInfoLabel', '_createOverlay', '_determineRecommendation', '_downloadBlob', '_downloadFile', '_downloadPNG', '_downloadSVG', '_embedSvgAccessibility', '_emitExportEvent', '_encoderReports', '_ensureExportChip', '_ensureExportSpace', '_escapeHtml', '_estimateExportBytes', '_evaluateStillAt', '_evictExportsFor', '_evictedExports', '_evictedSet', '_exportAcknowledged', '_exportCancelRequested', '_exportFrameSize', '_exportInFlight', '_exportPDFInner', '_exportPNGInner', '_exportSVGWithFeatures', '_exportStaticSVG', '_exportToStore', '_findMatchingSVGElement', '_finishExportChip', '_forgetEviction', '_generateAttachedCSS', '_generateCSSKeyframes', '_generateMirrorCSS', '_generateOrbitCSS', '_generatePointsAtCSS', '_generateRelationCSS', '_generateSimpleAnimationCSS', '_generateWidgetEmbedCode', '_getWidgetItemType', '_hasComplexRelations', '_injectMobileStyles', '_isCircle', '_lastDispatchOutcome', '_lastExportBlob', '_lastExportFormat', '_lastExportId', '_lastExportStartedAt', '_loadPDFLibraries', '_lottieExportSettings', '_lottieImportData', '_mapEasingToCSS', '_mermaidDirection', '_mermaidExportText', '_opfsExportHandle', '_opfsExportsDir', '_persistEvicted', '_pngGround', '_programAudioDuration', '_quickExportPDF', '_quickExportPNG', '_quickExportSVG', '_quickExportVideo', '_rasterizeWidgetBackground', '_recordEviction', '_releaseOpfsExport', '_removeExportChip', '_renderEstimate', '_requestExportFileHandle', '_resolveWidgetExpressions', '_selectBleed', '_selectDuration', '_selectFps', '_selectImageFormat', '_selectPngDpi', '_selectQuality', '_serializeColor', '_serializeWidgetContraptions', '_serializeWidgetInteractions', '_serializeWidgetItem', '_serializeWidgetItems', '_serializeWidgetRelations', '_serializeWidgetSkeletons', '_setExactSize', '_setImageMaxKB', '_setupLottieImportListeners', '_setupSVGCanvas', '_showExportBlocked', '_showExportFailed', '_showExportSuccess', '_showExportWarnings', '_showMermaidExportResult', '_showWidgetExportResult', '_streamOrigin', '_svgFidelityWarnings', '_textLayerItems', '_timeSampledPoints', '_toDataURLWithColorSpace', '_updateEstimate', '_updateExportChip', '_wasEvicted', '_widgetInkRingsFor', '_widgetRingsFor', '_wireCustomDuration', 'addTextLayer', 'analyzeComplexity', 'app', 'calculatePNGDimensions', 'containerName', 'copyMermaidExport', 'detectStaticScene', 'detectUpscaledSources', 'downloadMermaidExport', 'embedTextFonts', 'executeLottieImport', 'executeMermaidImport', 'exportAnimatedSVG', 'exportAudio', 'exportBookletPDF', 'exportFidelity', 'exportHighResPNG', 'exportImage', 'exportPDF', 'exportPNG', 'exportPrintPDF', 'exportProgramAudio', 'exportSVG', 'exportSVGWithCSS', 'exportToStore', 'exportUSDA', 'exportUSDZ', 'exportWidget', 'exportWidgetHTML', 'exportWithFormat', 'getCanvasLimits', 'getExportRecommendation', 'getFormatDescription', 'getFormatName', 'getPlatformExportSettings', 'isIOS', 'isPDFExportAvailable', 'isSafari', 'lastPdfReport', 'listExports', 'pdfNamedSheetPrintMarks', 'planParallelExport', 'preflightExport', 'projectExportIsExact', 'quickExport', 'raiseGeneratorRenderScale', 'readExport', 'releaseExport', 'sceneHasAudio', 'sceneHasWorld3D', 'showExportDialog', 'showFormatOptions', 'showImportOptions', 'showLottieExportOptions', 'showLottieImportDialog', 'showMermaidImportDialog', 'showPDFExportOptions', 'showPNGExportOptions', 'showVideoExportOptions', 'startCloudRender', 'startLottieExport', 'startPDFExport', 'startPNGExport', 'startVideoExport', 'supportsGifBudget', 'supportsParallelPlan', 'supportsProgramAudio', 'supportsTimeRange', 'updateMermaidDirection', 'validateCanvasForExport', 'videoCapabilities', 'videoExporter']),
+  exportEngine: Object.freeze(['FRAMED_FORMATS', 'SIZE_FREE_FORMATS', 'TIME_DRIVEN_RELATIONS', '_acquireStreamTarget', '_addAnimationToElement', '_addAnimationsToSVG', '_addAttachedAnimation', '_addBackground', '_addBounceAnimation', '_addFadeAnimation', '_addInfoLabelsToSVG', '_addJellyAnimation', '_addKeyframeAnimation', '_addMirrorAnimation', '_addOrbitAnimation', '_addPointsAtAnimation', '_addPulseAnimation', '_addRelationAnimations', '_addRotateAnimation', '_addScrollAnimation', '_addShakeAnimation', '_addSlideAnimation', '_addSwingAnimation', '_addTrimMarks', '_addVectorTextLayer', '_addWobbleAnimation', '_attachEditableSource', '_buildSvgDescription', '_calculateKeyframeDuration', '_cleanWidgetRelationParams', '_closeDialog', '_cloudProfileFor', '_collectAnimatedItems', '_contentSizeFix', '_createInfoLabel', '_createOverlay', '_determineRecommendation', '_downloadBlob', '_downloadFile', '_downloadPNG', '_downloadSVG', '_embedSvgAccessibility', '_emitExportEvent', '_encoderReports', '_ensureExportChip', '_ensureExportSpace', '_escapeHtml', '_estimateExportBytes', '_evaluateStillAt', '_evictExportsFor', '_evictedExports', '_evictedSet', '_exportAcknowledged', '_exportCancelRequested', '_exportFrameSize', '_exportInFlight', '_exportPDFInner', '_exportPNGInner', '_exportSVGWithFeatures', '_exportStaticSVG', '_exportToStore', '_findMatchingSVGElement', '_finishExportChip', '_forgetEviction', '_generateAttachedCSS', '_generateCSSKeyframes', '_generateMirrorCSS', '_generateOrbitCSS', '_generatePointsAtCSS', '_generateRelationCSS', '_generateSimpleAnimationCSS', '_generateWidgetEmbedCode', '_getWidgetItemType', '_hasComplexRelations', '_injectMobileStyles', '_isCircle', '_lastDispatchOutcome', '_lastExportBlob', '_lastExportFormat', '_lastExportId', '_lastExportStartedAt', '_loadPDFLibraries', '_lottieExportSettings', '_lottieImportData', '_mapEasingToCSS', '_mermaidDirection', '_mermaidExportText', '_opfsExportHandle', '_opfsExportsDir', '_persistEvicted', '_pngGround', '_programAudioDuration', '_quickExportPDF', '_quickExportPNG', '_quickExportSVG', '_quickExportVideo', '_rasterizeWidgetBackground', '_recordEviction', '_releaseOpfsExport', '_removeExportChip', '_renderEstimate', '_requestExportFileHandle', '_resolveWidgetExpressions', '_selectBleed', '_selectDuration', '_selectFps', '_selectImageFormat', '_selectPngDpi', '_selectQuality', '_serializeColor', '_serializeWidgetContraptions', '_serializeWidgetInteractions', '_serializeWidgetItem', '_serializeWidgetItems', '_serializeWidgetRelations', '_serializeWidgetSkeletons', '_setExactSize', '_setImageMaxKB', '_setupLottieImportListeners', '_setupSVGCanvas', '_showExportBlocked', '_showExportFailed', '_showExportSuccess', '_showExportWarnings', '_showMermaidExportResult', '_showWidgetExportResult', '_streamOrigin', '_svgFidelityWarnings', '_textLayerItems', '_timeSampledPoints', '_toDataURLWithColorSpace', '_updateEstimate', '_updateExportChip', '_wasEvicted', '_widgetInkRingsFor', '_widgetRingsFor', '_wireCustomDuration', 'addTextLayer', 'analyzeComplexity', 'app', 'calculatePNGDimensions', 'containerName', 'copyMermaidExport', 'detectStaticScene', 'detectUpscaledSources', 'downloadMermaidExport', 'embedTextFonts', 'executeLottieImport', 'executeMermaidImport', 'exportAnimatedSVG', 'exportAudio', 'exportBookletPDF', 'exportFidelity', 'exportHighResPNG', 'exportImage', 'exportPDF', 'exportPNG', 'exportPrintPDF', 'exportProgramAudio', 'exportSVG', 'exportSVGDocument', 'exportSVGWithCSS', 'exportToStore', 'exportUSDA', 'exportUSDZ', 'exportWidget', 'exportWidgetHTML', 'exportWithFormat', 'getCanvasLimits', 'getExportRecommendation', 'getFormatDescription', 'getFormatName', 'getPlatformExportSettings', 'isIOS', 'isPDFExportAvailable', 'isSafari', 'lastPdfReport', 'listExports', 'pdfNamedSheetPrintMarks', 'planParallelExport', 'preflightExport', 'projectExportIsExact', 'quickExport', 'raiseGeneratorRenderScale', 'readExport', 'releaseExport', 'sceneHasAudio', 'sceneHasWorld3D', 'showExportDialog', 'showFormatOptions', 'showImportOptions', 'showLottieExportOptions', 'showLottieImportDialog', 'showMermaidImportDialog', 'showPDFExportOptions', 'showPNGExportOptions', 'showVideoExportOptions', 'startCloudRender', 'startLottieExport', 'startPDFExport', 'startPNGExport', 'startVideoExport', 'supportsGifBudget', 'supportsParallelPlan', 'supportsProgramAudio', 'supportsTimeRange', 'updateMermaidDirection', 'validateCanvasForExport', 'videoCapabilities', 'videoExporter']),
   filterSystem: Object.freeze(['_applyColorTint', '_applyDither', '_applyEdgeDetect', '_applyFilterByName', '_applyFilterOverlay', '_applyFusedGrainAndDither', '_applyHalftoneCMYK', '_applyHalftoneDots', '_applyHsl', '_applyKernel', '_applySharedCpuFilter', '_boxBlur', '_canvasEl', '_canvasSize', '_clearFilterOverlay', '_filterOverlay', '_findFilter', '_getDitherLut', '_getGpuPipeline', '_getSceneTime', '_getView', '_gpuRendering', '_halftoneCell', '_isExporting', '_keepPresenting', '_liveLast', '_liveRaf', '_noteWarning', '_parseColor', '_postFX', '_postFXFailed', '_presenter', '_registerBuiltInFilters', '_registerShaderParityFilters', '_renderCPU', '_renderGPU', '_scheduleUpdate', '_sharedFilterDef', '_sharedRegistry', '_swapCanvas', '_swapCtx', '_toolLayer', '_updateScheduled', '_warn', 'addFilter', 'applyChainToCanvas', 'applyChainToImageData', 'applyPreset', 'clearFilters', 'deserialize', 'destroy', 'exportForSave', 'filterCanvas', 'filterCtx', 'filterRegistry', 'filterStack', 'get', 'getAvailableFilters', 'getFilters', 'getFiltersByCategory', 'getLayerFilters', 'getPresets', 'getTargetedFilters', 'getTargetedGroups', 'grainFps', 'grainTime', 'hasTargetedFilters', 'importFromSave', 'layerFilters', 'registerFilter', 'removeFilter', 'render', 'reorderFilter', 'serialize', 'targetFilters', 'toggleFilter', 'updateFilter']),
   fontStudio: Object.freeze(['__fontGenClient', '_expandSinglePath', '_fontGenClient', '_glyphFromCommands', '_isNearlyClosed', '_reapplySpacing', '_scaledGlyphWidth', '_serializeGlyphsForWorker', '_snapshotPath', 'app', 'buildCanvasPathFromCommands', 'calculateAdvanceWidth', 'canvasMetrics', 'characterSets', 'cleanupPath', 'clear', 'commandsToPaperPath', 'correctDirection', 'createGlyph', 'createGlyphWithDisplay', 'createSpaceGlyph', 'currentChar', 'deserializePaperPath', 'downloadFont', 'dumpGlyphPipeline', 'expandStroke', 'exportAsOTF', 'exportAsOTFAsync', 'exportData', 'flipY', 'fontName', 'generateFont', 'getCompletionStatus', 'getFontInfo', 'getFontReadableStrokeWidth', 'getGlyphName', 'getRequiredCharacters', 'glyphs', 'importData', 'importOpenTypeFont', 'isActive', 'loadIntoDocument', 'mergeGlyphs', 'metrics', 'normalizeGlyphCommands', 'normalizePath', 'pathToGlyphCommands', 'removeGlyph', 'removeOverlap', 'scaleX', 'serializePaperPath', 'setFontName', 'setMetrics', 'setSpacing', 'smoothPath', 'updateGlyph']),
   generatorRegistry: Object.freeze(['_additiveRuns', '_applyPatternClip', '_applyRunBackdrop', '_backdrop', '_beginRun', '_cachedCanvasCenter', '_capabilities', '_cleanupInteractiveListeners', '_clearGeneratorCallbacks', '_compositions', '_drainGeneratorState', '_editedCompositions', '_elementSeq', '_endRuns', '_finishParts', '_frameCallbackIds', '_generatorCallbackIds', '_generatorNeedsReExecution', '_generatorOutputInPattern', '_hasRegisteredPartOf', '_isBareBackdrop', '_isBarePath', '_isForegroundDefinition', '_legacyScene', '_liveRun', '_markBackdrop', '_markPlaybackCallbacks', '_mergeWithDefaults', '_motions', '_normalizeRegion', '_partsIn', '_patternSnapshot', '_pools', '_raiseNonGeneratorItems', '_rebindCompositions', '_recoverFromStaleRun', '_refitTimer', '_regionClipPath', '_regionHasOutput', '_regionKey', '_regionShapeItem', '_registerA3Generators', '_registerBuiltinGenerators', '_registerForegroundGenerators', '_registerPuzzleGenerators', '_releaseRunBackdrop', '_removeGeneratorOutput', '_removeGeneratorRegionGroup', '_removePatternClipMask', '_rescueStrays', '_restoreUserLayers', '_restoredStateHoldsOutput', '_restoring', '_runEpoch', '_runSeq', '_settleAsyncRun', '_shouldClipToCanvas', '_snapshotUserLayers', '_tagRegionRun', '_tagRunOutput', 'acceleration', 'activeGenerator', 'adoptBackdrop', 'align', 'animationCallback', 'app', 'arrive', 'attachMotion', 'borders', 'clear', 'cohesion', 'color', 'count', 'createPool', 'createVisual', 'currentParams', 'describeMotions', 'execute', 'executeAsync', 'flock', 'forgetParts', 'generatedElements', 'generators', 'get', 'getAll', 'getByCategory', 'getElement', 'getElementsByRole', 'getPresets', 'group', 'head', 'index', 'maxForce', 'maxSpeed', 'notePartEdited', 'parallaxSpeed', 'position', 'propertyBasedSpeed', 'rebase', 'rebaseMotion', 'rebuildFromState', 'register', 'registerElement', 'releaseIfOutputGone', 'releaseParts', 'run', 'saveBackdrop', 'seek', 'separate', 'setAnimationCallback', 'setCapabilities', 'stop', 'tail', 'tailPositions', 'unregister', 'update', 'updateElement', 'updateParam', 'updateVisual', 'velocity']),

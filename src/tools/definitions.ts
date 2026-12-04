@@ -79,6 +79,7 @@ const DOORS: Door[] = [
   { when: 'Thousands to a million similar marks (a crowd, swarm, starfield, rain, sand, a confetti field)', doors: [{ tool: 'pinepaper_instances', text: 'pinepaper_instances (rules first): one item, not one per mark' }] },
   { when: 'Particles that must survive save, export and the cloud (confetti bursts, a trail), or custom per-frame drawing', doors: [{ tool: 'pinepaper_emitter', text: 'pinepaper_emitter' }, { tool: 'pinepaper_render_hook', text: 'custom drawing: pinepaper_render_hook' }] },
   { when: 'A camera move through the piece, or 3D', doors: [{ tool: 'pinepaper_camera_director', text: 'pinepaper_camera_director' }, { tool: 'pinepaper_world3d', text: '3D: pinepaper_world3d' }, { tool: 'pinepaper_relight', text: 'pinepaper_relight' }] },
+  { when: 'Typeset LaTeX equations, term-matching morphing, or ValueTracker derivations', doors: [{ tool: 'pinepaper_equation', text: 'pinepaper_equation' }] },
 ];
 
 /**
@@ -524,12 +525,12 @@ the label to replace the content.
   tabularFigures: true (or fontVariantNumeric: 'tabular-nums', or fontFeatures containing 'tnum') — fixed-width digits, so a counter, price or timer does not jitter as it changes. The result's tabularFigures.applied is measured on the current studio: true only when the layout moves a digit's advance; false with a reason (font-digits-already-equal: the font's digits are one width already, so nothing changes and steadyWidth is true; rtl; not-requested); 'unverified' on an older studio that records the request but cannot measure it.
   strokePosition: 'outside' — the stroke sits entirely outside the letters (drawn under the fill at twice strokeWidth), so a thick caption / meme outline keeps the letterform; 'center' (default) is the ordinary stroke. The result's strokePosition says whether the studio applied it.
 - circle: Circular shape (properties: radius, color, strokeColor, strokeWidth)
-- star: Star shape (properties: radius1, radius2, points, color)
+- star: Star shape (properties: radius1, radius2, innerRadius, points, starPoints, color)
   radius1 is the OUTER radius and is what sizes the star; radius or
-  width/height size it equally well. radius2 is read ONLY as a ratio to
-  radius1 (inner/outer, default 0.4), so radius2 passed WITHOUT radius1 is
-  ignored completely and you get the default waist. innerRadiusRatio sets that
-  same waist directly and needs no radii at all. points defaults to 5.
+  width/height size it equally well. radius2 (or innerRadius) sets the inner
+  waist radius; innerRadiusRatio sets that waist ratio directly and needs no
+  radii at all. points (or starPoints) defaults to 5.
+- equation: Native LaTeX equation (properties: latex, fontSize, color, displayMode) — renders fractions, integrals, sums, limits, matrices, and scripts cleanly; for morphing, ValueTrackers, and alwaysRedraw, use pinepaper_equation.
   A star is always radially symmetric — given width and height it uses the
   smaller — and the size you give is the radius BOX, the circle the tips
   touch. The visible bounds are never larger than that box and usually
@@ -658,8 +659,8 @@ For glossy 3D spheres, use pinepaper_create_glossy_sphere instead. For diagonal 
         stepTiming: { description: "Animate 'on twos': N or {every: N, baseFps?} (every N frames of a 30 fps base unless baseFps), {fps}, or null to turn off. A stepped group steps its children; follows, spring_follow, auras, rigging and GPU generators are not stepped. A studio without it refuses.", oneOf: [{ type: 'integer', minimum: 1 }, { type: 'object', properties: { every: { type: 'integer', minimum: 1 }, baseFps: { type: 'number' }, fps: { type: 'number' } } }, { type: 'null' }] },
         itemType: {
           type: 'string',
-          enum: ['text', 'circle', 'star', 'rectangle', 'triangle', 'polygon', 'ellipse', 'path', 'line', 'arc', 'pentagon', 'hexagon', 'diamond', 'arrow', 'heart', 'disk', 'circle-outline', 'arrow-right', 'speech-bubble', 'speech-bubble-square', 'speech-bubble-pointed', 'thought-bubble', 'double-bubble', 'quote-bubble', 'comment-box', 'callout-box', 'shader', 'field'],
-          description: "Type of item to create. 'shader' and 'field' are RENDER-TIME SURFACES drawn per pixel, in the studio and in a cloud render. See the shader/field properties below.",
+          enum: ['text', 'circle', 'star', 'rectangle', 'triangle', 'polygon', 'ellipse', 'path', 'line', 'arc', 'pentagon', 'hexagon', 'diamond', 'arrow', 'heart', 'disk', 'circle-outline', 'arrow-right', 'speech-bubble', 'speech-bubble-square', 'speech-bubble-pointed', 'thought-bubble', 'double-bubble', 'quote-bubble', 'comment-box', 'callout-box', 'shader', 'field', 'equation'],
+          description: "Type of item to create. 'shader' and 'field' are RENDER-TIME SURFACES drawn per pixel, in the studio and in a cloud render. 'equation' creates a native LaTeX math item.",
         },
         position: {
           oneOf: [
@@ -7535,6 +7536,10 @@ Most of this tool is glyph authoring — drawing a typeface. If you just want to
 - load                 — { name }                    load a family NOW: the studio's catalogue first, then Google Fonts (e.g. Monoton). Returns available + via. Text tools also load on first use, so this is for checking up front.
 - check                — { name, text? }             is this family really there, and can it draw THIS string? "available: false" means NOT LOADED YET — the result says whether it is loadable; use load. Pass the text: a font with four glyphs is installed and will still render most characters in the fallback face, and that second answer is the one that decides the pixels. Do NOT rely on document.fonts.check() — it returns true for a family that does not exist.
 - fallbacks            — {}                          which text items on the canvas are silently drawing in something other than the family they asked for
+- measure_text         — { content, fontFamily?, fontSize?, maxWidth?, ... } exact typography metrics {width, height, ascent, descent, lines, lineCount, fits, overflow} without screenshot loops
+- register_font        — { family, url | dataUrl | base64 | filePath, descriptors? } register a custom/open-source TTF/OTF/WOFF2 font into the studio
+- load_google_font     — { family, weights? }        explicitly fetch & register a Google Fonts family in the studio
+- list_local_fonts     — {}                          list .ttf/.otf/.woff/.woff2 fonts in PINEPAPER_FONT_DIR
 
 ACTIONS (authoring):
 - show_studio          — {}                          open the Font Studio UI
@@ -7560,6 +7565,7 @@ ACTIONS (authoring):
           type: 'string',
           enum: [
             'list_available', 'check', 'load', 'fallbacks',
+            'measure_text', 'register_font', 'load_google_font', 'list_local_fonts',
             'show_studio', 'set_name', 'get_required_chars', 'get_status',
             'create_glyph', 'create_space', 'remove_glyph', 'set_metrics',
             'export', 'load_into_document', 'export_data', 'import_data',
@@ -7593,6 +7599,24 @@ ACTIONS (authoring):
         correctDirection: { type: 'boolean', description: 'cleanup_path option' },
         smooth: { type: 'boolean', description: 'cleanup_path option (default true)' },
         smoothTolerance: { type: 'number', description: 'cleanup_path tolerance (default 2.5)' },
+        content: { type: 'string', description: 'measure_text: text string to measure.' },
+        fontFamily: { type: 'string', description: 'measure_text / register_font: CSS font family name.' },
+        fontSize: { type: 'number', description: 'measure_text: font size in px.' },
+        fontWeight: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'measure_text: font weight.' },
+        fontStyle: { type: 'string', description: 'measure_text: normal | italic.' },
+        letterSpacing: { anyOf: [{ type: 'number' }, { type: 'string' }], description: 'measure_text: letter spacing.' },
+        wordSpacing: { anyOf: [{ type: 'number' }, { type: 'string' }], description: 'measure_text: word spacing.' },
+        leading: { type: 'number', description: 'measure_text: line spacing in px.' },
+        lineHeight: { type: 'number', description: 'measure_text: line-height multiplier or px.' },
+        maxWidth: { type: 'number', description: 'measure_text: wrap width in px.' },
+        maxHeight: { type: 'number', description: 'measure_text: max box height in px for fits calculation.' },
+        textTransform: { type: 'string', description: 'measure_text: none | uppercase | lowercase | capitalize.' },
+        url: { type: 'string', description: 'register_font: font URL.' },
+        dataUrl: { type: 'string', description: 'register_font: data: URL containing font bytes.' },
+        base64: { type: 'string', description: 'register_font: raw base64-encoded TTF/OTF/WOFF2 font bytes.' },
+        filePath: { type: 'string', description: 'register_font: local font file path inside PINEPAPER_FONT_DIR or allowed dirs.' },
+        descriptors: { type: 'object', description: 'register_font: FontFace descriptors (weight, style, etc.).' },
+        weights: { type: 'array', items: { anyOf: [{ type: 'number' }, { type: 'string' }] }, description: 'load_google_font: weights to load, e.g. [400, 600, 700].' },
       },
       required: ['action'],
     },
@@ -8162,6 +8186,66 @@ USE WHEN:
   // INFRASTRUCTURE: EXPORT TOOLS
   // ---------------------------------------------------------------------------
   {
+    name: 'pinepaper_equation',
+    annotations: {
+      title: 'LaTeX Equations & Math Animation',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    description: `Native LaTeX equation typesetting, term-matching morphs, and Manim-style ValueTracker/alwaysRedraw derivations.
+
+ACTIONS:
+- create: { latex, position?, x?, y?, fontSize?, color?, displayMode?, id? } — render a LaTeX equation (\\frac, \\int, \\sum, \\lim, matrices, scripts, \\sqrt, Greek, accents).
+- morph: { sourceId, targetId, startTime?, duration?, easing?, keyMap? } — TransformMatchingTex-style term morphing between two equations.
+- create_tracker: { name, initialValue?, keyframes?, expression? } — create a numeric ValueTracker variable on the timeline.
+- animate_tracker: { name, keyframes } — animate a ValueTracker over time [{time, value, easing?}].
+- get_tracker: { name, time? } — inspect ValueTracker value at the given time.
+- always_redraw: { id, preset, fn?, trackers?, ... } — dynamically redraw an item (tangentLine, secantLine, riemannRects, areaUnderCurve, valueReadout, pointOnCurve, custom) every frame as ValueTrackers move.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'morph', 'create_tracker', 'animate_tracker', 'get_tracker', 'always_redraw'], description: 'Equation / math animation action.' },
+        latex: { type: 'string', description: 'create: LaTeX math string.' },
+        position: { oneOf: [{ type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } }, { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }], description: 'create: canvas position.' },
+        x: { type: 'number' },
+        y: { type: 'number' },
+        fontSize: { type: 'number' },
+        color: { type: 'string' },
+        displayMode: { type: 'boolean' },
+        id: { type: 'string', description: 'create: custom itemId; always_redraw: target itemId.' },
+        sourceId: { type: 'string', description: 'morph: source equation id.' },
+        targetId: { type: 'string', description: 'morph: target equation id.' },
+        startTime: { type: 'number' },
+        duration: { type: 'number' },
+        easing: { type: 'string' },
+        keyMap: { type: 'object', additionalProperties: { type: 'string' } },
+        name: { type: 'string', description: 'ValueTracker name.' },
+        initialValue: { type: 'number' },
+        keyframes: { type: 'array', items: { type: 'object' } },
+        expression: { type: 'string' },
+        time: { type: 'number' },
+        preset: { type: 'string', enum: ['tangentLine', 'secantLine', 'riemannRects', 'areaUnderCurve', 'valueReadout', 'pointOnCurve', 'custom'] },
+        fn: { type: 'string' },
+        trackers: { type: 'array', items: { type: 'string' } },
+        xRange: { type: 'array', items: { type: 'number' } },
+        yRange: { type: 'array', items: { type: 'number' } },
+        rect: { type: 'object' },
+        domain: { type: 'array', items: { type: 'number' } },
+        n: { type: 'integer', minimum: 1 },
+        sample: { type: 'number' },
+        samples: { type: 'integer', minimum: 2 },
+        style: { type: 'object' },
+        decimals: { type: 'integer', minimum: 0 },
+        template: { type: 'string' },
+        span: { type: 'number' },
+      },
+      required: ['action'],
+    },
+  },
+
+  {
     name: 'pinepaper_export_svg',
     annotations: {
       title: 'Export SVG',
@@ -8170,18 +8254,37 @@ USE WHEN:
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Export the scene as animated SVG.
+    description: `Export the scene as SVG (SMIL animated, CSS animated, or static), optionally converting text to vector paths and reporting a round-trip visual parity audit.
 
-USE WHEN:
-- Saving work as SVG file
-- Generating shareable graphics
-- Final export`,
+PORTABILITY OPTIONS:
+- mode: 'smil' (default) | 'css' | 'static'
+- textToPath: true converts text glyphs to vector <path> outlines so embeds need no font files.
+- includeParityReport: true attaches structured warnings listing any scene effects/masks/shaders that degrade in SVG.
+- auditOnly: true returns only the parity report without serializing SVG markup.
+- Local Lottie / .lottie interchange needs NO cloud key: call pinepaper_interchange { action: "export_lottie" | "export_dotlottie" }.`,
     inputSchema: {
       type: 'object',
       properties: {
         animated: {
           type: 'boolean',
-          description: 'Include CSS animations (default: true)',
+          description: 'Include CSS/SMIL animations (default: true)',
+        },
+        mode: {
+          type: 'string',
+          enum: ['smil', 'css', 'static'],
+          description: "SVG animation mode: 'smil' (default), 'css', or 'static'.",
+        },
+        textToPath: {
+          type: 'boolean',
+          description: 'Convert text items to vector <path> outlines for portable embedding.',
+        },
+        includeParityReport: {
+          type: 'boolean',
+          description: 'Include structured SVG round-trip parity report.',
+        },
+        auditOnly: {
+          type: 'boolean',
+          description: 'Run parity audit only without building SVG string.',
         },
       },
     },
@@ -8768,7 +8871,16 @@ Only screenshot when you need visual confirmation of the FINAL result.
 Returns a base64-encoded PNG image of the canvas.`,
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        canvasOnly: {
+          type: 'boolean',
+          description: 'Capture pure canvas pixels without editor chrome/rulers/overlays (default: true). Pass false (or fullPage: true) to include UI framing.',
+        },
+        fullPage: {
+          type: 'boolean',
+          description: 'Capture the full browser viewport instead of cropping to the canvas (default: false).',
+        },
+      },
     },
   },
 
@@ -9570,8 +9682,26 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
             bleed: { type: 'number', minimum: 0, maximum: 20 },
             trimMarks: { type: 'boolean' },
             searchableText: { type: 'boolean', description: 'Default true where the studio supports it: an invisible text layer over the artwork, so the PDF is selectable, searchable and screen-readable. Lines no font in the PDF can carry (older studios have only a built-in Latin font) are drawn but left out, and fidelity says how many and which fonts could not be embedded. Multi-page (pages) exports get it per page on studios that support it. false omits it. result.pdf reports linesWritten / linesSkipped.' },
+            vectorText: { type: 'boolean', description: 'Render real PDF vector text alongside artwork where fonts are embedded.' },
+            embedFonts: { type: 'boolean', description: 'Embed registered or bundled TTF fonts directly into the PDF instead of outlines only.' },
+            perScene: { type: 'boolean', description: 'Export saved scenes as a multi-page PDF (alias for pages: "scenes").' },
+            hyperlinks: { type: 'boolean', description: 'Add clickable PDF link annotations for URL text or explicit links.' },
+            tagged: { type: 'boolean', description: 'Write PDF document structure/bookmark outline entries for accessibility.' },
+            pdfA: { type: 'boolean', description: 'Embed PDF/A archival XMP / OutputIntent metadata.' },
+            metadata: { type: 'object', description: 'Document info metadata: { title?, author?, subject?, keywords?, lang? }.' },
+            links: { type: 'array', description: 'Explicit clickable link annotations [{ url, x, y, width, height, page? }].' },
             dpi: { type: 'integer', minimum: 72, maximum: 600 },
             pages: { anyOf: [{ type: 'string', enum: ['scenes'] }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { sceneId: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' } }, required: ['sceneId', 'width', 'height'] }] }, minItems: 1 }], description: "Multi-page PDF: 'scenes' = one page per saved scene (the scenes tool's save action) in timeline order, or an ordered list of scene ids. Saved scenes do NOT record their canvas size, so every page uses the current canvas size unless you give it: {sceneId, width, height} (pixels) per page. Pages are embedded as JPEG at the quality tier's compression." },
+          },
+        },
+        svg: {
+          type: 'object',
+          description: 'svg only: portability & parity options (mode: smil|css|static, textToPath, includeParityReport, auditOnly).',
+          properties: {
+            mode: { type: 'string', enum: ['smil', 'css', 'static'] },
+            textToPath: { type: 'boolean' },
+            includeParityReport: { type: 'boolean' },
+            auditOnly: { type: 'boolean' },
           },
         },
         region: {

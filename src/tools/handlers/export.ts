@@ -14,7 +14,7 @@ import { confineAssetPath } from '../../utils/asset-paths.js';
 import { executeOrGenerate, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
 import { exportFileLink } from '../../utils/export-dir.js';
 import { codeGenerator } from '../../types/code-generator.js';
-import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
+import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ExportSvgInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
 import { getBrowserController } from '../../browser/puppeteer-controller.js';
 import { getExecutionMode } from '../handlers.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep } from '../export-file-check.js';
@@ -30,9 +30,12 @@ export type ExportHandler = (
 ) => Promise<CallToolResult>;
 
 export const exportHandlers: Record<string, ExportHandler> = {
-  pinepaper_export_svg: async (_args, options) => {
-    const code = codeGenerator.generateExportSVG();
-    const description = getLocalizedSuccessMessage(options.i18n, 'exported', { format: 'SVG' });
+  pinepaper_export_svg: async (args, options) => {
+    const input = ExportSvgInputSchema.parse(args ?? {});
+    const code = codeGenerator.generateExportSVG(input);
+    const description = input.auditOnly
+      ? 'Audited SVG export parity'
+      : getLocalizedSuccessMessage(options.i18n, 'exported', { format: 'SVG' });
     return executeOrGenerate(code, description, options, 'pinepaper_export_svg');
   },
 

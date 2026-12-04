@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main 9faeecf7d4875047556e864a7b397fb6d7f306e8
+ * Source: FxTool origin/main 30670a97c9db0f1fe40429491643c718377ec1d3
  *   js/PinePaper.js + 5 shape modules
- * sha256: 48462e44bf025e16
+ * sha256: 2b6a367c6fd80a4d
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so
@@ -57,6 +57,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'height',
   'hud',
   'id',
+  'innerRadius',
   'innerRadiusRatio',
   'justification',
   'keyframes',
@@ -106,6 +107,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'spacing',
   'speed',
   'src',
+  'starPoints',
   'stepTiming',
   'strokeCap',
   'strokeColor',
@@ -256,9 +258,9 @@ export const CONFIG_KEY_SOURCES: Readonly<Record<string, readonly string[]>> = O
   "angles": Object.freeze(['angles']),
   "cornerRadius": Object.freeze(['cornerRadius', 'height', 'radius', 'width']),
   "height": Object.freeze(['height', 'radius', 'radius1']),
-  "innerRadiusRatio": Object.freeze(['innerRadiusRatio', 'radius1', 'radius2']),
+  "innerRadiusRatio": Object.freeze(['innerRadius', 'innerRadiusRatio', 'radius', 'radius1', 'radius2', 'width']),
   "kind": Object.freeze(['kind']),
-  "points": Object.freeze(['points']),
+  "points": Object.freeze(['points', 'starPoints']),
   "position": Object.freeze([]),
   "secondaryColor": Object.freeze(['secondaryColor']),
   "sides": Object.freeze(['sides']),

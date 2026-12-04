@@ -56,6 +56,7 @@ export const CRAFT_TOOLS: readonly string[] = [
   'pinepaper_design_system', 'pinepaper_compose', 'pinepaper_design_medium', 'pinepaper_image_filter',
   'pinepaper_brand_kit', 'pinepaper_sound', 'pinepaper_audio_beats', 'pinepaper_beat_cuts', 'pinepaper_emitter', 'pinepaper_instances',
   'pinepaper_render_hook', 'pinepaper_camera_director', 'pinepaper_world3d', 'pinepaper_relight',
+  'pinepaper_equation',
   'pinepaper_agent_batch_execute', 'pinepaper_create_item',
 ];
 
@@ -89,6 +90,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
   // --- Item creation & modification ---
   core: [
     'pinepaper_create_item',
+    'pinepaper_equation',
     'pinepaper_modify_item',
     'pinepaper_delete_item',
     'pinepaper_create_glossy_sphere',

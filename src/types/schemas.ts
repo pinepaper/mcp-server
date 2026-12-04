@@ -248,6 +248,7 @@ export const ItemTypeSchema = z.enum([
   // the cloud renderer both draw the surface over.
   'shader',
   'field',
+  'equation',
 ]);
 
 export type ItemType = z.infer<typeof ItemTypeSchema>;
@@ -287,6 +288,8 @@ export const StarPropertiesSchema = z.object({
   radius1: z.number().describe('Outer radius of star'),
   radius2: z.number().describe('Inner radius of star'),
   points: z.number().optional().default(5).describe('Number of star points'),
+  starPoints: z.number().int().min(3).optional().describe('Number of star points (alias of points)'),
+  innerRadius: z.number().positive().optional().describe('Inner radius of star (alias of radius2; or ratio if <= 1 with no radius1)'),
   color: ColorSchema.optional().describe('Fill color (solid or gradient)'),
 }).merge(BaseVisualPropertiesSchema);
 
@@ -2841,12 +2844,39 @@ export const AgentExportInputSchema = z.object({
     bleed: z.number().min(0).max(20).optional().describe('Bleed in mm; > 0 includes the bleed area.'),
     trimMarks: z.boolean().optional().describe('Add crop / trim marks.'),
     searchableText: z.boolean().optional().describe('An invisible text layer over the artwork, so the PDF is selectable, searchable and screen-readable (default true where the studio supports it; lines no font in the PDF can carry are left out and counted). false omits it.'),
+    vectorText: z.boolean().optional().describe('Render real PDF vector text glyphs alongside visual outlines where fonts are available.'),
+    embedFonts: z.boolean().optional().describe('Embed TrueType font bytes/subsets directly in the PDF when registered or bundled.'),
+    perScene: z.boolean().optional().describe('Export saved scenes in timeline order as a multi-page PDF document (alias for pages: "scenes").'),
+    hyperlinks: z.boolean().optional().describe('Write clickable PDF link annotations for text URLs or explicit `links` entries.'),
+    tagged: z.boolean().optional().describe('Include PDF structure metadata/tags and bookmarks/outline entries.'),
+    pdfA: z.boolean().optional().describe('Include PDF/A-1b XMP / OutputIntent archival markers.'),
+    metadata: z.object({
+      title: z.string().optional(),
+      author: z.string().optional(),
+      subject: z.string().optional(),
+      keywords: z.string().optional(),
+      lang: z.string().optional(),
+    }).optional().describe('PDF document metadata dictionary (Title, Author, Subject, Keywords, Lang).'),
+    links: z.array(z.object({
+      url: z.string(),
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      height: z.number().positive(),
+      page: z.number().int().min(1).optional(),
+    })).optional().describe('Explicit clickable link rectangles in canvas coordinates.'),
     dpi: z.number().int().min(72).max(600).optional().describe('Rasterisation DPI (default: the quality tier\'s).'),
     pages: z.union([
       z.literal('scenes'),
       z.array(z.union([z.string(), z.object({ sceneId: z.string(), width: z.number().positive(), height: z.number().positive() })])).min(1),
     ]).optional().describe("Multi-page: 'scenes' = one page per saved scene in timeline order, or a list of scene ids — or {sceneId, width, height} to give a page its canvas size (scenes do not record one)."),
-  }).optional().describe('pdf only: print options.'),
+  }).optional().describe('pdf only: print & document options.'),
+  svg: z.object({
+    mode: z.enum(['smil', 'css', 'static']).optional().describe("SVG animation mode: 'smil' (default), 'css', or 'static'."),
+    textToPath: z.boolean().optional().describe('Convert text items to vector <path> outlines for portable embedding without system fonts.'),
+    includeParityReport: z.boolean().optional().describe('Return a detailed parity audit report showing preserved vs downgraded/dropped effects.'),
+    auditOnly: z.boolean().optional().describe('Inspect SVG export parity without serializing the SVG markup.'),
+  }).optional().describe('svg only: portability & parity options.'),
   ad: z.object({
     clickUrl: z.string().url().optional().describe('html5-ad: the clickTag value for testing (networks replace it at serve time). playable: the store / landing URL the CTA opens — required.'),
     ctaItemId: z.string().min(1).optional().describe('The item whose bounds are the click target. html5-ad: optional (default: the whole ad). playable: required — a playable is interactive, so only the CTA clicks through. The hotspot is where the item is at export time; it does not follow an animated CTA.'),
@@ -5976,3 +6006,73 @@ export type UiKitInput = z.infer<typeof UiKitInputSchema>;
 
 // pinepaper_video_to_animation lives with its generator (src/tools/video-to-animation.ts).
 export { VideoToAnimationInputSchema } from '../tools/video-to-animation.js';
+
+export const ExportSvgInputSchema = z.object({
+  allowStaleBuild: allowStaleBuildField,
+  animated: z.boolean().optional().describe('Include animations (default: true).'),
+  mode: z.enum(['smil', 'css', 'static']).optional().describe("SVG output mode: 'smil' (default), 'css', or 'static'."),
+  textToPath: z.boolean().optional().describe('Convert text items to vector paths for font-independent portability.'),
+  includeParityReport: z.boolean().optional().describe('Return structured parity audit report of preserved vs downgraded/dropped effects.'),
+  auditOnly: z.boolean().optional().describe('Audit SVG visual fidelity only without building the SVG string.'),
+});
+export type ExportSvgInput = z.infer<typeof ExportSvgInputSchema>;
+
+const TrackerKeyframeSchema = z.object({
+  time: z.number().min(0),
+  value: z.number(),
+  easing: z.string().optional(),
+});
+
+export const EquationInputSchema = z.object({
+  action: z.enum(['create', 'morph', 'create_tracker', 'animate_tracker', 'get_tracker', 'always_redraw']),
+  latex: z.string().optional().describe('create: LaTeX math string (supports \\frac, \\int, \\sum, \\lim, matrices, scripts, Greek, accents, \\sqrt).'),
+  position: PositionSchema.optional().describe('create: position on canvas {x, y} or [x, y].'),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  fontSize: z.number().positive().optional().describe('create: base font size in px (default 44).'),
+  color: ColorSchema.optional().describe('create: text/equation color.'),
+  displayMode: z.boolean().optional().describe('create: display style (larger operators/limits above/below, default true).'),
+  id: z.string().optional().describe('create: optional item id; always_redraw: target item id to update each frame.'),
+  sourceId: z.string().optional().describe('morph: source equation item id.'),
+  targetId: z.string().optional().describe('morph: target equation item id.'),
+  startTime: z.number().min(0).optional().describe('morph: timeline start time in seconds.'),
+  duration: z.number().positive().optional().describe('morph: morph transition duration in seconds (default 1.0).'),
+  easing: z.string().optional().describe('morph: easing curve name.'),
+  keyMap: z.record(z.string(), z.string()).optional().describe('morph: explicit term key mapping { sourceKey: targetKey }.'),
+  name: z.string().optional().describe('tracker actions: tracker name (e.g. "x0").'),
+  initialValue: z.number().optional().describe('create_tracker: initial numeric value (default 0).'),
+  keyframes: z.array(TrackerKeyframeSchema).optional().describe('create_tracker / animate_tracker: value keyframes over timeline seconds.'),
+  expression: z.string().optional().describe('create_tracker: time expression driving the tracker value.'),
+  time: z.number().min(0).optional().describe('get_tracker: query time in seconds.'),
+  preset: z.enum(['tangentLine', 'secantLine', 'riemannRects', 'areaUnderCurve', 'valueReadout', 'pointOnCurve', 'custom']).optional().describe('always_redraw: built-in math visual preset or custom.'),
+  fn: z.string().optional().describe('always_redraw: JS/math expression y(x) for curve presets, e.g. "x*x" or "Math.sin(x)".'),
+  trackers: z.array(z.string()).optional().describe('always_redraw: ValueTracker names depended on.'),
+  xRange: z.array(z.number()).length(2).optional(),
+  yRange: z.array(z.number()).length(2).optional(),
+  rect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
+  domain: z.array(z.number()).length(2).optional(),
+  n: z.number().int().min(1).optional(),
+  sample: z.number().optional(),
+  samples: z.number().int().min(2).optional(),
+  style: z.record(z.string(), z.unknown()).optional(),
+  decimals: z.number().int().min(0).max(10).optional(),
+  template: z.string().optional(),
+  span: z.number().optional(),
+}).superRefine((val, ctx) => {
+  if (val.action === 'create' && !val.latex) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['latex'], message: "action 'create' requires latex." });
+  }
+  if (val.action === 'morph' && (!val.sourceId || !val.targetId)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceId'], message: "action 'morph' requires sourceId and targetId." });
+  }
+  if ((val.action === 'create_tracker' || val.action === 'animate_tracker' || val.action === 'get_tracker') && !val.name) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['name'], message: `action '${val.action}' requires name.` });
+  }
+  if (val.action === 'animate_tracker' && (!val.keyframes || val.keyframes.length === 0)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['keyframes'], message: "action 'animate_tracker' requires keyframes." });
+  }
+  if (val.action === 'always_redraw' && (!val.id || !val.preset)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['id'], message: "action 'always_redraw' requires id and preset." });
+  }
+});
+export type EquationInput = z.infer<typeof EquationInputSchema>;
