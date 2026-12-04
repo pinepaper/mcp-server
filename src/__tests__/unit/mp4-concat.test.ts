@@ -10,6 +10,8 @@ import {
   concatMp4VideoBuffers,
   concatMp4VideoFiles,
   inspectMp4Tracks,
+  verifyJoinedMp4,
+  MAX_JOIN_INPUT_BYTES,
 } from '../../tools/mp4-concat.js';
 
 const TD = new TextDecoder('ascii');
@@ -408,3 +410,95 @@ describe('mp4-concat pure-JS ISO-BMFF joiner', () => {
     }
   });
 });
+
+/** The media time of the n-th edit list in a built segment (0 = video, 1 = audio), set in place. The builder writes one entry per track. */
+function setElstMediaTime(buf: Uint8Array, nth: number, mediaTime: number): void {
+  let seen = -1;
+  for (let i = 4; i + 24 <= buf.length; i++) {
+    if (TD.decode(buf.subarray(i, i + 4)) !== 'elst') continue;
+    seen++;
+    if (seen !== nth) continue;
+    // box start = i - 4; header 8, version/flags 4, entry count 4, segment duration 4, then the media time
+    const at = i - 4 + 20;
+    buf.set(new Uint8Array([(mediaTime >>> 24) & 0xff, (mediaTime >>> 16) & 0xff, (mediaTime >>> 8) & 0xff, mediaTime & 0xff]), at);
+    return;
+  }
+  throw new Error('no such edit list');
+}
+
+describe('mp4-concat edit lists, priming and the check of the joined file', () => {
+  const seg = (v: string[], a: string[], priming: number, videoDelay = 0): Uint8Array => {
+    const b = buildSyntheticMultiTrackMp4({ samples: v.map((x) => TE.encode(x)), audioSamples: a.map((x) => TE.encode(x)), includeElst: true });
+    setElstMediaTime(b, 0, videoDelay);
+    setElstMediaTime(b, 1, priming);
+    return b;
+  };
+
+  test('the priming each later audio segment starts with is dropped, so the sound after a seam is where the picture says it is', () => {
+    // Every segment's edit list skips 1024 (one frame of priming). Only the first can: the rest of the film plays on one list.
+    const joined = concatMp4VideoBuffers([
+      seg(['v0a', 'v0b'], ['p0', 'a0x', 'a0y'], 1024),
+      seg(['v1a', 'v1b'], ['p1', 'a1x', 'a1y'], 1024),
+      seg(['v2a'], ['p2', 'a2x'], 1024),
+    ], { allowAudio: true });
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    expect(extractSamplesFromConcat(joined.data, 'soun').map((b) => TD.decode(b))).toEqual(['p0', 'a0x', 'a0y', 'a1x', 'a1y', 'a2x']);
+    const ins = inspectMp4Tracks(joined.data);
+    expect(ins.audio!.sampleCount).toBe(6);
+    expect(ins.audio!.mdhdDuration).toBe(6 * 1024);
+    // the first segment's priming is still skipped by the one edit list the joined track has
+    expect(ins.audio!.edits).toEqual([{ segmentDuration: ins.audio!.edits![0].segmentDuration, mediaTime: 1024 }]);
+    // video is never trimmed: its edit list is a presentation delay, not extra samples
+    expect(extractSamplesFromConcat(joined.data, 'vide').map((b) => TD.decode(b))).toEqual(['v0a', 'v0b', 'v1a', 'v1b', 'v2a']);
+  });
+
+  test('a video edit list that starts the media later keeps every video sample', () => {
+    const joined = concatMp4VideoBuffers([seg(['v0a', 'v0b'], ['a0'], 0, 2000), seg(['v1a'], ['a1'], 0, 2000)], { allowAudio: true });
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    expect(inspectMp4Tracks(joined.data).video!.sampleCount).toBe(3);
+  });
+
+  test('segments that disagree about where their media starts are refused, not joined with the offset in the middle', () => {
+    const res = concatMp4VideoBuffers([seg(['v0a'], ['p0', 'a0'], 1024), seg(['v1a'], ['a1'], 0)], { allowAudio: true });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain('differs from segment 1');
+    const vres = concatMp4VideoBuffers([seg(['v0a'], ['a0'], 0, 0), seg(['v1a'], ['a1'], 0, 2000)], { allowAudio: true });
+    expect(vres.ok).toBe(false);
+    if (!vres.ok) expect(vres.reason).toContain('video track edit list');
+  });
+
+  test('priming that is not a whole number of frames is refused', () => {
+    const res = concatMp4VideoBuffers([seg(['v0a'], ['p0', 'a0'], 1000), seg(['v1a'], ['p1', 'a1'], 1000)], { allowAudio: true });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain('whole number of frames');
+  });
+
+  test('segments that add up to more than a join holds in memory are refused before anything is allocated', () => {
+    const huge = { length: MAX_JOIN_INPUT_BYTES + 1 } as unknown as Uint8Array;
+    const res = concatMp4VideoBuffers([huge]);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain('more than');
+  });
+
+  test('the joined file is read back and checked: a good join passes, a damaged one says what is wrong', () => {
+    const joined = concatMp4VideoBuffers([
+      buildSyntheticMp4({ samples: [TE.encode('one'), TE.encode('two')], stss: [1] }),
+      buildSyntheticMp4({ samples: [TE.encode('three')], stss: [1] }),
+    ]);
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    const expectation = { videoSamples: 3, videoMdhdDuration: 3000 };
+    expect(verifyJoinedMp4(joined.data, expectation)).toBeNull();
+    expect(verifyJoinedMp4(joined.data, { ...expectation, videoSamples: 4 })).toContain('expected 4');
+    expect(verifyJoinedMp4(joined.data, { ...expectation, videoMdhdDuration: 2000 })).toContain('duration');
+    // the last sample cut off the end of the file: the boxes no longer frame it
+    expect(verifyJoinedMp4(joined.data.slice(0, joined.data.length - 2), expectation)).not.toBeNull();
+    // mdat before moov is a valid file but not the fast-start layout the join promises
+    const top = listTopBoxes(joined.data);
+    const [ftyp, moov, mdat] = top.map((b) => joined.data.slice(b.start, b.end));
+    expect(verifyJoinedMp4(concatBytes(ftyp, mdat, moov), expectation)).toContain('not fast-start');
+  });
+});
+
