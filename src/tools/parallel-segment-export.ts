@@ -343,10 +343,54 @@ async function probeFrameHash(
 
 interface ProbeVerdict { ok: boolean; reason?: string; ms: number }
 
+/** What the automatic path's wrapper needs to know about the run it wraps. */
+interface AutoRunState { fellBack: boolean }
+
+/**
+ * Parallel is chosen on the caller's behalf only when the caller gave no `parallel`, so it must never make an export fail that a
+ * single page would have finished. A refusal, a failed window, a failed join and any other error in the automatic path end in the
+ * single-page export, and the reply says that this happened and why. An explicit `parallel: N` keeps its stricter contract: a
+ * window that fails twice fails the export.
+ */
 export async function exportParallelSegments(
   args: Record<string, unknown>,
   format: string,
   deps: ParallelExportDeps
+): Promise<CallToolResult> {
+  const state: AutoRunState = { fellBack: false };
+  if (!deps.auto) return runParallelSegments(args, format, deps, state);
+  try {
+    return await runParallelSegments(args, format, deps, state);
+  } catch (e) {
+    // The single-page export itself failed: that error is the answer, and a second single-page run would repeat it.
+    if (state.fellBack) throw e;
+    const { parallel: rawParallel, ...baseArgs } = args;
+    const why = `an error in the parallel export (${e instanceof Error ? e.message : String(e)})`;
+    state.fellBack = true;
+    const r = await deps.exportOnce(baseArgs);
+    return fellBackReply(r, why, Number(rawParallel ?? 1), undefined, {});
+  }
+}
+
+/** The single-page reply of an automatic export that fell back after trying to split: the reason in its words and in its result. */
+function fellBackReply(
+  r: CallToolResult,
+  why: string,
+  requested: number,
+  planner: 'engine' | 'fallback' | undefined,
+  extra: Record<string, unknown>
+): CallToolResult {
+  const note = `parallel was chosen automatically and did not finish, so this export ran on one page: ${why}.`;
+  const info = { used: false, requested, automatic: true, fellBack: true, reason: why, ...(planner ? { planner } : {}), ...extra };
+  const structured = r.structuredContent && typeof r.structuredContent === 'object' ? { ...(r.structuredContent as Record<string, unknown>), parallel: info } : undefined;
+  return { ...r, ...(structured ? { structuredContent: structured } : {}), content: [{ type: 'text' as const, text: note }, ...(r.content ?? [])] };
+}
+
+async function runParallelSegments(
+  args: Record<string, unknown>,
+  format: string,
+  deps: ParallelExportDeps,
+  state: AutoRunState
 ): Promise<CallToolResult> {
   const ff = deps.ffmpeg ?? {
     available: hasFfmpeg,
@@ -361,10 +405,14 @@ export async function exportParallelSegments(
   let planner: 'engine' | 'fallback' | undefined;
   let plannerNote: string | undefined;
 
-  /** One page, with the reason in the reply's own words AND in its structured result (silent when auto-selected). */
+  /** Set when the workers start: an automatic export that never got that far stays silent about why it ran whole. */
+  let attempted = false;
+  /** One page, with the reason in the reply's own words AND in its structured result (silent when auto-selected and no split was tried). */
   const whole = async (why: string, extra: Record<string, unknown> = {}): Promise<CallToolResult> => {
+    state.fellBack = true;
     const r = await deps.exportOnce(baseArgs);
-    if (deps.auto) return r;
+    if (deps.auto && !attempted) return r;
+    if (deps.auto) return fellBackReply(r, why, requestedWorkers, planner, extra);
     const note = `parallel was not used: ${why}.`;
     const info = { used: false, requested: requestedWorkers, reason: why, ...(planner ? { planner } : {}), ...extra };
     const structured = r.structuredContent && typeof r.structuredContent === 'object' ? { ...(r.structuredContent as Record<string, unknown>), parallel: info } : undefined;
@@ -606,6 +654,7 @@ export async function exportParallelSegments(
   };
 
   try {
+    attempted = true;
     const settled = await Promise.allSettled(windows.map((w) => runWindow(w)));
 
     if (firstFailure) {
@@ -613,6 +662,8 @@ export async function exportParallelSegments(
       await Promise.all(windows.map((w) => unlink(segPathOf(w.index)).catch(() => undefined)));
       const { index, cause } = firstFailure as { index: number; cause: unknown };
       const w = windows[index];
+      // Chosen for the caller, not asked for by them: one page may well finish what a window could not.
+      if (deps.auto) return await whole(describeSegmentFailure(index, windows.length, cause), { failedSegment: index, segments: windows.length });
       const text = `Parallel export failed and was stopped; no file was written. ${describeSegmentFailure(index, windows.length, cause)} (frames ${w.startFrame}-${w.endFrame - 1}, tried twice).`;
       return {
         isError: true,
@@ -624,7 +675,7 @@ export async function exportParallelSegments(
     const refusal = runs.find((r): r is { refused: string } => 'refused' in r);
     if (refusal) {
       await Promise.all(windows.map((w) => unlink(segPathOf(w.index)).catch(() => undefined)));
-      return whole(refusal.refused, { boundaryProbe: { ran: true, passed: false, ms: Date.now() - probeStartedAt } });
+      return await whole(refusal.refused, { boundaryProbe: { ran: true, passed: false, ms: Date.now() - probeStartedAt } });
     }
     const segmentFiles = runs as Array<{ file: string; payload: Record<string, unknown> | undefined }>;
     const probeVerdict = await verdict;
@@ -651,14 +702,14 @@ export async function exportParallelSegments(
       if (!joined.ok) {
         finalFileHolder.path = undefined;
         await Promise.all(files.map((f) => unlink(f).catch(() => undefined)));
-        return whole(joined.reason);
+        return await whole(joined.reason);
       }
       joinMethod = 'pure-js-mp4-concat';
     } else {
       const sigs = await Promise.all(files.map((f) => ff.streams(f)));
       const badIdx = sigs.findIndex((s) => !s.ok || s.signature !== sigs[0].signature);
       if (badIdx >= 0) {
-        return whole(`segment ${badIdx + 1} stream layout differed from segment 1 (${sigs[badIdx].reason || 'mismatch'})`);
+        return await whole(`segment ${badIdx + 1} stream layout differed from segment 1 (${sigs[badIdx].reason || 'mismatch'})`);
       }
       const hasAudio = /"audio"/.test(sigs[0].signature ?? '');
       const useProgramAudio = probe.programAudio === true && !!deps.programAudio && !!ff.mux && hasAudio;
@@ -672,7 +723,7 @@ export async function exportParallelSegments(
           if (!quiet.ok) await copyFile(videoOnly, finalFile);
           audioNote = 'the program has no sound';
         } else if ('reason' in wav) {
-          return whole(`program audio could not be rendered: ${wav.reason}`);
+          return await whole(`program audio could not be rendered: ${wav.reason}`);
         } else {
           try {
             const muxed = await ff.mux!(videoOnly, wav.file, finalFile, { format, seconds: totalSeconds });
