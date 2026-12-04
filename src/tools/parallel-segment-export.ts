@@ -702,22 +702,29 @@ export async function exportParallelSegments(
     const firstVideo = (firstMeta.video as Record<string, unknown> | undefined) ?? {};
     const firstEncode = (firstVideo.encode as Record<string, unknown> | undefined) ?? {};
     // THE FILM'S frame hashes: every window's, in order. Segment 1's alone describe one window of the film.
+    // The digest is claimed only when each window returned exactly its own frames (no pre-roll frame among them, none missing): then
+    // the concatenation is the list a single pass hashes, and the digest is the single pass's fold of it.
     const windowHashes = segmentFiles.map((sf) => (sf.payload as { video?: { frameHashes?: { hashes?: unknown } } } | undefined)?.video?.frameHashes?.hashes);
-    const filmHashes = windowHashes.every((h) => Array.isArray(h)) ? (windowHashes as Array<Array<string | null>>).flat() : null;
+    const windowsCountedRight = windowHashes.every((h, i) => Array.isArray(h) && h.length === windows[i].frameCount);
+    const filmHashes = windowsCountedRight ? (windowHashes as Array<Array<string | null>>).flat() : null;
     const filmDigest = filmHashes ? digestFrameHashes(filmHashes) : null;
-    const { frameHashes: _firstHashes, ...firstVideoRest } = firstVideo as Record<string, unknown>;
-    const firstDeterminism = firstVideoRest.determinism as Record<string, unknown> | undefined;
+    const hashAlgorithm = (firstVideo.frameHashes as { algorithm?: string } | undefined)?.algorithm ?? 'fnv1a-32/rgba';
+    // What the receipt is built from: the stream layout of the joined file (checked against it by ffprobe) and the film's own length
+    // and frames. Nothing else of segment 1's reply goes in: not its file hash, size, bitExact, determinism, bitrate, top-level probe
+    // or frame hashes, which describe segment 1's file or window alone.
     const syntheticMeta: Record<string, unknown> = {
-      ...firstMeta,
       duration: totalSeconds,
+      ...(firstMeta.audio !== undefined ? { audio: firstMeta.audio } : {}),
       video: {
-        ...firstVideoRest,
-        ...(firstDeterminism ? { determinism: { ...firstDeterminism, frameHashes: filmHashes ?? undefined, inputDigest: filmDigest ?? undefined } } : {}),
+        ...(firstVideo.audioCodec !== undefined ? { audioCodec: firstVideo.audioCodec } : {}),
         ...(filmHashes
-          ? { frameHashes: { algorithm: (_firstHashes as { algorithm?: string } | undefined)?.algorithm ?? 'fnv1a-32/rgba', count: filmHashes.length, digest: filmDigest, hashes: filmHashes, unread: filmHashes.filter((h) => h == null).length } }
+          ? { frameHashes: { algorithm: hashAlgorithm, count: filmHashes.length, digest: filmDigest, hashes: filmHashes, unread: filmHashes.filter((h) => h == null).length } }
           : {}),
         encode: {
-          ...firstEncode,
+          container: firstEncode.container,
+          codec: firstEncode.codec,
+          width: firstEncode.width,
+          height: firstEncode.height,
           durationS: totalSeconds,
           frames: totalFrames,
           fps,
@@ -754,6 +761,15 @@ export async function exportParallelSegments(
         planner,
         ...(plannerNote ? { plannerNote } : {}),
         join: joinMethod,
+        joined: true,
+        segments: windows.length,
+        ...(deps.auto ? { automatic: `parallel was chosen automatically (a 4K or larger export of 480 or more frames, with no parallel or deterministic given). Pass parallel: 1, or deterministic: true, for a single-page export.` } : {}),
+        // What is NOT claimed about the bytes. A joined file has no bitExact and no determinism block of its own: the segments' were about
+        // each segment's file. The frames are what can be compared (frameDigest, below); the bytes of a join depend on how it was split.
+        bytes: `not guaranteed: this file is a container join of ${windows.length} segment${windows.length === 1 ? '' : 's'}, each encoded on its own page. Its bytes depend on the worker count (${windows.length}) and on which host chose it, so its sha256 is not comparable with a single-page export's or with a run at another worker count. bitExact is not reported for a joined file. To get the single-page, byte-identical behaviour where it holds, pass parallel: 1 (or deterministic: true).`,
+        frameDigestNote: filmDigest
+          ? 'frameDigest folds every segment\'s frame hashes in order, the same fold a single page applies to its own frames; it compares pictures handed to the encoders, not bytes.'
+          : 'no frameDigest: a segment did not return exactly its own frame hashes, so none is claimed for the film.',
         boundaryProbe: { ran: true, passed: true, atSeconds: probeTimes, ms: probeVerdict.ms },
         // What is and is not claimed. A studio that writes exact project numbers (`projectExportIsExact`) round-trips the scene, so the
         // frames are expected to equal a single pass's; the probe checked two of them. An older studio stores five decimals, so a frame
@@ -782,6 +798,8 @@ export async function exportParallelSegments(
           text:
             `Export saved to file:\n\nFile: ${finalFile}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${platform}\n`
             + `Parallel workers: ${windows.length} (${totalFrames} frames joined in ${(wallMs / 1000).toFixed(2)}s)\n`
+            + (deps.auto ? 'Parallel was chosen automatically; pass parallel: 1 or deterministic: true for a single-page export.\n' : '')
+            + `Bytes: a container join of ${windows.length} segment${windows.length === 1 ? '' : 's'}; byte-identity is not claimed (bitExact is not reported for a joined file).\n`
             + (audioNote ? `Audio: ${audioNote}\n` : '')
             + bitrateCapLine(cap)
             + warnings.map((w) => `Warning (segment ${w.segments.map((n) => n + 1).join(', ')}): ${w.message}\n`).join('')
