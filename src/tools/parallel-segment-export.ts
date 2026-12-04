@@ -128,6 +128,8 @@ export interface ParallelExportDeps {
   minWindowFrames?: number;
   /** Allow pure-JS ISO-BMFF concat for video-only MP4s when ffmpeg is unavailable (default true). */
   pureJsMp4?: boolean;
+  /** Ask the person to allow FFmpeg, once the export knows it will split and join (called just before ffmpeg is looked for). */
+  ffmpegConsent?: () => Promise<boolean>;
   ffmpeg?: {
     available: () => Promise<boolean>;
     addonInstalled?: () => Promise<boolean>;
@@ -429,6 +431,7 @@ async function runParallelSegments(
     return whole('scene not splittable: motion blur spans across pre-roll subframes and renders best on a single page');
   }
   let usePureJsJoin = false;
+  if (deps.ffmpegConsent) await deps.ffmpegConsent();
   if (!(await ff.available())) {
     if (format === 'mp4' && deps.pureJsMp4 !== false) {
       usePureJsJoin = true;

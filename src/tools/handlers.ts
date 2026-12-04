@@ -192,8 +192,8 @@ import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
 import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, type AudioDelivery } from './export-file-receipt.js';
-import { getBackgroundExportRegistry } from './background-exports.js';
-import { loadSceneFromStore } from '../utils/scene-store.js';
+import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
+import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
@@ -230,7 +230,7 @@ import { toolGuideHandlers } from './handlers/tool-guide.js';
 import { mapHandlers } from './handlers/maps.js';
 import { ontologyHandlers } from './handlers/ontology.js';
 import * as designSystems from '../design/design-systems.js';
-import { exportHandlers } from './handlers/export.js';
+import { exportHandlers, restoreStoredProject } from './handlers/export.js';
 import { generateHandlers } from './handlers/generate.js';
 import { reportHandlers } from './handlers/report.js';
 import { beatHandlers } from './handlers/beats.js';
@@ -922,6 +922,10 @@ export interface HandlerOptions {
   elicitFfmpegConsent?: (reason: string) => Promise<{ allowed: boolean; declined?: boolean; unsupported?: boolean }>;
   /** Internal: marks an async background export runner so pinepaper_agent_export does not re-queue itself. */
   _backgroundRunner?: boolean;
+  /** Internal: the FFmpeg steps of this export that were skipped without asking, because no ffmpeg is on PATH. */
+  ffmpegNotAsked?: string[];
+  /** Interactive ask before the first save by projectId into the default scene folder (PINEPAPER_SCENE_DIR unset). */
+  elicitSceneFolderConsent?: (folder: string) => Promise<{ allowed: boolean; declined?: boolean; unsupported?: boolean; unavailable?: boolean }>;
 }
 
 /** Where a generated script travels for a host to record, beside the agent-visible text. */
@@ -979,6 +983,13 @@ function successResult(code: string, description?: string, deferred = false): Ca
   return { content, _meta: { [CODE_META_KEY]: code } };
 }
 
+/** What an export says when it skipped FFmpeg steps without asking the person, because none is installed. */
+function ffmpegNotInstalledNote(steps: string[]): string {
+  return `No ffmpeg was found on PATH, so you were not asked to allow FFmpeg (to ${steps.join('; ')}). `
+    + 'Each step that needed it was skipped or done without it, as the rest of this reply says. '
+    + 'PinePaper does not include FFmpeg: install it yourself (ffmpeg.org or your package manager) and export again to be asked.';
+}
+
 /**
  * A plain data answer.
  *
@@ -989,6 +1000,23 @@ function successResult(code: string, description?: string, deferred = false): Ca
  */
 function dataResult(value: unknown): CallToolResult {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
+}
+
+/**
+ * The studio page encodes one export at a time, and a background export holds it until its runner finishes. Anything
+ * else that would render on it is refused at once, naming the job and how to read or stop it. Nothing is started.
+ */
+function studioPageBusyRefusal(busy: BackgroundExportRecord, toolName: string, what: string): CallToolResult {
+  const id = busy.exportId;
+  const state = busy.status === 'running' ? 'is running' : 'was cancelled and is still stopping';
+  return errorResult(
+    ErrorCodes.EXECUTION_ERROR,
+    `${what} was not started: background export "${id}" ${state} on the studio page, which encodes one export at a time. `
+    + `Nothing was started or registered. Read its progress with pinepaper_export_store { action: "status", exportId: "${id}" }, `
+    + `stop it with pinepaper_export_store { action: "cancel", exportId: "${id}" }, and call again when it has finished.`,
+    { code: 'studio_busy', runningExportId: id, status: busy.status },
+    { toolName },
+  );
 }
 
 
@@ -2498,13 +2526,16 @@ export async function handleToolCall(
   const idleBefore = (options.browserController ?? peekBrowserController()) as Idle | null;
   if (idleBefore && typeof idleBefore.beginActivity === 'function') await idleBefore.beginActivity();
   let result: CallToolResult;
+  // The outermost export collects the FFmpeg steps it skipped without asking (nested segment exports add to it).
+  let ffmpegNotAsked: string[] | undefined;
   try {
     // A rendering tool is not started while the page says it is on a stale build (stale-build-guard.ts).
     const stale = staleGuardApplies(toolName, args)
       ? await staleBuildRefusal(toolName, args, options, peekBrowserController, errorResult)
       : null;
     const callInFlight = { toolName, action: typeof args.action === 'string' ? args.action : undefined };
-    result = stale ?? await handleToolCallInner(toolName, args, { ...options, callInFlight }, tracker, baseTimerId);
+    if (toolName === 'pinepaper_agent_export' && !options.ffmpegNotAsked) ffmpegNotAsked = [];
+    result = stale ?? await handleToolCallInner(toolName, args, { ...options, callInFlight, ...(ffmpegNotAsked ? { ffmpegNotAsked } : {}) }, tracker, baseTimerId);
   } finally {
     if (idleBefore && typeof idleBefore.endActivity === 'function') idleBefore.endActivity();
     else {
@@ -2529,9 +2560,11 @@ export async function handleToolCall(
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
     ...smoothingLevelField(args),
+    ...(ffmpegNotAsked?.length ? { ffmpegNotInstalled: ffmpegNotInstalledNote(ffmpegNotAsked) } : {}),
   });
   if (!folded) {
     const lines = rejected ? [] : [...(renamed.length ? [renamedArgumentsNote(renamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
+    if (ffmpegNotAsked?.length) lines.push(ffmpegNotInstalledNote(ffmpegNotAsked));
     if (lines.length) result.content = [...(result.content ?? []), { type: 'text' as const, text: lines.join(' ') }];
   }
 
@@ -3387,6 +3420,11 @@ async function handleToolCallInner(
         if ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'render_batch renders each row, so it needs a live studio (browser execution). In code-only mode, call modify_item and agent_export per row yourself.');
         }
+        {
+          // Each row changes the canvas and renders on the page: not while a background export is encoding there.
+          const busy = getBackgroundExportRegistry().busy();
+          if (busy) return studioPageBusyRefusal(busy, 'pinepaper_render_batch', 'This batch');
+        }
         const rowResults: Array<Record<string, unknown>> = [];
         for (let i = 0; i < input.rows.length; i++) {
           const row = input.rows[i];
@@ -4015,12 +4053,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           !sameStudioTarget(controller.studioUrl, studioUrl);
 
         const targetProjectId = (typeof args.projectId === 'string' ? args.projectId.trim() : '') || (env('PINEPAPER_SCENE_PROJECT') || '').trim();
+        // The same checks as pinepaper_import_scene (restoreStoredProject), so a file that is not a project document
+        // never reaches the canvas; the connect result says why a restore was skipped.
         const tryRestoreProject = async (ctl: PinePaperBrowserController): Promise<string> => {
           if (!targetProjectId) return '';
-          const loaded = await loadSceneFromStore(targetProjectId);
-          if (!loaded.ok) return ` (no saved scene yet for projectId "${targetProjectId}")`;
-          const loadRes = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
-          return loadRes.success ? ` (restored project "${targetProjectId}")` : ` (failed to restore project "${targetProjectId}")`;
+          return ` (${(await restoreStoredProject(ctl, targetProjectId)).note})`;
         };
 
         // Already connected, same headless mode, same URL → nothing to do (unless projectId was explicitly asked)
@@ -5104,6 +5141,17 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (!cancelled.found) {
             return errorResult(ErrorCodes.INVALID_PARAMS, `No background export with id "${input.exportId}".`, { exportId: input.exportId }, { toolName: 'pinepaper_export_store' });
           }
+          if (!cancelled.cancelled) {
+            // Not the running job: its encode is over, so nothing is stopped (the page may be encoding another job).
+            const busy = bgRegistry.busy();
+            return dataResult({
+              ...bgRegistry.toPublicStatus(cancelled.record!),
+              cancelled: false,
+              encoderStopped: false,
+              note: `Background export "${input.exportId}" is not running (it is ${cancelled.record!.status}), so nothing was stopped.`
+                + (busy && busy.exportId !== input.exportId ? ` The export running now is "${busy.exportId}"; it was left running.` : ''),
+            });
+          }
           return dataResult({
             ...bgRegistry.toPublicStatus(cancelled.record!),
             ...(cancelled.stopped === undefined ? {} : { encoderStopped: cancelled.stopped }),
@@ -5237,13 +5285,21 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
         const input = AgentExportInputSchema.parse(args);
         const bgExecMode = options.executionMode ?? getExecutionMode();
+        // ONE EXPORT ON THE PAGE AT A TIME. A background job holds the studio page until its runner finishes; any
+        // other export (background or not) would encode on the same page, so it is refused before anything starts.
+        if (!options._backgroundRunner && !input.estimateOnly && bgExecMode !== 'code' && options.executeInBrowser) {
+          const busy = getBackgroundExportRegistry().busy();
+          if (busy) return studioPageBusyRefusal(busy, 'pinepaper_agent_export', input.background === true ? 'A second background export' : 'This export');
+        }
         if (input.background === true && !input.estimateOnly && !options._backgroundRunner && bgExecMode !== 'code' && options.executeInBrowser) {
           const registry = getBackgroundExportRegistry();
           const bgCtl = options.browserController || getBrowserController();
-          const record = registry.register(
+          const registered = registry.tryRegister(
             { platform: input.platform, format: String(input.format || 'auto'), duration: input.duration },
             () => (typeof bgCtl.cancelExport === 'function' ? bgCtl.cancelExport() : false),
           );
+          if (!registered.ok) return studioPageBusyRefusal(registered.busy, 'pinepaper_agent_export', 'A second background export');
+          const record = registered.record;
           registry.updateProgress(record.exportId, { phase: 'starting', percent: 0 });
           const pollTimer = setInterval(async () => {
             try {
@@ -5253,8 +5309,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               }
             } catch { /* best-effort progress polling */ }
           }, 1500);
-          void handleToolCall('pinepaper_agent_export', args, {
+          const runner = handleToolCall('pinepaper_agent_export', args, {
             ...options,
+            ffmpegNotAsked: undefined,
             _backgroundRunner: true,
             staleBuildChecked: true,
           })
@@ -5276,6 +5333,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             .finally(() => {
               clearInterval(pollTimer);
             });
+          registry.attachRunner(record.exportId, runner);
 
           return dataResult({
             success: true,
@@ -5290,9 +5348,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           });
         }
 
+        // The person is asked only when a step that needs FFmpeg is about to run (each call site) AND an ffmpeg is
+        // installed: with none on PATH a Yes would allow nothing, so the reply says it is not installed instead.
         const maybeEnsureFfmpegConsent = async (reason: string): Promise<boolean> => {
           if (ffmpegAllowed()) return true;
           if (ffmpegExplicitlyDenied() || !options.elicitFfmpegConsent) return false;
+          if (!ffmpegOnPath()) {
+            if (options.ffmpegNotAsked && !options.ffmpegNotAsked.includes(reason)) options.ffmpegNotAsked.push(reason);
+            return false;
+          }
           const consent = await options.elicitFfmpegConsent(reason);
           if (consent.allowed) {
             if (currentFfmpegRunner() === null) setFfmpegRunner(undefined);
@@ -5324,7 +5388,6 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // A chain as cached segments, joined (scene-cache-export.ts). Only where it can execute; in code mode the
         // flag has nothing to cache and the plain export code is returned.
         if (input.perScene === true && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
-          await maybeEnsureFfmpegConsent('join per-scene cached video segments cleanly');
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected) {
@@ -5333,6 +5396,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               exportOnce: (a) => handleToolCall('pinepaper_agent_export', a, { ...options, staleBuildChecked: true }),
               exportDir: getExportDir(),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
+              ffmpegConsent: () => maybeEnsureFfmpegConsent('join per-scene cached video segments cleanly'),
             });
           }
         }
@@ -5345,9 +5409,6 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           && input.estimateOnly !== true
           && (wantFormat === 'mp4' || wantFormat === 'webm');
         if (((input.parallel ?? 1) > 1 || autoParallelEligible) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
-          if ((input.parallel ?? 1) > 1) {
-            await maybeEnsureFfmpegConsent('join parallel rendered video segments');
-          }
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected && typeof (ctl as PinePaperBrowserController).withIsolatedStudioPage === 'function') {
@@ -5367,7 +5428,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               releaseCode: (exportId) => codeGenerator.generateReleaseExport(exportId),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
               auto: autoParallelEligible,
-              ...(autoParallelEligible ? { minWindowFrames: 60 } : {}),
+              ...(autoParallelEligible ? { minWindowFrames: 60 } : { ffmpegConsent: () => maybeEnsureFfmpegConsent('join parallel rendered video segments') }),
             });
           }
         }
@@ -5397,12 +5458,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // Only from here on is the file certain to pass through deliverAacIfOpus, so only here is the demand taken
         // from the studio ('auto' is the default format and may resolve to mp4; 'aac' is refused for any other).
         const mayProduceMp4 = input.format === 'mp4' || input.format === 'auto' || input.format === undefined;
-        if (mayProduceMp4 && (input.audioCodec === 'aac' || (input.enforceBitrate === true && typeof input.bitrate === 'number'))) {
-          await maybeEnsureFfmpegConsent(
-            input.enforceBitrate
-              ? 'enforce your hard MP4 bitrate cap'
-              : 're-encode Opus audio to AAC when the browser lacks an AAC encoder',
-          );
+        // audioCodec 'aac' decides the code the studio runs, so it is asked here; a bitrate cap is applied to the saved
+        // file and is asked just before that, once the file exists.
+        if (mayProduceMp4 && input.audioCodec === 'aac') {
+          await maybeEnsureFfmpegConsent('re-encode Opus audio to AAC when the browser lacks an AAC encoder');
         }
         if (input.audioCodec === 'aac' && mayProduceMp4 && (await hasFfmpeg())) {
           requireAac = true;

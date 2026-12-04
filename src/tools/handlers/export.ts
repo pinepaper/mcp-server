@@ -19,10 +19,51 @@ import { getBrowserController } from '../../browser/puppeteer-controller.js';
 import { getExecutionMode } from '../handlers.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep } from '../export-file-check.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../../utils/capabilities.js';
-import { resolveSceneDir, saveSceneToStore, loadSceneFromStore, listSceneProjects } from '../../utils/scene-store.js';
+import { resolveSceneDir, saveSceneToStore, loadSceneFromStore, listSceneProjects, checkProjectDocument, sanitizeProjectId, sceneDirConfigured, MAX_PROJECT_BYTES } from '../../utils/scene-store.js';
+import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 
-/** A project document over this size is refused on import rather than staged. */
-const MAX_PROJECT_BYTES = 200 * 1024 * 1024;
+/**
+ * The words a refused save by projectId says, by why the person was not able to allow the default folder. Nothing
+ * was written in every case, and setting PINEPAPER_SCENE_DIR saves without a prompt.
+ */
+function sceneFolderRefusal(folder: string, why: { declined?: boolean; unsupported?: boolean; unavailable?: boolean }): string {
+  const reason = why.declined
+    ? `you chose not to allow saving scenes in ${folder}`
+    : why.unavailable
+      ? `you were asked whether scenes may be saved in ${folder}, and no answer came back (the question timed out or the client failed)`
+      : `saving by projectId writes to ${folder}, the default scene folder, and this client cannot ask you whether that is allowed`;
+  return `Scene not saved: ${reason}. Nothing was written. `
+    + 'To save scenes by projectId without being asked, the person who runs this server sets PINEPAPER_SCENE_DIR to a folder in its environment. '
+    + 'Or save to the export folder with pinepaper_export_scene { full: true } and no projectId.';
+}
+
+/**
+ * The restore on pinepaper_browser_connect (PINEPAPER_SCENE_PROJECT or projectId): the same checks as
+ * pinepaper_import_scene, through the same function, before the canvas is touched. Answers the words the connect
+ * result carries: restored, or skipped and why. Never asks the person anything (it only reads).
+ */
+export async function restoreStoredProject(
+  ctl: Pick<PinePaperBrowserController, 'executeCode'>,
+  projectId: string,
+): Promise<{ restored: boolean; note: string }> {
+  const loaded = await loadSceneFromStore(projectId);
+  if (!loaded.ok) {
+    return { restored: false, note: loaded.notFound ? `no saved scene yet for projectId "${projectId}"` : `did not restore project "${projectId}": ${loaded.error} The canvas was not changed` };
+  }
+  const checked = checkProjectDocument(loaded.json, loaded.filePath);
+  if (!checked.ok) {
+    const why = checked.reason === 'too_large'
+      ? `${loaded.filePath} is over the ${MAX_PROJECT_BYTES / 1048576} MB limit`
+      : checked.reason === 'not_json'
+        ? `${loaded.filePath} is not a PinePaper scene file (not JSON)`
+        : `${loaded.filePath} is not a PinePaper scene file (no "kind": "pinepaper.project" marker with a formatVersion)`;
+    return { restored: false, note: `did not restore project "${projectId}": ${why}. The canvas was not changed` };
+  }
+  const res = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
+  const page = (res.result ?? null) as { success?: boolean; error?: string } | null;
+  if (res.success && page && page.success !== false) return { restored: true, note: `restored project "${projectId}"` };
+  return { restored: false, note: `failed to restore project "${projectId}": ${(page && page.error) || res.error || 'the studio did not load it'}` };
+}
 
 export type ExportHandler = (
   args: Record<string, unknown>,
@@ -59,6 +100,10 @@ export const exportHandlers: Record<string, ExportHandler> = {
         }],
       };
     }
+    if (input.projectId !== undefined) {
+      const id = sanitizeProjectId(input.projectId);
+      if (!id.ok) return errorResult(ErrorCodes.INVALID_PARAMS, id.error, { projectId: input.projectId }, { toolName: 'pinepaper_export_scene' });
+    }
     const saveFull = input.full === true || Boolean(input.projectId);
     if (!saveFull) {
       const code = codeGenerator.generateExportScene();
@@ -72,6 +117,20 @@ export const exportHandlers: Record<string, ExportHandler> = {
     const mode = options.executionMode ?? getExecutionMode();
     if (mode === 'code' || !options.executeInBrowser) {
       return executeOrGenerate(code, 'Capture a project document', options, 'pinepaper_export_scene');
+    }
+    // NOTHING IS WRITTEN TO THE HOME FOLDER BEFORE THE PERSON AGREES. With no PINEPAPER_SCENE_DIR, a save by
+    // projectId goes to the default folder (~/.pinepaper/scenes), so the first one asks, naming the folder, before
+    // the scene is captured. A Yes lasts the process; anything else refuses and writes nothing.
+    if (input.projectId && !sceneDirConfigured()) {
+      const folder = resolveSceneDir();
+      const consent = options.elicitSceneFolderConsent
+        ? await options.elicitSceneFolderConsent(folder)
+        : { allowed: false, unsupported: true };
+      if (!consent.allowed) {
+        return errorResult(ErrorCodes.EXECUTION_ERROR, sceneFolderRefusal(folder, consent),
+          { code: 'scene_folder_not_allowed', projectId: input.projectId, sceneDir: folder, written: false },
+          { toolName: 'pinepaper_export_scene' });
+      }
     }
     const controller = options.browserController || getBrowserController();
     if (!controller.connected) {
@@ -192,14 +251,13 @@ export const exportHandlers: Record<string, ExportHandler> = {
     // loadProjectDocument also accepts legacy shapes (a bare snapshot, raw
     // Paper JSON), so {"foo":1,"items":[]} passed its validation, loaded as an
     // empty scene and wiped the canvas with success:true. Only the document a
-    // full export writes (kind "pinepaper.project") is restored here.
-    let doc: { kind?: unknown; formatVersion?: unknown } | null;
-    try { doc = JSON.parse(text); } catch {
-      return errorResult(ErrorCodes.VALIDATION_ERROR, `${path} is not a PinePaper scene file (not JSON). Save one with pinepaper_export_scene { full: true }.`, {}, { toolName: 'pinepaper_import_scene' });
+    // full export writes (kind "pinepaper.project") is restored here. The
+    // restore on connect makes the same check through the same function.
+    const checked = checkProjectDocument(text, path);
+    if (!checked.ok) {
+      return errorResult(checked.reason === 'too_large' ? ErrorCodes.EXECUTION_ERROR : ErrorCodes.VALIDATION_ERROR, checked.error, {}, { toolName: 'pinepaper_import_scene' });
     }
-    if (!doc || typeof doc !== 'object' || doc.kind !== 'pinepaper.project' || typeof doc.formatVersion !== 'string') {
-      return errorResult(ErrorCodes.VALIDATION_ERROR, `${path} is not a PinePaper scene file (no "kind": "pinepaper.project" marker). Nothing was changed. Save one with pinepaper_export_scene { full: true }.`, {}, { toolName: 'pinepaper_import_scene' });
-    }
+    const doc = checked.doc;
     // Staged beside the code, never inlined: a megabyte document inside the
     // generated code is what makes the governor's transform bail.
     const code = codeGenerator.generateLoadProject(input.strict !== false);
