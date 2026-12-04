@@ -3702,8 +3702,12 @@ function generateSetCanvasSizeCode(
   height: number | undefined,
   preset?: string
 ): string {
-  const sizeArg = preset
-    ? JSON.stringify(resolveCanvasSizePresetArg(preset))
+  const isCustomPreset = typeof preset === 'string' && preset.trim().toLowerCase() === 'custom';
+  const effectivePreset = preset && !(isCustomPreset && width !== undefined && height !== undefined)
+    ? preset
+    : undefined;
+  const sizeArg = effectivePreset
+    ? JSON.stringify(resolveCanvasSizePresetArg(effectivePreset))
     : `{ width: ${width}, height: ${height} }`;
   return `
 // Set canvas size
@@ -3724,7 +3728,7 @@ function generateSetCanvasSizeCode(
   const __sz = app.getCanvasSize ? app.getCanvasSize() : null;
   return { success: true, width: (r && r.width) || (__sz && __sz.width) || ${width ?? null}, height: (r && r.height) || (__sz && __sz.height) || ${height ?? null},
     ...(r && r.preset ? { preset: r.preset } : {}),
-    ...(r && r.unbounded !== undefined ? { unbounded: r.unbounded } : {})${!preset && ((width ?? 0) > 8192 || (height ?? 0) > 8192) ? `,
+    ...(r && r.unbounded !== undefined ? { unbounded: r.unbounded } : {})${!effectivePreset && ((width ?? 0) > 8192 || (height ?? 0) > 8192) ? `,
     note: 'above 8192 px per side: Chrome and Firefox render it (the studio allows up to 16384 safely), but Safari and iOS may produce a blank or corrupt canvas — export from Chrome.'` : ''} };
 })();
 `.trim();
@@ -7146,7 +7150,11 @@ return { success: true, backgroundColor: ${JSON.stringify(String(bgColor))} };
       case 'set_canvas_size': {
         const w = op.width || 1080;
         const h = op.height || 1080;
-        const sizeArg = op.preset ? JSON.stringify(resolveCanvasSizePresetArg(op.preset)) : `{ width: ${w}, height: ${h} }`;
+        const isCustomPreset = typeof op.preset === 'string' && op.preset.trim().toLowerCase() === 'custom';
+        const effectivePreset = op.preset && !(isCustomPreset && op.width !== undefined && op.height !== undefined)
+          ? op.preset
+          : undefined;
+        const sizeArg = effectivePreset ? JSON.stringify(resolveCanvasSizePresetArg(effectivePreset)) : `{ width: ${w}, height: ${h} }`;
         return `
 // Read the verdict, as the standalone tool now does: an unknown preset or an
 // out-of-range dimension is refused by name, and reporting the size we ASKED
