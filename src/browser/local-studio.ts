@@ -73,14 +73,34 @@ export function defaultDesktopDiscoveryPath(): string {
   return join(homedir(), '.pinepaper', 'desktop-studio.json');
 }
 
+/**
+ * Whether a process with this id is running as the user who runs the server. PinePaper Desktop runs as that user, so a process
+ * that exists but may not be signalled (EPERM) belongs to someone else and is not it.
+ */
 function isPidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException | undefined)?.code;
-    return code === 'EPERM';
+  } catch {
+    return false;
   }
+}
+
+const warnedDiscoveryFiles = new Set<string>();
+
+/**
+ * Why a discovery file is not trusted, or null. The file names an address the server will send a token to and open a page from,
+ * so it must be the user's own and not writable by every user. Only the "other" write bit is refused: a group-writable file is
+ * what a private-group umask (002) makes of any file the user writes, and is not a finding.
+ */
+function discoveryFileProblem(discoveryPath: string): string | null {
+  if (process.platform === 'win32') return null;
+  let st: ReturnType<typeof statSync>;
+  try { st = statSync(discoveryPath); } catch { return null; }
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  if (uid !== undefined && st.uid !== uid) return 'it belongs to another user';
+  if ((st.mode & 0o002) !== 0) return 'every user can write to it';
+  return null;
 }
 
 function parseLoopbackUrl(raw: string): string | null {
@@ -103,6 +123,14 @@ function parseLoopbackUrl(raw: string): string | null {
  */
 export function readDesktopDiscovery(discoveryPath = defaultDesktopDiscoveryPath()): DesktopDiscovery | null {
   if (!existsSync(discoveryPath)) return null;
+  const untrusted = discoveryFileProblem(discoveryPath);
+  if (untrusted) {
+    if (!warnedDiscoveryFiles.has(discoveryPath)) {
+      warnedDiscoveryFiles.add(discoveryPath);
+      console.error(`[PinePaper] Ignoring ${discoveryPath} as a PinePaper Desktop discovery file: ${untrusted}.`);
+    }
+    return null;
+  }
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(readFileSync(discoveryPath, 'utf8')) as Record<string, unknown>;

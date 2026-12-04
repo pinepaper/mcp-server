@@ -382,7 +382,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 ### Added & Changed
 
 - **Offline PinePaper Desktop auto-discovery (`PINEPAPER_OFFLINE=1` & `PINEPAPER_STUDIO_DIR`):** Connects automatically to the running PinePaper Desktop app's token-authenticated loopback server (`~/.pinepaper/desktop-studio.json`), supports `PINEPAPER_STUDIO_DIR` local build directories, and fails explicitly on `PINEPAPER_OFFLINE=1` rather than falling back online.
-- **Slim default tool surface (`minimal`):** Starts on the `minimal` toolkit instead of `core`, cutting default prompt overhead roughly in half while loading `core` and domain groups on demand via `pinepaper_set_toolkit`.
+- **Slim default tool surface (`minimal`):** Starts on the `minimal` toolkit instead of `core`, cutting the default tool list from the whole `core` list to a short one while loading `core` and domain groups on demand via `pinepaper_set_toolkit`. If you want the list you had up to 1.7.2 (`pinepaper_create_item`, `pinepaper_modify_item`, `pinepaper_animate` and the rest of `core` listed up front), set `PINEPAPER_TOOLKIT=core`; a client that already calls `pinepaper_set_toolkit` with `load` needs no change.
 - **Zero-download `puppeteer-core` first:** Reuses your existing Chrome, Chromium, Brave, or Edge via `puppeteer-core` (or `PINEPAPER_CHROME_PATH`) before falling back to full `puppeteer`.
 - **Cloud commands gated behind `PINEPAPER_API_KEY`:** Hides `pinepaper_generate`, `pinepaper_generate_estimate`, `pinepaper_generate_status`, and `pinepaper_report_bug` from `tools/list` unless `PINEPAPER_API_KEY` or `PINEPAPER_SHOW_CLOUD_TOOLS=1` is set.
 - **Faster MP4 export & hardening:** Pure-JS ISO-BMFF MP4 segment concatenation (`7fa6137`) and linear-time parser hardening for URL/timeline/SVG inputs.
@@ -2831,19 +2831,19 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 | Profile | Contents |
 |---------|----------|
-| `core` | **The default.** The craft tools the server's instructions point to, the agent workflow, canvas and query tools, plus every tool those name, so no listed tool points at a missing one. About half the tokens of `agent`. Anything else loads on demand (below) |
+| `core` | **The default up to 1.7.2.** The craft tools the server's instructions point to, the agent workflow, canvas and query tools, plus every tool those name, so no listed tool points at a missing one. About half the tokens of `agent`. Anything else loads on demand (below) |
 | `full` | Every tool, no filtering |
 | `agent` | Every tool except the diagnostics (`pinepaper_get_performance_metrics`, `pinepaper_diagnostic_report`) and `pinepaper_register_item` |
 | `diagram` | Canvas + diagram + query/export |
 | `map` | Canvas + map + query/export |
 | `font` | Canvas + font + letter collage + export |
-| `minimal` | Agent, browser, canvas, and guide only |
+| `minimal` | **The default from 1.7.3.** A short list: agent workflow, browser, canvas, export and the guide. Everything else loads on demand (below) |
 | `starter` | The agent lane's first five tools, for a first scene: `pinepaper_agent_batch_execute`, `pinepaper_keyframe_animate`, `pinepaper_pattern`, `pinepaper_agent_export`, `pinepaper_lint_scene` |
 | `lane` | **The agent lane**: exactly eight tools — `pinepaper_agent_batch_execute`, `pinepaper_keyframe_animate`, `pinepaper_pattern`, `pinepaper_agent_export`, `pinepaper_lint_scene`, `pinepaper_event`, `pinepaper_clear_canvas`, `pinepaper_register_custom_relation` — shown with descriptions that carry the rules an agent otherwise learns by failing (the keyframe shape, an item's words and look inside `properties`, a position being the item's centre, the export's 5 s default). The whole contract, instructions included, is ~4.3k tokens. For scripted builds of shapes, text, keyframes and relations; use `core` for characters, styled scenes, maps, diagrams and sound |
 
 **Verbosity tiers** (`PINEPAPER_VERBOSITY`): `verbose`, `compact` (default), `minimal`.
 
-**Load on demand.** Every client starts on `core`. When a task needs more, the model calls `pinepaper_set_toolkit` with `load`: a group (`{"load": ["map"]}`, `["diagram"]`, `["font"]`, `["physics"]`, …) or a tool's own name. The tools are added for the session, along with any tools they mention, and the client is told the list changed. The server logs each client's name at start-up.
+**Load on demand.** Every client starts on `minimal` (from 1.7.3; up to 1.7.2 it was `core`). When a task needs more, the model calls `pinepaper_set_toolkit` with `load`: a group (`{"load": ["map"]}`, `["diagram"]`, `["font"]`, `["physics"]`, …) or a tool's own name. The tools are added for the session, along with any tools they mention, and the client is told the list changed. The server logs each client's name at start-up.
 
 `PINEPAPER_TOOLKIT` always wins. You can also hand-pick tools with `PINEPAPER_TOOLS` (comma-separated names), or switch profiles at runtime with the `pinepaper_set_toolkit` tool. Start with `pinepaper_tool_guide` to have the server explain its own surface.
 
@@ -3564,7 +3564,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_VERBOSE` | Set to `1` to add the routine `governor.itemsCreated` count to each tool result. Warnings are always shown | off |
 | `PINEPAPER_EXPORT_DIR` | Directory for exported files | `~/Downloads/PinePaper` (`<tmpdir>/pinepaper-exports` where there is no Downloads folder) |
 | `PINEPAPER_LOCALE` | Language locale code | `en` |
-| `PINEPAPER_TOOLKIT` | Toolkit profile (`core`/`full`/`agent`/`diagram`/`map`/`font`/`minimal`/`lane`) | `core` |
+| `PINEPAPER_TOOLKIT` | Toolkit profile (`core`/`full`/`agent`/`diagram`/`map`/`font`/`minimal`/`lane`) | `minimal` (`core` up to 1.7.2) |
 | `PINEPAPER_TOOLS` | Explicit comma-separated tool allowlist | unset |
 | `PINEPAPER_VERBOSITY` | Description verbosity (`verbose`/`compact`/`minimal`) | `compact` |
 | `PINEPAPER_TOOL_VERBOSITY` | Deprecated alias for `PINEPAPER_VERBOSITY` | unset |
