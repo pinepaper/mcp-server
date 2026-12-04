@@ -189,8 +189,10 @@ import {
 } from '../types/schemas.js';
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
-import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, type AudioDelivery } from './export-file-receipt.js';
+import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, type AudioDelivery } from './export-file-receipt.js';
+import { getBackgroundExportRegistry } from './background-exports.js';
+import { loadSceneFromStore } from '../utils/scene-store.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
@@ -915,6 +917,10 @@ export interface HandlerOptions {
   staleBuildChecked?: boolean;
   /** Test hook: the bound on the stale-build check, in ms (stale-build-guard.ts). */
   staleCheckTimeoutMs?: number;
+  /** Interactive first-run permission ask for local FFmpeg on PATH (when client supports elicitation). */
+  elicitFfmpegConsent?: (reason: string) => Promise<{ allowed: boolean; declined?: boolean; unsupported?: boolean }>;
+  /** Internal: marks an async background export runner so pinepaper_agent_export does not re-queue itself. */
+  _backgroundRunner?: boolean;
 }
 
 /** Where a generated script travels for a host to record, beside the agent-visible text. */
@@ -4008,10 +4014,20 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const urlChanged = !!studioUrl &&
           !sameStudioTarget(controller.studioUrl, studioUrl);
 
-        // Already connected, same headless mode, same URL → nothing to do
+        const targetProjectId = (typeof args.projectId === 'string' ? args.projectId.trim() : '') || (env('PINEPAPER_SCENE_PROJECT') || '').trim();
+        const tryRestoreProject = async (ctl: PinePaperBrowserController): Promise<string> => {
+          if (!targetProjectId) return '';
+          const loaded = await loadSceneFromStore(targetProjectId);
+          if (!loaded.ok) return ` (no saved scene yet for projectId "${targetProjectId}")`;
+          const loadRes = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
+          return loadRes.success ? ` (restored project "${targetProjectId}")` : ` (failed to restore project "${targetProjectId}")`;
+        };
+
+        // Already connected, same headless mode, same URL → nothing to do (unless projectId was explicitly asked)
         if (controller.connected && controller.isHeadless === headless && !urlChanged) {
+          const explicitProj = typeof args.projectId === 'string' && args.projectId.trim() ? await tryRestoreProject(controller) : '';
           return {
-            content: [{ type: 'text', text: `Already connected to PinePaper Studio (${controller.studioUrl || 'default'}, headless: ${headless}).` }],
+            content: [{ type: 'text', text: `Already connected to PinePaper Studio (${controller.studioUrl || 'default'}, headless: ${headless})${explicitProj}.` }],
           };
         }
 
@@ -4026,7 +4042,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         try {
           const newController = controller;
+          const wasConnected = newController.connected;
           if (!newController.connected) await newController.connect();
+          const restoredNote = (!wasConnected || typeof args.projectId === 'string') ? await tryRestoreProject(newController) : '';
 
           const canvasSizeResult = await newController.executeCode(
             `const size = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 }; ({ width: size.width || 800, height: size.height || 600 });`,
@@ -4037,7 +4055,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             : { width: 800, height: 600 };
 
           return {
-            content: [{ type: 'text', text: `Connected to PinePaper Studio (${newController.studioUrl || 'default'}, headless: ${headless}, canvas: ${canvasSize.width}x${canvasSize.height}).` }],
+            content: [{ type: 'text', text: `Connected to PinePaper Studio (${newController.studioUrl || 'default'}, headless: ${headless}, canvas: ${canvasSize.width}x${canvasSize.height})${restoredNote}.` }],
           };
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : 'Failed to connect';
@@ -5050,11 +5068,54 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
       case 'pinepaper_export_store': {
         const input = ExportStoreInputSchema.parse(args);
+        const bgRegistry = getBackgroundExportRegistry();
+
+        if (input.action === 'status') {
+          const rec = bgRegistry.get(input.exportId!);
+          if (!rec) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, `No background export with id "${input.exportId}". Call action 'list' to inspect known background exports.`, { exportId: input.exportId }, { toolName: 'pinepaper_export_store' });
+          }
+          return dataResult(bgRegistry.toPublicStatus(rec));
+        }
+
+        if (input.action === 'result') {
+          const rec = bgRegistry.get(input.exportId!);
+          if (!rec) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, `No background export with id "${input.exportId}". Call action 'list' to inspect known background exports.`, { exportId: input.exportId }, { toolName: 'pinepaper_export_store' });
+          }
+          if (rec.status === 'running') {
+            return dataResult({ ...bgRegistry.toPublicStatus(rec), message: 'Background export is still running; poll action "status" again.' });
+          }
+          if (rec.status === 'completed' && rec.result) {
+            return rec.result;
+          }
+          return rec.result ?? errorResult(
+            ErrorCodes.EXECUTION_ERROR,
+            rec.error || `Background export "${input.exportId}" ended with status "${rec.status}".`,
+            { exportId: input.exportId, status: rec.status },
+            { toolName: 'pinepaper_export_store' },
+          );
+        }
+
+        if (input.action === 'cancel') {
+          const cancelled = await bgRegistry.cancel(input.exportId!);
+          if (!cancelled.found) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, `No background export with id "${input.exportId}".`, { exportId: input.exportId }, { toolName: 'pinepaper_export_store' });
+          }
+          return dataResult(bgRegistry.toPublicStatus(cancelled.record!));
+        }
+
         const controller = options.browserController || getBrowserController();
         if (!controller.connected) {
           try {
             await controller.connect();
           } catch (connectError) {
+            if (input.action === 'list') {
+              const bgExports = bgRegistry.list();
+              if (bgExports.length > 0) {
+                return dataResult({ exports: [], held: 0, heldBytes: 0, backgroundExports: bgExports });
+              }
+            }
             return errorResult(
               ErrorCodes.EXECUTION_ERROR,
               `the export store lives in the studio, and connecting to it failed: ${connectError instanceof Error ? connectError.message : 'unknown error'}`,
@@ -5085,10 +5146,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const exports = listing.exports ?? [];
 
         if (input.action === 'list') {
+          const bgExports = bgRegistry.list();
           return dataResult({
             exports,
             held: exports.length,
             heldBytes: exports.reduce((n, e) => n + (e.size || 0), 0),
+            ...(bgExports.length ? { backgroundExports: bgExports } : {}),
             note: exports.length > 1
               ? 'A later export evicts the OLDEST held ones to make room. Save or release each before starting the next.'
               : undefined,
@@ -5167,6 +5230,70 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             + ' — or webm / apng for alpha in the browser.');
         }
         const input = AgentExportInputSchema.parse(args);
+        const bgExecMode = options.executionMode ?? getExecutionMode();
+        if (input.background === true && !input.estimateOnly && !options._backgroundRunner && bgExecMode !== 'code' && options.executeInBrowser) {
+          const registry = getBackgroundExportRegistry();
+          const bgCtl = options.browserController || getBrowserController();
+          const record = registry.register(
+            { platform: input.platform, format: String(input.format || 'auto'), duration: input.duration },
+            () => (typeof bgCtl.cancelExport === 'function' ? bgCtl.cancelExport() : false),
+          );
+          registry.updateProgress(record.exportId, { phase: 'starting', percent: 0 });
+          const pollTimer = setInterval(async () => {
+            try {
+              const st = bgCtl.connected && typeof bgCtl.exportStatus === 'function' ? await bgCtl.exportStatus() : null;
+              if (st && typeof st.percent === 'number') {
+                registry.updateProgress(record.exportId, { percent: st.percent, phase: 'exporting' });
+              }
+            } catch { /* best-effort progress polling */ }
+          }, 1500);
+          void handleToolCall('pinepaper_agent_export', args, {
+            ...options,
+            _backgroundRunner: true,
+            staleBuildChecked: true,
+          })
+            .then((res) => {
+              const sc = res.structuredContent as { filePath?: unknown; fileSize?: unknown; format?: unknown } | undefined;
+              const filePath = typeof sc?.filePath === 'string' ? sc.filePath : undefined;
+              const fileSize = typeof sc?.fileSize === 'number' ? sc.fileSize : undefined;
+              const fmt = typeof sc?.format === 'string' ? sc.format : undefined;
+              if (res.isError) {
+                const errText = res.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed';
+                registry.fail(record.exportId, errText, res);
+              } else {
+                registry.complete(record.exportId, res, { filePath, fileSize, format: fmt });
+              }
+            })
+            .catch((err) => {
+              registry.fail(record.exportId, err instanceof Error ? err.message : String(err));
+            })
+            .finally(() => {
+              clearInterval(pollTimer);
+            });
+
+          return dataResult({
+            success: true,
+            status: 'running',
+            background: true,
+            exportId: record.exportId,
+            platform: input.platform,
+            format: input.format || 'auto',
+            poll: `pinepaper_export_store { action: "status", exportId: "${record.exportId}" }`,
+            retrieve: `pinepaper_export_store { action: "result", exportId: "${record.exportId}" }`,
+            cancel: `pinepaper_export_store { action: "cancel", exportId: "${record.exportId}" }`,
+          });
+        }
+
+        const maybeEnsureFfmpegConsent = async (reason: string): Promise<boolean> => {
+          if (ffmpegAllowed()) return true;
+          if (ffmpegExplicitlyDenied() || !options.elicitFfmpegConsent) return false;
+          const consent = await options.elicitFfmpegConsent(reason);
+          if (consent.allowed) {
+            if (currentFfmpegRunner() === null) setFfmpegRunner(undefined);
+            return true;
+          }
+          return false;
+        };
         const renderProgramAudio = async (
           ctl: Pick<PinePaperBrowserController, 'executeCode'>,
           seconds: number
@@ -5191,6 +5318,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // A chain as cached segments, joined (scene-cache-export.ts). Only where it can execute; in code mode the
         // flag has nothing to cache and the plain export code is returned.
         if (input.perScene === true && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
+          await maybeEnsureFfmpegConsent('join per-scene cached video segments cleanly');
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected) {
@@ -5211,6 +5339,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           && input.estimateOnly !== true
           && (wantFormat === 'mp4' || wantFormat === 'webm');
         if (((input.parallel ?? 1) > 1 || autoParallelEligible) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
+          if ((input.parallel ?? 1) > 1) {
+            await maybeEnsureFfmpegConsent('join parallel rendered video segments');
+          }
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected && typeof (ctl as PinePaperBrowserController).withIsolatedStudioPage === 'function') {
@@ -5259,7 +5390,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
         // Only from here on is the file certain to pass through deliverAacIfOpus, so only here is the demand taken
         // from the studio ('auto' is the default format and may resolve to mp4; 'aac' is refused for any other).
-        if (input.audioCodec === 'aac' && (input.format === 'mp4' || input.format === 'auto' || input.format === undefined) && (await hasFfmpeg())) {
+        const mayProduceMp4 = input.format === 'mp4' || input.format === 'auto' || input.format === undefined;
+        if (mayProduceMp4 && (input.audioCodec === 'aac' || (input.enforceBitrate === true && typeof input.bitrate === 'number'))) {
+          await maybeEnsureFfmpegConsent(
+            input.enforceBitrate
+              ? 'enforce your hard MP4 bitrate cap'
+              : 're-encode Opus audio to AAC when the browser lacks an AAC encoder',
+          );
+        }
+        if (input.audioCodec === 'aac' && mayProduceMp4 && (await hasFfmpeg())) {
           requireAac = true;
           code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
         }
@@ -5275,7 +5414,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const sceneMotion = /^(mp4|webm|auto|)$/.test(String(input.format ?? ''))
           ? await controller.executeCode(SCENE_MOTION_PROBE_JS, false).then((r) => (r.success ? r.result : null)).catch(() => null)
           : null;
-        const exportBrowserResult = await controller.executeCode(code, false, {
+        let exportBrowserResult = await controller.executeCode(code, false, {
           governorTimeoutMs: exportGovernorTimeoutMs(),
         });
 
@@ -5289,7 +5428,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           );
         }
 
-        const exportResult = exportBrowserResult.result as Record<string, any>;
+        let exportResult = exportBrowserResult.result as Record<string, any>;
+        if (exportResult?.success === false && exportResult?.code === 'audio_codec_unavailable' && !ffmpegAllowed()) {
+          if ((await maybeEnsureFfmpegConsent('re-encode Opus audio to AAC for universal MP4 playback')) && (await hasFfmpeg())) {
+            requireAac = true;
+            code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
+            const retry = await controller.executeCode(code, false, { governorTimeoutMs: exportGovernorTimeoutMs() });
+            if (retry.success && retry.result) {
+              exportBrowserResult = retry;
+              exportResult = retry.result as Record<string, any>;
+            }
+          }
+        }
         correctBitrateClaim(exportResult);
         noteEncoderRan(exportResult);
         noteFrozenOutput(exportResult, sceneMotion);
@@ -5361,12 +5511,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               },
               input.platform || 'auto'
             );
+            if (format === 'mp4' && (exportResult as { video?: { audioCodec?: unknown } })?.video?.audioCodec === 'opus') {
+              await maybeEnsureFfmpegConsent('re-encode the Opus soundtrack in your MP4 to AAC for universal playback');
+            }
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
             if (delivery.action === 'refuse') {
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
+            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number') {
+              await maybeEnsureFfmpegConsent('enforce your hard MP4 bitrate cap');
+            }
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);
@@ -5440,12 +5596,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (shouldSaveToFile) {
           try {
             const { filePath, fileSize: savedSize } = await saveExportToFile(data, format, input.platform || 'auto');
+            if (format === 'mp4' && (exportResult as { video?: { audioCodec?: unknown } })?.video?.audioCodec === 'opus') {
+              await maybeEnsureFfmpegConsent('re-encode the Opus soundtrack in your MP4 to AAC for universal playback');
+            }
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
             if (delivery.action === 'refuse') {
               await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
+            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number') {
+              await maybeEnsureFfmpegConsent('enforce your hard MP4 bitrate cap');
+            }
             const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);

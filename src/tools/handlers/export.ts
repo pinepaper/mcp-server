@@ -19,6 +19,7 @@ import { getBrowserController } from '../../browser/puppeteer-controller.js';
 import { getExecutionMode } from '../handlers.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep } from '../export-file-check.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../../utils/capabilities.js';
+import { resolveSceneDir, saveSceneToStore, loadSceneFromStore, listSceneProjects } from '../../utils/scene-store.js';
 
 /** A project document over this size is refused on import rather than staged. */
 const MAX_PROJECT_BYTES = 200 * 1024 * 1024;
@@ -46,7 +47,17 @@ export const exportHandlers: Record<string, ExportHandler> = {
 
   pinepaper_export_scene: async (args, options) => {
     const input = ExportSceneInputSchema.parse(args ?? {});
-    if (!input.full) {
+    if (input.listProjects === true) {
+      const projects = await listSceneProjects();
+      return {
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify({ sceneDir: resolveSceneDir(), count: projects.length, projects }, null, 2),
+        }],
+      };
+    }
+    const saveFull = input.full === true || Boolean(input.projectId);
+    if (!saveFull) {
       const code = codeGenerator.generateExportScene();
       return executeOrGenerate(code, 'Scene summary (for inspection; not restorable)', options, 'pinepaper_export_scene');
     }
@@ -54,7 +65,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
     // every keyframe track (238 animated items of 337 in a 15 s film), and
     // its description promised "later restoration". The engine's project
     // document is the format; it can be megabytes, so it goes to a file.
-    const code = codeGenerator.generateCaptureProject(input.name);
+    const code = codeGenerator.generateCaptureProject(input.name ?? input.projectId);
     const mode = options.executionMode ?? getExecutionMode();
     if (mode === 'code' || !options.executeInBrowser) {
       return executeOrGenerate(code, 'Capture a project document', options, 'pinepaper_export_scene');
@@ -69,7 +80,6 @@ export const exportHandlers: Record<string, ExportHandler> = {
       const why = run.error || v.error || (typeof v.json === 'string' ? 'the studio returned an empty project document' : 'the project document could not be captured');
       return errorResult(ErrorCodes.EXECUTION_ERROR, `export failed at the export step: ${why}`, { code, step: 'export', path: null, reason: why }, { toolName: 'pinepaper_export_scene' });
     }
-    const dir = getExportDir();
     // CUSTOM RELATIONS TRAVEL WITH THE SCENE (#37). The engine's document keeps each bound relation by type name
     // and not the rule a register_custom_relation call compiled, so a reload had relations nothing could run. The
     // definitions as given (recorded on the page at registration) ride in the file under a key of this server's.
@@ -84,6 +94,39 @@ export const exportHandlers: Record<string, ExportHandler> = {
         customNames = list.map((d) => String(d.name));
       }
     } catch { /* the scene saves without them; nothing to report beyond the absence */ }
+    const lost = Array.isArray(v.unserialized) ? v.unserialized : [];
+    const customWarning = lost.length ? {
+      unserialized: lost,
+      warning: `${lost.length} piece(s) of per-frame drawing will NOT be in the file: ${lost.map((u) => `${u.kind ?? 'callback'} ${u.id ?? ''}`.trim()).join(', ')}. They are JavaScript functions, which a document cannot carry. Re-create them as pinepaper_render_hook (saved as source) or pinepaper_emitter (saved as data) to keep them.`,
+    } : {};
+
+    if (input.projectId) {
+      const stored = await saveSceneToStore(input.projectId, v.json, {
+        description: input.description,
+        counts: v.counts,
+      });
+      if (!stored.ok) {
+        return errorResult(ErrorCodes.INVALID_PARAMS, stored.error, { projectId: input.projectId }, { toolName: 'pinepaper_export_scene' });
+      }
+      const { entry } = stored;
+      const result = {
+        success: true,
+        projectId: entry.projectId,
+        filePath: entry.filePath,
+        sceneDir: resolveSceneDir(),
+        bytes: entry.bytes,
+        savedAt: entry.savedAt,
+        counts: v.counts,
+        restore: customNames.length
+          ? `pinepaper_import_scene { projectId: "${entry.projectId}", registerCustomRelations: true }`
+          : `pinepaper_import_scene { projectId: "${entry.projectId}" }`,
+        ...(customNames.length ? { customRelations: customNames } : {}),
+        ...customWarning,
+      };
+      return { content: [{ type: 'text' as const, text: `Project saved (${entry.projectId}): ${entry.filePath}\n\n${JSON.stringify(result, null, 2)}` }] };
+    }
+
+    const dir = getExportDir();
     const filePath = join(dir, `pinepaper_project_${Date.now()}.json`);
     // No "Project saved" without a file that exists and holds the document.
     try {
@@ -93,43 +136,54 @@ export const exportHandlers: Record<string, ExportHandler> = {
       const err = e instanceof ExportStepError ? e : new ExportStepError('write', filePath, errorText(e, 'the file could not be written'));
       return errorResult(ErrorCodes.EXECUTION_ERROR, err.message, err.toData(), { toolName: 'pinepaper_export_scene' });
     }
-    const lost = Array.isArray(v.unserialized) ? v.unserialized : [];
     const result = {
       success: true, filePath, bytes: Buffer.byteLength(v.json), counts: v.counts,
       restore: customNames.length ? `pinepaper_import_scene { path: "${filePath}", registerCustomRelations: true }` : `pinepaper_import_scene { path: "${filePath}" }`,
       ...(customNames.length ? { customRelations: customNames } : {}),
-      ...(lost.length ? {
-        unserialized: lost,
-        warning: `${lost.length} piece(s) of per-frame drawing will NOT be in the file: ${lost.map((u) => `${u.kind ?? 'callback'} ${u.id ?? ''}`.trim()).join(', ')}. They are JavaScript functions, which a document cannot carry. Re-create them as pinepaper_render_hook (saved as source) or pinepaper_emitter (saved as data) to keep them.`,
-      } : {}),
+      ...customWarning,
     };
     return { content: [{ type: 'text' as const, text: `Project saved: ${filePath}\n\n${JSON.stringify(result, null, 2)}` }, exportFileLink(filePath, Buffer.byteLength(v.json))] };
   },
 
   pinepaper_import_scene: async (args, options) => {
     const input = ImportSceneInputSchema.parse(args);
-    // Confined like image and media imports (CWE-22): this read had no bound,
-    // and although it never returns the file, its size and not-found errors
-    // said whether any path existed and how big it was. The export folder is
-    // allowed, so the restore hint export_scene returns keeps working.
-    let asked: string;
-    try {
-      asked = /^file:\/\//i.test(input.path) ? fileURLToPath(input.path) : input.path;
-    } catch {
-      return errorResult(ErrorCodes.INVALID_PARAMS, `"${input.path}" is not a valid file:// URL.`, {}, { toolName: 'pinepaper_import_scene' });
-    }
-    const confined = await confineAssetPath(asked);
-    if ('error' in confined) return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, {}, { toolName: 'pinepaper_import_scene' });
-    const path = confined.path;
+    let path: string;
     let text: string;
-    try {
-      const st = await stat(path);
-      if (st.size > MAX_PROJECT_BYTES) {
-        return errorResult(ErrorCodes.EXECUTION_ERROR, `${path} is ${(st.size / 1048576).toFixed(0)} MB, over the ${MAX_PROJECT_BYTES / 1048576} MB import limit.`, {}, { toolName: 'pinepaper_import_scene' });
+    if (input.projectId) {
+      const loaded = await loadSceneFromStore(input.projectId);
+      if (!loaded.ok) {
+        return errorResult(
+          loaded.notFound ? ErrorCodes.INVALID_PARAMS : ErrorCodes.EXECUTION_ERROR,
+          loaded.error,
+          { projectId: input.projectId, sceneDir: resolveSceneDir() },
+          { toolName: 'pinepaper_import_scene' },
+        );
       }
-      text = await readFile(path, 'utf-8');
-    } catch (e) {
-      return errorResult(ErrorCodes.EXECUTION_ERROR, `could not read ${path}: ${e instanceof Error ? e.message : String(e)}`, {}, { toolName: 'pinepaper_import_scene' });
+      path = loaded.filePath;
+      text = loaded.json;
+    } else {
+      // Confined like image and media imports (CWE-22): this read had no bound,
+      // and although it never returns the file, its size and not-found errors
+      // said whether any path existed and how big it was. The export folder is
+      // allowed, so the restore hint export_scene returns keeps working.
+      let asked: string;
+      try {
+        asked = /^file:\/\//i.test(input.path!) ? fileURLToPath(input.path!) : input.path!;
+      } catch {
+        return errorResult(ErrorCodes.INVALID_PARAMS, `"${input.path}" is not a valid file:// URL.`, {}, { toolName: 'pinepaper_import_scene' });
+      }
+      const confined = await confineAssetPath(asked);
+      if ('error' in confined) return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, {}, { toolName: 'pinepaper_import_scene' });
+      path = confined.path;
+      try {
+        const st = await stat(path);
+        if (st.size > MAX_PROJECT_BYTES) {
+          return errorResult(ErrorCodes.EXECUTION_ERROR, `${path} is ${(st.size / 1048576).toFixed(0)} MB, over the ${MAX_PROJECT_BYTES / 1048576} MB import limit.`, {}, { toolName: 'pinepaper_import_scene' });
+        }
+        text = await readFile(path, 'utf-8');
+      } catch (e) {
+        return errorResult(ErrorCodes.EXECUTION_ERROR, `could not read ${path}: ${e instanceof Error ? e.message : String(e)}`, {}, { toolName: 'pinepaper_import_scene' });
+      }
     }
     // REFUSE A FOREIGN FILE BEFORE THE CANVAS IS TOUCHED (gate A2d, 1.6.19).
     // loadProjectDocument also accepts legacy shapes (a bare snapshot, raw

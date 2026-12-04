@@ -27,6 +27,7 @@ const NAMES = [
   'PINEPAPER_ECHO_CODE', 'PINEPAPER_METRICS_ENABLED', 'PINEPAPER_METRICS_RETENTION', 'PINEPAPER_SHOW_CLOUD_TOOLS',
   // Files
   'PINEPAPER_EXPORT_DIR', 'PINEPAPER_EXPORT_TIMEOUT', 'PINEPAPER_ASSET_DIRS', 'PINEPAPER_FFPROBE',
+  'PINEPAPER_SCENE_DIR', 'PINEPAPER_SCENE_PROJECT',
   // PinePaper Cloud generation (opt-in; the key is sent only to the cloud URL, see tools/handlers/generate.ts)
   'PINEPAPER_API_KEY', 'PINEPAPER_CLOUD_URL',
   // 'off' turns pinepaper_report_bug off on this machine: not listed, nothing sent

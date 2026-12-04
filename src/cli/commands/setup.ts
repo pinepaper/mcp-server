@@ -31,6 +31,7 @@ OPTIONS:
   --toolkit <profile>     Toolkit profile (${TOOLKIT_PROFILES_LIST.join('|')}; default: minimal (~20 tools, loads more on demand); pass lane for 8-tool scripted scenes or core/agent for more)
   --allow-code            Include PINEPAPER_ALLOW_CODE=1 in generated env
   --allow-local-files     Include PINEPAPER_ALLOW_LOCAL_FILES=1 in generated env
+  --allow-ffmpeg          Include PINEPAPER_ALLOW_FFMPEG=1 in generated env (uses your own ffmpeg/ffprobe on PATH)
   --json                  Emit machine-readable JSON output
   -h, --help              Show help
 
@@ -52,18 +53,19 @@ function buildNpxArgs(mode: string): string[] {
     : ['-y', '-p', 'puppeteer-core', '-p', '@pinepaper.studio/mcp-server', 'pinepaper-mcp'];
 }
 
-function buildEnvBlock(opts: { mode: string; toolkit?: string; allowCode: boolean; allowLocalFiles: boolean }): Record<string, string> {
+function buildEnvBlock(opts: { mode: string; toolkit?: string; allowCode: boolean; allowLocalFiles: boolean; allowFfmpeg?: boolean }): Record<string, string> {
   const e: Record<string, string> = {};
   if (opts.mode === 'code') e.PINEPAPER_EXECUTION_MODE = 'code';
   if (opts.toolkit) e.PINEPAPER_TOOLKIT = opts.toolkit;
   if (opts.allowCode) e.PINEPAPER_ALLOW_CODE = '1';
   if (opts.allowLocalFiles) e.PINEPAPER_ALLOW_LOCAL_FILES = '1';
+  if (opts.allowFfmpeg) e.PINEPAPER_ALLOW_FFMPEG = '1';
   return e;
 }
 
 function specFor(
   target: ClientTarget,
-  opts: { mode: string; toolkit?: string; allowCode: boolean; allowLocalFiles: boolean },
+  opts: { mode: string; toolkit?: string; allowCode: boolean; allowLocalFiles: boolean; allowFfmpeg?: boolean },
 ): SetupSpec {
   const args = buildNpxArgs(opts.mode);
   const envMap = buildEnvBlock(opts);
@@ -210,6 +212,7 @@ export const setupCommand: CliCommand = {
       toolkit: { type: 'string', short: 't' },
       'allow-code': { type: 'boolean' },
       'allow-local-files': { type: 'boolean' },
+      'allow-ffmpeg': { type: 'boolean' },
     });
     if (parsed.kind !== 'ok') return parsed.code;
 
@@ -228,6 +231,7 @@ export const setupCommand: CliCommand = {
       toolkit,
       allowCode: boolFlag(parsed.parsed.flags, 'allow-code') === true,
       allowLocalFiles: boolFlag(parsed.parsed.flags, 'allow-local-files') === true,
+      allowFfmpeg: boolFlag(parsed.parsed.flags, 'allow-ffmpeg') === true,
     };
 
     const rawTarget = parsed.parsed.positionals[0]?.toLowerCase();
