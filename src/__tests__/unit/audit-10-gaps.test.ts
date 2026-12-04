@@ -38,7 +38,7 @@ describe('10-gap audit PR D coverage', () => {
       fontSize: 48,
       displayMode: true,
     });
-    expect(createCode).toContain('app.createEquation');
+    expect(createCode).toContain('await app.createEquation');
 
     const morphCode = codeGenerator.generateEquation({
       action: 'morph',
@@ -47,21 +47,21 @@ describe('10-gap audit PR D coverage', () => {
       duration: 1.5,
       keyMap: { x: 'x' },
     });
-    expect(morphCode).toContain('app.morphEquation');
+    expect(morphCode).toContain('await app.morphEquation');
 
     const trackerCode = codeGenerator.generateEquation({
       action: 'create_tracker',
       name: 'x0',
       initialValue: 1,
     });
-    expect(trackerCode).toContain('app.createValueTracker');
+    expect(trackerCode).toContain('await app.createValueTracker');
 
     const animCode = codeGenerator.generateEquation({
       action: 'animate_tracker',
       name: 'x0',
       keyframes: [{ time: 0, value: 0 }, { time: 2, value: 3 }],
     });
-    expect(animCode).toContain('app.animateValueTracker');
+    expect(animCode).toContain('await app.animateValueTracker');
 
     const getCode = codeGenerator.generateEquation({ action: 'get_tracker', name: 'x0', time: 1 });
     expect(getCode).toContain('app.getValueTrackerValue');
@@ -73,14 +73,15 @@ describe('10-gap audit PR D coverage', () => {
       fn: 'x*x',
       trackers: ['x0'],
     });
-    expect(redrawCode).toContain('app.alwaysRedraw');
+    expect(redrawCode).toContain('await app.alwaysRedraw');
+    expect(redrawCode).toContain('"preset":"tangent_line"');
 
     const itemEq = codeGenerator.generateCreateItem(CreateItemInputSchema.parse({
       itemType: 'equation',
       position: { x: 300, y: 200 },
       properties: { latex: 'E = mc^2', fontSize: 42 },
     }));
-    expect(itemEq).toContain('app.createEquation("E = mc^2"');
+    expect(itemEq).toContain('await app.createEquation("E = mc^2"');
   });
 
   it('Item #3: forwards document-grade PDF options on AgentExportInputSchema and codeGenerator', () => {

@@ -8202,7 +8202,7 @@ ACTIONS:
 - create_tracker: { name, initialValue?, keyframes?, expression? } — create a numeric ValueTracker variable on the timeline.
 - animate_tracker: { name, keyframes } — animate a ValueTracker over time [{time, value, easing?}].
 - get_tracker: { name, time? } — inspect ValueTracker value at the given time.
-- always_redraw: { id, preset, fn?, trackers?, ... } — dynamically redraw an item (tangentLine, secantLine, riemannRects, areaUnderCurve, valueReadout, pointOnCurve, custom) every frame as ValueTrackers move.`,
+- always_redraw: { id, preset, fn?, trackers?, ... } — dynamically redraw an item (tangent_line/tangentLine, secant_line/secantLine, riemann_sum/riemannRects, area_under_curve/areaUnderCurve, derivative_callout/valueReadout, point_on_curve/pointOnCurve, custom) every frame as ValueTrackers move.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -8226,7 +8226,14 @@ ACTIONS:
         keyframes: { type: 'array', items: { type: 'object' } },
         expression: { type: 'string' },
         time: { type: 'number' },
-        preset: { type: 'string', enum: ['tangentLine', 'secantLine', 'riemannRects', 'areaUnderCurve', 'valueReadout', 'pointOnCurve', 'custom'] },
+        preset: {
+          type: 'string',
+          enum: [
+            'tangent_line', 'secant_line', 'point_on_curve', 'riemann_sum', 'area_under_curve', 'derivative_callout',
+            'tangentLine', 'secantLine', 'pointOnCurve', 'riemannRects', 'areaUnderCurve', 'valueReadout',
+            'custom',
+          ],
+        },
         fn: { type: 'string' },
         trackers: { type: 'array', items: { type: 'string' } },
         xRange: { type: 'array', items: { type: 'number' } },
