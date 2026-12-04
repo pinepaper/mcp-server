@@ -23,7 +23,7 @@ import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC } from '../types/code-generator.js';
-import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyColumns } from './batch-macros.js';
+import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
   ModifyItemInputSchema,
@@ -3699,7 +3699,7 @@ async function handleToolCallInner(
       case 'pinepaper_keyframe_animate': {
         // keys: the same keyframes by column; the rest of this path never sees them.
         try {
-          args = withKeyColumns(args as Record<string, unknown>, 'pinepaper_keyframe_animate');
+          args = withKeyframeDefaults(args as Record<string, unknown>, 'pinepaper_keyframe_animate');
         } catch (e) {
           if (e instanceof BatchMacroError) return errorResult(ErrorCodes.VALIDATION_ERROR, e.message, {}, { toolName: 'pinepaper_keyframe_animate' });
           throw e;

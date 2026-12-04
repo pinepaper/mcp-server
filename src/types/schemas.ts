@@ -1443,6 +1443,8 @@ export const KeyframeAnimateInputSchema = z.object({
   clipOutPoint: z.number().optional().describe('Stop at N seconds into the keyframe data — clip tail trim. Default: lastKeyframeTime.'),
   // Turned into keyframes by the handler (batch-macros.ts), so it is declared here and never reaches the generator.
   keys: z.unknown().optional().describe('The keyframes by column, instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. time may be {step, count} for evenly spaced keys.'),
+  // Applied to the keys by the handler (batch-macros.ts withKeyframeDefaults), so it never reaches the generator.
+  easing: KeyframeEasingSchema.optional().describe('The easing of every key that names none of its own. A key\'s own easing wins.'),
   append: z.boolean().optional().describe('Add these keys to the item\'s existing track instead of replacing it (a key at the same time merges, the new values win). Without it, a second keyframe_animate on an item replaces its track. result.track says which happened.'),
   // B147: the studio's own keyframe_track_replaced warning says "Pass { mode:
   // 'merge' }" — the engine's spelling of append. Without this key zod stripped
@@ -2592,7 +2594,7 @@ export const AgentBatchOperationSchema = z.object({
     easing: z.string().optional(),
   })).optional().describe('Keyframes for keyframe_animate [{time, properties, easing}]'),
   duration: z.number().optional().describe('Duration in seconds for keyframe_animate, play_timeline, or create_many'),
-  easing: z.string().optional().describe('create_many: default easing for inline motion (default "linear")'),
+  easing: z.string().optional().describe('create_many: default easing for inline motion (default "linear"). keyframe_animate: the easing of every key that names none.'),
   loop: z.boolean().optional().describe('Loop for keyframe_animate, play_timeline, or create_many'),
   append: z.boolean().optional().describe("For keyframe_animate: add these keys to the item's existing track instead of replacing it (a key at the same time merges, the new values win). Without it the op replaces the track; the op's result says which happened."),
   // Apply mask fields
@@ -5056,11 +5058,12 @@ export const MorphSequenceInputSchema = z.object({
       properties: z.record(z.string(), z.unknown()).optional(),
     }).optional().describe('Or describe the state: it is created hidden as the reference.'),
     hideTarget: z.boolean().optional().describe('false keeps this state\'s reference item visible (default true: hidden).'),
+    easing: z.enum(ENGINE_EASING_NAMES).optional().describe('Easing of the morph into this state (default: the call\'s easing).'),
   }).refine((s) => !!s.to !== !!s.shape, { message: 'each state takes exactly one of to or shape' })).min(1).max(40),
   hideTarget: z.boolean().optional().describe('Default for every state: false keeps the reference items visible (default true: hidden).'),
   easing: z.enum(ENGINE_EASING_NAMES).optional().describe('Morph easing (default easeInOut): any easing the studio names, back and elastic ones included (MORPHBACK32: only four were accepted, though morphs_to renders them all).'),
-  camera: z.union([z.boolean(), z.object({ fill: z.number().min(0.05).max(1).optional(), easing: z.string().optional() })]).optional()
-    .describe('true: the camera rides every morph on the same timing, framing each state (fill = share of the frame the state fills, default 0.45).'),
+  camera: z.union([z.boolean(), z.object({ fill: z.number().min(0.05).max(1).optional(), easing: z.enum(ENGINE_EASING_NAMES).optional() })]).optional()
+    .describe('true: the camera rides every morph on the same timing, framing each state (fill = share of the frame the state fills, default 0.45). Each camera move takes its morph\'s easing unless camera.easing names one for all of them.'),
   sound: z.union([z.boolean(), z.string().min(1)]).optional().describe("true: a whoosh at each morph start; or a catalogue sound name."),
 }).superRefine((v, ctx) => {
   let end = -Infinity;

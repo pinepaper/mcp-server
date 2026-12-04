@@ -4263,6 +4263,19 @@ export function batchRef(raw: string | undefined): string {
 }
 
 /**
+ * A relation an item has to ITSELF (time_expression and the like) is stored two ways: pinepaper_add_relation hands the
+ * studio the source as its target, and the batch relation op hands it null. The studio matches the target exactly, so an
+ * update through one door could not find a relation bound through the other ("bind it first", for a relation that was
+ * bound and drawing). Both spellings, and undefined, name the same relation here.
+ */
+export function selfTargetMatchJs(src: string): string {
+  return `(a) => a.target === targetId || ((targetId === null || targetId === ${src}) && (a.target == null || a.target === ${src}))`;
+}
+export function selfTargetModifyJs(src: string, type: string): string {
+  return `[targetId].concat(targetId === null ? [undefined, ${src}] : targetId === ${src} ? [null, undefined] : []).some((__t) => app.modifyRelationParams(${src}, __t, ${type}, __p))`;
+}
+
+/**
  * Page statements that refuse an easing NAME the running studio's own table
  * lacks (listAnimatableProperties().easings), before anything is written. The
  * list in this package is the newest engine's, and the package ships without
@@ -7093,9 +7106,9 @@ ${ringCentre ? `{
 }
 ` : ''}const __src = app.getItemById(__ids[0]);
 const __existing = app.relationRegistry && app.relationRegistry.getAssociations
-  && app.relationRegistry.getAssociations(__ids[0], ${type}).some((a) => a.target === targetId || (targetId === null && a.target == null));
+  && app.relationRegistry.getAssociations(__ids[0], ${type}).some(${selfTargetMatchJs('__ids[0]')});
 const ok = (__existing && typeof app.modifyRelationParams === 'function')
-  ? (app.modifyRelationParams(__ids[0], targetId, ${type}, __p) || (targetId === null && app.modifyRelationParams(__ids[0], undefined, ${type}, __p)))
+  ? (${selfTargetModifyJs('__ids[0]', type)})
   : app.addRelation(__src, target, ${type}, __p);
 if (!ok) {
   const __why = ${relationRefusalReasonJs(type)};
@@ -7112,11 +7125,11 @@ ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId)
 __members.forEach((m, i) => {
   const __p = Object.assign({}, ${relOpts}${glob ? `, { index: i, count: __members.length, pattern: ${jsLiteral(op.sourceId)} }` : ''});
   const ok = ${op.update === true
-    ? `app.modifyRelationParams(m.id, targetId, ${type}, __p) || (targetId === null && app.modifyRelationParams(m.id, undefined, ${type}, __p))`
+    ? `${selfTargetModifyJs('m.id', type)}`
     : glob
       // Already bound (a re-run after adding members): its params change, so index and count follow the new set.
-      ? `((app.relationRegistry && app.relationRegistry.getAssociations(m.id, ${type}).some((a) => a.target === targetId || (targetId === null && a.target == null)) && typeof app.modifyRelationParams === 'function')
-      ? (app.modifyRelationParams(m.id, targetId, ${type}, __p) || (targetId === null && app.modifyRelationParams(m.id, undefined, ${type}, __p)))
+      ? `((app.relationRegistry && app.relationRegistry.getAssociations(m.id, ${type}).some(${selfTargetMatchJs('m.id')}) && typeof app.modifyRelationParams === 'function')
+      ? (${selfTargetModifyJs('m.id', type)})
       : app.addRelation(app.getItemById(m.id), target, ${type}, __p))`
       : `app.addRelation(app.getItemById(m.id), target, ${type}, __p)`};
   (ok ? __done : __failed).push(m.id);
@@ -15376,6 +15389,9 @@ ${input.sound ? `  // SOUND ON THE ACTION (D68): one placed sound per moment the
     // hideTarget (HIDETARGET, mcp-cloud #44): per state, else the call's, else true (the reference is hidden, as
     // before). morphs_to reads it: false keeps a named target on screen.
     const states = [...input.states].sort((a, b) => a.at - b.at).map((st) => ({ at: st.at, duration: st.duration ?? 0.8, to: st.to ?? null, shape: st.shape ?? null,
+      // A state's own easing, else the call's. The camera move that rides the morph takes the same one unless the
+      // camera names its own: it used to follow easeInOut whatever the call said.
+      easing: st.easing ?? input.easing ?? 'easeInOut',
       hideTarget: st.hideTarget !== undefined ? st.hideTarget : (input.hideTarget !== undefined ? input.hideTarget : true) }));
     const cam = input.camera === true ? { fill: 0.45 } : (input.camera || null);
     const sound = input.sound === true ? 'whoosh' : (input.sound || null);
@@ -15399,9 +15415,9 @@ ${input.sound ? `  // SOUND ON THE ACTION (D68): one placed sound per moment the
     } else if (!(app.getItemById && app.getItemById(tid))) {
       return { success: false, error: 'state ' + i + ': ' + tid + ' is not on the canvas', states: done };
     }
-    const ok = app.addRelation(${S(input.itemId)}, tid, 'morphs_to', { duration: st.duration, delay: st.at, easing: ${S(input.easing ?? 'easeInOut')}, hideTarget: st.hideTarget !== false });
+    const ok = app.addRelation(${S(input.itemId)}, tid, 'morphs_to', { duration: st.duration, delay: st.at, easing: st.easing, hideTarget: st.hideTarget !== false });
     if (ok === false) { return { success: false, error: 'state ' + i + ': the studio refused the morph into ' + tid, states: done }; }
-    done.push({ at: st.at, duration: st.duration, targetId: tid });
+    done.push({ at: st.at, duration: st.duration, targetId: tid, easing: st.easing });
   }
   const res = { success: true, itemId: ${S(input.itemId)}, states: done, end: done[done.length - 1].at + done[done.length - 1].duration };
   const n = app.getRelations ? app.getRelations(${S(input.itemId)}, 'morphs_to').length : null;
@@ -15419,7 +15435,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       const prev = kfs[kfs.length - 1];
       // A camera key's easing shapes the move LEAVING it (measured 2026-11-28), so it sits on the hold key the
       // move starts from. On the arriving key it shaped the next hold, and every camera move drew linear.
-      kfs.push({ time: d.at, zoom: prev.zoom, focus: prev.focus, easing: ${S((cam as { easing?: string }).easing ?? 'easeInOut')} });
+      kfs.push({ time: d.at, zoom: prev.zoom, focus: prev.focus, easing: ${(cam as { easing?: string }).easing ? S((cam as { easing?: string }).easing) : 'd.easing'} });
       kfs.push({ time: d.at + d.duration, zoom: f.zoom, focus: f.focus });
     });
     // The SAME door pinepaper_camera_animate uses: app.camera.animate where the
