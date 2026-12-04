@@ -18,13 +18,13 @@ const kf = (time: number, x: number, easing?: unknown): Kf => ({ time, propertie
 describe('keyframe_animate: an easing beside the keys is the default for every key', () => {
   it('reaches every key that names none, and a key\'s own easing wins', () => {
     const out = withKeyframeDefaults({ itemId: 'item_1', easing: 'easeInCubic', keyframes: [kf(0, 100), kf(1, 500, 'linear'), kf(2, 900)] }, 't');
-    expect((out.keyframes as Kf[]).map((k) => k.easing)).toEqual(['easeInCubic', 'linear', 'easeInCubic']);
+    expect((out.keyframes as Kf[]).map((k) => k.easing)).toEqual([undefined, 'linear', 'easeInCubic']);
     expect('easing' in out).toBe(false);
   });
 
   it('reaches the column form, where keys.easing wins', () => {
     const a = withKeyframeDefaults({ itemId: 'item_1', easing: 'easeOut', keys: { time: [0, 1], x: [100, 400] } }, 't');
-    expect((a.keyframes as Kf[]).map((k) => k.easing)).toEqual(['easeOut', 'easeOut']);
+    expect((a.keyframes as Kf[]).map((k) => k.easing)).toEqual([undefined, 'easeOut']);
     const b = withKeyframeDefaults({ itemId: 'item_1', easing: 'easeOut', keys: { time: [0, 1], x: [100, 400], easing: 'easeIn' } }, 't');
     expect((b.keyframes as Kf[]).map((k) => k.easing)).toEqual(['easeIn', 'easeIn']);
   });
@@ -35,6 +35,13 @@ describe('keyframe_animate: an easing beside the keys is the default for every k
     expect(() => withKeyframeDefaults({ itemId: 'item_1', easing: 5, keyframes: [kf(0, 0)] }, 't')).toThrow(BatchMacroError);
   });
 
+  it('the key whose easing shapes nothing is left without one: the first, or the last under departure; none when appending', () => {
+    const dep = withKeyframeDefaults({ itemId: 'i', easing: 'easeOut', easingAt: 'departure', keyframes: [kf(0, 0), kf(1, 1), kf(2, 2)] }, 't');
+    expect((dep.keyframes as Kf[]).map((k) => k.easing)).toEqual(['easeOut', 'easeOut', undefined]);
+    const app = withKeyframeDefaults({ itemId: 'i', easing: 'easeOut', append: true, keyframes: [kf(3, 0), kf(4, 1)] }, 't');
+    expect((app.keyframes as Kf[]).map((k) => k.easing)).toEqual(['easeOut', 'easeOut']);
+  });
+
   it('leaves a call with no easing as it was', () => {
     const op = { itemId: 'item_1', keyframes: [kf(0, 0), kf(1, 1, 'easeOut')] };
     expect(withKeyframeDefaults(op, 't')).toBe(op);
@@ -42,10 +49,10 @@ describe('keyframe_animate: an easing beside the keys is the default for every k
 
   it('the batch op applies it too, and the keys reach the page code', () => {
     const ops = expandBatchMacros([{ type: 'keyframe_animate', itemId: 'item_1', easing: 'easeInCubic', keyframes: [kf(0, 100), kf(2, 900)] }] as never) as Array<{ keyframes: Kf[]; easing?: unknown }>;
-    expect(ops[0]!.keyframes.map((k) => k.easing)).toEqual(['easeInCubic', 'easeInCubic']);
+    expect(ops[0]!.keyframes.map((k) => k.easing)).toEqual([undefined, 'easeInCubic']);
     expect(ops[0]!.easing).toBeUndefined();
     const code = codeGenerator.generateAgentBatchExecute({ operations: ops } as never);
-    expect(code.match(/"easing":"easeInCubic"/g)!.length).toBe(2);
+    expect(code.match(/"easing":"easeInCubic"/g)!.length).toBe(1);
   });
 
   it('both schemas declare it', () => {

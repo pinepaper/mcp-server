@@ -100,20 +100,21 @@ export function withKeyColumns<T extends Record<string, unknown>>(op: T, tag: st
  * with keyframes expanded and the default applied, and without `easing`, which nothing downstream reads.
  */
 export function withKeyframeDefaults<T extends Record<string, unknown>>(op: T, tag: string): T {
-  const expanded = withKeyColumns(
-    op.keys && typeof op.keys === 'object' && !Array.isArray(op.keys) && (op.keys as Record<string, unknown>).easing === undefined && typeof op.easing === 'string' && op.easing
-      ? { ...op, keys: { ...(op.keys as Record<string, unknown>), easing: op.easing } }
-      : op,
-    tag,
-  );
+  const expanded = withKeyColumns(op, tag);
   if (expanded.easing === undefined) return expanded;
   const bezier = Array.isArray(expanded.easing) && expanded.easing.length === 4 && expanded.easing.every((n) => typeof n === 'number' && Number.isFinite(n));
   if (!bezier && (typeof expanded.easing !== 'string' || !expanded.easing)) throw new BatchMacroError(`${tag}: easing is the name of an easing (e.g. "easeOut") or four Bézier numbers, applied to every key that names none.`);
   const { easing, ...rest } = expanded;
   const kfs = rest.keyframes;
+  // The one key whose easing shapes nothing is left without one: the first by time (an easing shapes the move ARRIVING
+  // at its key), or the last under easingAt: 'departure'. Given the default, it drew the "easing on the first key has
+  // no effect" warning for an easing the caller never put there. An appended track has a key before its first.
+  const appended = rest.append === true || rest.mode === 'merge';
+  const times = Array.isArray(kfs) ? kfs.map((k) => (k && typeof k === 'object' ? Number((k as Record<string, unknown>).time) : NaN)).filter((t) => Number.isFinite(t)) : [];
+  const idle = appended || times.length < 2 ? NaN : (rest.easingAt === 'departure' ? Math.max(...times) : Math.min(...times));
   return {
     ...rest,
-    ...(Array.isArray(kfs) ? { keyframes: kfs.map((k) => (k && typeof k === 'object' && !Array.isArray(k) && (k as Record<string, unknown>).easing === undefined ? { ...(k as Record<string, unknown>), easing } : k)) } : {}),
+    ...(Array.isArray(kfs) ? { keyframes: kfs.map((k) => (k && typeof k === 'object' && !Array.isArray(k) && (k as Record<string, unknown>).easing === undefined && Number((k as Record<string, unknown>).time) !== idle ? { ...(k as Record<string, unknown>), easing } : k)) } : {}),
   } as unknown as T;
 }
 
