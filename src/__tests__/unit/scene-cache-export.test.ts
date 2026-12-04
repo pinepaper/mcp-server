@@ -77,6 +77,26 @@ describe('perScene export', () => {
   });
 });
 
+describe('perScene forwards layerCache', () => {
+  it('every scene segment is asked with the same layerCache, and a different mode is a different cache key', async () => {
+    const h = harness([{ sceneId: 's1' }, { sceneId: 's2' }]);
+    const asked: Array<Record<string, unknown>> = [];
+    const once = h.deps.exportOnce;
+    h.deps.exportOnce = async (a: Record<string, unknown>) => { asked.push(a); return once(a); };
+    await exportPerScene({ format: 'mp4', perScene: true, layerCache: 'layers' }, 'mp4', h.deps as never);
+    expect(asked.length).toBe(2);
+    for (const a of asked) expect(a.layerCache).toBe('layers');
+    // another mode renders again: the setting is part of the segment's key
+    await exportPerScene({ format: 'mp4', perScene: true, layerCache: false }, 'mp4', h.deps as never);
+    expect(asked.length).toBe(4);
+    expect(asked[2].layerCache).toBe(false);
+    asked.length = 0;
+    await exportPerScene({ format: 'mp4', perScene: true }, 'mp4', h.deps as never);
+    expect(asked.length).toBe(2);
+    for (const a of asked) expect('layerCache' in a).toBe(false);
+  });
+});
+
 describe('perScene with transitions: chain ranges (FxTool #250)', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { rangeSegments } = require('../../tools/scene-cache-export.js');

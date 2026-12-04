@@ -193,6 +193,59 @@ describe('exportParallelSegments orchestration', () => {
     }
   });
 
+  it('layerCache reaches every worker page, and nothing is sent when it was not asked for', async () => {
+    const run = async (extra: Record<string, unknown>) => {
+      const dir = mkdtempSync(join(tmpdir(), 'pp-parallel-layercache-'));
+      const segmentCalls: Array<Record<string, unknown>> = [];
+      try {
+        await exportParallelSegments(
+          { format: 'mp4', duration: 6, fps: 30, parallel: 3, ...extra },
+          'mp4',
+          {
+            exportDir: dir,
+            availableCores: 4,
+            governorTimeoutMs: 60_000,
+            exec: async (code) => stubProbeFrame(code) ?? ({
+              success: true,
+              result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, canvasSize: { width: 1920, height: 1080 }, project: { kind: 'pinepaper-project', version: '1.0.0' } },
+            }),
+            runWorker: async (fn) => fn({
+              executeCode: async (code) => {
+                if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+                const probed = stubProbeFrame(code);
+                if (probed) return probed;
+                segmentCalls.push(JSON.parse(code));
+                return { success: true, result: { success: true, format: 'mp4', data: 'data:video/mp4;base64,AAA=', video: { encode: { container: 'mp4', codec: 'avc1.42E01E', width: 1920, height: 1080, fps: 30, durationS: 2, frames: 60, audio: null } } } };
+              },
+            }),
+            generateSegmentCode: (segArgs) => JSON.stringify(segArgs),
+            exportOnce: async () => { throw new Error('fallback exportOnce should not be called'); },
+            saveRetained: async () => { throw new Error('not retained'); },
+            saveInline: async (_d, _f, _p, filePath) => { writeFileSync(filePath, 'segment-bytes'); return { filePath, fileSize: 13 }; },
+            ffmpeg: {
+              available: async () => true,
+              streams: async () => ({ ok: true, signature: '[["video","h264"]]' }),
+              concat: async (_files, _list, out) => { writeFileSync(out, 'joined'); return { ok: true }; },
+            },
+            receipt: async () => ({ sha256: 'x', bytes: 6, probe: { container: 'mp4', codec: 'avc1.42E01E', width: 1920, height: 1080, fps: 30, durationS: 6, frames: 180, audio: null }, probeCheck: { tool: null, reason: 'mocked' } }),
+          }
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      return segmentCalls;
+    };
+    for (const v of ['layers', 'exact', false]) {
+      const calls = await run({ layerCache: v });
+      // three windows plus the boundary probe's one-frame exports (those are not segment code and are not recorded here)
+      expect(calls.length).toBe(3);
+      for (const c of calls) expect(c.layerCache).toBe(v);
+    }
+    const none = await run({});
+    expect(none.length).toBe(3);
+    for (const c of none) expect('layerCache' in c).toBe(false);
+  });
+
   it("the joined film is written inside the export folder whatever the caller's platform label says", async () => {
     const root = mkdtempSync(join(tmpdir(), 'pp-parallel-label-'));
     const dir = join(root, 'a', 'b', 'exports');
