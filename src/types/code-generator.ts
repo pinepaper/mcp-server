@@ -42,8 +42,7 @@ const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref
  * play_pose_sequence keys with their inline angles in the engine's unit. The tool documents an inline pose as
  * { boneId: angleDeg }, as add_pose_keyframe and stitch_poses take it, and the engine's playPoseSequence reads
  * RADIANS: the keys went through unconverted, so 10 degrees was drawn as 10 radians (213 degrees) and a swing's
- * size bore no relation to the number given (measured on production 2026-11-29; POSEWEAK170 describes the same
- * curve). A key naming a saved pose by id is untouched: saved poses are already in the engine's unit.
+ * size bore no relation to the number given (measured on production 2026-11-29). A key naming a saved pose by id is untouched: saved poses are already in the engine's unit.
  */
 function poseSequenceInRadians(sequence: readonly unknown[]): unknown[] {
   return sequence.map((key) => {
@@ -2513,6 +2512,31 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   };
   scalarRanges('spec', out, [...SCALAR_ONLY, ...SPEC_ONLY]);
   bursts.forEach((b, i) => { if (b && typeof b === 'object') scalarRanges(`bursts[${i}]`, b as Record<string, unknown>, SCALAR_ONLY); });
+  // NOTHING MOVES THE PARTICLES (SPEEDCONT171). A particle's speed defaults to 0, which is right for a trail shed behind
+  // a moving target. A continuous emitter with no target, no speed and nothing else to spread them draws every particle
+  // on the one spot: one dot, with nothing said. So does a burst with an explicit speed: 0 (the studio says it only
+  // when speed is omitted). Only on a whole spec: a set carries part of one.
+  if (assumeDefaultCount) {
+    const zero = (v: unknown) => v === undefined || v === 0 || (Array.isArray(v) && v.length > 0 && v.every((n) => n === 0));
+    const has = (o: Record<string, unknown>, k: string) => {
+      const v = o[k];
+      if (v === undefined || v === null || v === false) return false;
+      if (Array.isArray(v)) return v.length > 0 && v.some((n) => (Array.isArray(n) ? n.some((m) => m !== 0) : n !== 0));
+      return typeof v === 'object' ? Object.keys(v as object).length > 0 : v !== 0;
+    };
+    const SPREADS = ['velocities', 'offsets', 'offset', 'spawn', 'jitter', 'gravity'];
+    const still = (o: Record<string, unknown>) => zero(o.speed) && !SPREADS.some((k) => has(o, k));
+    if (out.mode === 'continuous' && out.target === undefined && still(out)) {
+      warnings.push(`this continuous emitter gives its particles nothing to move them: speed is ${out.speed === undefined ? 'not set (it defaults to 0)' : '0'} and there is no gravity, spawn area, jitter, velocities or offsets, so every particle is drawn on the emitter's own spot, as one dot. Set speed (px/s, with angle and spread), or gravity, or a spawn area. If you go on to move the emitter itself with keyframes, the particles are shed along its path and this does not apply.`);
+    } else if (out.mode !== 'continuous' && out.mode !== 'trail' && out.target === undefined) {
+      bursts.forEach((b, i) => {
+        const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+        const merged = { ...out, ...own };
+        const explicitZero = (own.speed !== undefined || out.speed !== undefined) && zero(merged.speed);
+        if (explicitZero && still(merged)) warnings.push(`bursts[${i}]: speed 0 with no gravity, spawn area, jitter, velocities or offsets, so every particle of the burst is drawn on one spot, as one dot. Set speed (px/s), or gravity, or a spawn area.`);
+      });
+    }
+  }
   return { spec: out, warnings };
 }
 
@@ -4263,6 +4287,35 @@ export function selfTargetMatchJs(src: string): string {
 }
 export function selfTargetModifyJs(src: string, type: string): string {
   return `[targetId].concat(targetId === null ? [undefined, ${src}] : targetId === ${src} ? [null, undefined] : []).some((__t) => app.modifyRelationParams(${src}, __t, ${type}, __p))`;
+}
+
+/**
+ * POSE KEYS THAT MOVE NOTHING (ORIGCHAR171). A pose names bones by id, and the studio sets the angle of any bone it has
+ * and skips an id it does not. A bone with nothing attached to it or to any bone below it (a one-piece arm hangs from the
+ * upper arm, so the lower arm and hand carry no art) turns and draws nothing, and the call answered success with no
+ * word. Page code that sets `__poseWarnings` (an array, empty when there is nothing to say) from the studio's own bone
+ * list. Nothing is said about a rig with a skinned path: a skin is deformed by bones that have nothing attached.
+ */
+export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]): string {
+  if (!boneIds.length) return 'const __poseWarnings = [];';
+  return `const __poseWarnings = [];
+  try {
+    const __bl = typeof R.listBones === 'function' ? R.listBones(${JSON.stringify(skeletonId)}) : [];
+    if (__bl.length) {
+      const __by = {}, __kids = {};
+      __bl.forEach(function (b) { __by[b.id] = b; if (b.parentBoneId) (__kids[b.parentBoneId] = __kids[b.parentBoneId] || []).push(b.id); });
+      const __carries = function (id, seen) { const b = __by[id]; if (!b || seen[id]) return false; seen[id] = true; return (b.attachedItemIds || []).length > 0 || (__kids[id] || []).some(function (k) { return __carries(k, seen); }); };
+      const __asked = ${JSON.stringify([...new Set(boneIds)])};
+      const __unknown = __asked.filter(function (id) { return !__by[id]; });
+      if (__unknown.length) __poseWarnings.push({ code: 'pose_bone_unknown', bones: __unknown, message: __unknown.join(', ') + (__unknown.length > 1 ? ' are not bones' : ' is not a bone') + ' of this skeleton, so ' + (__unknown.length > 1 ? 'their angles were' : 'its angle was') + ' not applied. list_bones gives the ids.' });
+      let __skinned = false;
+      try { const __rr = app.relationRegistry; (__rr && typeof __rr.queryActive === 'function' ? __rr.queryActive() : []).forEach(function (e) { (e.associations || []).forEach(function (a) { if (a.relation === 'bone_skinned') __skinned = true; }); }); } catch (e) { __skinned = true; }
+      if (!__skinned) {
+        const __bare = __asked.filter(function (id) { return __by[id] && !__carries(id, {}); });
+        if (__bare.length) __poseWarnings.push({ code: 'pose_bone_carries_nothing', bones: __bare.map(function (id) { return __by[id].name ? id + ' (' + __by[id].name + ')' : id; }), message: __bare.map(function (id) { return __by[id].name ? id + ' (' + __by[id].name + ')' : id; }).join(', ') + ': no item is attached to ' + (__bare.length > 1 ? 'these bones' : 'this bone') + ' or to any bone below ' + (__bare.length > 1 ? 'them' : 'it') + ', so ' + (__bare.length > 1 ? 'their keys turn' : 'its keys turn') + ' the bone and draw nothing. list_bones shows which bones carry items (attachedItemIds); on a figure whose arm or leg is one piece, pose the upper bone.' });
+      }
+    }
+  } catch (e) { /* the pose itself is unaffected */ }`;
 }
 
 /**
@@ -11328,7 +11381,14 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
       // way to keep every pixel. The studio reports native size where it can.
       ...((entry && entry.nativeWidth && entry.width && entry.nativeWidth > entry.width)
         ? { stored: { width: entry.width, height: entry.height }, native: { width: entry.nativeWidth, height: entry.nativeHeight },
-            note: 'the studio stored this image at ' + entry.width + 'x' + entry.height + ' (its source is ' + entry.nativeWidth + 'x' + entry.nativeHeight + '). Pass maxEdge: "native" to keep every pixel.' }
+            note: 'the studio stored this image at ' + entry.width + 'x' + entry.height + ' (its source is ' + entry.nativeWidth + 'x' + entry.nativeHeight + '). Pass maxEdge: "native" to keep its full size.' }
+        : {}),
+      // STORED AS JPEG (IMPDEGRADE171): the studio re-encodes a large opaque image as JPEG when it stores it. The size
+      // does not change, so nothing above says it, and fine colour detail came back at about half its contrast. Read
+      // from the stored entry's own type against the type of what was sent.
+      ...((entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
+        ? { recompressed: { from: src.slice(5, src.indexOf(';') > 0 ? src.indexOf(';') : 30), to: 'image/jpeg' },
+            recompressNote: 'the studio stored this image as JPEG, not in the format it was sent in: its size is unchanged, but fine colour detail (thin coloured lines, noise, small text on colour) is softened. The studio does this to a large image with no transparent pixel; an image with any transparency is kept as it is.' }
         : {}),
       // IMGNOUPSCALE23, SVG leg: an SVG that comes in here is drawn ONCE into pixels at its own size and scaled as
       // a bitmap from then on. Said when it is an SVG, with the door that keeps it a vector.
@@ -17741,7 +17801,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
           `  const ok = R.addPoseKeyframe(${S(input.skeletonId)}, ${input.time}, ${poseArg}, ${S(input.easing ?? 'linear')}, ${opts});
   if (app.historyManager) app.historyManager.saveState();
   if (!ok) { return { success: false, action: 'add_pose_keyframe', error: "no such skeleton, or 'pose' named a saved pose that does not exist. Pass an inline { boneId: angleDeg } map instead, or list_poses for the saved ones" }; }
-  return { success: true, action: 'add_pose_keyframe', time: ${input.time} };`);
+  ${unseenPoseBonesJs(String(input.skeletonId), input.pose !== null && typeof input.pose === 'object' ? Object.keys(input.pose as object) : [])}
+  return Object.assign({ success: true, action: 'add_pose_keyframe', time: ${input.time} }, __poseWarnings.length ? { warnings: __poseWarnings } : {});`);
       }
       case 'set_target_path': {
         const opts = S({
@@ -17841,7 +17902,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         return wrap('Rigging: play pose sequence',
           `  const ok = R.playPoseSequence(${S(input.skeletonId)}, ${S(poseSequenceInRadians(input.sequence ?? []))}, ${opts});
   if (!ok) { return { success: false, action: 'play_pose_sequence', error: "no such skeleton, or the sequence was empty. Each key needs a 'pose' id or an inline 'angles' map — call list_poses for the saved ids" }; }
-  return { success: true, action: 'play_pose_sequence', keys: ${(input.sequence ?? []).length} };`);
+  ${unseenPoseBonesJs(String(input.skeletonId), (input.sequence ?? []).flatMap((k) => { const a = (k as { angles?: unknown }).angles; return a && typeof a === 'object' ? Object.keys(a as object) : []; }))}
+  return Object.assign({ success: true, action: 'play_pose_sequence', keys: ${(input.sequence ?? []).length} }, __poseWarnings.length ? { warnings: __poseWarnings } : {});`);
       }
       case 'stop_pose_sequence':
         return wrap('Rigging: stop pose sequence',

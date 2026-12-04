@@ -3623,7 +3623,7 @@ export const ImportImageInputSchema = z.object({
   position: PositionSchema.optional().describe('Position on canvas (defaults to center)'),
   maxWidth: z.number().optional().describe('Maximum width constraint in pixels'),
   maxHeight: z.number().optional().describe('Maximum height constraint in pixels'),
-  maxEdge: z.union([z.number().int().positive(), z.literal('native')]).optional().describe("The longest edge the studio STORES the image at, in px; 'native' keeps every pixel. Default: the studio's cap (the canvas's long edge on desktop, and never below a floor of 2560 px, so a small canvas does not lower it)."),
+  maxEdge: z.union([z.number().int().positive(), z.literal('native')]).optional().describe("The longest edge the studio STORES the image at, in px; 'native' keeps the source's full size (a large image with no transparency may still be stored as JPEG; the result says so). Default: the studio's cap (the canvas's long edge on desktop, and never below a floor of 2560 px, so a small canvas does not lower it)."),
   nativeSize: z.boolean().optional().describe('Place the image at its source footprint even if it was stored smaller.'),
   name: z.string().min(1).optional().describe('A name for the image, so a batch patch (or any tool that takes an item) can address it by name instead of its id.'),
   mask: ImageMaskSchema.optional().describe('Optional mask shape to apply to the image'),
