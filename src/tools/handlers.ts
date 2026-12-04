@@ -1006,6 +1006,37 @@ function dataResult(value: unknown): CallToolResult {
  * The studio page encodes one export at a time, and a background export holds it until its runner finishes. Anything
  * else that would render on it is refused at once, naming the job and how to read or stop it. Nothing is started.
  */
+/** A background export asked for while a foreground export (or a batch) is encoding on the page: refused, nothing made. */
+function studioPageHeldRefusal(heldBy: string, toolName: string): CallToolResult {
+  return errorResult(
+    ErrorCodes.EXECUTION_ERROR,
+    `A background export was not started: a foreground export (${heldBy}) is encoding on the studio page now, which `
+    + 'encodes one export at a time. Nothing was started or registered. Call again when that call has answered.',
+    { code: 'studio_busy', runningForeground: heldBy },
+    { toolName },
+  );
+}
+
+/**
+ * Whether this call encodes on the studio page for as long as it runs, outside a background job: a foreground
+ * agent_export or a render_batch that renders. It holds the page (background-exports.ts holdPage) so a background
+ * job is not started beside it. An estimate, code mode, a background request (it registers its own job) and the
+ * background job's own runner hold nothing.
+ */
+function holdsStudioPage(toolName: string, args: Record<string, unknown>, options: HandlerOptions): boolean {
+  if (options._backgroundRunner || !options.executeInBrowser) return false;
+  if ((options.executionMode ?? getExecutionMode()) === 'code') return false;
+  if (toolName === 'pinepaper_agent_export') {
+    const p = AgentExportInputSchema.safeParse(args ?? {});
+    return p.success && p.data.background !== true && p.data.estimateOnly !== true;
+  }
+  if (toolName === 'pinepaper_render_batch') {
+    const p = RenderBatchInputSchema.safeParse(args ?? {});
+    return p.success && p.data.estimateOnly !== true;
+  }
+  return false;
+}
+
 function studioPageBusyRefusal(busy: BackgroundExportRecord, toolName: string, what: string): CallToolResult {
   const id = busy.exportId;
   const state = busy.status === 'running' ? 'is running' : 'was cancelled and is still stopping';
@@ -2528,6 +2559,8 @@ export async function handleToolCall(
   let result: CallToolResult;
   // The outermost export collects the FFmpeg steps it skipped without asking (nested segment exports add to it).
   let ffmpegNotAsked: string[] | undefined;
+  // A foreground export or batch holds the studio page until it answers, so no background job starts beside it.
+  const releasePage = holdsStudioPage(toolName, args, options) ? getBackgroundExportRegistry().holdPage(toolName) : null;
   try {
     // A rendering tool is not started while the page says it is on a stale build (stale-build-guard.ts).
     const stale = staleGuardApplies(toolName, args)
@@ -2537,6 +2570,7 @@ export async function handleToolCall(
     if (toolName === 'pinepaper_agent_export' && !options.ffmpegNotAsked) ffmpegNotAsked = [];
     result = stale ?? await handleToolCallInner(toolName, args, { ...options, callInFlight, ...(ffmpegNotAsked ? { ffmpegNotAsked } : {}) }, tracker, baseTimerId);
   } finally {
+    releasePage?.();
     if (idleBefore && typeof idleBefore.endActivity === 'function') idleBefore.endActivity();
     else {
       const idleAfter = (options.browserController ?? peekBrowserController()) as Idle | null;
@@ -5298,7 +5332,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             { platform: input.platform, format: String(input.format || 'auto'), duration: input.duration },
             () => (typeof bgCtl.cancelExport === 'function' ? bgCtl.cancelExport() : false),
           );
-          if (!registered.ok) return studioPageBusyRefusal(registered.busy, 'pinepaper_agent_export', 'A second background export');
+          if (!registered.ok) {
+            return registered.busy
+              ? studioPageBusyRefusal(registered.busy, 'pinepaper_agent_export', 'A second background export')
+              : studioPageHeldRefusal(registered.heldBy, 'pinepaper_agent_export');
+          }
           const record = registered.record;
           registry.updateProgress(record.exportId, { phase: 'starting', percent: 0 });
           const pollTimer = setInterval(async () => {
