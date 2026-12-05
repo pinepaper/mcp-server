@@ -551,7 +551,8 @@ async function runParallelSegments(
   // on the ORIGINAL page and on worker 0; the hashes must be equal. Anything else: the split is refused, with the time, and
   // the export runs on one page.
   const probeTimes = [windows[0].startTime, windows[1].startTime];
-  const probeCodeAt = (t: number) => deps.generateSegmentCode({ ...(({ duration: _d, ...rest }) => rest)(baseArgs as Record<string, unknown>), format, fps, startTime: t, frames: 1 });
+  // Boundary probe only inspects raw canvas frameHashes (pre-encode), so skip the heavy deterministic encoder probe.
+  const probeCodeAt = (t: number) => deps.generateSegmentCode({ ...(({ duration: _d, ...rest }) => rest)(baseArgs as Record<string, unknown>), format, fps, startTime: t, frames: 1, deterministic: false });
   const probeStartedAt = Date.now();
   let settleVerdict!: (v: ProbeVerdict) => void;
   const verdict = new Promise<ProbeVerdict>((ok) => { settleVerdict = ok; });
