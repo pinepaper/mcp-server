@@ -921,21 +921,33 @@ export class PinePaperBrowserController {
   }
 
   /**
-   * Run `fn` on an isolated browser context navigated to PinePaper Studio in agent mode.
-   * Used by host-side parallel segment export so multiple segments can render concurrently
-   * without disturbing the primary canvas tab.
+   * Run `fn` on an isolated headless browser instance navigated to PinePaper Studio in agent mode.
+   * Each parallel segment worker runs in its own Chromium process so WebCodecs VideoEncoder and
+   * GPU Skia compositing never contend or deadlock on a shared Chromium GPU/utility process.
    */
   async withIsolatedStudioPage<T>(
     fn: (worker: { executeCode: (code: string, takeScreenshot?: boolean, options?: ExecuteCodeOptions) => Promise<ExecuteResult> }) => Promise<T>
   ): Promise<T> {
-    return this.withIsolatedPage(async (page) => {
+    if (!this.browser) throw new Error('Not connected to browser');
+    await this.ensureStudioSource();
+    const puppeteer = await loadPuppeteer();
+    const workerBrowser = await puppeteer.launch(
+      this.launchOptions(true, this.launchArgs(this.config.viewportWidth, this.config.viewportHeight))
+    );
+    const started = Date.now();
+    try {
+      const pages = await workerBrowser.pages();
+      const page = pages[0] ?? await workerBrowser.newPage();
       await page.setViewport({ width: this.config.viewportWidth, height: this.config.viewportHeight });
       await page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
       await page.waitForFunction(pinePaperIsReady, { polling: 50, timeout: this.config.timeout });
-      return fn({
+      return await fn({
         executeCode: (code, _takeScreenshot = false, opts = {}) => this.evaluateInStudioPage(page, code, opts),
       });
-    });
+    } finally {
+      BROWSER_TIME.executeMs += Date.now() - started;
+      await this.closeBrowserSafely(workerBrowser);
+    }
   }
 
   /**
@@ -1097,9 +1109,9 @@ export class PinePaperBrowserController {
   private idleSession: { page: Page; session: CDPSession } | null = null;
 
   /** Milliseconds of no activity before the page is frozen; 0 = never. */
-  static idlePauseMs(): number {
+  static idlePauseMs(headless = true): number {
     const v = env('PINEPAPER_IDLE_PAUSE_SECONDS');
-    if (v === undefined || v.trim() === '') return 30_000;
+    if (v === undefined || v.trim() === '') return headless === false ? 30_000 : 2_000;
     const n = Number(v);
     return Number.isFinite(n) && n > 0 ? n * 1000 : 0;
   }
@@ -1125,7 +1137,7 @@ export class PinePaperBrowserController {
 
   /** Start (or restart) the idle countdown, if a page is up and the pause is on. */
   scheduleIdlePause(): void {
-    const ms = PinePaperBrowserController.idlePauseMs();
+    const ms = PinePaperBrowserController.idlePauseMs(this.config.headless);
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     if (!ms || !this.page || !this.isConnected || this.activity > 0) return;
     this.idleTimer = setTimeout(() => { this.idleTimer = null; void this.freezeForIdle(); }, ms);
@@ -1180,31 +1192,30 @@ export class PinePaperBrowserController {
   /** How long disconnect() waits for browser.close() before stopping the process. */
   static CLOSE_TIMEOUT_MS = 5000;
 
+  private async closeBrowserSafely(browser: Browser): Promise<void> {
+    // A BOUNDED CLOSE. After an export, browser.close() may never settle; bound wait and stop the process.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const closed = await Promise.race([
+      browser.close().then(() => true, () => true),
+      new Promise<boolean>((r) => { timer = setTimeout(() => r(false), PinePaperBrowserController.CLOSE_TIMEOUT_MS); }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (!closed) {
+      let proc: ReturnType<Browser['process']> = null;
+      try { proc = browser.process(); } catch { proc = null; }
+      const profile = puppeteerTempProfile(proc?.spawnargs);
+      try { proc?.kill('SIGKILL'); } catch { /* already gone */ }
+      console.error(`[PinePaper] The browser did not close within ${PinePaperBrowserController.CLOSE_TIMEOUT_MS} ms; its process was stopped.`);
+      if (profile) await removeStoppedProfile(proc, profile);
+    }
+  }
+
   async disconnect(): Promise<void> {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     this.frozen = false;
     this.idleSession = null;
     if (this.browser) {
-      // A BOUNDED CLOSE. After a PNG export, browser.close() never settled (2026-11-20): the file was written and the
-      // CLI's `render -f png` then hung until killed. Close is given a few seconds; past that the browser process is
-      // killed, since it is ours and nothing is left to save.
-      const browser = this.browser;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      const closed = await Promise.race([
-        browser.close().then(() => true, () => true),
-        new Promise<boolean>((r) => { timer = setTimeout(() => r(false), PinePaperBrowserController.CLOSE_TIMEOUT_MS); }),
-      ]);
-      if (timer) clearTimeout(timer);
-      if (!closed) {
-        let proc: ReturnType<Browser['process']> = null;
-        try { proc = browser.process(); } catch { proc = null; }
-        const profile = puppeteerTempProfile(proc?.spawnargs);
-        try { proc?.kill('SIGKILL'); } catch { /* already gone */ }
-        console.error(`[PinePaper] The browser did not close within ${PinePaperBrowserController.CLOSE_TIMEOUT_MS} ms; its process was stopped.`);
-        // A stopped browser leaves the profile folder puppeteer made for it in the temp folder (close() removes it, a
-        // kill does not). Only that folder is removed: one puppeteer made, in the temp folder, by its own prefix.
-        if (profile) await removeStoppedProfile(proc, profile);
-      }
+      await this.closeBrowserSafely(this.browser);
     }
     if (this.localStudioClose) {
       await this.localStudioClose().catch(() => {});

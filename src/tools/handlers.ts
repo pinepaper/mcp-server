@@ -5468,7 +5468,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               exec: (c, takeShot = false, opts = {}) => ctl.executeCode(c, takeShot, opts),
               runWorker: (fn) => (ctl as PinePaperBrowserController).withIsolatedStudioPage(fn),
               generateSegmentCode: (segArgs) => codeGenerator.generateAgentExport(AgentExportInputSchema.parse(segArgs)),
-              exportOnce: (a) => handleToolCall('pinepaper_agent_export', autoParallelEligible ? { ...a, parallel: 1 } : a, { ...options, staleBuildChecked: true }),
+              exportOnce: (a) => handleToolCall('pinepaper_agent_export', { ...a, parallel: 1 }, { ...options, staleBuildChecked: true }),
               saveRetained: (worker, retained, plat, filePath) => streamRetainedExportToFile(worker, retained, plat, { filePath }),
               saveInline: (data, fmt, plat, filePath) => saveExportToFile(data, fmt, plat, { filePath }),
               exportDir: getExportDir(),
@@ -5476,7 +5476,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               releaseCode: (exportId) => codeGenerator.generateReleaseExport(exportId),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
               auto: autoParallelEligible,
-              ...(autoParallelEligible ? { minWindowFrames: 60 } : { ffmpegConsent: () => maybeEnsureFfmpegConsent('join parallel rendered video segments') }),
+              minWindowFrames: autoParallelEligible ? 60 : 45,
+              ...(autoParallelEligible ? {} : { ffmpegConsent: () => maybeEnsureFfmpegConsent('join parallel rendered video segments') }),
             });
           }
         }

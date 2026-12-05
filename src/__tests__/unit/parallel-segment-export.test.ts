@@ -911,4 +911,56 @@ describe('pinepaper_agent_export at 4K: which requests reach the parallel path (
     expect(digestFrameHashes(['a', null, 'b'])).toMatch(/^[0-9a-f]{8}:3$/);
     expect(digestFrameHashes(['a', 'b'])).not.toBe(digestFrameHashes(['b', 'a']));
   });
+
+  it('boundary probe skips heavy deterministic encoder probing by forcing deterministic: false', async () => {
+    const segArgsSeen: Array<Record<string, unknown>> = [];
+    const probeDir = mkdtempSync(join(tmpdir(), 'pp-par-probe-'));
+    try {
+      const base = {
+        format: 'mp4', fps: 30, duration: 6, frames: 180, platform: 'auto', parallel: 3, deterministic: true,
+      };
+      const fakeExec = async (code: string) => {
+        if (code.includes('planParallelExport')) {
+          return {
+            success: true,
+            result: {
+              ok: true, supportsTimeRange: true, world3d: false, project: { items: [] },
+              plan: { ok: true, workers: 3, windows: [{ index: 0, startFrame: 0, endFrame: 60, frameCount: 60, startTime: 0, duration: 2 }, { index: 1, startFrame: 60, endFrame: 120, frameCount: 60, startTime: 2, duration: 2 }, { index: 2, startFrame: 120, endFrame: 180, frameCount: 60, startTime: 4, duration: 2 }] },
+            },
+          };
+        }
+        return { success: true, result: { success: true, video: { frameHashes: { hashes: ['h1'] } } } };
+      };
+      await exportParallelSegments(base, 'mp4', {
+        exec: fakeExec,
+        runWorker: async (fn) => fn({ executeCode: async (code) => {
+          if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+          if (code.includes('probe_det_false')) return { success: true, result: { success: true, video: { frameHashes: { hashes: ['h1'] } } } };
+          return { success: true, result: { success: true, data: Buffer.from('x').toString('base64') } };
+        } }),
+        generateSegmentCode: (a) => {
+          segArgsSeen.push(a);
+          return a.frames === 1 ? `probe_det_${a.deterministic}` : 'seg_run';
+        },
+        exportOnce: async () => ({ content: [{ type: 'text', text: 'fallback' }] }),
+        saveRetained: async () => undefined,
+        saveInline: async (_d, _f, _p, filePath) => { writeFileSync(filePath, 'x'); },
+        exportDir: probeDir,
+        governorTimeoutMs: 5000,
+        ffmpeg: {
+          available: async () => true,
+          addonInstalled: async () => false,
+          streams: async () => ({ ok: true, signature: '[["video","h264"]]' }),
+          concat: async (_files, _list, out) => { writeFileSync(out, 'joined'); return { ok: true }; },
+        },
+        enforceBitrateCap: async () => ({ action: 'held', code: 'held_no_reencode', note: 'within cap' }),
+        receipt: async () => ({ sha256: 'x', bytes: 6, probe: {}, probeCheck: { tool: null, reason: 'mocked' } }) as never,
+      });
+      const probeCalls = segArgsSeen.filter((s) => s.frames === 1);
+      expect(probeCalls.length).toBeGreaterThanOrEqual(2);
+      for (const p of probeCalls) expect(p.deterministic).toBe(false);
+    } finally {
+      rmSync(probeDir, { recursive: true, force: true });
+    }
+  });
 });

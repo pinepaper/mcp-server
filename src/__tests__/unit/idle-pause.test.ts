@@ -26,11 +26,14 @@ const saved = process.env.PINEPAPER_IDLE_PAUSE_SECONDS;
 afterEach(() => { if (saved === undefined) delete process.env.PINEPAPER_IDLE_PAUSE_SECONDS; else process.env.PINEPAPER_IDLE_PAUSE_SECONDS = saved; });
 
 describe('idle pause', () => {
-  it('defaults to 30 s; 0 turns it off', () => {
+  it('defaults to 2 s headless and 30 s headed; 0 turns it off', () => {
     delete process.env.PINEPAPER_IDLE_PAUSE_SECONDS;
-    expect(PinePaperBrowserController.idlePauseMs()).toBe(30_000);
+    expect(PinePaperBrowserController.idlePauseMs()).toBe(2_000);
+    expect(PinePaperBrowserController.idlePauseMs(true)).toBe(2_000);
+    expect(PinePaperBrowserController.idlePauseMs(false)).toBe(30_000);
     process.env.PINEPAPER_IDLE_PAUSE_SECONDS = '0';
     expect(PinePaperBrowserController.idlePauseMs()).toBe(0);
+    expect(PinePaperBrowserController.idlePauseMs(false)).toBe(0);
   });
 
   it('freezes repeatedly across multiple idle/thaw cycles by clearing focus emulation before each freeze', async () => {
