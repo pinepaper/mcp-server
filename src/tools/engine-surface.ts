@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main b897a276f60bbdc1cd92b0b4d0c4644b368493bf
- * sha256:    36769d3b694ba060ae0876a0712688665a682dae81a4adb0375759002fa2d175   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main e7108ec1d011a0b511ef27c269dee65a9dac9e64
+ * sha256:    7a0f2ad874262e3464f6fcb7480ccf20d0bcf41e54bf7f34a220b034913a65ce   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1693 names, from FxTool/js/PinePaper.js. */
+/** 1695 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -113,6 +113,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _callbackStats: 'property',
   _callbackWarnedNearLimit: 'property',
   _callbackWarningThreshold: 'property',
+  _canSkipHiddenExportItem: 'method',
   _canvasColorSpace: 'property',
   _canvasDeltaToParent: 'method',
   _canvasDrawsLetterSpacing: 'method',
@@ -208,6 +209,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _executeMermaidImport: 'method',
   _executeOnFrameCallbacks: 'method',
   _exportChromeDepth: 'property',
+  _exportHiddenCache: 'property',
   _exportingOriginals: 'property',
   _exportPassDepth: 'property',
   _exportReactionJournal: 'property',
