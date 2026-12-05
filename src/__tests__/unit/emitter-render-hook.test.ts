@@ -13,7 +13,7 @@ describe('pinepaper_emitter', () => {
   });
   it('a refused spec (create → null) fails, and an old studio refuses by name', () => {
     expect(run(codeGenerator.generateEmitter(EmitterInputSchema.parse({ action: 'create', spec })), { setEmitter() {}, create: () => null }).success).toBe(false);
-    expect(run(codeGenerator.generateEmitter(EmitterInputSchema.parse({ action: 'create', spec })), {}).error).toContain('D29');
+    expect(run(codeGenerator.generateEmitter(EmitterInputSchema.parse({ action: 'create', spec })), {}).error).toContain('older than this tool');
   });
   it('set passes on the engine error', () => {
     const r = run(codeGenerator.generateEmitter(EmitterInputSchema.parse({ action: 'set', itemId: 'item_5', spec: { shape: 'blob' } })),

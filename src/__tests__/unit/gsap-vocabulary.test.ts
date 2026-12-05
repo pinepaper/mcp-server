@@ -79,7 +79,7 @@ describe('pinepaper_sequence — a pure planner, delegated', () => {
 
   it('a missing engine method reports rather than throwing', () => {
     const code = codeGenerator.generateSequence(SequenceInputSchema.parse({ action: 'list_forms' }));
-    expect(run(code, {}).error).toContain('update FxTool');
+    expect(run(code, {}).error).toContain('older than this tool');
   });
 });
 
@@ -214,7 +214,7 @@ describe('pinepaper_play_timeline — rate, progress, scroll', () => {
         rate: 1, progress: 0.5, scroll: {},
       });
       expect(() => new Function(code)).not.toThrow();
-      if (action !== 'unbind_scroll') expect(code).toContain('update FxTool');
+      if (action !== 'unbind_scroll') expect(code).toContain('older than this tool');
     }
   });
 

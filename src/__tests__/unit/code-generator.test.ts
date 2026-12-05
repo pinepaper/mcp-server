@@ -786,7 +786,7 @@ describe('PinePaperCodeGenerator', () => {
       const code = codeGenerator.generateGetCanvasOntology({});
       expect(code).toContain('app.exportCanvasOntology');
       expect(code).toContain('if (!app.exportCanvasOntology)');
-      expect(code).toContain('requires FxTool with canvas-ontology promotion');
+      expect(code).toContain('app.exportCanvasOntology not available — the studio page is older than this tool');
     });
 
     it('passes through maxItems / maxChildren / includeViewport options', () => {

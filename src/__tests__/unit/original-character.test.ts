@@ -17,7 +17,7 @@ describe('original character', () => {
     const bad = await run({ action: 'create', base: 'person', variant: { features: { hair: 'mohawk9' } } },
       { createCharacter: async () => ({ ok: false, errors: ['features.hair: unknown "mohawk9" (valid: bob, bun, …)'] }) });
     expect(bad.error).toContain('mohawk9');
-    expect((await run({ action: 'bases' }, {})).error).toContain('D66');
+    expect((await run({ action: 'bases' }, {})).error).toContain('older than this tool');
   });
   it('random returns the seeded variant', async () => {
     const r = await run({ action: 'random', base: 'robot', seed: 4, fixed: { look: 'pixel' } },

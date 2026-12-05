@@ -86,7 +86,9 @@ describe('a save by projectId asks before it writes to the default folder (findi
     const r = await save('daily', live(studio.controller));
     expect(r.isError).toBe(true);
     expect(said(r)).toContain('Scene not saved');
-    expect(said(r)).toContain(resolveSceneDir());
+    // The reply to the model names the folder from `~`, not the person's absolute path.
+    expect(said(r)).toContain('~/.pinepaper/scenes');
+    expect(said(r)).not.toContain(resolveSceneDir());
     expect(said(r)).toContain('PINEPAPER_SCENE_DIR');
     expect(said(r)).toContain('Nothing was written');
     expect(existsSync(join(home, '.pinepaper'))).toBe(false);

@@ -68,7 +68,7 @@ describe('generateGame codegen', () => {
       { action: 'create_tilemap' as const, cols: 2, rows: 2 },
     ]) {
       const c = codeGenerator.generateGame(GameInputSchema.parse(input));
-      expect(c).toContain('unavailable — update FxTool');
+      expect(c).toContain('older than this tool');
       expect(() => new Function(c)).not.toThrow();
     }
   });

@@ -157,7 +157,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     return ${olderStudioRefusalJs('app.checkFont unavailable — update the studio. document.fonts.check() is not a substitute: it returns true for a family that does not exist.', 'app.checkFont')};
   }
   const r = app.checkFont(${JSON.stringify(name)}${text !== undefined ? `, ${JSON.stringify(text)}` : ''});
-  // LOADED, BUT DRAWS NONE OF THIS TEXT (CHECKCOVER37). The studio measures availability against the text given, so a
+  // LOADED, BUT DRAWS NONE OF THIS TEXT. The studio measures availability against the text given, so a
   // loaded family (Anton) checked against characters it has no glyphs for came back available: false, which this tool
   // calls "not loaded yet". Checked again without the text: if the family is loaded, that is what is said.
   if (r && r.available === false && ${text !== undefined ? 'true' : 'false'} && typeof r.covered === 'string' && r.covered === '') {
@@ -384,7 +384,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (typeof textTransform === 'string') spec.textTransform = textTransform;
       const code = `(function() {
   if (typeof app.measureText !== 'function') {
-    return ${olderStudioRefusalJs('app.measureText unavailable — update FxTool.', 'app.measureText')};
+    return ${olderStudioRefusalJs('app.measureText unavailable — update the studio.', 'app.measureText')};
   }
   const m = app.measureText(${JSON.stringify(spec)});
   return { success: true, action: 'measure_text', ...(m || {}) };
@@ -423,7 +423,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
           resolvedPath = confined.path;
         }
         let problem: string | null;
-        try { problem = await fontFileProblem(resolvedPath); } catch (err) { problem = err instanceof Error ? err.message : String(err); }
+        try { problem = await fontFileProblem(resolvedPath); } catch (err) { problem = (err instanceof Error ? err.message : String(err)).split(resolvedPath).join(basename(resolvedPath)); }
         if (problem) {
           return errorResult(ErrorCodes.INVALID_PARAMS, `font register_font cannot use "${filePath}": ${problem}.`, { filePath }, { toolName: 'pinepaper_font' });
         }
@@ -433,7 +433,11 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
           const mime = ext === 'otf' ? 'font/otf' : ext === 'woff2' ? 'font/woff2' : ext === 'woff' ? 'font/woff' : 'font/ttf';
           source = `data:${mime};base64,${bytes.toString('base64')}`;
         } catch (err) {
-          return errorResult(ErrorCodes.EXECUTION_ERROR, `Failed to read font file ${resolvedPath}: ${err instanceof Error ? err.message : String(err)}`);
+          // The file's name only, as the listing gives it: an absolute path names the person's own folders. Node's
+          // own message repeats the path, so it is cut down to the name there too.
+          const fileName = basename(resolvedPath);
+          const why = (err instanceof Error ? err.message : String(err)).split(resolvedPath).join(fileName);
+          return errorResult(ErrorCodes.EXECUTION_ERROR, `Failed to read font file ${fileName}: ${why}`);
         }
       }
       if (!source) {
@@ -442,7 +446,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       const descLiteral = descriptors ? JSON.stringify(descriptors) : 'undefined';
       const code = `(async function() {
   if (typeof app.registerFont !== 'function') {
-    return ${olderStudioRefusalJs('app.registerFont unavailable — update FxTool.', 'app.registerFont')};
+    return ${olderStudioRefusalJs('app.registerFont unavailable — update the studio.', 'app.registerFont')};
   }
   const r = await app.registerFont(${JSON.stringify(name.trim())}, ${JSON.stringify(source)}, ${descLiteral});
   return { success: true, action: 'register_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
@@ -457,7 +461,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       const weightsArg = Array.isArray(weights) && weights.length ? JSON.stringify(weights) : 'undefined';
       const code = `(async function() {
   if (typeof app.loadGoogleFont !== 'function') {
-    return ${olderStudioRefusalJs('app.loadGoogleFont unavailable — update FxTool.', 'app.loadGoogleFont')};
+    return ${olderStudioRefusalJs('app.loadGoogleFont unavailable — update the studio.', 'app.loadGoogleFont')};
   }
   const r = await app.loadGoogleFont(${JSON.stringify(name.trim())}, ${weightsArg});
   return { success: true, action: 'load_google_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };

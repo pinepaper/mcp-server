@@ -60,14 +60,16 @@ describe('stick', () => {
     expect(() => new Function(code)).not.toThrow();
   });
 
-  it('names the vendoring in the failure, because the fix is in another repo', () => {
-    expect(stick({ action: 'figure' })).toContain('vendored from mcp-cloud');
+  it('names the stick kit in the failure, and no private repository', () => {
+    const code = stick({ action: 'figure' });
+    expect(code).toContain('which needs the stick kit');
+    expect(code).not.toContain('mcp-cloud');
   });
 
   it('says it is not pinepaper_character', () => {
     const tool = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_stick')!;
     expect(tool.description).toContain('DESIGN GRAPH');
-    expect(tool.description).toContain('three-repo artifact');
+    expect(tool.description).not.toContain('mcp-cloud');
   });
 });
 

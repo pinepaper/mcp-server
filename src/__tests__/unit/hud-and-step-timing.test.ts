@@ -44,7 +44,7 @@ describe('create_item / modify_item setters', () => {
     const app = fakeApp({ facades: false });
     const r = await run(codeGenerator.generateCreateItem({ itemType: 'rectangle', position: { x: 1, y: 1 }, properties: {}, screenSpace: true } as never), app);
     expect(r.success).toBe(false);
-    expect(r.error).toContain('predates FxTool D20');
+    expect(r.error).toContain('older than this tool');
     expect(app.created).toBe(0);
   });
   it('an engine refusal comes back with its reason', async () => {

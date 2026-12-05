@@ -71,7 +71,7 @@ describe('generateAgentExport — the export store', () => {
     expect(code).toContain('inline ceiling');
     expect(code).toContain(String(INLINE_MAX_BYTES));
     // both name the fix
-    expect(code).toContain('update FxTool');
+    expect(code).toContain('older than this tool');
   });
 
   it('keeps the ceiling above what the buffered path could already deliver', () => {
@@ -133,7 +133,7 @@ describe('the buffered path still works where there is no store', () => {
     const r = await runEmitted(code(), { streamed: true, type: 'video/mp4', name: 'x.mp4' });
     expect(r.success).toBe(false);
     expect(String(r.error)).toContain('streamed to a file');
-    expect(String(r.error)).toContain('update FxTool');
+    expect(String(r.error)).toContain('older than this tool');
   });
 
   it('past the inline ceiling it names the size and the ceiling', async () => {
@@ -151,7 +151,7 @@ describe('generateReadExportChunk / generateReleaseExport', () => {
   it('reads an explicit range and guards the facade', () => {
     const code = codeGenerator.generateReadExportChunk('pp-export-123.mp4', 4194304, 4194304);
     expect(code).toContain("typeof app.exportEngine.readExport !== 'function'");
-    expect(code).toContain('update FxTool');
+    expect(code).toContain('older than this tool');
     expect(code).toContain('app.exportEngine.readExport("pp-export-123.mp4", {"offset":4194304,"length":4194304})');
   });
 

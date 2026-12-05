@@ -19,8 +19,8 @@ import { innerFailure } from '../../tools/handlers.js';
 
 describe('innerFailure', () => {
   it('catches the shape the emitters actually use', () => {
-    expect(innerFailure({ success: false, error: 'app.riggingSystem unavailable — update FxTool' }))
-      .toBe('app.riggingSystem unavailable — update FxTool');
+    expect(innerFailure({ success: false, error: 'app.riggingSystem unavailable — the studio page is older than this tool' }))
+      .toBe('app.riggingSystem unavailable — the studio page is older than this tool');
   });
 
   it('catches the export store\'s ok/reason shape too', () => {

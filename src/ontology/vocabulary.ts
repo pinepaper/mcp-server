@@ -153,7 +153,7 @@ export const PP_VOCABULARY: PinePaperVocabulary = {
     'pp:TransformRelation': { category: 'abstract', description: 'Orientation/scale-based relation', abstract: true, parentType: 'pp:Relation' },
     'pp:AnimationRelation': { category: 'abstract', description: 'Time-based animation relation', abstract: true, parentType: 'pp:Relation' },
     'pp:ProceduralRelation':{ category: 'abstract', description: 'Procedural/expression relation', abstract: true, parentType: 'pp:Relation' },
-    'pp:EventRelation':     { category: 'abstract', description: 'Event-channel relation — source is a pp:event; the reaction runs when the event fires (S11 scene chains)', abstract: true, parentType: 'pp:Relation' },
+    'pp:EventRelation':     { category: 'abstract', description: 'Event-channel relation — source is a pp:event; the reaction runs when the event fires (event-driven scene chains)', abstract: true, parentType: 'pp:Relation' },
     // Structural
     'pp:contains':          { category: 'structural', description: 'Parent-child containment' },
     'pp:maskedBy':          { category: 'structural', description: 'Clipped by mask shape' },

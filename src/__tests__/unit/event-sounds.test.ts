@@ -25,7 +25,7 @@ describe('event sounds', () => {
     const bad = run(codeGenerator.generateScenePlayback(input), { sceneManager: { createChain: () => ({ ok: false, reason: 'unknown sound "boing"' }) } });
     expect(bad).toMatchObject({ success: false, error: 'unknown sound "boing"' });
     const old = run(codeGenerator.generateScenePlayback(input), { sceneManager: { createChain: () => undefined } });
-    expect(old.warning).toContain('D85');
+    expect(old.warning).toContain('it predates them');
   });
 });
 

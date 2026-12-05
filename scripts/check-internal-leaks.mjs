@@ -38,6 +38,11 @@ export const INTERNAL_LEAK_PATTERNS = [
     regex: new RegExp('pinepaper-' + 'private-repo'),
   },
   {
+    id: 'restricted-term',
+    description: 'Restricted term',
+    regex: new RegExp('(^|[^a-z0-9_])(' + [].join('|') + ')([^a-z0-9_]|$)', 'i'),
+  },
+  {
     id: 'real-api-key',
     description: 'Potential real PinePaper service/live API key',
     regex: new RegExp(
