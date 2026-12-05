@@ -26,8 +26,13 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-            node scripts/check-internal-leaks.mjs --commits "$HEAD^..$HEAD"
+          # A new branch has no base, and a force-push names a base that is gone: check from the last release tag.
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            RANGE="$BASE..$HEAD"
+          elif PREV=$(git describe --tags --abbrev=0 "$HEAD^" 2>/dev/null); then
+            RANGE="$PREV..$HEAD"
           else
-            node scripts/check-internal-leaks.mjs --commits "$BASE..$HEAD"
+            RANGE="$HEAD~1..$HEAD"
           fi
+          echo "checking $RANGE"
+          node scripts/check-internal-leaks.mjs --commits "$RANGE"
