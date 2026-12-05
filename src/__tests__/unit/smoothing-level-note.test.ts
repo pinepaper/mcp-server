@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { smoothingLevelField } from '../../tools/handlers.js';
 
-describe('B136: smoothing medium / high is named in the reply', () => {
+describe('smoothing medium / high is named in the reply', () => {
   it('names the level asked for, wherever it was written', () => {
     expect(smoothingLevelField({ url: 'x', smoothing: 'high' }).smoothingNote).toContain("'high'");
     expect(smoothingLevelField({ itemId: 'item_1', properties: { smoothing: 'medium' } }).smoothingNote).toContain("'medium'");

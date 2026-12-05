@@ -189,14 +189,14 @@ export const PP_VOCABULARY: PinePaperVocabulary = {
     // Blending
     'pp:blendReactsTo':     { category: 'blending',   behaviorType: 'procedural', mathFunctions: ['proximityThreshold'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:blendTransition':   { category: 'blending',   behaviorType: 'procedural', mathFunctions: ['timedCycling'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
-    // Event-driven scene chains (S11) — source is a pp:event, reaction runs on fire
+    // Event-driven scene chains — source is a pp:event, reaction runs on fire
     'pp:onEventFireAfter':    { category: 'event', behaviorType: 'trigger', description: 'On event pulse, schedule a target event pulse after params.delay ms (timeline wall|canvas). The chaining primitive.', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:onEventAddRelation':  { category: 'event', behaviorType: 'trigger', description: 'Meta-relation: on event pulse, add a params.type relation from the target item. The scene mutates itself.', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:onEventRemoveRelation':{ category: 'event', behaviorType: 'trigger', description: 'On event pulse, remove a params.type relation from the target item.', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:onEventSetColor':     { category: 'event', behaviorType: 'trigger', description: 'On event pulse, set the target item fill/stroke to params.color.', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:onEventSetProperty':  { category: 'event', behaviorType: 'trigger', description: 'On event pulse, set target[params.property] = params.value.', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:onEventSetVisibility':{ category: 'event', behaviorType: 'trigger', description: 'On event pulse, show/hide the target item (params.visible).', parentType: 'pp:EventRelation', mcpToolRef: 'pinepaper_add_relation' },
-    // Structural layout (S12-E1) — a dependent is placed relative to a target's
+    // Structural layout — a dependent is placed relative to a target's
     // bounds (stacking / adjacency / containment / alignment); re-derived each
     // frame so dragging the target moves the dependent.
     'pp:onTopOf':           { category: 'structural', behaviorType: 'constraint', description: 'Source bottom edge sits on target top edge. Use for stacking (a cocktail on a bar). Params: gap, align (left/center/right), overhang.', parentType: 'pp:SpatialRelation', mcpToolRef: 'pinepaper_add_relation' },
@@ -234,10 +234,9 @@ export const PP_VOCABULARY: PinePaperVocabulary = {
     'pp:onEventSetPropertyFromTemplate': { description: 'On the event, set a property to a value built from a TEMPLATE rather than a literal — so the written value can quote graph state (a score, a stored datum) instead of being fixed when the relation was authored. The difference between "set the label to 3" and "set the label to whatever the score now is".', category: 'event', directionality: 'event → item', parentType: 'pp:Relation' },
     'pp:partOf': { description: 'Semantic membership with a named role (eye_left, mouth, any custom string), following the parent position with an offset that is computed from where things currently are if not given. structural: true records the membership WITHOUT driving position — the right choice when the parent is already a group that transforms its children, since driving it as well would fight the group.', category: 'structural', directionality: 'part → whole', parentType: 'pp:Relation' },
 
-    // Added 2026-08-26 — the interactive vocabulary. Each of these is a relation
-    // the tool surface now accepts; without the edge the validator resolves the
-    // name to nothing and drops the row, which is how FxTool's own reference came
-    // to list 73 relations against a map of 80. Descriptions are the engine's.
+    // The interactive vocabulary. Each of these is a relation the tool surface
+    // accepts; without the edge the validator resolves the name to nothing and
+    // drops the row. Descriptions are the engine's.
     'pp:anchoredInWorld': { description: 'A 2D item tracks a point in a 3D world (pp:World3D), projected onto the canvas — labels, markers and callouts that follow a character or a place as the camera moves. Use to caption, annotate or attach UI to 3D content.', category: 'spatial', directionality: 'self-relation: source follows a world coordinate', parentType: 'pp:Relation' },
     'pp:springFollow': { description: 'Source follows target with spring dynamics — it lags behind, overshoots and settles rather than tracking rigidly. Params: stiffness (0-1), damping (0-1, higher settles sooner), mass, maxDisplacement in pixels. Use for secondary motion: hair, tails, cloth, anything that should feel attached rather than welded.', category: 'animation', directionality: 'source → target', parentType: 'pp:Relation' },
     'pp:repels': { description: 'The source moves away from the target when it comes within a repulsion radius, and eases back to where it was when the target leaves. Params: force, maxDistance, minDistance, returnSpeed. Use for crowd avoidance and for things that should react to a cursor without being dragged by it.', category: 'physics', directionality: 'source → target', parentType: 'pp:Relation' },
@@ -564,10 +563,10 @@ export const ITEM_TYPE_MAP: Record<string, string> = {
   'areaChart':      'pp:AreaChart',
 };
 
-// THE ENGINE'S VOCABULARY, MERGED OVER THIS PORT. This file was ported from
-// FxTool's Vocabulary.js by hand once and drifted — 41 map entries and 28
-// classes behind, so validate_design called an uploaded "audio" item an
-// unknown type (round 8 EE, 1.72). upstream-vocabulary.ts is regenerated from
+// THE ENGINE'S VOCABULARY, MERGED OVER THIS PORT. This file is a hand port of
+// FxTool's Vocabulary.js, which falls behind the engine as it maps new item
+// types (validate_design would then call an uploaded "audio" item an unknown
+// type). upstream-vocabulary.ts is regenerated from
 // the engine (bun run sync:ontology-vocabulary; checked before publish). Where
 // the two disagree the engine wins; a class this port lacks is added; entries
 // only this port has are kept.
@@ -655,8 +654,7 @@ export const RELATION_TYPE_MAP: Record<string, string> = {
   'unknown':            'pp:unknownRelation',
 
   'expresses':          'pp:expresses',
-  // Added 2026-08-26 — every one of these is a relation the tool surface now
-  // accepts. The map gates isKnownRelationType(), so a name callable but
+  // Every one of these is a relation the tool surface accepts. The map gates isKnownRelationType(), so a name callable but
   // unmapped makes the validator report a valid scene as an unknown relation.
   'anchored_in_world':     'pp:anchoredInWorld',
   'attached_to_tail':      'pp:attachedToTail',

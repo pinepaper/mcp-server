@@ -1,9 +1,9 @@
 /**
- * A SCREENSHOT IS THE PICTURE THE PERSON SEES (review of #97, finding 3; the owner took the recommendation on 2026-12-04).
+ * A SCREENSHOT IS THE PICTURE THE PERSON SEES.
  *
  * pinepaper_browser_screenshot reads the canvas's own pixels by default (canvas.toDataURL). That holds only what the
- * canvas drew: over a coloured page, a stage drawn beneath it, or under a CSS transform it returned transparent or
- * wrong pixels where the element screenshot returned the picture (measured: element 0,0,255,255, canvas read 0,0,0,0).
+ * canvas drew: over a coloured page, a stage drawn beneath it, or under a CSS transform it can return transparent or
+ * wrong pixels where the element screenshot returns the picture.
  * The default still tries the canvas read first and, when the page shows something the canvas's pixels do not hold,
  * takes the element screenshot instead and says why.
  *
@@ -230,9 +230,9 @@ describe.skipIf(!exe)('pinepaper_browser_screenshot shows what the page shows', 
     expect((await shoot({ canvasOnly: false })).image).toBe('');
   });
 
-  // REVIEW OF #102 (B1, C1): the hosted editor keeps its zoom buttons, artboard label and panel toggle over the canvas.
-  // Counting them sent every screenshot there to the element method, controls included, and no argument gave back the
-  // design alone, which the canvas read gave before. The page's own controls are left out of the judgement, and named.
+  // The hosted editor keeps its zoom buttons, artboard label and panel toggle over the canvas. Counting them would send
+  // every screenshot there to the element method, controls included, with no way back to the design alone. The page's
+  // own controls are left out of the judgement, and named.
   const EDITOR_CONTROLS = `
 <button id="ppArtboardHeader" style="position:absolute;left:8px;top:8px;z-index:20;background:rgba(255,255,255,0.8)"><span>Artboard</span> <span>Unbounded</span></button>
 <div id="zoomControlsContainer" style="position:absolute;left:8px;bottom:8px;z-index:30"><div style="background:#e5e7eb;border:1px solid #999">
@@ -286,7 +286,7 @@ describe.skipIf(!exe)('pinepaper_browser_screenshot shows what the page shows', 
     expect((await shoot()).info).toEqual({ method: 'frame' });
   });
 
-  // REVIEW OF #102 (C3): what the first test missed.
+  // Painted pseudo-elements, shadow roots and ancestor clip-paths also count as something the canvas does not hold.
   it('a painted ::after on an ancestor, an element in a shadow root, and a clip-path on an ancestor: the element screenshot is used', async () => {
     await scene({ draw: "g.fillStyle = '#ff0000'; g.fillRect(0, 0, 400, 300);", extra: '<style>#wrap::after{content:"";position:absolute;left:10px;top:10px;width:50px;height:50px;background:#00ff00;z-index:5}</style>' });
     let r = await shoot();
@@ -307,7 +307,6 @@ describe.skipIf(!exe)('pinepaper_browser_screenshot shows what the page shows', 
     expect(await pixel(r.image, 10, 10)).toEqual([0, 0, 255, 255]);
   });
 
-  // REVIEW OF #102 (C4, C5).
   it('a see-through oklab or color() background, and an element beneath an opaque canvas, do not count; a long element name is cut short', async () => {
     await scene({
       draw: "g.fillStyle = '#ff0000'; g.fillRect(0, 0, 400, 300);",

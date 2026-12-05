@@ -31,7 +31,7 @@ describe('compileChoreography', () => {
     expect(Math.min(...r.keyframes!.map((k) => k.properties.y))).toBeLessThan(760 - 80);  // it left the ground
   });
 
-  it('B109: actor sits still at rest from t=0 before a beat starting at at > 0', () => {
+  it('actor sits still at rest from t=0 before a beat starting at at > 0', () => {
     const r = compileChoreography(BALL, FRAME, [{ at: 1.5, verb: 'hop', to: [400, 760] }]);
     expect(r.keyframes![0].time).toBe(0);
     expect(r.keyframes![0].properties.opacity).toBe(1);
@@ -119,14 +119,14 @@ describe('pinepaper_choreograph emitted code', () => {
     expect(() => ChoreographInputSchema.parse({ itemId: 'item_1', beats: [{ at: 0, verb: 'roll' }] })).toThrow(/roll needs to/);
   });
 
-  it('sound: true places a sound on every pop, launch and landing, quieter as bounces decay (D68)', () => {
+  it('sound: true places a sound on every pop, launch and landing, quieter as bounces decay', () => {
     const app = fakeApp() as Record<string, any>;
     const placed: Array<{ spec: Record<string, any>; at: number }> = [];
     app.sfxSpec = (n: string) => (['pop', 'whoosh'].includes(n) ? { gain: 0.8, duration: 0.3, sfx: n } : null);
     app.percussionSpec = (n: string) => (['tom', 'hat', 'kick'].includes(n) ? { gain: 0.9, duration: 0.35, drum: n } : null);
     app.createSound = (spec: Record<string, any>, o: { startTime: number }) => { placed.push({ spec, at: o.startTime }); return { data: { id: 'snd_' + placed.length } }; };
     const r = run({ itemId: 'item_1', sound: true, beats: [{ at: 0, verb: 'pop' }, { at: 0.6, verb: 'bounce', times: 3, to: [700, 760] }] }, app);
-    // The bounce's push-off is a whoosh, as a hop's is; then one tom per landing (CHORSND23).
+    // The bounce's push-off is a whoosh, as a hop's is; then one tom per landing.
     expect(r.sounds.map((x: any) => x.sound)).toEqual(['pop', 'whoosh', 'tom', 'tom', 'tom']);
     // MP4 priming swallows the first ~50 ms: the 0 s pop is placed at 0.06 s.
     expect(r.sounds[0]).toMatchObject({ t: 0.06, movedFrom: 0 });
@@ -161,7 +161,7 @@ describe('intensity is shake\'s alone, and said elsewhere', () => {
   });
 });
 
-describe('the figure, not its centre, is checked against the frame (FLYTO40, omitted size knob)', () => {
+describe('the figure, not its centre, is checked against the frame (including when no size is given)', () => {
   const frame = { x: 0, y: 0, width: 1920, height: 1080 };
   // A character 480 tall standing on y = 900: centre 660, reaching 240 above and below.
   const actor = { x: 400, y: 660, w: 200, h: 480, sx: 1, sy: 1, rot: 0, feetBelow: 240, headAbove: 240, leftOf: 100, rightOf: 100 } as never;

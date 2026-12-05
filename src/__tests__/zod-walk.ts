@@ -1,11 +1,10 @@
 /**
- * WALKING A ZOD SCHEMA IN A TEST, IN ONE PLACE (zod 3 → 4, 2026-10-30).
+ * WALKING A ZOD SCHEMA IN A TEST, IN ONE PLACE (zod 4).
  *
  * Tests that compare a schema with what is served read its internals. Zod 4 moved them: refinements no longer wrap (no
  * ZodEffects), a preprocess or transform is a ZodPipe (in → out), an object's shape is an object, an enum's values are
  * `.options`, a number's bound is `.maxValue`, and a description set before `.optional()` sits on the inner schema.
- * Each test had its own walker and broke on the first of these — `instanceof z.ZodEffects` throws when the class is
- * gone. One walker, so the next move is fixed once.
+ * One walker, so a change in zod's internals is handled once.
  */
 import { z } from 'zod';
 

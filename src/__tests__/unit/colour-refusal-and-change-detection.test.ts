@@ -1,10 +1,9 @@
 /**
- * Tester addendum #3 (2026-11-20), the server-side items:
- *  - COLORBAD37 background route: "#notacolor" set as a background returned success and drew black.
- *  - DEFORMWARN40: a deform that rendered was reported NO CHANGE (its state lives in the engine's deform registry).
- *  - EASESTART40: easing on the first keyframe does nothing by default; it was said only in a note, not a warning.
- *  - IMPURL40: a public name resolving into 198.18.0.0/15 (a fake-IP DNS proxy) was refused with advice that does
- *    not help there.
+ * Server-side guarantees:
+ *  - Background routes refuse a string that is not a colour (such as "#notacolor") instead of drawing black.
+ *  - A deform counts as a change (its state lives in the engine's deform registry).
+ *  - Easing on the first keyframe does nothing by default, and that is said as a warning, not only a note.
+ *  - A public name resolving into 198.18.0.0/15 (a fake-IP DNS proxy) is refused with advice that fits that case.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
 import {
@@ -18,7 +17,7 @@ import { EFFECT_BEFORE_JS } from '../../tools/effect-check.js';
 import { PinePaperCodeGenerator, firstKeyEasingNoEffect } from '../../types/code-generator.js';
 import { safeFetch, safeFetchDeps, UnsafeUrlError } from '../../utils/safe-fetch.js';
 
-describe('COLORBAD37 background routes refuse a string that is not a colour', () => {
+describe('background routes refuse a string that is not a colour', () => {
   it('pinepaper_background set', () => {
     expect(BackgroundInputSchema.safeParse({ action: 'set', mode: 'color', color: '#notacolor' }).success).toBe(false);
     expect(BackgroundInputSchema.safeParse({ action: 'set', mode: 'color', color: '#0b1020' }).success).toBe(true);
@@ -42,7 +41,7 @@ describe('COLORBAD37 background routes refuse a string that is not a colour', ()
   });
 });
 
-describe('DEFORMWARN40 the no-change fingerprint sees deformations', () => {
+describe('the no-change fingerprint sees deformations', () => {
   const run = (deformPresets: unknown, initialized: string[]) => {
     const app = { _initialized: new Set(initialized), deformPresets };
     const window: Record<string, unknown> = {};
@@ -66,7 +65,7 @@ describe('DEFORMWARN40 the no-change fingerprint sees deformations', () => {
   });
 });
 
-describe('EASESTART40 first-key easing is a warning, not only a note', () => {
+describe('first-key easing is a warning, not only a note', () => {
   const kf = (e0?: string, e1?: string) => [
     { time: 0, properties: { x: 100 }, ...(e0 ? { easing: e0 } : {}) },
     { time: 1, properties: { x: 1100 }, ...(e1 ? { easing: e1 } : {}) },
@@ -84,7 +83,7 @@ describe('EASESTART40 first-key easing is a warning, not only a note', () => {
   });
 });
 
-describe('IMPURL40 a fake-IP DNS answer is named as one', () => {
+describe('a fake-IP DNS answer is named as one', () => {
   const saved = { ...safeFetchDeps };
   afterEach(() => { Object.assign(safeFetchDeps, saved); delete process.env.PINEPAPER_ALLOW_PRIVATE_NETWORK; });
   it('refuses with the local-path route, not only the opt-in', async () => {
@@ -102,7 +101,7 @@ describe('IMPURL40 a fake-IP DNS answer is named as one', () => {
   });
 });
 
-describe('EASELAST170 easing on the last key under departure', () => {
+describe('easing on the last key under departure', () => {
   const kf = (first?: string, last?: string) => [{ time: 0.5, properties: { x: 200 }, ...(first ? { easing: first } : {}) }, { time: 2.5, properties: { x: 1400 }, ...(last ? { easing: last } : {}) }];
   it('is said: nothing leaves the last key', () => {
     expect(firstKeyEasingNoEffect(kf(undefined, 'easeInOut') as never, { easingAt: 'departure' })).toContain('on the last keyframe');

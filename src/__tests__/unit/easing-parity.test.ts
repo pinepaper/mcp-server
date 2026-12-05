@@ -3,11 +3,9 @@
  *
  * Every keyframe, mask, relation and camera easing resolves through ONE table
  * in FxTool (core/KeyframeInterpolator.js, `EASINGS`; `EASING_NAMES` is its
- * keys). This repo carried six hand-copied six-name lists instead, so when the
- * engine added the damped springs (spring, springSnappy, springPlayful —
- * FxTool PR #39) no agent could name one: the schema rejected them before any
- * code ran. The same lists had hidden ten names the engine always had
- * (easeInOutCubic, easeOutBack…).
+ * keys). Hand-copied lists here would hide names the engine has (the damped
+ * springs spring, springSnappy, springPlayful; easeInOutCubic, easeOutBack…):
+ * the schema would reject them before any code ran.
  *
  * The list is GENERATED from FxTool's EASING_NAMES (scripts/sync-engine-lists.mjs
  * → src/tools/engine-lists.ts); `bun run check:engine-lists` in prepublishOnly

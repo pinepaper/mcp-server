@@ -9,11 +9,10 @@
  * load-bearing in both directions, and until this guard existed it was checked
  * by nobody.
  *
- * B10 is what that costs. `triangle` was documented as taking `color` alone
- * while the engine read width, height, `angles` and `kind` and built the shape
- * by the law of sines; `polygon`'s `points` accepted an explicit vertex list;
- * ellipse and heart were `color`-only. Four shapes, no bug report possible —
- * every call succeeded — just models hand-building triangles out of paths.
+ * What that costs: if `triangle` were documented as taking `color` alone while
+ * the engine reads width, height, `angles` and `kind` and builds the shape by
+ * the law of sines, every call would succeed and models would hand-build
+ * triangles out of paths, with nothing to flag the gap.
  *
  * So: for every registered shape, each `config.*` key its `create` reads must
  * be reachable from something the docs name, and every property the docs name
@@ -45,8 +44,8 @@ const KNOWN_DOC_GAPS: Readonly<Record<string, readonly string[]>> = {};
  * Keys a shape reads that `app.create()` does not carry — reachable only
  * through the OTHER door.
  *
- * This list said "read by these shapes and written by nothing" and that was
- * WRONG. fxtool-f2 measured the second route: `DiagramSystem.createShape(type,
+ * "Read by these shapes and written by nothing" would be wrong. There is a
+ * second route: `DiagramSystem.createShape(type,
  * config)` hands its config to `ShapeLibrary.create`, which hands it to
  * `shapeRegistry.createGeometry`, which normalises `label` and `labelPosition`
  * itself and then spreads `...config` over them. So the shapes' own label
@@ -58,30 +57,23 @@ const KNOWN_DOC_GAPS: Readonly<Record<string, readonly string[]>> = {};
  * EVERYTHING through and the answer is always yes. The question worth asking is
  * per-door, and the door this package uses is `app.create()`: pinepaper_create_item
  * emits it, so a key missing from it is silently ignored for every caller of
- * that tool however well it works elsewhere. That is the real bug this found —
- * `create('process', {labelPosition: 'top'})` was accepted and did nothing —
- * and FxTool has since folded labelPosition into the label config (5fef0664 on
- * export/long-form-streaming), so these entries close themselves when it merges.
+ * that tool however well it works elsewhere — for example a
+ * `create('process', {labelPosition: 'top'})` accepted and doing nothing.
  *
  * On what excuses a key: membership in ACCEPTED_CREATE_PARAMS means create()
  * READS the name, not that it does anything with it — it would have excused
  * labelPosition the moment a read-and-discard appeared. It is a cheap check
  * against a guard that cries wolf, not proof of effect. `label`'s excusal is
- * the one that has been confirmed behaviourally rather than inferred: create()
- * hands it to `_createLabeledItem`, which wraps the shape in its own text item,
- * and that was measured too. Anything else here wants a probe before it is
- * believed.
+ * the one confirmed behaviourally rather than inferred: create() hands it to
+ * `_createLabeledItem`, which wraps the shape in its own text item. Anything
+ * else here wants a behavioural check before it is believed.
  *
  * A RATCHET, on the same terms as above: delete, never zero out.
  */
 const KNOWN_CREATE_DOOR_GAPS: Readonly<Record<string, readonly string[]>> = {
-  // EMPTY, and it emptied itself. This held `labelPosition` for ten shapes —
-  // read by them, carried by DiagramSystem.createShape, and not by app.create,
-  // which is the door pinepaper_create_item emits. FxTool folded it into the
-  // label config (5fef0664, on origin/main since 7661a67e) and the entries
-  // became stale on the next snapshot, which is the shape a ratchet should
-  // have: it shrank because the underlying thing was fixed, with nobody
-  // tending the list.
+  // EMPTY. An entry here closes itself when the engine starts carrying the key
+  // through app.create: the next snapshot makes it stale, so the ratchet
+  // shrinks because the underlying thing was fixed, with nobody tending it.
 };
 
 /**
@@ -247,8 +239,8 @@ describe('shape docs match what the engine reads', () => {
   });
 
   it('every registered shape has an entry, or is on the list', () => {
-    // Without this, a shape FxTool registers tomorrow that nobody documents is
-    // B10 again and the guard above says nothing — it skips what it cannot
+    // Without this, a shape the engine registers tomorrow that nobody documents
+    // is the undocumented-shape gap again and the guard above says nothing — it skips what it cannot
     // find. The flowchart / UML / network ids are reached through
     // pinepaper_create_diagram_shape, which documents its own shapeType
     // vocabulary, so they are absent from ITEM TYPES by design rather than by

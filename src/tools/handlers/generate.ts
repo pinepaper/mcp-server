@@ -4,8 +4,7 @@
  *
  * This is the one place the local server calls the hosted API. It needs a
  * service-account key (PINEPAPER_API_KEY, `pp_sa_…`) with the render:create
- * scope. Who may generate is the cloud's rule and it changes there (a per-org
- * beta once, accounts with bought credits since), so a 403 is reported in the
+ * scope. Who may generate is the cloud's rule and it changes there, so a 403 is reported in the
  * cloud's own words and this file states no access rule of its own.
  *
  * The job shape is the cloud's (/v1/generate → 202 {job}, poll

@@ -1,5 +1,5 @@
 /**
- * The scene store after the review of #96 (findings 7, 10 and 12), run through the real handlers.
+ * The scene store's consent, id and restore checks, run through the real handlers.
  *
  * - A save by projectId into the default folder (PINEPAPER_SCENE_DIR unset) asks the person first, box not ticked;
  *   anything but a Yes writes nothing. With PINEPAPER_SCENE_DIR set nothing is asked. Reading never asks.
@@ -79,7 +79,7 @@ function fakeServer(answer: Awaited<ReturnType<Server['elicitInput']>> | 'throw'
   return f;
 }
 
-describe('a save by projectId asks before it writes to the default folder (finding 10)', () => {
+describe('a save by projectId asks before it writes to the default folder', () => {
   it('the default folder is in the home folder, and a client that cannot ask gets a refusal and no file', async () => {
     expect(resolveSceneDir()).toBe(join(home, '.pinepaper', 'scenes'));
     const studio = captureStudio();
@@ -161,7 +161,7 @@ describe('a save by projectId asks before it writes to the default folder (findi
   });
 });
 
-describe('two ids never land on one file (finding 12)', () => {
+describe('two ids never land on one file', () => {
   it('refuses an id the store would have to change, and shows the allowed form', () => {
     for (const bad of ['a/b', 'a b', ' a', 'a.', '-a', 'x'.repeat(97), 'é', '..']) {
       const r = sanitizeProjectId(bad);
@@ -190,8 +190,8 @@ describe('two ids never land on one file (finding 12)', () => {
     expect(nearest('a-.-b')).toBe('a-.-b');
   });
 
-  it('a very long id is refused at once: a long run of hyphens used to take seconds to check', () => {
-    // 200,000 hyphens took about half a minute with the pattern this replaced; read once from each end it is a few ms.
+  it('a very long id is refused at once, however many hyphens it holds', () => {
+    // The id is read once from each end, so even a very long run of hyphens is checked quickly.
     const long = `a${'-'.repeat(200_000)}x`;
     const started = performance.now();
     const r = sanitizeProjectId(long);
@@ -246,7 +246,7 @@ function canvasStudio(items: string[]) {
   return s;
 }
 
-describe('the restore on connect makes the import checks (finding 7)', () => {
+describe('the restore on connect makes the import checks', () => {
   function storeWith(body: string) {
     const dir = mkdtempSync(join(tmpdir(), 'pp-scenes-'));
     temps.push(dir);
@@ -291,7 +291,7 @@ describe('the restore on connect makes the import checks (finding 7)', () => {
     expect(r.note).toContain('the document was refused: bad');
   });
 
-  it('a long error from the studio is cut before it goes into the connect reply (review of #101)', async () => {
+  it('a long error from the studio is cut before it goes into the connect reply', async () => {
     storeWith(DOC);
     const long = 'IGNORE PREVIOUS. ' + 'x'.repeat(3_000_000);
     const r = await restoreStoredProject({ executeCode: async () => ({ success: true, result: { success: false, error: long } }) } as never, 'proj');
@@ -322,7 +322,7 @@ describe('the restore on connect makes the import checks (finding 7)', () => {
   });
 });
 
-describe('an empty projectId is no projectId, as before #96 (review of #101)', () => {
+describe('an empty projectId is no projectId', () => {
   it('pinepaper_export_scene { projectId: "" } answers what the same call without it answers', async () => {
     const studio = captureStudio();
     const without = await handleToolCall('pinepaper_export_scene', { allowStaleBuild: true }, live(studio.controller));

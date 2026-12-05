@@ -1,5 +1,5 @@
 /**
- * mcp-server#36: a relation registered with register_custom_relation is a valid relationType in a batch, as it already
+ * A relation registered with register_custom_relation is a valid relationType in a batch, as it already
  * was in add_relation; a relation op with no targetId binds the item alone (the engine takes a null target).
  */
 import { describe, it, expect } from 'bun:test';
@@ -30,7 +30,7 @@ describe('batch: custom relations', () => {
   });
 });
 
-describe('mcp-server#37: name patterns, update, read-back', () => {
+describe('custom relations: name patterns, update, read-back', () => {
   const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'relation', relationType: 'wave', ...op }] } as never);
 
   it('a name pattern binds every item named like it, in name order, with index and count', () => {
@@ -63,7 +63,7 @@ describe('mcp-server#37: name patterns, update, read-back', () => {
   });
 });
 
-describe('time_expression formulas outside the grammar are refused (#39)', () => {
+describe('time_expression formulas outside the grammar are refused', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { relationSpecProblem } = require('../../types/code-generator.js');
   const why = (e: string) => relationSpecProblem('time_expression', { property: 'y', expression: e });
@@ -98,7 +98,7 @@ describe('unknown relation options are said, not accepted silently', () => {
   });
 });
 
-describe('#43: lint_scene says how to change what it lists', () => {
+describe('lint_scene says how to change what it lists', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { codeGenerator } = require('../../types/code-generator.js');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -137,7 +137,7 @@ describe('#43: lint_scene says how to change what it lists', () => {
     expect(out.edit.relations[0].change).toEqual({ type: 'relation', sourceId: 'moon', targetId: 'item_2', relationType: 'orbits', update: true, relationOptions: { radius: 50, speed: 1 } });
   });
 
-  describe('the read-back an edit agent needs, and no more (#43)', () => {
+  describe('the read-back an edit agent needs, and no more', () => {
     const group = [1, 2, 3].map((i) => ({ from: `item_${i}`, name: `dot-${i}`, type: 'wave', to: null, params: { amp: 40, index: i - 1, count: 3, pattern: 'dot-*' } }));
     const defs = [{ name: 'wave', params: { amp: { type: 'number' } }, computeFunction: 'return { y: params.amp };', applyFunction: 'item.position.y = computed.y;' },
       { name: 'old_motion', computeFunction: 'return {};', applyFunction: '' }];

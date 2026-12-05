@@ -43,7 +43,7 @@ describe('defining a sound at runtime', () => {
     for (const n of ['beep', 'pop', 'wind', 'whoosh', 'zap', 'kick', 'snare', 'tom', 'hat', 'clap', 'tabla-na', 'djembe-tone']) {
       expect(known.has(n)).toBe(true);
     }
-    // The world percussion (#376) is in the generated list, so a stale snapshot cannot hide it again.
+    // The world percussion is in the generated list, so a stale snapshot cannot hide it.
     expect(ENGINE_PERCUSSION.length).toBeGreaterThan(5);
   });
 
@@ -128,7 +128,7 @@ describe('rendering the soundtrack', () => {
     expect(out.placed).toBe(3);
   });
 
-  it('SNDGAIN37: carries the cue list, the count and where the sound ends (FxTool #423), and reads an older count', () => {
+  it('carries the cue list, the count and where the sound ends, and reads an older count', () => {
     const cues = Array.from({ length: 60 }, (_, i) => ({ id: 's' + i, start: i, end: i + 0.3, soundingEnd: i + 0.3 }));
     const out = run(emit({ action: 'render_soundtrack' }), {
       renderSoundtrackWav: () => ({ wav: WAV, duration: 61, sampleRate: 48000, sounds: cues, soundCount: 60, soundingEnd: 59.3, placed: 60, dropped: 0 }),

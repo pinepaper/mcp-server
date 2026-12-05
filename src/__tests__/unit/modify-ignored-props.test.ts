@@ -1,6 +1,6 @@
 /**
- * modify_item names the properties it could not act on (round 6 retest):
- * {scaling: 8} answered success and left the raster 16 px.
+ * modify_item names the properties it could not act on: {scaling: 8} must not
+ * answer a plain success and leave the raster 16 px.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

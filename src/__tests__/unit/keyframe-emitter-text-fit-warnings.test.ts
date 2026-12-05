@@ -4,8 +4,8 @@ import { compileChoreography } from '../../tools/choreograph.js';
 
 const gen = new PinePaperCodeGenerator();
 
-describe('1.7.1 Wave-1 companion fixes', () => {
-  it('EASELAST170: emits warningCode keyframe_last_easing_unused when !loop under easingAt:departure and suppresses on loop:true', () => {
+describe('keyframe, emitter, choreography and text-fit warnings', () => {
+  it('emits warningCode keyframe_last_easing_unused when !loop under easingAt:departure and suppresses on loop:true', () => {
     const codeNoLoop = gen.generateKeyframeAnimate({
       itemId: 'item_1',
       easingAt: 'departure',
@@ -29,7 +29,7 @@ describe('1.7.1 Wave-1 companion fixes', () => {
     expect(codeLoop).not.toContain('keyframe_last_easing_unused');
   });
 
-  it('EMITCONT170: continuous mode with rate/start/end AND bursts does not emit the burst-only warning', () => {
+  it('continuous mode with rate/start/end AND bursts does not emit the burst-only warning', () => {
     // The warning is only reachable when the spec has `bursts` (Array.isArray(spec.bursts)); without them this
     // passes on main too and proves nothing.
     const base = { color: '#ff0000', size: 20, speed: 400, rate: 10, x: 480, y: 720, end: 2, lifetime: 5, bursts: [{ at: 0, count: 20 }] };
@@ -40,7 +40,7 @@ describe('1.7.1 Wave-1 companion fixes', () => {
     expect(burst.warnings.some((w: string) => /not read by a burst emitter/.test(w))).toBe(true);
   });
 
-  it('CHOREOHEIGHT37: compileChoreography uses authoredHeight when supplied (480 -> arc 960, hop 576)', () => {
+  it('compileChoreography uses authoredHeight when supplied (480 -> arc 960, hop 576)', () => {
     const out = compileChoreography(
       {
         x: 540,
@@ -66,7 +66,7 @@ describe('1.7.1 Wave-1 companion fixes', () => {
     expect(hopHeight?.value).toBe(576);
   });
 
-  it('FLIPKEY0: suppresses legacy __flipRot warning on studios with _preservesFlipRotation === true, keeps it on older studios', () => {
+  it('suppresses legacy __flipRot warning on studios with _preservesFlipRotation === true, keeps it on older studios', () => {
     const code = gen.generateKeyframeAnimate({
       itemId: 'item_flip',
       keyframes: [
@@ -88,7 +88,7 @@ describe('1.7.1 Wave-1 companion fixes', () => {
     expect(oldStudioRes.warning).toContain('flipped horizontally');
   });
 
-  it('TXTALIGN40: create_item with fit and textAlign center/right forwards boxLeft: position.x to app.fitText', () => {
+  it('create_item with fit and textAlign center/right forwards boxLeft: position.x to app.fitText', () => {
     const calls: unknown[] = [];
     const code = gen.generateCreateItem({
       itemType: 'text',

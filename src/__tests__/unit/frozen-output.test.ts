@@ -1,6 +1,6 @@
 /**
- * LONGKEY36 / GRIEF: a 120 s export, success, 3,600 clean frames, frozen from t = 0.5 s. The delivered frames are now
- * checked against the scene's keyframe tracks.
+ * An export can succeed with every frame clean and still be frozen after the first half-second. The delivered frames
+ * are checked against the scene's keyframe tracks.
  */
 import { describe, it, expect } from 'bun:test';
 import { frozenOutputCheck, SCENE_MOTION_PROBE_JS } from '../../tools/frozen-output.js';

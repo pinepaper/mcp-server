@@ -28,8 +28,8 @@ afterEach(() => {
   while (tmpDirs.length) rmSync(tmpDirs.pop()!, { recursive: true, force: true });
 });
 
-describe('10-gap audit PR D coverage', () => {
-  it('Item #1: validates and generates code for pinepaper_equation actions and create_item equation', () => {
+describe('equation, export, font, telemetry, screenshot and shape options', () => {
+  it('validates and generates code for pinepaper_equation actions and create_item equation', () => {
     expect(EquationInputSchema.safeParse({ action: 'create' }).success).toBe(false);
     expect(EquationInputSchema.safeParse({ action: 'morph', sourceId: 'a' }).success).toBe(false);
     expect(EquationInputSchema.safeParse({ action: 'always_redraw', id: 'g1', preset: 'tangentLine' }).success).toBe(true);
@@ -87,7 +87,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(itemEq).toContain('await app.createEquation("E = mc^2"');
   });
 
-  it('Item #3: forwards document-grade PDF options on AgentExportInputSchema and codeGenerator', () => {
+  it('forwards document-grade PDF options on AgentExportInputSchema and codeGenerator', () => {
     const parsed = AgentExportInputSchema.parse({
       format: 'pdf',
       pdf: {
@@ -112,7 +112,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(code).toContain('"title":"Deck"');
   });
 
-  it('Item #4: supports SMIL/CSS/static, textToPath, and SVG parity auditing', () => {
+  it('supports SMIL/CSS/static, textToPath, and SVG parity auditing', () => {
     const defaultCode = codeGenerator.generateExportSVG(ExportSvgInputSchema.parse({}));
     expect(defaultCode).toContain('app.exportAnimatedSVG()');
 
@@ -133,7 +133,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(agentSvg).toContain('exportSVGDocument');
   });
 
-  it('Item #7: supports PINEPAPER_FONT_DIR listing, register_font, load_google_font, and measure_text', async () => {
+  it('supports PINEPAPER_FONT_DIR listing, register_font, load_google_font, and measure_text', async () => {
     delete process.env.PINEPAPER_FONT_DIR;
     const unconfigured = await handleToolCall('pinepaper_font', { action: 'list_local_fonts' }, { executionMode: 'code' });
     const unconfJson = JSON.parse((unconfigured.content[0] as { text: string }).text) as { configured: boolean };
@@ -174,7 +174,7 @@ describe('10-gap audit PR D coverage', () => {
     expect((measured.content[0] as { text: string }).text).toContain('app.measureText');
   });
 
-  it('Item #8: gates routine governor telemetry behind PINEPAPER_VERBOSE=1 while keeping warnings', async () => {
+  it('gates routine governor telemetry behind PINEPAPER_VERBOSE=1 while keeping warnings', async () => {
     const mockController = (warnings: string[] = []) => ({
       connected: true,
       executeCode: async () => ({
@@ -212,7 +212,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(warnBody.governor?.warnings).toEqual(['high count']);
   });
 
-  it('Item #9: forwards canvasOnly (default true) and fullPage options on pinepaper_browser_screenshot', async () => {
+  it('forwards canvasOnly (default true) and fullPage options on pinepaper_browser_screenshot', async () => {
     const calls: Array<{ canvasOnly?: boolean; fullPage?: boolean }> = [];
     const ctl = {
       connected: true,
@@ -230,7 +230,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(calls[2]).toEqual({ canvasOnly: false, fullPage: true });
   });
 
-  it('Item #10: syncs starPoints and innerRadius in StarPropertiesSchema, shape-params, and create_item', () => {
+  it('syncs starPoints and innerRadius in StarPropertiesSchema, shape-params, and create_item', () => {
     expect(ACCEPTED_CREATE_PARAMS).toContain('starPoints');
     expect(ACCEPTED_CREATE_PARAMS).toContain('innerRadius');
     const starParsed = StarPropertiesSchema.parse({ radius1: 60, radius2: 24, starPoints: 7, innerRadius: 24 });
@@ -243,7 +243,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(code).toContain('"innerRadius": 20');
   });
 
-  it('Follow-up: set_canvas_size treats preset "custom" with width/height as { width, height } and rejects missing dims', () => {
+  it('set_canvas_size treats preset "custom" with width/height as { width, height } and rejects missing dims', () => {
     expect(SetCanvasSizeInputSchema.safeParse({ preset: 'custom' }).success).toBe(false);
     const parsed = SetCanvasSizeInputSchema.parse({ width: 960, height: 540, preset: 'custom' });
     const code = codeGenerator.generateSetCanvasSize(parsed);
@@ -257,7 +257,7 @@ describe('10-gap audit PR D coverage', () => {
     expect(batchCode).toContain('app.setCanvasSize({ width: 960, height: 540 })');
   });
 
-  it('Follow-up: takeScreenshot({ canvasOnly: true }) tight-crops via captureFrameDataURL (capped at 1280px) and falls back cleanly', async () => {
+  it('takeScreenshot({ canvasOnly: true }) tight-crops via captureFrameDataURL (capped at 1280px) and falls back cleanly', async () => {
     const ctl = new PinePaperBrowserController();
     const calls: Array<Record<string, unknown>> = [];
     (ctl as unknown as { page: unknown }).page = {

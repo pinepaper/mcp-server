@@ -3,7 +3,7 @@
  * timed or clicked events, and start it over, with
  * the lessons an agent otherwise learns by failing folded into the descriptions of the tools they belong to.
  *
- * Why it exists (owner, 2026-10-26): an agent given the default surface loads ~170 tool schemas and still needed a
+ * Why it exists: an agent given the default surface loads ~170 tool schemas and can still need a
  * separate lessons file to build a simple titled animation — the keyframe shape, the words of a text going in
  * properties, a position being the item's centre. The lane makes the contract small enough to read whole (≤ 10k
  * tokens, tools + instructions), and correct enough that nothing outside it is needed.

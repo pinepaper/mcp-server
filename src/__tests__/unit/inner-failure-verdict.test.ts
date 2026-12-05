@@ -3,13 +3,9 @@
  *
  * pinepaper_validate answers {success: true, ok: false, diagnostics: [...]}:
  * the call worked and the SCENE has problems, which is the entire point of the
- * tool. innerFailure treated ok:false as a failure, so it became "the studio
- * reported failure without naming a reason" and the diagnostics were dropped —
- * this guard, built to stop silent failures, silencing the one tool whose job
- * is to report them.
- *
- * Found by a QA pass that measured PinePaper's own validators catching 0 of 11
- * known silent failures. Some of that was this.
+ * tool. Treating ok:false as a failure would turn it into "the studio reported
+ * failure without naming a reason" and drop the diagnostics — the guard built
+ * to stop silent failures silencing the one tool whose job is to report them.
  */
 import { describe, it, expect } from 'bun:test';
 import { innerFailure } from '../../tools/handlers.js';

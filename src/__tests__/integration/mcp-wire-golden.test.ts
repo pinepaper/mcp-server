@@ -131,9 +131,9 @@ const SESSIONS: Record<string, { steps: Step[]; env?: Record<string, string> }> 
       { send: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pinepaper_no_such_tool', arguments: {} } }, await: true },
     ],
   },
-  // LOAD ON DEMAND (1.6.25, recorded from this server: the SDK server had no such call). A client starts on core,
+  // LOAD ON DEMAND (recorded from this server). A client starts on core,
   // loads a group, is told the list changed, and the next tools/list carries it. Every client starts on core, so
-  // a claude-ai initialize no longer changes the list by itself (it was profiled to `minimal` before).
+  // a claude-ai initialize does not change the list by itself.
   'load-on-demand': {
     steps: [
       { send: init('2025-06-18', 'claude-ai'), await: true },

@@ -1,8 +1,8 @@
 /**
- * Regression tests for the 5 public-MCP review fixes shipped in 726fea4.
+ * Studio URL targeting, letter_collage codegen safety, camera schema shape,
+ * engine symbol names and export settings.
  *
- * One describe-block per finding so a future regression points at the right
- * blocker by name.
+ * One describe-block per guarantee so a failure points at it by name.
  */
 
 import { describe, it, expect } from 'bun:test';
@@ -11,12 +11,12 @@ import { CameraAnimatesParamsSchema, RelationTypeSchema } from '../../types/sche
 import { codeGenerator } from '../../types/code-generator.js';
 
 // =============================================================================
-// #1 — browser_connect URL change-detection (port-prefix bug)
+// browser_connect URL change-detection (port prefixes)
 // =============================================================================
 
-describe('sameStudioTarget — review fix #1 (port-prefix bug)', () => {
-  // The original failing case: substring indexOf treated ":30000" as
-  // containing ":3000" and silently skipped reconnection.
+describe('sameStudioTarget — port prefixes are distinct targets', () => {
+  // A substring check would treat ":30000" as containing ":3000" and
+  // silently skip reconnection.
   it('detects port-prefix mismatch as a different target', () => {
     expect(
       sameStudioTarget(
@@ -105,10 +105,10 @@ describe('sameStudioTarget — review fix #1 (port-prefix bug)', () => {
 });
 
 // =============================================================================
-// #5 — Studio URL scheme allow-list
+// Studio URL scheme allow-list
 // =============================================================================
 
-describe('validateStudioUrl — review fix #5 (scheme allow-list)', () => {
+describe('validateStudioUrl — scheme allow-list', () => {
   it('accepts http://', () => {
     const v = validateStudioUrl('http://localhost:3000');
     expect(v.ok).toBe(true);
@@ -145,10 +145,10 @@ describe('validateStudioUrl — review fix #5 (scheme allow-list)', () => {
 });
 
 // =============================================================================
-// #2 + #4 — letter_collage codegen (success:true masking, comment injection)
+// letter_collage codegen (failure is reported, no comment injection)
 // =============================================================================
 
-describe('letter_collage codegen — review fixes #2 and #4', () => {
+describe('letter_collage codegen — failure reporting and comment safety', () => {
   const code = codeGenerator.generateCreateLetterCollage({
     text: 'hello',
     fontSize: 48,
@@ -158,16 +158,16 @@ describe('letter_collage codegen — review fixes #2 and #4', () => {
     shadowEnabled: false,
   });
 
-  it('returns success: false when collageId cannot be resolved (fix #2)', () => {
-    // The new failure branch must exist; previously the IIFE returned
-    // { success: true, collageId: null } unconditionally.
+  it('returns success: false when collageId cannot be resolved', () => {
+    // The failure branch must exist, so the IIFE never returns
+    // { success: true, collageId: null }.
     expect(code).toContain('if (!collageId)');
     expect(code).toContain("success: false");
     expect(code).toContain('createLetterCollage returned no id');
   });
 
-  it('does not interpolate raw text into the leading // comment (fix #4)', () => {
-    // The comment is now static. The first non-whitespace line of the
+  it('does not interpolate raw text into the leading // comment', () => {
+    // The comment is static. The first non-whitespace line of the
     // generated code must NOT contain the user-supplied text — otherwise
     // a newline in text could break out and inject code.
     const leadingComment = code.split('\n').find((l) => l.startsWith('//')) || '';
@@ -195,7 +195,7 @@ describe('letter_collage codegen — review fixes #2 and #4', () => {
     // string literal into executable code.
     expect(code).toContain('const text = "hi\\n  app.deleteAll(); //";');
     // The dangerous substring must NEVER appear in the leading comment
-    // (which is now static — that's the actual fix).
+    // (which is static).
     const leadingComment = code.split('\n').find((l) => l.startsWith('//')) || '';
     expect(leadingComment).not.toContain('app.deleteAll');
     // Round-trip sanity: the generated code parses as valid JS.
@@ -204,10 +204,10 @@ describe('letter_collage codegen — review fixes #2 and #4', () => {
 });
 
 // =============================================================================
-// FxTool sync — 'particle' letter-collage style (re-typable dot-cloud font)
+// 'particle' letter-collage style (re-typable dot-cloud font)
 // =============================================================================
 
-describe("letter_collage 'particle' style (FxTool sync)", () => {
+describe("letter_collage 'particle' style", () => {
   it('emits style particle and forwards the density knobs when given', () => {
     const code = codeGenerator.generateCreateLetterCollage({
       text: 'DOTS',
@@ -230,10 +230,10 @@ describe("letter_collage 'particle' style (FxTool sync)", () => {
 });
 
 // =============================================================================
-// #3 — camera_animate schema sync
+// camera_animate schema shape
 // =============================================================================
 
-describe('CameraAnimatesParamsSchema — review fix #3 (mode/target dropped)', () => {
+describe('CameraAnimatesParamsSchema — no mode or target', () => {
   it('does not include mode or target in its shape', () => {
     // Zod's .shape exposes the declared keys.
     const keys = Object.keys(CameraAnimatesParamsSchema.shape);
@@ -256,7 +256,7 @@ describe('CameraAnimatesParamsSchema — review fix #3 (mode/target dropped)', (
 });
 
 // =============================================================================
-// FxTool alignment regression — new relations are wired everywhere
+// FxTool alignment — new relations are wired everywhere
 // =============================================================================
 
 describe('Relation alignment — group_morphs_to + moves_along_path', () => {
@@ -267,19 +267,19 @@ describe('Relation alignment — group_morphs_to + moves_along_path', () => {
 });
 
 // =============================================================================
-// agent_export MP4/WebM bitrate fix
+// agent_export MP4/WebM bitrate
 // =============================================================================
 
 // =============================================================================
-// 1.5.5 — MCP→FxTool symbol mismatches
+// MCP→FxTool symbol names
 // =============================================================================
 
-describe('Mask codegen — FxTool symbol mismatches (1.5.5)', () => {
+describe('Mask codegen — FxTool mask symbols', () => {
   // FxTool exposes app.applyMask/applyAnimatedMask/removeMask as convenience
   // wrappers (PinePaper's applyMask / applyAnimatedMask / removeMask), plus
   // app.maskingSystem.applyCustomMask
-  // for keyframe-based masks. Pre-1.5.5 the codegen called the non-existent
-  // app.maskSystem.* — "Masks aren't available in this build" was always thrown.
+  // for keyframe-based masks. There is no app.maskSystem.*; calling it would
+  // always throw "Masks aren't available in this build".
 
   it('batch_execute apply_mask: resolves item from id and calls app.applyAnimatedMask(item, preset, options)', () => {
     const code = codeGenerator.generateAgentBatchExecute({
@@ -332,12 +332,10 @@ describe('Mask codegen — FxTool symbol mismatches (1.5.5)', () => {
   });
 });
 
-describe('Widget export codegen — route through app.exportEngine (1.5.5)', () => {
-  // Pre-1.5.5 the codegen called app.exportWidget(opts) / app.exportWidgetHTML(opts)
-  // directly on the app object, but FxTool only exposes these on app.exportEngine
-  // (ExportEngine.exportWidget / ExportEngine.exportWidgetHTML). Result: every
-  // export_widget* call returned
-  // "Widget export not available".
+describe('Widget export codegen — route through app.exportEngine', () => {
+  // FxTool exposes exportWidget / exportWidgetHTML only on app.exportEngine
+  // (ExportEngine.exportWidget / ExportEngine.exportWidgetHTML), not on the app
+  // object; calling them there would return "Widget export not available".
 
   it('pinepaper_export_widget: calls app.exportEngine.exportWidget', () => {
     const code = codeGenerator.generateExportWidget({ download: false } as any);
@@ -352,8 +350,8 @@ describe('Widget export codegen — route through app.exportEngine (1.5.5)', () 
   });
 });
 
-describe('Other FxTool symbol mismatches (1.5.5)', () => {
-  // Three smaller renames discovered alongside the masks/widget audit.
+describe('Other FxTool symbol names', () => {
+  // Three smaller engine names the codegen must use.
 
   it('create_scene relations: calls app.addRelation(srcId, tgtId, …), not app.relationManager.addRelation(item, item, …)', () => {
     // The relations-in-scene codegen lives in generateCreateScene.
@@ -387,13 +385,12 @@ describe('Other FxTool symbol mismatches (1.5.5)', () => {
 });
 
 // =============================================================================
-// 1.5.6 — pinepaper_camera fit_view action
+// pinepaper_camera fit_view action
 // =============================================================================
 
-describe('pinepaper_camera fit_view action (1.5.6)', () => {
-  // FxTool added app.fitView() in commit f97fc60 specifically so this action
-  // and mobile gestures both work. The MCP needed to surface it as an action
-  // on the camera umbrella (replacing the wrongly-removed pinepaper_view).
+describe('pinepaper_camera fit_view action', () => {
+  // FxTool's app.fitView() serves this action and mobile gestures. The MCP
+  // surfaces it as an action on the camera umbrella.
   it('is documented in the pinepaper_camera tool description', async () => {
     const { PINEPAPER_TOOLS } = await import('../../tools/definitions.js');
     const camera = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_camera');
@@ -410,11 +407,11 @@ describe('pinepaper_camera fit_view action (1.5.6)', () => {
   });
 });
 
-describe('generateAgentExport — VideoEncoder NaN-bitrate fix', () => {
-  // Repro from a live MCP session:
+describe('generateAgentExport — VideoEncoder gets a numeric bitrate', () => {
+  // Without care the encoder throws:
   //   "Failed to read the 'bitrate' property from 'VideoEncoderConfig':
   //    Value is not of type 'unsigned long long'."
-  // Root cause: FxTool's ExportEngine._quickExportVideo hardcodes
+  // because FxTool's ExportEngine._quickExportVideo hardcodes
   // quality:undefined for mp4/webm, then _calculateBitrate(w, h, undefined)
   // → Math.round(base * undefined) → NaN. The MCP must (1) pass a numeric
   // `quality` (not just `bitrate`, which FxTool ignores) and (2) skip
@@ -466,10 +463,9 @@ describe('generateAgentExport — VideoEncoder NaN-bitrate fix', () => {
     expect(high).toContain('"compression":0.95');
   });
 
-  // 1.5.5 — duration was hardcoded to 5s; any longer play_timeline was
-  // silently truncated. Real bug surfaced live by an agent trying to render
-  // a 9-second mp4. baseVideoSettings.duration must respect the request.
-  it('respects requested duration for animated formats (no more 5s cap)', () => {
+  // baseVideoSettings.duration must respect the request; a fixed 5s would
+  // silently truncate any longer play_timeline.
+  it('respects requested duration for animated formats, not a fixed 5s', () => {
     const nineSec = codeGenerator.generateAgentExport({ ...baseInput, format: 'mp4', duration: 9 });
     // baseVideoSettings is a JS object literal in the generated IIFE — unquoted key.
     expect(nineSec).toMatch(/baseVideoSettings\s*=\s*\{[^}]*duration:\s*9\b/);
@@ -486,8 +482,7 @@ describe('generateAgentExport — VideoEncoder NaN-bitrate fix', () => {
     expect(code).toMatch(/baseVideoSettings\s*=\s*\{[^}]*duration:\s*5\b/);
   });
 
-  // The ceiling was 60s while the only delivery was one inline base64 string.
-  // It is VIDEO_MAX_DURATION_S now that mp4/webm are held in the studio's
+  // The ceiling is VIDEO_MAX_DURATION_S because mp4/webm are held in the studio's
   // export store and paged into a file — a duration past the inline ceiling on
   // a studio WITHOUT that store is refused by the emitted code, by name, so a
   // higher cap cannot turn into an out-of-memory.
@@ -496,15 +491,14 @@ describe('generateAgentExport — VideoEncoder NaN-bitrate fix', () => {
     expect(() => AgentExportInputSchema.parse({ platform: 'instagram', duration: 0 })).toThrow();
     expect(() => AgentExportInputSchema.parse({ platform: 'instagram', duration: VIDEO_MAX_DURATION_S + 1 })).toThrow();
     expect(() => AgentExportInputSchema.parse({ platform: 'instagram', duration: 30 })).not.toThrow();
-    // A ten-minute export is the point of the raise: it used to be unreachable
-    // regardless of how the bytes came back.
+    // A ten-minute export is accepted.
     expect(() => AgentExportInputSchema.parse({ platform: 'youtube', format: 'mp4', duration: 600 })).not.toThrow();
   });
 
   // GIF is not codec-bounded: _exportGIF hands gif.js a quality level, not a
   // bitrate target, so size scales with frames × dimensions instead of settling
   // near bitrate × duration. The editor UI has always stopped GIF presets at 15s
-  // while video goes to 60; before this cap the agent surface could request
+  // while video goes to 60; the cap keeps the agent surface from requesting
   // durations no human could pick through the UI.
   describe('GIF duration cap', () => {
     it('rejects a GIF longer than the cap, naming duration as the offending field', async () => {
@@ -556,10 +550,10 @@ describe('generateAgentExport — VideoEncoder NaN-bitrate fix', () => {
 });
 
 // =============================================================================
-// 1.5.6 — generator region (mirrors FxTool c81781c)
+// generator region (mirrors FxTool)
 // =============================================================================
 
-describe('pinepaper_execute_generator — optional region (1.5.6)', () => {
+describe('pinepaper_execute_generator — optional region', () => {
   // FxTool added `options.region = {x, y, width, height}` to executeGenerator
   // so generators can draw into a clipped sub-region instead of full-canvas.
   // MCP exposes it via ExecuteGeneratorInputSchema.region.

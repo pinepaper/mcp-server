@@ -5,7 +5,7 @@
  *
  * WHY. relationType is mirrored by hand, and the fixture is refreshed by hand,
  * so a new engine relation was invisible until someone noticed: FxTool #101
- * added on_event_play_sound and nothing here said so (D85). The parity test
+ * added on_event_play_sound and nothing here said so. The parity test
  * then makes the schema, every JSON enum copy and RELATION_TYPE_MAP follow the
  * fixture — this closes the step before it.
  *

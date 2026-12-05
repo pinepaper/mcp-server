@@ -3,11 +3,10 @@
  *
  * `executeCode`'s `success` says the CODE RAN. Almost every emitter in this
  * repo has its own verdict — `{ success: false, error }` when a guard finds a
- * subsystem missing, an engine call refuses, or a precondition is not met — and
- * nothing read it. Measured by a beta tester twice: two of five video chunks
- * silently lost under an outer `"success": true`, and a rigging session where
- * "app.riggingSystem unavailable" rode inside a success while the agent kept
- * building on a rig that did not exist.
+ * subsystem missing, an engine call refuses, or a precondition is not met. If
+ * nothing reads it, video chunks can be lost under an outer `"success": true`,
+ * or "app.riggingSystem unavailable" can ride inside a success while the agent
+ * keeps building on a rig that does not exist.
  *
  * The check is deliberately NARROW, and these tests pin the narrowness as much
  * as the catch: most emitters return a bare value — an id, a count, a list —

@@ -375,11 +375,10 @@ export class PinePaperStudioHandler {
    *
    * This package ships no evaluator. Code runs only through an executor the
    * HOST injected via `StudioHandlerConfig.executeCode`; otherwise the
-   * request is refused. Historically this path dynamically evaluated the
-   * message payload, which — combined with the old wildcard origin default —
-   * let any page holding a window reference run arbitrary code in the studio
-   * origin and read the result back over postMessage (CVE-class: cross-origin
-   * remote code execution; reported by Socket.dev 2026-08-01).
+   * request is refused. Evaluating the message payload here would let any
+   * page holding a window reference run arbitrary code in the studio origin
+   * and read the result back over postMessage (cross-origin remote code
+   * execution).
    */
   private async handleExecuteCode(
     message: BridgeMessage,

@@ -8,12 +8,8 @@
  * discovers is absent at call time, with an error that reads like the tool
  * broke rather than like it was never wired.
  *
- * `pinepaper_character` shipped in this state (b06fcde, 2026-09-02): the
- * definition, the toolkit entry, the minimal description, the manifest count
- * and nine READMEs all landed; the handler case, the zod schema and the emitter
- * did not. The irony is on the record — that commit's own message says the
- * character layer "was reachable from the cloud's build script and from nowhere
- * else, which by this project's own rule means it did not exist."
+ * A tool can have its definition, toolkit entry, description, manifest count
+ * and READMEs while its handler case, zod schema and emitter are missing.
  *
  * This guard is a RATCHET, like __tests__/relations-contract.js in FxTool:
  * KNOWN_ORPHANS may only shrink. Deleting a name from it means the tool was
@@ -31,10 +27,10 @@ const read = (p: string) => readFileSync(join(SRC, p), 'utf-8');
 /**
  * Tools defined but not reachable. Each needs the reason it is here.
  *
- * EMPTY as of 2026-09-11. `pinepaper_character` was the last entry and is now
- * wired: `src/character/` carries the concept graph, the composed depictions
- * and `performCharacter` vendored from mcp-cloud, and the handler routes its
- * ops through the EXISTING create_item and keyframe_animate emitters. Adding a
+ * EMPTY. `pinepaper_character` is wired: `src/character/` carries the concept
+ * graph, the composed depictions and `performCharacter` vendored from
+ * mcp-cloud, and the handler routes its ops through the EXISTING create_item
+ * and keyframe_animate emitters. Adding a
  * name back means a second phantom shipped, and that needs a reason in writing
  * here, not a silent append.
  */

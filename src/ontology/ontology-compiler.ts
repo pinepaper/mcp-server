@@ -1,5 +1,5 @@
 /**
- * OntologyCompiler (S12-E3) — the reverse of DesignGraph.
+ * OntologyCompiler — the reverse of DesignGraph.
  *
  * Ported from FxTool/js/ontology/OntologyCompiler.js to typed TypeScript. Compiles
  * a pp:-namespaced JSON-LD document (typed nodes + structural edges like pp:onTopOf)

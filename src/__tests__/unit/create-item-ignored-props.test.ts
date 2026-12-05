@@ -2,8 +2,8 @@
  * create_item names the properties it could not act on.
  *
  * `properties` is free-form and the engine's create() returns an item whatever
- * it is given, so {blur, backdropBlur, backdropFilter} produced a crisp shape
- * and a successful call (round 5 R, 1.28). The allowlist is generated from the
+ * it is given, so {blur, backdropBlur, backdropFilter} would produce a crisp shape
+ * and a successful call. The allowlist is generated from the
  * engine; these tests pin both halves — the unknown is reported, and nothing
  * the engine or this emitter does read is reported as unknown.
  */
@@ -46,7 +46,7 @@ describe('create_item reports unread properties', () => {
     const circleProps = Object.fromEntries(all.filter((k) => !TEXT_ONLY.includes(k)).map((k) => [k, 1]));
     expect(gen.generateCreateItem({ itemType: 'circle', position: { x: 0, y: 0 }, properties: circleProps })).not.toContain('ignoredProperties');
     // width is read by create() for every type, but on text only into the item's authored record: it does not
-    // size the text (TXTWRAP40, measured on production), so text reports it and names maxWidth. text-wrap-40.test.ts.
+    // size the text, so text reports it and names maxWidth. text-wrap-40.test.ts.
     const textProps = Object.fromEntries(all.filter((k) => k !== 'width').map((k) => [k, 1]));
     expect(gen.generateCreateItem({ itemType: 'text', position: { x: 0, y: 0 }, properties: textProps })).not.toContain('ignoredProperties');
   });

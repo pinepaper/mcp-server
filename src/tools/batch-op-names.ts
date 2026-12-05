@@ -3,12 +3,9 @@
  *
  * Each op type grew its own prefixed names (relationOptions, effectParams, generatorParams, maskPreset …) while the
  * standalone tools say params / options / preset / region, and pinepaper_animate takes intensity / speed / delay at
- * its top level. An agent that learned one tool wrote the other's names, and the value was dropped: reported as an
- * ignored argument at best, and in silence where the name happened to belong to another op type (`speed` on an
- * animate op, `preset` on a mask op). Measured live before this change:
- *   animate  animationOptions { intensity, speed, delay } → none applied, nothing reported
- *   relation params { radius }                            → not applied (reported)
- *   apply_mask preset 'iris'                              → not applied, nothing reported
+ * its top level. An agent that learned one tool writes the other's names, and untranslated the value would be dropped:
+ * reported as an ignored argument at best, and in silence where the name belongs to another op type (`speed` on an
+ * animate op, `preset` on a mask op).
  *
  * So the batch translates them before anything runs, and the reply lists each translation. The batch's own name
  * wins when both are given: the other one is left in place, where the ignored-argument check reports it.

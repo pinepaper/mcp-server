@@ -142,11 +142,63 @@ export function matchRestrictedTerm(line, hashes = RESTRICTED_TERM_HASHES) {
   return false;
 }
 
+// How the product was built is not part of the public record: bug-tracking codes, a person's home folder, a
+// private session link. Tokens that look like a code but are ordinary names go in ALLOWED_CODE_TOKENS.
+export const ALLOWED_CODE_TOKENS = new Set(['FLOAT16', 'FLOAT32', 'FLOAT64', 'BFLOAT16', 'ARGB32', 'RGBA32', 'SHA1', 'UTF16', 'ISO8601', 'WCAG21', 'WCAG22']);
+export const HISTORY_PATTERNS = [
+  { id: 'tracking-code', regex: /(?<![A-Za-z0-9_])(?:[A-Z]{5,}[0-9]{2,3}|B[0-9]{2,3})(?![A-Za-z0-9_])/g },
+  { id: 'local-home-path', regex: /\/(?:Users|home)\/(?!(?:[a-z]|alice|bob|me|you|user|username|name|runner|example|test|someone|jane|john)\/)[a-z][a-z0-9_.-]*\//g },
+  { id: 'session-link', regex: new RegExp('claude\\.ai/code/' + 'session_', 'g') },
+];
+
+export function matchHistory(line) {
+  for (const p of HISTORY_PATTERNS) {
+    p.regex.lastIndex = 0;
+    for (const m of String(line).matchAll(p.regex)) {
+      if (p.id === 'tracking-code' && (ALLOWED_CODE_TOKENS.has(m[0]) || m[0].startsWith('FAKE'))) continue;
+      return p.id;
+    }
+  }
+  return null;
+}
+
 export function matchInternalLeak(line, hashes = RESTRICTED_TERM_HASHES) {
   for (const p of INTERNAL_LEAK_PATTERNS) {
     if (p.regex.test(line)) return p.id;
   }
-  return matchRestrictedTerm(line, hashes) ? 'restricted-term' : null;
+  if (matchRestrictedTerm(line, hashes)) return 'restricted-term';
+  return matchHistory(line);
+}
+
+/** Lines added by the staged changes, as { file, line, text }. */
+export function stagedAddedLines(rootDir = REPO_ROOT) {
+  const out = execFileSync('git', ['-C', rootDir, 'diff', '--cached', '-U0', '--no-color', '--diff-filter=ACMR'], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  const lines = [];
+  let file = null;
+  let lineNo = 0;
+  for (const raw of out.split('\n')) {
+    if (raw.startsWith('+++ ')) { file = raw.slice(4).replace(/^b\//, ''); continue; }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) { lineNo = Number(hunk[1]); continue; }
+    if (raw.startsWith('+') && file && !isExcludedRelPath(file) && !BINARY_EXTENSIONS.has(extname(file).toLowerCase())) {
+      lines.push({ file, line: lineNo, text: raw.slice(1) });
+      lineNo++;
+    }
+  }
+  return lines;
+}
+
+/** Findings in a commit message (comment lines, which git drops, are skipped). */
+export function scanMessage(text) {
+  return String(text)
+    .split('\n')
+    .map((t, i) => ({ line: i + 1, text: t }))
+    .filter(({ text: t }) => !t.startsWith('#'))
+    .map(({ line, text: t }) => ({ line, rule: matchInternalLeak(t), snippet: t.trim().slice(0, 160) }))
+    .filter((m) => m.rule);
 }
 
 export function scanDirectoryForInternalLeaks(targetDir, opts = {}) {
@@ -202,8 +254,14 @@ function parseArgs(argv) {
       }
       targets.push({ dir: resolve(val), forceWalk: true });
       i++;
+    } else if (arg === '--staged') {
+      targets.push({ staged: true });
+    } else if (arg === '--message') {
+      targets.push({ message: argv[++i] });
+    } else if (arg === '--commits') {
+      targets.push({ commits: argv[++i] });
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node scripts/check-internal-leaks.mjs [--dir <path>] [--partner <path>] [--json]');
+      console.log('Usage: node scripts/check-internal-leaks.mjs [--dir <path>] [--partner <path>] [--staged] [--message <file>] [--commits <range>] [--json]');
       process.exit(0);
     }
   }
@@ -213,8 +271,40 @@ function parseArgs(argv) {
   return { targets, json };
 }
 
+function runSpecialTargets(targets) {
+  // --staged / --message / --commits: print findings, exit 1 on any.
+  const found = [];
+  for (const t of targets) {
+    if (t.staged) {
+      for (const l of stagedAddedLines()) {
+        const rule = matchInternalLeak(l.text);
+        if (rule) found.push(`${l.file}:${l.line} [${rule}] ${l.text.trim().slice(0, 120)}`);
+      }
+    } else if (t.message) {
+      for (const m of scanMessage(readFileSync(t.message, 'utf8'))) found.push(`commit message line ${m.line} [${m.rule}] ${m.snippet}`);
+    } else if (t.commits) {
+      const log = execFileSync('git', ['-C', REPO_ROOT, 'log', '--format=%H%x00%B%x01', t.commits], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+      for (const entry of log.split('\x01')) {
+        const [sha, body] = entry.replace(/^\n/, '').split('\x00');
+        if (!sha || body === undefined) continue;
+        for (const m of scanMessage(body)) found.push(`${sha.slice(0, 7)} message line ${m.line} [${m.rule}] ${m.snippet}`);
+      }
+    }
+  }
+  if (found.length) {
+    console.error(`❌ check-internal-leaks: ${found.length} finding(s):`);
+    for (const f of found) console.error('  ' + f);
+    console.error('Write it without the internal reference (see CONTRIBUTING.md, "Public repository hygiene").');
+    process.exit(1);
+  }
+  console.log('✅ check-internal-leaks: nothing internal found');
+  process.exit(0);
+}
+
 if (import.meta.main || process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { targets, json } = parseArgs(process.argv.slice(2));
+  const { targets: all, json } = parseArgs(process.argv.slice(2));
+  if (all.some((t) => t.staged || t.message || t.commits)) runSpecialTargets(all.filter((t) => t.staged || t.message || t.commits));
+  const targets = all;
   const reports = targets.map((t) => scanDirectoryForInternalLeaks(t.dir, { forceWalk: t.forceWalk }));
   const totalMatches = reports.reduce((acc, r) => acc + r.matches.length, 0);
 

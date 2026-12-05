@@ -1,18 +1,17 @@
 /**
- * The mcp-server half of the engine media queue (FxTool claude/engine-media-queue,
- * tester queue 2026-10-14). Each block fails on the branch before it.
+ * The mcp-server half of the engine media features.
  *
  *  - Emitter       jitter is ±jitter px from birth (jitterGrow keeps the ramp),
- *                  the burst cap is 10000 (2000 before), spin is clockwise,
+ *                  the burst cap is 10000, spin is clockwise,
  *                  a capped fade warns. The reply names the count the studio
  *                  actually drew, read back from the spec it stored.
- *  - 9 TABNUM      tabularFigures.applied comes from app.tabularFiguresReport,
+ *  - Tabular figures  tabularFigures.applied comes from app.tabularFiguresReport,
  *                  never from the request flag; without it, 'unverified'.
- *  - 17 RADIALOFFSET  a radial gradient's origin and radius come from the
+ *  - Radial gradient  a radial gradient's origin and radius come from the
  *                  created item's bounds, not the requested x/y and 50 px.
- *  - 21 PLATFORMOVERRIDE  a named preset that sizes the file away from the
+ *  - Platform preset  a named preset that sizes the file away from the
  *                  canvas is said; the canvas itself is never resized.
- *  - 12 fillOpacity / fillColor 'none' on text create and modify.
+ *  - fillOpacity / fillColor 'none' on text create and modify.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -207,7 +206,7 @@ describe('17 RADIALOFFSET: a radial gradient is centred on the created item, not
     expect(s.item.fillColor.destination).toEqual([550, 400]);
   });
 
-  it('a linear gradient fits the item top to bottom, as app.create does (FIREFLY31)', () => {
+  it('a linear gradient fits the item top to bottom, as app.create does', () => {
     const code = codeGenerator.generateCreateItem(CreateItemInputSchema.parse({ itemType: 'rectangle', position: { x: 200, y: 200 }, properties: { fillColor: { ...G, type: 'linear' } } }) as never);
     expect(code).not.toContain('[150, 150]');
     const run = new Function('__stub', `const app = { create: () => __stub, historyManager: { saveState() {} } };\n${code}\nreturn item.fillColor;`);

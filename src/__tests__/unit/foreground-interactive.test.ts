@@ -1,5 +1,5 @@
 /**
- * Owner 2026-11-14: foreground generators (the studio's ui, infographics and captions categories) default to
+ * Foreground generators (the studio's ui, infographics and captions categories) default to
  * interactive: true, so their parts are editable items and pinepaper_group ungroup can release them. The caller's
  * own interactive wins, and background generators are untouched.
  */

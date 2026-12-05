@@ -179,7 +179,7 @@ describe('Schema Validation', () => {
   // Defaults here are asserted against FxTool's RelationRegistry
   // _registerStructuralRelations() rule params. If FxTool changes a default, these
   // should fail — that is the point.
-  describe('Structural layout params (S12-E1)', () => {
+  describe('Structural layout params', () => {
     it('on_top_of / below default to a flush, centered stack', () => {
       for (const S of [OnTopOfParamsSchema, BelowParamsSchema]) {
         const p = S.parse({});
@@ -280,7 +280,7 @@ describe('Schema Validation', () => {
     });
   });
 
-  describe('Event-driven scene chains (S11)', () => {
+  describe('Event-driven scene chains', () => {
     it('OnEventFireAfterParamsSchema defaults + canvas timeline', () => {
       const p = OnEventFireAfterParamsSchema.parse({});
       expect(p.delay).toBe(1000);
@@ -377,7 +377,7 @@ describe('Schema Validation', () => {
       expect(result.success).toBe(true);
     });
 
-    it('leaves easing unset when not provided, so an appended key keeps the existing easing (SQUASH35)', () => {
+    it('leaves easing unset when not provided, so an appended key keeps the existing easing', () => {
       const result = KeyframeSchema.parse({
         time: 0,
         properties: { opacity: 1 },

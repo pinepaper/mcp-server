@@ -131,8 +131,8 @@ export function readCanvasPixels(): string | null {
  *
  * The page's own controls (a button, an input, a toolbar, a slider, and an element that holds them) are not counted as
  * part of the picture: the hosted editor keeps its zoom buttons, artboard label and panel toggle over the canvas, and
- * counting them sent every screenshot there to the element method, controls included, with no way to ask for the
- * design alone (review of #102, B1). They are named in `controls`.
+ * counting them would send every screenshot there to the element method, controls included, with no way to ask for
+ * the design alone. They are named in `controls`.
  */
 export function readCanvasWhenItIsThePicture(opts?: { raw?: boolean }): CanvasReadOutcome {
   const raw = !!(opts && opts.raw);
@@ -333,10 +333,10 @@ export interface BrowserControllerConfig {
   /**
    * What navigations wait for (default: 'domcontentloaded').
    *
-   * Every goto/reload used to be networkidle2, which asks for two-or-fewer
-   * connections held for half a second — a bar Studio never clears behind a
-   * proxy, or with analytics and polling sockets open. Connect then burned the
-   * entire timeout and failed against a page that had been usable for seconds.
+   * Not networkidle2, which asks for two-or-fewer connections held for half a
+   * second — a bar Studio never clears behind a proxy, or with analytics and
+   * polling sockets open, so connect would spend the entire timeout and fail
+   * against a page that had been usable for seconds.
    * Readiness is waitForPinePaper()'s job; a navigation only has to hand us a
    * document.
    */
@@ -1091,16 +1091,15 @@ export class PinePaperBrowserController {
   }
 
   // ---------------------------------------------------------------------------
-  // IDLE PAUSE (#45). With a scene loaded and nothing asked of it, the studio's
-  // live preview kept animating: 1.49 cores for a 400-item scene on a fast
-  // machine, 0.44 on the tester's VM. Nobody watches a headless preview. After
+  // IDLE PAUSE. With a scene loaded and nothing asked of it, the studio's live
+  // preview keeps animating and holds CPU. Nobody watches a headless preview. After
   // PINEPAPER_IDLE_PAUSE_SECONDS (default 2 headless, 30 headed; 0 = never) with no tool call in
   // progress, the page is frozen (CDP Page.setWebLifecycleState), which stops
-  // its timers and animation frames: 0.03 cores. The next tool call thaws it
-  // first. A thawed page came back "hidden", with no animation frames, so focus
+  // its timers and animation frames. The next tool call thaws it first. A
+  // thawed page comes back "hidden", with no animation frames, so focus
   // emulation is switched on as it thaws, and the preview runs again. Exports
   // render each frame at its exact time, so a pause changes nothing in a file
-  // (frame digests identical across a freeze, measured).
+  // (frame digests are identical across a freeze).
   // ---------------------------------------------------------------------------
   private activity = 0;
   private frozen = false;
@@ -1279,7 +1278,7 @@ export class PinePaperBrowserController {
   /**
    * The last canvas size seen on a healthy page. A relaunched browser comes
    * up at the studio's default (800x600), so without this a session that
-   * died idle came back at the wrong size, silently (M6, 2026-10-02).
+   * died idle would come back at the wrong size, silently.
    */
   private lastCanvasSize: { width: number; height: number } | null = null;
 
@@ -1594,9 +1593,9 @@ export class PinePaperBrowserController {
         screenshot,
       };
     } catch (error) {
-      // A stale frame used to hard-fail here forever: isConnected stayed true,
-      // so every later call hit the same error until the caller manually
-      // disconnected — and disconnect+connect relaunches the browser, losing
+      // A stale frame would otherwise hard-fail here forever: isConnected stays
+      // true, so every later call hits the same error until the caller manually
+      // disconnects — and disconnect+connect relaunches the browser, losing
       // the canvas. Re-bind to the live page and retry ONCE instead.
       const recovery = PinePaperBrowserController.isStaleFrameError(error) ? await this.recoverSession() : false;
       if (recovery) {
@@ -1682,14 +1681,12 @@ export class PinePaperBrowserController {
       //   2. the canvas's own pixels, when they are what the page shows in the canvas's box;
       //   3. the canvas element as the page shows it, with the reason 2 was not used.
       //
-      // THE CANVAS'S OWN PIXELS ARE NOT ALWAYS THE PICTURE (review of #97; the owner took the recommendation on
-      // 2026-12-04: keep the canvas read as the default, fall back to the element screenshot). canvas.toDataURL() holds
-      // only what that canvas drew. Over a coloured page, a stage drawn beneath it, an overlay, or under a CSS transform
-      // it was transparent or wrong where the element screenshot showed the picture (measured: element 0,0,255,255,
-      // canvas read 0,0,0,0). The read is used only when the page shows nothing else in the canvas's box; otherwise the
-      // element screenshot is taken, as before canvasOnly existed, and the reason is kept.
-      // `fallback: false` asks for the canvas's own pixels whatever the page shows (what canvasOnly: true returned before
-      // the fallback existed): the studio's frame is not asked for, and the reply says how the pixels differ from the
+      // THE CANVAS'S OWN PIXELS ARE NOT ALWAYS THE PICTURE: the canvas read is the default, with the element screenshot
+      // as the fallback. canvas.toDataURL() holds only what that canvas drew. Over a coloured page, a stage drawn beneath
+      // it, an overlay, or under a CSS transform it is transparent or wrong where the element screenshot shows the
+      // picture. The read is used only when the page shows nothing else in the canvas's box; otherwise the element
+      // screenshot is taken, and the reason is kept.
+      // `fallback: false` asks for the canvas's own pixels whatever the page shows: the studio's frame is not asked for, and the reply says how the pixels differ from the
       // page, in differsFromPage.
       let controlsShown: string[] | undefined;
       if (opts.canvasOnly === true) {
@@ -1840,7 +1837,7 @@ export class PinePaperBrowserController {
   reloadDeclined: { buildId: string; liveBuildId: string; reason?: string } | null = null;
 
   /**
-   * Put the studio on the live build when it is on an old one (FxTool D92: PinePaperAgent.reloadIfStale checks
+   * Put the studio on the live build when it is on an old one (PinePaperAgent.reloadIfStale checks
    * /build.json, and when stale lets the new service worker activate and reloads the page). Everything on the canvas
    * goes with the old page, so callers use it only where the canvas is empty or about to be emptied: a fresh
    * connect and clear_canvas. Resolves with the two builds when it reloaded, null when there was nothing to do (or
@@ -1855,7 +1852,7 @@ export class PinePaperBrowserController {
 })()`) as { reloading?: boolean; stale?: boolean; fromBuild?: string; toBuild?: string; buildId?: string; liveBuildId?: string; reason?: string } | null;
     // A stale page the studio would not reload: it reloads a tab once per live build, and a cache that still serves
     // the old build brings it back on the old one. Kept so clear_canvas and the export refusal can say a clear will not
-    // help (found live 2026-11-21: the refusal sent an agent to clear_canvas, which then succeeded silently, forever).
+    // help, rather than send an agent to clear_canvas in a loop.
     this.reloadDeclined = first && !first.reloading && first.stale === true && first.buildId && first.liveBuildId && first.buildId !== first.liveBuildId
       ? { buildId: first.buildId, liveBuildId: first.liveBuildId, reason: first.reason }
       : null;
@@ -1943,19 +1940,16 @@ export class PinePaperBrowserController {
         this.launchOptions(
           useHeadless,
           this.launchArgs(viewportWidth, viewportHeight, [
-            // '--disable-gpu' USED TO BE HERE, AND IT TURNED OFF WEBGL.
+            // NO '--disable-gpu': IT TURNS OFF WEBGL.
             //
-            // It was carried in as a headless convention under "optimization
-            // flags", and the cost was never measured: with it, webgl1 and
-            // webgl2 both report false in the page, so world3d, drawShaderArt,
-            // drawFormulaArt and every shader aura (liquid_metal, caustics,
-            // heatmap, gem_smoke, electric_arc, vortex) were dead through this
-            // controller. liquid_metal and drawFormulaArt still answered
-            // success:true and rendered nothing — the flag turned a whole
-            // class of features into silent no-ops.
+            // With it, webgl1 and webgl2 both report false in the page, so
+            // world3d, drawShaderArt, drawFormulaArt and every shader aura
+            // (liquid_metal, caustics, heatmap, gem_smoke, electric_arc, vortex)
+            // would be dead through this controller, some of them still
+            // answering success:true while rendering nothing.
             //
-            // Removing it lets Chrome use the real GPU where there is one (on
-            // this Mac, WebGL2 through Metal ANGLE). --enable-unsafe-swiftshader
+            // Without it Chrome uses the real GPU where there is one (on macOS,
+            // WebGL2 through Metal ANGLE). --enable-unsafe-swiftshader
             // then covers the case there is NOT: Chrome stopped falling back to
             // software GL silently, so without the flag a headless server or a
             // container gets no WebGL at all rather than a slow one. "Unsafe"

@@ -1,7 +1,6 @@
 /**
  * pinepaper_rigging play_pose_sequence: inline angles are DEGREES, as documented and as add_pose_keyframe takes them.
- * Measured on production 2026-11-29: a bone of length 150 swung to "10" ended at 213 degrees and "170" at 20,
- * because the keys reached the engine's radian-reading playPoseSequence unconverted.
+ * The engine's playPoseSequence reads radians, so the keys are converted before they reach it.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

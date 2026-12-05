@@ -16,8 +16,8 @@ export type AssetSourceStatus = 'ok' | 'timeout' | 'error';
 
 /**
  * Upper bound on one repository's search. The adapters' fetch() calls carry no
- * timeout of their own, so one stalled connection used to hold the whole
- * aggregated search open for tens of seconds.
+ * timeout of their own, so without this one stalled connection would hold the
+ * whole aggregated search open.
  */
 const SOURCE_TIMEOUT_MS = 4000;
 

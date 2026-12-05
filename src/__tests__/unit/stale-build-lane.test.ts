@@ -1,6 +1,6 @@
 /**
- * #40: a studio on an old build warned on every export to start a new job, which the lane does not have. Starting
- * over (clear_canvas) now loads the live build first, and the warning names a step every toolkit has.
+ * A studio on an old build is told a step every toolkit has: starting over (clear_canvas) loads the live build
+ * first, and the warning names it rather than starting a new job, which the lane does not have.
  */
 import { describe, it, expect } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';

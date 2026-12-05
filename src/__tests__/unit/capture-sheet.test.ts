@@ -1,8 +1,7 @@
 /**
  * pinepaper_capture_frames `sheet` (G3): one tiled image of the film, saved to
- * a file, plus the rubric the agent scores it against. Verified live against
- * pinepaper.studio (sized capture, FxTool #42): a 15 s scene at every: 1 is
- * one 15-tile JPEG of 66 KB, and the tool result is ~1.7k characters.
+ * a file, plus the rubric the agent scores it against. A 15 s scene at
+ * every: 1 is one 15-tile JPEG, and the tool result stays small.
  */
 
 import { describe, it, expect } from 'bun:test';

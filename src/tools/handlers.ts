@@ -307,17 +307,15 @@ export { getExportDir };
 // minutes the schema allows is ~77 MB. Deliverable across the bridge, useless
 // pasted into a response.
 // Stills join them too. The threshold below is in CHARACTERS of base64, and a
-// 59 KB 1920x1080 PNG is ~79k of them: under the threshold, so it came back
-// inline, and over the token limit of the client reading it (a Halloween
-// look-frame session, 2026-09-29), while bigger PNGs saved to a file. Same
-// format, two shapes, decided by file size. An image is never useful as
-// base64 in a text result, so png/jpg/webp always save and name the path.
+// 59 KB 1920x1080 PNG is ~79k of them: under the threshold, yet over the token
+// limit of a client reading it inline. An image is never useful as base64 in a
+// text result, so png/jpg/webp always save and name the path, whatever their size.
 /** A caller's label inside a file name: letters, digits, - and _ only, so it can never name a folder ("x/../../y"). */
 export const fileLabel = (label: unknown): string => String(label ?? '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'export';
 /**
- * After the soundtrack was re-encoded to AAC, the studio's summary still described the Opus file: the read-back then
- * reported a codec mismatch on a file that was right, and the Opus warning stayed beside audioDelivered. The summary
- * is made to describe the delivered file; what the studio first wrote stays under audioDelivered.
+ * After the soundtrack is re-encoded to AAC, the studio's summary still describes the Opus file, so the read-back would
+ * report a codec mismatch on a correct file and the Opus warning would sit beside audioDelivered. The summary is made
+ * to describe the delivered file; what the studio first wrote stays under audioDelivered.
  */
 export function markAudioDelivered(exportResult: unknown): void {
   const r = exportResult as { video?: Record<string, unknown>; probe?: { audio?: Record<string, unknown> | null }; warnings?: unknown; fidelity?: { warnings?: unknown } } | null;
@@ -329,12 +327,12 @@ export function markAudioDelivered(exportResult: unknown): void {
   if (r.fidelity && Array.isArray(r.fidelity.warnings)) r.fidelity.warnings = r.fidelity.warnings.filter(keep);
 }
 export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp']);
-// 500_000 was chosen against the bridge's limits, not the CALLER's. A pilot
-// session hit a 263K-character end_job result — comfortably under this, so it
-// was returned inline, and over the tool-result limit of the client reading
-// it, so the agent could not read its own verification step. A value that
-// lets a result through to be rejected downstream is the wrong value; saving
-// to a file and naming the path costs one line of text and always works.
+// Set against the CALLER's tool-result limit, not the bridge's: a result of a
+// few hundred thousand characters crosses the bridge but is rejected by the
+// client reading it, so the agent could not read its own verification step. A
+// value that lets a result through to be rejected downstream is the wrong
+// value; saving to a file and naming the path costs one line of text and
+// always works.
 const SAVE_THRESHOLD_BYTES = 180_000; // ~180KB base64 ≈ 135KB decoded
 
 /**
@@ -342,8 +340,8 @@ const SAVE_THRESHOLD_BYTES = 180_000; // ~180KB base64 ≈ 135KB decoded
  *
  * FxTool's runGenerated defaults to a 10s async-tail timeout — right for a
  * scene-building script that has no business running longer, and fatal for an
- * export, which renders frame by frame and is capped at 600s of footage. The
- * export died at ten seconds with a PP_TIMEOUT that read like a bug in the
+ * export, which renders frame by frame and is capped at 600s of footage: it
+ * would die at ten seconds with a PP_TIMEOUT that reads like a bug in the
  * scene. This raises the budget rather than bypassing the governor, so the
  * report, the item budget and the seeded PRNG all survive.
  *
@@ -668,7 +666,7 @@ async function saveExportToFile(
   const filePath = saveOpts?.filePath ?? join(exportDir, fileName);
 
   // A data URL is decoded (base64 or percent-encoded); plain text (SVG, captions) is written as UTF-8. Nothing to
-  // write is the `export` or `save` step's failure, named — it used to write a 0-byte file and report it saved.
+  // write is the `export` or `save` step's failure, named, never a 0-byte file reported as saved.
   let buffer: Buffer;
   try {
     buffer = bytesForSave(data, `the ${format} export`);
@@ -736,12 +734,11 @@ async function streamRetainedExportToFile(
 
   // A READ THAT FAILS ON SIZE IS NOT A READ THAT FAILS.
   //
-  // A 17 MB memphis chunk died on its FOURTH 4 MB read — three had already
-  // landed — with "Failed to write data to data pipe". That is CDP refusing to
-  // carry one oversized value across the bridge, not the store refusing to
-  // serve it: the render had succeeded and the bytes were sitting right there.
-  // The loop abandoned the whole export anyway, and the caller was left with an
-  // error that explained the bytes were still held and no way to go get them.
+  // A large chunk can fail part-way with "Failed to write data to data pipe".
+  // That is CDP refusing to carry one oversized value across the bridge, not
+  // the store refusing to serve it: the render succeeded and the bytes are still
+  // held. Abandoning the whole export there would leave the caller with an error
+  // and no way to get the bytes.
   //
   // So a transport failure halves the request and asks again, down to a floor,
   // before giving up. The offset does not move, so a retry costs one re-read,
@@ -910,7 +907,7 @@ export interface HandlerOptions {
    * The HOST runs the generated code later (the hosted service records each
    * call and replays it when the scene renders). The agent is then told the
    * step was recorded, not handed a script and told to paste it into a
-   * console it does not have (D36: through the cloud connector most canvas
+   * console it does not have (through the cloud connector most canvas
    * tools read as "returned code instead of executing"). The code still
    * travels, in _meta (CODE_META_KEY), for the host to record.
    */
@@ -930,19 +927,19 @@ export interface HandlerOptions {
 }
 
 /** Where a generated script travels for a host to record, beside the agent-visible text. */
-/** Relation types registered with register_custom_relation in this server session (gate D2). */
+/** Relation types registered with register_custom_relation in this server session. */
 export const CUSTOM_RELATION_NAMES = new Set<string>();
 
 /**
  * Tools whose browser work legitimately outlasts the governor's 10 s default.
  * The first detection call downloads and initialises a model, which on a cold
- * page took longer than 10 s and died as a timeout (gate C10, 1.6.19).
+ * page can take longer than 10 s.
  */
 const LONG_GOVERNOR_BUDGET_MS: Record<string, number> = {
   pinepaper_detect_objects: 120_000,
   pinepaper_extract_object: 120_000,
-  // The pose model runs on every sampled frame of a video (up to maxFrames, default 600): the 10 s default timed out
-  // on a 3 s clip on prod (2026-11-21).
+  // The pose model runs on every sampled frame of a video (up to maxFrames, default 600), which outlasts the 10 s
+  // default even on a short clip.
   pinepaper_video_to_animation: 300_000,
 };
 
@@ -1115,8 +1112,8 @@ export function engineReceipts(report: Record<string, unknown> | undefined | nul
 }
 
 /**
- * agent_export answered from the export's own result and never read the run's report (AR-1 R2): an export's engine
- * warnings and receipts are now on the reply like every other tool's — a text line an agent reads, and _meta.
+ * An export's engine warnings and receipts go on the reply like every other tool's (a text line an agent reads, and
+ * _meta), not only into the export's own result.
  */
 export function withEngineReport(result: CallToolResult, report: Record<string, unknown> | undefined | null): CallToolResult {
   if (!report || result.isError) return result;
@@ -1132,7 +1129,7 @@ export function withEngineReport(result: CallToolResult, report: Record<string, 
 }
 
 
-/** B45 option D: the delivered file's audio, in the result and its words. */
+/** The delivered file's audio, in the result and its words. */
 function audioDeliveryFields(d: AudioDelivery): Record<string, unknown> {
   if (d.action === 'transcoded') return { audioDelivered: { ...d.audio, preRemux: d.preRemux, note: 'file.sha256 is the delivered file. The studio file hash, bitExact and provenance describe the bytes before the audio was re-encoded; its frameHashes still describe the video, which was copied unchanged.' } };
   if (d.action === 'kept-opus') return { audioNote: d.note };
@@ -1171,12 +1168,12 @@ function executedResult(
     // agent can act on keyframe_track_replaced without parsing prose.
     const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
     if (engineWarnings.length) governor.engineWarnings = engineWarnings;
-    // A call that created NOTHING is the signal that matters, so 0 is always said (owner's decision, review of #97);
+    // A call that created NOTHING is the signal that matters, so 0 is always said;
     // a routine positive count only with PINEPAPER_VERBOSE=1.
     if (items && typeof items.created === 'number' && (items.created === 0 || env('PINEPAPER_VERBOSE') === '1')) governor.itemsCreated = items.created;
     if ((report.guard as { tripped?: boolean } | undefined)?.tripped) governor.loopGuardTripped = true;
     if (Object.keys(governor).length) resultObj.governor = governor;
-    // AR-1 R2: what each engine call did with what it was given (FxTool js/core/Receipt.js) — only when a call
+    // What each engine call did with what it was given (FxTool js/core/Receipt.js) — only when a call
     // renamed, fell back, dropped or warned; a run whose calls all applied as asked adds nothing.
     const receipts = engineReceipts(report);
     if (receipts) resultObj.receipts = receipts;
@@ -1184,11 +1181,9 @@ function executedResult(
 
   // THE CODE ECHO WAS 90% OF THE RESPONSE, AND THE AGENT WROTE THE REQUEST.
   //
-  // Measured on a 50-item batch create: 8,740 characters of echoed source
-  // against 983 characters of actual result. A tester's cost study found the
-  // same thing from outside — response verbosity alone was 86% of the native
-  // path's token cost, and it is what makes enumerating 50 creates through
-  // tools 33x more expensive than a loop that produces the same picture.
+  // On a 50-item batch create the echoed source is roughly nine times the size
+  // of the actual result, and that verbosity dominates the token cost of
+  // building a scene through individual tool calls.
   //
   // On a SUCCESSFUL browser run the code has already done its job and the
   // caller knows what it asked for. It is still returned where it is the
@@ -1286,22 +1281,20 @@ export function noteFrozenOutput(exportResult: unknown, sceneMotion: unknown): v
 }
 
 /**
- * A CLAIM THE NUMBERS NEXT TO IT CONTRADICT (tester, 1.6.36). The studio sets video.bitrateCeilingHeld: true
- * whenever the file is within 10% OVER the target, and warns only past that, so a file 7% over its ceiling was
- * reported as having held it. The flag is set from the file's own achievedBitrate and the target beside it.
+ * A CLAIM THE NUMBERS NEXT TO IT CONTRADICT. The studio sets video.bitrateCeilingHeld: true whenever the file is
+ * within 10% OVER the target, and warns only past that, so a file 7% over its ceiling would read as having held it.
+ * The flag is set from the file's own achievedBitrate and the target beside it.
  */
 /**
- * WHICH ENCODER MADE THIS FILE (BITRATE34). A bitrate overshoot moved between releases because the encoder did: an
- * export with no format became WebM (VP9), and a deterministic MP4 that software H.264 cannot repeat moves to the
- * hardware one. The studio records each piece (video.encode.codec, video.hardwareAcceleration, video.bitrateMode) in
+ * WHICH ENCODER MADE THIS FILE. A bitrate overshoot depends on which encoder ran: an export with no format is WebM
+ * (VP9), and a deterministic MP4 that software H.264 cannot repeat moves to the hardware one. The studio records each piece (video.encode.codec, video.hardwareAcceleration, video.bitrateMode) in
  * different places; this puts them together as video.encoderRan, and names it in a bitrate_exceeded warning.
  */
 /**
- * What to do about a bitrate the encoder did not hold, in terms that are true of the encoder that ran (BITREC170).
- * The studio's own advice (a lower bitrate, bitrateMode 'constant', a quantizer) was followed leg by leg on Chromium's
- * SOFTWARE H.264 (the tester's Linux VM) and none landed under the target. The encoder differs by machine (a
- * hardware H.264 encoder on macOS does take a quantizer), so the text says where it was measured and does not
- * claim it for every machine.
+ * What to do about a bitrate the encoder did not hold, in terms that are true of the encoder that ran. On Chromium's
+ * SOFTWARE H.264 encoder a lower bitrate, bitrateMode 'constant' and a quantizer each still land over the target. The
+ * encoder differs by machine (a hardware H.264 encoder on macOS does take a quantizer), so the text names the encoder
+ * it applies to and does not claim it for every machine.
  */
 export function bitrateAdvice(codec: unknown): string {
   const h264 = typeof codec !== 'string' || /^(avc|h264)/i.test(codec);
@@ -1373,8 +1366,8 @@ export function errorResult(
   // THE GENERATED SCRIPT IS NOT THE ERROR.
   //
   // Most error paths pass the emitted code in `details` as evidence, and for a
-  // long script that is ~12KB of JavaScript in front of a one-line failure —
-  // measured from a pilot session. An agent reading the result pays for all of
+  // long script that is ~12KB of JavaScript in front of a one-line failure.
+  // An agent reading the result pays for all of
   // it and learns nothing the message does not already say, and on a big
   // export it can crowd out the result entirely.
   //
@@ -1485,7 +1478,7 @@ type RollbackController = {
  * the failure note says nothing about the scene it cannot vouch for).
  */
 /**
- * The studio's job gate (FxTool D92). PinePaperAgent.startJob is the one place
+ * The studio's job gate. PinePaperAgent.startJob is the one place
  * a stale studio reloads, and only when the job is about to clear the canvas:
  * it resolves {reloading: true, fromBuild, toBuild} and the PAGE reloads, so
  * nothing running in it survives — the wait has to happen here. Poll the new
@@ -1561,11 +1554,10 @@ async function markItemsBeforeRun(controller: RollbackController): Promise<boole
 /**
  * Remove what agent-written code created before it failed, and say so.
  *
- * A run stopped by the loop deadline after drawing 42 strokes left them on
- * the canvas: a half-painted scene. Undo cannot fix that. The governor's one
- * history entry only covers mutations that announce themselves, and raw
- * `new paper.Path(...)` does not (measured: report.mutated false, 30 paths
- * left behind). So the rollback is by identity instead: every item that was
+ * A run stopped by the loop deadline part-way through drawing would leave a
+ * half-painted scene. Undo cannot fix that. The governor's one history entry
+ * only covers mutations that announce themselves, and raw
+ * `new paper.Path(...)` does not (report.mutated stays false). So the rollback is by identity instead: every item that was
  * not on the canvas before the call goes, through app.deleteItem where the
  * engine knows the item (registry, trackers) and item.remove() otherwise.
  * Edits to items that already existed are NOT reverted; the note says so.
@@ -1738,8 +1730,8 @@ async function craftFrame(options: HandlerOptions): Promise<CraftBounds | undefi
 }
 
 /**
- * B136: Chromium draws a raster's smoothing 'low', 'medium' and 'high' the same, so a call asking for 'medium' or
- * 'high' is applied and looks like 'low'. Said in the reply's JSON, since the docs alone left it silent. Any
+ * Chromium draws a raster's smoothing 'low', 'medium' and 'high' the same, so a call asking for 'medium' or
+ * 'high' is applied and looks like 'low'. Said in the reply's JSON, not only in the docs. Any
  * `smoothing` set to one of those words, at any depth (import, modify, create, batch ops); numeric smoothing
  * (relations, chroma key) is another parameter and is left alone.
  */
@@ -1949,10 +1941,10 @@ ${code}
   // execute_custom_code returns its own value under __ppValue. Both are unwrapped HERE, before any verdict reads the
   // result, so the code's own value is what is judged and returned, and the lint sits beside it.
   const lintWarnings = unwrapLint(result);
-  // THE METRIC RECORDS THE CALL'S VERDICT, NOT THE TRANSPORT'S (gate H2,
-  // 1.6.19). result.success only says the code RAN; an emitter that ran and
+  // THE METRIC RECORDS THE CALL'S VERDICT, NOT THE TRANSPORT'S.
+  // result.success only says the code RAN; an emitter that ran and
   // returned { success: false } is a failed call, and get_performance_metrics
-  // reported "Success Rate: 100.0%" over exactly such a failure.
+  // must not count it as a success.
   const innerVerdict = result.success ? innerFailure(result.result) : null;
   tracker.recordMetric({
     toolName,
@@ -2015,13 +2007,10 @@ ${code}
   // own verdict, and almost every emitter in this repo returns
   // `{ success: false, error }` when it cannot do the thing — a guard that
   // found a subsystem missing, an engine call that refused, a precondition that
-  // was not met. Nothing here read it, so every one of those came back to the
-  // agent as a success with an error buried in the payload.
-  //
-  // Measured twice by a beta tester: two of five video chunks silently lost,
-  // and a rigging session where "app.riggingSystem unavailable" rode inside an
-  // outer success and the agent kept building on a rig that did not exist.
-  // pinepaper_agent_export got this check in 1.6.9; it belongs HERE, where
+  // was not met. Unread, every one of those would reach the agent as a
+  // success with an error buried in the payload: a lost video chunk, or an
+  // "app.riggingSystem unavailable" inside an outer success while the agent
+  // keeps building on a rig that does not exist. The check lives HERE, where
   // every tool inherits it.
   const inner = innerVerdict;
   if (inner) {
@@ -2029,7 +2018,7 @@ ${code}
     // THE ENGINE'S OWN REASON, when it gave one. An emitter's refusal is often
     // generic ("the studio refused the time_expression relation") while the
     // engine said exactly why in a warning the governor captured ("unknown
-    // property 'opacty' — did you mean 'opacity'?"; D78). Production strips
+    // property 'opacty' — did you mean 'opacity'?"). Production strips
     // console.warn, so this is the only place the model can read it.
     const said = (Array.isArray(result.report?.warnings) ? (result.report!.warnings as unknown[]) : [])
       .filter((w): w is string => typeof w === 'string' && w.length > 0 && !inner.includes(w))
@@ -2048,7 +2037,7 @@ ${code}
   }
 
   // Session item counts come from the governor's own count of what this call
-  // created (gate H3: the session stats read 0 with items on the canvas).
+  // created, so the session stats match what is on the canvas.
   const created = (result.report as { items?: { created?: number } } | undefined)?.items?.created;
   if (typeof created === 'number' && created > 0) {
     try { getSessionManager().noteItemsCreated(created); } catch { /* no session */ }
@@ -2288,9 +2277,8 @@ function measureResponseBytes(result: CallToolResult): number {
  * TOP-LEVEL ARGUMENTS A TOOL DROPPED, SAID OUT LOUD — FOR EVERY TOOL.
  *
  * z.object() strips unknown keys, so agent_export {loop: true, seamless: true}
- * answered success and exported exactly what it would have without them — the
- * caller believed they had a loop setting. keyframe_animate {mode: 'merge'}
- * (issue #14) was the same: stripped, success, the track replaced.
+ * would answer success and export exactly what it would have without them, and
+ * the caller would believe they had a loop setting.
  *
  * A key is known when the tool's published JSON schema lists it, when the zod
  * schema in IGNORED_ARGUMENT_SCHEMAS has it, or when HIDDEN_ARGUMENTS names it.
@@ -2306,7 +2294,7 @@ function measureResponseBytes(result: CallToolResult): number {
 const IGNORED_ARGUMENT_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   pinepaper_agent_export: AgentExportInputSchema,
   // A shape property passed beside `properties` instead of inside it is the
-  // common slip here (round 7 retest, 1.63).
+  // common slip here.
   pinepaper_create_item: CreateItemInputSchema,
   pinepaper_modify_item: ModifyItemInputSchema,
   // Its options live in `options` / `spec`; a key beside them was dropped.
@@ -2385,7 +2373,7 @@ export function ignoredArgumentsNote(toolName: string, args: Record<string, unkn
     + (hints.length ? ` ${[...new Set(hints)].join(' ')}` : '');
 }
 
-/** The same check, against the tool's published schema, and below the top level (AR-1 R2: nested-ignored.ts). */
+/** The same check, against the tool's published schema, and below the top level (nested-ignored.ts). */
 export async function ignoredArgumentsNoteFor(toolName: string, args: Record<string, unknown>): Promise<{ note: string; ignored: string[] } | null> {
   const published = await publishedArguments(toolName);
   const top = ignoredArgumentKeys(toolName, args, published);
@@ -2420,7 +2408,7 @@ export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
 };
 /**
  * The keys each op type's code reads (generateBatchOperationCode), so a key another op type uses is not taken as read
- * here: `speed` on an animate op and `preset` on a mask op used to pass as known and be dropped in silence.
+ * here: `speed` on an animate op and `preset` on a mask op must not pass as known and then be dropped in silence.
  * batch-op-keys.test.ts extracts these from the code and fails when they drift. An op type not listed (the macros and
  * timeline, expanded before this) falls back to the whole op schema.
  */
@@ -2660,8 +2648,8 @@ async function handleToolCallInner(
         tracker.startTimer(`${baseTimerId}_code_generation`);
         // Whether the CALLER gave a position is only knowable from the raw args:
         // the schema defaults position to (400, 300), so after the parse above
-        // every call looks like it asked for one — and a pathData path was
-        // moved to the default (1.81, retest: 26241cf's fix was bypassed here).
+        // every call looks like it asked for one, and a pathData path would be
+        // moved to the default.
         const code = codeGenerator.generateCreateItem(
           (args as { position?: unknown }).position === undefined ? { ...input, position: undefined as never } : input,
         );
@@ -3120,8 +3108,8 @@ async function handleToolCallInner(
         const input = ValidateSceneInputSchema.parse(args);
         // The validator reads { from, to, relation } on an addRelation op; the
         // add_relation tool's own names (source, target, relationType) are what
-        // an agent reaches for, and the tool's example used them, so every
-        // example op failed SOURCE_NOT_FOUND "undefined" (gate D8, 1.6.19).
+        // an agent reaches for, and the tool's example uses them, so they are
+        // mapped here rather than failing SOURCE_NOT_FOUND "undefined".
         if (Array.isArray(input.ops)) {
           input.ops = input.ops.map((op) => {
             const o = { ...(op as Record<string, unknown>) };
@@ -3158,11 +3146,9 @@ async function handleToolCallInner(
 
       case 'pinepaper_media': {
         const input = MediaInputSchema.parse(args);
-        // A LARGE data: URL GOES BESIDE THE CODE — the 1.9 fix, for uploads.
-        // A ~288 KB clip returned an id; a ~2 MB one answered success with no
-        // result, because the bytes were inlined into the generated code and
-        // the governor's transform bails at that size, taking the return value
-        // with it. Same threshold and route as import_image.
+        // A LARGE data: URL GOES BESIDE THE CODE, for uploads. Bytes inlined
+        // into the generated code past a size make the governor's transform
+        // bail, taking the return value with it. Same threshold and route as import_image.
         const isUpload = input.action === 'upload_audio' || input.action === 'upload_video';
         let url = (input as { url?: unknown }).url;
         // Remote URLs and local paths are fetched/read HERE and arrive in the
@@ -3207,7 +3193,7 @@ async function handleToolCallInner(
         return executeOrGenerate(code, `Text effect: ${input.action}`, options, 'pinepaper_text_effect');
       }
 
-      // ─── 1.6.4: agent surface for the Tier-2 engine features ───
+      // ─── agent surface for the Tier-2 engine features ───
       case 'pinepaper_look': {
         const input = LookInputSchema.parse(args);
         return executeOrGenerate(codeGenerator.generateLook(input), `Look: ${input.action}`, options, 'pinepaper_look');
@@ -3355,11 +3341,11 @@ async function handleToolCallInner(
 
       case 'pinepaper_audio_beats': {
         const input = AudioBeatsInputSchema.parse(args);
-        // A LARGE SOURCE GOES BESIDE THE CODE (gap 5.5). A data: URL over
-        // ~350 KB inlined into the generated code made the governor's
-        // transform bail and the analysis answered success with no result.
+        // A LARGE SOURCE GOES BESIDE THE CODE. A data: URL over ~350 KB
+        // inlined into the generated code makes the governor's transform bail,
+        // and the analysis would answer success with no result.
         // Same route as pinepaper_media: URLs, file:// and local paths are
-        // read HERE (a path used to fail "Unable to decode audio data"), and
+        // read HERE (the page cannot decode a local path), and
         // anything large is staged. Upload / asset ids pass through.
         let source = input.source;
         const looksLikeFile = typeof source === 'string'
@@ -3401,7 +3387,7 @@ async function handleToolCallInner(
         if (m.texts) {
           // Samples over time: each text judged at every moment it showed,
           // reported at its worst. Nothing visible at any sampled time is not
-          // a pass — it was a vacuous one (round 12, 12.9).
+          // a pass; it would be a vacuous one.
           const c = checkContrast(m.texts, page);
           const worst = new Map<string, (typeof c.failing)[number]>();
           for (const f of c.failing) {
@@ -3571,8 +3557,8 @@ async function handleToolCallInner(
       // -----------------------------------------------------------------------
       case 'pinepaper_add_relation': {
         // A relation registered with register_custom_relation this session is
-        // a valid type here (gate D2, 1.6.19: the enum refused the name just
-        // registered). Only those names; an unknown one is still refused.
+        // a valid type here, though the enum does not list it. Only those
+        // names; an unknown one is still refused.
         const rt = (args as { relationType?: unknown }).relationType;
         // The schema's refinements check presence, not which type, so a custom
         // name is validated with a built-in stand-in and then put back.
@@ -4030,8 +4016,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
       // -----------------------------------------------------------------------
       case 'pinepaper_add_filter': {
         const input = AddFilterInputSchema.parse(args);
-        // Out-of-range parameters are refused with the engine's own range
-        // (gate A, 1.6.19: dither levels 99 was accepted and quietly clamped).
+        // Out-of-range parameters are refused with the engine's own range,
+        // rather than accepted and quietly clamped by the engine.
         const ranges = FILTER_PARAM_RANGES[input.filterType] ?? {};
         for (const [k, v] of Object.entries((input.params ?? {}) as Record<string, unknown>)) {
           const r = ranges[k];
@@ -4330,7 +4316,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const recentMetrics = perfTracker.exportMetrics('json' as MetricsExportFormat, { limit: metricsLimit });
             const stats = perfTracker.getStats();
             // exportMetrics('json') returns a JSON STRING; embedded as-is it reached
-            // the report as one escaped string, not an array (gate H3).
+            // the report as one escaped string, not an array.
             let entries: unknown = recentMetrics;
             if (typeof recentMetrics === 'string') { try { entries = JSON.parse(recentMetrics); } catch { /* keep the string */ } }
             if (entries && typeof entries === 'object' && !Array.isArray(entries) && Array.isArray((entries as { metrics?: unknown }).metrics)) {
@@ -4402,9 +4388,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             recommendations: [] as string[],
           };
 
-          // RECOMMEND ONLY WHAT SAVES (gate H4, 1.6.19). This said "switch to
-          // agent" on full, which saves under 1% (agent omits three small
-          // tools). Each alternative is measured against the active set and
+          // RECOMMEND ONLY WHAT SAVES. "Switch to agent" on full saves under
+          // 1% (agent omits three small tools). Each alternative is measured against the active set and
           // offered only when it saves at least 10%, with the saving stated.
           const recs = toolDefsSection.recommendations as string[];
           const alternatives: Array<{ label: string; how: string; tokens: number }> = [];
@@ -4712,14 +4697,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             svg = result.svg;
             metadata = result.metadata;
           } else if (input.url) {
-            // IMPLEMENTED NOW, rather than redirected.
-            //
-            // This used to refuse with "URL imports not yet implemented" while
-            // the agent guide documented the url parameter — the redirect
-            // named a working alternative, which made it a good refusal, but
-            // it was still a documented parameter that did nothing. The reason
-            // it could not be done here was that fetching belonged to the
-            // page; it does not any more, because the page cannot fetch a
+            // Fetched HERE, not in the page, because the page cannot fetch a
             // third-party host under the studio's CSP and this process can.
             let res: Response;
             try {
@@ -4751,8 +4729,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             metadata = { source: 'url', url: input.url };
           }
 
-          // `color` was accepted and never applied, so a recoloured icon
-          // rendered black (gate D15, 1.6.19). A monochrome icon draws in
+          // `color` is applied to the markup itself, so a recoloured icon
+          // does not render black. A monochrome icon draws in
           // currentColor (stroke sets) or in the default fill (fill sets):
           // both take the colour.
           if (input.color) {
@@ -4890,7 +4868,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         const code = codeGenerator.generateAgentStartJob(input);
         const descriptionText = `Started agent job${input.name ? ` "${input.name}"` : ''} with ${input.screenshotPolicy || 'on_complete'} screenshot policy`;
-        // A STALE STUDIO IS RELOADED HERE, AND ONLY HERE (D92): the canvas is
+        // A STALE STUDIO IS RELOADED HERE, AND ONLY HERE: the canvas is
         // about to be cleared anyway. The setup below runs on the new page.
         const gate = await studioJobGate(input, options);
         const result = await executeOrGenerate(code, descriptionText, options, 'pinepaper_agent_start_job');
@@ -4953,8 +4931,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
             const content: (TextContent | ImageContent)[] = [{
               type: 'text' as const,
-              // The script is not part of the answer here either — same reason
-              // errors no longer carry it. PINEPAPER_ECHO_CODE=1 brings it back.
+              // The script is not part of the answer here either, for the same
+              // reason errors do not carry it. PINEPAPER_ECHO_CODE=1 brings it back.
               text: (env('PINEPAPER_ECHO_CODE') === '1'
                 ? `Executed PinePaper code:\n\n\`\`\`javascript\n${code}\n\`\`\`\n\n`
                 : '')
@@ -5317,7 +5295,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
       case 'pinepaper_agent_export': {
         // Formats a DOOH / projection deliverable asks for that no browser
-        // encoder can make (round 12, 12.12): named, with the route that works,
+        // encoder can make: named, with the route that works,
         // not a generic enum error.
         const askedFormat = String((args as { format?: unknown }).format ?? '').toLowerCase();
         if (/^(prores|prores4444|prores422|hap|hapq|hap-alpha|dnxhd|dnxhr|cineform)$/.test(askedFormat)) {
@@ -5558,20 +5536,19 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         noteEncoderRan(exportResult);
         noteFrozenOutput(exportResult, sceneMotion);
 
-        // TWO VERDICTS, and only one of them was being read.
+        // TWO VERDICTS, and both are read.
         //
         // `exportBrowserResult.success` says the CODE RAN. The export's own
         // verdict is `exportResult.success`, and every emitted branch that
         // cannot deliver returns `{ success: false, error }` — a studio without
         // the renderer, an encoder that died, a blob past the inline ceiling.
-        // None of that was checked: the value fell through to the inline return
-        // below, which reports a success and hands back a result object nobody
-        // reads past the first line.
+        // Unchecked, the value would fall through to the inline return below,
+        // which reports a success and hands back a result object nobody reads
+        // past the first line.
         //
-        // Measured cost: a five-chunk video where two chunks came back
-        // `success: false, error: "export failed: Failed to write data to data
-        // pipe"` under an outer `"success": true`. The caller shipped a
-        // three-chunk video believing it had five. A silent success is the one
+        // A chunk that comes back `success: false` under an outer
+        // `"success": true` would leave a caller shipping a three-chunk video
+        // believing it had five. A silent success is the one
         // failure mode this surface can never afford, because nothing
         // downstream has any reason to look again.
         if (exportResult && exportResult.success === false) {
@@ -5611,8 +5588,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // string than the video and it would cross the bridge as one value.
         // Page it into a file here. mp4/webm were always going to be written to
         // a file anyway (ALWAYS_SAVE_FORMATS), so the agent's result is the
-        // same shape it has always been — a filePath — just reachable at sizes
-        // that used to run out of memory.
+        // same shape — a filePath — at sizes that would not fit in memory as
+        // one string.
         if (exportResult?.retained === true && typeof exportResult.exportId === 'string') {
           try {
             const { filePath, fileSize, chunks } = await streamRetainedExportToFile(
@@ -5692,8 +5669,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
 
         // NO SUCCESS WITHOUT BYTES. Every delivering branch above returned; what is left must carry the file's
-        // data. A success with none (no data field, an empty string) used to fall through to the inline return and
-        // report success with nothing in it. An estimate is the one answer that is not a file.
+        // data. A success with none (no data field, an empty string) is an error, never a success with nothing in it.
+        // An estimate is the one answer that is not a file.
         if (!exportResult?.estimateOnly && !(typeof data === 'string' && data.length > 0)) {
           const err = new ExportStepError('export', null,
             `the studio reported a successful ${format} export but returned no file data (${data === undefined ? 'no data field' : typeof data === 'string' ? 'an empty string' : `a ${data === null ? 'null' : typeof data}`})`);
@@ -5737,8 +5714,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n`
                   + (dropNote ? `DROPPED: ${dropNote}\n` : '') + audioDeliveryLine(delivery) + bitrateCapLine(cap)
-                  // The studio's own warning on a saved file (a GIF over its maxBytes budget, GIFMAX34) was only
-                  // inside the Result JSON below; a reader of the words missed it.
+                  // The studio's own warning on a saved file (a GIF over its maxBytes budget) goes in the words,
+                  // not only inside the Result JSON below.
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
@@ -5812,9 +5789,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           case 'list_styles':
             return dataResult({ styles: designSystems.listStyles() });
           case 'compose': {
-            // NO SIZE GIVEN MEANS YOUR CANVAS, not the style's own (RISO-RESIZE, owner 2026-11-14). A style laid out
-            // at its default size (1280x720 for most) and resized the canvas to it, so a 1080x1920 project became
-            // 1280x720. Where the studio is reachable, an unsized compose uses the current canvas size.
+            // NO SIZE GIVEN MEANS YOUR CANVAS, not the style's own. A style lays out at its default size (1280x720
+            // for most) and resizes the canvas to it, which would turn a 1080x1920 project into 1280x720. Where the
+            // studio is reachable, an unsized compose uses the current canvas size.
             let width = input.width, height = input.height;
             let sizeFrom: 'asked' | 'canvas' | 'style' = width !== undefined || height !== undefined ? 'asked' : 'style';
             if (sizeFrom === 'style' && input.draw !== false && options.executeInBrowser) {
@@ -5851,7 +5828,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const ops = designSystems.sceneToOps(scene);
             // Some vendored styles lay out at their OWN fixed size and ignore
             // width/height (swiss_typographic is always 1280x720), so a caller
-            // asking for 1080x1080 got a resized canvas (gate run 3). Say so.
+            // asking for 1080x1080 gets a resized canvas. Say so.
             const sizeIgnored = (width !== undefined && width !== scene.width)
               || (height !== undefined && height !== scene.height);
             const sizeWarning = sizeIgnored
@@ -5900,9 +5877,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const input = InterchangeInputSchema.parse(args);
         const code = codeGenerator.generateInterchange(input);
         const out = await executeOrGenerate(code, `Interchange: ${input.action}`, options, 'pinepaper_interchange');
-        // AN EXPORT IS A FILE (gate D7, 1.6.19): .lottie, GLB and the PNG-sequence
-        // zip came back as byte-index objects or inline data URLs, and a Lottie
-        // JSON can be large. Written out; the result names the path.
+        // AN EXPORT IS A FILE: .lottie, GLB and the PNG-sequence zip come back
+        // as byte-index objects or inline data URLs, and a Lottie JSON can be
+        // large. Written out; the result names the path.
         const ext: Record<string, string> = { export_lottie: 'json', export_dotlottie: 'lottie', export_glb: 'glb', export_png_sequence: 'zip', export_bvh: 'bvh' };
         return ext[input.action] ? await writeResultDataToFile(out, ext[input.action]) : out;
       }
@@ -5962,7 +5939,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + `Size: ${(fileSize / 1024).toFixed(1)} KB\n`
                   + `Duration: ${soundtrack.duration}s at ${soundtrack.sampleRate} Hz\n`
                   + `Mixed: ${soundtrack.placed} sound(s)\n`
-                  // Where the sound actually stops (SNDGAIN37), which the file's length does not say.
+                  // Where the sound actually stops, which the file's length does not say.
                   + (typeof soundtrack.soundingEnd === 'number' ? `Sound ends: ${soundtrack.soundingEnd}s\n` : '')
                   // The drop count rides on the success path, because a file
                   // that wrote fine while missing sounds is the case nobody

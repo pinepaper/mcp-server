@@ -146,8 +146,7 @@ describe('load_map speaks the engine vocabulary', () => {
   });
 
   it('puts hoverStroke where mergedStyles reads it, beside hoverFill', () => {
-    // It was documented in two MCP specs long before any source file read it.
-    // Now that _resolveRegionStyle takes it, it is a styles key like any
+    // _resolveRegionStyle takes it, so it is a styles key like any
     // other — mapped rather than stripped, so it starts working on a studio
     // that has it without a change here.
     expect(optsOf({ mapId: 'world', hoverStroke: '#f00', hoverFill: '#00f' }))
@@ -279,9 +278,8 @@ describe('the stick vocabulary is the kit s own', () => {
  *
  * The engine derives it by walking the actual scene, so that 117 tool
  * descriptions do not have to answer "does this survive export?" by hand and
- * drift apart. Reported here only when there is something to report — an empty
- * warnings list would read as "this format is lossless", which is not what it
- * means, and omitting it is the one shape that cannot be misread.
+ * drift apart. An empty warnings list alone would read as "this format is
+ * lossless", which is not what it means, so the state is always explicit.
  */
 describe('export says what the scene loses', () => {
   it('asks the engine at preflight and on a real export', () => {
@@ -299,16 +297,14 @@ describe('export says what the scene loses', () => {
   });
 
   it('distinguishes checked-and-clean from never-checked', () => {
-    // The first version reported fidelity ONLY when there was something to
-    // report, so an empty list could not be misread as "this format is
-    // lossless". That solved one misreading and created a worse one: a pilot
-    // saw fidelity null in EVERY scene and could not tell good news from a
-    // broken check. All three states are explicit now.
+    // Omitting fidelity when there is nothing to report would leave a caller
+    // unable to tell good news from a broken check, so all three states
+    // (unavailable, clean, lossy) are explicit.
     const code = codeGenerator.generateAgentExport({ format: 'png' } as never);
     expect(code).toContain('available: false');
     expect(code).toContain('available: true');
     expect(code).toContain('loses nothing to');
-    // The caveat absence used to stand in for is carried in the note.
+    // The "not lossless" caveat is carried in the note.
     expect(code).toContain('not a claim that the format is lossless');
   });
 

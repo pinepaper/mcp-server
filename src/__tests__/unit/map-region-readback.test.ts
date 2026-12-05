@@ -50,7 +50,7 @@ function run(code: string, mapSystem: Record<string, any> = fakeMap()) {
   return new Function('app', `return ${body}`)({ mapSystem, itemRegistry }) as Record<string, any>;
 }
 
-describe('map region readback (D51)', () => {
+describe('map region readback', () => {
   it('highlight reports the resolved regions and their colour', () => {
     const r = run(codeGenerator.generateHighlightRegions({ regionIds: ['France', 'DEU'], options: { color: '#ff0000' } } as never));
     expect(r.success).toBe(true);
@@ -121,13 +121,13 @@ describe('map region readback (D51)', () => {
     }
   });
 
-  it('a top-level color reaches the engine (D59)', async () => {
+  it('a top-level color reaches the engine', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const r = await handleToolCall('pinepaper_map_regions', { action: 'highlight', regionIds: ['USA'], color: '#e11d48' }, { generateOnly: true } as never);
     expect(r.content.map((c: any) => c.text ?? '').join('')).toContain('"fill":"#e11d48"');
   });
 
-  it('opacity is a tint pre-blended over the land, sent opaque (D59)', () => {
+  it('opacity is a tint pre-blended over the land, sent opaque', () => {
     const ms = fakeMap() as Record<string, any>;
     ms._mapRenderParams = { mergedStyles: { basemapFill: '#e5e7eb' } };
     // #16a34a at 0.5 over #e5e7eb land = (126, 197, 155)

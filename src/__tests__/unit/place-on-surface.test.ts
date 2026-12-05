@@ -1,8 +1,7 @@
 /**
- * pinepaper_place_on_surface (D22, FxTool #56). Verified live against
- * pinepaper.studio on a synthetic phone photo: explicit corners place the UI
- * with the thumb kept in front (matteCoverage 0.943); detection finds three
- * corners within ~1 px and pulls the occluded one in (the result's quad says so).
+ * pinepaper_place_on_surface. On a phone photo, explicit corners place the UI
+ * with the thumb kept in front; detection finds visible corners and pulls an
+ * occluded one in (the result's quad says so).
  */
 import { describe, it, expect } from 'bun:test';
 import { PlaceOnSurfaceInputSchema } from '../../types/schemas.js';

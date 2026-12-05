@@ -1,7 +1,6 @@
 /**
- * A choreograph beat that leaves its size out says what the default came to (CHOREOINT29: passing intensity to a
- * non-shake verb warned, but leaving a sized verb's size out entirely said nothing, so an undersized or oversized beat
- * failed silently).
+ * A choreograph beat that leaves its size out says what the default came to, so an undersized or oversized beat
+ * does not fail silently.
  */
 import { describe, it, expect } from 'bun:test';
 import { compileChoreography } from '../../tools/choreograph.js';

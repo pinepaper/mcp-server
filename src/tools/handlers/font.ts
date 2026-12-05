@@ -82,10 +82,8 @@ const FONT_JSON_CODE = `(function() {
 const FONT_INLINE_MAX_BYTES = 256 * 1024;
 
 /**
- * export / export_data (FACEEXPORT170). Both answered success with nothing in the reply: the generated code was a
- * bare statement, so its value was dropped, and the default branch asked the browser for a download, which a headless
- * studio sends nowhere. The font is now built in the page, carried out as text, and written to the export folder by
- * the server, so the reply names a file that exists. `download: false` also returns the content in the reply.
+ * export / export_data. A browser download goes nowhere in a headless studio, so the font is built in the page,
+ * carried out as text, and written to the export folder by the server, and the reply names a file that exists. `download: false` also returns the content in the reply.
  */
 async function exportFontFile(kind: 'otf' | 'json', args: Record<string, unknown>, options: HandlerOptions): Promise<CallToolResult> {
   const code = kind === 'otf' ? FONT_OTF_CODE : FONT_JSON_CODE;
@@ -137,8 +135,8 @@ async function exportFontFile(kind: 'otf' | 'json', args: Record<string, unknown
 async function dispatchFontAction(args: Record<string, unknown>, options: HandlerOptions): Promise<CallToolResult> {
   const action = args.action as string;
   // `family` / `fontFamily` are what create_item and CSS call it; `name` is
-  // this tool's word. check and load said "requires { name }" to a caller who
-  // had passed the family under its usual name (round 7 retest, 1.62).
+  // this tool's word. Both are accepted, so check and load do not ask for
+  // { name } from a caller who passed the family under its usual name.
   if (args.name === undefined && (typeof args.family === 'string' || typeof args.fontFamily === 'string')) {
     args = { ...args, name: (args.family ?? args.fontFamily) as string };
   }
@@ -189,8 +187,8 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       return executeOrGenerate(code, `Check font "${name}"${text ? ' against the given text' : ''}`, options, 'pinepaper_font');
     }
     case 'load': {
-      // A way to LOAD a family, not just ask about it (round 7 X): the check
-      // said "load it first" and there was no action that could. Same loader
+      // A way to LOAD a family, not just ask about it: the check says "load it
+      // first", and this is the action that does. Same loader
       // create_item uses — studio catalogue, then Google Fonts.
       const { name } = args as { name?: string };
       if (typeof name !== 'string' || !name.trim()) {
@@ -208,8 +206,8 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     case 'fallbacks': {
       // Which text items are SILENTLY drawing in something other than what
       // they asked for — the failure nobody notices until the export.
-      // A face still downloading measures as a fallback, so this listed fonts
-      // that were merely LOADING (round 8 DD, 1.69). Wait for the fonts in
+      // A face still downloading measures as a fallback, so without a wait this
+      // would list fonts that are merely LOADING. Wait for the fonts in
       // flight first — bounded, so a stalled download cannot hang the call.
       const code = `(async function() {
   if (typeof app.fontFallbacks !== 'function') {
@@ -230,7 +228,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (loadedOnly) opts.loadedOnly = true;
       // Guarded: listFonts is newer than some studios. Everything else in this
       // tool authors a font; this is the one action that answers "what can I
-      // already use", which previously had no answer short of reading source.
+      // already use".
       const code = `(async function() {
   if (typeof app.listFonts !== 'function') {
     return ${olderStudioRefusalJs('app.listFonts unavailable — update the studio. Font families can still be SET by name on a text item; this action only lists them.', 'app.listFonts')};
@@ -485,10 +483,10 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
         };
       }
       const fontDir = resolve(rawDir);
-      // FILE NAMES, NOT THE PERSON'S FOLDER PATH (owner's decision, review of #97). The listing goes to the model, and
+      // FILE NAMES, NOT THE PERSON'S FOLDER PATH. The listing goes to the model, and
       // an absolute path names the person's own folders (often their user name). register_font { filePath } takes the
       // file name and finds it in PINEPAPER_FONT_DIR, so the name is all a caller needs; `filePath` keeps its key and
-      // now holds that name, and `fontDir` is the folder's own name.
+      // holds that name, and `fontDir` is the folder's own name.
       const folderName = basename(fontDir) || 'PINEPAPER_FONT_DIR';
       try {
         const fontDirReal = await realpath(fontDir);

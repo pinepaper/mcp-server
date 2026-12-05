@@ -282,7 +282,7 @@ describe('timeline: targets and the baseline', () => {
     const centre = track(plan({ tweens: [{ to: 'bar-2', from: { scaleY: 0 }, vars: { transformOrigin: '50% 50%' }, duration: 1 }] }, creates), '$1');
     expect(keysOf(centre, 'y')).toEqual([]);
   });
-  it('a rotation carrying transformOrigin says the origin was not applied (PIVOT34)', () => {
+  it('a rotation carrying transformOrigin says the origin was not applied', () => {
     const p = plan({ tweens: [{ to: 'item_1', vars: { rotation: 90, transformOrigin: 'bottom' }, duration: 1 }] });
     expect(p.tweens[0].dropped.join(' ')).toContain('transformOrigin was not applied to rotation');
     // a centre origin, or no origin, drops nothing

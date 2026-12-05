@@ -1,9 +1,9 @@
 /**
- * A rendering tool is refused while the studio page says it is on a stale build (owner's decision, 2026-11-20).
+ * A rendering tool is refused while the studio page says it is on a stale build.
  *
  * The editor (FxTool BuildFreshness) never reloads itself in agent mode and stamps a stale export with a warning; this
- * server now refuses to START the export unless told otherwise. Only a positive `stale: true` with two different build
- * ids refuses: every "cannot tell" goes ahead as before.
+ * server refuses to START the export unless told otherwise. Only a positive `stale: true` with two different build
+ * ids refuses: every "cannot tell" goes ahead.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';

@@ -1,5 +1,5 @@
 /**
- * Owner's decisions on the review of #97, round 2: a call that created nothing says so; list_local_fonts gives file
+ * A call that created nothing says so; list_local_fonts gives file
  * names, not the person's folder path, and register_font takes what it gives; no other product is named in what the
  * model reads.
  */

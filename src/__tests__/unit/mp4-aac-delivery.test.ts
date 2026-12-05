@@ -4,21 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deliverAacIfOpus, isOpusMp4, setFfmpegRunner, currentFfmpegRunner } from '../../tools/export-file-receipt.js';
 
-// Every temp folder this file makes is removed when it ends: a full run left ~80 MB behind in the temp folder each time.
+// Every temp folder this file makes is removed when it ends, so a run leaves nothing behind in the temp folder.
 const madeDirs: string[] = [];
 const tempDir = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); madeDirs.push(d); return d; };
 afterAll(() => { for (const d of madeDirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const opusResult = { video: { audioCodec: 'opus', encode: { container: 'mp4', codec: 'avc1', width: 640, height: 360, fps: 30, durationS: 2, frames: 60 } } };
 const aacResult = { video: { audioCodec: 'aac', encode: { container: 'mp4', codec: 'avc1', width: 640, height: 360, fps: 30, durationS: 2, frames: 60 } } };
-const file = () => { const d = tempDir('b45-'); const f = join(d, 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
+const file = () => { const d = tempDir('aac-'); const f = join(d, 'out.mp4'); writeFileSync(f, 'OPUS-BYTES'); return f; };
 // Put back exactly the runner that was in place: the suites after this one read the real ffprobe through it.
 let prior: ReturnType<typeof currentFfmpegRunner>;
 beforeAll(() => { prior = currentFfmpegRunner(); });
 afterEach(() => setFfmpegRunner(prior));
 afterAll(() => setFfmpegRunner(prior));
 
-describe('B45 option D: Opus-in-MP4 is re-encoded to AAC where ffmpeg runs, refused for share-ready where it does not', () => {
+describe('Opus-in-MP4 is re-encoded to AAC where ffmpeg runs, refused for share-ready where it does not', () => {
   it('detects Opus from the studio summary or the warning code', () => {
     expect(isOpusMp4('mp4', opusResult)).toBe(true);
     expect(isOpusMp4('mp4', { fidelity: { warnings: [{ code: 'audio_codec_opus' }] } })).toBe(true);

@@ -1,16 +1,11 @@
 /**
- * The two capability facts that used to be discovered late.
+ * Two capability facts, learned early rather than at the worst moment:
  *
- * Both caveats on the 1.6.8 release had the same shape — a fact about what the
- * environment supports, learned at the worst moment:
- *
- *  1. "Long-form export needs a studio carrying exportToStore" was discovered
- *     per call, one tool at a time, because each emitter guards its own methods
- *     and nothing reported the set. Now derived from those guards and probed in
- *     one call.
- *  2. "The vendored design systems will drift" was caught only by
- *     `prepublishOnly`. A guard that fires at publish is better than none, but
- *     it fires when the cost of a fix is highest.
+ *  1. "Long-form export needs a studio carrying exportToStore": each emitter
+ *     guards its own methods, so per call the facts arrive one tool at a time.
+ *     The set is derived from those guards and probed in one call.
+ *  2. "The vendored design systems will drift": a guard that fires only at
+ *     publish (`prepublishOnly`) fires when the cost of a fix is highest.
  *
  * FxTool's provenance test is the model for the second: regenerate and compare
  * WHENEVER the sibling repo is present, skip cleanly when it is not — because
@@ -57,10 +52,9 @@ describe('the derived engine-method list stays derived', () => {
 
   it('names nothing that is not an engine method', () => {
     // A false "missing" tells an agent a studio is broken when it is not — the
-    // false positive that teaches people to ignore a guard. The first version
-    // of the extractor reported `generateInterchange`, `method` and `if`,
-    // because its annotation regex crossed newlines and swallowed the next line
-    // of code.
+    // false positive that teaches people to ignore a guard. An annotation regex
+    // that crosses newlines would swallow the next line of code and report
+    // names like `generateInterchange`, `method` and `if`.
     //
     // The premise has to allow for interpolation: a method reached through
     // `app.${fn}` never appears as `app.extrudeToMesh` in source, only as a
@@ -100,11 +94,9 @@ describe('the vendored character modules have a generator, not a transcription',
   const present = isUpstreamAccessible(UPSTREAM);
 
   it(present ? 'match upstream' : 'skip cleanly with mcp-cloud absent', () => {
-    // These two were hand-vendored: a header saying "re-vendor", a parity test
-    // comparing byte for byte, and no tool to re-vendor WITH. So honouring the
-    // instruction meant transcribing 36KB of timing logic by hand — the exact
-    // failure the header warns about. It drifted on 2026-09-18 when upstream
-    // moved and there was no mechanical way to fix it.
+    // A hand-vendored copy with only a byte-for-byte parity test and no tool to
+    // re-vendor WITH means transcribing 36KB of timing logic by hand — the
+    // exact failure the header warns about. The sync script is that tool.
     const r = run('sync-character-modules.mjs');
     expect(r.status).toBe(0);
     if (present) expect(r.stdout + r.stderr).not.toContain('DRIFT');

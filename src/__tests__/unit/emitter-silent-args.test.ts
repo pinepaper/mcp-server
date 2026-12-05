@@ -1,6 +1,6 @@
 /**
- * Emitter arguments the studio does not read are said (tester list 2026-11-27: SIZEENDLIST170, SIZEENDDISC170,
- * SIZELIST170, SPEED3EL170, SIZELONG170, TRAILBURST170, EMITSIZE170). The drawing is the studio's; these are the words.
+ * Emitter arguments the studio does not read are said: long ranges, discrete size lists, three-element speeds, trail
+ * bursts and emitter size. The drawing is the studio's; these are the words.
  */
 import { describe, it, expect } from 'bun:test';
 import { normalizeEmitterSpec } from '../../types/code-generator.js';

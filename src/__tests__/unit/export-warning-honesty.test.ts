@@ -1,10 +1,10 @@
 /**
- * Two export warnings that said the wrong thing, measured on production 2026-11-29 (build 3e2e046d):
+ * Two export warnings that must say the right thing:
  *
- * - SUBBLUR170: motionBlur { subframes: 1 } is documented as "no blur". The studio records no blur for it, and the
- *   reply then warned motion_blur_not_applied, blaming an old studio for a setting that asks for nothing.
- * - BCASTBIT170: broadcast with an explicit bitrate. The studio reports a bitrateFloor only when the floor is its own
- *   default, so a 6 Mbps constant-rate export that encoded at 0.49 Mbps came back with no bitrate warning at all.
+ * - motionBlur { subframes: 1 } is documented as "no blur". The studio records no blur for it, so the reply must not
+ *   warn motion_blur_not_applied, blaming an old studio for a setting that asks for nothing.
+ * - broadcast with an explicit bitrate. The studio reports a bitrateFloor only when the floor is its own default, so a
+ *   constant-rate export that encodes far below the bitrate asked for must still come back with a bitrate warning.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

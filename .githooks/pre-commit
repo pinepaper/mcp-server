@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit whose added lines carry an internal reference (restricted names, tracking codes,
+# a home-folder path, a session link). Enable once per clone: git config core.hooksPath .githooks
+exec node scripts/check-internal-leaks.mjs --staged

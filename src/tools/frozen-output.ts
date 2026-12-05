@@ -1,9 +1,9 @@
 /**
- * A FILM THAT STOPS WHILE ITS SCENE STILL MOVES (LONGKEY36 / GRIEF).
+ * A FILM THAT STOPS WHILE ITS SCENE STILL MOVES.
  *
- * A 120 s export reported success: 3,600 frames, a clean decode, no warnings. Its picture was frozen from t = 0.5 s
- * because the studio had rescaled the keyframe tracks. The key-time read-back (keyTimeGuard) catches that cause at
- * write time; this catches the symptom on the delivered file, whatever the cause.
+ * An export can report success (every frame, a clean decode, no warnings) while its picture is frozen early, for
+ * example when the studio has rescaled the keyframe tracks. The key-time read-back (keyTimeGuard) catches that cause
+ * at write time; this catches the symptom on the delivered file, whatever the cause.
  *
  * Before a video export the server reads when each visible keyframe track last changes a value (SCENE_MOTION_PROBE_JS).
  * After it, the studio's own per-frame hashes (video.frameHashes.hashes) say when the picture last changed. A track

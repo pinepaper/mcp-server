@@ -1,13 +1,11 @@
 /**
  * A failed execute_custom_code run is rolled back by identity, and says so.
  *
- * Reported from a Halloween look-frame session (2026-09-29): a watercolor fill
- * of ~40 strokes hit the governor's 4 s loop deadline after 42 items existed,
- * and they stayed on the canvas. The report's history entry cannot undo it:
- * raw `new paper.Path(...)` never announces itself (measured live, 30 paths
- * left, report.mutated false). Verified live against pinepaper.studio: 22
- * items (12 via app.create, 10 raw) removed, registry and path counts back to
- * where they were.
+ * A run that hits the governor's loop deadline part-way must not leave the
+ * items it already made on the canvas. The report's history entry cannot undo
+ * them: raw `new paper.Path(...)` never announces itself (report.mutated stays
+ * false). Both items made via app.create and raw paths are removed, and the
+ * registry and path counts go back to where they were.
  */
 
 import { describe, it, expect } from 'bun:test';

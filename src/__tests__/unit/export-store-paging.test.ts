@@ -75,8 +75,8 @@ describe('generateAgentExport — the export store', () => {
   });
 
   it('keeps the ceiling above what the buffered path could already deliver', () => {
-    // 60s at 8 Mbps high quality is roughly 60 MB. Raising the duration cap
-    // must not make a previously working export start refusing.
+    // 60s at 8 Mbps high quality is roughly 60 MB. A higher duration cap
+    // must not make an export the buffered path delivers start refusing.
     expect(INLINE_MAX_BYTES).toBeGreaterThan(60 * 1024 * 1024);
   });
 });
@@ -420,10 +420,10 @@ describe('the handler pages a retained export into a file', () => {
 
   /**
    * The export's own verdict rides INSIDE a run that succeeded. Reading only
-   * the run meant an encoder that died reported as a finished export: measured
-   * on a five-chunk video where two chunks came back `success: false, error:
-   * "Failed to write data to data pipe"` under an outer `"success": true`, and
-   * the caller shipped three chunks believing it had five.
+   * the run would report an encoder that died as a finished export: in a
+   * multi-chunk video, chunks can come back `success: false, error: "Failed to
+   * write data to data pipe"` under an outer `"success": true`, and the caller
+   * would ship fewer chunks than it believes it has.
    */
   it('an inner export failure is a failure, not a success with an error in it', async () => {
     const fake = fakeController({ innerFailure: 'export failed: Failed to write data to data pipe' });

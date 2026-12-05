@@ -1,9 +1,7 @@
 /**
- * The ten findings from the v1.6.7..HEAD review, pinned.
- *
- * Each of these was measured before it was fixed, and the measurement is the
- * test: a comment saying "this used to jump 19.6px" rots, an assertion that
- * the jump is zero does not.
+ * Character placement and inheritance, relation presets, character fields
+ * and the publish guards, pinned as measurements: an assertion that a jump
+ * is zero does not rot the way a comment does.
  */
 
 import { describe, it, expect } from 'bun:test';
@@ -18,12 +16,12 @@ import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 type Op = { tool: string; args: Record<string, unknown> };
 const plan = (args: Record<string, unknown>) => planCharacter(args as never);
 
-describe('a character part no longer jumps when its track starts', () => {
+describe('a character part does not jump when its track starts', () => {
   /**
    * The create ops re-place each part at its path's BBOX CENTRE; the cloud's
    * tracks were anchored on the depiction's DECLARED anchor. Every animated
-   * part snapped between the two the instant the t=0 keyframe evaluated —
-   * measured at 19.6px for a pigeon's beak, which detaches it from the head.
+   * part would snap between the two the instant the t=0 keyframe evaluated,
+   * enough on a pigeon's beak to detach it from the head.
    */
   const measureWorstJump = (concept: string, channel: string) => {
     const r = plan({ concept, at: { x: 470, y: 250 }, height: 300, beats: [{ at: 0, channel, until: 4 }] });
@@ -91,7 +89,7 @@ describe('an inherited concept performs and inks like the one it inherits from',
   };
 
   it('channels are inherited — pp:Bus performs what pp:Vehicle declares', () => {
-    // channelsOf() walked the ancestry all along and only a test called it.
+    // channelsOf() walks the ancestry.
     expect(channelsOf('pp:Bus').map((c) => c.name)).toContain('jounce');
     const bus = shape('pp:Bus', 'jounce');
     const vehicle = shape('pp:Vehicle', 'jounce');
@@ -121,17 +119,13 @@ describe('an inherited concept performs and inks like the one it inherits from',
   });
 });
 
-describe('stitchcraft: four findings resolved by removal, not repair', () => {
+describe('stitchcraft: the capability lives in apply_thread', () => {
   /**
-   * The four stitchcraft findings were fixed, and then the tool they were in
-   * was removed — because fixing them exposed that its primary path calls
+   * There is no separate stitchcraft tool: its path would call
    * `app.applyStitchcraftToItem`, which does not exist anywhere in the engine.
-   * With the lossy fallback made honest, the tool refused on every studio: I
-   * had turned a silently-wrong tool into a uniformly-useless one.
-   *
-   * So the capability moved to `apply_thread`, which calls the method that DOES
-   * exist, and the tool is gone. src/__tests__/unit/stitchcraft.test.ts is the
-   * record of that and asserts the destination; these two keep the reason.
+   * The capability is `apply_thread`, which calls the method that DOES exist.
+   * src/__tests__/unit/stitchcraft.test.ts asserts the destination; these two
+   * keep the reason.
    */
   it('the tool is not served, and nothing calls the phantom method', () => {
     expect(PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_create_stitchcraft')).toBeUndefined();
@@ -141,10 +135,9 @@ describe('stitchcraft: four findings resolved by removal, not repair', () => {
   it('every knob it advertised is either real in apply_thread or gone', () => {
     const tool = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_design_medium')!;
     const props = (tool.inputSchema as { properties: Record<string, unknown> }).properties;
-    // roughness, sheen and seed were real ideas and are reachable now.
+    // roughness, sheen and seed are reachable.
     for (const k of ['roughness', 'sheen', 'seed']) expect(props[k]).toBeTruthy();
-    // `bowing` was never anything: the engine has no such option anywhere, so
-    // it is not re-offered under a new roof.
+    // `bowing` is not offered: the engine has no such option anywhere.
     expect(props.bowing).toBeUndefined();
   });
 });
@@ -166,7 +159,7 @@ describe('a relation preset cannot be combined with a target it has no slot for'
   });
 });
 
-describe('the character fields that were handled but undeclared', () => {
+describe('the character fields that are handled are declared', () => {
   it('position, scale, palette and ink survive validation', () => {
     const parsed = CharacterInputSchema.parse({
       concept: 'pp:Pigeon', position: { x: 120, y: 80 }, scale: 2,
@@ -197,9 +190,8 @@ describe('the character fields that were handled but undeclared', () => {
 
 describe('the vendored-design guard is wired into something that runs', () => {
   it('check:design runs before publish, like check:manifest', () => {
-    // check:manifest was in prepublishOnly and check:design was not, so
-    // vendored drift could ship — the same shape as manifest.json sitting at
-    // 1.6.4 through the whole 1.6.5 release with nothing to catch it.
+    // Both must be in prepublishOnly, or vendored drift could ship with
+    // nothing to catch it.
     const pkg = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', '..', 'package.json'), 'utf-8'));
     expect(pkg.scripts.prepublishOnly).toContain('check:design');
     expect(pkg.scripts.prepublishOnly).toContain('check:manifest');

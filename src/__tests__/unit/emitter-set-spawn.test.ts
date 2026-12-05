@@ -1,10 +1,10 @@
 /**
- * Two emitter behaviours the docs did not state (tester, 1.6.36).
+ * Two emitter behaviours the docs state.
  *
- * EMSETBURST36: set merges the spec's top-level keys, so bursts: [one] REPLACES the emitter's bursts. The docs
- * said "merge a partial spec"; the reply now gives the counts before and after.
- * SPAWNAX36: spawn is a [width, height] box on the canvas axes, not a range and not turned to the burst's
- * angle. spawn [0, 200] with angle 0 drew a vertical column that flew right; said where the two meet.
+ * set merges the spec's top-level keys, so bursts: [one] REPLACES the emitter's bursts; the reply gives the
+ * counts before and after.
+ * spawn is a [width, height] box on the canvas axes, not a range and not turned to the burst's angle: spawn
+ * [0, 200] with angle 0 is a vertical column that flies right, and the reply says so where the two meet.
  */
 import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator, normalizeEmitterSpec } from '../../types/code-generator.js';

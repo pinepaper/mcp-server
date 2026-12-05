@@ -1,5 +1,5 @@
 /**
- * WHAT A TOOL ANSWER MAY ECHO OF WHAT A CALLER SENT (field report 2026-11-21, #2), and what is RECORDED of it.
+ * WHAT A TOOL ANSWER MAY ECHO OF WHAT A CALLER SENT, and what is RECORDED of it.
  *
  * An SVG fetched from the web can carry text nobody draws (`<title>`, `<desc>`, `<metadata>`, comments, processing
  * instructions, a DOCTYPE's internal subset, `<script>`), and a model that reads it reads it as if the user had said it.

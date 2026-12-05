@@ -294,11 +294,10 @@ describe('DesignGraph', () => {
       expect(dg.getNodeType('Circle')).toBe('pp:Circle');
     });
 
-    // Found by the FxTool long-form-export session, 2026-09-12, in the engine's
-    // own DesignGraph: getNodeType lowercased before the lookup, so every
-    // camelCase key in the map was dead. Four of this map's 27 keys are
-    // camelCase, and all four are chart types — they classified as pp:Group,
-    // which is a readable graph of the wrong thing rather than an error.
+    // Lowercasing before the lookup would make every camelCase key in the map
+    // dead. Four of this map's 27 keys are camelCase, and all four are chart
+    // types — they would classify as pp:Group, which is a readable graph of
+    // the wrong thing rather than an error.
     it('reaches every key in ITEM_TYPE_MAP, camelCase included', () => {
       const unreachable = Object.keys(ITEM_TYPE_MAP)
         .filter((k) => dg.getNodeType(k) !== ITEM_TYPE_MAP[k]);
@@ -317,10 +316,9 @@ describe('DesignGraph', () => {
   });
 
   // RECIPES. Three kinds of node have no geometry to round-trip because code
-  // drew them and the code's inputs ARE their geometry. The port kept only
-  // {name, type, mathFunctions} from data.backgroundGenerator, which names a
-  // generator and cannot re-run one. Shapes from the FxTool long-form-export
-  // session's write-up, 2026-09-12.
+  // drew them and the code's inputs ARE their geometry. Keeping only
+  // {name, type, mathFunctions} from data.backgroundGenerator would name a
+  // generator without being able to re-run one.
   describe('recipes for what code drew', () => {
     const captured = {
       id: 'tunnel',
@@ -353,8 +351,8 @@ describe('DesignGraph', () => {
       const raster = graph.nodes.find(n => n.id === 'raster')!;
       expect(raster.properties.generator).toBe('drawGPUTunnel');
       expect(raster.properties.generatorRole).toBe('tunnelRaster');
-      // Six keys, not the empty object or the two-of-thirty the GPU generators
-      // used to hand register().
+      // Six keys, not the empty object or a partial subset of the GPU
+      // generator's parameters.
       expect(Object.keys(raster.properties.generatorParams!).length).toBe(6);
       expect(raster.properties.generatorParams!.renderScale).toBe(0.5);
     });

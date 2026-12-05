@@ -1,6 +1,6 @@
 /**
- * After a PNG export, browser.close() never settled and `pinepaper-mcp render -f png` hung with the file already
- * written (2026-11-20). disconnect() now gives close a bounded time and then stops the browser process.
+ * browser.close() may never settle, which would leave `pinepaper-mcp render -f png` waiting with the file already
+ * written. disconnect() gives close a bounded time and then stops the browser process.
  */
 import { describe, it, expect } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';

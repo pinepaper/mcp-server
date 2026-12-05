@@ -79,10 +79,10 @@ const UPSTREAM_REPO = resolve(UPSTREAM_DIR, '..', '..');
 
 /**
  * The upstream REF read from: origin/main, what mcp-cloud has published.
- * Tracked was not enough. A commit made in that checkout and not yet pushed
- * (c80c5db0, 2026-10-02) is tracked, so it was vendored, and check:design
- * then failed every publish here until someone else pushed. Falls back to
- * the working tree only when the checkout has no such ref.
+ * Tracked is not enough: a commit made in that checkout and not yet pushed
+ * is tracked too, and vendoring it would make check:design fail every
+ * publish here until it is pushed. Falls back to the working tree only when
+ * the checkout has no such ref.
  */
 const UPSTREAM_REF = process.env.PP_MCP_CLOUD_REF || 'origin/main';
 
@@ -201,12 +201,11 @@ export function generateStyleUnion() {
   }
   // A RUNTIME COPY OF THE UNION, emitted beside the type.
   //
-  // ALL_STYLES in src/design/design-systems.ts used to be hand-written, and
-  // when the upstream union gained embroidery_tapestry and woven_textile the
-  // list did not — so two styles the vocabulary declares were invisible to
-  // list_styles, and nothing failed, because a TYPE cannot be checked against a
-  // hand-written array at runtime. Emitting the members as data means the
-  // surface is derived from the same slice as the type.
+  // ALL_STYLES in src/design/design-systems.ts is generated, not hand-written:
+  // a TYPE cannot be checked against a hand-written array at runtime, so a
+  // style added to the upstream union would stay invisible to list_styles with
+  // nothing failing. Emitting the members as data means the surface is derived
+  // from the same slice as the type.
   const members = [...m[0].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]);
   return header('content-recipes.ts (DesignStyle union only)', sha256(src))
     + '\n/** Every aesthetic style the generators speak. Sliced from the upstream union. */\n'

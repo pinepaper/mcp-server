@@ -1,9 +1,9 @@
 /**
- * REFUSE TO START AN EXPORT WHILE THE STUDIO PAGE IS ON A STALE BUILD (owner's decision, 2026-11-20).
+ * REFUSE TO START AN EXPORT WHILE THE STUDIO PAGE IS ON A STALE BUILD.
  *
  * This server opens pinepaper.studio in its own browser and keeps one page for the whole session. A deploy leaves that
- * page on the old build, and a service worker that claims it can then load late parts of the new build into it: a
- * benchmark saw one export fail its frame check during exactly such a deploy. The editor never reloads itself in agent
+ * page on the old build, and a service worker that claims it can then load late parts of the new build into it,
+ * which can make an export fail its frame check. The editor never reloads itself in agent
  * mode (a reload wipes the scene), so before a tool that renders or exports starts, the server asks the page whether it
  * is behind, with a fresh check, and refuses when the page says it is. The two ways forward are in the refusal.
  *

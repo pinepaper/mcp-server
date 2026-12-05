@@ -102,7 +102,7 @@ async function dispatchMapRegions(args: Record<string, unknown>, options: Handle
     case 'highlight': {
       // The tool docs put color / opacity / strokeColor / strokeWidth at the
       // TOP level; the schema reads them from options, so they were stripped
-      // and every highlight came out the default blue (gate D59). Folded in
+      // and every highlight came out the default blue. Folded in
       // here; a value in options still wins.
       const top: Record<string, unknown> = {};
       for (const k of ['color', 'fillColor', 'fill', 'strokeColor', 'stroke', 'strokeWidth', 'opacity']) {
@@ -266,9 +266,8 @@ async function dispatchGlobe(args: Record<string, unknown>, options: HandlerOpti
       return executeOrGenerate(code, 'Enables globe (orthographic) mode', options, 'pinepaper_globe');
     }
     case 'disable': {
-      // A WAY OUT OF GLOBE MODE (round 7 X, 2.8). There was enable and no
-      // disable, so a scene that used the globe once kept its drag handler
-      // and spin running. MapSystem.disableGlobeMode stops both; it does not
+      // A WAY OUT OF GLOBE MODE. Without it a scene that used the globe once
+      // would keep its drag handler and spin running. MapSystem.disableGlobeMode stops both; it does not
       // re-project, so the regions stay as last drawn — said, with the route
       // back to a flat map.
       const code = `(function() {

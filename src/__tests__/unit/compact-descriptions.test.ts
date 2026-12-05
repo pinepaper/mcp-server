@@ -199,7 +199,7 @@ describe('pinepaper_tool_guide tool definition', () => {
   });
 });
 
-describe('the short descriptions name the arguments a caller needs (review of #96, finding 11)', () => {
+describe('the short descriptions name the arguments a caller needs', () => {
   it('export_scene names projectId, import_scene names projectId, agent_export names background', () => {
     const minimal = new Map(getToolsForVerbosity('minimal').map((t) => [t.name, t.description]));
     expect(minimal.get('pinepaper_export_scene')).toContain('projectId?');

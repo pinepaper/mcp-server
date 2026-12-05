@@ -129,7 +129,7 @@ describe('the fingerprint is authored state, not the live frame (first live swee
   });
 });
 
-describe("a refusal carries the engine's own reason (D78)", () => {
+describe("a refusal carries the engine's own reason", () => {
   it('appends governor warnings to a generic refusal', async () => {
     const c = {
       connected: true, connect: async () => undefined,
@@ -144,7 +144,7 @@ describe("a refusal carries the engine's own reason (D78)", () => {
   });
 });
 
-describe('agent_export carries the studio build (D92)', () => {
+describe('agent_export carries the studio build', () => {
   it('the emitted export reads app.buildId into the reply', async () => {
     const { codeGenerator } = await import('../../types/code-generator.js');
     const code = codeGenerator.generateAgentExport({ format: 'png', platform: 'auto' } as never);

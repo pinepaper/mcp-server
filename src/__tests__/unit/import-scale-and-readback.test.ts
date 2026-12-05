@@ -1,6 +1,6 @@
 /**
- * Import-time scale multiplies the placed size (SCALEWIDTH170, SCALEMAX170); get_items shows an import's mask
- * (MASKMASK170); modify_item imageStart reads back what the studio stored (IMAGESTART37, modify route).
+ * Import-time scale multiplies the placed size; get_items shows an import's mask; modify_item imageStart reads
+ * back what the studio stored (modify route).
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -94,7 +94,7 @@ describe('pinepaper_import_image of an SVG', () => {
   });
 });
 
-describe('pinepaper_import_image rotation (1.7.2: it was reported as an ignored argument)', () => {
+describe('pinepaper_import_image rotation is applied, not an ignored argument', () => {
   it('is applied through modify on the placed image, and read back in look', async () => {
     const s = studio(1);
     (s.app as any).modifyItem = (_id: string, props: Record<string, unknown>) => { s.modified.push(props); if (typeof props.rotation === 'number') s.raster.rotation = props.rotation; return true; };
@@ -104,7 +104,7 @@ describe('pinepaper_import_image rotation (1.7.2: it was reported as an ignored 
   });
 });
 
-describe('pinepaper_get_items always says an image\'s scale and size (NATIVEMASK170, IMGSCALE170)', () => {
+describe('pinepaper_get_items always says an image\'s scale and size', () => {
   const entryFn = () => {
     const code = codeGenerator.generateGetItems();
     return new Function('entry', 'app', `return (${code.match(/entry => \{[\s\S]*?\n\}/)![0]})(entry);`);

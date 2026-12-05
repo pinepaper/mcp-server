@@ -1,5 +1,5 @@
 /**
- * Beat verbs (tracker D67): an actor's acting as a list of beats — pop, hop,
+ * Beat verbs: an actor's acting as a list of beats — pop, hop,
  * bounce, roll, fly, drop, peek, shake, squash, enter, exit — compiled to one
  * keyframe track with squash and stretch.
  *
@@ -29,24 +29,24 @@ export interface ChoreoActor {
   w: number; h: number;          // unscaled size
   sx: number; sy: number;        // base scale
   rot: number;                   // base authored rotation, degrees
-  /** The actor already has a track keying the beat properties (x, y, scale, rotation, opacity) that these beats MERGE into (B154). */
+  /** The actor already has a track keying the beat properties (x, y, scale, rotation, opacity) that these beats MERGE into. */
   hasTrack?: boolean;
-  /** The radius a roll turns on: the DRAWN radius of a picture, not its box (ROLLSLIP). */
+  /** The radius a roll turns on: the DRAWN radius of a picture, not its box. */
   rollRadius?: number;
   /**
-   * A CHARACTER's whole figure, from the root's centre (SQUASHRIG37 / CHOREOHEIGHT37): w/h are the root item's box
-   * (the torso), so a squash kept the torso's bottom planted and the feet sank, and "the actor's height" was a third
-   * of the figure. Absent for a plain item, where each defaults to half its box.
+   * A CHARACTER's whole figure, from the root's centre: w/h are the root item's box (the torso), so without these a
+   * squash would keep the torso's bottom planted and sink the feet, and "the actor's height" would be a third of the
+   * figure. Absent for a plain item, where each defaults to half its box.
    */
   feetBelow?: number; headAbove?: number; leftOf?: number; rightOf?: number;
-  /** The height authored when the character was created (CHOREOHEIGHT37): used for default fly/hop/bounce arc sizing. */
+  /** The height authored when the character was created: used for default fly/hop/bounce arc sizing. */
   authoredHeight?: number;
 }
 export interface ChoreoFrame { x: number; y: number; width: number; height: number }
 export interface ChoreoEvent { time: number; kind: 'pop' | 'whoosh' | 'contact' | 'shake'; strength: number }
 export interface ChoreoResult {
   keyframes?: Array<{ time: number; properties: Record<string, number>; easing: string }>;
-  /** The moments a sound belongs on (D68): pops, launches, contacts with their strength, shakes. */
+  /** The moments a sound belongs on: pops, launches, contacts with their strength, shakes. */
   events?: ChoreoEvent[];
   end?: number;
   /** onScreen: the whole figure is inside the frame at the end. centreOnScreen: its centre point is. */
@@ -75,8 +75,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
   // Live state: centre, scale factors, rotation delta, opacity.
   const s = { x: actor.x, y: actor.y, fx: 1, fy: 1, rot: 0, op: 1 };
   // How far the figure's box reached past each frame edge during each beat, so a beat that leaves the frame can be
-  // named (the checks used to look at the centre point only: FLYTO40 landed a figure with its legs cut off and
-  // answered onScreen: true).
+  // named (the centre point alone can be on screen while the figure's legs are cut off).
   let beatNow = -1;
   const overflow = new Map<number, { top: number; bottom: number; left: number; right: number }>();
   const boxOver = () => ({
@@ -129,9 +128,9 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
       const isEntrance = firstVerb === 'enter' || firstVerb === 'pop' || firstVerb === 'peek';
       // A hold key at 0 pins the actor where it starts. Merged into a track
       // the actor already has, that key OVERWRITES the existing track's key
-      // at 0 (B154 / HOOKCLOCK3: the first move jumped to the second call's
-      // start), so it is only written when no track keys those properties
-      // (a colour-only track still gets it, B109).
+      // at 0 (the first move would jump to the second call's start), so it
+      // is only written when no track keys those properties (a colour-only
+      // track still gets it).
       if (!isEntrance && !actor.hasTrack) {
         key(0, 'linear');
       }
@@ -148,7 +147,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
       if (to && (to.x < frame.x || to.x > frame.x + frame.width || to.y < frame.y || to.y > frame.y + frame.height)) {
         warnings.push('beat ' + i + ' (' + verb + '): to [' + to.x + ', ' + to.y + '] is outside the frame, so the actor ends off screen there');
       } else if (to && verb !== 'exit') {
-        // to is where the CENTRE goes. A ground height passed as to.y sank the figure by its lower half (FLYTO40).
+        // to is where the CENTRE goes. A ground height passed as to.y would sink the figure by its lower half.
         const lowBy = to.y + below - (frame.y + frame.height), highBy = frame.y - (to.y - above);
         const leftBy = frame.x - (to.x - leftOf), rightBy = to.x + rightOf - (frame.x + frame.width);
         const cut = lowBy > 1 ? Math.round(lowBy) + ' px of it below the frame' : highBy > 1 ? Math.round(highBy) + ' px of it above the frame' : leftBy > 1 ? Math.round(leftBy) + ' px of it past the left edge' : rightBy > 1 ? Math.round(rightBy) + ' px of it past the right edge' : '';
@@ -168,8 +167,8 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
       started = true;
       if (verb === 'pop') {
         const d = +b.duration || 0.5;
-        // From 1%, not 0 (POPRIG37): the studio passes a character root's scale on to its parts, and a part scaled to 0
-        // cannot be scaled back (its matrix is singular), so the head and limbs never came back. At opacity 0 the 1%
+        // From 1%, not 0: the studio passes a character root's scale on to its parts, and a part scaled to 0
+        // cannot be scaled back (its matrix is singular), so the head and limbs would never come back. At opacity 0 the 1%
         // start is invisible either way.
         squashTo(1); s.fx = 0.01; s.fy = 0.01; s.op = 0; key(t, 'linear');
         ev(t, 'pop', 0.8);
@@ -181,8 +180,8 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const land = to || { x: s.x, y: s.y };
         // ALREADY IN THE AIR (after a fly, say): fall from where it is. Only an
         // actor at or below its landing line comes in from above the frame —
-        // snapping an airborne actor up and off screen first was a visible jump
-        // (prod retest, fly → drop).
+        // snapping an airborne actor up and off screen first would be a visible
+        // jump (fly → drop).
         const airborne = s.y < land.y - H / 4;
         if (!airborne) { s.x = land.x; s.y = frame.y - below - H / 2; }
         squashTo(airborne ? 1 : 1.15); s.op = 1; key(t, 'linear');
@@ -216,7 +215,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const from = { x: s.x, y: s.y };
         const dest = to || from;
         squashTo(1); key(t, 'linear');
-        // The push-off sounds like a hop's; every later rebound is a contact (CHORSND23).
+        // The push-off sounds like a hop's; every later rebound is a contact.
         ev(t + per * 0.1, 'whoosh', 0.35);
         for (let k = 0; k < times; k++) {
           const f0 = k / times, f1 = (k + 1) / times;

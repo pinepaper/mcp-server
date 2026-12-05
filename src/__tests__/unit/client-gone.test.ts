@@ -2,7 +2,7 @@
  * The server ends when its client does.
  *
  * Stdin closing is how a stdio client says goodbye, and all a crashed one leaves behind. Nothing listened for it, so a
- * client that died left this process and its Chrome running with nobody to talk to: measured alive at 30 s, for good.
+ * client that died would leave this process and its Chrome running with nobody to talk to, for good.
  *
  * A piped one-shot closes stdin straight after its request, so a call already running gets a bounded chance to answer.
  */

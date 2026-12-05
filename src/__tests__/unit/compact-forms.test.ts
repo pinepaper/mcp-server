@@ -316,7 +316,7 @@ describe('what the compact forms teach and save', () => {
     const x = time.map((t) => Number((640 + 300 * Math.cos(t)).toFixed(1)));
     const y = time.map((t) => Number((360 + 200 * Math.sin(t)).toFixed(1)));
     const long = JSON.stringify({ itemId: 'item_1', keyframes: time.map((t, i) => ({ time: t, properties: { x: x[i], y: y[i] } })) });
-    // Measured 2.86 with every time written out, and past the target once an even track drops them.
+    // Columns with every time written out clear 2.5; an even track that drops its times clears 3.
     const columns = JSON.stringify({ itemId: 'item_1', keys: { time, x, y } });
     const stepped = JSON.stringify({ itemId: 'item_1', keys: { time: { step: 0.0333, count: 180 }, x, y } });
     expect(long.length / columns.length).toBeGreaterThanOrEqual(2.5);

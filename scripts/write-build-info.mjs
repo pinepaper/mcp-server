@@ -2,9 +2,8 @@
 /**
  * Write dist/build-info.json — which commit this build is.
  *
- * Several builds in a row reported the same package version (1.6.14 held for
- * accumulation), so a tester could only tell them apart by grepping the
- * bundle for content. version.ts reads this file and serverInfo reports
+ * Several builds in a row can carry the same package version, and the only
+ * other way to tell them apart is to grep the bundle for content. version.ts reads this file and serverInfo reports
  * <version>+<sha>[.dirty], semver build metadata. A build from a tree with
  * uncommitted changes says so.
  */

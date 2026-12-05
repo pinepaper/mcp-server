@@ -163,7 +163,7 @@ describe('TransformInputSchema', () => {
 describe('Transform code generation', () => {
   it('nudge modifies position', () => {
     const code = codeGenerator.generateTransform({ action: 'nudge', itemId: 'item_1', dx: 10, dy: 5 });
-    // Through modifyItem, so the engine's bookkeeping runs (issue #29 O8; benchmark-o-defects.test.ts runs it).
+    // Through modifyItem, so the engine's bookkeeping runs (benchmark-o-defects.test.ts runs it).
     expect(code).toContain('entry.item.position.x + 10');
     expect(code).toContain('entry.item.position.y + 5');
     expect(code).toContain('app.modifyItem("item_1", { x: x, y: y })');
@@ -275,9 +275,9 @@ describe('ImageFilterInputSchema', () => {
 });
 
 describe('ImageFilter code generation', () => {
-  // 2026-07-31: emitters retargeted to the REAL engine entry points —
-  // app.applyImageFilter / applyImageFilterChain on a resolved raster. The
-  // old app.imageTools.applyFilter never existed (tool errored on every use).
+  // The emitters call the REAL engine entry points —
+  // app.applyImageFilter / applyImageFilterChain on a resolved raster
+  // (there is no app.imageTools.applyFilter).
   it('apply is async, resolves the raster, and calls app.applyImageFilter', () => {
     const code = codeGenerator.generateImageFilter({ action: 'apply', itemId: 'item_1', filterName: 'blur', params: { amount: 5 } });
     expect(code).toContain('async function');

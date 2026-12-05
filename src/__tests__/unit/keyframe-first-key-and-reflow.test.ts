@@ -1,10 +1,10 @@
 /**
- * Two things a keyframe track does that the reply did not say, measured on production 2026-11-29 (build 3e2e046d):
+ * Two things a keyframe track does that the reply says:
  *
  * - A track whose first key is later than 0 shows that key's values from the start: an item created at x 300,
- *   opacity 1 with a first key at t=1 {x: 800, opacity: 0.2} is drawn at 800 / 0.2 from t=0 (FONTSZFS40 … IMGSCALE170).
+ *   opacity 1 with a first key at t=1 {x: 800, opacity: 0.2} is drawn at 800 / 0.2 from t=0.
  * - A wrapped text keeps the line breaks it was created with: fontSize keyed 30 -> 90 on a 400 px wrap stays three
- *   lines and grows to 1106 px wide (FITREFLOW40, TXTFLOW170).
+ *   lines and grows to 1106 px wide.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

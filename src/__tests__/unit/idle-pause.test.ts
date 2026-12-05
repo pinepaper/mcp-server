@@ -1,6 +1,5 @@
 /**
- * #45: an idle server froze nothing, and the live preview of a 400-item scene used 1.49 cores with nobody watching.
- * The page is frozen after PINEPAPER_IDLE_PAUSE_SECONDS with no tool call in progress, and thawed (with focus
+ * An idle server should not spend CPU on a live preview nobody is watching. The page is frozen after PINEPAPER_IDLE_PAUSE_SECONDS with no tool call in progress, and thawed (with focus
  * emulation, or animation frames stay off) when the next call begins.
  */
 import { describe, it, expect, afterEach } from 'bun:test';

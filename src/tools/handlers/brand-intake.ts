@@ -2,8 +2,8 @@
  * pinepaper_brand_kit `from_url` — a product's real brand, read from its own
  * site, before anything is animated (G4, the brand half).
  *
- * An agent asked for "a promo for <product>" used to invent the brand: a
- * plausible blue, a default font, no logo. This reads the live site instead:
+ * Without this, an agent asked for "a promo for <product>" invents the brand:
+ * a plausible blue, a default font, no logo. This reads the live site instead:
  * screenshots, the logo, and the colours and fonts the site's CSS actually
  * computes, and proposes a kit in the exact shape `plan` / `apply` take, so
  * the agent reviews it and applies it with one more call.
@@ -90,11 +90,11 @@ export function chooseKit(m: PageMeasure): BrandKitProposal {
     .map((c) => ({ c, score: c.weight + 3 * ((c.roles['action-bg'] ?? 0) + (c.roles['action'] ?? 0)) + 2 * (c.roles['heading'] ?? 0) }))
     .sort((a, b) => b.score - a.score);
   const picked: SeenColor[] = [];
-  // THE CALL TO ACTION DECIDES. Measured on pinepaper.studio: a light indigo
-  // used as link and heading TEXT across the page outscored the indigo that
-  // fills the "Open Editor" buttons, so the kit's primary was a text tint.
-  // When any saturated colour fills a button or link, the one filling the most
-  // of them is primary; the rest are ranked as before.
+  // THE CALL TO ACTION DECIDES. A light tint used as link and heading TEXT
+  // across a page can outscore the colour that fills its buttons, and would
+  // make the kit's primary a text tint. When any saturated colour fills a
+  // button or link, the one filling the most of them is primary; the rest are
+  // ranked by score.
   const cta = scored
     .filter(({ c }) => (c.roles['action-bg'] ?? 0) > 0)
     .sort((a, b) => (b.c.roles['action-bg'] ?? 0) - (a.c.roles['action-bg'] ?? 0))[0];

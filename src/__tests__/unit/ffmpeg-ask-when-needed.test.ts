@@ -1,5 +1,5 @@
 /**
- * The FFmpeg question after the review of #96 (findings 8 and 9), through the real consent function and handler.
+ * The FFmpeg question, through the real consent function and handler.
  *
  * - The box is not ticked for the person: Accept without changing it allows nothing.
  * - The person is asked only when a step that needs FFmpeg is about to run AND an ffmpeg is on PATH. With none
@@ -44,7 +44,7 @@ afterEach(() => {
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
 
-describe('the box is not ticked for the person (finding 8)', () => {
+describe('the box is not ticked for the person', () => {
   it('the form offers false, and Accept with the default allows nothing', async () => {
     const asked: Array<{ requestedSchema: { properties: { allowFfmpeg: { default: unknown } } } }> = [];
     const server = {
@@ -107,7 +107,7 @@ async function exportWith(args: Record<string, unknown>, events: string[], answe
   return { r, asked, all: (r.content as Array<{ type: string; text?: string }>).map((c) => c.text ?? '').join('\n') };
 }
 
-describe('asked only when the answer matters (finding 9)', () => {
+describe('asked only when the answer matters', () => {
   it('no ffmpeg on PATH: nobody is asked, and the reply says it is not installed', async () => {
     process.env.PATH = tmp();
     const events: string[] = [];

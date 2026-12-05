@@ -1,8 +1,8 @@
 /**
  * pinepaper_keyframe_animate and the batch keyframe_animate op give the same warnings.
  *
- * The batch op had its own copy of the keyframe emitter and none of the tool's warnings: SIZEKEY-PAIR (beta) warned
- * through the tool and not through the batch with identical keys. Both now call keyframeResultNotes.
+ * Both call keyframeResultNotes, so a size-pair warning raised through the tool is raised through the batch for
+ * identical keys too.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';

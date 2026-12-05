@@ -1,5 +1,5 @@
 /**
- * `color` on a path: closed → fill, open → stroke (round 6 U, 1.41).
+ * `color` on a path: closed → fill, open → stroke.
  * The engine strokes a path's color whenever no fillColor is given.
  */
 import { describe, it, expect } from 'bun:test';

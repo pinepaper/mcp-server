@@ -21,7 +21,7 @@ function backgroundGet(css: string): unknown {
   return new Function('app', 'code', 'return eval(code)')(app, gen.generateBackground({ action: 'get' } as never));
 }
 
-describe('background get (C6)', () => {
+describe('background get', () => {
   it('reads the canvas colour as hex', () => {
     expect((backgroundGet('rgb(30, 41, 59)') as { color: string }).color).toBe('#1e293b');
     expect((backgroundGet('rgb(30 41 59 / 1)') as { color: string }).color).toBe('#1e293b');
@@ -32,7 +32,7 @@ describe('background get (C6)', () => {
   });
 });
 
-describe('custom relation names (D2)', () => {
+describe('custom relation names', () => {
   it('a registered name is accepted by add_relation; an unregistered one is not', async () => {
     const reg = await handleToolCall('pinepaper_register_custom_relation', {
       name: 'hover_near_test', computeFunction: 'return {};', applyFunction: '',
@@ -47,7 +47,7 @@ describe('custom relation names (D2)', () => {
   });
 });
 
-describe('update_connector passes the style bag itself (gate run 2)', () => {
+describe('update_connector passes the style bag itself', () => {
   it('updateConnector(id, style) gets the style, not {style, label}', () => {
     const code = gen.generateUpdateConnector({ connectorId: 'c1', style: { lineColor: '#ff0000' }, label: 'hi' } as never);
     expect(code).toContain('const style = {"lineColor":"#ff0000"};');
@@ -57,7 +57,7 @@ describe('update_connector passes the style bag itself (gate run 2)', () => {
   });
 });
 
-describe('connector style keys (gate run 3)', () => {
+describe('connector style keys', () => {
   it('Paper names map to the connector\'s own; an unknown key is refused by name', async () => {
     const { UpdateConnectorInputSchema, ConnectInputSchema } = await import('../../types/schemas.js');
     expect(UpdateConnectorInputSchema.parse({ connectorId: 'c', style: { strokeColor: '#f00', strokeWidth: 5, dashArray: [4, 2] } }).style)

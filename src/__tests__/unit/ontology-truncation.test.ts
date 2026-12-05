@@ -4,10 +4,10 @@
  * FxTool's exportCanvasOntology returns `itemCount: allItems.length` — the true
  * total — beside `items: allItems.slice(0, maxItems)`, and `childCount` beside
  * a children array capped at maxChildren. Both caps are deliberate and correct;
- * what was missing is any marker distinguishing "the scene has 500 items" from
+ * what is needed is a marker distinguishing "the scene has 500 items" from
  * "the scene has 800 and you are seeing 500". A model reading the second as the
  * first reasons about a scene that does not exist — and reports success while
- * doing it, which is the silent-refusal class this repo keeps finding.
+ * doing it.
  *
  * The emitted code is EXECUTED here against a stub engine rather than pattern
  * matched. A test asserting the emitter's source contains the word 'truncated'

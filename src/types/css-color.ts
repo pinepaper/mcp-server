@@ -1,6 +1,6 @@
 /**
- * IS THIS A COLOUR (COLORBAD37)? An invalid colour string ("#notacolor") was accepted with success and no warning on
- * create and keyframe routes, and drawn black. Bogus easing names are refused at validation; colours now are too.
+ * IS THIS A COLOUR? A string that is not one ("#notacolor") would otherwise be accepted on create and keyframe routes
+ * and drawn black. Bogus easing names are refused at validation, and so are colours.
  *
  * A colour is: a hex (#rgb, #rgba, #rrggbb, #rrggbbaa); a CSS colour function (rgb, rgba, hsl, hsla, hwb, lab, lch,
  * oklab, oklch, color) with balanced parentheses; a CSS named colour; or transparent / none / currentcolor. Gradient

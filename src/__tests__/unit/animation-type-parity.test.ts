@@ -14,11 +14,10 @@
  * The list is `AnimationDriver.ANIMATION_TYPES` — the one the driver
  * switches on, which is the only list that decides whether anything moves.
  * (FxTool's own CodeValidator carries a DIFFERENT, shorter set; it is not the
- * runtime authority and must not be used here.) It was a hand-refreshed
- * fixture, and nothing compared the fixture with the engine: FxTool #255 added
- * ripple and undulate and this test went on passing against the old 18. It is
- * now GENERATED (scripts/sync-engine-lists.mjs, checked in prepublishOnly), so
- * the schema is the engine's list and this test guards the copies.
+ * runtime authority and must not be used here.) A hand-refreshed
+ * fixture would go stale silently when the engine adds a type, so the list is
+ * GENERATED (scripts/sync-engine-lists.mjs, checked in prepublishOnly): the
+ * schema is the engine's list and this test guards the copies.
  */
 
 import { describe, it, expect } from 'bun:test';

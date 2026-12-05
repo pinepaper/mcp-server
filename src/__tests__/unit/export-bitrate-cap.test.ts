@@ -285,7 +285,7 @@ describe('colour: the re-encode keeps the browser file\'s range and tags', () =>
     expect(o!.note).toContain('colour range');
     expect(readFileSync(f, 'utf8')).toBe('BROWSER-ENCODE-BYTES');
   });
-  it('an input that names no colour gets plain yuv420p and no colour options (as in 1.6.40)', async () => {
+  it('an input that names no colour gets plain yuv420p and no colour options', async () => {
     const s = install({ calls: [], original: over, result: capped });
     const o = await enforceBitrateCap(tmpFile(), 'mp4', { enforceBitrate: true, bitrate: 6_000_000 });
     const enc = s.calls.find((c) => c.args.includes('libx264'))!;
@@ -340,7 +340,7 @@ describe('after a re-encode the reply describes the delivered file', () => {
     rc.probeCheck = { tool: 'ffprobe', ok: false, mismatches: [{ field: 'frames', studio: 90, file: 89 }], comparedWith: rc.probeCheck.comparedWith };
     expect(probeLines(rc as never)).toContain("PROBE MISMATCH: frames — the browser's summary of its own file, before the re-encode says 90, the delivered file reads 89");
   });
-  it('the audio block no longer claims to be measured from the delivered output, and says the stream was copied', () => {
+  it('the audio block does not claim to be measured from the delivered output, and says the stream was copied', () => {
     const r: Record<string, any> = reply();
     relabelForReencode(r, null, outcome);
     expect(r.audio.measuredFromOutput).toBe(false);
@@ -362,7 +362,7 @@ describe('after a re-encode the reply describes the delivered file', () => {
     expect(r.video.warning.match(/about the browser's file/g)!.length).toBe(1);
     expect(r.video.warnings[0].match(/about the browser's file/g)!.length).toBe(1);
   });
-  it('held, skipped and kept-original outcomes change nothing and add no field (the reply is 1.6.40\'s)', () => {
+  it('held, skipped and kept-original outcomes change nothing and add no field', () => {
     for (const action of ['held', 'skipped', 'kept-original'] as const) {
       const r: Record<string, any> = reply(); const rc: Record<string, any> = receipt();
       const r0 = structuredClone(r), rc0 = structuredClone(rc);

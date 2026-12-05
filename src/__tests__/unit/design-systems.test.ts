@@ -162,10 +162,9 @@ describe('composing a scene', () => {
 /**
  * The generators author a TOP-LEFT box; app.create is CENTRE-anchored
  * (js/shapes/basic.js: `point: position - size/2` for a rectangle,
- * `center: position` for a circle). Passing x/y through put every composed
- * scene half a box off, and left-aligned headlines far worse than that — which
- * is why composing was reported unusable and every style scene hand-built from
- * primitives instead.
+ * `center: position` for a circle). Passing x/y through would put every
+ * composed scene half a box off, and left-aligned headlines far worse than
+ * that, making composing unusable.
  */
 describe('sceneToOps anchors where the engine anchors', () => {
   const composable = listStyles().filter((s) => s.composable).map((s) => s.style);
@@ -234,7 +233,7 @@ describe('sceneToOps anchors where the engine anchors', () => {
     // frame on purpose — frutiger-aero's hill is a width*0.8 circle centred at
     // y = 1.3 x height, a horizon bleeding in from below — and an invariant
     // that failed on it would be measuring the wrong thing. Copy that never
-    // should have left the canvas is what was reported, and what this pins.
+    // should have left the canvas is what this pins.
     for (const style of composable) {
       const scene = compose(style, { title: 'Title', subtitle: 'Subtitle' })!;
       for (const op of sceneToOps(scene)) {

@@ -1,10 +1,10 @@
 /**
- * The server halves of the Oct 30 staged findings.
+ * Emitter velocities and letterSpacing, server side.
  *
- * VELOC23 / VELOCMISMATCH23: the studio reads emitter velocities as [x, y]
+ * The studio reads emitter velocities as [x, y]
  * pairs only, so [{x, y}] gave particles no velocity; and a burst takes
  * velocities[i % length], so a count that differs from the list silently
- * repeats or drops velocities. B108: create() and modifyItem() do not read
+ * repeats or drops velocities. create() and modifyItem() do not read
  * letterSpacing, which keyframes set on the item itself.
  */
 import { describe, it, expect } from 'bun:test';
@@ -41,7 +41,7 @@ describe('emitter velocities', () => {
   });
 });
 
-describe('letterSpacing (B108)', () => {
+describe('letterSpacing', () => {
   it('create sets it on the text item, as a CSS length, and does not call it ignored', () => {
     const code = gen.generateCreateItem({ itemType: 'text', position: { x: 1, y: 1 }, properties: { content: 'hi', letterSpacing: 4 } } as never);
     expect(code).toContain('it.letterSpacing = "4px";');

@@ -1,5 +1,5 @@
 /**
- * PDF print options and region export reach the engine (round 6 T, 1.34).
+ * PDF print options and region export reach the engine.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -44,7 +44,7 @@ describe('region export', () => {
   });
 });
 
-describe('jpg / webp stills (1.35)', () => {
+describe('jpg / webp stills', () => {
   function studio() {
     const ops: unknown[] = [];
     class Img { naturalWidth = 20; naturalHeight = 10; onload: (() => void) | null = null; onerror: (() => void) | null = null;
@@ -82,7 +82,7 @@ describe('jpg / webp stills (1.35)', () => {
   });
 });
 
-describe('round 6 retest follow-ups', () => {
+describe('stills, trim marks and backgrounds', () => {
   it('trim marks on a named sheet warn only when the file does not say it drew them; bleed alone never warns', async () => {
     const pdfApp = (record?: Record<string, unknown>) => ({
       canvasSize: { width: 800, height: 600 }, canvasEl: { style: {} },
@@ -128,7 +128,7 @@ describe('round 6 retest follow-ups', () => {
   });
 });
 
-describe('png sequence says when it used the default length (8.15)', () => {
+describe('png sequence says when it used the default length', () => {
   it('notes a missing duration / fps, and nothing when both are given', () => {
     const a = codeGenerator.generateInterchange({ action: 'export_png_sequence' } as never);
     expect(a).toContain('"defaultsUsed":["duration","fps"]');
@@ -137,7 +137,7 @@ describe('png sequence says when it used the default length (8.15)', () => {
   });
 });
 
-describe('multi-page pdf from scenes (8.16)', () => {
+describe('multi-page pdf from scenes', () => {
   function sceneStudio() {
     const log: unknown[] = [];
     const sizes: Record<string, { width: number; height: number }> = { s1: { width: 1920, height: 1080 }, s2: { width: 1080, height: 1920 } };
@@ -169,7 +169,7 @@ describe('multi-page pdf from scenes (8.16)', () => {
   const run = (s: ReturnType<typeof sceneStudio>, pages: unknown) =>
     new Function('app', 'FileReader', 'document', 'Image', body(codeGenerator.generateAgentExport({ format: 'pdf', pdf: { pages } } as never)))(s.app, FR, doc, Img);
 
-  it('each page gets the text layer of its own scene, summed into result.pdf (FxTool 3e22c0df)', async () => {
+  it('each page gets the text layer of its own scene, summed into result.pdf', async () => {
     const s = sceneStudio();
     const seen: unknown[] = [];
     s.app.exportEngine.addTextLayer = (_doc: unknown, box: unknown) => { seen.push([s.app.sceneManager.currentSceneId, box]); return s.app.sceneManager.currentSceneId === 's2' ? { ok: true, linesWritten: 3, linesSkipped: 1 } : { ok: true, linesWritten: 5, linesSkipped: 0 }; };
@@ -183,7 +183,7 @@ describe('multi-page pdf from scenes (8.16)', () => {
     expect(r.fidelity.warnings.map((w: { code: string }) => w.code)).toContain('pdf_text_lines_skipped');
   });
 
-  it('an engine that caches faces on the document gets a font pass per page, combined (FxTool 3b9499f2)', async () => {
+  it('an engine that caches faces on the document gets a font pass per page, combined', async () => {
     const s = sceneStudio();
     s.app.exportEngine.addTextLayer = () => ({ ok: true, linesWritten: 1, linesSkipped: 0 });
     const calls: string[] = [];
@@ -248,7 +248,7 @@ describe('multi-page pdf from scenes (8.16)', () => {
   });
 });
 
-describe('a still at a chosen time (1.57)', () => {
+describe('a still at a chosen time', () => {
   it('seeks, renders, and puts the playhead back', async () => {
     const seeks: number[] = [];
     const app: Record<string, any> = { playbackTime: 2.5, canvasSize: { width: 10, height: 10 },
@@ -264,7 +264,7 @@ describe('a still at a chosen time (1.57)', () => {
   });
 });
 
-describe('caption export (8.19)', () => {
+describe('caption export', () => {
   const entries = [
     { item: { className: 'PointText', content: 'Second', data: { bornAt: 2.5, ttl: 1.25 } } },
     { item: { className: 'PointText', content: 'First', data: { bornAt: 0, ttl: 2 } } },
@@ -292,7 +292,7 @@ describe('caption export (8.19)', () => {
   });
 });
 
-describe('gif byte budget (8.31)', () => {
+describe('gif byte budget', () => {
   it('re-encodes smaller through videoExporter until it fits, and reports the attempts', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const blobOf = (n: number) => ({ size: n, slice() { return this; } });
@@ -316,7 +316,7 @@ describe('gif byte budget (8.31)', () => {
   });
 });
 
-describe('NTSC frame rates (1.75)', () => {
+describe('NTSC frame rates', () => {
   it('29.97, "30000/1001" and 23.976 parse to exact rationals; integers pass', () => {
     const fps = (v: unknown) => (AgentExportInputSchema.parse({ format: 'mp4', fps: v }) as { fps: number }).fps;
     expect(fps(29.97)).toBe(30000 / 1001);
@@ -328,7 +328,7 @@ describe('NTSC frame rates (1.75)', () => {
   });
 });
 
-describe('NTSC duration overrun is reported (1.76)', () => {
+describe('NTSC duration overrun is reported', () => {
   it('6 s at 29.97 is 180 frames = 6.006 s, and the fitting duration is named', () => {
     const code = codeGenerator.generateAgentExport({ format: 'mp4', fps: 29.97, duration: 6 } as never);
     expect(code).toContain('180 frames');
@@ -337,7 +337,7 @@ describe('NTSC duration overrun is reported (1.76)', () => {
   });
 });
 
-describe('region export names items crossing its edge (1.78)', () => {
+describe('region export names items crossing its edge', () => {
   it('flags overflow, ignores inside items and full-bleed backdrops', async () => {
     const entries = [
       { itemId: 'inside', item: { bounds: { x: 10, y: 10, width: 100, height: 50 } } },
@@ -355,7 +355,7 @@ describe('region export names items crossing its edge (1.78)', () => {
   });
 });
 
-describe('gif loop count reaches the encoder (8.30)', () => {
+describe('gif loop count reaches the encoder', () => {
   it('goes straight to videoExporter.export with loop, and is refused on video', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const app = { canvasSize: { width: 100, height: 100 },
@@ -369,7 +369,7 @@ describe('gif loop count reaches the encoder (8.30)', () => {
   });
 });
 
-describe('the audio track report is surfaced (6.27)', () => {
+describe('the audio track report is surfaced', () => {
   const run = async (report: Record<string, unknown> | undefined) => {
     const vx: Record<string, unknown> = { lastAudioReport: { stale: true },
       export: async () => { if (report) vx.lastAudioReport = report; return { size: 10, slice() { return this; } }; } };
@@ -391,7 +391,7 @@ describe('the audio track report is surfaced (6.27)', () => {
   });
 });
 
-describe('broadcast-safe mp4 and a bitrate (FxTool 16719759, 8.34-8.36)', () => {
+describe('broadcast-safe mp4 and a bitrate', () => {
   class FR { result = 'data:video/mp4;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   // videoExporter.export as the engine's: it records what it gave the encoder
   // (only for options it received) and what it measured.
@@ -460,7 +460,7 @@ describe('broadcast-safe mp4 and a bitrate (FxTool 16719759, 8.34-8.36)', () => 
   });
 });
 
-describe('a sheet cell renders only what belongs to it (1.78, FxTool 78ec5916)', () => {
+describe('a sheet cell renders only what belongs to it', () => {
   const paper = { Rectangle: class { constructor(public x: number, public y: number, public width: number, public height: number) {} } };
   const entries = [
     { itemId: 'mine', item: { bounds: { x: 1100, y: 100, width: 200, height: 40 } } },
@@ -502,7 +502,7 @@ describe('a sheet cell renders only what belongs to it (1.78, FxTool 78ec5916)',
   });
 });
 
-describe('apng: animation with full alpha (8.12, FxTool 76312a55)', () => {
+describe('apng: animation with full alpha', () => {
   class FR { result = 'data:image/apng;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (args: Record<string, unknown>, supports = true) => {
     const calls: Array<Record<string, unknown>> = [];
@@ -547,7 +547,7 @@ describe('apng: animation with full alpha (8.12, FxTool 76312a55)', () => {
   });
 });
 
-describe('broadcast luma is measured, and a legaliser named (8.35, FxTool 4f1ec3ae)', () => {
+describe('broadcast luma is measured, and a legaliser named', () => {
   class FR { result = 'data:video/mp4;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (args: Record<string, unknown>, report: Record<string, unknown>) => {
     const calls: Array<Record<string, unknown>> = [];
@@ -571,7 +571,7 @@ describe('broadcast luma is measured, and a legaliser named (8.35, FxTool 4f1ec3
     expect(w.map((x) => x.code)).not.toContain('bitrate_below_floor');
   });
 
-  it('BROADHEAD: the warning prescribes a headroom ABOVE the one used, never the one that just failed', async () => {
+  it('the luma warning prescribes a headroom ABOVE the one used, never the one that just failed', async () => {
     const at12 = (await run({ broadcast: true }, { broadcast: true, bitrate: 8e6, achievedBitrate: 8e6, headroom: 12, luma })).w.find((x) => x.code === 'luma_out_of_range')!;
     expect(at12.message).toContain('broadcastHeadroom 24 (above the 12 this used');
     expect(at12.message).not.toContain('12 measured clean');
@@ -605,7 +605,7 @@ describe('broadcast luma is measured, and a legaliser named (8.35, FxTool 4f1ec3
   });
 });
 
-describe('opaque apng on a page with no colour is filled with the page colour — said so (FxTool 4f1ec3ae, _pageColor)', () => {
+describe('opaque apng on a page with no colour is filled with the page colour — said so (_pageColor)', () => {
   class FR { result = 'data:image/apng;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (args: Record<string, unknown>, bg: string) => {
     class VX { static getCapabilities() { return { apng: true }; } async export() { return { size: 10, slice() { return this; } }; } }
@@ -620,7 +620,7 @@ describe('opaque apng on a page with no colour is filled with the page colour �
   });
 });
 
-describe('pdf searchable text layer (8.10, FxTool 9917cfa5)', () => {
+describe('pdf searchable text layer', () => {
   class FR { result = 'data:application/pdf;base64,JVBERg=='; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (pdf: Record<string, unknown> | undefined, report: Record<string, unknown> | undefined) => {
     const calls: Array<Record<string, unknown>> = [];
@@ -645,12 +645,12 @@ describe('pdf searchable text layer (8.10, FxTool 9917cfa5)', () => {
     expect(w.message).toContain('no font in the PDF covers');
   });
 
-  it('text hidden at the render moment is named (FxTool 3b9499f2)', async () => {
+  it('text hidden at the render moment is named', async () => {
     const r = await run(undefined, { searchableText: true, linesWritten: 2, linesSkipped: 0, fonts: { embedded: 0, families: [], hiddenTextItems: 3 } });
     expect(r.codes.find((c) => c.code === 'pdf_text_hidden')!.message).toContain('3 text item(s)');
   });
 
-  it('fonts the studio could not embed are named, with its reason (FxTool dbe8441d)', async () => {
+  it('fonts the studio could not embed are named, with its reason', async () => {
     const fonts = { embedded: 1, families: [{ family: 'Inter', weight: 400 }, { family: 'Noto Sans JP', weight: 400, reason: 'blocked by the page CSP' }] };
     const skipped = (await run(undefined, { searchableText: true, linesWritten: 4, linesSkipped: 2, fonts })).codes.find((c) => c.code === 'pdf_text_lines_skipped')!;
     expect(skipped.message).toContain('Noto Sans JP (blocked by the page CSP)');
@@ -671,7 +671,7 @@ describe('pdf searchable text layer (8.10, FxTool 9917cfa5)', () => {
   });
 });
 
-describe('an odd side rounded up for H.264 is said (FxTool e64a5260)', () => {
+describe('an odd side rounded up for H.264 is said', () => {
   class FR { result = 'data:video/mp4;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (report: Record<string, unknown>) => {
     const vx: Record<string, unknown> = { lastVideoReport: null, export: async () => { vx.lastVideoReport = report; return { size: 10, slice() { return this; } }; } };
@@ -691,7 +691,7 @@ describe('an odd side rounded up for H.264 is said (FxTool e64a5260)', () => {
   });
 });
 
-describe('transparent webm (FxTool 1833b397)', () => {
+describe('transparent webm', () => {
   class FR { result = 'data:video/webm;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (args: Record<string, unknown>, report: Record<string, unknown> | null) => {
     const calls: Array<Record<string, unknown>> = [];

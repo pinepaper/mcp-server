@@ -1,10 +1,9 @@
 /**
  * Batch macros, run against an engine with the real signatures.
  *
- * The first version of ring / grid called app.create(type, {x, y}, props). The
- * engine is create(type, params), so the props were dropped, the animations
- * found no item, and the macro reported success with ids it had made up. Its
- * tests only string-matched the emitted code, so none of that showed. These run
+ * The engine is create(type, params): a macro that passes props any other way
+ * drops them, its animations find no item, and it would report success with ids
+ * it made up. String-matching the emitted code cannot see that, so these run
  * the generated batch against a stub studio that takes exactly what the engine
  * takes, and read back what was made.
  */
@@ -151,7 +150,7 @@ describe('patch (modify by name)', () => {
   });
 });
 
-describe('patch by name pattern, and patch of a track (1.7.2)', () => {
+describe('patch by name pattern, and patch of a track', () => {
   const row = [
     { type: 'create', itemType: 'circle', position: { x: 1, y: 1 }, properties: { name: 'accent-1' } },
     { type: 'create', itemType: 'circle', position: { x: 2, y: 2 }, properties: { name: 'accent-2' } },

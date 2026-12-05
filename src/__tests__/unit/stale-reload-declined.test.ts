@@ -1,8 +1,8 @@
 /**
- * Found live on pinepaper.studio (2026-11-21), with /build.json answered as a newer build: the STALE_BUILD refusal sent
- * the agent to pinepaper_clear_canvas; the first clear reloaded the tab, the page came back on the same old build, and
- * the studio then declined every further reload ("this tab already reloaded once ... a cache is still serving the old
- * build"). clear_canvas reported a plain success and the next export was refused with the same advice: a loop.
+ * With /build.json answered as a newer build, the STALE_BUILD refusal sends the agent to pinepaper_clear_canvas; if the
+ * first clear reloads the tab, the page comes back on the same old build, and the studio then declines every further
+ * reload ("this tab already reloaded once ... a cache is still serving the old build"), clear_canvas must not report a
+ * plain success, or the next export is refused with the same advice: a loop.
  */
 import { describe, expect, it } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -43,7 +43,7 @@ describe('a reload the studio declines', () => {
     expect(t).not.toContain('was reloaded to the live build');
   });
 
-  it('the next export refusal no longer sends the agent to clear_canvas', async () => {
+  it('the next export refusal does not send the agent to clear_canvas', async () => {
     const c = stalePage(DECLINED);
     await handleToolCall('pinepaper_clear_canvas', {}, opts(c));
     const e = msg(await handleToolCall('pinepaper_export_svg', {}, opts(c)));

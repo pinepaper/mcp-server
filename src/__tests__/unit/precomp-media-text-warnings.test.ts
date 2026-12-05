@@ -1,6 +1,6 @@
 /**
- * Round 10 (showcase HUD kit + motion-graphics stress test): 10.11, 10.12,
- * 10.13, 10.7.
+ * Precomp ids, media ids, keyframed text content, platform aspect warnings,
+ * exact frame counts and governor warnings.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -8,7 +8,7 @@ import { MediaInputSchema } from '../../types/schemas.js';
 
 const strip = (code: string) => code.replace(/^\/\/[^\n]*\n/, '');
 
-describe('10.11 precomp create returns the registry id', () => {
+describe('precomp create returns the registry id', () => {
   it('not Paper\'s numeric id', () => {
     const item = { data: { registryId: 'item_1' } };
     const app = { getItemById: () => item, createPrecomp: () => ({ id: 49, data: { id: 'item_3', isPrecomp: true } }) };
@@ -17,7 +17,7 @@ describe('10.11 precomp create returns the registry id', () => {
   });
 });
 
-describe('10.12 media id works for the app-level media actions', () => {
+describe('media id works for the app-level media actions', () => {
   it('set_time_remap with the vraster_ id reaches the engine as the registry id', async () => {
     let got = '';
     const app = { setTimeRemap: (id: string) => { got = id; return { ok: true, points: 2 }; }, _resolveId: (x: string) => x, getItemById: () => ({}) };
@@ -35,7 +35,7 @@ describe('10.12 media id works for the app-level media actions', () => {
   });
 });
 
-describe('10.13 editing keyframed text content warns', () => {
+describe('editing keyframed text content warns', () => {
   const run = (keyframes: unknown) => {
     const item = { className: 'PointText', data: { keyframes } };
     const app = { modifyItem: () => true, getItemById: () => item, itemRegistry: { get: () => ({ item }) }, historyManager: { saveState() {} } };
@@ -50,7 +50,7 @@ describe('10.13 editing keyframed text content warns', () => {
   });
 });
 
-describe('10.7 a landscape canvas for a portrait platform is a fidelity warning', () => {
+describe('a landscape canvas for a portrait platform is a fidelity warning', () => {
   const body = (code: string) => code.replace('(async function()', 'return (async function()');
   class FR { result = 'data:video/mp4;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (canvas: { width: number; height: number }, platform: string) => {
@@ -95,7 +95,7 @@ describe('precomp add / remove pass the item, not its id', () => {
   });
 });
 
-describe('frames: an exact frame count (showcase film, 11.1)', () => {
+describe('frames: an exact frame count', () => {
   const dur = (args: Record<string, unknown>) => {
     const code = codeGenerator.generateAgentExport({ format: 'mp4', ...args } as never);
     return Number(/duration: ([0-9.e-]+)/.exec(code)![1]);
@@ -120,7 +120,7 @@ describe('frames: an exact frame count (showcase film, 11.1)', () => {
   });
 });
 
-describe('governor warnings reach the caller (FxTool PR #30 keyframe_track_replaced)', () => {
+describe('governor warnings reach the caller (keyframe_track_replaced)', () => {
   it('the engine\'s structured warnings arrive whole as governor.engineWarnings; the sentences stay in warnings', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     // The runner's REAL shape (GeneratedCodeRunner.js): objects in

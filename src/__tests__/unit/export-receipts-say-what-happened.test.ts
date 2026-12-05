@@ -1,12 +1,11 @@
 /**
- * Four export replies that did not say what the file is.
+ * Four export replies say what the file is.
  *
  * - A whole-board png / webp of a page with no background is filled white by the studio unless the export asks for
- *   alpha. The server never asked, refused `transparent` with "png keeps alpha already", warned of nothing, and the jpg
- *   warning advised png / webp, which did the same.
- * - The corrected bitrate_exceeded advice reached video.warnings and not the copy in fidelity.warnings.
- * - prerollDraw: 'always' on a studio whose export route drops it was reported as nothing.
- * - A scene look answered images: 0 for a scene whose imported picture it restyled through the scene filter.
+ *   alpha, so the server asks, accepts `transparent`, and the jpg warning's advice holds.
+ * - The bitrate_exceeded advice is the same in video.warnings and in fidelity.warnings.
+ * - prerollDraw: 'always' on a studio whose export route drops it is named.
+ * - A scene look counts an imported picture it restyled through the scene filter in images.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

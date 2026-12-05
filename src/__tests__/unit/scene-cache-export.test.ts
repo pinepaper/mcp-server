@@ -102,7 +102,7 @@ describe('perScene forwards layerCache', () => {
   });
 });
 
-describe('perScene with transitions: chain ranges (FxTool #250)', () => {
+describe('perScene with transitions: chain ranges', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { rangeSegments } = require('../../tools/scene-cache-export.js');
 
@@ -156,7 +156,7 @@ describe('agent_export startTime', () => {
   });
 });
 
-describe('perScene with program audio (FxTool #251)', () => {
+describe('perScene with program audio', () => {
   it('segments render silent, the video joins alone, and the studio program audio goes on once, cut to length', async () => {
     const chain = [{ sceneId: 's1' }, { sceneId: 's2' }];
     const h = harness(chain);

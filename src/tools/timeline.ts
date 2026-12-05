@@ -653,8 +653,8 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
           segments.push({ ...base, prop: 'y', pivotOf: { scaleProp, pivot } });
         }
       }
-      // A ROTATION DOES NOT TAKE THE ORIGIN (PIVOT34): it turns about the item's centre, and the receipt said nothing,
-      // while a scale beside it did hold the named edge. Said once per tween.
+      // A ROTATION DOES NOT TAKE THE ORIGIN: it turns about the item's centre, while a scale beside it does hold the
+      // named edge. Said once per tween.
       if (i === 0 && originPivot !== undefined && originPivot !== 0 && enginesUsed.has('rotation')) {
         dropped.push('transformOrigin was not applied to rotation: a rotation turns about the item\'s centre, whatever the origin (it is read for scale only). To swing an item about an edge, put it in a group whose centre is that edge and rotate the group, or key x and y along the arc.');
       }
@@ -929,8 +929,8 @@ export function emitTimelineOpBody(plan: TimelinePlan, refExpr: (target: string)
     app.addAnimation(__id, __kfs, { duration: ${t.duration}, loop: ${t.loop}, timeUnits: 'seconds' });
     __ppTl.push(Object.assign({ ref: ${J(t.ref)}, itemId: __id, keys: __kfs.length, duration: ${t.duration}, loop: ${t.loop} }, __prev ? { replaced: __prev } : {}));
   }`).join('');
-  // The same refusal keyframe_animate makes: a name the running studio's easing table lacks was accepted in silence
-  // (measured), so its own list is read before any track is written. A studio that publishes no list is not
+  // The same refusal keyframe_animate makes: a name the running studio's easing table lacks is accepted there in
+  // silence, so its own list is read before any track is written. A studio that publishes no list is not
   // second-guessed.
   const named = [...new Set(plan.tracks.flatMap((t) => t.keyframes.map((k) => (k as { easing?: unknown }).easing)).filter((e): e is string => typeof e === 'string'))];
   const easingCheck = named.length ? `

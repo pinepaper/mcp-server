@@ -1,19 +1,19 @@
 /**
  * A parameter the schema accepts and nothing reads is a lie the tool tells.
  *
- * `pinepaper_add_ports` advertised `ports` and `count`; the engine takes a type
- * string and has no per-port placement, so both were parsed, validated,
- * described in the tool schema — and dropped. A caller who set them believed
- * something about the result that was not true, and nothing said otherwise.
+ * For example, if `pinepaper_add_ports` advertised `ports` and `count` while the
+ * engine takes a type string and has no per-port placement, both would be parsed,
+ * validated, described in the tool schema — and dropped. A caller who set them
+ * would believe something about the result that was not true.
  *
- * That one was found by a tester hitting it. This finds the rest mechanically:
+ * This finds such fields mechanically:
  * every field declared on an *InputSchema must be READ by something other than
  * the schema that declares it and the description that advertises it.
  *
  * Spread counts as a read — several emitters do `const { action, ...rest }` and
  * pass everything through, so a field can be consumed without ever being named.
  * That is why this walks real consumer files rather than pattern-matching the
- * emitter: a narrower check reported fifteen false positives on one schema.
+ * emitter: a narrower check gives false positives on schemas that spread.
  */
 import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -94,8 +94,7 @@ function consumerSource(): string {
  * `generateStick`, `generateWorldTour`, `generateGlobeEnable` and
  * `generateTourItem` all JSON.stringify their validated input straight into an
  * engine call, so the field names never appear on this side. That is the limit
- * of a text search, not evidence of a bug — and calling it one was the mistake
- * this list used to make.
+ * of a text search, not evidence of a bug.
  *
  * Every entry below was checked against FxTool origin/main and IS read:
  *   stick     opts.poseAt (2 sites), opts.trouser, opts.withHair,
@@ -118,8 +117,8 @@ function consumerSource(): string {
  * stick-contract.test.ts, and prefer a behavioural pin to an entry here.
  */
 const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  // poseAt left this list when choreograph began calling app.poseAt (B154): the
-  // name now appears on this side, so the text search counts it. The stick's
+  // poseAt is not on this list because choreograph calls app.poseAt: the
+  // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
   StickInputSchema: ['trouser', 'withHair', 'groundY', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
   WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels', 'labelColor'],
@@ -170,9 +169,9 @@ describe('every parameter a tool accepts is read by something', () => {
   });
 
   it('an empty z.object({}) does not swallow the next schema', () => {
-    // The regression that mis-filed momentum/showOcean. `z.object({})` has no
-    // newline before its close, so the old non-greedy pattern ran past it and
-    // credited the NEXT schema's fields to the empty one.
+    // `z.object({})` has no newline before its close, so a non-greedy pattern
+    // could run past it and credit the NEXT schema's fields to the empty one
+    // (momentum/showOcean, for one).
     const src = [
       'export const EmptyInputSchema = z.object({}).describe(\'nothing\');',
       '',

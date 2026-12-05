@@ -159,7 +159,7 @@ describe('pinepaper_interchange file exports', () => {
     expect(textOf(r)).toContain('"file": null');
     expect(textOf(r)).not.toContain('filePath');
   });
-  it('a note alone no longer passes for "no file": it must say file: null and why', async () => {
+  it('a note alone does not pass for "no file": it must say file: null and why', async () => {
     const r = await run('pinepaper_interchange', { action: 'export_png_sequence' }, { success: true, format: 'png-sequence', frames: 3, note: 'the frames stayed in the page' });
     expect(r.isError).toBe(true);
   });

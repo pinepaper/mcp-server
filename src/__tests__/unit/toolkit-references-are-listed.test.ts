@@ -6,11 +6,11 @@
  * anyone decided it was unnecessary there. Meanwhile descriptions name each
  * other freely.
  *
- * The result, found by a session driving production: pinepaper_text_effect and
- * pinepaper_design_medium both tell an agent to use pinepaper_text_style, which
- * the default profile did not list and the client therefore could not call.
- * The entire 15-style caption system was reachable only by someone who already
- * knew the name. Two more had the same shape — execute_custom_code (pointed at
+ * The risk: pinepaper_text_effect and pinepaper_design_medium both tell an
+ * agent to use pinepaper_text_style; if the default profile did not list it,
+ * the client could not call it, and the whole caption-style system would be
+ * reachable only by someone who already knew the name. Two more have the same
+ * shape — execute_custom_code (pointed at
  * by keyframe_animate and execute_generator) and add_filter (by image_filter).
  *
  * The rule is referential: if a profile lists a tool, it lists everything that
@@ -89,8 +89,8 @@ describe('every tool a profile points at, that profile lists', () => {
    */
   const DOMAIN_DANGLING: Readonly<Record<string, number>> = {
     diagram: 7,
-    // 4 rather than 3: agent_export now says keyframe loop:true has been
-    // measured playing once in export and names pinepaper_animate's loop
+    // 4 rather than 3: agent_export says keyframe loop:true plays once in
+    // export and names pinepaper_animate's loop
     // presets as the route that does cycle. The map profile does not carry
     // animate; the pointer is worth more than the reference costs.
     map: 4,
@@ -106,10 +106,10 @@ describe('every tool a profile points at, that profile lists', () => {
     // reference costs — minimal also renders trimmed descriptions, and anyone
     // who wants the tool can widen with set_toolkit.
     // 8: the same pinepaper_animate pointer as map (keyframe loop:true
-    // measured playing once in export; the loop presets do cycle).
+    // plays once in export; the loop presets do cycle).
     minimal: 8,
     // 3: the batch's lane description names pinepaper_pattern, pinepaper_clear_canvas and pinepaper_event, which
-    // build a scene; the edit profile (#43) changes one, and set_toolkit {load} widens it when an edit needs them.
+    // build a scene; the edit profile changes one, and set_toolkit {load} widens it when an edit needs them.
   };
 
   // The lane is read WHOLE by a model that has nothing else (agent-lane.test.ts), so it is held to zero.

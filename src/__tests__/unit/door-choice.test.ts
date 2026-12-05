@@ -23,7 +23,7 @@ const FUNNEL = [
   /This is the ONLY workflow/i,
 ];
 
-describe('the door choice (D72)', () => {
+describe('the door choice', () => {
   it('every tool the door block names exists', () => {
     const names = new Set(PINEPAPER_TOOLS.map((t) => t.name));
     const named = [...CHOOSE_THE_DOOR.matchAll(/pinepaper_[a-z0-9_]+/g)].map((m) => m[0]);

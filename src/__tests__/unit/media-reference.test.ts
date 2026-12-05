@@ -1,9 +1,8 @@
 /**
- * pinepaper_media analyze_reference / remake_from_reference (G4, FxTool #52).
+ * pinepaper_media analyze_reference / remake_from_reference.
  * "Make one like this": measure a reference video's FORMAT and build on it,
- * never its content. Verified live against pinepaper.studio on a generated
- * 3-shot clip (cuts at 2 s and 4 s): cuts [2, 4], three 2 s shots, colours
- * within a unit of the encoded ones, and a remake of three cards in those
+ * never its content: a 3-shot clip (cuts at 2 s and 4 s) reads as cuts [2, 4],
+ * three 2 s shots and their colours, and a remake is three cards in those
  * colours with the caller's words.
  */
 

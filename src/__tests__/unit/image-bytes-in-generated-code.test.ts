@@ -1,17 +1,16 @@
 /**
  * Large image bytes travel BESIDE the generated code, not inside it.
  *
- * The CSP fix moved image fetching into this process, which was right — the
- * page may not fetch a third-party host — but it inlined the result as a
- * data: URL, so a 3000x800 photo became ~630KB of generated JavaScript.
+ * Image fetching happens in this process — the page may not fetch a
+ * third-party host — but inlining the result as a data: URL would turn a
+ * 3000x800 photo into ~630KB of generated JavaScript.
  *
- * The code reaches the page fine; it is an evaluate ARGUMENT, not a script
+ * The code would reach the page fine; it is an evaluate ARGUMENT, not a script
  * string. But app.runGenerated REWRITES what it runs, and its loop-guard
  * transform bails at that size ("Loop-guard transform bailed (unusual
- * syntax)"), after which the run reported itemsCreated: 0 and lost the return
- * value — so the import answered success with no itemId. Photos around
- * 200-300KB were fine, which is exactly what made it look like a registration
- * bug rather than a size one, and why my first reading of it was wrong.
+ * syntax)"), after which the run reports itemsCreated: 0 and loses the return
+ * value — so the import would answer success with no itemId. Smaller photos
+ * pass, so the failure looks like a registration bug rather than a size one.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

@@ -99,7 +99,7 @@ describe('studioBuild on what renders', () => {
   });
 });
 
-describe('the tester package fixes', () => {
+describe('step relations, keyframe properties and import look', () => {
   it('a target-less step relation actually returns its IIFE (no return + comment + newline)', () => {
     const code = codeGenerator.generateAddRelation({ sourceId: 'item_5', relationType: 'on_event_step_active', params: { delta: 1, groupName: 'g' } } as never);
     expect(code).not.toMatch(/return\s*\/\//);
@@ -126,7 +126,7 @@ describe('the tester package fixes', () => {
 
   it('import takes opacity, blendMode and scale through modify, on what is drawn', () => {
     const code = codeGenerator.generateImportImage({ url: 'https://x/y.png', opacity: 0.5, blendMode: 'screen', scale: 2 } as never);
-    // the look goes through modify; scale is first multiplied by the fit the placed raster has (SCALEWIDTH170)
+    // the look goes through modify; scale is first multiplied by the fit the placed raster has
     expect(code).toContain('const __lk = {"opacity":0.5,"blendMode":"screen","scale":2};');
     expect(code).toContain('app.modifyItem(itemId, __lk)');
     expect(codeGenerator.generateImportImage({ url: 'https://x/y.png' } as never)).not.toContain('__look');

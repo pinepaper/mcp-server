@@ -1,5 +1,5 @@
 /**
- * pinepaper_design_medium `apply` (M3, FxTool #54): one action for every
+ * pinepaper_design_medium `apply`: one action for every
  * medium the engine can apply, through app.applyMedium. Verified live on
  * pinepaper.studio: watercolor, oil (stylised, with its note) and cutPaper
  * applied to stars; encaustic and charcoal refused with the engine's reasons.

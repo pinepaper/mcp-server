@@ -1,5 +1,5 @@
 /**
- * The server's share of the tester's 1.6.34 list (2026-11-08), each item run through the code the server
+ * Export, relation and emitter behaviours, each run through the code the server
  * generates against a stub studio, so the test pins what the studio is asked to do rather than the words.
  */
 import { describe, it, expect } from 'bun:test';
@@ -18,7 +18,7 @@ const runExport = (args: Record<string, unknown>, app: Record<string, unknown>):
     view: { update() {} },
   });
 
-describe('REGION34: a region with another output aspect is cropped, never grown past its edges', () => {
+describe('a region with another output aspect is cropped, never grown past its edges', () => {
   it('crops about the centre to the output aspect', () => {
     // 960x540 into 480x480: the middle 540x540.
     expect(regionCoverCrop({ x: 0, y: 0, width: 960, height: 540, outputWidth: 480, outputHeight: 480 }))
@@ -49,7 +49,7 @@ describe('REGION34: a region with another output aspect is cropped, never grown 
   });
 });
 
-describe('PDFEXP34 (a): a PDF still holds the time it was asked for', () => {
+describe('a PDF still holds the time it was asked for', () => {
   const pdfApp = (log: string[]) => {
     const app: Record<string, unknown> = {
       canvasSize: { width: 800, height: 600 }, canvasEl: { style: {} },
@@ -86,7 +86,7 @@ describe('PDFEXP34 (a): a PDF still holds the time it was asked for', () => {
   });
 });
 
-describe('AACCODEC: a coded refusal keeps its code', () => {
+describe('a coded refusal keeps its code', () => {
   it('the export store\'s code reaches the result, and the error names it as the cause', async () => {
     const app = {
       canvasSize: { width: 100, height: 100 }, canvasEl: { style: {} },
@@ -113,7 +113,7 @@ describe('AACCODEC: a coded refusal keeps its code', () => {
   });
 });
 
-describe('GIFMAX34: a GIF shrunk for maxBytes says its new size, met or not', () => {
+describe('a GIF shrunk for maxBytes says its new size, met or not', () => {
   it('a missed budget still reports the dimensions of the file it delivers', async () => {
     const sizes = [80_000, 70_000, 60_000];
     const app = {
@@ -133,7 +133,7 @@ describe('GIFMAX34: a GIF shrunk for maxBytes says its new size, met or not', ()
   });
 });
 
-describe('GIFMAX34: sizes come from the GIF header, and a bigger retry never wins', () => {
+describe('GIF sizes come from the GIF header, and a bigger retry never wins', () => {
   const gifBlob = (size: number, w: number, h: number) => ({
     size, type: 'image/gif',
     slice() { return { arrayBuffer: async () => new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, w & 255, w >> 8, h & 255, h >> 8]).buffer }; },
@@ -160,7 +160,7 @@ describe('GIFMAX34: sizes come from the GIF header, and a bigger retry never win
   });
 });
 
-describe('MORPHBACK32: morph_sequence takes the easings morphs_to renders', () => {
+describe('morph_sequence takes the easings morphs_to renders', () => {
   it('accepts back and elastic easings, refuses a name the studio lacks', () => {
     const states = [{ at: 0, to: 'item_2' }];
     expect(MorphSequenceInputSchema.safeParse({ itemId: 'item_1', states, easing: 'easeOutBack' }).success).toBe(true);
@@ -169,7 +169,7 @@ describe('MORPHBACK32: morph_sequence takes the easings morphs_to renders', () =
   });
 });
 
-describe('EMITFADE34: an emitter fade word the studio does not read is named', () => {
+describe('an emitter fade word the studio does not read is named', () => {
   it("fade 'out' warns; 'none', 'linear' and { in, out } do not", () => {
     expect(normalizeEmitterSpec({ fade: 'out' }).warnings.join(' ')).toContain('spec.fade "out" is not a fade the studio reads');
     for (const fade of ['none', 'linear', { in: 0.1, out: 0.3 }, true]) {
@@ -179,7 +179,7 @@ describe('EMITFADE34: an emitter fade word the studio does not read is named', (
   });
 });
 
-describe('PHASEWAVE32 / RINGFORM33: a collection relation over a name pattern is bound once over the set', () => {
+describe('a collection relation over a name pattern is bound once over the set', () => {
   const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'relation', ...op }] } as never);
 
   it('phase_wave, ring_forming and flock: one relation, the matches as members, no per-item index', () => {
@@ -202,7 +202,7 @@ describe('PHASEWAVE32 / RINGFORM33: a collection relation over a name pattern is
     expect(gen({ sourceId: 'disc-*', relationType: 'orbits', targetId: 'item_1' })).toContain('{ index: i, count: __members.length');
   });
 
-  it('a param the rule never reads is named; flock reads duration and delay (FLOCKDUR33, FxTool #344)', () => {
+  it('a param the rule never reads is named; flock reads duration and delay', () => {
     expect(gen({ sourceId: 'bird-*', relationType: 'flock', relationOptions: { wobble: 4 } })).toMatch(/ignoredOptions[^;]*wobble/);
     expect(gen({ sourceId: 'bird-*', relationType: 'flock', relationOptions: { duration: 4, delay: 1 } })).not.toMatch(/ignoredOptions[^;]*(duration|delay)/);
   });
@@ -218,14 +218,14 @@ describe('the long-form relations have param lists, so unread params warn', () =
   });
 });
 
-describe('DBLEXP33: a rule bound to an event\'s name is named, with the id to use', () => {
+describe('a rule bound to an event\'s name is named, with the id to use', () => {
   const code = codeGenerator.generateEvent({ action: 'add_contraption', sourceEvent: 'hide', actions: [{ type: 'setVariable', key: 'k', value: 1 }] } as never);
   const run = (entries: unknown[], stored?: string) => new Function('app', body(code.replace(/^\(function\(\)/m, '(async function()')).replace(/^\s*\(async function\(\)/m, 'return (async function()'))({
     addContraption: () => 'c1', getItemById: () => ({}), itemRegistry: { getAll: () => entries },
     ...(stored ? { listContraptions: () => [{ id: 'c1', sourceEvent: stored }] } : {}),
   });
 
-  it('a studio that resolved the name (FxTool #346) is believed: no warning, and the id it chose', async () => {
+  it('a studio that resolved the name is believed: no warning, and the id it chose', async () => {
     const r = await run([{ id: 'item_3', item: { data: { isEvent: true, eventName: 'hide' } } }], 'item_3');
     expect(r.warning).toBeUndefined();
     expect(r.sourceEventResolvedTo).toBe('item_3');
@@ -244,7 +244,7 @@ describe('DBLEXP33: a rule bound to an event\'s name is named, with the id to us
     expect(r.warning).toContain('Use sourceEvent "item_3"');
   });
 
-  it('a source no event has, by id or name, is said (tester, 1.6.36), and the rule is still added', async () => {
+  it('a source no event has, by id or name, is said, and the rule is still added', async () => {
     const r = await run([{ id: 'item_3', item: { data: { isEvent: true, eventName: 'show' } } }]);
     expect(r.success).toBe(true);
     expect(r.warning).toContain('no event has the id or name "hide" yet');
@@ -267,7 +267,7 @@ describe('visible at create is applied, not reported ignored', () => {
   });
 });
 
-describe('ONCOMP34: on_complete / at_beat with an event\'s name pulses that event\'s id', () => {
+describe('on_complete / at_beat with an event\'s name pulses that event\'s id', () => {
   const ev = (id: string, name: string) => ({ id, item: { data: { isEvent: true, eventName: name } } });
   const studio = (entries: unknown[]) => {
     const bound: Array<Record<string, unknown>> = [];
@@ -299,7 +299,7 @@ describe('ONCOMP34: on_complete / at_beat with an event\'s name pulses that even
     expect(run('at_beat', { event: 'go', beat: 1 }, [ev('item_4', 'done')]).bound[0].event).toBe('go');
   });
 
-  it('ONCOMP35: resolved even where getItemById also finds an item by its NAME, as the real studio does', () => {
+  it('resolved even where getItemById also finds an item by its NAME, as the real studio does', () => {
     const entries = [ev('item_4', 'done')];
     const bound: Array<Record<string, unknown>> = [];
     const app = {
@@ -327,7 +327,7 @@ describe('ONCOMP34: on_complete / at_beat with an event\'s name pulses that even
   });
 });
 
-describe('GIFMAX34: fewer frames per second when smaller frames are not enough', () => {
+describe('a GIF over budget uses fewer frames per second when smaller frames are not enough', () => {
   it('meets the budget at a lower fps and says so', async () => {
     const asked: Array<{ fps?: number }> = [];
     const app = {
@@ -347,7 +347,7 @@ describe('GIFMAX34: fewer frames per second when smaller frames are not enough',
   });
 });
 
-describe('GIFBUDGET38: a studio that runs the GIF budget itself gets the budget', () => {
+describe('a studio that runs the GIF budget itself gets the budget', () => {
   it('passes maxBytes to _quickExportVideo, reports its budget, and does not run the loop', async () => {
     let asked: any = null; let loopRan = false;
     const app = {

@@ -42,8 +42,8 @@ const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref
 /**
  * play_pose_sequence keys with their inline angles in the engine's unit. The tool documents an inline pose as
  * { boneId: angleDeg }, as add_pose_keyframe and stitch_poses take it, and the engine's playPoseSequence reads
- * RADIANS: the keys went through unconverted, so 10 degrees was drawn as 10 radians (213 degrees) and a swing's
- * size bore no relation to the number given (measured on production 2026-11-29). A key naming a saved pose by id is untouched: saved poses are already in the engine's unit.
+ * RADIANS, so inline angles are converted here; unconverted, 10 degrees would be drawn as 10 radians (573 degrees).
+ * A key naming a saved pose by id is untouched: saved poses are already in the engine's unit.
  */
 function poseSequenceInRadians(sequence: readonly unknown[]): unknown[] {
   return sequence.map((key) => {
@@ -380,8 +380,8 @@ function isGradient(color: unknown): color is Gradient {
 }
 
 /**
- * A soundtrack render's sounds as a reply carries them (SNDGAIN37, FxTool #423). `sounds` became the per-cue list
- * ({id, start, end, soundingEnd, tailCut?}, one per placed occurrence, loops included) with the count moved to
+ * A soundtrack render's sounds as a reply carries them. A current studio's `sounds` is the per-cue list
+ * ({id, start, end, soundingEnd, tailCut?}, one per placed occurrence, loops included) with the count in
  * `soundCount`; an older studio's `sounds` is the count. The list is capped so a looping score cannot flood a reply.
  */
 const SOUNDTRACK_SOUNDS_JS = `...(function (r) {
@@ -398,8 +398,7 @@ const SOUNDTRACK_SOUNDS_JS = `...(function (r) {
  * A colour OBJECT is a gradient spec, checked before it reaches the engine.
  *
  * {gradient: true, stops: ['#a', '#b']} — no type, bare-string stops, invalid
- * hex — went to the engine as a plain colour and drew NOTHING, with success
- * (round 9 ads, 1.82). The shape the tools document is {type: 'linear' |
+ * hex — would reach the engine as a plain colour and draw nothing. The shape the tools document is {type: 'linear' |
  * 'radial', stops: [{color, offset}], origin?, destination?}. Near-misses are
  * normalised (a missing type is linear; bare stops get even offsets); what
  * cannot be read is refused by name, with the shape.
@@ -420,9 +419,8 @@ function normalizeGradientSpec(v: unknown, key: string): { gradient: Gradient } 
     if (!(offset >= 0 && offset <= 1)) return { error: `${key} stop ${i} has offset ${JSON.stringify((st as { offset?: unknown }).offset)}; offsets run 0 to 1. ${shape}` };
     stops.push({ color: color.trim(), offset });
   }
-  // THE ENDS AS [x, y] (MILKYRIDGE36 re-run). {x, y} was read as point[0] / point[1], both undefined: the studio
-  // stored a gradient with NaN ends, create said success, and every export then failed in createLinearGradient.
-  // {x, y} is read; anything else is refused by name.
+  // THE ENDS AS [x, y]. The studio reads point[0] / point[1], so {x, y} would give a gradient with NaN ends that
+  // fails every export in createLinearGradient. {x, y} is read; anything else is refused by name.
   const ends: Record<string, [number, number]> = {};
   for (const end of ['origin', 'destination'] as const) {
     const p = o[end] as unknown;
@@ -450,11 +448,9 @@ function generateGradientCode(
   const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
 
   if (type === 'radial') {
-    // A RADIAL CORE BELONGS ON THE ITEM, NOT ON THE NUMBER ASKED FOR (17
-    // RADIALOFFSET). The origin was the REQUESTED position and the radius a
-    // fixed 50 px: whenever (x, y) placed the item as a corner (an anchor, a
-    // default position) the core landed up-left by half the item, and a 300 px
-    // circle got a 50 px core. Read from the created item's bounds instead —
+    // A RADIAL CORE BELONGS ON THE ITEM, NOT ON THE NUMBER ASKED FOR. The
+    // requested position is not the item's centre whenever (x, y) places the
+    // item as a corner (an anchor, a default position). Read from the created item's bounds instead —
     // centre and right-centre, as the engine's own _parseColor does — with the
     // request only as the fallback when the item has no bounds. An origin or
     // destination the caller gave is kept as given.
@@ -478,8 +474,7 @@ ${itemVarName}.${propertyName} = (function() {
 })();`;
   }
 
-  // A LINEAR RAMP FITS THE ITEM, top to bottom, as the engine's own app.create does (FIREFLY31). This was a fixed
-  // 100 px diagonal at the requested position. Leaving the ends out is not enough here: this assigns straight to
+  // A LINEAR RAMP FITS THE ITEM, top to bottom, as the engine's own app.create does. Leaving the ends out is not enough here: this assigns straight to
   // Paper, where a gradient with no ends is zero-length. An end the caller gave is kept as given.
   const fx = position.x, fy = position.y;
   const o = origin ? `[${origin[0]}, ${origin[1]}]`
@@ -572,7 +567,7 @@ function generateCreateItemCode(
     }
   }
 
-  // Aliases for text items: text -> content (B66), textAlign / align -> justification (B89)
+  // Aliases for text items: text -> content, textAlign / align -> justification
   if (properties.content === undefined && properties.text !== undefined) {
     properties = { ...properties, content: properties.text };
   }
@@ -603,12 +598,10 @@ function generateCreateItemCode(
     ...baseProperties
   } = properties;
 
-  // A PATH KEEPS ITS OWN COORDINATES WHEN NO POSITION WAS ASKED FOR (round 9
-  // HH, 1.81). The schema defaults position to (400, 300), and the engine
-  // places pathData AT x / y (so origin-centred data can be positioned) — so a
-  // pathData path authored in canvas coordinates was moved to the default,
-  // off by (+99.5, -170). The segments form was untouched only by accident of
-  // the engine's branch. With no position from the caller, a coordinate-built
+  // A PATH KEEPS ITS OWN COORDINATES WHEN NO POSITION WAS ASKED FOR. The
+  // schema defaults position to (400, 300), and the engine places pathData AT
+  // x / y (so origin-centred data can be positioned) — so a pathData path
+  // authored in canvas coordinates would be moved to the default. With no position from the caller, a coordinate-built
   // item (path from pathData / segments, line, arc) gets no x / y at all.
   const omitXY = !positionGiven && isCoordinateBuilt(itemType, properties);
   // `fit` is applied through app.fitText after creation (below), not sent to
@@ -616,7 +609,7 @@ function generateCreateItemCode(
   const textFit = itemType === 'text' && baseProperties.fit && typeof baseProperties.fit === 'object' ? baseProperties.fit as Record<string, unknown> : null;
   const { fit: _fitDropped, ...createProps } = baseProperties;
   void _fitDropped;
-  // Wrap keys on text (TXTWRAP40): consumed here and applied through app.wrapText after create; never sent to create().
+  // Wrap keys on text: consumed here and applied through app.wrapText after create; never sent to create().
   const textWrap = itemType === 'text' ? textWrapRequest(properties) : null;
   // width alone stays in: create() records it on the item (data.width), it just does not size a text.
   if (textWrap) for (const k of [...textWrap.consumed, ...Object.keys(textWrap.ignoredHints)]) if (!(k === 'width' && !textWrap.consumed.includes('width'))) delete createProps[k];
@@ -644,26 +637,23 @@ function generateCreateItemCode(
     params.points = params.starPoints;
   }
 
-  // "NO FILL" HAS THREE SPELLINGS, AND NONE OF THEM WORKED (round 7 AA, 1.50).
-  // fillColor:null was dropped by a truthiness check, so the engine's default
-  // blue applied; 'transparent' reached Paper, which read it as black. A
-  // stroke-only rectangle — whiteboard line art — could not be made at create.
-  // All three now mean no fill, applied after the item exists.
+  // "NO FILL" HAS THREE SPELLINGS: null, 'transparent' and 'none'. The engine
+  // drops a null fill (so its default blue applies) and Paper reads
+  // 'transparent' as black, so all three mean no fill, applied after the item
+  // exists. This is how a stroke-only shape (whiteboard line art) is made.
   const noFill = (v: unknown) => v === null || (typeof v === 'string' && /^(transparent|none)$/i.test(v.trim()));
   const clearFill = (fillColor !== undefined && noFill(fillColor)) || (fillColor === undefined && color !== undefined && noFill(color));
-  // A STROKE WITH NO FILL IS AN OUTLINE (issue #29 O7). A closed shape given
-  // only a strokeColor took the engine's default fill, so a ring came out as a
-  // blue disc with a red rim. Naming a stroke and no fill now means no fill.
+  // A STROKE WITH NO FILL IS AN OUTLINE. A closed shape given only a
+  // strokeColor would take the engine's default fill (a ring would come out as
+  // a blue disc with a red rim). Naming a stroke and no fill means no fill.
   const outlineOnly = isStrokeOnly(itemType, properties) && !clearFill;
 
   // `color` ON A CLOSED PATH IS ITS FILL.
   //
   // The engine's path branch paints `color` as the STROKE whenever no fillColor
   // is given — right for an open line, and the opposite of every shape, where
-  // color is the fill. So a closed blob or hand-drawn badge passed {color} came
-  // out as a hollow outline (round 6 U, 1.41). A closed path (closed:true, or
-  // pathData ending in Z) now takes color as its fill; an open one keeps the
-  // stroke it always had, so existing line drawings are unchanged.
+  // color is the fill. So a closed path (closed:true, or pathData ending in Z)
+  // takes color as its fill; an open one keeps color as its stroke.
   const pathData = typeof baseProperties.pathData === 'string' ? baseProperties.pathData.trim() : '';
   const closedPath = itemType === 'path'
     && (baseProperties.closed === true || /z$/i.test(pathData));
@@ -697,9 +687,8 @@ function generateCreateItemCode(
     else if (fillColor !== undefined) eqOpts.color = fillColor;
     if (typeof properties.displayMode === 'boolean') eqOpts.displayMode = properties.displayMode;
     if (typeof properties.id === 'string') eqOpts.id = properties.id;
-    // ONE ASYNC FUNCTION, LIKE EVERY OTHER EMITTER. This was a bare top-level `await` ending in `(__eqOut);`: the
-    // governed runner (an async function body) ran it, but with the governor off, or on a studio that has none, the
-    // code is sent as a plain script and a top-level await is a SyntaxError, so the equation was never made.
+    // ONE ASYNC FUNCTION, LIKE EVERY OTHER EMITTER. With the governor off, or on a studio that has none, the code is
+    // sent as a plain script, where a bare top-level `await` is a SyntaxError.
     return `
 // Create LaTeX math equation item
 (async function() {
@@ -719,7 +708,7 @@ function generateCreateItemCode(
   // `shader` and `field` are drawn per pixel from the scene document. What is
   // created is a rectangle carrying the id, position, size and colour, tagged
   // data.renderAs + data.renderParams. The studio adopts that plate and draws
-  // the surface over it in the live view, stills and every export (FxTool D19);
+  // the surface over it in the live view, stills and every export;
   // the cloud rasterizer draws it from the same tags. A studio too old to adopt
   // it still shows a readable, addressable plate rather than a hole, which is
   // why this does not call create('shader').
@@ -788,9 +777,8 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   // not among them: an arc reads it as its sweep.
   const textOnly = (k: string) => (TEXT_STYLE_KEYS as readonly string[]).includes(k) || k === 'fit' || k === 'textDirection' || k === 'dir'
     || (TABULAR_KEYS as readonly string[]).includes(k) || k === 'strokePosition' || k === 'maxWidth' || k === 'wrapWidth' || k === 'wordWrap';
-  // SCALE AT CREATE (CROWMOON, mcp-cloud #25). create() reads no scale, so a
-  // squashed circle (a crescent's cutter) came back round and the keys were
-  // reported ignored. They are applied right after create through
+  // SCALE AT CREATE. create() reads no scale, so a squashed circle (a
+  // crescent's cutter) would come back round. The keys are applied right after create through
   // app.modifyItem, the engine's own modify path: ABSOLUTE scaling (Paper's
   // item.scale() is relative, so a later modify_item {scaleX} would multiply on
   // top of it). `scale` sets both axes; scaleX / scaleY override it.
@@ -802,12 +790,11 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   if (num(properties.scaleY) !== undefined) createScale.scaleY = num(properties.scaleY);
   const hasCreateScale = Object.keys(createScale).length > 0;
   const SCALE_KEYS = ['scale', 'scaleX', 'scaleY'];
-  // VISIBLE AT CREATE. create() does not read visible, so a shape made hidden (a morph target, a reveal) was
-  // drawn; it was reported ignored. A boolean is applied to the item right after create.
+  // VISIBLE AT CREATE. create() does not read visible, so a shape made hidden (a morph target, a reveal) would be
+  // drawn. A boolean is applied to the item right after create.
   const createVisible = typeof properties.visible === 'boolean' ? properties.visible : undefined;
-  // SHADOW OFFSET PER AXIS (SHADOFFX37 / SHADOFFY37). shadowOffsetX / shadowOffsetY are the names a keyframe animates,
-  // and create reported them ignored ("check the spelling"), so a static offset at create was unobtainable. Applied
-  // to the item's shadowOffset right after create, merged with a shadowOffset pair if one is also given.
+  // SHADOW OFFSET PER AXIS. shadowOffsetX / shadowOffsetY are the names a keyframe animates, and create() does not
+  // read them, so they are applied to the item's shadowOffset right after create, merged with a shadowOffset pair if one is also given.
   const finiteOf = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : undefined;
   const createShadowX = finiteOf(properties.shadowOffsetX), createShadowY = finiteOf(properties.shadowOffsetY);
   const ignored = Object.keys(properties).filter((k) => !(k === 'shadowOffsetX' && createShadowX !== undefined) && !(k === 'shadowOffsetY' && createShadowY !== undefined)).filter((k) => !(k === 'visible' && createVisible !== undefined)).filter((k) => !(hasCreateScale && SCALE_KEYS.includes(k) && num(properties[k]) !== undefined)).filter((k) => itemType === 'text'
@@ -815,7 +802,7 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
       || (k === 'letterSpacing' && letterSpacingCss(properties[k]) === undefined)
     : !CREATE_KNOWN_KEYS.has(k) || textOnly(k))
     .filter((k) => !(textWrap && (textWrap.consumed.includes(k) || textWrap.ignoredHints[k])));
-  // Wrap keys on text that could not be applied: reported with the spelling that works (width was silent, TXTWRAP40).
+  // Wrap keys on text that could not be applied: reported with the spelling that works.
   const wrapIgnored = textWrap ? Object.keys(textWrap.ignoredHints) : [];
 
   // Build the code
@@ -833,9 +820,9 @@ const item = app.create(${jsLiteral(itemType)}, ${JSON.stringify(params, null, 2
   if (strokeColor && isGradient(strokeColor)) {
     code += generateGradientCode(strokeColor as Gradient, 'item', position, 'strokeColor');
   }
-  // A GRADIENT FILL GETS NO STROKE IT WAS NOT GIVEN (GRADTRAIL37 / GRADRIM36). The gradient is assigned after
-  // create(), which therefore saw no fill, and the studio's path branch gives a path with no fill its default
-  // indigo stroke: a hairline round the shape, and a speckle trail behind it as it moved. Asked-for strokes stand.
+  // A GRADIENT FILL GETS NO STROKE IT WAS NOT GIVEN. The gradient is assigned after create(), which therefore saw
+  // no fill, and the studio's path branch gives a path with no fill its default indigo stroke: a hairline round the
+  // shape, and a speckle trail behind it as it moves. Asked-for strokes stand.
   if (((color && isGradient(color)) || (fillColor && isGradient(fillColor)))
       && strokeColor === undefined && properties.strokeWidth === undefined && !(itemType === 'path' && !closedPath)) {
     code += `
@@ -860,12 +847,12 @@ if (item) item.strokeColor = null;`;
 
   if (clearFill || outlineOnly) code += `\nitem.fillColor = null;`;
 
-  // DASHES, CAPS AND JOINS FOR EVERY SHAPE (round 7 Z, 1.54). create() applies
-  // them only in its path / line / pattern branches; the shared tail sets a
-  // stroke's colour and width for every type but not these, so a dashed circle
-  // rendered solid and nothing said so (the key is on create()'s read list, so
-  // the unread-property report could not catch it). Re-applied here for every
-  // type; on a path it repeats the engine's own value.
+  // DASHES, CAPS AND JOINS FOR EVERY SHAPE. create() applies them only in its
+  // path / line / pattern branches; the shared tail sets a stroke's colour and
+  // width for every type but not these, so a dashed circle would render solid
+  // (and the key is on create()'s read list, so the unread-property report
+  // cannot catch it). Re-applied here for every type; on a path it repeats the
+  // engine's own value.
   const strokeStyle: string[] = [];
   if (Array.isArray(properties.dashArray)) strokeStyle.push(`item.dashArray = ${JSON.stringify(properties.dashArray)};`);
   if (typeof properties.strokeCap === 'string') strokeStyle.push(`item.strokeCap = ${JSON.stringify(properties.strokeCap)};`);
@@ -897,8 +884,8 @@ const __scale = (function(it) {
 
   if (itemType === 'text') code += emitTextStyle('item', properties);
   // The vertical hold follows the anchor, as the engine's own create step
-  // derives it (1.90): without it the fit held the centre, and a top-left
-  // anchored headline's top edge drifted on every refit.
+  // derives it: without it the fit would hold the centre, and a top-left
+  // anchored headline's top edge would drift on every refit.
   if (textDirection) code += emitDirectionCheck('item', textDirection);
   if (textTabular) code += emitTabularCheck('item');
   if (textTypography.length) code += emitTypographyCheck('item', textTypography);
@@ -920,7 +907,7 @@ const __scale = (function(it) {
   if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin));
 
   // After opacity, so the "on" level of the lifetime is the item's own.
-  // A numeric `lifetime` is the studio's alias of ttl on create (FxTool B125;
+  // A numeric `lifetime` is the studio's alias of ttl on create (
   // emitters, where it means each particle's life, are not made here).
   // Resolved here too: with bornAt beside it, passing ttl undefined would reset
   // the item to "until the end" after create() had set the alias.
@@ -948,10 +935,9 @@ const __scale = (function(it) {
   }
 
   const loadsFont = itemType === 'text' && typeof properties.fontFamily === 'string' && properties.fontFamily.trim() !== '';
-  // A LINE WITH `from` IS DRAWN WHERE from AND to SAY (issue #29 O8). They are
-  // canvas coordinates, so position does not move it, and the result reported
-  // the position asked for while the line sat at the top-left: a line from
-  // [0, 0] to [200, 0] "created at (400, 300)". The result reads where it is.
+  // A LINE WITH `from` IS DRAWN WHERE from AND to SAY. They are canvas
+  // coordinates, so position does not move it, and the result reads where it
+  // is rather than echoing the position asked for.
   const lineIgnoresPosition = itemType === 'line' && properties.from !== undefined && positionGiven;
   const reportActualPosition = omitXY || lineIgnoresPosition;
   const warnings: string[] = [];
@@ -1065,15 +1051,14 @@ if (typeof app.checkFont === 'function') {
 }
 
 /**
- * Auto-fit a text item to a box (FxTool 661224ef: app.fitText). Text that
- * overran its slot — a German translation, a long name on a certificate, a
- * feed value in a variant matrix — was the #1 blocker in rounds 6–9. The box
- * is remembered by the engine, so later content changes refit. On a studio
+ * Auto-fit a text item to a box (app.fitText), for text that would overrun
+ * its slot — a German translation, a long name on a certificate, a feed value
+ * in a variant matrix. The box is remembered by the engine, so later content changes refit. On a studio
  * without fitText the result says so rather than leaving the text as it was
  * in silence. `__textFit` must be declared by the caller.
  */
 /**
- * A text paragraph's base direction (FxTool a3b4e7c3, gap 1.16): 'auto' (the
+ * A text paragraph's base direction: 'auto' (the
  * first strong character decides), 'ltr' or 'rtl', under three spellings.
  *
  * Pulled out of the changes and normalised to `direction`, the one spelling
@@ -1139,7 +1124,7 @@ const __direction = (function(it) {
 }
 
 /**
- * Tabular (fixed-width) figures (FxTool 3354d51c): a counter or price column
+ * Tabular (fixed-width) figures: a counter or price column
  * that does not jitter as its digits change. The engine reads all three
  * spellings on create and modify itself; this only reports whether it took
  * them, because an engine without them accepts the key and draws
@@ -1157,8 +1142,7 @@ function wantsTabular(p: Record<string, unknown>): boolean | null {
 /**
  * Whether tabular figures CHANGED the layout is the engine's to measure: the
  * request flag (data.tabularFigures) is set even when the font's digits are
- * already one width, where the layout moves nothing (9 TABNUM: DejaVu Sans
- * reported applied while every advance matched the control). A studio with
+ * already one width, where the layout moves nothing. A studio with
  * app.tabularFiguresReport measures the item's own font, and only its answer
  * is reported as applied. One without it can only say the flag was recorded:
  * 'unverified', never true.
@@ -1190,7 +1174,7 @@ const __tabular = (function(it) {
 }
 
 /**
- * fillOpacity (FxTool 12 STROKEFILL): a solid fill's own alpha, apart from the
+ * fillOpacity: a solid fill's own alpha, apart from the
  * item's opacity and its stroke, so an outline-only type is fillOpacity: 0.
  * The engine records it on data.fillOpacity and re-applies it when a later
  * modify changes the fill colour. A studio without it ignores the key, so the
@@ -1212,9 +1196,8 @@ const __fillOpacity = (function(it) {
 }
 
 /**
- * Text stroke OUTSIDE the glyph (FxTool 3e22c0df): the stroke is drawn under
- * the fill at twice the width, so a thick outline (captions, memes) no longer
- * eats the letterform. 'center' is the ordinary stroke. A bad value is
+ * Text stroke OUTSIDE the glyph: the stroke is drawn under the fill at twice
+ * the width, so a thick outline (captions, memes) does not eat the letterform. 'center' is the ordinary stroke. A bad value is
  * refused here — the engine only console.warns it — and 'outside' is
  * confirmed from what the engine records, since an older one ignores it.
  */
@@ -1247,11 +1230,10 @@ function anchorHold(anchor: unknown): 'top' | 'bottom' | undefined {
 }
 
 /**
- * wordSpacing, textTransform, textDecoration and justify (FxTool #289, WORDSPC).
- * The engine stores them on item.data and its text layer draws them; a studio
- * before #289 has no such layer and the keys are lost. These keys are on the
- * current engine's read list (shape-params.ts), so the unread-key report no
- * longer names them; the reply instead reads item.data, so an older studio is
+ * wordSpacing, textTransform, textDecoration and justify. The engine stores
+ * them on item.data and its text layer draws them; an older studio has no such
+ * layer and the keys are lost. These keys are on the current engine's read list
+ * (shape-params.ts), so the unread-key report does not name them; the reply instead reads item.data, so an older studio is
  * still named rather than reported as done.
  */
 /**
@@ -1291,14 +1273,12 @@ const __typography = (function(it, keys) {
 }
 
 /**
- * WRAP A TEXT TO A WIDTH FROM create_item / modify_item (TXTWRAP40).
+ * WRAP A TEXT TO A WIDTH FROM create_item / modify_item.
  *
- * A caption longer than a phone frame came out as one line clipped off both
- * edges, and the three spellings an agent reaches for did nothing: maxWidth and
- * wordWrap were reported ignored, and width was accepted silently (create()
- * reads width for shapes, not for text). The studio has wrapped text all along
- * (app.wrapText, reached through text_style wrap and fit.maxWidth); these keys
- * now reach it:
+ * Without a wrap, a caption longer than a phone frame is one line clipped off
+ * both edges, and create() reads width for shapes, not for text. The studio
+ * wraps text with app.wrapText (also reached through text_style wrap and
+ * fit.maxWidth); these keys reach it:
  *
  * - maxWidth (or wrapWidth) on text: wrap to that width;
  * - wordWrap: true with width: the CSS habit, the same thing;
@@ -1347,13 +1327,11 @@ export function textWrapRequest(properties: Record<string, unknown>, opts: { mod
 }
 
 /**
- * A TURNED TEXT IS WRAPPED AND FITTED UPRIGHT (WRAPROT170 / FONTFAMROT170).
+ * A TURNED TEXT IS WRAPPED AND FITTED UPRIGHT.
  *
  * The studio's wrapText and fitText measure a line by the item's bounds, and the bounds of a turned text are the
- * upright box round the slanted line: a 280 px limit at 45 degrees let a 316 px line through (two lines where
- * the same text upright made three), and at 90 degrees nothing wrapped at all. Rotation given at create is
- * already on the item when the wrap runs, so create with rotation laid the text out differently from create
- * followed by a rotation. The text is stood upright about its centre for the wrap or fit and turned back about
+ * upright box round the slanted line, so a turned line would pass a limit it overruns (and at 90 degrees nothing
+ * would wrap). Rotation given at create is already on the item when the wrap runs. The text is stood upright about its centre for the wrap or fit and turned back about
  * its centre afterwards, so maxWidth is always the width of the text's own lines, whatever the studio measures.
  */
 const UPRIGHT_OPEN = (v: string) => `const __ur = (${v} && typeof ${v}.rotate === 'function' && Number.isFinite(Number(${v}.rotation)) && Math.abs(Number(${v}.rotation)) > 1e-9) ? Number(${v}.rotation) : 0;
@@ -1417,7 +1395,7 @@ if (typeof app.fitText === 'function') {
  * Paper text properties the engine's create() and modifyItem() never pass on.
  *
  * Line spacing, weight and italic are what editorial, Swiss and zine layouts
- * are made of, and all three were dropped without a word: create('text')
+ * are made of, and the engine does not pass them on: create('text')
  * builds a PointText from content / fontFamily / fontSize / justification
  * only. PointText itself supports them (`leading`, and `fontWeight`, which
  * Paper writes into the canvas font shorthand — so italic rides in it as
@@ -1448,7 +1426,7 @@ function authoringFrameJs(name: string): string {
 const TEXT_STYLE_KEYS = ['fontWeight', 'fontStyle', 'leading', 'lineHeight', 'letterSpacing', 'textAlign', 'align', 'text'] as const;
 /**
  * letterSpacing as the studio draws it, or undefined if it cannot be. create()
- * and modifyItem() do not read it (B108); the studio draws the item's own
+ * and modifyItem() do not read it; the studio draws the item's own
  * letterSpacing, a CSS length, as its keyframes set it, and a number is px.
  */
 function letterSpacingCss(v: unknown): string | undefined {
@@ -1485,9 +1463,8 @@ function emitTextStyle(itemExpr: string, props: Record<string, unknown>): string
  * Which data keys a chart plots, when the caller did not say.
  *
  * ChartSystem defaults to fields named `x` and `y`. The tool's own documented
- * example is [{category, value}], so that example drew NO bars — index labels
- * "0 1 2 3 4" and success:true, dataPoints:5 (round 7 Z, 1.53). Inferred here
- * from the data instead: x is a label-like key (category/label/name/…, else
+ * example is [{category, value}], which with those defaults would draw no
+ * bars. Inferred here from the data instead: x is a label-like key (category/label/name/…, else
  * the first text key), y is value-like (value/count/…, else the first number
  * key other than x). stackedBar picks its own series from every numeric key,
  * so only x is inferred for it. A y that cannot be found is refused by name,
@@ -1525,15 +1502,13 @@ function resolveChartFields(
 /**
  * A lifetime (bornAt / ttl, seconds) as a VISIBILITY WINDOW, [bornAt, bornAt + ttl).
  *
- * THE ENGINE HAS NO LIFETIME, and the first answer here (5bfc480) wrote one as
- * hard-cut opacity keys merged into the item's own track. That failed four
- * ways once items also had keyframes (ads production): keyframe_animate
- * replaced the track and the ttl cut was lost (1.83); opacity-only cut keys
- * broke the position track through the engine's missing-property rule (2.30 →
- * 1.84); authored opacity and the cuts blended instead of multiplying (1.85);
- * and exact-time hand-offs left a blank frame (1.86).
+ * THE ENGINE HAS NO LIFETIME, and it is not written as opacity keys: those
+ * would interact with an item's own keyframes (keyframe_animate replaces the
+ * track, opacity-only keys break a position track through the engine's
+ * missing-property rule, authored opacity would blend rather than multiply,
+ * and exact-time hand-offs would leave a blank frame).
  *
- * So it is no longer keys. ONE frame callback ('pp_lifetimes') sets
+ * Instead, ONE frame callback ('pp_lifetimes') sets
  * item.visible from the window for every item with a lifetime, reading each
  * item's live data.bornAt / ttl, from the frame's own time: event.sceneTime,
  * which both the export's step and sceneAt supply, else app.playbackTime. The
@@ -1606,8 +1581,8 @@ function emitLifetime(itemExpr: string, bornAt: unknown, ttl: unknown): string {
     });
   };
   // Registered EVERY time, not once behind a flag: clearCanvas / start_job
-  // remove frame callbacks, and a stale "already registered" flag left every
-  // later scene's lifetimes doing nothing (retest of 28a4a0e). Re-adding the
+  // remove frame callbacks, and a stale "already registered" flag would leave
+  // every later scene's lifetimes doing nothing. Re-adding the
   // same id replaces it.
   app.addOnFrameCallback('pp_lifetimes', function(ev) {
     const now = ev && typeof ev.sceneTime === 'number' ? ev.sceneTime : (typeof app.playbackTime === 'number' ? app.playbackTime : 0);
@@ -1634,7 +1609,7 @@ function generateModifyItemCode(
   // quote spliced raw ended the string and broke the whole call.
   const ID = jsLiteral(itemId);
   const { contentType, contentFormat, countdownTarget, countdownEndText, ...restProperties } = properties;
-  // Aliases for text items: text -> content (B66), textAlign / align -> justification (B89).
+  // Aliases for text items: text -> content, textAlign / align -> justification.
   // A key consumed here was applied, so the unread-key report below must not
   // call it "no effect".
   const aliased = new Set<string>();
@@ -1659,7 +1634,7 @@ function generateModifyItemCode(
   // the one this reads back. fit: null still goes through — that is the
   // engine's "stop fitting".
   if (restProperties.fit && typeof restProperties.fit === 'object') delete restProperties.fit;
-  // Wrap keys (TXTWRAP40): applied through app.wrapText / unwrapText below, never handed to modifyItem.
+  // Wrap keys: applied through app.wrapText / unwrapText below, never handed to modifyItem.
   const modWrap = textWrapRequest(restProperties, { modify: true });
   if (modWrap) {
     for (const k of modWrap.consumed) { delete restProperties[k]; aliased.add(k); }
@@ -1686,7 +1661,7 @@ function generateModifyItemCode(
 let _modified = true;`;
 
   // NEW WORDS KEEP THE WRAP. The studio's modify writes content and the wrap source but does not wrap again, so a
-  // maxWidth-wrapped text came back as one line with its width still recorded. What is needed to wrap the new
+  // maxWidth-wrapped text would come back as one line with its width still recorded. What is needed to wrap the new
   // words is read before the change: the recorded width and the point the block is held at. A studio that does
   // re-wrap makes the second wrap a no-op. A fit box is the studio's own refit and is left to it.
   const rewrapsContent = typeof restProperties.content === 'string';
@@ -1731,7 +1706,7 @@ if (entry && entry.item && app.setDynamicContent) app.setDynamicContent(entry.it
 
   // AN AUDIO ITEM'S LEVEL IS NOT AN ITEM PROPERTY. modifyItem applies changes
   // to the Paper item (an audio item's is an invisible sentinel), so
-  // {audioGain} / {volume} answered success and moved nothing (measured 0.0 dB).
+  // {audioGain} / {volume} there would change nothing in the mix.
   // The mix reads registry properties.audioGain; the live player has its own
   // volume. Both are set, and gain is kept in step for the editor.
   const levelKey = ['audioGain', 'volume', 'gain'].find((k) => typeof properties[k] === 'number');
@@ -1844,8 +1819,8 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
 
   const modFont = typeof properties.fontFamily === 'string' && properties.fontFamily.trim() !== '';
 
-  // AN UNREAD KEY HAD NO EFFECT, AND THE CALL SAID SUCCESS. {scaling: 8} on a
-  // raster answered success and left it 16 px; the engine reads `scale`. Same
+  // AN UNREAD KEY HAS NO EFFECT, AND THAT IS SAID. {scaling: 8} on a raster
+  // changes nothing; the engine reads `scale`. Same
   // report create_item gives, against the engine's modify path (generated).
   if (textStyle && letterSpacingCss(properties.letterSpacing) !== undefined) aliased.add('letterSpacing');
   const wrapHints = modWrap ? modWrap.ignoredHints : {};
@@ -1871,8 +1846,7 @@ const __ctKeys = (__ctItem && __ctItem.data && Array.isArray(__ctItem.data.keyfr
   ? __ctItem.data.keyframes.filter(function(k) { return k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'content'); }).length : 0;` : ''}
 ${modDirection ? emitDirectionCheck(`app.getItemById(${ID})`, modDirection) : ''}${modTabular ? emitTabularCheck(`app.getItemById(${ID})`) : ''}${modTypography.length ? emitTypographyCheck(`app.getItemById(${ID})`, modTypography) : ''}${modFillOpacity ? emitFillOpacityCheck(`app.getItemById(${ID})`) : ''}${modStrokePos ? emitStrokePositionCheck(`app.getItemById(${ID})`, modStrokePos) : ''}
 ${typeof properties.imageStart === 'number' ? `
-// imageStart AS STORED (modify route): the change answered success with nothing to read, and a studio
-// that kept 0 was not said. Read back the way the import reads it, and compared with the ask.
+// imageStart AS STORED (modify route), so a studio that kept 0 is said. Read back the way the import reads it, and compared with the ask.
 let __mpb = null;
 {
   let __pb = null;
@@ -1906,16 +1880,13 @@ function generateDeleteItemCode(itemId: string): string {
   return `
 // Delete item ${ID}
 //
-// Delegate to app.deleteItem rather than hand-rolling the removal. The old
-// inline version called \`app.itemRegistry.remove(...)\`, which does not exist —
-// the method is \`unregister\` — so the Paper item left the canvas while its
-// REGISTRY ROW SURVIVED, pointing at a detached object. The scene then reported
-// nodes that were not on screen, agents could still address them, and relations
-// to them looked alive. It also skipped the identity-keyed trackers
-// (animatedItems / keyframeItems / selectedItems), so a deleted item that was
-// animating kept being ticked every frame.
+// Delegate to app.deleteItem rather than hand-rolling the removal. Removing the
+// Paper item alone would leave its REGISTRY ROW pointing at a detached object
+// (nodes not on screen, still addressable, relations to them looking alive),
+// and would skip the identity-keyed trackers (animatedItems / keyframeItems /
+// selectedItems), so a deleted item that was animating would keep being ticked.
 //
-// app.deleteItem does all of that, plus the redraw, the history snapshot and
+// app.deleteItem unregisters and untracks, plus the redraw, the history snapshot and
 // the collaboration mutation event, and it resolves any ref form.
 (function () {
   if (typeof app.deleteItem !== 'function') {
@@ -1935,7 +1906,7 @@ function generateDeleteItemCode(itemId: string): string {
  */
 /**
  * A JS expression: the studio's own reason for refusing a relation of `typeJs`,
- * or null. addRelation answers a bare false; the WHY (B119: "relation
+ * or null. addRelation answers a bare false; the WHY (e.g. "relation
  * 'spring_follow' is not loaded yet…") is recorded with app.noteWarning, which
  * reaches the reply only as a governor warning. Read here without draining it.
  */
@@ -1944,7 +1915,7 @@ export function relationRefusalReasonJs(typeJs: string): string {
 }
 
 /**
- * on_event_fire_if FAILS SILENTLY ON A BAD SPEC (1.6.24 probe). The engine
+ * on_event_fire_if FAILS SILENTLY ON A BAD SPEC. The engine
  * evaluates params.predicate with the ExpressionIR interpreter, which is total:
  * a string such as "1 > 0" has no `op`, evaluates to 0 and takes the else
  * branch without a warning. And it pulses params.event, never the target, so a
@@ -1994,7 +1965,7 @@ export function fireIfProblem(params: Record<string, unknown> | undefined): stri
 /**
  * A TARGET-LESS on_event_step_active runs only on a studio that says so. An older studio runs an event reaction only
  * when its target exists (a sound alone was exempt), and step_active acts on its GROUP, not its target, so one bound
- * with no target reported success and never stepped (beta STEPACT30). FxTool #281 runs it target-less and lists it in
+ * with no target would report success and never step. A current studio runs it target-less and lists it in
  * PinePaper.TARGETLESS_EVENT_RELATIONS, the set _bindOnEventRelation itself reads, so the marker cannot say yes while
  * the engine says no. The refusal is decided in the page (STEP_ACTIVE_TARGETLESS_JS); here, only whether to ask.
  */
@@ -2031,7 +2002,7 @@ export function relationSpecProblem(relationType: unknown, params: unknown, ...t
 
 /**
  * A time_expression formula outside the engine's grammar parses to nothing, and the relation then does nothing with
- * success reported (#39: Math.sin(...) from JavaScript habit, no motion). Names are checked against the grammar the
+ * success reported (Math.sin(...) from JavaScript habit, for example). Names are checked against the grammar the
  * engine publishes (engine-lists, generated from expr-to-ir.js); syntax is the engine's to judge.
  */
 function expressionProblem(expr: string): string | null {
@@ -2104,8 +2075,8 @@ function editDistance(a: string, b: string): number {
  * The params keys a custom relation reads, worked out when it is registered: what it declares, every `params.X` its
  * compute / apply source reads, and the index / count a name pattern adds. null when the source uses params any other
  * way (params[k], destructuring, handing params on), because then the list could not be trusted and a warning could
- * name a key that works; null means no check, never a wrong one (RELWARN27: a bogus option on a built-in relation was
- * named, the same option on a custom one was stored in silence).
+ * name a key that works; null means no check, never a wrong one. It lets a bogus option on a custom relation be named,
+ * as one on a built-in relation is.
  */
 /**
  * A source with its comments removed, as /\/\*[\s\S]*?\*\/|\/\/[^\n]*\/g removed them (strings are not understood, as
@@ -2172,9 +2143,7 @@ export function relationOptionWarning(relationType: unknown, params: unknown, in
 
 /**
  * An equation route is in math coordinates, y up, unless flipY: false. Authored
- * as screen coordinates it rode the curve mirrored about cy, every centroid
- * within a pixel of the mirror and up to 300 px off the curve as written, with
- * nothing said (ORBDUR26, ASYMORB27). Said when the caller left flipY to the default.
+ * as screen coordinates it rides the curve mirrored about cy. Said when the caller left flipY to the default.
  */
 function equationFlipNote(relationType: unknown, params: unknown): string | null {
   if (relationType !== 'moves_along_path' || !params || typeof params !== 'object') return null;
@@ -2219,7 +2188,7 @@ function unreadKeysWarning(reader: string, keys: readonly string[], params: unkn
 
 /**
  * An animationOptions key app.animate never reads (ANIMATION_OPTION_KEYS, generated from the engine). The batch hands
- * the options over as they are, so an unknown key was dropped with the op reported done. pinepaper_animate's own
+ * the options over as they are, so an unknown key would be dropped with the op reported done. pinepaper_animate's own
  * names (intensity, speed …) are translated before this (batch-op-names.ts), so they never reach it.
  */
 export function animationOptionWarning(options: unknown): string | null {
@@ -2232,9 +2201,8 @@ const VISIBILITY_REACTION = /^on_(event|enter|exit)_set_visibility$/;
 const EVENT_PULSING_RELATIONS: ReadonlySet<string> = new Set(['on_complete', 'at_beat']);
 
 /**
- * ONCOMP34: AN EVENT'S NAME IS NOT ITS CHANNEL, here as in DBLEXP33. on_complete / at_beat pulse params.event
- * verbatim, and a reaction listens on its source's id, so {event: 'done'} (the name of event item_4) pulsed a
- * channel nothing listens on: bound, stored, no warning, never seen. A name exactly one event holds, and that no
+ * AN EVENT'S NAME IS NOT ITS CHANNEL. on_complete / at_beat pulse params.event verbatim, and a reaction listens on
+ * its source's id, so {event: 'done'} (the name of event item_4) would pulse a channel nothing listens on. A name exactly one event holds, and that no
  * item has as its id, is put back as that event's id before the bind; a name two events share is named instead.
  * Statements, run in the page; `paramsVar` is mutated in place and `__ev` holds the reply fields.
  */
@@ -2261,7 +2229,7 @@ const EV_MERGE_JS = (replyVar: string, key = 'warning') => `Object.keys(__ev).fo
 
 /**
  * A visibility reaction reads params.visible and nothing else: absent means show. `value`, which the other set_*
- * reactions take, was ignored, so {value: false} SHOWED the item and a hide did nothing (issue #29 O4).
+ * reactions take, is not read, so {value: false} would SHOW the item and a hide would do nothing.
  */
 function visibilityProblem(relationType: string, p: Record<string, unknown>): string | null {
   if (p.visible !== undefined || !('value' in p)) return null;
@@ -2276,7 +2244,7 @@ function generateAddRelationCode(
   params: Record<string, unknown>,
   noTarget = false
 ): string {
-  // AN UNKNOWN ENDPOINT IS REFUSED, NOT STORED (round 9 GG, 1.74). The engine
+  // AN UNKNOWN ENDPOINT IS REFUSED, NOT STORED. The engine
   // stores a relation to an id it cannot resolve, returns true, and says "it
   // will be skipped every frame and nothing will move" only in a warning this
   // tool never sees. Its own test for that warning — _isKnownRelationEndpoint:
@@ -2329,13 +2297,13 @@ function generateAddRelationCode(
 }
 
 /**
- * The per-burst particle cap of the CURRENT studio (FxTool ParticleEmitter
- * MAX_BURST_COUNT, B144). Studios before that change capped at
- * EMITTER_LEGACY_MAX_PER_BURST, in silence. Which one a studio has is read
+ * The per-burst particle cap of the CURRENT studio (ParticleEmitter
+ * MAX_BURST_COUNT). Older studios cap at EMITTER_LEGACY_MAX_PER_BURST, in
+ * silence. Which one a studio has is read
  * back from the spec it stored (generateEmitter), not assumed.
  */
 export const EMITTER_MAX_PER_BURST = 10000;
-/** The cap of studios before B144 (normalizeLook clamped at 2000 without a word). */
+/** The cap of older studios (normalizeLook clamps at 2000 without a word). */
 export const EMITTER_LEGACY_MAX_PER_BURST = 2000;
 
 /**
@@ -2372,20 +2340,20 @@ export function emitterCountWarnings(spec: Record<string, unknown> | undefined):
  * The scene lint every batch and custom-code call runs asks for warnings only.
  * Only lintScene().warnings (the text-clipping rule) is used, and a full
  * lintScene first runs RelationalLinter.analyze, a pairwise pass over every
- * item, whose result was thrown away. FxTool #220 added { warningsOnly: true },
- * which skips it and returns the same warnings; a studio before that ignores
- * the option and runs the full lint, as it always did.
+ * item, whose result is not used here. { warningsOnly: true } skips it and
+ * returns the same warnings; an older studio ignores the option and runs the
+ * full lint.
  */
 /**
  * An emitter spec as the studio reads it, and what the reply says about it.
  *
  * The studio reads velocities and offsets as [x, y] pairs only and drops any
- * other entry, so velocities: [{x, y}] made particles with no velocity and no
- * word (VELOC23). Point objects are turned into pairs here. And a burst draws
+ * other entry, so velocities: [{x, y}] would make particles with no velocity.
+ * Point objects are turned into pairs here. And a burst draws
  * `count` particles, the i-th taking velocities[i % length]: with fewer
  * velocities than particles the extras repeat a velocity and draw on top of an
- * earlier particle, and with more the extras go unused, both in silence
- * (VELOCMISMATCH23). That is said, not changed: cycling is the studio's rule.
+ * earlier particle, and with more the extras go unused, both in silence.
+ * That is said, not changed: cycling is the studio's rule.
  * `assumeDefaultCount` is false for a set, whose spec is only the keys changed.
  */
 export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaultCount = true): { spec: Record<string, unknown>; warnings: string[] } {
@@ -2399,14 +2367,14 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   const fix = (o: Record<string, unknown>): Record<string, unknown> => {
     const out = { ...o };
     for (const k of ['velocities', 'offsets']) if (out[k] !== undefined) out[k] = pairs(out[k]);
-    // A trail's single offset is one pair; the studio reads [x, y] and dropped {x, y} with nothing said (TRAILOFF31).
+    // A trail's single offset is one pair; the studio reads [x, y] and drops {x, y}.
     const off = out.offset as { x?: unknown; y?: unknown } | undefined;
     if (off && typeof off === 'object' && !Array.isArray(off) && typeof off.x === 'number' && typeof off.y === 'number') out.offset = [off.x, off.y];
     return out;
   };
   const out = fix(spec);
-  // rate, start and end drive a trail. Beside bursts they drew nothing and said nothing (EMITCONT31).
-  // emitWindows gates a trail's emission the same way and is as unread on a burst (TRAILBURST170).
+  // rate, start and end drive a trail and are not read beside bursts.
+  // emitWindows gates a trail's emission the same way and is as unread on a burst.
   const trailOnly = ['rate', 'start', 'end', 'emitWindows'].filter((k) => spec[k] !== undefined);
   if (trailOnly.length && Array.isArray(spec.bursts) && spec.mode !== 'trail' && spec.mode !== 'continuous' && spec.target === undefined) {
     warnings.push(`${trailOnly.join(', ')} ${trailOnly.length > 1 ? 'are' : 'is'} not read by a burst emitter, so ${trailOnly.length > 1 ? 'they had' : 'it had'} no effect: only the bursts' own count is drawn. For particles over time, add bursts, or use mode 'trail' with a target or mode 'continuous'.`);
@@ -2432,13 +2400,13 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
     if (own.count !== undefined || own.velocities !== undefined) mismatch(`bursts[${i}]`, own.count ?? out.count, own.velocities ?? out.velocities);
   });
-  // A SIZES LIST SHORTER THAN THE COUNT CYCLES (SIZESWARN37): particle i takes sizes[i % n] (ParticleEmitter), the same
-  // rule as velocities, which already warned. A list that cycles evenly is usually meant; one that does not is said.
+  // A SIZES LIST SHORTER THAN THE COUNT CYCLES: particle i takes sizes[i % n] (ParticleEmitter), the same
+  // rule as velocities. A list that cycles evenly is usually meant; one that does not is said.
   const sizesShort = (where: string, count: unknown, sizes: unknown) => {
     if (!Array.isArray(sizes) || !sizes.length || Array.isArray(count)) return;
     const n = typeof count === 'number' && Number.isFinite(count) ? Math.round(count) : (assumeDefaultCount ? DEFAULT_COUNT : null);
     if (n === null || n === sizes.length) return;
-    // LONGER than the count was silent while shorter warned (SIZELONG170): the extras are never drawn.
+    // LONGER than the count is said too: the extras are never drawn.
     if (n < sizes.length) {
       warnings.push(`${where}: count ${n} with ${sizes.length} sizes: only the first ${n} sizes are used, so the last ${sizes.length - n} draw nothing. Set count to ${sizes.length} to draw them all.`);
       return;
@@ -2450,7 +2418,7 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
     if (own.count !== undefined || own.sizes !== undefined) sizesShort(`bursts[${i}]`, own.count ?? out.count, own.sizes ?? out.sizes);
   });
-  // sizes WINS OVER size (SIZELIST170): with both, the range was never drawn and nothing said so.
+  // sizes WINS OVER size: with both, the range is never drawn.
   const sizeBeside = (where: string, size: unknown, sizes: unknown) => {
     if (size === undefined || !Array.isArray(sizes) || !sizes.length) return;
     warnings.push(`${where}: size ${JSON.stringify(size)} is not read beside sizes: sizes is the list each particle's size is taken from, so size had no effect. Keep one of the two: sizes for a size per particle, or size: [min, max] for a random size each.`);
@@ -2462,8 +2430,8 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
       if (!(own.size === undefined && own.sizes === undefined) && !(own.size === out.size && own.sizes === out.sizes)) sizeBeside(`bursts[${i}]`, own.size ?? out.size, own.sizes ?? out.sizes);
     }
   });
-  // A RANGE IS TWO NUMBERS (SIZEENDLIST170, SIZEENDDISC170, SPEED3EL170). The studio reads [min, max] from these keys
-  // and nothing after: speed [100, 300, 500] drew as [100, 300], and a four-value sizeEnd was not a list of sizes.
+  // A RANGE IS TWO NUMBERS. The studio reads [min, max] from these keys
+  // and nothing after: speed [100, 300, 500] draws as [100, 300], and a four-value sizeEnd was not a list of sizes.
   const RANGE_KEYS = ['size', 'sizeEnd', 'speed', 'angle', 'lifetime', 'spin', 'gravity', 'drag', 'friction', 'opacity', 'opacityEnd', 'jitter'];
   const longRanges = (where: string, o: Record<string, unknown>) => {
     for (const k of RANGE_KEYS) {
@@ -2475,8 +2443,8 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   longRanges('spec', out);
   bursts.forEach((b, i) => { if (b && typeof b === 'object') longRanges(`bursts[${i}]`, b as Record<string, unknown>); });
   // SPAWN IS A BOX ON THE CANVAS AXES (ParticleEmitter: x += (u - 0.5) * spawn[0], y += (u - 0.5) * spawn[1]), not a
-  // range and not along the burst's angle. spawn [0, 200] beside angle 0 drew a vertical column of particles that
-  // then flew right (SPAWNAX36). Said once, where a spawn box meets an aimed angle.
+  // range and not along the burst's angle. spawn [0, 200] beside angle 0 draws a vertical column of particles that
+  // then fly right. Said once, where a spawn box meets an aimed angle.
   const fullCircle = (a: unknown) => a === undefined || (Array.isArray(a) && Number(a[1]) - Number(a[0]) >= 360);
   const aimed = [{ where: 'spec', own: out }, ...bursts.map((b, i) => ({ where: `bursts[${i}]`, own: (b && typeof b === 'object' ? b : {}) as Record<string, unknown> }))]
     .find(({ own }) => (own.spawn ?? out.spawn) !== undefined && !fullCircle(own.angle ?? out.angle));
@@ -2485,12 +2453,11 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const box = Array.isArray(sp) ? `${sp[0]} wide and ${sp[1]} tall` : `${sp} by ${sp}`;
     warnings.push(`${aimed.where}: spawn is a box on the canvas axes centred on the burst point (here ${box}), not a range and not turned to the burst's angle: particles start anywhere in it and fly along angle. To spread them across the direction of travel, size the box on that axis (spawn [w, 0] spreads along x, [0, h] along y).`);
   }
-  // A RANGE WHERE THE STUDIO READS ONE NUMBER is not drawn as a range (1.6.24
-  // probe: count [a, b] → 0 on older studios, the middle on FxTool #228). Only
-  // the keys that take one number on EVERY build are named here. gravity, drag,
-  // friction, opacity, sizeEnd and jitter were too, until the studio began to
-  // sample them per particle: the tester measured drag 101–206 against this text
-  // saying one value. What a given studio does with a range on those is its own
+  // A RANGE WHERE THE STUDIO READS ONE NUMBER is not drawn as a range (count
+  // [a, b] is 0 on older studios, the middle on newer ones). Only the keys that
+  // take one number on EVERY build are named here: gravity, drag, friction,
+  // opacity, sizeEnd and jitter are sampled per particle by a current studio.
+  // What a given studio does with a range on those is its own
   // to say (emitter-range-not-read, in engineWarnings), so it is true for
   // whichever studio the server is pointed at.
   const SCALAR_ONLY = ['fadeIn', 'fadeOut', 'strokeWidth', 'jitterHz', 'aspect', 'count'];
@@ -2508,16 +2475,16 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const f = o.fade;
     if (f && typeof f === 'object' && !Array.isArray(f)) scalarRanges(`${where}.fade`, f as Record<string, unknown>, ['in', 'out']);
     // fade takes 'none', 'linear' (or true / false) or { in, out }. Any other word is not read, so the
-    // particles keep the default linear fade over their life: fade 'out' looked like an option (EMITFADE34).
+    // particles keep the default linear fade over their life (fade 'out' looks like an option and is not one).
     if (typeof f === 'string' && f !== 'none' && f !== 'linear') {
       warnings.push(`${where}.fade ${JSON.stringify(f)} is not a fade the studio reads, so the particles keep the default linear fade over their whole life. Use 'none', 'linear', or { in, out } in seconds (or fadeIn / fadeOut).`);
     }
   };
   scalarRanges('spec', out, [...SCALAR_ONLY, ...SPEC_ONLY]);
   bursts.forEach((b, i) => { if (b && typeof b === 'object') scalarRanges(`bursts[${i}]`, b as Record<string, unknown>, SCALAR_ONLY); });
-  // NOTHING MOVES THE PARTICLES (SPEEDCONT171). A particle's speed defaults to 0, which is right for a trail shed behind
+  // NOTHING MOVES THE PARTICLES. A particle's speed defaults to 0, which is right for a trail shed behind
   // a moving target. A continuous emitter with no target, no speed and nothing else to spread them draws every particle
-  // on the one spot: one dot, with nothing said. So does a burst with an explicit speed: 0 (the studio says it only
+  // on the one spot: one dot. So does a burst with an explicit speed: 0 (the studio says it only
   // when speed is omitted). Only on a whole spec: a set carries part of one.
   if (assumeDefaultCount) {
     const zero = (v: unknown) => v === undefined || v === 0 || (Array.isArray(v) && v.length > 0 && v.every((n) => n === 0));
@@ -2548,9 +2515,8 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
  *
  * The rule is a SELF relation reading params.path as a point array, with speed
  * (1 = 150 px/s), closed, phase, easing, signal, equation. The natural call —
- * targetId: <a path item>, params {pathId, duration, delay} — named none of
- * those, so the relation had no path, returned success:true, and the whiteboard
- * hand never moved (round 7 AA, 2.25). Here:
+ * targetId: <a path item>, params {pathId, duration, delay} — names none of
+ * those, so on its own the relation would have no path and never move. Here:
  *   - a path ITEM (targetId other than the source, or params.pathId) is
  *     sampled into points in the page, closed taken from the item;
  *   - duration (seconds for one traversal) becomes speed;
@@ -2602,7 +2568,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
     params.path = Array.from({ length: N + 1 }, function(_, i) { const q = p.getPointAt(Math.min(p.length, p.length * i / N)); return [q.x, q.y]; });
     if (params.closed === undefined) params.closed = !!p.closed;` : `return { success: false, error: 'moves_along_path needs a path: pass targetId (or params.pathId) naming a path item, or params.path as points [[x, y], …], or params.equation. With none, the item would not move.' };`}
   }
-  ${off ? `// offset, with the ENGINE's meaning (c16c9dd3): [dx, dy] is added to the
+  ${off ? `// offset, with the ENGINE's meaning: [dx, dy] is added to the
   // point on the path to place the item — so a hand whose pen tip sits
   // (-dx, -dy) from its centre keeps the tip on the stroke. The same value
   // therefore behaves the same on a build that reads offset natively.
@@ -2616,13 +2582,12 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
     if (len > 0) params.speed = len / (150 * ${duration});
     if (params.closed === undefined) params.closed = false;
   }` : ''}
-  // AN EQUATION ROUTE WITH A DURATION (queue item 22, ORBITDUR). There are no
-  // points here to turn a duration into speed, so it was dropped and the curve
-  // ran at the default speed. A studio whose rule times an equation (its equation param says duration times it) gets
+  // AN EQUATION ROUTE WITH A DURATION. There are no points here to turn a
+  // duration into speed. A studio whose rule times an equation (its equation param says duration times it) gets
   // duration, and delay on the same playhead clock instead of a window (a
   // window would start the timed ride part-way through). An older studio hands
   // a timed equation to the arm that cannot read one and loses the curve, so it
-  // keeps today's untimed ride and is told.
+  // keeps the untimed ride and is told.
   const __warnings = [];
   let __eqTimed = false;
   ${hasDuration ? `if (params.equation && !hasPoints) {
@@ -2637,7 +2602,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   }` : ''}
   ${hasDelay ? `if (!__eqTimed && !params.window) params.window = { start: ${delay} };` : ''}
   // Before its window opens the relation does not run, so the item stays where
-  // it was left — the retest saw it parked at the path END. Put it at the start.
+  // it was left (possibly the path END). Put it at the start.
   if (Array.isArray(params.path) && params.path.length) {
     const src = app.itemRegistry && app.itemRegistry.get(__ms);
     const q0 = params.path[0];
@@ -2657,9 +2622,8 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
  * Parameter names a generator's docs used that the engine does not read.
  *
  * drawWindField was documented with `direction` and `speed`; the engine reads
- * windDirection and windSpeed, so the documented call drew wind blowing the
- * default way (round 8 BB, 5.56). The docs are corrected, and the published
- * spellings are mapped because callers followed them. An explicit engine name
+ * windDirection and windSpeed. The published spellings are mapped because
+ * callers follow them. An explicit engine name
  * always wins.
  */
 const GENERATOR_PARAM_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -2695,7 +2659,7 @@ const __after = __countRel();
 const __removed = (__before === null || __after === null) ? null : __before - __after;
 if (__removed !== 0) app.historyManager.saveState();
 
-// A remove that found nothing to remove is not a success: it used to answer success for any pair of strings.
+// A remove that found nothing to remove is not a success, whatever pair of strings it was given.
 (__removed === 0
   ? { success: false, sourceId: __rs, targetId: __rt, removed: 0, error: 'there is no ' + ${relationType ? jsLiteral(relationType + ' ') : "''"} + 'relation from ' + __rs + ' to ' + __rt + ', so nothing was removed. pinepaper_query_relations on the source lists what it has.' }
   : { success: true, sourceId: __rs, targetId: __rt, ...(__removed === null ? {} : { removed: __removed }) });
@@ -2771,7 +2735,7 @@ function generateAnimateCode(
     (delay !== undefined ? `,\n  animationDelay: ${delay}` : '') +
     (waveform !== undefined ? `,\n  animationWaveform: ${jsLiteral(waveform)}` : '') +
     (origin !== undefined ? `,\n  animationOrigin: ${jsLiteral(origin)}` : '');
-  // A studio from before field motions (FxTool #255) drops waveform and origin
+  // A studio from before field motions drops waveform and origin
   // without a word, and the wave runs as sine from the centre. Read them back.
   const optionCheck = waveform === undefined && origin === undefined ? '' : `
   const __unset = [${waveform !== undefined ? `['waveform', 'animationWaveform', ${jsLiteral(waveform)}]` : ''}${waveform !== undefined && origin !== undefined ? ', ' : ''}${origin !== undefined ? `['origin', 'animationOrigin', ${jsLiteral(origin)}]` : ''}]
@@ -2789,9 +2753,8 @@ app.animate(item, {
 });
 
 // The engine records a refused type on the item rather than throwing, because
-// animate() is on too many paths for a throw to be safe. It used to warn only
-// to a console the production build strips, so an unknown type left the item
-// still and every caller told it had worked. Read the record back.
+// animate() is on too many paths for a throw to be safe. A console warning is
+// stripped by the production build, so the record is read back instead.
 (() => {
   const r = item.data && item.data.animationRejected;
   if (r) {
@@ -2846,9 +2809,8 @@ function normalizeKeyframePositions<T extends { properties?: Record<string, unkn
  *
  * `app.addAnimation('c0', …)` on an id that does not exist calls
  * console.warn and returns undefined — and production strips console.warn, so
- * over MCP nothing is said at all. The emitter then returned
- * `{success: true}` because the call did not throw. A pilot animated a
- * connector id that was never registered and got success for every keyframe.
+ * over MCP nothing is said at all, and an emitter that only checks for a
+ * throw would answer `{success: true}`.
  *
  * Emitted as a shared preamble so the check reads the same everywhere and a
  * new tool taking an itemId can adopt it in one line. It resolves through the
@@ -2871,8 +2833,7 @@ if (!_target) {
 }
 
 /**
- * Text keys a studio may or may not animate (queue item 2, FxTool
- * claude/engine-core-queue): fontStyle, textAlign, lineHeight and letterSpacing
+ * Text keys a studio may or may not animate: fontStyle, textAlign, lineHeight and letterSpacing
  * apply as keyframes on the current studio, which lists them (textAlign as
  * justification, lineHeight as leading) in listAnimatableProperties. An older
  * studio stores the keys and draws nothing, so the check runs IN THE PAGE
@@ -2883,21 +2844,21 @@ const TEXT_KEY_ENGINE_NAMES: Readonly<Record<string, readonly string[]>> = {
   textAlign: ['textAlign', 'justification'],
   lineHeight: ['lineHeight', 'leading'],
   letterSpacing: ['letterSpacing'],
-  // Text style keys no studio has animated so far. Keyed, they were stored and
-  // drew nothing, with success:true (WORDSPC26). Checked against the same list,
+  // Text style keys no studio has animated so far: keyed, they are stored and
+  // draw nothing. Checked against the same list,
   // so a studio that learns one is believed and the warning stops.
   wordSpacing: ['wordSpacing'],
   textDecoration: ['textDecoration'],
   textTransform: ['textTransform'],
-  // Not text, same failure (SHEARKEY, mcp-cloud #29): a studio before FxTool
-  // #263 has no skew channel, so skew keys were stored and drew nothing. The
+  // Not text, same failure: an older studio has no skew channel, so skew keys
+  // are stored and draw nothing. The
   // current one animates skewX / skewY. `shear` is no channel on any studio:
-  // keyed, it drew nothing with no word (measured on 56c79202), so it is named
+  // keyed, it draws nothing, so it is named
   // unless a studio ever lists `shear` itself.
   skewX: ['skewX'],
   skewY: ['skewY'],
   shear: ['shear'],
-  // A studio before FxTool #400 stored a keyed strokePosition and drew nothing (STROKEPOSKEY37); the current one lists it.
+  // An older studio stores a keyed strokePosition and draws nothing; a current one lists it.
   strokePosition: ['strokePosition'],
 };
 
@@ -2915,14 +2876,14 @@ function unanimatedTextKeysJs(keys: readonly string[]): string {
 
 /**
  * An image filter's parameter as a key: keyframe_animate stores it, and a filter does not read a track, so the item
- * never changes with success:true (FILTKEY31). Asked of the same list, so a studio that starts animating one is believed.
+ * never changes. Asked of the same list, so a studio that starts animating one is believed.
  */
 const FILTER_PARAM_KEYS: ReadonlySet<string> = new Set<string>([...Object.values(FILTER_PARAM_RANGES).flatMap((p) => Object.keys(p)), ...FILTER_TYPES].filter((k) => !['color', 'opacity', 'scale', 'x', 'y', 'rotation', 'size', 'radius', 'width', 'height', 'value', 'amount'].includes(k)));
 function unanimatedFilterKeysJs(keys: readonly string[]): string {
   const filterKeys = [...new Set(keys)].filter((k) => FILTER_PARAM_KEYS.has(k));
   if (!filterKeys.length) return '[]';
-  // A studio that reports its own dead keys (app._reportUnanimatedKeys, FxTool #400; read back as notAnimated) is
-  // the judge: since FILTKEY35 (FxTool f12ef274) a still image's scalar filter settings DO animate without being in
+  // A studio that reports its own dead keys (app._reportUnanimatedKeys; read back as notAnimated) is
+  // the judge: on such a studio a still image's scalar filter settings DO animate without being in
   // listAnimatableProperties, so this list check would call a working key dead there.
   return `(function() {
     if (typeof app._reportUnanimatedKeys === 'function') return [];
@@ -2941,19 +2902,17 @@ const UNANIMATED_TEXT_KEYS_SENTENCE = `' is not an animatable property in this s
 /**
  * The warnings a keyframe track's result carries, as object-literal fields (", key: value" …): keys that leave out a
  * property, x beside fontSize on an older studio, easing on the first key. One function for
- * pinepaper_keyframe_animate and the batch keyframe_animate op: the batch had its own copy of the emitter and none
- * of these (SIZEKEY-PAIR: the same keys warned through the tool and not through the batch).
+ * pinepaper_keyframe_animate and the batch keyframe_animate op, so the same keys warn through either route.
  */
 /**
- * EASESTART40: easing on the first keyframe of a track does nothing by default (easing shapes the move ARRIVING at
- * its key, and nothing arrives at the first). The reply said so in a note; a runner that reads only warnings saw a
- * clean success. The sentence, or null when the first key's easing does apply (departure reading, hold / step, or an
+ * Easing on the first keyframe of a track does nothing by default (easing shapes the move ARRIVING at
+ * its key, and nothing arrives at the first). It is said as a warning, not only a note. The sentence, or null when the first key's easing does apply (departure reading, hold / step, or an
  * append, whose first new key may follow an existing one).
  */
 export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append = false, easingAt, loop = false }: { append?: boolean; easingAt?: 'arrival' | 'departure'; loop?: boolean } = {}): string | null {
   if (append || keyframes.length < 2) return null;
-  // EASELAST170, the mirror: read as DEPARTURE, an easing shapes the move leaving its key, and nothing leaves the
-  // last one. It drew linear with no word. A looping track is left alone: its last key may lead back to the first.
+  // The mirror: read as DEPARTURE, an easing shapes the move leaving its key, and nothing leaves the
+  // last one. A looping track is left alone: its last key may lead back to the first.
   if (easingAt === 'departure') {
     if (loop) return null;
     const last = [...keyframes].sort((a, b) => a.time - b.time).pop() as { easing?: unknown } | undefined;
@@ -2970,7 +2929,7 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
 }
 
 function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt, loop = false, itemExpr }: { append?: boolean; easingAt?: 'arrival' | 'departure'; loop?: boolean; itemExpr?: string } = {}): string {
-  // A KEY THAT LEAVES A PROPERTY OUT (round 9 HH, engine 2.30): the engine
+  // A KEY THAT LEAVES A PROPERTY OUT: the engine
   // treats the gap as a break in that property's track rather than holding or
   // interpolating across it, silently. Named here — which keys lack which
   // properties — with the fix a caller can make now: give every key the full set.
@@ -2985,18 +2944,17 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   const gapNote = !append && gaps.length && keyframes.length > 1
     ? `, propertyGaps: ${JSON.stringify(gaps.slice(0, 10))}, gapWarning: ${JSON.stringify(`${gaps.length} keyframe(s) leave out a property other keys animate (${[...new Set(gaps.flatMap((g) => g.missing))].join(', ')}). The engine can break that property's track at such a key; repeat the value on every key — hold it by repeating the previous value.`)}`
     : '';
-  // SIZEKEY-PAIR (mcp-cloud #28): on a studio before FxTool #262, x (or
-  // position) keyed beside fontSize on one text item drifted in an export: the
-  // size was applied after the position, and a text resizes around its anchor.
+  // SIZEKEY-PAIR: on an older studio, x (or position) keyed beside fontSize on
+  // one text item drifts in an export: the size is applied after the position, and a text resizes around its anchor.
   // Said there, with the two ways that hold; a current studio is quiet.
   const sizekeyPairNote = (allProps.includes('x') || allProps.includes('position')) && allProps.includes('fontSize')
-    // A studio that writes text size before position (FxTool #262, which also brought _applyScaleParams) holds x.
+    // A studio that writes text size before position (one with _applyScaleParams) holds x.
     ? `, ...(typeof app._applyScaleParams !== 'function' ? { sizekeyPairWarning: ${JSON.stringify('x (or position) and fontSize keyed on the same text item drift off the keyed position in an export on this studio (SIZEKEY-PAIR). Animate scaleX / scaleY instead of fontSize, or move a group that holds the text; or update the studio.')} } : {})`
     : '';
   const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
   const firstEaseCode = easingAt === 'departure' ? 'keyframe_last_easing_unused' : 'keyframe_first_easing_unused';
   const easingNote = firstEase ? `, note: ${JSON.stringify(firstEase)}, warningCode: ${JSON.stringify(firstEaseCode)}` : '';
-  // HOLD BEFORE THE FIRST KEY (FONTSZFS40 … IMGSCALE170). The studio draws the first key's values from the start of
+  // HOLD BEFORE THE FIRST KEY. The studio draws the first key's values from the start of
   // the timeline, whatever the item was created with, so a track that begins later than 0 cannot stage an entrance
   // pose unless that is said. An appended tail continues a track that already starts earlier.
   const firstKey = keyframes.length ? keyframes.reduce((a, k) => (k.time < a.time ? k : a)) : null;
@@ -3011,7 +2969,7 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
       ? `, ...((function() { const fk = ${JSON.stringify((firstKey as { properties?: object }).properties ?? {})}; const it = app.getItemById ? app.getItemById(${itemExpr}) : null; const o = it && it.data && it.data.originalKeyframeState; const cur = o ? { x: o.position && o.position.x, y: o.position && o.position.y, opacity: o.opacity, rotation: o.rotation, scale: o.scaling && o.scaling.x, scaleX: o.scaling && o.scaling.x, scaleY: o.scaling && o.scaling.y, fontSize: o.paint && o.paint.fontSize } : {}; const diff = Object.keys(fk).filter(function(k) { return !(typeof cur[k] === 'number' && typeof fk[k] === 'number' && Math.abs(cur[k] - fk[k]) < 1e-6); }); return diff.length ? { firstKeyWarning: ${JSON.stringify(firstKeyHead)} + diff.join(', ') + ${JSON.stringify(firstKeyTail)} } : {}; })())`
       : `, firstKeyWarning: ${JSON.stringify(firstKeyHead + firstProps.join(', ') + firstKeyTail)}`)
     : '';
-  // A WRAP IS COMPUTED ONCE (FITREFLOW40, TXTFLOW170): the studio does not re-break lines as a keyed size changes.
+  // A WRAP IS COMPUTED ONCE: the studio does not re-break lines as a keyed size changes.
   const reflowNote = itemExpr && allProps.includes('fontSize')
     ? `, ...((function() { const w = app.getItemById ? app.getItemById(${itemExpr}) : null; return w && w.data && typeof w.data.wrapWidth === 'number' ? { reflowWarning: 'this text is wrapped to ' + w.data.wrapWidth + ' px, and the wrap does not follow a keyed fontSize: the line breaks stay as they were made, so the block grows or shrinks past that width as the size changes. For a size change that keeps the wrap, key scale; or re-wrap at the final size with pinepaper_modify_item.' } : {}; })())`
     : '';
@@ -3019,9 +2977,9 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
 }
 
 /**
- * KEYS THE STUDIO STORES AND DOES NOT DRAW, IN ITS OWN WORDS (FILTKEY35, STROKEPOSKEY37). A current studio's addAnimation
- * names them on its receipt (keyframe_property_not_animated, FxTool #400): a keyed paletteMap amount, which no list here
- * caught, among them. Read right after the write, into the reply as notAnimated / notAnimatedWarning.
+ * KEYS THE STUDIO STORES AND DOES NOT DRAW, IN ITS OWN WORDS. A current studio's addAnimation
+ * names them on its receipt (keyframe_property_not_animated): a keyed paletteMap amount, which no list here
+ * catches, among them. Read right after the write, into the reply as notAnimated / notAnimatedWarning.
  */
 function deadKeysJs(name: string): string {
   return `const ${name} = (function () { try {
@@ -3032,9 +2990,9 @@ function deadKeysJs(name: string): string {
 }
 
 /**
- * READ BACK THE KEY TIMES (LONGKEY36). A studio that rescales keyframe times (one that reads any time over 100 as
- * milliseconds, whatever timeUnits says) stored a 120 s track as 0.12 s, and the export froze at its end state from
- * the first half second while every reply said success. After the write, each asked time must be on the stored
+ * READ BACK THE KEY TIMES. A studio that rescales keyframe times (one that reads any time over 100 as
+ * milliseconds, whatever timeUnits says) stores a 120 s track as 0.12 s, and the export freezes at its end state from
+ * the first half second. After the write, each asked time must be on the stored
  * track. If it is not: a track that spans 100 s or less is rewritten from 0 with its first key as the clip's
  * timeOffset (which the studio keeps), so it plays at the asked times; otherwise the earlier track is put back and
  * the call fails with the times asked and stored. A studio that keeps the times passes on the first read.
@@ -3105,29 +3063,25 @@ function generateKeyframeAnimateCode(
   if (clipInPoint !== undefined) opts.clipInPoint = clipInPoint;
   if (clipOutPoint !== undefined) opts.clipOutPoint = clipOutPoint;
   // TIMES ARE SECONDS UNLESS THE CALLER SAYS ms. Left unset, the studio guesses (TimeUnits.js): any time over 100
-  // made it read EVERY time as milliseconds, so a 120 s track ran in 0.12 s and the export showed its end state from
-  // the first half second, reported as a success (GRIEF). The tool documents seconds, so the server says seconds.
+  // makes it read EVERY time as milliseconds, so a 120 s track would run in 0.12 s. The tool documents seconds, so the server says seconds.
   opts.timeUnits = timeUnits ?? 'seconds';
-  // addAnimation SETS the item's track; mode 'merge' adds to it (FxTool
-  // 2475333b). An engine without merge ignores the option and replaces.
+  // addAnimation SETS the item's track; mode 'merge' adds to it. An engine without merge ignores the option and replaces.
   if (append) opts.mode = 'merge';
-  // EASEPLACE (queue item 5): which side of a key its easing shapes. The
+  // Which side of a key its easing shapes. The
   // current studio reads (and removes) the option; an older one leaves it on
   // the options object, which is how the result can say it was not applied.
   if (easingAt !== undefined) opts.easingAt = easingAt;
 
-  // A FADE ON AN AUDIO ITEM WAS ACCEPTED AND NEVER HEARD. addAnimation keyframes
+  // A FADE ON AN AUDIO ITEM IS NOT HEARD ON ITS OWN. addAnimation keyframes
   // the audio item's sentinel, and the mix reads one static audioGain per clip,
-  // so {audioGain: 0→1} answered success, duration 15, and exported at a flat
-  // level (measured). Refused by name, before anything is added, and only for
+  // so {audioGain: 0→1} would export at a flat level. Refused by name, before anything is added, and only for
   // audio items — a `volume` key on a shape is some other thing.
   const levelKeys = [...new Set(keyframes.flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})))]
     .filter((k) => k === 'audioGain' || k === 'volume' || k === 'gain');
-  // UNLESS THE STUDIO ANIMATES IT. From FxTool fcec0194 keyed gain / volume
-  // are real — fades and ducks bake into the export at the measured level —
-  // and listAnimatableProperties lists them with appliesTo 'audio'. That list
+  // UNLESS THE STUDIO ANIMATES IT. On a current studio keyed gain / volume
+  // are real — fades and ducks bake into the export — and listAnimatableProperties lists them with appliesTo 'audio'. That list
   // is the feature check: a key it names for audio passes through, anything
-  // else on an audio item is still refused (prod, until that build ships).
+  // else on an audio item is still refused.
   const audioLevelGuard = levelKeys.length === 0 ? '' : `
   const __ae = app.itemRegistry && app.itemRegistry.get(_targetId);
   let __audioKeyed = [];
@@ -3281,9 +3235,9 @@ function generateExecuteGeneratorCode(
 /**
  * Run a generator, optionally into a region, and return its result. Shared by
  * execute_generator and the batch op. FxTool signature:
- * app.executeGenerator(name, params, options), region in options (c81781c).
+ * app.executeGenerator(name, params, options), region in options.
  *
- * A SHAPED REGION (c68524a2) falls back to a plain rectangle with only a
+ * A SHAPED REGION falls back to a plain rectangle with only a
  * console.warn — for a missing item, or one that is not a path — and an older
  * engine drops the shape without a word (and, given only {itemId}, has no box
  * at all and draws full-canvas). So the item is checked first and refused by
@@ -3326,7 +3280,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     if (!__si) return { success: false, error: ${JSON.stringify(`region.shape names no item "${itemId}" — nothing was drawn. List items with pinepaper_get_items.`)} };
     if (__si.className !== 'Path' && __si.className !== 'CompoundPath') return { success: false, error: ${JSON.stringify(`region.shape item "${itemId}" is a `)} + __si.className + ', and a clip needs a path (a shape, not text, a group or an image) — nothing was drawn.' };
   }` : ''}
-  // FOREGROUND GENERATORS DEFAULT TO EDITABLE PARTS (owner, 2026-11-14). The studio files ui, infographics and
+  // FOREGROUND GENERATORS DEFAULT TO EDITABLE PARTS. The studio files ui, infographics and
   // captions generators as foreground; with interactive on, each part (a bubble, a button, a label) is its own item,
   // which is what a phone frame or a chat thread is for, and what pinepaper_group ungroup releases. The studio's
   // own default is false for every generator, so unless the caller says, a foreground one runs with true.
@@ -3338,7 +3292,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     if (__gc === 'ui' || __gc === 'infographics' || __gc === 'captions') { __gp.interactive = true; __interactiveDefault = true; }
   }
   // THE STUDIO'S OWN LIST DECIDES. This server's names come from the engine's source and can be ahead of the build a
-  // studio serves; the studio answered success for a name it did not have and drew nothing. A studio that cannot say
+  // studio serves, and a studio given a name it does not have draws nothing. A studio that cannot say
   // what it has (no list, an empty one, or one still loading) is not second-guessed, and a custom generator defined
   // as an app method (the draw contract: no registration) is not in any list and still runs.
   if (typeof app.listGenerators === 'function') {
@@ -3382,26 +3336,21 @@ app.applyEffect(item, ${jsLiteral(effectType)}, ${JSON.stringify(params, null, 2
  *
  * The engine's create() feeds a shape's config from width, height and radius.
  * radiusX and radiusY are not among them, so an ellipse asked for
- * `{radiusX: 250, radiusY: 72}` was built at the DEFAULT 100x60 and reported
- * success — measured from production as "about 90x50". This package documented
- * that exact pair as the ellipse's properties and used it in two worked
- * examples, so a model following the guide got the wrong size every time and
- * nothing anywhere said why.
+ * `{radiusX: 250, radiusY: 72}` would be built at the DEFAULT 100x60.
  *
  * Mapped rather than merely re-documented: the radii are the natural way to
  * describe an ellipse, the conversion is unambiguous (a radius is half its
  * axis), and a caller who already wrote radiusX should not have to rewrite it.
  * An explicit width/height wins, so nothing that works today changes.
  *
- * A COMPATIBILITY SHIM WITH A REMOVAL CONDITION. FxTool aaaf98ae aliases the
- * same pair in the engine's shared param normaliser, which is the better place
- * — it fixes every door at once, not just this one. This stays until that
- * reaches the studios this package is pointed at, which is not the same moment
- * it reaches origin/main: mcp-server ships independently and drives whatever
+ * A COMPATIBILITY SHIM WITH A REMOVAL CONDITION. A current engine aliases the
+ * same pair in its shared param normaliser, which is the better place — it
+ * covers every door at once, not just this one. This stays for older studios:
+ * mcp-server ships independently and drives whatever
  * studio it is given. The two cannot fight, because this deletes radiusX
  * before the call, so the engine's alias never sees it.
  *
- * Delete this when a studio without aaaf98ae is no longer worth supporting.
+ * Delete this when a studio without that alias is no longer worth supporting.
  */
 function withRadiusAxes(props: Record<string, unknown>): Record<string, unknown> {
   const { radiusX, radiusY, ...rest } = props;
@@ -3414,9 +3363,8 @@ function withRadiusAxes(props: Record<string, unknown>): Record<string, unknown>
 
 /**
  * One get_items entry. What create applied is read back here, so an agent can check it: the name a patch addresses
- * the item by, and scale, rotation and opacity when they are not the default (CROWSCALE30: a create-time scale
- * rendered exactly and get_items did not show it; PATCHIMG29: an import's name was not shown either). Defaults are
- * left out, so a plain item's entry stays as small as before.
+ * the item by, and scale, rotation and opacity when they are not the default. Defaults are
+ * left out, so a plain item's entry stays small.
  */
 const GET_ITEMS_ENTRY_JS = `entry => {
   const it = entry.item || {};
@@ -3439,9 +3387,9 @@ const GET_ITEMS_ENTRY_JS = `entry => {
   if (isImage && it.bounds) out.size = { width: r2(it.bounds.width), height: r2(it.bounds.height) };
   if (typeof it.rotation === 'number' && Math.abs(it.rotation) > 1e-6) out.rotation = r2(it.rotation);
   if (typeof it.opacity === 'number' && it.opacity !== 1) out.opacity = r2(it.opacity);
-  // The mask an import was given (the import's reply said it and the list did not).
+  // The mask an import was given, as its own reply says it.
   if (it.data && it.data.masked && it.data.maskType) out.mask = it.data.maskType;
-  // An animated image's playback as stored (imageStart was nowhere to be read). Images only.
+  // An animated image's playback as stored. Images only.
   if ((entry.type === 'image' || it.className === 'Raster') && typeof app.getImagePlayback === 'function') {
     try { const pb = app.getImagePlayback(it); if (pb) out.playback = pb; } catch (_) { /* a read never fails the list */ }
   }
@@ -3494,7 +3442,7 @@ function generateGetItemsCode(filter?: {
   if (filter?.source) conditions.push(`entry.source === ${jsLiteral(filter.source)}`);
   if (filter?.hasAnimation !== undefined) {
     // 'none' is what the engine stores on a still item, and !!'none' is true
-    // (gate H5): animated means a real loop animation OR keyframes.
+    // so animated means a real loop animation OR keyframes.
     conditions.push(`!!((entry.item.data?.animationType && entry.item.data.animationType !== 'none') || (Array.isArray(entry.item.data?.keyframes) && entry.item.data.keyframes.length > 0)) === ${filter.hasAnimation}`);
   }
   if (filter?.hasRelation !== undefined) {
@@ -3738,10 +3686,9 @@ function generateSetCanvasSizeCode(
   return `
 // Set canvas size
 (function() {
-  // READ THE VERDICT. This called setCanvasSize and then declared success with
-  // the dimensions it had ASKED for — so an unknown preset, or a width of -5,
-  // came back as a successful resize while the canvas was left exactly as it
-  // was. The engine now refuses by name; older builds return undefined, which
+  // READ THE VERDICT, not the dimensions ASKED for — an unknown preset, or a
+  // width of -5, leaves the canvas as it was. A current engine refuses by
+  // name; older builds return undefined, which
   // is not a refusal and must not be read as one.
   const r = app.setCanvasSize(${sizeArg});
   if (r && r.ok === false) {
@@ -3775,9 +3722,9 @@ const size = app.getCanvasSize();
  * Uploaded audio / video, removed through the media pipeline.
  *
  * clearCanvas empties the item groups and registries, but an uploaded clip
- * also lives in the audio / video layers — so a video from the previous job
- * survived agent_start_job {clearCanvas:true} and played in the next scene
- * (round 8 retest, 1.66). removeMedia is the full removal (registry entry,
+ * also lives in the audio / video layers — so without this a video from the
+ * previous job would survive agent_start_job {clearCanvas:true} and play in the
+ * next scene. removeMedia is the full removal (registry entry,
  * stored blob, layer). Run before clearCanvas; forEach, not a generated loop.
  */
 const MEDIA_PURGE = `
@@ -3788,10 +3735,10 @@ const MEDIA_PURGE = `
   }`;
 
 /**
- * THE ITEM-ID COUNTER STARTS AGAIN AFTER A CLEAR (O1, mcp-server#29). Run after clearCanvas.
+ * THE ITEM-ID COUNTER STARTS AGAIN AFTER A CLEAR. Run after clearCanvas.
  *
  * The studio's clearCanvas keeps uploaded clips, so it calls itemRegistry.clear with preserveTypes, and that branch
- * never resets nextId: a batch that made item_1 made item_2 when replayed after a clear. The rule: the next id is one
+ * never resets nextId, so a batch that made item_1 would make item_2 when replayed after a clear. The rule: the next id is one
  * past the highest item_N still registered, so 1 on an empty canvas and never an id a kept clip holds. (An undo of
  * the clear restores the old items through rebuildFromCanvas, which moves nextId past them, as the studio's own
  * full clear already relies on.) The previous batch's $N ids named items that are gone, so they are forgotten too.
@@ -3967,10 +3914,9 @@ function generateListGeneratorsCode(): string {
   return `
 // List available generators
 //
-// THREE OF SEVENTY-FOUR. getAvailableBackgroundGenerators() returned a
-// hand-written literal of three names while the registry held 74 — nothing was
-// broken, the other seventy-one executed fine BY NAME, they were simply
-// invisible to anyone asking what exists. listGenerators() merges the registry
+// THE WHOLE REGISTRY. getAvailableBackgroundGenerators() returns a short
+// hand-written list, while every registered generator executes BY NAME.
+// listGenerators() merges the registry
 // and awaits it; it is newer than some studios, so the old call stays as the
 // fallback and the result says which answer you got.
 //
@@ -3989,11 +3935,9 @@ function generateListGeneratorsCode(): string {
   }
   // PARAMS ARE THE WHOLE POINT OF ASKING.
   //
-  // The tool says it lists generators "with their parameters" and this mapper
-  // dropped the params key, so every answer was a name and a sentence. A
-  // caller who wanted to know what drawGradientMesh accepts had to guess, and
-  // an unknown generatorParams key is accepted in silence — so a guess that
-  // was wrong looked exactly like one that was right.
+  // The tool says it lists generators "with their parameters", and an unknown
+  // generatorParams key is accepted in silence — so without the params a wrong
+  // guess looks exactly like a right one.
   const formatted = (generators || []).map(g => ({
     name: g.name,
     displayName: g.displayName || g.name,
@@ -4091,9 +4035,9 @@ function sampleOpTrack(kfs: KeyframeLike[], t: number): Record<string, unknown> 
 
 /**
  * app.addAnimation() REPLACES data.keyframes wholesale, so two
- * keyframe_animate ops targeting one item meant the first track was silently
- * discarded — the batch still reported success while (e.g.) a rotation channel
- * vanished because a later op set a colour channel on the same item.
+ * keyframe_animate ops targeting one item would silently discard the first
+ * track — e.g. a rotation channel would vanish because a later op set a colour
+ * channel on the same item.
  *
  * Plan a merge: fold every duplicate target's keyframes into its FIRST op
  * (keeping author order), union by timestamp with later ops winning on a
@@ -4129,9 +4073,9 @@ export function planKeyframeMerges(
       if (i !== first) plan.foldedInto.set(i, first);
     }
 
-    // B120: at every key time of ANY op, each op contributes its own track SAMPLED there (held outside
-    // its keys, interpolated between them), later ops winning. A plain union by timestamp left a key
-    // holding only one op's properties, so the engine broke the other op's channel at that key.
+    // At every key time of ANY op, each op contributes its own track SAMPLED there (held outside
+    // its keys, interpolated between them), later ops winning. A plain union by timestamp would leave a key
+    // holding only one op's properties, so the engine would break the other op's channel at that key.
     const allTimes = [...new Set(indices.flatMap((i) => (operations[i].keyframes || []).map((k) => k.time)))].sort((a, b) => a - b);
     const mergedKeyframes: KeyframeLike[] = allTimes.map((t) => {
       let properties: Record<string, unknown> = {};
@@ -4161,14 +4105,14 @@ export function planKeyframeMerges(
  * font-loading form is an async IIFE, which is awaited instead.
  */
 /**
- * The active brand's defaults for a new item (D69): only what the caller did
+ * The active brand's defaults for a new item: only what the caller did
  * not name. Closed shapes take colors.primary; text takes colors.text (or
  * primary) and the heading font from 32 px up, else the body font. Applied
  * through modifyItem after create, so the engine's own bookkeeping runs.
  */
 const BRAND_FILL_TYPES = new Set(['circle', 'star', 'rectangle', 'triangle', 'polygon', 'ellipse', 'pentagon', 'hexagon', 'diamond', 'arrow', 'heart']);
 
-/** A closed shape given a stroke colour and no fill of any spelling: drawn as an outline (issue #29 O7). */
+/** A closed shape given a stroke colour and no fill of any spelling: drawn as an outline. */
 function isStrokeOnly(itemType: string, props: Record<string, unknown>): boolean {
   if (!BRAND_FILL_TYPES.has(itemType)) return false;
   if (props.strokeColor === undefined || props.strokeColor === null) return false;
@@ -4201,8 +4145,8 @@ if (__bk && __bk.colors && app.modifyItem) {
 }
 
 /**
- * Per-item engine setters run after create / modify: screen space (FxTool D20)
- * and step timing (D11). They go through their own engine calls rather than
+ * Per-item engine setters run after create / modify: screen space
+ * and step timing. They go through their own engine calls rather than
  * as create params, because an engine without them ignores an unknown param
  * in silence; here a missing setter fails BEFORE anything is changed, and a
  * refusal comes back with the engine's reason.
@@ -4299,10 +4243,9 @@ export function selfTargetModifyJs(src: string, type: string): string {
 }
 
 /**
- * POSE KEYS THAT MOVE NOTHING (ORIGCHAR171). A pose names bones by id, and the studio sets the angle of any bone it has
+ * POSE KEYS THAT MOVE NOTHING. A pose names bones by id, and the studio sets the angle of any bone it has
  * and skips an id it does not. A bone with nothing attached to it or to any bone below it (a one-piece arm hangs from the
- * upper arm, so the lower arm and hand carry no art) turns and draws nothing, and the call answered success with no
- * word. Page code that sets `__poseWarnings` (an array, empty when there is nothing to say) from the studio's own bone
+ * upper arm, so the lower arm and hand carry no art) turns and draws nothing. Page code that sets `__poseWarnings` (an array, empty when there is nothing to say) from the studio's own bone
  * list. Nothing is said about a rig with a skinned path: a skin is deformed by bones that have nothing attached.
  */
 export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]): string {
@@ -4331,8 +4274,7 @@ export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]
  * Page statements that refuse an easing NAME the running studio's own table
  * lacks (listAnimatableProperties().easings), before anything is written. The
  * list in this package is the newest engine's, and the package ships without
- * the studio: a name the studio does not hold was accepted in silence
- * (measured: success, no warning). A studio that publishes no list is not
+ * the studio, which accepts a name it does not hold in silence. A studio that publishes no list is not
  * second-guessed. Empty when no key names an easing. The batch timeline op makes the
  * same check in emitTimelineOpBody (tools/timeline.ts).
  */
@@ -4355,8 +4297,7 @@ function withChecksAhead(code: string, checks: string): string {
 
 /**
  * The relations whose easing the studio reads from its one easing table (grows_from, morphs_to, the keys of
- * animates and camera_animates). A name that table lacks ran linear with no word (measured 2026-11-28: grows_from with easing
- * 'notAnEasing' drew the linear ramp). moves_along_path and group_morphs_to have their own short lists, checked
+ * animates and camera_animates). A name that table lacks runs linear with no word. moves_along_path and group_morphs_to have their own short lists, checked
  * by their schemas, and are left alone.
  */
 const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates', 'camera_animates']);
@@ -4378,8 +4319,8 @@ function relationEasingCheckJs(relationType: string, params: Record<string, unkn
 }
 
 /**
- * WHAT A CUSTOM MASK'S KEYS DID (measured 2026-11-28 on production): a mask whose keys the studio's mask animation
- * does not read came back success and never moved (rectangle keys with width and height and no x). The check is
+ * WHAT A CUSTOM MASK'S KEYS DID: a mask whose keys the studio's mask animation does not read never moves
+ * (rectangle keys with width and height and no x). The check is
  * behavioural, so it holds on any studio: the mask is stepped to each key time and half-way between, and when its
  * outline is the same at every one the reply says so. An easing on the first key is said too: a mask reads the
  * easing of the key a move ARRIVES at.
@@ -4410,8 +4351,8 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
         const __seen = {};
         ${JSON.stringify(probe)}.forEach(function(t) { __ms.updateAnimatedMasks(t); __seen[__sig()] = 1; });
         if (${keyed.includes('rotation')}) {
-          // A keyed rotation that is ADDED on every draw (measured 2026-11-28: 0 to 90 over 2 s turned the mask 495
-          // degrees in 11 frames, and went on turning on a second pass). Drawn twice at one time, a mask that
+          // A keyed rotation can be ADDED on every draw, turning the mask past its keyed angle and on again on a
+          // second pass. Drawn twice at one time, a mask that
           // holds its angle has the same outline; one that turned again is said.
           const __t = ${JSON.stringify(probe[probe.length - 1] ?? 0)};
           __ms.updateAnimatedMasks(__t); const __one = __sig();
@@ -4437,10 +4378,9 @@ function asReturningBody(snippet: string): string {
 /**
  * Template for batch create — create_item for each item, one history save.
  *
- * This called app.batchCreate, a third create path, and dropped fontWeight
- * (and every other create_item fix) with no ignoredProperties (round 9 II,
- * 1.79) — the same drift f1d0b05 removed from agent_batch_execute. Each item
- * now runs create_item's own emitter with its per-item history save taken
+ * It does not call app.batchCreate, a third create path that would drift from
+ * create_item (fontWeight, the unread-property report and the rest). Each item
+ * runs create_item's own emitter with its per-item history save taken
  * out, and the batch saves once at the end, which is what batchCreate was
  * for. An item that fails is reported by index; the rest are still created.
  */
@@ -4503,12 +4443,11 @@ ${blocks.join('\n')}
 /**
  * Template for batch modify — modify_item for each item, one history save.
  *
- * This called app.batchModify, which applies raw params and so missed every
- * modify_item fix (text weight / leading, font loading, audio level, no-fill,
- * lifetimes, smoothing, the unread-property report) — the drift f1d0b05 and
- * 8f9b075 removed from the other batch paths. Each item now runs modify_item's
+ * It does not call app.batchModify, which applies raw params and so would miss
+ * what modify_item handles (text weight / leading, font loading, audio level,
+ * no-fill, lifetimes, smoothing, the unread-property report). Each item runs modify_item's
  * own emitter with its history save removed; the batch saves once. The
- * result keeps the old shape (count, requested, skipped with reasons, and an
+ * result has the shape (count, requested, skipped with reasons, and an
  * error naming the skipped when any were).
  */
 function generateBatchModifyCode(modifications: BatchModifyItem[]): string {
@@ -4586,15 +4525,12 @@ const grid = app.createGrid({
  *
  * AgentPlatformSchema is an export-target vocabulary ('instagram', 'youtube')
  * that was also being handed straight to app.setCanvasSize(), which keys on
- * 'instagram-post' and 'full-hd-1080p'. Seven of the ten names matched nothing:
- * the engine fell through to its default and resized the artboard to 800x600
- * while recording the preset as applied, so an agent asking for an Instagram
- * canvas silently got neither the size nor an error. (FxTool 496d3910 now
- * refuses an unknown key instead — better, but it warns to a console the
- * production build strips, so the agent still learns nothing.)
+ * 'instagram-post' and 'full-hd-1080p'. Most platform names match no preset
+ * key, and an unknown key either falls through to the default size or is
+ * refused only in a console the production build strips.
  *
  * Mapping rather than renaming: 'instagram' is the right word for an export
- * TARGET and a poor one for a canvas SIZE, and only the second use was wrong.
+ * TARGET and a poor one for a canvas SIZE.
  */
 const PLATFORM_TO_CANVAS_PRESET: Record<string, string> = {
   instagram: 'instagram-post',       // 1080x1080
@@ -4627,8 +4563,8 @@ export function canvasPresetFor(platform: string): string {
  * Only reached on a studio with no `app.exportEngine.exportToStore` — with the
  * store, mp4/webm never base64 in the page at all. Set above what that legacy
  * path could already deliver (60 s at 8 Mbps is roughly 60 MB, ~80 MB once
- * base64'd) so raising the duration cap cannot make a previously working
- * export start refusing; past it the code names the ceiling instead of dying
+ * base64'd) so the duration cap does not refuse an export that path can
+ * deliver; past it the code names the ceiling instead of dying
  * inside the encode.
  */
 export const INLINE_MAX_BYTES = 96 * 1024 * 1024;
@@ -4663,10 +4599,7 @@ const ENSURE_EXPORT_ENGINE = `
  * canvas then has an origin-dirty flag, and every export afterwards throws
  * "Tainted canvases may not be exported" — not just the one containing the
  * image. Nothing recovers it but a page reload, so ONE import poisons the
- * whole session, long after the call that did it returned success.
- *
- * Reported from production: import_svg with a picsum href answered
- * success/itemsCreated:0 and then broke every later export.
+ * whole session, long after the call that did it returned.
  *
  * So each remote href is fetched and inlined as a data: URL before the SVG
  * goes anywhere near the importer — the same thing import_image does, for the
@@ -4741,8 +4674,7 @@ function world3dColor(value: unknown): unknown {
   const hex = value.trim().replace(/^#/, '');
   const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
   // A string that is not hex is refused HERE, naming both forms: passed on,
-  // the engine answered "must be [r,g,b]", which contradicted the docs
-  // saying hex works (gate A, 1.6.19).
+  // the engine would answer "must be [r,g,b]", though the docs say hex works.
   if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error(`"${value}" is not a colour: use hex ("#03050c" or "#abc") or [r, g, b]`);
   return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
 }
@@ -4862,8 +4794,8 @@ const SCENE_COUNTS_JS = `function __ppSceneCounts() {
 
 /**
  * Page code: the REGISTRY id for a Paper item, walking up from a child (a hit
- * test lands on a group's inner path). Results used to fall back to Paper's
- * internal numeric id (gate D9/D10, 1.6.19), which no other tool can address.
+ * test lands on a group's inner path), never Paper's internal numeric id,
+ * which no other tool can address.
  */
 const REG_ID_JS = `function __ppRegId(it) {
   for (let n = it; n; n = n.parent) {
@@ -4878,8 +4810,8 @@ const REG_ID_JS = `function __ppRegId(it) {
 /**
  * Page code: any binary an engine export returns (Blob, ArrayBuffer, typed
  * array) as a data URL, so it crosses the bridge as bytes and the handler can
- * write a file. A Uint8Array crossed as a JSON object of byte indices
- * ({"0": 80, "1": 75, ...}): export_dotlottie was unusable (gate D7, 1.6.19).
+ * write a file. A Uint8Array would cross as a JSON object of byte indices
+ * ({"0": 80, "1": 75, ...}).
  */
 const TO_DATA_URL_JS = `async function __ppToDataUrl(out, mime) {
   if (typeof out === 'string') return out.indexOf('data:') === 0 ? out : null;
@@ -4956,7 +4888,7 @@ export class PinePaperCodeGenerator {
    */
   generateAddRelation(input: z.infer<typeof AddRelationInputSchema>, customName = false): string {
     // The handler has already parsed, and a session-registered custom
-    // relation name is not in the enum (gate D2); the handler says so, and the
+    // relation name is not in the enum; the handler says so, and the
     // name is re-parsed with a built-in stand-in and put back.
     const rt = input.relationType as string | undefined;
     const validated = AddRelationInputSchema.parse(customName ? { ...input, relationType: 'orbits' } : input);
@@ -5059,7 +4991,7 @@ export class PinePaperCodeGenerator {
    */
   generateKeyframeAnimate(input: z.infer<typeof KeyframeAnimateInputSchema>): string {
     const validated = KeyframeAnimateInputSchema.parse(input);
-    // Hold keys (FxTool D11) on an engine without them would interpolate in
+    // Hold keys on an engine without them would interpolate in
     // silence; refuse before anything is written. setStepTiming ships in the
     // same change, so it is the probe.
     const holds = validated.keyframes.some((k) => k.interpolation === 'hold' || k.hold === true);
@@ -5072,7 +5004,7 @@ export class PinePaperCodeGenerator {
       validated.clipInPoint,
       validated.clipOutPoint,
       validated.timeUnits,
-      // mode: 'merge' is the studio's name for append (B147).
+      // mode: 'merge' is the studio's name for append.
       validated.append === true || validated.mode === 'merge',
       validated.easingAt
     );
@@ -5509,9 +5441,8 @@ throw new Error('Either svgString or url must be provided');
   const nodes = (result.nodes || []).map(safeNode);
   const edges = (result.edges || []).map((e) => ({ from: e?.from ?? e?.source ?? null, to: e?.to ?? e?.target ?? null, label: e?.label ?? null }));
 
-  // A zero-item import is NOT a success. The engine reported success:true with
-  // itemsCreated:0 and the tool passed it on, so a diagram that drew nothing
-  // read as a diagram that drew.
+  // A zero-item import is NOT a success, even when the engine reports
+  // success:true with itemsCreated:0.
   if (!nodes.length) {
     return {
       success: false,
@@ -5921,20 +5852,12 @@ if (typeof _gen === 'function') {
       const { name, itemType, position = { x: 400, y: 300 }, properties = {} } = item;
 
       // Build properties string
-      // CREATE_SCENE HAND-BUILT ITS OWN SHAPES, AND MOST OF THEM WERE WRONG.
+      // CREATE_SCENE MAKES ITS SHAPES THROUGH app.create.
       //
-      // This emitted a per-type switch of raw Paper constructors — a parallel
-      // implementation of app.create covering four cases, whose DEFAULT branch
-      // made a 30px circle. So ellipse, triangle, polygon, path, line and arc —
-      // six of the ten types this schema declares — silently rendered as a
-      // small blue circle, and every property the switch did not name was
-      // dropped. A pilot reported ellipse width/height being ignored; the same
-      // values work through batch because batch calls app.create.
-      //
-      // Routed through app.create now, which is the only thing that knows all
-      // 28 item types, the shape registry's own parameters, anchor, label,
-      // rotation and the registry id. Deleting the copy is the fix: a second
-      // implementation of "make a shape" could only ever drift from the first.
+      // app.create is the only thing that knows all 28 item types, the shape
+      // registry's own parameters, anchor, label, rotation and the registry
+      // id. A second implementation of "make a shape" (a per-type switch of
+      // raw Paper constructors) could only ever drift from the first.
       const sceneParams: Record<string, unknown> = {
         x: position.x,
         y: position.y,
@@ -6036,9 +5959,8 @@ app.historyManager.saveState();
 return results;
 `);
 
-    // ONE (-led FUNCTION (gate C4, 1.6.19). This was a statement list ending
-    // in a bare \`results;\`, and the governor keeps only a (-led snippet's
-    // value, so every created id was collected and then dropped.
+    // ONE (-led FUNCTION. The governor keeps only a (-led snippet's value, so
+    // a statement list ending in a bare \`results;\` would drop every created id.
     return `(async function() {\n${codeParts.join('\n')}\n})();`;
   }
 
@@ -6182,10 +6104,9 @@ if (!sourceItem) throw new Error('Source item not found: ' + ${jsLiteral(sourceI
 if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetItemId)});
 
 const config = ${configStr};
-// connectPorts(sourcePort, targetPort, config) takes PORT OBJECTS (gate C8,
-// 1.6.19). This passed (item, name, item, name, config): five arguments to a
-// three-argument method, so the engine got an item where a port belongs,
-// returned null, and connector.data threw. Ports are resolved by name or
+// connectPorts(sourcePort, targetPort, config) takes PORT OBJECTS, not
+// (item, name, item, name, config): given an item where a port belongs, the
+// engine returns null. Ports are resolved by name or
 // position first; an item with none gets the standard diagram ports.
 const __pm = app.diagramSystem.portManager;
 const __port = function (item, name) {
@@ -6317,10 +6238,9 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
   const ds = app.diagramSystem;
   const connector = ds && typeof ds.getConnector === 'function' ? ds.getConnector(__cid) : null;
   if (!connector) return { success: false, error: 'Connector not found: ' + __cid + '. Use the connectorId pinepaper_connect returned.' };
-  // updateConnector(id, style) takes the STYLE BAG ITSELF. This passed
-  // { style: {...}, label } (gate run 2, 1.6.19), so the engine merged a key
-  // named "style" into the connector's style, changed nothing it draws, and
-  // the tool reported updated:true over an unchanged connector.
+  // updateConnector(id, style) takes the STYLE BAG ITSELF. Given
+  // { style: {...}, label }, the engine would merge a key named "style" into
+  // the connector's style and change nothing it draws.
   const style = ${JSON.stringify(style ?? {})};
   const label = ${label === undefined ? 'undefined' : JSON.stringify(label)};
   const labelPosition = ${labelPosition === undefined ? 'undefined' : labelPosition};
@@ -6364,7 +6284,7 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
 
     return `
 // Remove connector: ${oneLine(connectorId)}
-// Resolved through the diagram system (1.6.19), as update_connector is.
+// Resolved through the diagram system, as update_connector is.
 const __cid = ${JSON.stringify(connectorId)};
 const connector = (app.diagramSystem && app.diagramSystem.getConnector(__cid)) || app.getItemById(__cid);
 if (!connector) throw new Error('Connector not found: ' + __cid);
@@ -6572,9 +6492,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // THE ARTBOARD, NOT THE BACKING STORE.
   //
   // canvasEl.width and paper.view.size are both in device pixels, so a
-  // 1920x1080 artboard was reported as 2233x1472 — measured from production.
-  // That is not even the device pixel ratio (a 2233px store in a 924px box is
-  // 2.4166), so a caller cannot divide it back out. Anything derived from it
+  // 1920x1080 artboard can read as 2233x1472. That is not even the device
+  // pixel ratio, so a caller cannot divide it back out. Anything derived from it
   // is wrong by an unknown factor, and synthetic clicks computed from it miss
   // in silence. getCanvasSize() is the artboard the caller set.
   if (typeof app.getCanvasSize === 'function') {
@@ -6606,7 +6525,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
 
     if (entry.type === 'text' || item.className === 'PointText') analysis.hasText = true;
     if (item.className === 'Raster') analysis.hasImages = true;
-    // 'none' is what a still item stores (gate C5, 1.6.19): it is not an animation.
+    // 'none' is what a still item stores: it is not an animation.
     if (data.animationType && data.animationType !== 'none') {
       analysis.hasAnimations = true;
       animationSet.add(data.animationType);
@@ -6783,10 +6702,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       || 'the operation reported failure without naming a reason';
   };
   // $N is the Nth item THIS batch made (the documented contract): create and group ops take a slot each, in op
-  // order (mcp-server#29: a group is an item every later op addresses, and it had no slot). The
-  // previous batch's ids are kept only to name the right id when a $N reaches
-  // past what this batch has made: picking it silently shifted every $N in a
-  // batch that also creates.
+  // order (a group is an item every later op addresses). The previous batch's
+  // ids are kept only to name the right id when a $N reaches past what this
+  // batch has made: picking it would silently shift every $N in a batch that
+  // also creates.
   const itemIds = [];
   const __createdPatterns = [];
   const __prevBatchIds = ((typeof window !== 'undefined' && window.__pinepaper_batch_item_ids) || []).slice();
@@ -6881,12 +6800,11 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       // $N variable references are documented as "items CREATED in earlier
       // operations" — only `create` results may extend the itemIds array.
       // animate/keyframe_animate/modify/delete also return { itemId } (the
-      // TARGET's id), and unconditionally pushing those shifted every later
-      // $N reference: a batch of [create ×5, keyframe_animate ×5, create ×5,
-      // keyframe_animate ×5] silently re-animated the FIRST five items and
-      // left the second five without keyframes (mis-oriented/mis-animated
-      // vehicles, 2026-07-30). A `group` MAKES an item (the group), so it
-      // claims a slot too (O2, mcp-server#29): [create, create, group,
+      // TARGET's id), and unconditionally pushing those would shift every
+      // later $N reference: a batch of [create ×5, keyframe_animate ×5,
+      // create ×5, keyframe_animate ×5] would re-animate the FIRST five items
+      // and leave the second five without keyframes. A `group` MAKES an item
+      // (the group), so it claims a slot too: [create, create, group,
       // keyframe_animate "$2"] keys the group.
       const claimsItemSlot = op.type === 'create' || op.type === 'group';
       // The item this op acts on, for a failure's itemId: its own id field, else what its result names.
@@ -6952,11 +6870,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       case 'create': {
         // THE SAME CREATE AS create_item, NOT A SECOND ONE.
         //
-        // This case was its own app.create call, and every create_item fix since
-        // — fontWeight / leading, font loading, countdown content, no-fill,
-        // dashes, lifetimes, the unread-property report — passed it by: a batch
-        // read fontWeight 700 back as normal and a countdown stayed at 00:10
-        // for a 12 s MP4 (round 8 DD, 1.67). It now runs generateCreateItemCode,
+        // A separate app.create call here would miss everything create_item
+        // handles — fontWeight / leading, font loading, countdown content,
+        // no-fill, dashes, lifetimes, the unread-property report. It runs
+        // generateCreateItemCode,
         // the exact emitter create_item uses, adapted to return its result
         // inside this op's function.
         const anyOp = op as Record<string, unknown>;
@@ -7028,8 +6945,8 @@ return __created;
         // The emitter embeds the id as a literal; a batch ref ($N) is only known
         // at run time, so it is generated with a placeholder and the runtime
         // variable put in its place.
-        // A TOP-LEVEL position moves the item, as it places one on create (#42: it reported modified:true and the
-        // item stayed put; only properties were read). properties.x / y / position, when given, win.
+        // A TOP-LEVEL position moves the item, as it places one on create, not only properties.
+        // properties.x / y / position, when given, win.
         const modProps: Record<string, unknown> = { ...((op.properties || {}) as Record<string, unknown>) };
         const pos = op.position as unknown;
         const hasOwn = modProps.x !== undefined || modProps.y !== undefined || modProps.position !== undefined;
@@ -7119,7 +7036,7 @@ throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
         // No targetId is a relation on the item alone (the engine takes a null target, as staggered_with does); a
         // custom relation whose compute ignores the target needed a stand-in before.
         const noTarget = op.targetId === undefined || op.targetId === null || op.targetId === '';
-        // A NAME PATTERN AND AN UPDATE (mcp-server#37). sourceId "dot-*" binds every item named like it, in name
+        // A NAME PATTERN AND AN UPDATE. sourceId "dot-*" binds every item named like it, in name
         // order (dot-2 before dot-10), each with index and count added to its params, so "12 → 20 dots" is
         // adding members. update: true changes the params of the relation already bound instead of adding one.
         const glob = typeof op.sourceId === 'string' && op.sourceId.includes('*') && !op.sourceId.startsWith('$');
@@ -7134,9 +7051,9 @@ const __members = app.itemRegistry.getAll()
 if (!__members.length) throw new Error('no item is named like ' + ${jsLiteral(op.sourceId)} + ': name items with properties.name');`
             : `const __members = [{ id: ${srcRef} }];
 if (!app.getItemById(__members[0].id)) throw new Error('Source not found: ' + __members[0].id);`;
-          // A COLLECTION RULE IS DECLARED ONCE OVER THE SET (PHASEWAVE32, RINGFORM33). phase_wave, ring_forming
+          // A COLLECTION RULE IS DECLARED ONCE OVER THE SET. phase_wave, ring_forming
           // and flock take their members from params.members (or a group's children) and space them by rank in
-          // that list; one relation per item gave each a set of one, so every disc took slot 0 (all at phase 0,
+          // that list; one relation per item would give each a set of one, so every disc would take slot 0 (all at phase 0,
           // all on the angle-0 point of the ring). Bound once, on the first match, with the matches as members.
           const rel = String(op.relationType);
           const relParams = (op.relationOptions ?? {}) as Record<string, unknown>;
@@ -7233,7 +7150,7 @@ return { itemId: targetId, deleted: true };
         );
         const idsArrayExpr = `[${refs.join(', ')}]`;
         const nameExpr = op.groupName !== undefined ? JSON.stringify(op.groupName) : 'undefined';
-        // Returns { groupId, itemId }: the group takes the next $N slot (O2), as a create does.
+        // Returns { groupId, itemId }: the group takes the next $N slot, as a create does.
         return `
 return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
 })();
@@ -7298,7 +7215,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         const kfLoop = mergedPayload ? mergedPayload.loop : (op.loop ?? (op.properties as any)?.loop ?? false);
         // Same contract as pinepaper_keyframe_animate: replace unless append.
         // mode: 'merge' is the studio's spelling (its keyframe_track_replaced
-        // warning names it), so it means append here too (B147).
+        // warning names it), so it means append here too.
         const kfAppend = (op as { append?: boolean }).append === true || (op.properties as any)?.append === true
           || (op as { mode?: unknown }).mode === 'merge' || (op.properties as any)?.mode === 'merge';
         // Batch ops are passthrough, so these arrive unvalidated: numbers only, and timeUnits from its enum.
@@ -7311,7 +7228,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
           ? 'departure'
           : ((op as { easingAt?: unknown }).easingAt === 'arrival' ? 'arrival' : undefined);
         if (kfEasingAt) kfExtra.push(`easingAt: ${jsLiteral(kfEasingAt)}`);
-        // Seconds unless the op says ms: the studio's own guess read every time as ms once one passed 100 (GRIEF).
+        // Seconds unless the op says ms: the studio's own guess reads every time as ms once one passes 100.
         const kfUnitsGiven = (op as any).timeUnits === 'seconds' || (op as any).timeUnits === 'ms';
         const kfUnits = kfUnitsGiven ? (op as any).timeUnits : 'seconds';
         kfExtra.push(`timeUnits: ${jsLiteral(kfUnits)}`);
@@ -7521,7 +7438,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
     const validated = AgentExportInputSchema.parse(input);
     const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
-    // file's num_plays, where 0 means forever, so 0 played for ever there (LOOPZERO37). Sent as false.
+    // file's num_plays, where 0 means forever. Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
     // What an estimateOnly reply cannot know, said in it rather than implied away.
     const estimateLimits: string[] = [];
@@ -7532,11 +7449,11 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       estimateLimits.push('encoder support: if this browser cannot encode the format at this size, the export delivers another one (format_substituted) and its size differs from this estimate');
     }
     const regionSrc = region ? regionCoverCrop(region) : undefined;
-    // Every video is deterministic unless the caller opts out (owner, 2026-11-07), so every receipt says whether its file repeats.
+    // Every video is deterministic unless the caller opts out, so every receipt says whether its file repeats.
     const deterministic = askedDeterministic ?? (format === 'mp4' || format === 'webm');
-  // Encoder options (FxTool 16719759); the schema keeps them to mp4 / webm.
+  // Encoder options; the schema keeps them to mp4 / webm.
   const videoEncodeOpts: Record<string, unknown> = {};
-  // A RANGE of the timeline (FxTool #250): frames for t in [startTime, startTime + duration), each exactly the frame
+  // A RANGE of the timeline: frames for t in [startTime, startTime + duration), each exactly the frame
   // a full export has at that time (compatible scenes skip painting pre-roll frames unless prerollDraw: 'always').
   if (startTime !== undefined) videoEncodeOpts.startTime = startTime;
   if (prerollDraw !== undefined) videoEncodeOpts.prerollDraw = prerollDraw;
@@ -7545,28 +7462,27 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
   if (layerCache !== undefined) videoEncodeOpts.layerCache = layerCache;
   if (enforceBitrate === true) videoEncodeOpts.enforceBitrate = true;
   if (broadcast) videoEncodeOpts.broadcast = true;
-  // Headroom defaults to 12 with broadcast (retest of caa9560): on a
-  // hard-edged white-on-black scene it measured 17-233 with nothing out of
-  // range, where 0 left 0.34% out and a post-hoc clip made it worse. 0 is
-  // still available by asking for it.
+  // Headroom defaults to 12 with broadcast: it keeps a hard-edged
+  // white-on-black scene inside legal range, where 0 can leave encoder
+  // overshoot out of range. 0 is still available by asking for it.
   const headroomDefaulted = !!broadcast && broadcastHeadroom === undefined;
   if (broadcast) videoEncodeOpts.broadcastHeadroom = broadcastHeadroom ?? 12;
   if (bitrate !== undefined) videoEncodeOpts.bitrate = bitrate;
   if (minBitrate !== undefined) videoEncodeOpts.minBitrate = minBitrate;
   if (bitrateMode !== undefined) videoEncodeOpts.bitrateMode = bitrateMode;
-  // A fixed quality (HOOKSTALL37: faint 1 px lines held between frames at the deterministic default 23).
+  // A fixed quality (for content such as faint 1 px lines that the deterministic default 23 can hold between frames).
   if (quantizer !== undefined) { videoEncodeOpts.bitrateMode = 'quantizer'; videoEncodeOpts.quantizer = quantizer; }
-  // B45 (FxTool #288): 'aac' makes the studio refuse an MP4 whose soundtrack would be Opus (code
+  // 'aac' makes the studio refuse an MP4 whose soundtrack would be Opus (code
   // audio_codec_unavailable) rather than write a file WhatsApp rejects. 'any' is the engine's default, so not sent.
   if (audioCodec === 'aac') videoEncodeOpts.audioCodec = 'aac';
-  // Determinism (B31, the contract signed off in FxTool #290): identical encoder
+  // Determinism: identical encoder
   // input and a container identical apart from the encoded samples; the file
   // itself repeats only where the studio reports bitExact: true.
   if (deterministic) videoEncodeOpts.deterministic = true;
-  // Motion blur (FxTool #55): the engine forwards it on every mp4/webm path
+  // Motion blur: the engine forwards it on every mp4/webm path
   // (quickExport, the agent paths, the export store, videoExporter.export).
   if (motionBlur) videoEncodeOpts.motionBlur = motionBlur;
-  // A transparent WebM (FxTool 1833b397) rides the store route too.
+  // A transparent WebM rides the store route too.
   const webmAlpha = format === 'webm' && transparent === true;
   if (webmAlpha) { videoEncodeOpts.transparent = true; if (alphaQuantizer !== undefined) videoEncodeOpts.alphaQuantizer = alphaQuantizer; }
   const encodeOptsJs = Object.keys(videoEncodeOpts).length ? `, ...${JSON.stringify(videoEncodeOpts)}` : '';
@@ -7580,9 +7496,9 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
       high: { compression: 0.95, fps: 60, dpi: 300, bitrate: 8_000_000 },
     }[qualityLevel];
 
-    // FRAMES, EXACTLY (showcase film, 11.1). The engine makes ceil(duration x
-    // fps) frames for mp4 / webm / gif and floor(...) for apng, so 7.91667 s
-    // at 24 fps was 191 frames, not 190 — and N / fps itself can land a hair
+    // FRAMES, EXACTLY. The engine makes ceil(duration x fps) frames for
+    // mp4 / webm / gif and floor(...) for apng, so 7.91667 s at 24 fps would
+    // be 191 frames, not 190 — and N / fps itself can land a hair
     // above N in floating point (190 / 24 * 24 > 190). The duration is nudged
     // a microsecond toward the side that rounds to N.
     if (frames !== undefined) {
@@ -7651,13 +7567,12 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
     // for by name. Dimensions, framing, fps and bitrate are all absent rather
     // than passed and ignored.
     // @engine-methods renderSoundtrackWav exportEngine.sceneHasAudio ensureHeavyModules
-    // CAPTIONS AS A FILE (round 8 EE, 8.19). format 'srt' was "Invalid input",
-    // yet caption text staged with bornAt / ttl already carries frame-exact
+    // CAPTIONS AS A FILE. Caption text staged with bornAt / ttl already carries frame-exact
     // times on item.data — the cues are in the scene. Every text item with a
     // lifetime becomes one cue, in start order; a text item without one is
     // on screen for the whole piece and is not a caption, so it is left out
     // and counted.
-    // scc (CEA-608, 8.37) takes the same cues; the server encodes them
+    // scc (CEA-608) takes the same cues; the server encodes them
     // (src/utils/scc.ts), where the byte work is testable.
     if (exportFormat === 'srt' || exportFormat === 'vtt' || exportFormat === 'scc') {
       const fmt = exportFormat;
@@ -7775,8 +7690,8 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   const __presetDims = ${JSON.stringify(scaled)};
   const __canvasDims = app.canvasSize || (app.view && app.view.viewSize) || null;
   const __even = (n) => Math.max(2, Math.round((n * ${scale !== undefined ? scale : 1}) / 2) * 2);
-  // The 4K cap is on scale above 1 only, as it is for a named platform. Applied to every canvas-size export it shrank a
-  // canvas that was simply large: an A4 print canvas (2480x3508) came out 2160x3056, stills included, with nothing said.
+  // The 4K cap is on scale above 1 only, as it is for a named platform. Applied to every canvas-size export it would
+  // shrink a canvas that is simply large (an A4 print canvas, 2480x3508).
   const __cap4k = (w, h) => {
     const k = ${scale !== undefined && scale > 1 ? 'Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h))' : '1'};
     return k < 1 ? { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) } : { width: w, height: h };
@@ -7815,29 +7730,22 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   // silence. The engine derived it so that 117 tool descriptions would not
   // have to answer "does this survive export?" by hand and drift.
   //
-  // THREE STATES, ALL DISTINGUISHABLE. This used to be reported only when
-  // there was something to report, so that an empty list could not be misread
-  // as "this format is lossless". That solved one misreading and created a
-  // worse one: a caller could not tell "checked, nothing lost" from "never
-  // checked", and a pilot reported fidelity as null in EVERY scene with no way
-  // to know whether that was good news or a broken check.
-  //
-  // So it is always present: available:false when the studio cannot check,
+  // THREE STATES, ALL DISTINGUISHABLE. A caller must be able to tell
+  // "checked, nothing lost" from "never checked", so it is always present: available:false when the studio cannot check,
   // warnings:[] plus a note when it checked and found nothing, and the
   // warnings themselves otherwise. The note carries the caveat that absence
   // was standing in for.
 
   // TRANSPARENCY THE FORMAT CANNOT CARRY. A scene with no background exported
-  // to webm came out on BLACK while the engine's check said it lost nothing
-  //. Only said when the scene is evidently transparent — no
+  // to webm comes out on a solid colour, which the engine's check does not
+  // report. Only said when the scene is evidently transparent — no
   // solid CSS background colour AND nothing in the background layer — so a
   // generator or pattern backdrop never trips it.
   function alphaLoss(fmt) {
     try {
       if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp' || format === 'auto') && transparent !== true && !region ? (format === 'auto' ? ", 'png', 'webp'" : `, ${jsLiteral(format)}`) : ''}].indexOf(fmt) === -1) return [];
       // A WHOLE-BOARD png / webp still is filled too: the studio paints an unset page with its page
-      // colour unless the export asks for alpha or the page is marked transparent. It said nothing, and the note
-      // read "loses nothing to png", for a scene whose apng was 96% clear. Only where the studio can say which.
+      // colour unless the export asks for alpha or the page is marked transparent. Only where the studio can say which.
       if ((fmt === 'png' || fmt === 'webp') && !(typeof app.isPageTransparent === 'function' && app.isPageTransparent() === false)) return [];
       const bg = app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor;
       const hasColor = !!bg && !/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(bg);
@@ -7845,15 +7753,14 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       // A 3D world under the canvas IS the background: since the studio's 3D worlds
       // jpg/webp stills composite it, so nothing turns white/black.
       const hasWorld = !!app._world3d;
-      // So does a styled scene: one raster sized to COVER the frame (gate run 3:
-      // every export after styled_scene warned of black areas it does not have).
+      // So does a styled scene: one raster sized to COVER the frame.
       const hasStyledScene = !!(app.textItemGroup && app.textItemGroup.children
         && app.textItemGroup.children.some(function (it) { return it && it.data && it.data.styledScene && it.visible !== false; }));
       if (hasColor || hasBgItems || hasWorld || hasStyledScene) return [];
       // The fill is the studio's page colour, not black: every opaque export
       // path asks the engine's _pageColor, which is white when no page colour
-      // is set (an older engine fell back to black for video). An apng was
-      // measured white (bitrate sweep), so name the page colour, not a hue.
+      // is set (an older engine fell back to black for video), so name the
+      // page colour, not a hue.
       return [{ code: 'alpha_dropped', message: fmt === 'apng'
         ? 'apng with transparent: false and no background colour: the frames are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or drop transparent: false to keep the alpha.'
         : fmt === 'jpg'
@@ -7884,7 +7791,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       if (!r) { return { fidelity: { available: false, reason: 'the fidelity check returned nothing.', ...(own.length ? { warnings: own } : {}) } }; }
       const warnings = (r.warnings || []).concat(own);
       // A FORMAT WITH NO AUDIO TRACK DROPS THE SOUNDTRACK. The studio says so for gif, png, pdf and svg;
-      // apng, webp and jpg came back "this scene loses nothing" for a scene with a soundtrack. Said once, by code.
+      // for apng, webp and jpg it is said once, here, by code.
       try {
         const __noAudio = ['gif', 'apng', 'webp', 'png', 'jpg', 'jpeg', 'pdf', 'svg'].indexOf(fmt) >= 0;
         if (__noAudio && !warnings.some(function (w) { return w && w.code === 'audio'; })
@@ -7892,8 +7799,8 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
           warnings.push({ code: 'audio', message: 'A ' + fmt.toUpperCase() + ' carries no audio, so the soundtrack of this scene will be missing. Export mp4 or webm to keep it, or wav for the audio on its own.' });
         }
       } catch (_) { /* no verdict without the audio check */ }
-      // A STILL OF A MOVING SCENE. A studio before the fix left webp and jpg out of its still-format rule and
-      // said "loses nothing to webp" for a scene its own check had found animated. Said by code from that same check.
+      // A STILL OF A MOVING SCENE. An older studio leaves webp and jpg out of its still-format rule, so this is
+      // said by code from that same check.
       try {
         const __still = ['png', 'webp', 'jpg', 'jpeg', 'pdf'].indexOf(fmt) >= 0;
         if (__still && r.checked && r.checked.animated === true && !warnings.some(function (w) { return w && w.code === 'animation'; })) {
@@ -7945,7 +7852,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       estimate: est,
       // WHAT THE ESTIMATE DOES NOT RUN. It models the size; it does not run the encoder or the
       // GIF budget, so a GIF with maxBytes (shrunk to fit, up to three tries) and an mp4 the browser cannot encode at
-      // this size (delivered as WebM, format_substituted) came back with a size and dimensions the export did not keep.
+      // this size (delivered as WebM, format_substituted) can end with a size and dimensions the estimate does not have.
       // A studio that ran one (est.budget, est.delivery) answered it: only what it did not run is listed.
       ...(function () {
         const __nm = ${JSON.stringify(estimateLimits)}.filter(function (l) {
@@ -7997,25 +7904,23 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
     }
     // MATCH THE ENGINE'S FRAME EXACTLY, AND DO NOT SECOND-GUESS THE ZOOM.
     //
-    // This divided canvasEl.width — device pixels — so a camera export came
-    // out 2234x1472 whatever the board was. That is fixed by reading the
+    // canvasEl.width is in device pixels, so the size comes from the
     // artboard, and the chain below is deliberately the same one the engine's
     // own _exportFrameSize() uses: getCanvasSize(), then app.canvasSize, then
     // a known frame. Two places computing one number is how they drift.
     //
-    // The zoom divide is gone too, and that is the part worth explaining.
+    // The zoom is not divided out, and that is the part worth explaining.
     // VideoExporter._frameCropRect returns the WHOLE canvas element whenever a
     // camera animation exists — the camera owns the view, so it captures
     // everything the camera frames. Dividing by the first keyframe's zoom
-    // therefore never reframed anything; it only shrank the output, so a
-    // zoom-2 export produced a half-size video of the same content. Asking for
+    // would never reframe anything; it would only shrink the output, so a
+    // zoom-2 export would be a half-size video of the same content. Asking for
     // the artboard's own size is both simpler and right.
     //
     // NOTE: the engine currently scales that whole-canvas crop into the output
     // frame without preserving aspect, so the picture is squashed by the ratio
-    // between the workspace canvas and the board (measured: 1.17 landscape,
-    // 0.37 portrait). That is VideoExporter._frameCropRect, not this — raised
-    // with fxtool-f2. Matching frames here means that when it is fixed, these
+    // between the workspace canvas and the board. That is
+    // VideoExporter._frameCropRect, not this. Matching frames here means these
     // two cannot disagree about the aspect on top of it.
     let camBase = null;
     if (typeof app.getCanvasSize === 'function') {
@@ -8026,8 +7931,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       camBase = { width: app.canvasSize.width, height: app.canvasSize.height };
     }
     if (!camBase) camBase = { width: dimensions.width, height: dimensions.height };
-    // scale applies here too: it was dropped, so scale 0.5 rendered full
-    // size and nothing said so (gate C7).
+    // scale applies here too, so scale 0.5 renders at half size.
     const __cs = ${scale !== undefined ? scale : 1};
     const __ev = (n) => Math.max(2, Math.round((n * __cs) / 2) * 2);
     cameraDims = { width: __ev(camBase.width), height: __ev(camBase.height) };
@@ -8035,14 +7939,11 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
 
   // AN EXPORTER ANSWERS A BLOB OR A RECORD AROUND ONE.
   //
-  // Declared ABOVE the switch. They used to be consts inside the video case's
-  // block, so the pdf case — which 04ea8d2 pointed at asBlob — threw
-  // "asBlob is not defined" on every PDF export.
+  // Declared ABOVE the switch, because more than one case (video and pdf)
+  // uses asBlob.
   //
-  // exportPDF resolves to {blob, width, height, format}, and this passed
-  // the whole record to FileReader.readAsDataURL — "parameter 1 is not of
-  // type 'Blob'", every PDF export, with an error naming FileReader and
-  // nothing about PDFs. The engine has the same normaliser for the same
+  // exportPDF resolves to {blob, width, height, format}, and
+  // FileReader.readAsDataURL needs the Blob itself. The engine has the same normaliser for the same
   // reason (AgentMode._asBlob), so this matches its behaviour rather than
   // inventing a second convention.
   const asBlob = (r) => {
@@ -8061,11 +7962,10 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   });
 
   let result = { success: false, platform, format, quality, framing };
-  // THE MOMENT A STILL SHOWS (issue #29 O6). With no time, a still of a scene
-  // that is playing was whatever frame the live playhead had reached when the
-  // call landed: an orbiting planet sat at a different angle on every run, and
-  // nowhere near its place in the video's first frame. A playing scene's still
-  // is now its first frame (time 0), and the result says so; a stopped
+  // THE MOMENT A STILL SHOWS. With no time, a still of a scene that is playing
+  // would be whatever frame the live playhead had reached when the call
+  // landed, different on every run. A playing scene's still is its first
+  // frame (time 0), and the result says so; a stopped
   // playhead is a moment someone chose, and is kept.
   let __stillT = ${stillTime !== undefined ? stillTime : 'null'};
   let __stillTimeNote = null;
@@ -8085,8 +7985,8 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
   }
 ` : ''}  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
   // MCP's frame callback are applied by the frame loop, and a seek does not run
-  // it — so a png at time 0.8 s drew nothing staged at 0.8 s, and an item past
-  // its ttl still showed (retest). The visibility pass runs here for stills.
+  // it — so a png at time 0.8 s would show nothing staged at 0.8 s, and an item
+  // past its ttl would still show. The visibility pass runs here for stills.
   if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(format) !== -1) {
     const __L = globalThis.__ppMcp;
     if (__L && __L.lifetimeApp === app && typeof __L.applyLifetimes === 'function') {
@@ -8332,7 +8232,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         // that for every existing caller is not what a new optional knob does.
         // loop rides in the BASE settings for a gif, so every route carries it:
         // the direct one below, and also camera framing and a studio without
-        // _quickExportVideo, which build from these and used to drop it.
+        // _quickExportVideo, which build from these.
         const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${JSON.stringify(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : ''} };
 
         // THE EXPORT STORE. A long export cannot come back as one base64
@@ -8357,7 +8257,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             duration: baseVideoSettings.duration,
             fps: settings.fps,
             // A NUMBER, not the quality tier's name. _calculateBitrate
-            // multiplies by it, and a non-finite value used to survive its
+            // multiplies by it, and a non-finite value would survive its
             // Math.max(100000, NaN) "floor" all the way to
             // VideoEncoder.configure.
             quality: settings.compression,
@@ -8397,10 +8297,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         // NO EXPORT STORE ON THIS STUDIO, or gif. Both remaining failures are
         // named rather than left to blow up: a streamed export hands back a
         // marker instead of a Blob and FileReader throws on it, and an export
-        // past the inline ceiling used to die somewhere in the base64 rather
-        // than say so. The ceiling sits above what this path could already do
-        // (60 s at 8 Mbps is roughly 60 MB) so nothing that works today starts
-        // refusing.
+        // past the inline ceiling would otherwise fail somewhere in the base64.
+        // The ceiling sits above what this path can do (60 s at 8 Mbps is
+        // roughly 60 MB).
         const INLINE_MAX_BYTES = ${INLINE_MAX_BYTES};
         const mb = (n) => (n / (1024 * 1024)).toFixed(1);
         const deliver = async (raw) => {
@@ -8422,7 +8321,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             };
           }
           // The container the file IS: an encoder that cannot do H.264 at this
-          // size writes VP9 WebM (mp4 at 12000 px came back WebM),
+          // size writes VP9 WebM,
           // and naming it .mp4 breaks players. Said below in fidelity.
           const __mime = (blob.type && String(blob.type).split(';')[0]) || videoMimeType;
           const __fmt = __mime === 'video/webm' ? 'webm' : __mime === 'video/mp4' ? 'mp4' : format;
@@ -8459,9 +8358,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           const __engineBudget = ${maxBytes !== undefined ? "format === 'gif' && app.exportEngine.supportsGifBudget === true" : 'false'};
           // GIF path (working): _quickExportVideo forwards gifQuality to
           // gif.js. Also serves as the fallback if videoExporter is absent.
-          ${gifLoop !== undefined ? `// A LOOP COUNT (8.30): _quickExportVideo rebuilds its settings without
+          ${gifLoop !== undefined ? `// A LOOP COUNT: _quickExportVideo rebuilds its settings without
           // it, so a GIF with loop set goes straight to videoExporter.export.
-          // true = forever, false / 0 / 1 = once, n = n plays (engine 952d6d35).
+          // true = forever, false / 0 / 1 = once, n = n plays.
           const videoResult = __engineBudget ? await app.exportEngine._quickExportVideo('gif', Object.assign({}, baseVideoSettings, { maxBytes: ${maxBytes} }), false) : (format === 'gif' && app.exportEngine.videoExporter && typeof app.exportEngine.videoExporter.export === 'function')
             ? { blob: await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', loop: ${JSON.stringify(gifLoop)} })) }
             : await app.exportEngine._quickExportVideo(format, baseVideoSettings, false);` : `const videoResult = __engineBudget ? await app.exportEngine._quickExportVideo('gif', Object.assign({}, baseVideoSettings, { maxBytes: ${maxBytes} }), false) : await app.exportEngine._quickExportVideo(format, baseVideoSettings, false);`}
@@ -8481,8 +8380,8 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             }
             result.budget.by = 'studio';
           }
-          ${maxBytes !== undefined ? `// A studio that takes the budget but answers with no budget block left an over-budget GIF unsaid
-          // neither rule had run, and the file was reported as an ordinary success.
+          ${maxBytes !== undefined ? `// A studio that takes the budget but answers with no budget block would leave an over-budget GIF
+          // unsaid (neither rule runs), so it is checked here.
           if (format === 'gif' && __engineBudget && result && result.success && !(videoResult && videoResult.budget) && result.size > ${maxBytes}) {
             result.budget = { maxBytes: ${maxBytes}, met: false, by: 'not reported' };
             result.warning = 'the GIF is ' + result.size + ' bytes, over the ' + ${maxBytes} + '-byte budget, and the studio did not report shrinking it. Lower scale or fps, or shorten the duration.';
@@ -8493,8 +8392,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           // margin and re-encoded, at most three times. Every attempt is reported.
           if (format === 'gif' && !__engineBudget && result && result.success && result.size > ${maxBytes}) {
             // THE FILE'S OWN SIZE, from its header. The first GIF comes from _quickExportVideo, which
-            // may not render at the canvas size, so shrinking "the canvas" could ask for a LARGER frame: a
-            // 20 kB budget turned a 74 kB GIF into a 170 kB one. Each attempt is measured, a retry never asks for
+            // may not render at the canvas size, so shrinking "the canvas" could ask for a LARGER frame. Each attempt is measured, a retry never asks for
             // more pixels than the file it replaces, and the smallest file wins.
             const __gifDims = async (b) => {
               try {
@@ -8580,7 +8478,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           // A page is { id, size? }. Scenes do not record their canvas size —
           // their "dimensions" is the browser viewport and loadScene does not
           // resize the canvas — so without a size every page is the current
-          // canvas (the retest: three pages, all square).
+          // canvas.
           const pageSpecs = wanted === 'scenes'
             ? all.map(function(sc) { return { id: sc.id }; })
             : wanted.map(function(w) { return typeof w === 'string' ? { id: w } : { id: w.sceneId, size: { width: w.width, height: w.height } }; });
@@ -8807,10 +8705,10 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
     if (result.fidelity.note) delete result.fidelity.note;
   }
   if (result && result.success && __fit) result.platformFit = __fit;
-${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID (21 PLATFORMOVERRIDE).
+${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID.
   // A named platform renders the FILE at the preset's size; the canvas is not
   // resized, so the scene keeps the canvas's layout, scaled to fill the file.
-  // A 640x360 canvas under youtube came back 1920x1080 with nothing said. The
+  // A 640x360 canvas under youtube comes back 1920x1080. The
   // size the route reports is compared with the canvas; the current studio's
   // video report warns about an upscale too, but as plain text this reply does
   // not pass on, so it is said here for every studio.
@@ -8904,7 +8802,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
     if (result.fidelity.note) delete result.fidelity.note;
   }` : ''}${prerollDraw === 'always' ? `
   // prerollDraw: 'always' is confirmed the same way: the range receipt says whether the pre-roll frames were drawn.
-  // A studio whose export route does not pass the option on skips them as it would for 'auto', and said nothing.
+  // A studio whose export route does not pass the option on skips them as it would for 'auto'.
   if (result && result.success && __vr && __vr.range && __vr.range.preroll && __vr.range.preroll.frames > 0 && __vr.range.preroll.drawn !== true) {
     result.fidelity = result.fidelity || { warnings: [] };
     result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'preroll_draw_not_applied', message: "prerollDraw: 'always' was asked for, but the studio reports the " + __vr.range.preroll.frames + ' frame(s) before startTime as not drawn' + (__vr.range.preroll.reason ? ' (' + __vr.range.preroll.reason + ')' : '') + ': the range was reached as it is for the default, by stepping state without painting.' }]);
@@ -9027,7 +8925,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against a ' + (__vr.bitrateFloor / 1e6).toFixed(1) + ' Mbps floor: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the floor.' });
     }
     // Broadcast with an explicit bitrate: the studio reports a bitrateFloor only for its own default floor, so this
-    // case came back with no bitrate warning while the file was a twelfth of the constant rate asked for.
+    // case is checked against the constant rate asked for.
     if (!__engineBitrate && __vr && __asked.broadcast && __vr.bitrateMode === 'constant' && typeof __asked.bitrate === 'number' && typeof __vr.bitrateFloor !== 'number' && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.95) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against the ' + (__asked.bitrate / 1e6).toFixed(1) + ' Mbps constant rate this broadcast export asked for: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the rate.' });
     }
@@ -9040,7 +8938,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       // and a target the caller never gave. video.quantizer is what the encoder was given.
       if (__asked.quantizer !== undefined && __vr.quantizer !== __asked.quantizer) __vw.push({ code: 'quantizer_not_applied', message: 'quantizer ' + __asked.quantizer + ' was asked for and was not used' + (typeof __vr.quantizer === 'number' ? ' (the encoder was given ' + __vr.quantizer + ')' : '') + ': the encoder that ran has no quantizer mode for this codec (the software H.264 encoder in Chromium has none; a hardware one may). The file was encoded in bitrateMode ' + (__vr.bitrateMode || 'variable') + (typeof __vr.bitrate === 'number' ? ' at a target of ' + (__vr.bitrate / 1e6).toFixed(2) + ' Mbps that the studio chose, not one you gave' : '') + ". For a fixed quality use format 'webm'." });
     }
-    // Said even where the studio sent no fidelity block: the warning was dropped with it.
+    // Said even where the studio sent no fidelity block.
     if (__vw.length) {
       result.fidelity = result.fidelity || {};
       result.fidelity.warnings = (result.fidelity.warnings || []).concat(__vw);
@@ -9073,7 +8971,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
     }
   }
 ${(() => {
-    // A DURATION THAT OVERRUNS AT AN NTSC RATE (round 9 FF, 1.76): 6 s at
+    // A DURATION THAT OVERRUNS AT AN NTSC RATE: 6 s at
     // 29.97 is round(6 x 30000/1001) = 180 frames = 6.006 s, over a 6.000 s
     // bumper cap, silently. Said, with the longest duration that fits.
     if (fps === undefined || Number.isInteger(fps)) return '';
@@ -9117,7 +9015,7 @@ ${(() => {
     } catch (_) { /* the export stands */ }
   }
   // WHICH STUDIO MADE THIS FILE: a service worker can serve a stale
-  // build right after a deploy, and a retest then judges old code. The
+  // build right after a deploy. The
   // engine's own identity, version + build sha, rides on every export reply.
   try { if (result && typeof result === 'object' && app.buildId) result.studioBuild = app.buildId; } catch (_) { /* older studio */ }
   // A STALE STUDIO: the file was made by an old build. Said in the
@@ -9180,9 +9078,8 @@ ${(() => {
   // THE ARTBOARD, NOT THE BACKING STORE.
   //
   // canvasEl.width and paper.view.size are both in device pixels, so a
-  // 1920x1080 artboard was reported as 2233x1472 — measured from production.
-  // That is not even the device pixel ratio (a 2233px store in a 924px box is
-  // 2.4166), so a caller cannot divide it back out. Anything derived from it
+  // 1920x1080 artboard can read as 2233x1472. That is not even the device
+  // pixel ratio, so a caller cannot divide it back out. Anything derived from it
   // is wrong by an unknown factor, and synthetic clicks computed from it miss
   // in silence. getCanvasSize() is the artboard the caller set.
   if (typeof app.getCanvasSize === 'function') {
@@ -9217,7 +9114,7 @@ ${(() => {
     if (entry.type === 'text' || item.className === 'PointText') analysis.hasText = true;
     if (item.className === 'Raster') analysis.hasImages = true;
 
-    // 'none' is what a still item stores (gate C5, 1.6.19): it is not an animation.
+    // 'none' is what a still item stores: it is not an animation.
     if (data.animationType && data.animationType !== 'none') {
       analysis.hasAnimations = true;
       animationSet.add(data.animationType);
@@ -9439,11 +9336,11 @@ ${(() => {
     // loadMap(source, options) destructures projection, center, scale, rotate,
     // fitBounds, parent, styles, style, interactive, selectable, showOcean,
     // oceanColor, quality, smoothPaths and simplifyTolerance. Of the twelve
-    // options this tool offered, SEVEN were none of those: the styling keys
+    // options this tool offers, seven are none of those: the styling keys
     // live nested under `styles` and are spelled differently there, and the two
-    // interactivity flags have other names entirely. Every one was accepted,
-    // JSON-stringified into the call and dropped — a caller who set fillColor
-    // got the default grey with no indication why.
+    // interactivity flags have other names entirely. Passed straight through,
+    // they would be dropped (a caller who set fillColor would get the default
+    // grey), so they are mapped here.
     const { fillColor, strokeColor, strokeWidth, hoverFill, hoverStroke, enableHover, enableClick, options: extraOptions, ...passthrough } = raw;
 
     // The engine's own style vocabulary — see stylePresets in MapSystem.js.
@@ -9494,8 +9391,8 @@ ${(() => {
     return {
       success: true,
       mapId: result.mapId || ${jsLiteral(mapId)},
-      // regionPaths is a Map: .length was undefined, so every load reported
-      // regions: 0. size, with the feature count as a fallback.
+      // regionPaths is a Map, so .length is undefined: size, with the feature
+      // count as a fallback.
       regions: (result.regions && (result.regions.size ?? result.regions.length)) || (result.geoData && result.geoData.features ? result.geoData.features.length : 0),
       bounds: result.bounds,
       center: result.center,${warn}
@@ -9514,7 +9411,7 @@ ${(() => {
    * override keyed on the feature's _mapId — and log a console.warn for an id
    * they cannot resolve, which production strips. getHighlightedRegions reads
    * path.data.highlighted over regionPaths, which a rasterised map leaves
-   * empty, so it saw nothing either tool did (gate D51). The override, read
+   * empty, so it sees nothing either tool did. The override, read
    * through the public getRegionOverride, is the record the engine leaves.
    * Ids resolve the way the engine resolves them: exact, then lower-case.
    */
@@ -9565,19 +9462,16 @@ ${(() => {
     const regionIds = JSON.stringify(validated.regionIds);
 
     // highlightRegions(ids, style) reads style.fill / .stroke / .strokeWidth.
-    // This passed fillColor / strokeColor / strokeWidth, so the first two were
-    // dropped and every highlight came out the default blue. A caller reaching
-    // for `color` — the obvious name, and the one a pilot actually used — was
-    // rejected by the schema before it got this far; it is accepted now and
-    // means the fill.
+    // fillColor / strokeColor are not read there (a highlight would come out
+    // the default blue). `color` — the obvious name for a caller to reach
+    // for — is accepted and means the fill.
     const ho = (validated.options ?? {}) as Record<string, unknown>;
     const style: Record<string, unknown> = {};
     const fill = ho.color ?? ho.fillColor ?? ho.fill;
     if (fill !== undefined) style.fill = fill;
-    // OPACITY IS A TINT OVER THE LAND (gate D59). The override REPLACES a
-    // region's land fill rather than drawing over it, and an rgba fill lost
-    // its alpha on the way to the exported pixels, so the readback reported a
-    // blend the PNG did not draw. The colour is blended over each region's own
+    // OPACITY IS A TINT OVER THE LAND. The override REPLACES a region's land
+    // fill rather than drawing over it, and an rgba fill loses its alpha on
+    // the way to the exported pixels. The colour is blended over each region's own
     // land fill in the browser and sent opaque: export and readback agree.
     const opacity = typeof ho.opacity === 'number' ? ho.opacity : null;
     const stroke = ho.strokeColor ?? ho.stroke;
@@ -9642,8 +9536,7 @@ ${(() => {
         error: 'no region was highlighted.'
           + (__r.notFound.length ? ' Not on this map: ' + __r.notFound.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' : '') };
     }
-    // The colour asked for must be the colour drawn (the readback
-    // reported #3b82f6 for a #e11d48 request and still said success).
+    // The colour asked for must be the colour drawn, checked on the readback.
     const __want = ${JSON.stringify(style.fill ?? null)};
     if (__want) {
       const __exp = function (d) { return __expected[d.asked] || __want; };
@@ -9786,9 +9679,8 @@ ${(() => {
   }
 
   try {
-    // addMarker(longitude, latitude, options). One object went in as the
-    // longitude, projected to NaN, and the engine returned null while this
-    // reported success with the made-up id 'marker_added'.
+    // addMarker(longitude, latitude, options): one object passed as the
+    // longitude would project to NaN, and the engine returns null for it.
     const __o = ${JSON.stringify(options)};
     const marker = app.mapSystem.addMarker(__o.lon, __o.lat, __o);
     if (!marker) {
@@ -9850,9 +9742,8 @@ ${(() => {
     if (validated.animate !== undefined) options.animate = validated.animate;
     if (validated.duration !== undefined) options.duration = validated.duration;
 
-    // REFUSED, HONESTLY (gate run 2, 1.6.19). Run 1 turned pan into a camera
-    // pan, which moves the studio VIEW but not the map: a canvas-framed export
-    // ignores the camera, so the call reported success and the export was
+    // REFUSED, HONESTLY. A camera pan moves the studio VIEW but not the map,
+    // and a canvas-framed export ignores the camera, so the export would be
     // unchanged. The map itself cannot be moved without breaking geoToCanvas
     // (it projects against the untransformed map, so markers would land in the
     // wrong place). Until the engine has a map view transform, say so.
@@ -9918,7 +9809,7 @@ ${(() => {
   try {
     const result = await app.mapSystem.importCustomMap(${jsLiteral(validated.url)}, ${optionsStr});
     // A summary, not the engine's return: that carries the Paper group and
-    // the region Map, which serialised into a raw Paper.js dump (gate N1).
+    // the region Map, which would serialise into a raw Paper.js dump.
     const __r = result && result.regions;
     const __n = (__r && (__r.size ?? __r.length)) || (result && result.geoData && result.geoData.features ? result.geoData.features.length : 0);
     return { success: !!result, mapId: (result && result.mapId) || null, regions: __n, regionIds: (__r && __r.size ? Array.from(__r.keys()) : ((result && result.geoData && result.geoData.features) || []).map(function (f) { return (f.properties && f.properties.name) || f.id; })).slice(0, 50) };
@@ -9938,7 +9829,7 @@ ${(() => {
   try {
     const result = await app.mapSystem.importCustomMap(${JSON.stringify(validated.geoJson)}, ${optionsStr});
     // A summary, not the engine's return: that carries the Paper group and
-    // the region Map, which serialised into a raw Paper.js dump (gate N1).
+    // the region Map, which would serialise into a raw Paper.js dump.
     const __r = result && result.regions;
     const __n = (__r && (__r.size ?? __r.length)) || (result && result.geoData && result.geoData.features ? result.geoData.features.length : 0);
     return { success: !!result, mapId: (result && result.mapId) || null, regions: __n, regionIds: (__r && __r.size ? Array.from(__r.keys()) : ((result && result.geoData && result.geoData.features) || []).map(function (f) { return (f.properties && f.properties.name) || f.id; })).slice(0, 50) };
@@ -10447,7 +10338,7 @@ ${(() => {
    * Generate code to export the complete scene state
    */
   /**
-   * pinepaper_place_on_surface (FxTool #56): app.placeOnSurface corner-pins
+   * pinepaper_place_on_surface: app.placeOnSurface corner-pins
    * the UI into the photo's screen, mattes it so a hand stays in front, and
    * BAKES it into the photo's pixels. Async. Only plain fields come back.
    */
@@ -10481,7 +10372,7 @@ ${(() => {
   }
 
   /**
-   * A RESTORABLE project document (D28): app.captureProjectDocument, the
+   * A RESTORABLE project document: app.captureProjectDocument, the
    * engine's own durable format (core/ProjectDocument.js), which carries
    * relations, rigging, connectors, scene chains and animation config.
    * NOT exportProjectJSON: the engine documents that one as a bare Paper tree
@@ -10757,19 +10648,16 @@ ${(() => {
   try {
     // Import the Paper.js item from JSON
     const item = paper.project.importJSON(${itemJsonStr});
-    // importJSON accepts anything: { bogus: true } came back as an object with
-    // no bounds and was registered as an item (found by the 1.6.19 gate). Only
+    // importJSON accepts anything: { bogus: true } comes back as an object with
+    // no bounds. Only
     // a real Paper item with geometry may be registered.
     if (!item || !(item instanceof paper.Item) || !item.bounds) {
       try { if (item && typeof item.remove === 'function') item.remove(); } catch (e) {}
       return { success: false, error: 'itemJson is not a Paper.js item (pass the output of item.exportJSON())' };
     }
 
-    // REGISTER THROUGH THE ENGINE (gate H1, 1.6.19). This used to call
-    // app.itemRegistry.set(), which does not exist ("not a function", nothing
-    // registered), with an id invented from .size (undefined, so 'item_NaN',
-    // or a collision), and it moved every item into the TEXT group. The
-    // registry's own register() mints the id, never steals a live one, treats
+    // REGISTER THROUGH THE ENGINE. The registry has no set(), and an id
+    // invented here could collide. The registry's own register() mints the id, never steals a live one, treats
     // re-registration as an update, and returns the id it assigned.
     // importJSON already put the item in the active layer.
     if (!app.itemRegistry || typeof app.itemRegistry.register !== 'function') {
@@ -10913,13 +10801,12 @@ ${(() => {
 
     const preset = validated.preset || validated.maskType || 'wipeLeft';
 
-    // MODE 3 PASSED AN ANIMATION PRESET WHERE A MASK SHAPE GOES.
+    // A MASK SHAPE, NOT AN ANIMATION PRESET.
     //
     // applyCustomMask(item, maskType, keyframes, options) wants a SHAPE —
-    // 'rectangle', 'circle', 'star'. With preset + keyframes this handed it
-    // 'iris' or 'wipeLeft', which is an animation name, so the shape was
-    // whatever the engine falls back to and the keyframes drove the wrong
-    // geometry. maskType is the field that carries the shape, and it is only
+    // 'rectangle', 'circle', 'star'. 'iris' or 'wipeLeft' are animation names,
+    // and given one the engine falls back to some shape and the keyframes
+    // drive the wrong geometry. maskType is the field that carries the shape, and it is only
     // used as the preset above when no preset was given at all.
     const customShape = validated.maskType && validated.maskType !== preset
       ? validated.maskType
@@ -11119,8 +11006,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
 // Get available mask types
 (function() {
   return {
-    // From the enum the mask tools validate against: this listed 'custom',
-    // which both refuse (1.6.19 gate).
+    // From the enum the mask tools validate against, so nothing listed here
+    // is refused by them.
     maskTypes: ${JSON.stringify(MaskTypeSchema.options)}
   };
 })();
@@ -11153,7 +11040,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
   if (!app.templateManager) {
     return { error: 'Template manager not available. Make sure PinePaper Studio is loaded.' };
   }
-  // The built-in catalogue loads lazily; a fresh page listed none (1.6.19 gate).
+  // The built-in catalogue loads lazily; a fresh page lists none until it does.
   try { if (app.templateManager._ensureTemplateData) await app.templateManager._ensureTemplateData(); } catch (e) {}
   const allTemplates = app.templateManager.getAllTemplates();
   const category = ${categoryFilter};
@@ -11180,10 +11067,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
   if (!app.templateManager) {
     return { error: 'Template manager not available. Make sure PinePaper Studio is loaded.' };
   }
-  // AN UNKNOWN ID IS AN ERROR, NOT A SUCCESS (gate C1, 1.6.19). loadTemplate
-  // on an id that does not exist changed nothing and this still reported
-  // "Template applied successfully"; the description's own example id
-  // ('solar-system') was one of them. The nearest real ids are offered.
+  // AN UNKNOWN ID IS AN ERROR, NOT A SUCCESS. loadTemplate on an id that does
+  // not exist changes nothing. The nearest real ids are offered.
   const __tid = ${JSON.stringify(templateId)};
   // The built-in catalogue loads LAZILY: on a fresh page getAllTemplates() is
   // [] until it does, which made every id look unknown. Load it first, as
@@ -11255,7 +11140,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
     const { url, position, maxWidth, maxHeight, mask, smoothing, maxEdge, nativeSize, shadowColor, shadowBlur, shadowOffset, name, opacity, blendMode, scale, rotation, loop, imageStart } = input;
     const look: Record<string, unknown> = { ...(opacity !== undefined ? { opacity } : {}), ...(blendMode !== undefined ? { blendMode } : {}), ...(scale !== undefined ? { scale } : {}), ...(rotation !== undefined ? { rotation } : {}) };
     const hasLook = Object.keys(look).length > 0;
-    // IMPORTSHADOW: the shadow keys, applied through the engine's own modify
+    // The shadow keys, applied through the engine's own modify
     // door once the image is placed (and masked) — the route modify_item takes.
     const shadow: Record<string, unknown> = {};
     if (shadowColor !== undefined) shadow.shadowColor = shadowColor;
@@ -11263,12 +11148,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
     if (shadowOffset !== undefined) shadow.shadowOffset = shadowOffset;
     const hasShadow = Object.keys(shadow).length > 0;
 
-    // Each fragment used to be written with a LEADING comma, as if it followed
-    // an entry that no longer exists — so the first one opened the object with
-    // `{, position: …}` and the emitted code was a syntax error. Passing any
-    // option at all therefore failed 100% of the time, which is why imported
-    // images could never be positioned, sized or masked. Join instead, so the
-    // separators come from the number of options rather than from each one.
+    // Joined, so the separators come from the number of options rather than
+    // from each one (a leading comma on the first would be a syntax error).
     const optParts = [
       position ? `position: { x: ${position.x}, y: ${position.y} }` : '',
       maxWidth !== undefined ? `maxWidth: ${maxWidth}` : '',
@@ -11353,7 +11234,7 @@ ${smoothing ? `    // Pixel art wants 'off': Paper's Raster draws with smoothing
     let placed = raster;
 ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
     // clipping group from a CLONE and removes the original, so the id and bounds
-    // read off \`raster\` afterwards described an item no longer on the canvas.
+    // read off \`raster\` afterwards would describe an item not on the canvas.
     // The group is what is drawn: the registry id is rebound to it (the
     // registry's own method for exactly this), and a mask that did not apply is
     // refused instead of answered with the raster's bounds.
@@ -11424,7 +11305,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
             note: 'the studio stored this image at ' + entry.width + 'x' + entry.height + ' (its source is ' + entry.nativeWidth + 'x' + entry.nativeHeight + '). Pass maxEdge: "native" to keep its full size.' }
         : {}),
       // STORED AS JPEG: the studio re-encodes a large opaque image as JPEG when it stores it. The size
-      // does not change, so nothing above says it, and fine colour detail came back at about half its contrast. Read
+      // does not change, so nothing above says it, and fine colour detail is softened. Read
       // from the stored entry's own type against the type of what was sent.
       ...((entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
         ? { recompressed: { from: src.slice(5, src.indexOf(';') > 0 ? src.indexOf(';') : 30), to: 'image/jpeg' },
@@ -11724,7 +11605,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
     ok: result.ok,
     errors: result.errors || [],
     warnings: result.warnings || [],
-    // The engine reports these and this tool used to drop them. \`failed\` is the
+    // The engine reports these and they are passed on. \`failed\` is the
     // one that matters: a graph can compile, render, and still leave N click
     // relations unwired — it looks built and is inert, and nothing else in the
     // result says so. A refused plan returns early without them, hence the
@@ -11830,7 +11711,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
         const ch = { ...(v.params ? { params: v.params } : {}), ...(v.members ? { members: v.members } : {}), ...(normWin !== undefined ? { window: normWin } : {}) };
         // A pattern made with members as a plain array is stored as { refs }, a
         // shape the engine's own re-check does not accept, so a params-only
-        // modify of it failed with "members is …" (PATIMG24). The stored refs
+        // modify of it would fail with "members is …". The stored refs
         // are handed back as the array they came from.
         const keep = v.members ? '' : `
   const __cur = typeof app.getPattern === 'function' ? app.getPattern(${S(v.id)}) : null;
@@ -12076,12 +11957,10 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   /**
    * @private Guard + call one PinePaper facade, uniformly.
    *
-   * Every one of the 1.6.4 tools wraps a facade that a given editor build may
-   * not have yet — the server ships independently of the app. A missing method
-   * has to come back as a NAMED error, not a TypeError inside runGenerated:
-   * this repo has shipped three emitters that called methods which never
-   * existed (`imageTools.applyFilter`, `itemRegistry.entries`,
-   * `itemRegistry.remove`) and each reported success or an opaque throw.
+   * Each of these tools wraps a facade that a given editor build may not have
+   * yet — the server ships independently of the app. A missing method has to
+   * come back as a NAMED error, not a TypeError inside runGenerated or a
+   * success.
    */
   private _facadeCall(method: string, args: string, label: string): string {
     return `
@@ -12101,7 +11980,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   }
 
   generateBrandKit(input: BrandKitInput): string {
-    // THE ACTIVE BRAND (D69). apply recolours what is on the canvas once; a
+    // THE ACTIVE BRAND. apply recolours what is on the canvas once; a
     // later beat's new items knew nothing of it. 'set' applies AND makes the
     // kit the studio's active brand, which every create reads (withBrandDefaults).
     // It lives in the PAGE, not this process: one cloud server serves many
@@ -12132,8 +12011,8 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
     const facade = this._facadeCall(method, `${JSON.stringify(input.kit)}, ${opts}`,
       `Brand kit: ${input.action}`);
     // A KIT'S FONTS ARE LOADED BEFORE IT RESTYLES TEXT — the same fallback as
-    // create_item (see emitEnsureFont): the kit named Anton, the headings were
-    // re-measured in Times. Each family is checked, loaded if missing, and the
+    // create_item (see emitEnsureFont): otherwise a kit naming Anton would have
+    // its headings measured in the fallback face. Each family is checked, loaded if missing, and the
     // outcome for any that needed it rides on the facade's own result.
     const fonts = (input.kit as { fonts?: Record<string, unknown> }).fonts;
     const families = [...new Set(Object.values(fonts ?? {}).filter((f): f is string => typeof f === 'string' && f.trim() !== ''))];
@@ -12167,11 +12046,10 @@ ${loads}
   const r = app.defineComponent(items, ${JSON.stringify({ name: input.name })});
   return { success: r.ok !== false, ...r };
 })();`.trim();
-      // A COMPONENT'S PARTS, BY THE KEY AN OVERRIDE NEEDS (round 9 II, 1.80).
+      // A COMPONENT'S PARTS, BY THE KEY AN OVERRIDE NEEDS.
       // Overrides are {componentKey: {prop: value}}, and the keys are generated
-      // names (ck_12) — list gave only a count and instantiate returned a raw
-      // Paper item with no id, so the component route to batch creative was
-      // unusable. Both now return parts: each key with its part's type, name and
+      // names (ck_12), so a count or a raw Paper item with no id is not enough
+      // to address one. list and instantiate both return parts: each key with its part's type, name and
       // text, which is how a caller finds the headline's key.
       case 'list':
         return `
@@ -12330,9 +12208,9 @@ ${loads}
             ...(input.stitchBudget !== undefined ? { stitchBudget: input.stitchBudget } : {}),
           })}`, 'Compose: apply pattern');;
           if (typeof input.reveal !== 'string' || !input.reveal) return apply;
-          // CHECK THE REVEAL FIRST (gate C3). composeCollage lays the items out
-          // and wires their relations BEFORE it reaches an unknown reveal, so a
-          // typo errored with the grid already applied and nothing reverted.
+          // CHECK THE REVEAL FIRST. composeCollage lays the items out and wires
+          // their relations BEFORE it reaches an unknown reveal, so a typo would
+          // error with the grid already applied and nothing reverted.
           return `
 // Compose: check the reveal, then apply
 (async function() {
@@ -12349,12 +12227,11 @@ ${loads}
   }
 
   generateAudioBeats(input: AudioBeatsInput): string {
-    // UPLOADED MEDIA IS THE AUDIO A CALLER HAS, AND IT WAS NOT A SOURCE.
+    // UPLOADED MEDIA IS THE AUDIO A CALLER HAS, SO IT IS A SOURCE.
     //
     // analyzeAudio treats a bare id as a storage asset and wants its data as a
-    // string, so the id or registryId that upload_audio returned gave "could not
-    // decode audio" — while the detector itself is accurate (3.4 ms mean error,
-    // measured). An uploaded clip's player already holds its bytes at a blob:
+    // string, so the id or registryId that upload_audio returns would give
+    // "could not decode audio". An uploaded clip's player already holds its bytes at a blob:
     // URL, which analyzeAudio does accept; either id resolves to that here.
     // Anything else (asset id, data:, URL) passes through untouched.
     // @engine-methods analyzeAudio animateToBeat
@@ -12388,8 +12265,8 @@ ${resolveSource}
   if (r && typeof r === 'object' && 'ok' in r) {
     return { success: r.ok !== false, ...r };
   }
-  // Nothing back is not a result: it was reported as success with an empty
-  // body (gap 5.5), which reads as "analysed, no beats".
+  // Nothing back is not a result: reported as success with an empty body,
+  // it would read as "analysed, no beats".
   if (r === undefined || r === null) {
     return { success: false, error: '${method} returned nothing, so there is no result to report. If the source is large, upload it with pinepaper_media upload_audio and pass the returned id.' };
   }
@@ -12421,11 +12298,10 @@ ${resolveSource}
     if (input.action === 'get') {
       return this._facadeCall('getTemplateParams', JSON.stringify(input.templateId), 'Template params: get');
     }
-    // AN UNDECLARED PARAM CHANGED NOTHING, AND THE CALL SAID SUCCESS.
-    // apply {templateId:'sale-announcement', params:{headline, date}} loaded
-    // the template, left its text untouched, and answered success:true — and 0
-    // of 195 templates declare any params (round 7 Z, 1.52). The template's own
-    // declaration is read first and anything outside it is named in the result;
+    // AN UNDECLARED PARAM CHANGES NOTHING, AND THAT IS SAID.
+    // apply {templateId:'sale-announcement', params:{headline, date}} loads
+    // the template and leaves its text untouched when the template declares
+    // no params. The template's own declaration is read first and anything outside it is named in the result;
     // the template still loads, because the caller did ask for it.
     // @engine-methods getTemplateParams applyTemplateWithParams
     const params = input.params || {};
@@ -12470,29 +12346,16 @@ ${resolveSource}
     // "NO CHANGES" AND "THE SNAPSHOTS DO NOT REFLECT THE CANVAS" ARE DIFFERENT
     // ANSWERS.
     //
-    // A pilot added six items and six tracks and was told nothing had changed,
-    // with unchanged:0 — the tell, since a real "no changes" compares items and
-    // finds them equal, so it can never report zero of everything.
+    // A diff with unchanged:0 and nothing else is the tell: a real "no
+    // changes" compares items and finds them equal, so it can never report
+    // zero of everything. Two snapshots that are both empty scenes (an older
+    // studio wrote a history entry only when items were CREATED) honestly
+    // diff as "no changes" while the canvas has changed.
     //
-    // I FIRST DIAGNOSED THIS WRONG, and the wrong cause was in this file's
-    // emitted error for one commit. I read that HistoryManager stores entries
-    // as JSON strings and concluded diffScenes never parsed them. It does:
-    // SceneDiff's asObject() JSON.parses a string at the extraction entry, and
-    // fxtool-f2 verified it two ways — a stringified Paper tree diffs correctly,
-    // and a live browser run on string-stored history returned real added ids.
-    //
-    // The actual cause was GeneratedCodeRunner writing its single history entry
-    // only when items were CREATED, so a run that merely applied an effect, a
-    // style or a keyframe track wrote none. The two entries in those histories
-    // were both empty scenes, and two empty snapshots honestly diffed ARE "no
-    // changes". Fixed in FxTool c95c1d72.
-    //
-    // The backstop stays, for a reason that outlives that fix: a snapshot pair
-    // that does not reflect the canvas must never present as an affirmative
-    // nothing-changed. HistoryManager's own _itemIdsOf states the rule —
-    // "null means could not tell, never empty" — and this is the same rule at
-    // the tool boundary. It no longer guesses WHY, because guessing why is
-    // exactly what went wrong.
+    // So a snapshot pair that does not reflect the canvas must never present
+    // as an affirmative nothing-changed. HistoryManager's own _itemIdsOf
+    // states the rule — "null means could not tell, never empty" — and this is
+    // the same rule at the tool boundary. It does not guess WHY.
     return `
 // Scene diff: what changed between two history states
 (function() {
@@ -12554,10 +12417,10 @@ ${resolveSource}
       case 'nudge': {
         const dx = Number(input.dx ?? 0);
         const dy = Number(input.dy ?? 0);
-        // THROUGH modifyItem (issue #29 O8). Writing item.position directly
-        // skipped the engine's bookkeeping: an item with a loop animation kept
-        // its old home (data.originalPosition), and the change check, which
-        // reads authored state, reported the move as no change.
+        // THROUGH modifyItem. Writing item.position directly would skip the
+        // engine's bookkeeping: an item with a loop animation would keep its
+        // old home (data.originalPosition), and the change check, which reads
+        // authored state, would report the move as no change.
         return `
 // Nudge item position
 (function() {
@@ -12654,14 +12517,12 @@ ${resolveSource}
   // ===========================================================================
 
   generateImageFilter(input: ImageFilterInput): string {
-    // BLUR TAKES `radius`, AND THIS TOOL'S OWN EXAMPLE SAID `amount`.
+    // BLUR TAKES `radius`, AND `amount` IS ACCEPTED AS ITS ALIAS.
     //
     // FilterSystem's blur reads params.radius and does Math.floor(undefined) =
-    // NaN, which passes its own `radius <= 0` guard and then blurs by nothing.
-    // So {amount: 18} was accepted, ran, and changed no pixels — while the
-    // schema example told callers to write exactly that. The example is fixed;
-    // the alias stays because the wrong spelling was documented and anyone who
-    // followed it should not have to discover the difference twice.
+    // NaN, which passes its own `radius <= 0` guard and then blurs by nothing,
+    // so {amount: 18} alone would change no pixels. `amount` is the spelling
+    // callers reach for, so it is mapped.
     //
     // BLUR ONLY. grain, bloom, chromaticAberration, displace, datamosh and
     // paletteMap all read a real `amount`; renaming it for them would turn a
@@ -12764,8 +12625,8 @@ case 'analyze_palette':
       + 'or pinepaper_cutout_style / the mask actions on pinepaper_image_tools to shape an existing raster.';
     switch (input.action) {
       case 'cut': {
-        // A POLYGON CUT, DRIVEN THROUGH THE LASSO'S OWN CLICK PATH (round 7 X,
-        // 1.55). The interactive tool has no headless form, but its polygon
+        // A POLYGON CUT, DRIVEN THROUGH THE LASSO'S OWN CLICK PATH. The
+        // interactive tool has no headless form, but its polygon
         // mode is click-by-click: startStroke/endStroke at a point adds a vertex,
         // and a click within 12 px of the first vertex closes the shape. That is
         // public API, so this drives it exactly as a user would, then applies.
@@ -12799,8 +12660,8 @@ case 'analyze_palette':
   const first = pts[0];
   let skipped = 0;
   L.activate(target);
-  // POLYGON MODE, SET — not assumed. On production the lasso's remembered mode
-  // was 'freehand', where a click adds no vertex, so every cut was refused as
+  // POLYGON MODE, SET — not assumed. The lasso's remembered mode may be
+  // 'freehand', where a click adds no vertex, so a cut would be refused as
   // "did not close". The user's own mode is put back afterwards.
   const __prevMode = L._forcedMode;
   if (typeof L.setMode === 'function') L.setMode('polygon');
@@ -12846,19 +12707,11 @@ case 'analyze_palette':
   }
 
   generateCutoutStyle(input: CutoutStyleInput): string {
-    // THE FACADE WAS THE WRONG ONE ENTIRELY.
+    // THE FACADE IS app.cutoutStyles, NOT imageTools.
     //
-    // These called app.imageTools.applyCutoutStyle / .getCutoutStyles, and
-    // neither exists anywhere in the engine — imageTools is an
-    // ImageToolsManager and knows nothing about cutout presets. Reported from
-    // production as "apply returns success:true with the error nested inside",
-    // which is what awaiting a call on undefined inside a try looks like.
-    //
-    // The real surface is app.cutoutStyles (a CutoutStylePresets), with
-    // applyPreset(item, name, options) and getPresets(). The parity guard
-    // could not see this: readFacades resolved a class by CONVENTION —
-    // imageTools -> ImageTools, which is not the class's name — so the facade
-    // was never mapped, and an unmapped facade is not checked.
+    // imageTools is an ImageToolsManager and knows nothing about cutout
+    // presets. The surface is app.cutoutStyles (a CutoutStylePresets), with
+    // applyPreset(item, name, options) and getPresets().
     const guard = `if (!app.cutoutStyles) return { success: false, error: 'cutout styles are unavailable on this studio (app.cutoutStyles is absent) — update PinePaper Studio.' };`;
     switch (input.action) {
       case 'apply':
@@ -12948,10 +12801,9 @@ case 'analyze_palette':
 // Add item to precomp
 (function() {
   // addToPrecomp answers falsy when the precomp or the item is not found, and
-  // this reported success regardless — the same silent-success shape as an
-  // unknown itemId elsewhere.
-  // The engine takes the ITEM, not its id (it clones it); an id string made
-  // add throw and could never have worked. Resolved here, and a miss named.
+  // that is read rather than reported as success.
+  // The engine takes the ITEM, not its id (it clones it); an id string makes
+  // add throw. Resolved here, and a miss named.
   const _item = app.getItemById(${JSON.stringify(input.itemId || '')});
   if (!_item) return { success: false, action: 'add', error: 'no item ' + ${JSON.stringify(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
   const _ok = app.addToPrecomp(${JSON.stringify(input.precompId || '')}, _item);
@@ -12965,7 +12817,7 @@ case 'analyze_palette':
 // Remove item from precomp
 (function() {
   // The item, not its id (the engine checks item.parent); and its answer is
-  // read — null meant nothing was removed, and this said success regardless.
+  // read — null means nothing was removed.
   const _item = app.getItemById(${JSON.stringify(input.itemId || '')});
   if (!_item) return { success: false, action: 'remove', error: 'no item ' + ${JSON.stringify(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
   const _r = app.removeFromPrecomp(${JSON.stringify(input.precompId || '')}, _item);
@@ -13016,8 +12868,8 @@ case 'analyze_palette':
 // Clear background
 (function() {
   // clearBackground() removes generated patterns, drawings and the image, but
-  // not the colour; the tool promises "remove entirely" and left #1e293b
-  // behind (gate C6, 1.6.19). The colour goes too, to transparent.
+  // not the colour; the tool promises "remove entirely", so the colour goes
+  // too, to transparent.
   app.clearBackground();
   if (typeof app.setBackgroundColor === 'function') app.setBackgroundColor('transparent');
   return { success: true, action: 'clear', removed: ['pattern', 'drawing', 'image', 'color'] };
@@ -13026,12 +12878,12 @@ case 'analyze_palette':
         return `
 // Get background info
 (function() {
-  // getBackgroundMode() returns only the mode, so 'color' came back with no
-  // colour (gate C6, 1.6.19). The colour is read from the canvas, as hex.
+  // getBackgroundMode() returns only the mode, so the colour is read from
+  // the canvas, as hex.
   const mode = app.getBackgroundMode ? app.getBackgroundMode() : null;
   const css = (app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '';
   // No regex: this is a template literal, and \\( or \\s here reach the page
-  // without their backslash (that was the #NaN293b).
+  // without their backslash.
   const open = css.indexOf('('), close = css.indexOf(')');
   let color = css || null;
   if (css.indexOf('rgb') === 0 && open > 0 && close > open) { const p = css.slice(open + 1, close).split(',').join(' ').split('/').join(' ').split(' ').filter(Boolean).map(function (x) { return parseFloat(x); }); color = (p.length > 3 && p[3] === 0) ? 'transparent' : '#' + p.slice(0, 3).map(function (v) { return Math.round(v).toString(16).padStart(2, '0'); }).join(''); }
@@ -13119,11 +12971,10 @@ case 'analyze_palette':
 // before answering and returns a coverage report saying what it read from.
 // \`warm: false\` skips that and answers from whatever is already resident —
 // cheaper, and the coverage report labels itself \`warmed: false\` when it does.
-// This tool previously rebuilt that index itself, and because generatorRegistry
-// is null until ensureHeavyModules() lands (~1.2s after boot) and the rigging /
-// blending / deform relation rules only register when their subsystem is first
-// touched, an early call reported ZERO generators and ~77 of ~100 relations as
-// if that were the whole engine.
+// The index is not rebuilt here: generatorRegistry is null until
+// ensureHeavyModules() lands and the rigging / blending / deform relation rules
+// only register when their subsystem is first touched, so an early local
+// rebuild would report a fraction of the engine as if it were the whole.
 (async function() {
   const action = ${S(validated.action || 'list')};
   const kind = ${S(validated.kind)};
@@ -13265,9 +13116,9 @@ case 'analyze_palette':
       energetic: ['bounce', 'swarm', 'spray', 'shoot', 'fast', 'rapid', 'scatter', 'slam', 'volley']
     };
 
-    // Deterministic tiebreak. Equal-scoring candidates used to fall out in
-    // array order, which made \`seed\` — documented as giving reproducible
-    // selection — do nothing at all. FNV-1a over seed+key gives a stable
+    // Deterministic tiebreak. In array order, equal-scoring candidates would
+    // make \`seed\` — documented as giving reproducible selection — do
+    // nothing. FNV-1a over seed+key gives a stable
     // shuffle per seed; with no seed the order is stable by key, so a repeated
     // call still answers the same way.
     const tiebreak = (k) => {
@@ -13346,7 +13197,7 @@ case 'analyze_palette':
   const entry = app.itemRegistry.get(${itemIdStr});
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   // The engine refuses by name (deform-unknown-preset, deform-no-item, deform-no-geometry), in its return and in the
-  // receipt. The return was ignored, so a refused deform said success.
+  // receipt. The return is read, so a refused deform is not a success.
   const __r = app.deformPresets.apply(entry.item, ${jsLiteral(input.preset)}, ${JSON.stringify(params)});
   const __rw = (app.lastReceipt && Array.isArray(app.lastReceipt.warnings) ? app.lastReceipt.warnings : [])
     .filter(function (w) { return w && /^deform-/.test(String(w.kind || w.code || '')); });
@@ -13430,9 +13281,8 @@ case 'analyze_palette':
       if (!input.itemId) {
         return `(function() { return { success: false, style: 'reveal', error: 'reveal needs an itemId: it keyframes that item\\'s stroke. Nothing was changed.' }; })();`;
       }
-      // A trimEnd track on text or an image is kept and draws nothing (measured
-      // on prod: a PointText answered success and never changed), so the item
-      // is checked for a stroke first.
+      // A trimEnd track on text or an image is kept and draws nothing, so the
+      // item is checked for a stroke first.
       const track = generateKeyframeAnimateCode(
         input.itemId,
         [
@@ -13586,8 +13436,8 @@ ${track}
 
   generateSpriteSheet(input: SpriteSheetInput): string {
     // spriteSystem is _defineLazyHeavy: undefined until ensureHeavyModules()
-    // lands, so the bare guard reported "not available" on a fresh session for
-    // a studio that has it. Same bug as app.exportEngine in 1.6.9.
+    // lands, so a bare guard would report "not available" on a fresh session
+    // for a studio that has it.
     const guard = `if (!app.spriteSystem && typeof app.ensureHeavyModules === 'function') { try { await app.ensureHeavyModules(); } catch (_) {} }
 if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     switch (input.action) {
@@ -13664,8 +13514,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   ${guard}
   const entry = app.itemRegistry.get(${itemIdStr});
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  // The engine's remove returns nothing, and this used to echo its inputs, so
-  // a wrong behaviorId still "succeeded" (gate run 2). Count what went.
+  // The engine's remove returns nothing, so echoing the inputs would let a
+  // wrong behaviorId "succeed". Count what went.
   const __list = function () { const m = app.interactionSystem.continuousBehaviors; const l = m && m.get ? m.get(${itemIdStr}) : null; return (l || []).map(function (b) { return b.id; }); };
   const __before = __list();
   const __bid = ${behaviorIdStr};
@@ -13675,8 +13525,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (__bid) app.interactionSystem.removeContinuousBehavior(entry.item, __bid);
   else {
     // "Remove all" means the behaviors a caller ADDED. The engine's own
-    // selectable / draggable go too with a bare remove, which left the item
-    // impossible to select or drag (gate run 3).
+    // selectable / draggable go too with a bare remove, which would leave the
+    // item impossible to select or drag.
     const __sys = ['selectable', 'draggable'];
     const __m = app.interactionSystem.continuousBehaviors;
     ((__m && __m.get ? __m.get(${itemIdStr}) : null) || []).slice()
@@ -13691,8 +13541,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       case 'trigger_action': {
         // The engine's handlers read params.items (ids) for show / hide /
         // animate / stopAnimation, and params.points for incrementScore. The
-        // tool documented neither, so { itemId } hid nothing and { amount: 5 }
-        // scored 1 (gate D13, 1.6.19). The natural names are accepted too.
+        // natural names ({ itemId }, { amount }) are accepted too.
         const raw = { ...((input.params || {}) as Record<string, unknown>) };
         if (raw.items === undefined) {
           const one = raw.itemId ?? raw.targetItemId;
@@ -13740,8 +13589,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (!result || typeof result.json !== 'string' || result.json.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidget returned no scene JSON' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
-  // THE EMBED BOX WAS ALWAYS 16:9, AND IT IS NOT SELF-CONTAINED. The engine writes aspect-ratio: 16/9 and max-width: 800px whatever
-  // the scene, so a 300x250 ad sat letterboxed in a wide box. The box is sized
+  // THE EMBED BOX IS SIZED TO THE CANVAS, AND IT IS NOT SELF-CONTAINED. The engine writes aspect-ratio: 16/9 and max-width: 800px
+  // whatever the scene, so a 300x250 ad would sit letterboxed in a wide box. The box is sized
   // from the canvas here. The embed also loads PineWidget.js from
   // pinepaper.studio and fetches the scene JSON at runtime — said, with the
   // zero-dependency alternative.
@@ -13784,7 +13633,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   const __applied = [];
   ${input.lang || input.dir ? `__html = __html.replace(/<html\\b[^>]*>/i, function() { __applied.push('html'); return '<html lang="' + __esc(${jsLiteral(input.lang ?? 'en')}) + '"' + ${jsLiteral(input.dir ? ` dir="${input.dir}"` : '')} + '>'; });` : ''}
   ${input.alt ? `// The engine's widget draws its canvas from script, so there is no <canvas>
-  // tag to label (prod retest): its accessible name is div#w's aria-label,
+  // tag to label: its accessible name is div#w's aria-label,
   // mirrored in the screen-reader text #w-desc. Both carry the alt; a literal
   // <canvas> is labelled too when a page has one. RegExp from strings, so no
   // backslash escapes pass through this template.
@@ -14056,7 +13905,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 (function() {
   ${guard}
   // setUnitGridEnabled shows/hides the grid AND records the setting that
-  // set_snap depends on; showGrid() alone left snapping inert (1.6.19 gate).
+  // set_snap depends on; showGrid() alone leaves snapping inert.
   if (typeof app.setUnitGridEnabled === 'function') app.setUnitGridEnabled(${enabled});
   else app.measurementSystem[${enabled} ? 'showGrid' : 'hideGrid']();
   return { success: true, action: 'set_grid', enabled: ${enabled} };
@@ -14076,8 +13925,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 })();`.trim();
       }
       case 'set_snap': {
-        // The engine has setSnapToUnitEnabled now; this refused, saying it had
-        // never existed (1.6.19 gate). It is an EDITOR setting: it snaps a
+        // The engine's setSnapToUnitEnabled is an EDITOR setting: it snaps a
         // drag or resize to the unit grid's ticks, and does nothing while that
         // grid is off. Tool-placed items are not snapped, and the result says so.
         return `
@@ -14130,10 +13978,10 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   // Detection runs transformers.js in the page, which pulls the model weights
   // from huggingface.co. pinepaper.studio's connect-src lists neither that host
   // nor its CDN (checked against the served header), so the download is refused
-  // for every page on production — an agent read "Failed to fetch
-  // (huggingface.co)" and could not tell whether to retry, pass another image,
-  // or give up. It is a deployment fix (allow the host, or serve the weights
-  // from the studio's own origin), and the error now says so.
+  // for every page on production — a bare "Failed to fetch (huggingface.co)"
+  // would not tell an agent whether to retry, pass another image, or give up.
+  // It is a deployment fix (allow the host, or serve the weights from the
+  // studio's own origin), and the error says so.
   private static readonly MODEL_FETCH_HINT = `function(msg) {
     if (/fail(ed)? to fetch|networkerror|load failed/i.test(msg) && /huggingface|hf\\.co/i.test(msg)) {
       return 'the detection model could not be downloaded: the page could not fetch its weights from huggingface.co. '
@@ -14170,7 +14018,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    * ImageWorkflow.extractObject). Async (runs detection first).
    */
   /**
-   * pinepaper_styled_scene (FxTool K2). app.styledScene answers {ok:false,
+   * pinepaper_styled_scene. app.styledScene answers {ok:false,
    * error} rather than rejecting, so the verdict is read, not assumed. The
    * result carries the duration to export for: the scene item lives that long,
    * and an export left at its own default would cut it short or pad it.
@@ -14211,8 +14059,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   try {
     const res = await app.extractObject(${args});
     // A numeric itemId is Paper's own id: the engine's register fallback did
-    // not take, so the new item was unaddressable and uncounted (gate run 2:
-    // itemId 226, itemsCreated 0). Register it here and hand back that id.
+    // not take, so the new item would be unaddressable and uncounted. Register it
+    // here and hand back that id.
     if (res && res.ok && typeof res.itemId === 'number' && typeof paper !== 'undefined' && paper.project) {
       const __n = res.itemId;
       const __it = paper.project.getItem({ match: function (i) { return i.id === __n; } });
@@ -14369,7 +14217,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   }
 
   /**
-   * Deterministic headless frame capture (S3): app.captureFramesAt(times, { seed })
+   * Deterministic headless frame capture: app.captureFramesAt(times, { seed })
    * seeds Math.random once around the sequence and evaluates the scene at each time via
    * sceneAt(t). Returns a cheap per-frame hash by default (token-light) so an agent can
    * verify determinism (re-run → identical hashes) and whether frames actually change.
@@ -14498,8 +14346,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   // picture. captureFramesAtAsync waits per frame; older studios keep the
   // sync one (and say video-not-synced themselves).
   //
-  // What is REPORTED is what happened, not what exists (retest of 009f00e: a
-  // "videoSynced: true" capture right after an upload showed the video black).
+  // What is REPORTED is what happened, not what exists (a studio able to sync
+  // video can still capture a frame before the video has drawn).
   // videoWait says whether the studio waited per frame; firstSeek is the
   // studio's own answer for the first time (seeked / timedOut / skipped).
   // A seek that times out later is an engine warning (video-seek-timeout),
@@ -14534,9 +14382,9 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
 
   /**
-   * A contact sheet (G3): capture at the planned times and tile them into one
-   * image in the page. On a studio with sized capture (FxTool #42:
-   * captureFramesAt(times, { width, format })) the engine renders each frame
+   * A contact sheet: capture at the planned times and tile them into one
+   * image in the page. On a studio with sized capture
+   * (captureFramesAt(times, { width, format })) the engine renders each frame
    * small; on an older one the full frame is scaled while tiling.
    */
   generateCaptureSheet(input: CaptureFramesInput): string {
@@ -14598,7 +14446,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
 
   /**
-   * Ontology→scene compiler (S12-E3). Compiles the JSON-LD design graph SERVER-SIDE
+   * Ontology→scene compiler. Compiles the JSON-LD design graph SERVER-SIDE
    * (deterministic, unit-tested) into create/addRelation ops, then emits code that
    * applies them. Only root nodes carry coordinates; structural relations place the
    * rest at runtime. Compile diagnostics are baked into the emitted result.
@@ -14643,7 +14491,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   const doc = ${docJson};
   if (typeof app.instantiateOntology === 'function') {
     // THE LIVE CANVAS, unless one was given: the engine lays out for 1080x1080
-    // otherwise, which put items at (540,540) on a 640x360 canvas (gate run 3).
+    // otherwise, which would put items at (540,540) on a 640x360 canvas.
     const __opts = ${engineOptsJson};
     if (!__opts.canvas && app.getCanvasSize) { const __c = app.getCanvasSize(); if (__c && __c.width > 0) __opts.canvas = { width: __c.width, height: __c.height }; }
     // REGISTRY IDS. The engine returns the DOCUMENT's ids ("bar"), which no
@@ -14702,7 +14550,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
 
   /**
-   * Relational-density lint of the live scene (S12-E2) via app.lintScene(). Reports
+   * Relational-density lint of the live scene via app.lintScene(). Reports
    * relationalDensity + edge/component counts and suggests structural relations for
    * unrelated item pairs already in a structural configuration. Read-only/advisory.
    */
@@ -14813,9 +14661,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     //
     // A data: URL IS DECODED HERE INTO A File, NOT HANDED OVER AS A URL. The
     // engine's upload fetch()es a string, and production's CSP refuses fetch()
-    // of data: — so every data: upload failed on prod with "Failed to fetch ()"
-    // at every size (a local engine without the CSP accepted small ones, which
-    // is what made it look like a size limit). uploadAudio/uploadVideo take a
+    // of data: at every size (a local engine without the CSP accepts small
+    // ones, so it can look like a size limit). uploadAudio/uploadVideo take a
     // File directly. Uint8Array.from with a map, not a for loop: a generated
     // loop is budgeted per iteration and a few MB of audio would exhaust it.
     const srcExpr = (url: string | undefined, kind: 'audio' | 'video') => `(function(u) {
@@ -14881,8 +14728,8 @@ ${guard}
   const info = await A.uploadAudio(${srcExpr(input.url, 'audio')}, ${input.atPlayhead ? `Object.assign(${opts}, { timeOffset: Number(app.playbackTime) || 0 })` : opts});${input.volume !== undefined ? `
   // THE LEVEL IS STORED UNDER ONE KEY AND EXPORTED FROM ANOTHER. The upload
   // records volume as \`gain\` on the registry entry; the video exporter's mix
-  // reads \`audioGain\`. So a bed uploaded at 0.25 exported at unity (measured:
-  // 0.0 dB change). Written to both until the engine reads one.
+  // reads \`audioGain\`, so a bed uploaded at 0.25 would export at unity.
+  // Written to both until the engine reads one.
   const __ae = info && info.registryId && app.itemRegistry ? app.itemRegistry.get(info.registryId) : null;
   if (__ae) { __ae.properties = __ae.properties || {}; __ae.properties.audioGain = ${input.volume}; }` : ''}
   return { success: true, action: 'upload_audio', media: info };
@@ -15001,7 +14848,7 @@ ${guard}
   // the timeline only for its trimmed window, and past that it is HIDDEN
   // whatever the curve says — a remap to 6.5 s on a 5 s clip cut to black at
   // 5.0 s. Source values outside [inPoint, outPoint] are clamped, so that part
-  // of the curve is a hold. Both answered success before.
+  // of the curve is a hold. Both are said.
   const __rid = typeof app._resolveId === 'function' ? app._resolveId(__reg(${S(input.id)})) : ${S(input.id)};
   const __e = __rid && app.itemRegistry && app.itemRegistry.get(__rid);
   const __p = (__e && __e.properties) || {};
@@ -15040,7 +14887,7 @@ ${guard}
   // the timeline only for its trimmed window, and past that it is HIDDEN
   // whatever the curve says — a remap to 6.5 s on a 5 s clip cut to black at
   // 5.0 s. Source values outside [inPoint, outPoint] are clamped, so that part
-  // of the curve is a hold. Both answered success before.
+  // of the curve is a hold. Both are said.
   const __rid = typeof app._resolveId === 'function' ? app._resolveId(__reg(${S(input.id)})) : ${S(input.id)};
   const __e = __rid && app.itemRegistry && app.itemRegistry.get(__rid);
   const __p = (__e && __e.properties) || {};
@@ -15189,10 +15036,9 @@ ${guard}
 (async function() {
   if (typeof app.applyTextStyle !== 'function') { return { success: false, error: 'app.applyTextStyle unavailable — the studio page is older than this tool, which needs a text-styles build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // LOAD THE FACES FIRST. The decorative stylesheet is fetched on pointerenter
-  // over the style grid — a gesture no agent ever makes — so every decorative
-  // family was missing in production and a style asking for one silently drew
-  // the fallback and reported success. ensureFontsLoaded is the fix; guarded,
-  // because a studio without it behaves as it always did.
+  // over the style grid — a gesture no agent ever makes — so without this a
+  // style asking for a decorative family would silently draw the fallback.
+  // ensureFontsLoaded loads them; guarded, because a studio without it cannot.
   if (typeof app.ensureFontsLoaded === 'function') {
     try { await app.ensureFontsLoaded('decorative'); } catch (_) { /* the pending flag below still reports it */ }
   }
@@ -15309,7 +15155,7 @@ ${guard}
   // would otherwise read as "the conversion did nothing to your text".
   const r = app.convertTextToCollage(item, ${S(input.text ?? null)} || item.content, ${S(input.collageOptions ?? {})});
   if (!r) { return { success: false, error: 'the collage system is unavailable in this build, so the text was left as it was' }; }
-  // A summary, not the collage's Paper group (that was a raw dump, gate run 3).
+  // A summary, not the collage's Paper group (that would be a raw dump).
   ${REG_ID_JS}
   const __g = (r && (r.group || r.item)) || (r && typeof r.className === 'string' ? r : null);
   return { success: true, itemId: __g ? __ppRegId(__g) : null, letters: __g && __g.children ? __g.children.length : undefined,
@@ -15330,13 +15176,13 @@ ${guard}
    * caller now has, since the source item is gone.
    */
   /**
-   * pinepaper_relight — FxTool D5's relight post pass over the 3D world layer.
+   * pinepaper_relight — the engine's relight post pass over the 3D world layer.
    * The rig is not saved with the project, GIF / APNG are not relit, and it
    * costs ~0.42 s per 1080p frame on the CPU, so a set says what an export
    * will pay.
    */
   /**
-   * pinepaper_choreograph (D67). The compiler runs IN THE STUDIO, serialised
+   * pinepaper_choreograph. The compiler runs IN THE STUDIO, serialised
    * by toString, because the track depends on the actor's live size, scale,
    * rotation and the export frame. Merged into the actor's track, read back
    * the way keyframe_animate reads its own.
@@ -15446,19 +15292,17 @@ ${input.sound ? `  // SOUND ON THE ACTION: one placed sound per moment the motio
   }
 
   /**
-   * pinepaper_morph_sequence (D73): ONE element through N states — R8's pill →
+   * pinepaper_morph_sequence: ONE element through N states — e.g. pill →
    * input → dot → grid → composer → orb. The engine already chains morphs_to
-   * on one shape (per-relation state since gap 2.27); what a model could not
-   * do was time the chain, make the reference shapes, and ride the camera on
-   * the same curve. Compiled here to that chain, a camera track and sounds.
+   * on one shape (per-relation state); what this adds is timing the chain, making the
+   * reference shapes, and riding the camera on the same curve. Compiled here to that chain, a camera track and sounds.
    */
   generateMorphSequence(input: MorphSequenceInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    // hideTarget (HIDETARGET, mcp-cloud #44): per state, else the call's, else true (the reference is hidden, as
-    // before). morphs_to reads it: false keeps a named target on screen.
+    // hideTarget: per state, else the call's, else true (the reference is hidden). morphs_to reads it: false keeps a named target on screen.
     const states = [...input.states].sort((a, b) => a.at - b.at).map((st) => ({ at: st.at, duration: st.duration ?? 0.8, to: st.to ?? null, shape: st.shape ?? null,
       // A state's own easing, else the call's. The camera move that rides the morph takes the same one unless the
-      // camera names its own: it used to follow easeInOut whatever the call said.
+      // camera names its own.
       easing: st.easing ?? input.easing ?? 'easeInOut',
       hideTarget: st.hideTarget !== undefined ? st.hideTarget : (input.hideTarget !== undefined ? input.hideTarget : true) }));
     const cam = input.camera === true ? { fill: 0.45 } : (input.camera || null);
@@ -15501,14 +15345,14 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       const t = app.getItemById(d.targetId);
       const f = frameOf(t);
       const prev = kfs[kfs.length - 1];
-      // A camera key's easing shapes the move LEAVING it (measured 2026-11-28), so it sits on the hold key the
-      // move starts from. On the arriving key it shaped the next hold, and every camera move drew linear.
+      // A camera key's easing shapes the move LEAVING it, so it sits on the hold key the
+      // move starts from. On the arriving key it would shape the next hold, and every camera move would draw linear.
       kfs.push({ time: d.at, zoom: prev.zoom, focus: prev.focus, easing: ${(cam as { easing?: string }).easing ? S((cam as { easing?: string }).easing) : 'd.easing'} });
       kfs.push({ time: d.at + d.duration, zoom: f.zoom, focus: f.focus });
     });
     // The SAME door pinepaper_camera_animate uses: app.camera.animate where the
-    // build has it, else the camera_animates relation — prod has only the
-    // relation, and probing app.camera.animate alone reported "no camera" there.
+    // build has it, else the camera_animates relation — a build may have only
+    // the relation, where probing app.camera.animate alone would say "no camera".
     const r = app.camera && app.camera.animate
       ? app.camera.animate(kfs, res.end, false, 0, {})
       : app.addRelation('camera', 'camera', 'camera_animates', { keyframes: kfs, duration: res.end, loop: false, delay: 0 });
@@ -15531,7 +15375,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   /**
-   * pinepaper_original_character (D66): app.createCharacter and its schema
+   * pinepaper_original_character: app.createCharacter and its schema
    * helpers. The helpers read the SAME table the validator uses, so a model
    * reads the legal values (describe) before it guesses; a wrong one is
    * refused by name and nothing is drawn.
@@ -15566,9 +15410,8 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    * Routing on-device / local model calls cleanly to the engine.
    */
   /**
-   * pinepaper_create_character's last door: no layered bundle, and no concept the design graph can draw. It used to
-   * draw a purple placeholder circle and say success. It now makes a RIGGED character (app.createCharacter), the
-   * owner's rule for anything that should move: a base named outright, or one mapped from the request (a pigeon is
+   * pinepaper_create_character's last door: no layered bundle, and no concept the design graph can draw. It makes a
+   * RIGGED character (app.createCharacter), never a placeholder, because anything that should move needs a rig: a base named outright, or one mapped from the request (a pigeon is
    * a bird, a kitten a cat, a hero a person). A request that maps to no rigged base is refused with the five, never
    * fitted onto the nearest rig in silence (a dog on the cat rig is a product call, not this function's).
    */
@@ -15634,7 +15477,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   const skelId = (charItem.data && charItem.data.characterId) ? 'character_' + charItem.data.characterId : null;
 
   // WHAT WAS APPLIED, NOT ASSUMED. A concept character (pinepaper_character) has parts and keyframes but no
-  // skeleton, so the skeleton branch did nothing and the call still said success.
+  // skeleton, so the skeleton branch does nothing there, and the reply says what was applied.
   const rs = app.riggingSystem;
   const hasSkeleton = !!(skelId && rs && rs.skeletons && rs.skeletons.has(skelId));
   const applied = [];
@@ -15697,7 +15540,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   /**
-   * pinepaper_look (D64): one look over an item, a subtree or the whole scene
+   * pinepaper_look: one look over an item, a subtree or the whole scene
    * — ids, keys and relations kept, removable pixel for pixel. Every apply
    * carries the look's own FIDELITY grade, and anything below 'convincing'
    * says so in the reply, so a weak approximation is never handed over as
@@ -15783,14 +15626,13 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     }
   }
 
-  /** pinepaper_emitter (D29): create('emitter', spec) / setEmitter(id, patch). */
+  /** pinepaper_emitter: create('emitter', spec) / setEmitter(id, patch). */
   generateEmitter(raw: EmitterInput): string {
     const S = jsLiteral;
     const normalized = normalizeEmitterSpec(raw.spec as Record<string, unknown>, raw.action !== 'set');
     const input = { ...raw, spec: normalized.spec } as EmitterInput;
-    // A COUNT OVER THE CAP IS SAID (B144). The cap is 10000 a burst on the
-    // current studio and was 2000 before it, clamped in silence (2300 drew
-    // ~1940). Which applies is read from the spec the studio STORED — its
+    // A COUNT OVER THE CAP IS SAID. The cap is 10000 a burst on the current
+    // studio and 2000 on older ones, which clamp in silence. Which applies is read from the spec the studio STORED — its
     // normalised count is what it draws — so the reply names the number
     // actually drawn on whichever studio ran it. Only when nothing can be read
     // back does it fall back to what is known without the studio.
@@ -15846,7 +15688,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 })();`.trim();
   }
 
-  /** pinepaper_render_hook (D29): drawing saved as source, re-installed on load. */
+  /** pinepaper_render_hook: drawing saved as source, re-installed on load. */
   generateRenderHook(input: RenderHookInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const guard = `if (typeof app.registerRenderHook !== 'function') { return { success: false, error: 'this studio has no saved render hooks (app.registerRenderHook) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
@@ -15923,7 +15765,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   /**
-   * pinepaper_shader_graph — FxTool D5's JSON pixel graphs. Applying to an
+   * pinepaper_shader_graph — the engine's JSON pixel graphs. Applying to an
    * item makes a NEW image item and hides the source (one undo step);
    * applying to 'scene' returns the processed frame and changes nothing.
    */
@@ -15952,7 +15794,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     const __ne = app.itemRegistry && typeof app.itemRegistry.get === 'function' ? app.itemRegistry.get(r.id) : null;
     const __ni = __ne && __ne.item;
     // An image item made from a data URL decodes ASYNCHRONOUSLY and has 0x0
-    // bounds until it does (prod read {width:0, height:0}); wait for it.
+    // bounds until it does; wait for it.
     if (__ni && __ni.className === 'Raster' && !__ni.loaded && typeof __ni.once === 'function') {
       await new Promise(function (resolve) { const t = setTimeout(resolve, 5000); __ni.once('load', function () { clearTimeout(t); resolve(); }); });
     }
@@ -15984,7 +15826,7 @@ ${body}
     const wrap = (comment: string, body: string) => `\n// ${comment}\n(function() {\n${body}\n})();`.trim();
     switch (input.action) {
       case 'apply':
-        // One engine entry point (FxTool #54): app.applyMedium dispatches to the
+        // One engine entry point: app.applyMedium dispatches to the
         // medium's own method (DesignMedia MEDIA[key].apply) and refuses an absent
         // or brush-only medium with the reason. The Paper item it returns is not
         // passed back (it cannot cross the bridge); its id is.
@@ -16028,7 +15870,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   return { success: true, action: 'apply', medium: r.medium || ${S(input.medium)}, fidelity: r.fidelity, itemId: r.id, ...(r.filter ? { filter: r.filter } : {}), ...(r.note ? { note: r.note } : {}) };
 })();`.trim();
       case 'sdf_stroke': {
-        // FxTool D5: an SDF capsule stroke rendered to a bitmap and created as a
+        // An SDF capsule stroke rendered to a bitmap and created as a
         // registered, undoable image item. CPU-backed.
         const opts = S({
           ...(input.width !== undefined ? { width: input.width } : {}),
@@ -16547,10 +16389,10 @@ ${needWorld}
           if (mesh.rotY === undefined) mesh.rotY = (mesh.rotYDegrees as number) * Math.PI / 180;
           delete mesh.rotYDegrees;
         }
-        // A COLOUR, NOT A BLACK MESH (round 9 HH, 5.64). The default mesh
-        // shader reads `uniform vec3 diffuse` (0..1) plus metalness / roughness,
-        // and extrude / lathe passed no uniforms — so every authored mesh
-        // rendered black and there was no parameter to change it. color (hex,
+        // A COLOUR, NOT A BLACK MESH. The default mesh shader reads
+        // `uniform vec3 diffuse` (0..1) plus metalness / roughness, and extrude /
+        // lathe pass no uniforms of their own — so without one every authored
+        // mesh renders black. color (hex,
         // [r,g,b] 0..255 or 0..1) becomes diffuse; with none given it is a
         // neutral light grey, which lights readably. Explicit uniforms win.
         {
@@ -16577,12 +16419,12 @@ ${needWorld}
 // World3D: every authored mesh on the stage
 (function() {
   if (typeof app.listWorldMeshes !== 'function') { return { success: false, error: 'app.listWorldMeshes unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  // Summarised (gate A, 1.6.19): one star returned over 10 KB, nearly all of it
-  // collision and vertex arrays nobody asked for. Arrays longer than 16 numbers
+  // Summarised: a mesh's entry is mostly collision and vertex arrays nobody
+  // asked for. Arrays longer than 16 numbers
   // become their length; everything else passes as is.
   const __slim = function (v, depth) {
     // Typed arrays too: collision positions are a Float32Array, which
-    // Array.isArray misses, so a star still came back as 12 KB (gate run 2).
+    // Array.isArray misses.
     if (ArrayBuffer.isView(v)) return v.length > 16 ? { length: v.length } : Array.prototype.slice.call(v);
     if (Array.isArray(v)) return v.length > 16 ? { length: v.length } : v.map(function (x) { return __slim(x, depth + 1); });
     if (v && typeof v === 'object' && depth < 4) { const o = {}; for (const k in v) { if (typeof v[k] !== 'function') o[k] = __slim(v[k], depth + 1); } return o; }
@@ -16967,9 +16809,9 @@ ${needWorld}
   if (typeof app.create !== 'function') { return { success: false, error: 'app.create unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const size = ${S({ width: scene.width, height: scene.height })};
   // The layout was computed for this size, so the canvas is set to it — and
-  // the result SAYS so: a 1080x1080 canvas became 1280x720 silently (gate C).
+  // the result SAYS so, rather than a 1080x1080 canvas becoming 1280x720 silently.
   const __before = app.getCanvasSize ? app.getCanvasSize() : null;
-  ${fitTo ? `// FIT, NOT RESIZE (RISO-RESIZE): this style lays out only at its own size, and the canvas is the caller's, so the
+  ${fitTo ? `// FIT, NOT RESIZE: this style lays out only at its own size, and the canvas is the caller's, so the
   // canvas is kept and the composition is scaled to fit it, centred, below.
   const __fit = ${S(fitTo)};` : `if (typeof app.setCanvasSize === 'function') { try { app.setCanvasSize({ width: size.width, height: size.height }); } catch (_) { /* a fixed canvas is not a failure */ } }`}
   const __after = app.getCanvasSize ? app.getCanvasSize() : null;
@@ -17097,8 +16939,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
       else if (opts.walk === false) delete opts.walk;
 
       // `facing` is read for chairs and for nothing else. Passing it here
-      // would be accepted and ignored, which is the thing being fixed, so it
-      // is refused by name instead — the add_ports precedent.
+      // would be accepted and ignored, so it is refused by name instead — the add_ports precedent.
       if (opts.facing !== undefined) {
         // Built through S() rather than interpolated: the message names two
         // quoted values, and hand-escaping them into a single-quoted emitted
@@ -17135,7 +16976,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
    */
   generateStory(input: StoryInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    // nav decides the story's FORM (D109): 'scenes' = a scene chain (video),
+    // nav decides the story's FORM: 'scenes' = a scene chain (video),
     // 'panels' = tabs (widget). storyFromText reads options.nav; a spec carries
     // its own nav, which a top-level nav fills in when the spec has none.
     const opts = S({ ...(input.options ?? {}), ...(input.nav ? { nav: input.nav } : {}) });
@@ -17240,8 +17081,8 @@ ${guard('importLottie')}
   ${REG_ID_JS}
   const r = await app.importLottie(${S(input.data)}, ${opts});
   // importLottie ALWAYS answers { success, items, duration, warnings, errors };
-  // only !r was checked, so a failed import read as a success, and the ids
-  // were looked for on fields it does not have (gate N2: itemId null).
+  // checking only !r would read a failed import as a success, and the ids
+  // are read from the fields it does have.
   if (!r || r.success === false) {
     const why = r && Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : 'the Lottie did not import — it may be malformed';
     return { success: false, error: why, ...(r && r.warnings && r.warnings.length ? { warnings: r.warnings } : {}) };
@@ -17291,12 +17132,12 @@ ${guard('exportBVH')}
 (async function() {
 ${guard('exportPNGSequence')}
   // The studio does not size a sequence to the scene: without duration / fps
-  // it writes its own default (measured 45 frames = 3 s at 15 fps for a 1 s
-  // scene, 29 of them duplicates). Said in the result when that happened.
+  // it writes its own default (e.g. 45 frames = 3 s at 15 fps for a 1 s
+  // scene, most of them duplicates). Said in the result when that happens.
   const __pngSeqDefaults = ${JSON.stringify((() => {
     const o = (input.options ?? {}) as Record<string, unknown>;
     const missing = ['duration', 'fps'].filter((k) => o[k] === undefined);
-    return missing.length ? { defaultsUsed: missing, note: `${missing.join(' and ')} not given, so the studio's own default length was used — it does not follow the scene (runs have measured 45 and 90 frames). Pass options.duration and options.fps to match the scene.` } : {};
+    return missing.length ? { defaultsUsed: missing, note: `${missing.join(' and ')} not given, so the studio's own default length was used — it does not follow the scene (it can be 45 or 90 frames). Pass options.duration and options.fps to match the scene.` } : {};
   })())};
   const out = await app.exportPNGSequence(${opts});
   if (!out) { return { success: false, error: 'PNG sequence produced nothing' }; }
@@ -17343,8 +17184,8 @@ ${guard('exportPNGSequence')}
 // Sound: ${oneLine(label)}
 (function() {
 ${guard(fn)}
-  // A play that returns no voice played nothing, and reported success (gate
-  // sweep D, 1.6.19). A headless studio may have no audio output at all.
+  // A play that returns no voice played nothing, so it is not a success.
+  // A headless studio may have no audio output at all.
   const __v = app.${fn}(${args});
   if (__v == null) { return { success: false, error: 'nothing played: the studio returned no voice (it may have no audio output). Placed sounds (create, sequence) and render_soundtrack work without one.' }; }
   return { success: true, played: __v };
@@ -17365,8 +17206,8 @@ ${guard(fn)}
       case 'chord_frequencies': return simple('chordFrequencies', `${S(input.root)}, ${S(input.chord)}, ${S(input.options ?? {})}`, 'frequencies', `the Hz of ${input.chord} on ${input.root}`);
       case 'play_percussion': return simple('playPercussion', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `percussion ${input.name}`);
       case 'play_sfx': return simple('playSfx', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `sfx ${input.name}`);
-      // options are merged into the spec, as play_tone's are; play_spec and
-      // play_from_text dropped them (gate sweep D).
+      // options are merged into the spec for play_spec and play_from_text,
+      // as play_tone's are.
       case 'play_spec': return simple('playSound', `Object.assign({}, ${S(input.spec)}, ${S(input.options ?? {})})`, 'played', 'a raw spec');
       case 'play_from_text': return input.options
         ? simple('playSound', `Object.assign({}, app.buildSoundFromText(${S(input.text)}) || {}, ${S(input.options)})`, 'played', 'a described sound')
@@ -17505,9 +17346,7 @@ ${guard('createSound')}
   const item = app.createSound(${S(input.spec ?? {})}, ${S(visualOnly)});
   if (!item) { return { success: false, error: 'the sound produced no waveform path' }; }
   const _sid = item.data && item.data.id;
-  // ONE CALL PER CUE, NOT TWO. startTime/duration were stripped from visual,
-  // so placing a cue meant create + set_placement every time — a pilot made
-  // 160 calls where 80 would do. Applied here when given, using the same
+  // ONE CALL PER CUE, NOT TWO: startTime/duration are applied here when given, using the same
   // setSoundPlacement the separate action calls.
   ${placement ? `if (_sid && app.setSoundPlacement) { app.setSoundPlacement(_sid, ${S(placement)}); }` : ''}
   return { success: true, itemId: _sid, itemType: 'sound'${placement ? `, placement: ${S(placement)}` : ''} };
@@ -17537,7 +17376,7 @@ ${guard('createSound')}
     const c = cues[i];
     try {
       // The engine reads spec.instrument and never preset, so a preset cue
-      // played a plain sine (gate sweep D).
+      // would play a plain sine.
       const spec = c.spec || (c.preset ? { instrument: c.preset, note: c.note } : null);
       if (!spec) { failed.push({ index: i, t: c.t, error: 'neither spec nor preset' }); continue; }
       const item = app.createSound(spec, c.visual || {});
@@ -17633,8 +17472,7 @@ ${guard('timbreFromPath')}
     const guard = (fn: string) =>
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     // Paper items in the engine's answer become their registry ids: spread
-    // as-is they serialised to raw Paper dumps (1.6.19 gate: boolean,
-    // outline_stroke and pattern).
+    // as-is they would serialise to raw Paper dumps.
     const pass = (expr: string) => `
   ${REG_ID_JS}
   const __isItem = function (v) { return v && typeof v === 'object' && typeof v.className === 'string' && 'bounds' in v; };
@@ -17643,7 +17481,7 @@ ${guard('timbreFromPath')}
   if (!r || r.ok === false) { return { success: false, error: (r && r.reason) || 'the engine refused the operation' }; }
   const out = { success: true };
   Object.keys(r).forEach(function (k) { out[k] = __clean(r[k]); });
-  // itemId, as every other tool names it; the engine says id (gate run 3).
+  // itemId, as every other tool names it; the engine says id.
   if (out.itemId === undefined && typeof out.id === 'string') out.itemId = out.id;
   return out;`;
 
@@ -17890,8 +17728,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
     return { success: true, action: 'list_pose_libraries', libraries: names.libraries, transitions: names.transitions };
   })();`);
       case 'load_pose_library': {
-        // The libraries used to load only from an editor button, so every
-        // agent ran with none and got null from every preset name. Awaited
+        // The editor loads the libraries only from a button, so without this
+        // an agent has none and gets null from every preset name. Awaited
         // here so the guarantee is real rather than dependent on whether a
         // human happened to click something earlier in the session.
         const map = input.boneMap ? S(input.boneMap) : 'null';
@@ -18041,7 +17879,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (res && app.historyManager) app.historyManager.saveState();
   if (!res) { return { success: false, action: 'bake_animation', error: "nothing to bake — no such skeleton, or no items are ATTACHED to its bones. Baking writes keyframes onto the attached items, so a bare skeleton has no output." }; }
   // bakeAnimation returns a MAP (itemId -> keyframes), which serialised to {},
-  // and its report is a non-enumerable bakeReport (gate run 3). Read both.
+  // and its report is a non-enumerable bakeReport. Read both.
   const rep = res.bakeReport || {};
   const detached = rep.detached || 0;
   return { success: (rep.written || 0) > 0 || ${input.options && (input.options as Record<string, unknown>).write === false ? 'true' : 'false'}, action: 'bake_animation',
@@ -18242,7 +18080,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   }
 
   /**
-   * Generate code for an equation-driven path (Expression IR — S10 B5).
+   * Generate code for an equation-driven path (Expression IR).
    * Emits app.createEquationPath(opts); the whole validated input IS the opts
    * object. Guards on the app method so old FxTool builds degrade gracefully.
    */
@@ -18282,7 +18120,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   }
 
   /**
-   * Generate code for the pp:event channel (S11 event-driven scene chains).
+   * Generate code for the pp:event channel (event-driven scene chains).
    * create → app.createEvent(name, opts) → eventId; pulse → app.pulseEvent.
    * Guards on the app methods so old FxTool builds degrade gracefully.
    */
@@ -18312,7 +18150,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (typeof app.pulseEvent !== 'function') {
     return { success: false, error: 'app.pulseEvent unavailable — the studio page is older than this tool, which needs a build with the event system (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  // A PULSE NOTHING HEARS IS NOT A SUCCESS (tester, 1.6.36: a pulse of an id no event has returned success:true).
+  // A PULSE NOTHING HEARS IS NOT A SUCCESS (a pulse of an id no event has).
   // An event's channel is its id; a literal name is a channel only where a rule or relation listens on it.
   const __id = ${eventIdJson};
   const __all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
@@ -18372,7 +18210,7 @@ function generateContraptionCode(input: EventInput): string {
   const __resolved = !!(__stored && __named.indexOf(__stored.sourceEvent) >= 0);
   const __warnings = [];
   if (missing.length) __warnings.push('no item has the id ' + missing.join(', ') + ' yet: the rule does nothing to it until one does');
-  // A source no event has, by id or by name (tester, 1.6.36: accepted with no word). A literal channel is allowed:
+  // A source no event has, by id or by name, is said. A literal channel is allowed:
   // the rule runs when that exact string is pulsed.
   const __srcIsEvent = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).some((e) => e && e.item && e.item.data && e.item.data.isEvent && (e.id || e.itemId) === __src);
   if (__src && !__srcIsEvent && !__named.length) __warnings.push('no event has the id or name ' + JSON.stringify(__src) + ' yet, so nothing fires this rule until an event with that id exists or that exact string is pulsed.');
@@ -18545,7 +18383,7 @@ return {
 }
 
 /**
- * AUTO-KEY FROM AN AGENT (plan C5a): "at t, make it orange" writes a key at t,
+ * AUTO-KEY FROM AN AGENT: "at t, make it orange" writes a key at t,
  * the way a user's drag does with auto-key on — not a static edit.
  *
  * The key is MERGED into the item's track (addAnimation mode 'merge'): other
@@ -18615,8 +18453,8 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
 }
 
 /**
- * A property's time series (plan C5a): the item's own keyframe track, read
- * back. Until the engine keeps a mutation log (C3) this is the keys, not the
+ * A property's time series: the item's own keyframe track, read
+ * back. Until the engine keeps a mutation log this is the keys, not the
  * history of who changed what — the result says so.
  */
 export function generateQueryMutationsCode(itemId: string, property?: string, range?: [number, number], fps = 30): string {

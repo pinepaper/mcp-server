@@ -1,8 +1,8 @@
 /**
- * A named platform preset is a size, not permission to stretch (round 5 Q, 1.32).
+ * A named platform preset is a size, not permission to stretch.
  *
- * agent_export {platform:'instagram'} on a 1080x1350 canvas came out 1080x1080,
- * squashed to 0.8 vertically. The emitted sizing block is run here against a
+ * agent_export {platform:'instagram'} on a 1080x1350 canvas must not come out
+ * 1080x1080, squashed to 0.8 vertically. The emitted sizing block is run here against a
  * stub canvas and checked for what it hands the exporter.
  */
 import { describe, it, expect } from 'bun:test';

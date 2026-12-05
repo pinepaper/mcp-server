@@ -1,5 +1,5 @@
 /**
- * design_medium apply with ink / charcoal (gate D32). FxTool #75 restyles an
+ * design_medium apply with ink / charcoal. The engine restyles an
  * EXISTING path or text in place: the same item, its leaves marked with
  * data.brushStyle. The fake copies that contract. The tool reads the mark
  * back, so an item the engine passed over fails rather than succeeds.
@@ -26,7 +26,7 @@ async function run(medium: string, app: Record<string, any>) {
   return (await new Function('app', `return ${body}`)(app)) as Record<string, any>;
 }
 
-describe('design_medium apply ink / charcoal (D32)', () => {
+describe('design_medium apply ink / charcoal', () => {
   it('reports the same item, restyled in place', async () => {
     const r = await run('ink', fakeApp(true));
     expect(r).toMatchObject({ success: true, medium: 'ink', itemId: 'item_3', inPlace: true, styled: 1 });

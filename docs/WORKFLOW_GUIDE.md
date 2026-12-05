@@ -77,10 +77,8 @@ START: "I need to create/modify multiple items"
     ├─→ YES but small variations: Use batch with item-specific properties
     └─→ YES with complex logic: Individual operations
 
-PERFORMANCE COMPARISON:
-• Individual: 10 creates × 145ms = 1450ms
-• Batch: 1 batch_create (10 items) = 320ms
-• Speedup: 4.5x faster with batch!
+PERFORMANCE:
+• One batch_create for many items is faster than one create per item
 ```
 
 ### Choosing Background Generation Method
@@ -226,16 +224,9 @@ pinepaper_add_relation({
 pinepaper_browser_screenshot()
 ```
 
-**Timing**: ~2 seconds total
-- Canvas setup: ~200ms
-- Sun creation: ~180ms
-- Batch planet creation: ~320ms
-- 4 relation additions: 4 × 150ms = ~600ms
-- Screenshot: ~150ms
-
 **Key Decisions**:
 - Used `pinepaper_create_glossy_sphere` for sun (realistic look)
-- Used `pinepaper_batch_create` for planets (4.5x faster than individual)
+- Used `pinepaper_batch_create` for planets (faster than one create per planet)
 - Planets start at sun position (orbits will move them)
 - Different orbital speeds and radii for realistic motion
 
@@ -299,13 +290,6 @@ pinepaper_apply_effect({
 pinepaper_browser_screenshot()
 ```
 
-**Timing**: ~1.5 seconds
-- Background generator: ~300ms
-- Text creation: ~180ms
-- Animation application: ~150ms
-- Effect application: ~180ms
-- Screenshot: ~150ms
-
 **Key Decisions**:
 - Generator for background (procedural, consistent)
 - Shadow on text (depth, readability)
@@ -366,7 +350,6 @@ pinepaper_browser_screenshot()
 
 **Usage**: User can drag player, label follows smoothly above it
 
-**Timing**: ~800ms
 **Key Decisions**:
 - Glossy sphere for player (professional look)
 - Shadow on text (readability over any background)
@@ -485,12 +468,6 @@ for (let i = 0; i < bar_ids.length; i++) {
 // STEP 5: Take screenshot
 pinepaper_browser_screenshot()
 ```
-
-**Timing**: ~1.2 seconds
-- 4 bars (batch): ~320ms
-- 8 labels (batch): ~350ms
-- 4 keyframe animations: 4 × 150ms = ~600ms
-- Screenshot: ~150ms
 
 **Key Decisions**:
 - Batch operations for all bars and labels (efficiency)
@@ -651,35 +628,31 @@ pinepaper_browser_screenshot()
 for (let i = 0; i < 20; i++) {
   pinepaper_create_item({...})
 }
-// Total: 20 × 145ms = 2900ms
 
 // ✅ FAST: Batch create
 pinepaper_batch_create({
   items: [...20 items...]
 })
-// Total: ~350ms (8.3x faster!)
 ```
 
 **Why it matters (it's O(N) vs O(N²), not just round-trips)**: every individual create saves an undo state, and saving serializes the **entire** canvas (every item) each time. So creating items one-by-one re-serializes 1 + 2 + … + N items = **O(N²)** — at ~100+ items that's multiple seconds of lag and visibly janky animation, not a linear slowdown. `pinepaper_batch_create` creates the whole set with a single history save → linear. **Use it for any scene with more than a handful of items** (graphs, grids, particle fields, tables).
 
 ### Minimize Screenshot Calls
 
-**Problem**: Screenshots are expensive (~150ms each)
+**Problem**: Screenshots are expensive
 
 **Solution**:
 ```typescript
 // ❌ SLOW: Screenshot after every operation
 pinepaper_create_item({...})
-pinepaper_browser_screenshot() // 150ms
+pinepaper_browser_screenshot()
 pinepaper_animate({...})
-pinepaper_browser_screenshot() // 150ms
-// Total screenshot time: 300ms
+pinepaper_browser_screenshot()
 
 // ✅ FAST: One screenshot at end
 pinepaper_create_item({...})
 pinepaper_animate({...})
-pinepaper_browser_screenshot() // 150ms
-// Total screenshot time: 150ms (2x faster)
+pinepaper_browser_screenshot()
 ```
 
 ### Use Screenshot Mode "on_request"
@@ -689,7 +662,7 @@ pinepaper_browser_screenshot() // 150ms
 This means:
 - No automatic screenshots after operations
 - Only capture when explicitly requested via `pinepaper_browser_screenshot`
-- **Saves ~100-150ms per operation**
+- **No screenshot cost per operation**
 
 ### What a Screenshot Shows
 
@@ -886,9 +859,9 @@ Use this information to understand what was on the canvas when the error occurre
 5. **Debug Systematically** using the troubleshooting checklist
 
 **Most Impactful Optimizations**:
-- Batch operations: 4-8x faster for multiple items
-- Screenshot mode 'on_request': Saves ~100ms per operation
-- One screenshot at end: Reduces overhead by 50-80%
+- Batch operations: faster for multiple items
+- Screenshot mode 'on_request': no screenshot cost per operation
+- One screenshot at end: less overhead than one per step
 - Relations for animation: More efficient than keyframes for behaviors
 
 **When in Doubt**:

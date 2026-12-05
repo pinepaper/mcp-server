@@ -57,11 +57,10 @@ describe('design media parity with the engine', () => {
   });
 
   it('the Zod description agrees with the served one', () => {
-    // NOT CONDITIONAL. The first version guarded this with `if (zod)` and the
-    // branch never ran: DesignMediumInputSchema is wrapped in three ZodEffects
-    // layers by its refinements, so a fixed-depth `.shape` lookup found
-    // nothing and the test reported green having asserted nothing. Unwrap by
-    // walking, and fail if the walk does not arrive.
+    // NOT CONDITIONAL. DesignMediumInputSchema is wrapped in three ZodEffects
+    // layers by its refinements, so a fixed-depth `.shape` lookup finds
+    // nothing and a guarded `if (zod)` branch would pass having asserted
+    // nothing. Unwrap by walking, and fail if the walk does not arrive.
     let node: any = DesignMediumInputSchema;
     for (let i = 0; i < 8 && node && !node.shape; i++) node = node._def?.schema ?? node._def?.innerType;
     expect(node?.shape?.medium, 'could not reach DesignMediumInputSchema.shape.medium').toBeTruthy();

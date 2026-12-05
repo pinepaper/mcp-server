@@ -2,10 +2,10 @@
  * on_event_step_active without a target is refused only on a studio that would drop it.
  *
  * The studio runs an event reaction only when its target exists (only on_event_play_sound is exempt), and
- * on_event_step_active acts on its GROUP, not its target. A target-less one bound, reported success and never
- * stepped (beta STEPACT30; reproduced live: three pulses, nothing active). With any member as the target, the same
- * pulses walk the group and wrap. FxTool #281 runs it target-less and lists it in TARGETLESS_EVENT_RELATIONS
- * (verified live on 1c2e17f0: 100 → 010 → 001 → 100 with no target), so the refusal is decided in the page.
+ * on_event_step_active acts on its GROUP, not its target. On a studio that drops it, a target-less one would bind,
+ * report success and never step. With any member as the target, the same pulses walk the group and wrap. A studio
+ * that runs it target-less lists it in TARGETLESS_EVENT_RELATIONS (100 → 010 → 001 → 100 with no target), so the
+ * refusal is decided in the page.
  */
 import { describe, it, expect } from 'bun:test';
 import { relationSpecProblem, targetlessStepProblem, STEP_ACTIVE_TARGETLESS_JS, codeGenerator } from '../../types/code-generator.js';

@@ -1,5 +1,5 @@
 /**
- * pinepaper_agent_export motionBlur (motion-course G2, FxTool #55): passed
+ * pinepaper_agent_export motionBlur: passed
  * to the engine on mp4/webm, refused on anything else, and included in the
  * estimateOnly preflight so it reports the subframes× render cost.
  */

@@ -348,7 +348,7 @@ The same code an agent generates is the code you can paste — the canvas is you
 
 ## Security: yes, it executes code
 
-**Supply-chain scanners flag this package, and they are not wrong about the mechanism.** Socket and tools like it mark it as malware-adjacent because it evaluates JavaScript at runtime. The detection is correct about the capability and wrong about the intent, so here is exactly what happens.
+**Supply-chain scanners flag this package, and they are not wrong about the mechanism.** Some of them mark it as malware-adjacent because it evaluates JavaScript at runtime. The detection is correct about the capability and wrong about the intent, so here is exactly what happens.
 
 **Every tool emits JavaScript — that is the architecture, not an exception.** A tool call is compiled into a snippet written against the PinePaper and Paper.js APIs; the snippet is the product. `pinepaper_execute_custom_code` is simply the case where the *agent* writes the snippet instead of the server generating it, which is what lets a model draw something no other tool has a name for. Removing execution would not harden this package, it would delete it.
 
@@ -386,7 +386,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Slim default tool surface (`minimal`):** Starts on the `minimal` toolkit instead of `core`, cutting the default tool list from the whole `core` list to a short one while loading `core` and domain groups on demand via `pinepaper_set_toolkit`. If you want the list you had up to 1.7.2 (`pinepaper_create_item`, `pinepaper_modify_item`, `pinepaper_animate` and the rest of `core` listed up front), set `PINEPAPER_TOOLKIT=core`; a client that already calls `pinepaper_set_toolkit` with `load` needs no change.
 - **Zero-download `puppeteer-core` first:** Reuses your existing Chrome, Chromium, Brave, or Edge via `puppeteer-core` (or `PINEPAPER_CHROME_PATH`) before falling back to full `puppeteer`.
 - **Cloud commands gated behind `PINEPAPER_API_KEY`:** Hides `pinepaper_generate`, `pinepaper_generate_estimate`, `pinepaper_generate_status`, and `pinepaper_report_bug` from `tools/list` unless `PINEPAPER_API_KEY` or `PINEPAPER_SHOW_CLOUD_TOOLS=1` is set.
-- **Faster MP4 export & hardening:** a `parallel` MP4 without sound is joined in pure JavaScript, with no FFmpeg; and a long malformed timeline position, letter-spacing value, text snippet, custom relation source or scene `projectId` is now read in one pass instead of holding the server for seconds.
+- **Faster MP4 export & hardening:** a `parallel` MP4 without sound is joined in pure JavaScript, with no FFmpeg; and a long malformed timeline position, letter-spacing value, text snippet, custom relation source or scene `projectId` is now read in one pass, so it can no longer stall the server.
 - **Background exports, one at a time:** `pinepaper_agent_export { background: true }` answers an `exportId` at once; read it with `pinepaper_export_store` (`status`, `result`, `cancel`). The studio page encodes one export at a time, so while a background export runs (or is still stopping after a cancel), another export, background or not, and `pinepaper_render_batch` are refused at once with the running `exportId` and how to read or stop it; nothing is started. The other way round too: while a foreground export or a `pinepaper_render_batch` is rendering, a background export is refused and nothing is registered, so a cancel can never reach the foreground encode. `cancel` stops only the job it names when that job is running; for any other job it says nothing was stopped. When the client disconnects, or the server is stopped with SIGINT or SIGTERM, a running background export is told to stop (best effort: the browser closes after about a second even if the studio does not answer, and the process never waits more than 5 seconds).
 - **Scenes saved by `projectId`:** `pinepaper_export_scene { projectId }` saves a restorable project in `PINEPAPER_SCENE_DIR`, `pinepaper_import_scene { projectId }` restores it, `listProjects: true` lists them, and `PINEPAPER_SCENE_PROJECT` restores one on `pinepaper_browser_connect`. With `PINEPAPER_SCENE_DIR` unset, the first save asks you before writing to `~/.pinepaper/scenes`. The restore on connect makes the same checks as `pinepaper_import_scene` (a project document within 200 MB) and says in the connect reply why it skipped a file, leaving the canvas as it was.
 - **Asked before running your FFmpeg:** where the client supports form elicitation, an export that needs FFmpeg asks you (box unticked) instead of failing, once per session, and only when an `ffmpeg` is installed.
@@ -415,9 +415,9 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 - `pinepaper_design_proof` records what a build proved as a node others can query: a `pp:DesignProof` in JSON-LD with a subject, the route taken (`native`, `custom-js`, `relations`, `mixed`), a verdict, the server and studio builds it ran on, what it cost, and edges to the tools it exercised, the claims it verifies or refutes, the findings it exhibits, the proof it supersedes and the pattern it is an instance of. `schema` describes the node, `validate` names every problem, `record` writes one `.jsonld` file per proof under `proofs/` in the export folder, and `list` filters them (`current: true` leaves out superseded proofs). It draws nothing and works in every execution mode. A proof's `@id` is made from the claim (subject, technique, route, verdict, builds, the artifact's hash and the edges), so notes, the date, the cost of a run and file locations do not change which node it is. The subject is part of the id as written, so two authors get the same node only when they word it the same way. The store is local to the machine; the tool does not publish a proof anywhere.
 - `pinepaper_get_items` takes `graph: true` and returns the scene as a graph in one call: every item with its keyframe track (`keyframes`), its loop animation (`animation`) and its relations as `edges` with targets and params, plus the declared `patterns` and a `graph` block of counts. Before, reading a track meant exporting the project file, and relations took a call per item.
-- Small edits by name in `pinepaper_agent_batch_execute`. A `patch` (or `modify`) whose name has a `*`, such as `"accent-*"`, changes every item named like it in one op and lists the ids it changed. A `patch` with `keyframes` merges those keys into the item's track, so one key's value is replaced by sending that key alone. Changing three items' colour is an 88-byte request, and replacing one key is 96 bytes, with no read-back needed.
+- Small edits by name in `pinepaper_agent_batch_execute`. A `patch` (or `modify`) whose name has a `*`, such as `"accent-*"`, changes every item named like it in one op and lists the ids it changed. A `patch` with `keyframes` merges those keys into the item's track, so one key's value is replaced by sending that key alone. No read-back is needed.
 - A sounded MP4 with AAC audio on Linux, from the npm package. Chromium on Linux has no AAC encoder, so the soundtrack came out as Opus, which WhatsApp and several social platforms reject, and only the Claude Desktop extension could re-encode it. Now the server does it with your own FFmpeg when you allow it: install FFmpeg, start the server with `PINEPAPER_ALLOW_FFMPEG=1`, and an export with `audioCodec: 'aac'` or a social platform preset delivers H.264 with AAC (video copied, `audioDelivered` in the result). The same switch turns on `perScene` and `parallel` joins, the `enforceBitrate` cap and the ffprobe check of a saved video. PinePaper still does not include, download or install FFmpeg: see [FFmpeg is yours to install](#ffmpeg-is-yours-to-install). With the switch off the server starts no process, as before, and the refusal or note now gives the two steps.
-- Items that move, inside `create_many`. An item written `[x, y, vx, vy]` (or `{x, y, vx, vy}`) travels at that velocity for the op's `duration` seconds, and an item can carry its own `keys` or `keyframes` instead; `easing` and `loop` on the op are the defaults. A 150-particle scene that took one `create` and one `keyframe_animate` per particle is about four times smaller to send and draws the same frames. `duration`, `easing` or `loop` with nothing to apply to is refused.
+- Items that move, inside `create_many`. An item written `[x, y, vx, vy]` (or `{x, y, vx, vy}`) travels at that velocity for the op's `duration` seconds, and an item can carry its own `keys` or `keyframes` instead; `easing` and `loop` on the op are the defaults. A particle scene written this way is much smaller to send than one `create` and one `keyframe_animate` per particle, and draws the same frames. `duration`, `easing` or `loop` with nothing to apply to is refused.
 - `pinepaper_import_image` takes `rotation` (degrees), so an image can be placed already turned. It used to be reported as an ignored argument.
 - The relation tools accept an item's name where they took an id, as `pinepaper_modify_item` and `pinepaper_keyframe_animate` do: `pinepaper_add_relation` (`sourceId`, `targetId`; the reply gives the ids it resolved to in `resolvedNames`, and a name held by several items is refused with the count; `moves_along_path` and a `presetId` take names too), `pinepaper_remove_relation` and `pinepaper_query_relations`.
 
@@ -427,8 +427,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Checking a tool call's input no longer generates code in the server process. zod's optional code-generating parser is switched off, so input is checked by its ordinary parser, with the same results.
 - `SECURITY.md` covers this release: the `PINEPAPER_ALLOW_FFMPEG` switch and the one file that can start a process, the single file that touches the filesystem, the copy of zod, and what `pinepaper_report_bug` sends.
 - Behaviour changes for calls that already exist (each is the intended fix; a call that relied on the old result will see a different one):
-  - `pinepaper_choreograph` (CHOREOHEIGHT37): when the studio reports the item's authored height, the default arc and hop sizes are taken from it, so the same call can draw a larger or smaller arc than before.
-  - Text with `fit` and a `textAlign` of `center` or `right` (TXTALIGN40): the box's left edge is now the item's `x`, so such text is laid out inside its box instead of centred on `x`. Where the studio's text fitting does not read `boxLeft` the layout is unchanged.
+  - `pinepaper_choreograph`: when the studio reports the item's authored height, the default arc and hop sizes are taken from it, so the same call can draw a larger or smaller arc than before.
+  - Text with `fit` and a `textAlign` of `center` or `right`: the box's left edge is now the item's `x`, so such text is laid out inside its box instead of centred on `x`. Where the studio's text fitting does not read `boxLeft` the layout is unchanged.
   - The batch `keyframe_animate` op forwards `easingAt` (it was dropped before), so a batch that passed `easingAt: 'departure'` now reads its easings that way.
 - `pinepaper_report_bug` scrubs what it sends (keys, tokens, header values, query secrets and your home directory), says what was removed and what was sent, and can be turned off with `PINEPAPER_BUG_REPORTS=off`. A request that carries your API key goes only to the origin it was configured for: `PINEPAPER_CLOUD_URL` must be https (http only for `localhost`, `127.0.0.1` or `[::1]`), the key is never sent to another origin after a redirect, and a redirect to another origin is followed without it (GET) or stopped (anything else). This also holds for `pinepaper_generate`.
 
@@ -440,10 +440,10 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ### Fixed
 
-- `pinepaper_rigging` `play_pose_sequence` reads inline `angles` as degrees, as documented and as `add_pose_keyframe` and `stitch_poses` already did. They were applied as radians, so 10 was drawn as 213 degrees and the size of a swing bore no relation to the number given. A key that names a saved pose is unchanged. The description now gives the key shape: `sequence: [{ t, pose | angles, ease }]`. `list_bones` and `interpolate_poses` now also give angles in degrees (`angleDeg`, `boneAnglesDeg`), the unit a pose takes; they returned radians only, so an angle read from one and written back was 57 times too large.
+- `pinepaper_rigging` `play_pose_sequence` reads inline `angles` as degrees, as documented and as `add_pose_keyframe` and `stitch_poses` already did. They were applied as radians. A key that names a saved pose is unchanged. The description now gives the key shape: `sequence: [{ t, pose | angles, ease }]`. `list_bones` and `interpolate_poses` now also give angles in degrees (`angleDeg`, `boneAnglesDeg`), the unit a pose takes; they returned radians only.
 - `pinepaper_remove_relation` reports an error when there is no relation between the two items, and `removed` with the count when there is. It used to answer success for any pair, including a pair given by name, where it removed nothing. `pinepaper_query_relations` by name returned an empty list; it now reads the item.
 - `pinepaper_agent_export` with `broadcast: true` and an explicit `bitrate` now warns `bitrate_below_floor` when the file comes out well under the rate asked for. The warning was raised only for the default broadcast floor, so this case returned no bitrate warning at all.
-- `pinepaper_agent_export { parallel: N }` draws the frames a single pass draws, or says it did not split. Two defects, both run against a real studio: the gate read the studio's frame-callback count, which is 1 for any scene with an item, so a plain keyframed scene was refused; and a worker page loads the scene from a project document, which does not carry a custom relation rule or physics bodies (the film came back different, from frame 0, with no error) and cannot load a burst emitter (the export failed). Now the studio is asked for its own plan (`planParallelExport`, when it has one: its windows, its worker cap, a reason for every refusal), and an older studio is judged by the older rule minus the broken count. Before any window renders, the first frame of the timeline and the first frame of the second window are drawn on the original page and on a worker page and their hashes must be equal; if not, the export runs on one page and the reply begins "parallel was not used: boundary probe mismatch at 5.000 s". A window that fails is tried once more on a fresh page; a second failure fails the export and names the window and its frames. The result's `parallel` object says whether it split (`used`), how many workers, the windows, which planner decided, the probe, and, on one page, why. `file.frameDigest` is now the whole film's (it was the first window's). A worker loads the scene from a project document. A studio that writes exact numbers (`app.exportEngine.projectExportIsExact`) round-trips it, and `parallel.framesIdentical` says `expected: exact project round-trip; verified at probed frames 0.000 s and 3.000 s`; an older studio stores five decimals, a frame can then differ from a single pass's by one level on a few pixels, and `framesIdentical` says so. Joining still needs ffmpeg; without it the export runs on one page, as before.
+- `pinepaper_agent_export { parallel: N }` draws the frames a single pass draws, or says it did not split. Fixed: a plain keyframed scene was refused, and a scene with a custom relation rule, physics bodies or a burst emitter could come back different or fail. The studio is asked for its own plan (`planParallelExport`, when it has one: its windows, its worker cap, a reason for every refusal), and an older studio is judged by the older rule. Before any window renders, the first frame of the timeline and the first frame of the second window are drawn on the original page and on a worker page and their hashes must be equal; if not, the export runs on one page and the reply begins "parallel was not used: boundary probe mismatch at 5.000 s". A window that fails is tried once more on a fresh page; a second failure fails the export and names the window and its frames. The result's `parallel` object says whether it split (`used`), how many workers, the windows, which planner decided, the probe, and, on one page, why. `file.frameDigest` is now the whole film's (it was the first window's). A worker loads the scene from a project document. A studio that writes exact numbers (`app.exportEngine.projectExportIsExact`) round-trips it, and `parallel.framesIdentical` says `expected: exact project round-trip; verified at probed frames 0.000 s and 3.000 s`; an older studio stores five decimals, a frame can then differ from a single pass's by one level on a few pixels, and `framesIdentical` says so. Joining still needs ffmpeg; without it the export runs on one page, as before.
 - `motionBlur: { subframes: 1 }` no longer warns `motion_blur_not_applied`. One render per frame is no blur, as documented, so there is nothing to report.
 
 - `pinepaper_camera_animate` checks `delay`, `fov` and `loop` before using them, as `pinepaper_camera` now does. A string in place of one of them was written into the code sent to the studio.
@@ -477,7 +477,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - An export is refused while the studio page is on a stale build. The editor never reloads itself in agent mode (a reload would wipe the scene), so after a deploy a long-lived page keeps running the old build and a service worker can load late parts of the new one into it. Before any tool that renders or exports from the page starts (`pinepaper_agent_export`, `pinepaper_capture_frames`, `pinepaper_render_batch`, `pinepaper_sprite_sheet`, `pinepaper_export_svg`, `pinepaper_export_scene`, `pinepaper_export_training_data`, `pinepaper_export_widget`, `pinepaper_export_widget_html`, and the CLI `render`, `snapshot`, `benchmark` and `call`), the server asks the page for a fresh build check. If the page positively reports that it is behind, the call returns an error with code `STALE_BUILD` and both build ids, and nothing is exported or changed. Either call `pinepaper_clear_canvas` (or start a new job), which loads the live build and empties the canvas, and recreate the scene; or pass `allowStaleBuild: true` (CLI: `--allow-stale-build`) to export on the old build, as before, with the `stale_build` warning. `PINEPAPER_STALE_EXPORT=allow` restores the old behaviour for every export. When the page cannot tell (an older editor, an unreachable `/build.json`, a custom studio URL, a check that hangs for more than six seconds) the export goes ahead exactly as before. Estimates are not checked.
 - If the studio will not move the page to the live build (it reloads a tab only once per build, and a cache can bring it back on the old one), `pinepaper_clear_canvas` now says so, with the studio's reason, instead of reporting a plain success. The next export's refusal then says a clear will not help and points to `allowStaleBuild: true`, so an agent is not sent round the same loop.
 
-- Text created with both `rotation` and `maxWidth` (or `fit`) now wraps to the width you gave. The line width was being measured on the turned text, so a block at 45° wrapped as if it were wider (two lines where the same text upright made three) and at 90° did not wrap at all. The text is now wrapped upright and then turned, so the result matches creating it and rotating it afterwards. The same applies to `pinepaper_modify_item` `maxWidth` / `fit` and `pinepaper_text_style` `wrap` on text that is already rotated.
+- Text created with both `rotation` and `maxWidth` (or `fit`) now wraps to the width you gave. The line width used to be measured on the turned text. The text is now wrapped upright and then turned, so the result matches creating it and rotating it afterwards. The same applies to `pinepaper_modify_item` `maxWidth` / `fit` and `pinepaper_text_style` `wrap` on text that is already rotated.
 - Changing the words of a wrapped text keeps the wrap. `pinepaper_modify_item` with `content` on a text that was wrapped with `maxWidth` used to put the new words on one line; they are now wrapped to the same width, and the reply's `textWrap` reports the lines. `maxWidth: null` still unwraps.
 - A relation to a stick figure's id (for example `bob` instead of `bob_torso`) is still refused, because the id is the prefix of the figure's parts and not an item, but the refusal now names a part to relate to.
 - The `duration` description of `pinepaper_agent_export` now says which moment the last frame shows: frame n is time n / fps, so the last frame is one frame before `duration` and a keyframe at exactly `duration` is not drawn. To end on a pose, key it one frame earlier or export one frame longer.
@@ -505,7 +505,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 - `pinepaper_choreograph` checks the whole figure against the frame, not its centre point. `to` is where the actor's centre goes, so passing a ground height sank a character by its lower half while the reply said `onScreen: true`. `onScreen` now means the whole figure is in the frame (`centreOnScreen` is the old reading), the warning gives the `to.y` that stands the figure on the line you named, and a default size that takes the actor out of the frame is reported with the setting to pass. The description of `arc` is corrected: it is the height of the curve's control point, and the path rises about half of it.
 
-- Export replies no longer recommend bitrate settings that do not work. When an MP4 misses its bitrate target, the warning used to suggest a lower bitrate, constant mode or a quantizer; measured on Chromium's software H.264 encoder, none of those brought the file under the target. The warning now says what does change the rate. A `quantizer` the encoder did not use is reported as `quantizer_not_applied`, and the descriptions of `broadcast`, `bitrateMode` and `quantizer` say what the browser encoder does with them.
+- Export replies no longer recommend bitrate settings that do not work. When an MP4 misses its bitrate target, the warning used to suggest a lower bitrate, constant mode or a quantizer, none of which brings the file under the target on Chromium's software H.264 encoder. The warning now says what does change the rate. A `quantizer` the encoder did not use is reported as `quantizer_not_applied`, and the descriptions of `broadcast`, `bitrateMode` and `quantizer` say what the browser encoder does with them.
 
 - `frameDigest` is described as what it is: a hash of the frames given to the encoder. Equal digests mean the same pictures went in; they say nothing about the file's bytes, for which see `bitExact`.
 
@@ -513,7 +513,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 - A parallel export has the same number of frames as a single-pass export of the same scene (it could be one frame short), returns the warnings its segments raised, and stops and removes its partial files when a segment fails.
 
-- `pinepaper_generate`: when the cloud refuses a key, the reply gives the cloud's own reason. It used to state an access rule of its own (a beta enabled per organisation); who may generate is the cloud's rule, so the reply no longer states one.
+- `pinepaper_generate`: when the cloud refuses a key, the reply gives the cloud's own reason. Who may generate is the cloud's rule, so the reply no longer states one of its own.
 
 - `PINEPAPER_STUDIO_URL` is honoured by every tool that opens the studio, not only by the CLI commands.
 
@@ -558,17 +558,15 @@ server starts as before; nothing but MCP protocol is written to stdout.
 - A remote URL whose host resolves into 198.18.0.0/15, the range a fake-IP DNS proxy hands out,
   is refused with the route that works: download the file and import it by local path. This
   server connects directly and does not go through `HTTPS_PROXY`.
-- Closing the browser can no longer hang: after a PNG export it never finished, and
-  `pinepaper-mcp render -f png` stopped with the file already written. Close now gets five seconds,
-  then the browser process is stopped.
+- Closing the browser can no longer hang (for example after `pinepaper-mcp render -f png`):
+  close gets five seconds, then the browser process is stopped.
 
 ## What's new in 1.6.40
 
 ### New
 
 - `pinepaper_agent_export` takes `enforceBitrate: true` for mp4, used with `bitrate`. The browser's
-  encoder treats `bitrate` as a target and exceeds it on dense scenes (a 100,000-mark swarm came out
-  at 43 Mbps whatever was asked). With this on, a file over the cap is re-encoded with ffmpeg
+  encoder treats `bitrate` as a target and can exceed it on dense scenes. With this on, a file over the cap is re-encoded with ffmpeg
   (libx264, `maxrate` = the bitrate, the browser file's colour range and tags kept (a full-range
   `yuvj420p` file stays full range), `+faststart`; the audio is copied untouched) and
   replaces the browser's file only if the result is smaller, the same length and frame count, and
@@ -694,10 +692,9 @@ server starts as before; nothing but MCP protocol is written to stdout.
 - `pinepaper_apply_effect` accepts the studio's new effects: `aurora`, `glitch`, `orbit_swirl`
   (the particle swirl; `vortex` is the shader aura) and `petals`. The list of effects is now
   read from the studio's source at each release, so it no longer falls behind.
-- A keyframe track the studio did not store as asked is no longer reported as a success. The
-  current studio rescales every key of a track once any key is past 100 s, so a 120 s scene
-  exported frozen at its end state while every reply said success. Keyframe times are now always
-  sent as seconds, and each write is read back. A track whose keys span 100 s or less is
+- A keyframe track the studio did not store as asked is no longer reported as a success.
+  Keyframe times are now always sent as seconds, and each write is read back. The studio rescales
+  a track once any key is past 100 s, so a track whose keys span 100 s or less is
   rewritten to start later (`timeOffset`) and plays at the times asked; the reply says `shifted`.
   A longer track fails with `keyframe_times_not_kept`, the times asked and stored, and how to
   split it, and the earlier track is put back.
@@ -728,11 +725,8 @@ server starts as before; nothing but MCP protocol is written to stdout.
   that says so.
 - The `pinepaper_design_medium` docs give the ink default colour, a near-black (`#16141c`), and how
   to change it: on a dark background, pass `options.color` or `options.keepColor: true`.
-- Big batches send less code: 2,000 creates are about 2.2 MB of code instead of 4.8 MB, and a batch
-  too big for the studio's checker is sent to the page once instead of twice. Measured through MCP
-  at 40,000 items: a batch of 2,000 creates takes about 1.8 s (was 2.75 s), and building 40,000
-  items in batches of 2,000 takes about 19 s (was 29 s). The undo snapshot at the end of each batch
-  is most of what is left, and it grows with the scene.
+- Big batches send less code, and a batch too big for the studio's checker is sent to the page
+  once instead of twice, so large scenes build faster.
 - The sound docs name a few built-in sounds as examples, including the studio's world
   percussion (`tabla-na`, `djembe-tone` and about fifty more strokes), and point to
   `pinepaper_sound` `list_instruments`, `list_percussion` and `list_sfx` for the full lists. They
@@ -760,8 +754,7 @@ server starts as before; nothing but MCP protocol is written to stdout.
 ### Fixed
 
 - Building a big scene in batches no longer slows down as it grows. A batch saves one undo
-  step and redraws once, instead of once per item: 400 circles on top of 2,000 take about
-  0.2 s, and 12,000 items in batches of 400 build in about 15 s. A single `create_item` call
+  step and redraws once, instead of once per item. A single `create_item` call
   is lighter too. For thousands of items, batch them: one call per item still slows as the
   scene grows.
 - `pinepaper_sound` accepts `visual: false`, at create and per cue. The waveform chip is an
@@ -830,10 +823,10 @@ server starts as before; nothing but MCP protocol is written to stdout.
 
 - `keys` on `keyframe_animate` sends a track by column instead of one object per key:
   `{"time":[0,1,2],"x":[100,400,700],"easing":"easeOut"}`. Evenly spaced keys can use
-  `"time":{"step":0.033333,"count":180}`. A 180-key track of `x` and `y` is about three
-  times smaller to send, or four with even spacing, and renders the same.
+  `"time":{"step":0.033333,"count":180}`. A long track is much smaller to send this way, and
+  renders the same.
 - `create_many` in `pinepaper_agent_batch_execute` makes many items of one type, with
-  what they share stated once. 300 items sharing five properties are about fifteen times smaller to send.
+  what they share stated once, which keeps a large batch small.
 - `PINEPAPER_TOOLKIT=starter` serves five tools, enough for a first scene: the batch,
   keyframes, patterns, export and lint. The eight-tool lane adds events, starting over
   and custom relations.
@@ -858,7 +851,7 @@ server starts as before; nothing but MCP protocol is written to stdout.
 ### Added
 
 - Everything that renders says which studio build rendered it. `studioBuild`
-  (for example `0.5.4-beta+e67960d5`) is in the structured reply of
+  (for example `0.5.4-beta+<sha>`) is in the structured reply of
   `pinepaper_agent_export`, `pinepaper_export_svg`, `pinepaper_export_scene`,
   `pinepaper_export_widget`, `pinepaper_export_widget_html`,
   `pinepaper_capture_frames`, `pinepaper_render_batch` and
@@ -910,7 +903,7 @@ server starts as before; nothing but MCP protocol is written to stdout.
 
 ### Added
 
-- Nine long-form relations from FxTool #162: `then` and `after` for cascading
+- Nine long-form relations: `then` and `after` for cascading
   sequential re-timing, collection relations `phase_wave`, `ring_forming` and
   `flock` (boids simulation with per-member phase), event triggers `on_complete`
   and `at_beat` on the unified hook clock, and shot and cue relations
@@ -981,8 +974,7 @@ server starts as before; nothing but MCP protocol is written to stdout.
   an entry lists the motion's name and parameters.
 - The server reads the environment in one place, and only for a variable on its
   fixed list (`src/utils/env.ts`), instead of one read per variable. The list
-  and what it allows are unchanged. 1.6.31's separate reads each counted as
-  their own finding in supply-chain scans.
+  and what it allows are unchanged.
 
 ## What's new in 1.6.31
 
@@ -1041,17 +1033,15 @@ server starts as before; nothing but MCP protocol is written to stdout.
 
 - An idle server pauses the studio page after 30 s with no tool call
   (`PINEPAPER_IDLE_PAUSE_SECONDS`, `0` to turn it off), and the next call
-  resumes it. A 400-item scene's live preview used about half a core to one
-  and a half cores with nobody watching; paused, it uses almost none. Exports
-  come out identical either way.
+  resumes it. A paused page uses almost no CPU. Exports come out identical
+  either way.
 - Replies are much smaller for an agent editing a scene. JSON results are sent
   compact; `pinepaper_lint_scene { only: "edit" }` returns just the ops that
   change the scene, lists a group bound by a name pattern once instead of once
   per member, and includes a custom relation's source only with
   `withSource: true`; a batch reply leaves out entries that only repeat what you
   sent (`verbose: true` lists every op); and the `edit` toolkit's batch
-  description covers editing, not building. One edit pass over a 20-dot scene
-  went from 44 KB to 15 KB.
+  description covers editing, not building.
 - New relation `on_event_step_active`, for next and previous arrows: an event
   moves the active member of an `exclusive_group` forward or back by `delta`
   (default +1), wrapping at the ends unless `wrap: false`.
@@ -1059,10 +1049,8 @@ server starts as before; nothing but MCP protocol is written to stdout.
   names the rest in `registeredUnused` (one registered before a
   `pinepaper_clear_canvas` no longer shows up as part of the scene).
 
-- Housekeeping for supply-chain scanners, with no change in behaviour: the
-  hosted-API client's request helper is named for what it is, three long text
-  constants are typed as plain strings, and the p5 drawing generator checks
-  `PINEPAPER_ALLOW_CODE` itself as well as the tool handler.
+- Internal housekeeping, with no change in behaviour. The p5 drawing generator
+  checks `PINEPAPER_ALLOW_CODE` itself as well as the tool handler.
 
 ### Fixed
 
@@ -1278,16 +1266,14 @@ server starts as before; nothing but MCP protocol is written to stdout.
 ### Changed
 
 - The server speaks MCP itself instead of through the MCP SDK, so installing
-  it pulls in 2 packages (`zod` and `undici`) instead of 78. It behaves the
-  same on the wire: the same protocol versions (2024-10-07 to 2025-11-25),
-  errors, progress, cancellation and logging, checked against recordings of
-  the previous server. `createServer()` still accepts any MCP transport,
+  it pulls in 2 packages (`zod` and `undici`). It behaves the same on the
+  wire: the same protocol versions (2024-10-07 to 2025-11-25), errors,
+  progress, cancellation and logging. `createServer()` still accepts any MCP transport,
   including the SDK's.
 - The published code no longer uses `eval` or runs `git`, and it reads
   environment variables in one place.
-- New sessions start with a leaner tool list: the `core` toolkit, about half
-  the context of the previous default, with every craft tool the server
-  recommends. Other tools load when needed with `pinepaper_set_toolkit`
+- New sessions start with a leaner tool list: the `core` toolkit, with every
+  craft tool the server recommends. Other tools load when needed with `pinepaper_set_toolkit`
   `{"load": ["map"]}` (a group) or a tool's name, and the list updates at
   once. Claude Desktop, Cursor and Windsurf used to get every tool.
   `PINEPAPER_TOOLKIT=agent` or `full` restores a larger list.
@@ -1403,7 +1389,7 @@ server starts as before; nothing but MCP protocol is written to stdout.
     you pass `itemType`.
   - `stagger` plays the same keyframes on several items, one after another.
   - `patch` changes an item by its name.
-- Batch operation `timeline`: GSAP-style tweens written as JSON (`to`, `from`,
+- Batch operation `timeline`: tweens written as JSON (`to`, `from`,
   `at`, `stagger`, `ease`, `repeat`, `yoyo`, labels), turned into ordinary
   keyframe tracks, so the result exports, saves and edits like hand-written
   keyframes. A tween that cannot be built is refused before anything runs,
@@ -2062,57 +2048,40 @@ shape, and gradients that cannot be read (now refused, not drawn as nothing).
 ### New: a whole music bed in one call
 
 `pinepaper_sound` gained a `sequence` action taking `[{t, spec|preset, note?,
-duration?}]`. Every cue used to be its own call — a 112-cue bed cost 112 round
-trips — and nothing about the work needed one each. Failures come back by
-index, because a bed where three of a hundred cues didn't sound is neither a
-success nor a failure.
+duration?}]`: a whole bed of cues in one call instead of one call per cue.
+Failures come back by index, so a bed where a few cues didn't sound says which.
 
-### Fixed: create_scene drew the wrong shape for six of its ten types
+### Fixed: create_scene draws every item type
 
-It built shapes itself instead of asking the engine — a hand-written branch per
-type covering circle, rectangle, star and text, and **a 30px circle for
-everything else**. So `ellipse`, `triangle`, `polygon`, `path`, `line` and
-`arc` silently came out as a small blue circle, and any property that branch
-didn't name was dropped (which is why an ellipse ignored `width`/`height` while
-the same values worked through `agent_batch_execute`).
+`pinepaper_create_scene` creates items the same way every other tool does, so
+all 28 item types work, along with every property they accept. `ellipse`,
+`triangle`, `polygon`, `path`, `line` and `arc` used to come out as a small
+circle. Scene relations accept every documented relation type, and scene
+animations gained `startTime`, so a scene can be staggered instead of
+everything moving from frame zero.
 
-It now creates items the same way every other tool does, so all 28 item types
-work, along with every property they accept. Two related corrections: scene
-relations accepted 8 types while the catalogue documented ~90 — following the
-documentation failed validation — and scene animations gained `startTime`, so a
-scene can be staggered instead of everything moving from frame zero.
+### Fixed: layered-character import describes the right manifest
 
-### Fixed: layered-character import described the wrong manifest
+The engine reads `info.parts` keyed by tag, not a `layers[]` array, and the
+docs now say so. Blink, smile and talk are driven by an `expresses` relation,
+not by `pinepaper_animate`.
 
-The docs implied a `layers[]` array; the engine reads `info.parts` keyed by tag.
-An array imports nothing. The description also implied `pinepaper_animate`
-could blink — only an `expresses` relation drives blink/smile/talk, and asking
-`animate` for it is a silent no-op.
+### Fixed: PDF export
 
-### Fixed: PDF export failed on every scene
+`pinepaper_agent_export` with `format: "pdf"` works and reports the page
+geometry. When the studio returns something that is not a file, the error says
+so about the PDF.
 
-`pinepaper_agent_export` with `format: "pdf"` died with "parameter 1 is not of
-type 'Blob'" — an error naming `FileReader` and nothing about PDFs. The engine
-resolves a record `{blob, width, height, format}` and this passed the whole
-record where a `Blob` was expected. It now accepts either shape, reports the
-page geometry the record carries, and when something really is not a file it
-says so about the PDF rather than about `FileReader`.
+### Fixed: validator diagnostics reach the caller
 
-### Fixed: the validator's own findings were being swallowed
-
-`pinepaper_validate` answers `{success: true, ok: false, diagnostics: [...]}` —
-the call worked and the *scene* has problems, which is the whole point of the
-tool. An internal guard treated `ok: false` as a tool failure, so the result
-became "the studio reported failure without naming a reason" and the
-diagnostics were discarded. A refusal that carries diagnostics now names them.
+`pinepaper_validate` answers `{success: true, ok: false, diagnostics: [...]}`
+when the call worked and the *scene* has problems, and the diagnostics are
+returned. A refusal that carries diagnostics now names them.
 
 ### Changed: export fidelity is always reported
 
-It used to appear only when there was something to lose, so that an empty list
-could not be misread as "this format is lossless". That traded one misreading
-for a worse one — you could not tell "checked, nothing lost" from "never
-checked". All three states are explicit now, and the caveat lives in a note
-rather than in the absence.
+Every export reports its fidelity, with three explicit states, so "checked,
+nothing lost" and "never checked" can be told apart.
 
 `pinepaper_agent_export` also points at `pinepaper_capture_frames` as the cheap
 way to confirm a scene is actually moving **before** committing to a render.
@@ -2120,256 +2089,196 @@ way to confirm a scene is actually moving **before** committing to a render.
 ### Fixed: documentation that described the wrong contract
 
 - **`solveOde` state variables are positional** — `t`, `y0`, `y1`, `y2` …
-  matching `initialState`. There is no `x` or `y`, so the natural way to write
-  a Lorenz system failed with "Undefined symbol y". The working form is now in
-  the description.
+  matching `initialState`. There is no `x` or `y`. The working form is in the
+  description.
 - **`moves_along_path` with `params.equation`** only works on the relation's
   signal path. Easing `bounce` is piecewise and leaves that path, which
-  silently discards the equation and leaves the item where it started.
+  discards the equation.
 - **`grid.blocked` in `pathfind`** is a **mask**, one entry per cell, not a
-  list of blocked indices. Both are arrays of numbers, so the wrong one used to
-  produce a plausible "no path" instead of an error; the length is now checked.
+  list of blocked indices. The length is now checked.
 
 ## What's new in 1.6.13
 
-### Fixed: WebGL was switched off, so every shader feature silently did nothing
+### Fixed: WebGL in the browser the server launches
 
-The browser was launched with `--disable-gpu`, carried in as a headless
-convention. With it, `webgl1` and `webgl2` both report **false** in the page —
-so `pinepaper_world3d`, `drawShaderArt`, `drawFormulaArt` and every shader aura
-(`liquid_metal`, `caustics`, `heatmap`, `gem_smoke`, `electric_arc`, `vortex`)
-could not run. Worse, some of them reported `success: true` and rendered
-nothing.
-
-The flag is gone, so Chrome uses the real GPU where there is one, and
-`--enable-unsafe-swiftshader` covers machines without: Chrome no longer falls
-back to software GL on its own, so without it a headless server gets no WebGL
-at all rather than a slow one. Measured on the same machine, only the flags
-differing: false/false before, WebGL 1 and 2 both available after.
-
-### Fixed: sixteen parameters that were accepted and then ignored
-
-A stress-test pass across six designs found the same failure repeatedly — a
-parameter the schema takes, validates, and drops before it reaches the engine.
-All of them now either work or say why not:
-
-- **Choropleth maps** rendered near-black: `colorScale: "greens"` was sent
-  where the engine indexes a two-stop `['#from', '#to']` ramp, so it indexed a
-  string. `minValue`/`maxValue`/`showLegend` weren't mapped either.
-- **Region highlights** came out default blue — the colour was stripped, and
-  the engine reads `style.fill`.
-- **`pinepaper_map load`** documented an `options` parameter the schema threw
-  away, so `{style: "dark"}` never arrived.
-- **Mask keyframe `time`** was capped at 0–1 while the engine reads **seconds**
-  — a keyframe at 2.0s was a validation error.
-- **Animated masks (mode 3)** passed the animation preset where the mask
-  *shape* goes, so the keyframes drove the wrong geometry.
-- **Sound cues** needed two calls each because `visual.startTime` was stripped;
-  one call places a cue now.
-- **`text_effect`** gained `startAt` and `hideAfter` — every effect played from
-  t=0, so in a multi-shot video they all fired on the opening frame.
-- **`import_asset` by URL** is implemented rather than refused.
-- **`drawShaderArt`** documented `fragmentSource` without mentioning that it is
-  ignored unless you pass `preset: "custom"`, and that the shader is GLSL ES
-  3.00 (`in v_uv` / `out outColor`), not `gl_FragColor`.
-- **Asset search** showed `[object Object]` as the author, and claimed
-  "Various Licenses" for icons whose licence it had simply failed to read.
-
-Where the engine genuinely cannot do the thing, the tool now refuses by name
-instead of accepting the parameter and ignoring it: right-to-left text has no
-engine support, and a connector id you supply is dropped by the engine, so the
-result tells you which id you actually got.
-
-### Fixed: one 3D colour broke every export in the session
-
-`pinepaper_world3d add_object` with `color: "#ef4444"` reported success and
-then made **every later MP4 export fail** with a WebGL error, because the
-colour goes to a shader uniform that needs three floats. Hex is what every
-other tool here takes, so the conversion happens for you now — as does
-`[255, 0, 0]`, the other common form.
-
-### Fixed: an unknown item id reported success
-
-`pinepaper_keyframe_animate` on an id that doesn't exist returned success and
-animated nothing — the engine warns through a console this tool cannot read.
-It now refuses and names the id.
-
-### Fixed: photos could not be imported from a URL at all
-
-1.6.12 stopped an imported image from tainting the canvas, and in doing so made
-URL imports impossible on pinepaper.studio. The studio sends
-`connect-src 'self' …`, so the page may not fetch any third-party host — the
-old code got around this by *loading* the image instead, which is exactly what
-tainted the canvas.
-
-The fetch now happens in the MCP server, which has no such restriction, and the
-page is handed a `data:` URL. Nothing to fetch, nothing to taint, and the
-picture actually arrives. `pinepaper_import_svg` resolves its document the same
-way, so embedded remote images are kept rather than dropped.
-
-Large photos are handed over **beside** the generated code rather than inside
-it. A 3000×800 image inlined as a data URL made ~630KB of JavaScript, which the
-engine's code governor could not rewrite — it gave up and took the return value
-with it, so the import reported success with no item id while smaller photos
-worked fine.
-
-### Fixed: the caption system was invisible to the agents told to use it
-
-`pinepaper_text_style` and `pinepaper_execute_custom_code` were callable but
-absent from `tools/list` in the default toolkit — while `pinepaper_text_effect`,
-`pinepaper_design_medium`, `pinepaper_keyframe_animate` and
-`pinepaper_execute_generator` all tell an agent to use them. So the whole
-15-style caption system was reachable only by someone who already knew the name.
-Profiles filter by tag, so these fell out because of the group they belong to,
-not because anyone decided they were unnecessary.
-
-The default toolkit now lists everything its own descriptions point at, and
-`pinepaper_text_style` accepts `list` as well as `list_styles`, because
-`pinepaper_text_effect` spells the same action `list`.
-
-Its description also now carries what a real render found: over photographs,
-pass a palette — `chrome`, `cutout` and `glitch` are off-brief at the default
-and `neon` needs one on dark images — and `glitch` at 80px monospace overflows
-a 1920 canvas at 36 characters.
-
-### Fixed: exports sized by the renderer instead of by your request
-
-Three tools reported a pixel count that came from how the browser happened to
-be rendering, not from what you asked for:
-
-- `framing: "camera"` produced **2234×1472** whatever the canvas was — a
-  1920×1080 board and a 3840×2160 board both landed there.
-- `format: "png"` ignored `platform` completely: both `youtube-thumbnail`
-  (1280×720) and `auto` on a 1920×1080 canvas returned **3000×1688**, which is
-  the board scaled by 150/96 DPI.
-- `pinepaper_agent_end_job` reported the canvas as 2233×1472.
-
-None of those ratios is the device pixel ratio, so the number could not be
-divided back out afterwards — which is why it forced ffmpeg and `sips`
-workarounds rather than a quick correction. All three now read the canvas size
-you set, and PNG reports the dimensions it actually produced.
-
-### Fixed: `size` on an effect is a multiplier, not pixels
-
-Every effect scales from the item's own bounds and `size` multiplies that, so
-`size: 30` asks for a disc thousands of pixels across and gets one, reporting
-success. Typical values are 1.5 to 3. The parameter was not in the tool's
-schema at all, so "pixels" was the only natural reading; it is documented now.
-
-### Fixed: cutout styles and the lasso called into nothing
-
-`pinepaper_cutout_style` called `app.imageTools.applyCutoutStyle`, which has
-never existed — so it reported success with the real error nested inside. It
-now uses the engine's actual cutout API and resolves the item id first.
-
-`pinepaper_lasso` has no headless form at all: the lasso is a mouse tool whose
-extraction is driven by strokes a user draws. It now says so and points at
-`pinepaper_extract_object`, instead of failing with
-`undefined is not a function`.
-
-### Fixed: results that were too big to read
-
-An error carried the whole generated script in its details — ~12KB of
-JavaScript in front of a one-line failure. It now carries the script's size and
-a switch (`PINEPAPER_ECHO_CODE=1`) to get it back.
-
-`pinepaper_agent_end_job` returned a 263,000-character screenshot inline, which
-is over the tool-result limit of the clients reading it, so an agent could not
-read its own verification step. The threshold for saving to a file instead was
-set against the bridge's limits rather than the caller's, and is now low enough
-that this cannot happen.
-
-### Fixed: map tools that called into nothing
-
-Nine tools called engine methods that have never existed on any studio —
-`pan_map`, `zoom_map`, `export_map`, `add_map_labels`, `animate_map_wave`,
-region-at-point, history `get_state`, `trigger_action`, and the relation lookup
-used by scene analysis. The last one was the quiet one: it was guarded, so it
-never threw — it just reported every scene as having **no relations**, always.
-
-Where the engine has the same capability under another name, they now call it.
-Where it has no such capability at all — there is no lat/lon pan, no numeric
-zoom level, and no region hit test — the tool now says so by name and points at
-what does work, instead of failing with `undefined is not a function`.
-
-## What's new in 1.6.12
-
-### Fixed: images could not be imported at all
-
-Two separate bugs meant no photo could be placed into a scene over MCP.
-
-`pinepaper_import_image` failed on **every** URL with a syntax error before it ran — an apostrophe in one of its own error messages closed a string early. And `pinepaper_import_svg` with an external `<image href>` reported success, created nothing, and then broke **every later export** in the session with "Tainted canvases may not be exported", including scenes that never touched the image; only a page reload recovered it.
-
-SVGs now have their remote images fetched and inlined before importing. One that can't be fetched has its element removed and the removal named in `imageWarnings` — a missing picture is visible and recoverable, a tainted canvas is neither.
+The browser is no longer launched with `--disable-gpu`, so WebGL 1 and 2 are
+available and `pinepaper_world3d`, `drawShaderArt`, `drawFormulaArt` and every
+shader aura (`liquid_metal`, `caustics`, `heatmap`, `gem_smoke`,
+`electric_arc`, `vortex`) render. Chrome uses the real GPU where there is one,
+and `--enable-unsafe-swiftshader` covers machines without.
 
 ### Fixed: parameters that were accepted and then ignored
 
-A tool that takes a parameter, validates it, and drops it is worse than one that refuses it, because the caller has no way to tell. This release removes every instance found:
+These now either work or say why not:
 
-- **Ellipses** took `radiusX`/`radiusY` — the pair documented in this package's own examples — and built the default size instead. They now map to the axes the engine reads.
-- **`pinepaper_stick`** accepted eight: `propSide: 'right'` put the prop in the *left* hand (the engine compares against `'L'`/`'R'`), `walk: true` walked nowhere, expression beats keyed `name` were dropped entirely, and `facing` did nothing on a figure — it is now refused by name rather than ignored.
-- **`pinepaper_load_map`** accepted seven the engine never reads. Style keys nest under `styles` and are spelled differently there; `enableHover`/`enableClick` are `interactive`/`selectable`.
-- **`hoverStroke`** was documented by the engine and implemented nowhere; it now reaches the renderer.
+- **Choropleth maps**: a named `colorScale` (such as `"greens"`) is converted
+  to the two-stop ramp the engine reads, and `minValue`, `maxValue` and
+  `showLegend` are passed on.
+- **Region highlights** take the colour you give them.
+- **`pinepaper_map load`** passes its `options`, such as `{style: "dark"}`.
+- **Mask keyframe `time`** is in **seconds**, not capped at 0–1.
+- **Animated masks (mode 3)** drive the mask shape.
+- **Sound cues**: one call places a cue (`visual.startTime` is kept).
+- **`text_effect`** gained `startAt` and `hideAfter`, so effects in a
+  multi-shot video play at their own time.
+- **`import_asset` by URL** is implemented rather than refused.
+- **`drawShaderArt`** documents that `fragmentSource` is used only with
+  `preset: "custom"`, and that the shader is GLSL ES 3.00 (`in v_uv` /
+  `out outColor`), not `gl_FragColor`.
+- **Asset search** shows each result's author and licence correctly.
 
-`pinepaper_agent_end_job` also reported the canvas as **2233×1472** for a 1920×1080 artboard — it was reading the backing store, whose ratio to the artboard is not the device pixel ratio and so cannot be divided back out. It reports the artboard now.
+Where the engine cannot do the thing, the tool refuses by name: right-to-left
+text has no engine support, and a connector id you supply is dropped by the
+engine, so the result tells you which id you actually got.
+
+### Fixed: 3D colours
+
+`pinepaper_world3d add_object` takes `color` as hex (`"#ef4444"`) or as
+`[255, 0, 0]` and converts it for the shader, so later MP4 exports in the
+session no longer fail.
+
+### Fixed: an unknown item id is refused
+
+`pinepaper_keyframe_animate` on an id that doesn't exist refuses and names the
+id.
+
+### Fixed: importing photos from a URL
+
+The MCP server fetches the image and hands the page a `data:` URL, so URL
+imports work on pinepaper.studio and do not taint the canvas.
+`pinepaper_import_svg` resolves its document the same way, so embedded remote
+images are kept rather than dropped.
+
+Large photos are handed over **beside** the generated code rather than inside
+it, so a large import returns its item id.
+
+### Fixed: the caption tools are in the default toolkit
+
+`pinepaper_text_style` and `pinepaper_execute_custom_code` are listed in the
+default toolkit, which now lists everything its own descriptions point at.
+`pinepaper_text_style` accepts `list` as well as `list_styles`, as
+`pinepaper_text_effect` does.
+
+Its description also says: over photographs, pass a palette — `chrome`,
+`cutout` and `glitch` are off-brief at the default and `neon` needs one on dark
+images — and `glitch` at 80px monospace overflows a 1920 canvas at 36
+characters.
+
+### Fixed: exports sized by your request
+
+`framing: "camera"`, `format: "png"` with a `platform`, and
+`pinepaper_agent_end_job` use the canvas size you set rather than the
+browser's internal rendering size, and PNG reports the dimensions it actually
+produced.
+
+### Fixed: `size` on an effect is a multiplier, not pixels
+
+Every effect scales from the item's own bounds and `size` multiplies that.
+Typical values are 1.5 to 3. The parameter is now in the tool's schema and
+documented.
+
+### Fixed: cutout styles and the lasso
+
+`pinepaper_cutout_style` uses the engine's cutout API and resolves the item id
+first.
+
+`pinepaper_lasso` has no headless form: the lasso is a mouse tool. It now says
+so and points at `pinepaper_extract_object`.
+
+### Fixed: results that were too big to read
+
+An error carries the generated script's size instead of the whole script, and
+`PINEPAPER_ECHO_CODE=1` gets it back.
+
+`pinepaper_agent_end_job` saves a large screenshot to a file instead of
+returning it inline, so it stays within the client's tool-result limit.
+
+### Fixed: map tools
+
+`pan_map`, `zoom_map`, `export_map`, `add_map_labels`, `animate_map_wave`,
+region-at-point, history `get_state`, `trigger_action`, and the relation lookup
+used by scene analysis now call the engine's own methods, so scene analysis
+reports a scene's relations.
+
+Where the engine has no such capability — there is no lat/lon pan, no numeric
+zoom level, and no region hit test — the tool says so by name and points at
+what does work.
+
+## What's new in 1.6.12
+
+### Fixed: image import
+
+`pinepaper_import_image` works on URLs, and `pinepaper_import_svg` with an
+external `<image href>` no longer breaks later exports in the session.
+
+SVGs now have their remote images fetched and inlined before importing. One that can't be fetched has its element removed and the removal named in `imageWarnings`.
+
+### Fixed: parameters that were accepted and then ignored
+
+These now work, or are refused by name:
+
+- **Ellipses** take `radiusX`/`radiusY`.
+- **`pinepaper_stick`**: `propSide`, `walk` and expression beats keyed `name` work, and `facing` on a figure is refused by name.
+- **`pinepaper_load_map`**: style keys nest under `styles`, and `enableHover`/`enableClick` are `interactive`/`selectable`.
+- **`hoverStroke`** reaches the renderer.
+
+`pinepaper_agent_end_job` reports the artboard size (for example 1920×1080).
 
 ### New: `anchor` — say which corner your x/y meant
 
-Position has always been the bounding-box **centre**. Anything that computed a layout box authored the **top-left**, so passing those coordinates displaced every item by half its own size. `anchor: 'top-left'` (also `top-right`, `bottom-left`, `bottom-right`, `center`) states which corner you meant, applied after size and rotation so it uses the item's real box. A misspelled anchor is now refused rather than silently falling back to centre.
+Position is the bounding-box **centre**. `anchor: 'top-left'` (also `top-right`, `bottom-left`, `bottom-right`, `center`) states which corner your coordinates mean, applied after size and rotation so it uses the item's real box. A misspelled anchor is refused rather than falling back to centre.
 
 ### New: figures that act, and exports that tell you what they cost
 
-`pinepaper_stick` gained `gait` (9 named walks — `trudge` leans away from where it's going, `sneak` crouches), `poses` as a track over time, and named `sequence`s. Every valid name is read from the engine's own kit, so the list cannot drift.
+`pinepaper_stick` gained `gait` (9 named walks — `trudge` leans away from where it's going, `sneak` crouches), `poses` as a track over time, and named `sequence`s. Every valid name is read from the engine's own kit.
 
 Exports now report what **this scene** loses to the format you chose — a PNG of an animated scene is one frame, a GIF drops the soundtrack — on both `estimateOnly` and a real export. It appears only when there is something to lose: its absence is a statement about your scene, not a claim that the format is lossless.
 
 ### Fixed: discovery
 
-`pinepaper_list_generators` reported **3 generators when the engine has 74**, and dropped the parameters it promised to list. The batch tool advertised 15 of those 74, so 59 working generators were invisible to anyone reading it. All lists now come from one source.
+`pinepaper_list_generators` reports every generator the engine has, with its parameters, and the batch tool lists the same set. All lists now come from one source.
 
 Loading a template that carries clipped character parts now warns when the studio dropped them, and says not to save over the template — the file is still intact until you do.
 
-### Documentation: shapes described a fraction of what they accept
+### Documentation: what shapes accept
 
-`triangle` was documented as taking `color` and nothing else, while the engine accepts width, height, and either `kind` (`'right'`, `'equilateral'`, `'obtuse'`…) or exact interior `angles` and builds the triangle by the law of sines. `polygon` accepts an explicit **vertex list** for irregular shapes. `ellipse` and `heart` were `color`-only. Six of the eight speech bubbles take `cornerRadius`. And **every** item type accepts a `label` — a string, or a full config with position, offset, font and colour — so captioning no longer needs a second call and hand-computed coordinates.
+`triangle` takes width, height, and either `kind` (`'right'`, `'equilateral'`, `'obtuse'`…) or exact interior `angles`, and builds the triangle by the law of sines. `polygon` accepts an explicit **vertex list** for irregular shapes. `ellipse` and `heart` take more than `color`. Six of the eight speech bubbles take `cornerRadius`. And **every** item type accepts a `label` — a string, or a full config with position, offset, font and colour — so captioning needs no second call.
 
-Two silent fallbacks are now stated: an angle set the engine rejects gives you the default isosceles with no error, and the vertex-list polygon uses absolute coordinates and ignores `position`.
+Two fallbacks are now stated: an angle set the engine rejects gives you the default isosceles with no error, and the vertex-list polygon uses absolute coordinates and ignores `position`.
 
-### Fixed: exporting without naming a platform ignored your canvas
+### Fixed: exporting without naming a platform uses your canvas
 
-`platform` defaults to `auto`, but `auto` wasn't a real preset — the lookup fell through to the `web` preset, so an export that named no platform silently rendered **800×600** over whatever size your canvas actually was. Measured: three exports of a 960×540 canvas all came back 800×600, which reads from outside as a dimension mismatch with nothing saying the canvas had been replaced.
+`platform` defaults to `auto`, which now means the canvas's own size, read at export time (it used to render 800×600), with the preset kept only as a fallback for older studios. Naming a platform still uses its preset exactly as before — and `platform` is no longer required, so you can export at your canvas size without picking a preset that overrides it.
 
-`auto` now means the canvas's own size, read at export time, with the preset kept only as a fallback for older studios. Naming a platform still uses its preset exactly as before — and `platform` is no longer required, so you can export at your canvas size without picking a preset that overrides it.
+### Fixed: `fps` and `scale` are in the schema
 
-### Fixed: `fps` and `scale` were accepted but undiscoverable
-
-Both parameters worked and were documented in the tool's own text, but were missing from the machine-readable schema — which is the only part a model actually reads. So callers were told to use them and had no way to find them. Published now, along with `quality`'s description admitting that it carries a **frame rate** (15/30/60) as well as compression.
+Both parameters are in the machine-readable schema now, and `quality`'s description says that it carries a **frame rate** (15/30/60) as well as compression.
 
 ### Three design generators are now included
 
-`device-mockup`, `recursive-subdivision` and `textile-weave` existed upstream but had never been copied into the package.
+`device-mockup`, `recursive-subdivision` and `textile-weave` ship in the package.
 
 ## What's new in 1.6.11
 
 ### Fixed: modifying an item could edit a different one
 
-`pinepaper_modify_item` selected an item by id and then edited *the selection*. When the id didn't resolve, the selection didn't change — so the edit landed on whatever was selected before, and the call reported success. It now addresses the item directly and tells you when the id isn't there. The same bug in `pinepaper_agent_batch_execute`'s modify operation is fixed with it.
+`pinepaper_modify_item` addresses the item by id and tells you when the id isn't there; it used to edit the current selection when the id didn't resolve. The same fix applies to `pinepaper_agent_batch_execute`'s modify operation.
 
 ### Fixed: display text styles drew in the wrong font
 
-Decorative font files are fetched when you hover the style grid in the editor — a gesture no automated caller makes — so a style asking for one of those faces silently drew a fallback and reported success. Styles now load the faces first, and say so when a face still isn't ready instead of leaving it to be discovered in the export.
+Styles load their font faces before drawing, and say so when a face still isn't ready.
 
 ### Fixed: importing an SVG by URL
 
-The generated code used a top-level `await` outside an async function, which some studio builds refuse to parse — so the import never ran at all on those. It also now reports why a URL failed: a refused connection, an HTTP status, or a response that's a web page rather than an SVG.
+The import runs on every studio build, and reports why a URL failed: a refused connection, an HTTP status, or a response that's a web page rather than an SVG.
 
 ### Fixed: three operations that reported success without doing anything
 
-`set_canvas_size` reported the size you asked for even when the studio refused it — an unknown preset or an out-of-range dimension left the canvas untouched. Scene chains' `toggle_loop` called a studio method that has never existed, so a chain built without looping went on not looping. And `pinepaper_get_items` and friends reported `rotation: 0` for items that are visibly rotated.
+`set_canvas_size` reports a refusal (an unknown preset or an out-of-range dimension) instead of the size you asked for. Scene chains' `toggle_loop` works. And `pinepaper_get_items` and friends report the true rotation of a rotated item.
 
 ### Two styles were missing from the catalogue
 
-`embroidery_tapestry` and `woven_textile` existed in the design vocabulary but not in the list the tools return. The list is now derived from the vocabulary itself, so it can't fall behind again.
+`embroidery_tapestry` and `woven_textile` are in the list the tools return, which is now derived from the design vocabulary itself.
 
 ### `get_animatable_properties` answers for an item
 
@@ -2379,23 +2288,23 @@ Pass an `itemId` and it reports what *that* item can animate, from the studio's 
 
 The tool descriptions now explain the draw contract: you can define a generator as an app method through `pinepaper_execute_custom_code` and invoke it with `app.executeGenerator`, with no registration step at all.
 
-More importantly they explain the decision that registration *is*. `app.registerItem(item, type, props)` is what makes something editable — the person using the studio can click it and change its colour, and tools can modify, animate, keyframe and relate it. An unregistered path is pixels: it renders and exports identically and can never be touched again without redrawing. Built-in generators register some of what they paint and not the rest — `drawSunsetScene` 6 of its 27 objects, `drawPattern` none of 15 — which is a memory trade, and one you make yourself when you write your own generator.
+More importantly they explain the decision that registration *is*. `app.registerItem(item, type, props)` is what makes something editable — the person using the studio can click it and change its colour, and tools can modify, animate, keyframe and relate it. An unregistered path is pixels: it renders and exports identically and can never be touched again without redrawing. Built-in generators register some of what they paint and not the rest, which is a memory trade, and one you make yourself when you write your own generator.
 
-### Corrections to earlier release notes
+### Studio requirements now met
 
-The 1.6.9 note said letter-collage animation needed a newer studio, and 1.6.10 said the same of the font `check` and `fallbacks` actions. Both studio updates have since shipped, so both work.
+Letter-collage animation (1.6.9) and the font `check` and `fallbacks` actions (1.6.10) work with the current studio.
 
 ## What's new in 1.6.10
 
-### Fixed: the nine diagram tools called an object that does not exist
+### Fixed: the nine diagram tools
 
-Every diagram tool — shapes, connectors, ports, auto-layout, diagram mode — called `app.diagramManager`, which has never existed in the studio. All nine failed with "Cannot read properties of undefined", which read as "diagrams are broken" when the studio side was fine. Fixed, along with three argument bugs behind it: shape type is passed separately from its config, `add_ports` takes a port-type name, and auto-layout takes items rather than ids and is awaited.
+Every diagram tool — shapes, connectors, ports, auto-layout, diagram mode — works. `add_ports` takes a port-type name.
 
-`update_connector` now applies colour and width directly and **refuses the rest by name**, pointing you at remove-and-recreate. It previously reported success over a connector it had not changed.
+`update_connector` applies colour and width directly and **refuses the rest by name**, pointing you at remove-and-recreate.
 
 ### Fixed: six of sixteen font actions
 
-`set_name`, `get_required_chars`, `get_status`, `create_space` and `export` all called renamed methods and failed. `show_studio` now says plainly that opening the panel has no engine entry point — the other fifteen actions work without it.
+`set_name`, `get_required_chars`, `get_status`, `create_space` and `export` work. `show_studio` says that opening the panel has no engine entry point — the other fifteen actions work without it.
 
 ### Fixed: local image files, and errors that say why
 
@@ -2413,25 +2322,25 @@ Map, physics, rigging, sprite-sheet and Lottie tools could report the studio as 
 
 ### Fixed: `pinepaper_batch_modify`
 
-It passed item ids in the field meant for live items, so every modification was rejected, and then misread the result as a list. It now reports how many items changed and names any it skipped, with the reason.
+It reports how many items changed and names any it skipped, with the reason.
 
-### Fixed: rigging bone angles were read as radians
+### Fixed: rigging bone angles are degrees
 
-`add_bone` and inline poses document degrees, and the solver read the number as radians — so a documented 90° came out as 90 radians and characters came apart on the first pose. Angles are now converted.
+`add_bone` and inline poses read angles as degrees, as documented.
 
-Two things the tool never told you, now in its description: a bone angle is **relative to its parent**, and a bone has no position — it starts at its parent's tip, so length and angle are what place it.
+Two things now in its description: a bone angle is **relative to its parent**, and a bone has no position — it starts at its parent's tip, so length and angle are what place it.
 
 ### Fixed: `pinepaper_precomp` and `pinepaper_import_mermaid`
 
-`precomp` passed ids where live items were required, and now names any id that does not resolve instead of quietly leaving it out. `import_mermaid` returned raw canvas objects that could not be serialised, so a working import reported a failure; it now returns ids, labels and bounds — and an import that creates nothing is no longer reported as a success.
+`precomp` names any id that does not resolve. `import_mermaid` returns ids, labels and bounds, and an import that creates nothing is reported as a failure.
 
 ### Letter-collage animation works again
 
-The animation type was discarded on every call (fixed in 1.6.9) and the studio was skipping the relation that drives it. Both halves are in place. **Needs a studio build from 2026-09-20 or later.**
+The animation type is applied. **Needs a studio build from 2026-09-20 or later.**
 
-### Responses are ~90% smaller on batch work
+### Smaller responses on batch work
 
-A successful tool call no longer reads your own request back to you. On a 50-item batch create that was 8,740 characters of echoed source against 983 characters of actual result — and it grew with every item you spelled out, which is what made enumerating through tools far more expensive than writing the equivalent loop.
+A successful tool call no longer reads your own request back to you.
 
 The generated code is still returned where it is the point: `PINEPAPER_EXECUTION_MODE=code`, and every error, which carries the code as evidence. `PINEPAPER_ECHO_CODE=1` restores it everywhere if you are debugging.
 
@@ -2447,23 +2356,19 @@ Writing JavaScript opts out of the schema protection tool callers get, and six e
 
 ### Fixed: tools called just after connecting could find a subsystem missing
 
-Two different races wore the same symptom, and only one of them was already handled.
+Subsystems that load after boot are waited for by name, and those built during startup, like Font Studio, wait for the editor to finish initialising. Both waits are bounded and apply only to calls that actually touch such a subsystem.
 
-Some subsystems are code-split and arrive about a second after boot; those are now waited for **by name**, which matters because the studio's bulk loader deliberately never fails — waiting on it meant "the prefetch finished", not "the thing I need is here". Others, like Font Studio, are built during startup itself, so no amount of module loading helps them; those now wait for the editor to finish initialising. Both waits are bounded and apply only to calls that actually touch such a subsystem.
+### Fixed: font axes are passed through
 
-### Fixed: unknown font axes were dropped before the studio saw them
-
-`set_font_axes` declared the three standard axes and silently discarded anything else, so asking for an axis the tool didn't name reached the studio as an empty request — which then reported nothing rejected, and the tool reported success over axes that were never applied. Axes are passed through as written now; the studio says which it took and which it did not, including OpenType tags like `wght`. And nothing applied while something was rejected is an error rather than a success.
+`set_font_axes` passes every axis through as written, including OpenType tags like `wght`; the studio says which it took and which it did not. Nothing applied while something was rejected is an error rather than a success.
 
 ### `quality` no longer hides what it changes
 
-`quality` sets three things: draft = 15fps/72dpi, standard = 30fps/150dpi, high = 60fps/300dpi. So asking for high doubled your frame count and render time against standard, with nothing saying so. That's now in the tool description, and `fps` is a parameter — as `scale` already was for resolution — so you can raise compression quality without also doubling the frames.
+`quality` sets three things: draft = 15fps/72dpi, standard = 30fps/150dpi, high = 60fps/300dpi. That's now in the tool description, and `fps` is a parameter — as `scale` already was for resolution — so you can raise compression quality without also changing the frame rate.
 
 ### Fixed: a batch could report success when an operation failed
 
-`pinepaper_agent_batch_execute` wrapped each operation in try/catch and treated *not throwing* as succeeding. Most failures here do not throw — a missing preset, an unloaded subsystem, an unmet precondition all come back as a returned error — so the operation reported the problem correctly and the batch said the scene was built.
-
-A failed operation now fails the batch, and the result **names which one and why**, so a failure in a sixty-operation batch does not mean reading sixty entries. `apply_effect` also discarded the engine's verdict entirely and returned its own; it passes failures through now.
+In `pinepaper_agent_batch_execute`, a failed operation now fails the batch, and the result **names which one and why**. `apply_effect` passes the engine's failures through.
 
 ### New: find out which fonts you can use
 
@@ -2473,23 +2378,21 @@ A failed operation now fails the batch, and the result **names which one and why
 - `check` — is a family really there, and **can it draw your string**? Those are different questions: a font with four glyphs is installed and will still render most characters in a fallback face, and the second answer is the one that decides the pixels. Pass the text you mean to draw.
 - `fallbacks` — which text items on the canvas are silently rendering in something other than the family they asked for.
 
-The rest of that tool authors a typeface. These three are about using one, which previously had no answer short of reading the server's source.
+The rest of that tool authors a typeface. These three are about using one.
 
 `check` and `fallbacks` **need a studio build from 2026-09-20 or later** and say so plainly if yours is older; `list_available` works today.
 
-### Fixed: `pinepaper_execute_custom_code` could not do anything asynchronous
+### Fixed: `pinepaper_execute_custom_code` can await
 
-Your snippet was wrapped in a synchronous function. A top-level `await` is a syntax error inside one, so any snippet that awaited something failed to parse — and async work started without `await` was simply dropped, with the tool reporting success before it happened.
-
-That is the whole async half of the engine — export, image import, rigging bake, layout — unreachable from the one tool that exists for reaching what the other tools do not cover. Snippets now run in an async wrapper, so `await` works and the result is the resolved value.
+Snippets run in an async wrapper, so a top-level `await` works and the result is the resolved value. Export, image import, rigging bake and layout are reachable from custom code.
 
 ### Fixed: rotation read back as 0 on a rotated item
 
-`pinepaper_get_items`, `get_by_id` and `get_dimensions` reported `rotation: 0` for items that are visibly rotated. Creating an item with a rotation bakes the angle into its geometry, so the property really is 0 — and reporting that is why rotation got filed as broken against an engine that rotates correctly. All three now report the true angle.
+`pinepaper_get_items`, `get_by_id` and `get_dimensions` report the true angle of a rotated item.
 
 ### Under the hood
 
-Every engine call this server emits is now checked against the studio's actual API before release, including calls made through sub-objects. That check found and fixed nine more dead calls beyond the ones reported, including one in the agent guide that was teaching a method that does not exist.
+Every engine call this server emits is checked against the studio's API before release, including calls made through sub-objects.
 
 ## What's new in 1.6.9
 
@@ -2567,242 +2470,224 @@ The requested animation type was discarded on every call. **This fix also needs 
 
 ## What's new in 1.6.8
 
-**Long-form export stops crossing the bridge as one string.** `pinepaper_agent_export` handed the bytes back as a base64 data URL. Two things were wrong with that and only one of them was a bug.
+**Long-form export no longer crosses the bridge as one string.** `pinepaper_agent_export` used to hand the bytes back as a base64 data URL. The studio now holds the encoded file in its export store and returns an id, and the server pages it into the file it writes: one tool call, one `filePath`, at any size, with at most one 4 MB chunk in memory on either side.
 
-- The bug: a **streamed** export returns a `{streamed:true}` marker rather than a Blob, and `FileReader.readAsDataURL` throws on it — so any export that streamed *broke* this path instead of extending it.
-- The ceiling: base64 of a ten-minute 1080p video is a ~1.6 GB string before JSON transport. No memory fix reaches that.
-- But the ceiling was never the MCP response. This server already wrote video and PDF to a file above 500 KB and handed back a `filePath` — the only real limit was the single `page.evaluate` return value. So the paging belongs *inside* the tool: the studio holds the encoded file in its export store and returns an id, and the server pages it into the file it was going to write anyway. One tool call, one `filePath`, at any size, with at most one 4 MB chunk in memory on either side. An agent-facing pager would only have exposed a transport limit the agent cannot act on.
-- `duration` goes from a 60-second cap to **600**. Ten minutes was unreachable regardless of how the bytes came back, so the cap was the other half of the ceiling. GIF keeps its own 15-second cap: it has a different encoder and does not stream.
-- Failure leaves the export **held**. The store is the only copy, so the error names the id and the bytes reached, deletes the partial file, and does not release. An eviction mid-read is reported as an eviction, never as a missing file, and re-exporting stays the caller's decision.
-- **This needs a studio with the export store** — `exportToStore` / `readExport` / `releaseExport`, which are live in the engine. An older studio takes the buffered path exactly as before, and both of its failures are now *named* instead of fatal: the marker says it streamed and there is nothing to page it from, and an export past a 96 MB inline ceiling gives its size, the ceiling and what to do. That ceiling sits above what the buffered path could already deliver, so nothing that worked before starts refusing.
+- A **streamed** export works on this path; it used to fail.
+- `duration` goes from a 60-second cap to **600**. GIF keeps its own 15-second cap: it has a different encoder and does not stream.
+- Failure leaves the export **held**. The error names the id and the bytes reached, deletes the partial file, and does not release. An eviction mid-read is reported as an eviction, never as a missing file, and re-exporting stays the caller's decision.
+- **This needs a studio with the export store** — `exportToStore` / `readExport` / `releaseExport`. An older studio takes the buffered path exactly as before, and both of its failures are named: a streamed export with nothing to page it from, and an export past a 96 MB inline ceiling, with its size, the ceiling and what to do. Nothing that worked before starts refusing.
 
-**`pinepaper_instantiate_ontology` builds through the studio's own compiler.** The server-side port placed items as boxes — no paint, no text, no keyframes, no masks. The engine's compiler reads every node facet and builds through the template loader's own paths, which is the round trip the studio's pixel tests verify. The box loop survives only as the fallback for studios that predate the facade, and says what it lost.
+**`pinepaper_instantiate_ontology` builds through the studio's own compiler**, with paint, text, keyframes and masks, rather than placing items as boxes. The box layout survives only as the fallback for studios that predate the compiler, and says what it lost.
 
-- **A failed image reported success.** The door returned three of the counts the compiler gives it and dropped nine, `imagesFailed` among them — so a raster that never decoded read back as `success: true` with a full `itemIds` array. All the counts are surfaced now, and `imagesFailed` alone is enough to make the call unsuccessful, whether or not the compiler also logged an error diagnostic.
+- **A failed image is reported.** All the compiler's counts are returned, and `imagesFailed` alone is enough to make the call unsuccessful.
 
-**The design graph keeps the recipes for everything code drew.** Three kinds of node have no geometry to round-trip, because code drew them and the code's inputs *are* their geometry. The graph kept a generator's name and not its parameters — enough to name a generator, not enough to re-run one.
+**The design graph keeps the recipes for everything code drew.** Generator output, meshes and the 3D stage have no geometry to round-trip, so the graph now keeps their inputs.
 
 - Nodes now carry `generator`, `generatorParams` and `generatorRole`; a mesh carries `meshProvenance` (`op`, the node it was derived from, and the options); the 3D stage rides at document level as `world`. All of it reaches the JSON-LD.
-- The parameters have to be the **merged** set. What a generator hands its registry is empty, or two keys of thirty for the GPU generators, and a recipe built from that names a generator it cannot reproduce — which is indistinguishable from a working one until someone re-runs it.
-- `pp:world` is a **sibling** of `pp:generator`, never nested inside it. A World3D scene has no generator, so a stage read inside `if (generator)` is dropped from exactly the scenes that cannot rebuild without it.
+- `generatorParams` is the **merged** parameter set, so a recipe can re-run its generator.
+- `pp:world` is a **sibling** of `pp:generator`, never nested inside it, so a World3D scene, which has no generator, keeps its stage.
 
-**Relation presets are adoptable.** `pinepaper_add_relation` takes a `presetId` — a community motion someone already tuned, with its symbols exposed as knobs — instead of making a caller name a type and guess at params. The preset decides the relation type, and any symbol you omit takes the midpoint of its declared range, so a preset applies sensibly with no values at all. List them through the new `catalogue`, which also returns what this build **rejected**: a preset for a relation type this engine does not have is a named absence, where dropping it silently would read as the catalogue simply being smaller.
+**Relation presets are adoptable.** `pinepaper_add_relation` takes a `presetId` — a community motion someone already tuned, with its symbols exposed as knobs — instead of making a caller name a type and guess at params. The preset decides the relation type, and any symbol you omit takes the midpoint of its declared range, so a preset applies sensibly with no values at all. List them through the new `catalogue`, which also returns what this build **rejected**: a preset for a relation type this engine does not have is named, not dropped.
 
-**`pinepaper_query_capabilities` gains `catalogue`** — the eight registries the engine's own aggregate does not gather: rig presets, shader effects, stroke decorations, the precomp list, the image library, segment-edit kinds, shatter orders and world meshes. Each was a capability an agent had to guess at, which by this project's rule is the same as its not existing. A missing facade is named rather than answered with an empty list, because an empty list reads as "none exist" and that is a different, worse answer.
+**`pinepaper_query_capabilities` gains `catalogue`** — rig presets, shader effects, stroke decorations, the precomp list, the image library, segment-edit kinds, shatter orders and world meshes. A missing facade is named rather than answered with an empty list.
 
-**Four more reachable things, and a note on the ones that turned out not to be gaps.** `pinepaper_text_style` gains `cursive` (text written as a **stroked path** rather than set in a glyph, so draw-on animation and `outline_stroke` both apply to it), `wrap`/`unwrap` (break a text item to a width, reversibly), and `to_collage` (convert an *existing* text item in place). `pinepaper_equation_path` gains `solveOde` — integrate an ODE and get the **trajectory back as data** rather than a drawn path, to inspect, feed to a path, or drive keyframes with.
+**Four more reachable things.** `pinepaper_text_style` gains `cursive` (text written as a **stroked path** rather than set in a glyph, so draw-on animation and `outline_stroke` both apply to it), `wrap`/`unwrap` (break a text item to a width, reversibly), and `to_collage` (convert an *existing* text item in place). `pinepaper_equation_path` gains `solveOde` — integrate an ODE and get the **trajectory back as data** rather than a drawn path, to inspect, feed to a path, or drive keyframes with.
 
-What was *not* a gap is worth saying too, because it was on the list: `createFoldedText`, `createGradientText`, `createMagazineText`, `createPaperCutText` and `createTileText` are one-line wrappers over the letter-collage styles this server already offers, and `plotFunction`/`plotParametric`/`plotSurface` wrap three generators it already exposes. A method-name diff cannot tell "no tool reaches this" from "a tool reaches it under another name."
+`createFoldedText`, `createGradientText`, `createMagazineText`, `createPaperCutText` and `createTileText` are covered by the letter-collage styles this server already offers, and `plotFunction`/`plotParametric`/`plotSurface` by three generators it already exposes.
 
-**Animated character parts no longer jump the moment they start moving.** `pinepaper_character` places each part at its path's bounding-box centre — the point PinePaper's `position` names — while the keyframe tracks were anchored on the depiction's declared anchor. The two are not the same point, so every animated part snapped between them as soon as its t=0 keyframe evaluated: measured at 19.6px for a pigeon's beak, which detaches it from the head. A track is relative motion around a base, so re-basing it on the centre the part was actually placed at preserves every displacement and removes the snap — now 0.000000px, with a test that also checks the performance did not flatten into a constant in the process.
+**Animated character parts no longer jump the moment they start moving.** `pinepaper_character` bases each part's keyframe track on the point the part is placed at (its bounding-box centre, the point `position` names), so a part no longer snaps when its t=0 keyframe evaluates.
 
-**A concept that inherits performs and inks like the one it inherits from.** Two defects in the same resolver, both measured. Channels were read off the concept alone, so `pp:Bus` — which composes `pp:Vehicle`'s parts and inherits its `jounce` and `travel` — returned **zero tracks** with every beat reported ignored, while claiming success. And ink was keyed on the concept *requested* rather than the depiction actually composed, so `pp:Bus` drew 0 stroked parts where `pp:Vehicle`, the same geometry, drew 3 — the "flat art dropped into an inked scene reads as pasted in" failure the ink exists to avoid, hitting exactly the concepts that inherit rather than declare. Both now match their parent measure for measure, `pp:House` included.
+**A concept that inherits performs and inks like the one it inherits from.** Channels and ink are resolved through inheritance, so `pp:Bus` performs `pp:Vehicle`'s `jounce` and `travel` and is inked like it, `pp:House` included.
 
-**`pinepaper_character` stops silently ignoring four arguments it documents.** `position`, `scale`, `palette` and `ink` were all handled by the resolver and absent from the schema, so zod stripped them and a call written the way the rest of this vocabulary reads landed dead-centre at the default size — the precise outcome the resolver's own comment says must not happen.
+**`pinepaper_character` accepts four arguments it documents**: `position`, `scale`, `palette` and `ink`. They used to be dropped.
 
-**Two production advisories cleared, both found by validating the release rather than by anything failing.** `fast-uri` (HIGH — host confusion via skipped IDN canonicalization, SSRF via malformed IPv6 normalization, SSRF via repeated hostname percent-decoding, host confusion via percent-encoded scheme normalization) and `hono` (MODERATE — `toSSG()` writing outside its output directory, unbounded dot-notation nesting in `parseBody()`, a query parser reading past the URL fragment). Both arrive transitively and are pinned to floors in `overrides`, so neither resolver can drift back; both lockfiles re-resolved and `npm audit --omit=dev` reports zero.
+**Two production advisories cleared.** `fast-uri` (HIGH — host confusion via skipped IDN canonicalization, SSRF via malformed IPv6 normalization, SSRF via repeated hostname percent-decoding, host confusion via percent-encoded scheme normalization) and `hono` (MODERATE — `toSSG()` writing outside its output directory, unbounded dot-notation nesting in `parseBody()`, a query parser reading past the URL fragment). Both arrive transitively and are pinned to floors in `overrides`.
 
-**`pinepaper_design_medium`'s thread surface is now the whole engine's, and the second tool over it is gone.** `pinepaper_create_stitchcraft` was removed: **all six** of its presets dispatched into the same `ThreadPainting` module `apply_thread` already reaches — `embroidery_satin` → satinBetween/fillRegion, `running_seam` → runningStitchContour, `cross_stitch` → crossStitchFill, `stem_outline` → stemAlong, `seed_texture` → seedFill, `needlepainting` → fillRegion. Two tools over one engine is exactly the drift this surface keeps paying to remove.
+**`pinepaper_design_medium`'s thread surface is now the whole engine's, and `pinepaper_create_stitchcraft` is removed.** All six of its presets are reached through `apply_thread`: `embroidery_satin` → satinBetween/fillRegion, `running_seam` → runningStitchContour, `cross_stitch` → crossStitchFill, `stem_outline` → stemAlong, `seed_texture` → seedFill, `needlepainting` → fillRegion.
 
-- `apply_thread` now offers **all six stitches the engine publishes**, not four: `runningSeam` and `crossStitch` were missing, and they are what a caller reaching for stitchcraft wanted. It also gained the per-stitch parameters `STITCH_OPS` declares and nothing named — `slant`, `overlap`, `stagger`, `gapLen`, `gridSize`. `slant` is the one that matters most: a satin fill laid at a slant is what separates embroidery from ruling.
-- `roughness` is hand wobble, applied by the tool *after* the engine lays the stitches, since the engine has no such option. Every point of every stitch takes its own phase off the seed, so a long contour wobbles along its whole length rather than shearing at one end, and a given seed sews the same irregularities every run.
+- `apply_thread` offers **all six stitches the engine publishes**, including `runningSeam` and `crossStitch`. It also gained the per-stitch parameters `slant`, `overlap`, `stagger`, `gapLen` and `gridSize`. `slant` is the one that matters most: a satin fill laid at a slant is what separates embroidery from ruling.
+- `roughness` is hand wobble, applied by the tool *after* the engine lays the stitches. Every point of every stitch takes its own phase off the seed, so a long contour wobbles along its whole length rather than shearing at one end, and a given seed sews the same irregularities every run.
 - `pp:Stitchcraft` points at `pinepaper_design_medium` now.
-- **And the list has one definition.** It had four copies here — two Zod enums and their two JSON mirrors — so correcting one left `pinepaper_compose` unable to ask for two stitches `apply_thread` could. The engine had the identical split for the identical reason on the same day: `MEDIA.thread.stitches` was hardcoded to the same stale four while `STITCH_OPS` published six. Two repos, four copies, one list, drifted the same direction — because neither read the published table. It is `THREAD_STITCHES`, declared once and spread, with a test asserting every served copy matches.
-
-*Two corrections to this note, made in place rather than quietly edited.*
-
-The removal was first justified as a tool "built on a phantom", because `app.applyStitchcraftToItem` had zero hits in the engine. The grep was accurate and the inference was not, twice over: the capability is real — it lives in `js/core/StitchcraftPresets.js`, imported as a module by the code runner and never exposed as an `app.*` method — and it returned zero hits only because that file was unpushed when the search ran. A missing method and an unpushed commit look identical to a grep and call for opposite responses. The redundancy was always the real reason, and it is the better one.
-
-The replacement enum was then built by scraping quoted strings out of `ThreadPainting.js`, which is not the same thing as reading what it publishes. `STITCH_OPS` is the vocabulary, and it holds exactly six names. The scrape added eight that are planner functions and field kinds — `satinBetween`, `fillRegion`, `radial`, `spine` and the rest, every one of which `applyThreadPainting` refuses — and it dropped `runningSeam` and `crossStitch`, which are real. For one commit this surface advertised eight stitches that error and hid two that work, while removing the tool that had offered them. Enum parity means diffing against the published vocabulary, not against the file.
+- `pinepaper_compose` and `apply_thread` offer the same stitch list.
 
 **New tool: `pinepaper_design_system`** — the design vocabulary as data, and eighteen styles that build a scene. Two different things, kept apart because they are not the same claim:
 
 - A **design system** is a real, licensed, versioned product — Material Design 3, IBM Carbon, Polaris, Fluent 2, Spectrum, Primer, USWDS, GOV.UK and more. Twenty-one of them, as W3C DTCG tokens. `list_easings` returns every motion curve across all of them as a named easing with its licence — and with `pinepaper:authored` on the three we had to fill in, so a vendor's published curve and one of ours are never mistaken for each other.
 - An **aesthetic style** is a look: Bauhaus, Art Deco, Swiss, De Stijl, vaporwave, risograph, brutalist, Memphis, claymorphism, op art, pixel art. Forty-two named, eighteen of which `compose` a titled scene. `draw: false` returns the scene and the ops as data and draws nothing — read the composition before committing to it, the way `pinepaper_story`'s `distill` works.
 
-This runs in the server, not the browser: a design decision does not need the canvas to be open. The data is **vendored** from mcp-cloud by `scripts/sync-design-systems.mjs`, the same shape as the engine's stick-figure sync — one authored copy upstream, a mechanical mirror here, a sha256 in every header, and a provenance test that fails on a hand edit. A partial composition reports as a failure naming the elements that did not create, rather than as a success with half a poster.
+This runs in the server, not the browser: a design decision does not need the canvas to be open. A partial composition reports as a failure naming the elements that did not create, rather than as a success with half a poster.
 
 **New tools: `pinepaper_stick` and `pinepaper_story`.**
 
-- `pinepaper_stick` is the vendored stick-figure kit — a rigged figure posed, walking, travelling, holding a prop, with a garment and hair and a timeline of expressions, plus the floor and wall it stands on. Distinct from `pinepaper_character`, which places a figure from the *design graph* by concept. Its options were discoverable only by reading the engine's source. The geometry is vendored from mcp-cloud, which makes it a three-repo artifact, and the failure message says so — the fix for a missing kit is in another repository.
-- `pinepaper_story` turns prose into a scene. `distill` reduces an article to its beats and **draws nothing**, which is the half worth having on its own: read what the distiller made of the text, edit the beats, and only then assemble. Discovering that reading by looking at a finished scene is the expensive way round.
+- `pinepaper_stick` is the stick-figure kit — a rigged figure posed, walking, travelling, holding a prop, with a garment and hair and a timeline of expressions, plus the floor and wall it stands on. Distinct from `pinepaper_character`, which places a figure from the *design graph* by concept.
+- `pinepaper_story` turns prose into a scene. `distill` reduces an article to its beats and **draws nothing**: read what the distiller made of the text, edit the beats, and only then assemble.
 
-**New tool: `pinepaper_interchange`** — Lottie, dotLottie, GLB, BVH and PNG sequence. `pinepaper_agent_export` covers the *platform* formats sized for Instagram or YouTube; these are the ones another tool reads, and they had no tool at all. Import is here too, because a format you can only write is half a bridge.
+**New tool: `pinepaper_interchange`** — Lottie, dotLottie, GLB, BVH and PNG sequence. `pinepaper_agent_export` covers the *platform* formats sized for Instagram or YouTube; these are the ones another tool reads. Import is here too.
 
-- `exportGLB` and `exportBVH` refuse through `console.warn` and a falsy return, and the production build strips the console — over MCP that is a silent nothing. Both preconditions are checked before the call and named: "no perspective objects to export — create one with `createObject3D` first", "no rig to export — create a skeleton first".
+- `exportGLB` and `exportBVH` preconditions are checked before the call and named: "no perspective objects to export — create one with `createObject3D` first", "no rig to export — create a skeleton first".
 
-**New tool: `pinepaper_sound`** — synthesis, and the drawing that is the same object. The engine carries a whole audio graph and nothing reached it; `pinepaper_audio_beats` *analyses* audio that already exists, and this *makes* audio.
+**New tool: `pinepaper_sound`** — synthesis, and the drawing that is the same object. `pinepaper_audio_beats` *analyses* audio that already exists; this *makes* audio.
 
 - Tones, chords (by name, with the Hz readable without playing), named percussion and SFX, and plain-language descriptions — `from_text` resolves "a soft warm bell on A4" to a spec **without** playing it, so a caller can inspect or edit before committing.
 - **Sound and drawing are one object, both ways.** `create` draws a sound *as* a waveform path: edit the path and the timbre changes with it. `timbre_from_path` reads any drawn path back as harmonic content — a curve someone drew by hand becomes the partials of a note.
-- `timbreFromPath` answers a flat single-partial timbre for anything that is not a path with length, which is a legitimate timbre *and* the refusal, indistinguishable once returned. So the item is checked before the call and a non-path is refused by name.
+- `timbre_from_path` refuses an item that is not a path with length, by name.
 
-**New tool: `pinepaper_motion`** — the generators' Animation knob, pointed at anything. The motion engine every generator's own animation runs on was reachable from the code console and from custom generators, and from no tool call.
+**New tool: `pinepaper_motion`** — the generators' Animation knob, pointed at anything.
 
-- A **group** motion (drift, sway, rotate, pulse, wave, bounce) moves the target as one. A **field** motion (ripple, breathe, undulate) sweeps a crest *through* the children from an origin, with a chosen waveform — a wave passing through a crowd rather than a crowd moving together. Nothing else on this surface could do the second kind: `pinepaper_animate` applies a loop preset to one item.
-- `action: 'list'` returns the engine's own catalogue. `motion` is deliberately a free string rather than an enum: pinning the names here is exactly how `add_relation` came to list 39 of the engine's 134 relations.
+- A **group** motion (drift, sway, rotate, pulse, wave, bounce) moves the target as one. A **field** motion (ripple, breathe, undulate) sweeps a crest *through* the children from an origin, with a chosen waveform — a wave passing through a crowd rather than a crowd moving together. `pinepaper_animate` applies a loop preset to one item.
+- `action: 'list'` returns the engine's own catalogue. `motion` is a free string rather than an enum, so the engine's motions are all accepted.
 - Origins include `random` (every element on its own phase — a twinkle, not a wave) and `roam` (hopping between the corners and the centre); pass a `seed` to make `random` reproducible.
-- The waveform `spike` is a narrow bump. It was called `pulse` until the engine noticed one word was naming both a waveform and an animation; saved scenes still carry the old spelling and it is still accepted, but it is not offered as a choice.
+- The waveform `spike` is a narrow bump. Its old name, `pulse`, is still accepted from saved scenes, but it is not offered as a choice.
 
-**New tool: `pinepaper_path`** — the destructive path operations Paper.js has always had and nothing here could reach. Booleans (`unite`, `subtract`, `intersect`, `exclude`, `divide`), `simplify`, `outline_stroke`, `toggle_closed`, repeat `pattern`s (concentric, radial, grid, extrude), `get_geometry`, and a lock.
+**New tool: `pinepaper_path`** — the destructive path operations Paper.js has always had. Booleans (`unite`, `subtract`, `intersect`, `exclude`, `divide`), `simplify`, `outline_stroke`, `toggle_closed`, repeat `pattern`s (concentric, radial, grid, extrude), `get_geometry`, and a lock.
 
-- They live apart from `pinepaper_modify_item` on purpose: modify restyles an item and keeps its id, while every action here changes what items *exist*. A boolean **consumes its operands** — they stop existing, and their relations and keyframes go with them. The tool description says so, because a caller who reads a boolean as a restyle loses work.
+- They live apart from `pinepaper_modify_item` on purpose: modify restyles an item and keeps its id, while every action here changes what items *exist*. A boolean **consumes its operands** — they stop existing, and their relations and keyframes go with them. The tool description says so.
 - `outline_stroke` is the one worth knowing about: it turns a stroked line into a filled shape of the same width, which is what you do before exporting to a format with no stroke model, or before a boolean against a line.
-- Each refusal is the engine's own — "a boolean needs at least two paths", "that path has no stroke to outline", "simplify needs a path" — passed through rather than reworded, because two wordings for one condition is the defect this project keeps fixing. The single exception is `get_geometry`, whose facade returns a bare `null`; that one place supplies a wording.
+- Each refusal is the engine's own — "a boolean needs at least two paths", "that path has no stroke to outline", "simplify needs a path" — passed through as written. `get_geometry`, whose engine call returns a bare `null`, supplies its own wording.
 
-**`pinepaper_world3d` gains the mesh half, the import half and the physics half — 33 actions.** The graph learned to record `meshProvenance` above, and nothing could author a mesh: it could describe a thing the tool surface could not make.
+**`pinepaper_world3d` gains the mesh half, the import half and the physics half — 33 actions.**
 
-- `extrude_path` sweeps a canvas path along a depth; `lathe_path` revolves its profile. The path itself is untouched — the mesh is new, and the engine records the op, the source path and the options as the mesh's provenance, so a captured scene can rebuild it rather than merely recognise it. **The option names on this action are exactly the names in that record**, pinned by a test, so `meshProvenance.opts` spreads straight back in.
-- Lights (`add_light` / `set_light` / `remove_light` / `list_lights`) and shared materials (`add_material` / `set_material` / `remove_material` / `list_materials`), plus `list_meshes` and `remove_mesh`. At most 8 point lights exist at once: the shader array is fixed-size, so a ninth is refused by name rather than ignored.
-- **`rotY` is radians, and says so.** It is stored raw and handed to `cos()`/`sin()` in the shader with no conversion anywhere on the path — an exception to the degrees convention the rest of this surface follows, and the sort of thing that silently produces a scene rotated by a factor of 57. `rotYDegrees` is the convenience spelling and is folded in before the engine sees it. (`arc` on `lathe_path` *is* degrees; the engine converts that one.)
+- `extrude_path` sweeps a canvas path along a depth; `lathe_path` revolves its profile. The path itself is untouched — the mesh is new, and the engine records the op, the source path and the options as the mesh's provenance, so a captured scene can rebuild it. **The option names on this action are exactly the names in that record**, so `meshProvenance.opts` spreads straight back in.
+- Lights (`add_light` / `set_light` / `remove_light` / `list_lights`) and shared materials (`add_material` / `set_material` / `remove_material` / `list_materials`), plus `list_meshes` and `remove_mesh`. At most 8 point lights exist at once; a ninth is refused by name rather than ignored.
+- **`rotY` is radians, and says so** — an exception to the degrees convention the rest of this surface follows. `rotYDegrees` is the convenience spelling and is folded in before the engine sees it. (`arc` on `lathe_path` *is* degrees.)
 - **Import and navigation.** `import_obj` and `import_gltf` bring real geometry in; `list_mesh_clips` and `set_mesh_clip` play what a skinned model arrived with. `set_nav_target` decides whether the pointer drives the 2D canvas or the 3D world, `ground_height` and `canvas_to_ground` and `world_to_canvas` convert between them, `raycast` picks, and `dolly_camera` / `pan_camera` move the view.
-- **Physics in the world**, distinct from `pinepaper_physics` (which is the 2D `physicsWorld`) and deliberately narrower: a sphere or capsule under gravity, colliding with terrain, objects, actors and imported meshes. No stacking solver and no joints. `step_physics` reports the contacts made and the bodies removed — and returns `{contacts: [], removed: []}` with *no world*, which is exactly what a quiet step returns, so the guard is what separates them.
-- **Several of those facades answer `null` — or `0` — when there is no world**, which is indistinguishable from a real answer: ground really can be at height 0, and a ray really can hit nothing. Each is guarded ahead of the call, so "there is no world" never arrives disguised as a measurement. Once past the guard, a null from `raycast` can only mean a miss, and is reported as one.
-- **`add_object` stops advertising knobs that reach no pixel.** It offered `metalness`, `roughness` and `emissiveIntensity` — but a plain object is drawn by the prop shader, which declares no such uniform, so those were stored, listed and ignored. They render on the mesh path only, and the description now says which is which instead of letting a caller set one and see nothing.
+- **Physics in the world**, distinct from `pinepaper_physics` (which is the 2D `physicsWorld`) and deliberately narrower: a sphere or capsule under gravity, colliding with terrain, objects, actors and imported meshes. No stacking solver and no joints. `step_physics` reports the contacts made and the bodies removed.
+- **With no world, these actions say there is no world** rather than answering `null` or `0`, which would read as a real ground height or a miss. Once past that check, a null from `raycast` means a miss, and is reported as one.
+- **`add_object` documents which material knobs render.** `metalness`, `roughness` and `emissiveIntensity` render on the mesh path only; a plain object ignores them.
 
-**`attracts` was live in the engine and unnameable here.** The relation-parity guard compares the tool enum against a fixture of the engine's relation map — but the fixture is copied by hand, so the guard passed while the engine moved. The fixture is refreshed and `attracts` is callable. The exclusion list that keeps tool-emitted families (`deform_*`, `effect_*`, `geo_*`, the rigging set) out of `add_relation` is unchanged, and still written down with its reason.
+**`attracts` is callable** in `pinepaper_add_relation`.
 
-**`pinepaper_character` was defined and dispatched nowhere.** It shipped in 1.6.7 as a schema with no handler behind it — the worst version of the problem this project keeps naming, because the tool *listed*. It is wired now, and a test fails the build if any defined tool has nothing dispatching it.
+**`pinepaper_character` is wired.** It shipped in 1.6.7 with no handler behind it; it works now.
 
-**Four chart types classified as `pp:Group`.** The graph's type lookup lowercased the item type before consulting its map, so every camelCase key in that map was unreachable — `barChart`, `lineChart`, `scatterPlot` and `areaChart` answered `pp:Group` instead of their own types. Nothing errored; a caller got a readable graph of the wrong thing. The lookup tries the key as spelled before folding case, and a test now asserts every key in the map is reachable, so the next camelCase key the engine adds fails a test instead of quietly answering `pp:Group`.
+**Four chart types are classified correctly.** `barChart`, `lineChart`, `scatterPlot` and `areaChart` answer their own types in the design graph, not `pp:Group`.
 
-**The error path could throw while reporting an error.** Canvas-state capture promises never to throw and returns whatever the studio handed back, but the formatter read its fields unguarded — so a partial state replaced a real failure with a `TypeError` from the error path itself. Every field is read defensively now.
+**Reporting an error can no longer throw** when the studio hands back a partial canvas state.
 
-**The instrument catalogue stopped being a ceiling, and the soundtrack can be rendered.** Five audio facade methods landed in the engine after `pinepaper_sound` was written, and the tool could list and play the seventeen built-in sounds and nothing else — so a rhodes, a koto or a taiko was unreachable, while the engine's own comment calls those tables "a curated starting set, not a claim that music contains six instruments."
+**The instrument catalogue is open, and the soundtrack can be rendered.**
 
-- `define_instrument`, `define_percussion` and `define_sfx` register a sound at runtime. It is first-class from then on: `listInstruments()` reads the live table, so it appears in the `list_*` catalogues and plays by name like a built-in. The response returns the **canonical** name — registration normalises to `[a-z][a-z0-9_-]`, so a model that registers `Rhodes` and plays `Rhodes` is naming something that does not exist.
-- The engine's rules are mirrored rather than tightened. A melodic instrument needs a partial table because one without renders silence; percussion and SFX may be **pure noise**, because a hat and a whoosh are, and tightening that would refuse exactly the sounds the relaxation exists for. `pitch: {from, tau}` is carried through — the glide *is* the drum, and without it a defined kick comes out a beep.
-- `pinepaper_agent_export` takes **format: `wav`** — the soundtrack on its own, off the visual path. No platform preset resolves to it, so a request for a picture can never come back as audio; it has to be asked for by name. `framing: camera` and the audio knobs on a visual format are *rejected* rather than ignored, because silently dropping them leaves a caller believing something untrue about the output, and `estimateOnly` reports confidence `exact` — uncompressed PCM size is arithmetic, and a model would only be less true. The empty case distinguishes two things the engine distinguishes: a scene with **uploaded** audio renders to nothing here (the offline renderer bakes only what it can synthesize) and is routed to mp4/webm, which mux it — telling that caller "no audio" would be false.
-- `render_soundtrack` mixes every placed sound to a WAV **offline** — no Web Audio, no playback, which is what makes it work in a headless studio — and writes it to a file through the same path video and PDF take. An empty scene is refused by name instead of producing a silent file, and any sound that could not be mixed is reported as `dropped`: a soundtrack missing a track otherwise looks exactly like a complete one.
+- `define_instrument`, `define_percussion` and `define_sfx` register a sound at runtime. It is first-class from then on: it appears in the `list_*` catalogues and plays by name like a built-in. The response returns the **canonical** name — registration normalises to `[a-z][a-z0-9_-]`, so use the returned name to play it.
+- A melodic instrument needs a partial table; percussion and SFX may be **pure noise**, because a hat and a whoosh are. `pitch: {from, tau}` is carried through — the glide *is* the drum.
+- `pinepaper_agent_export` takes **format: `wav`** — the soundtrack on its own, off the visual path. No platform preset resolves to it, so it has to be asked for by name. `framing: camera` and the audio knobs on a visual format are *rejected* rather than ignored, and `estimateOnly` reports confidence `exact`. A scene with **uploaded** audio renders to nothing here (the offline renderer bakes only what it can synthesize) and is routed to mp4/webm, which mux it.
+- `render_soundtrack` mixes every placed sound to a WAV **offline** — no Web Audio, no playback, which is what makes it work in a headless studio — and writes it to a file through the same path video and PDF take. An empty scene is refused by name instead of producing a silent file, and any sound that could not be mixed is reported as `dropped`.
 
-**Eleven shapes the engine draws were reachable from nothing.** FxTool's `ShapeRegistry` registers 34 shapes and `create()` delegates any of them. Flowchart, UML and network route through `pinepaper_create_diagram_shape`, so 23 were callable — and the other eleven appeared in no tool enum anywhere: `disk`, `circle-outline`, `arrow-right`, and the **entire** annotation set (`speech-bubble`, `speech-bubble-square`, `speech-bubble-pointed`, `thought-bubble`, `comment-box`, `callout-box`, `double-bubble`, `quote-bubble`). The renderer was never the limit: `create()` already forwards `tailDirection` and `tailSize`, parameters that exist only for bubbles. So an agent asked for a comic panel or an annotated diagram had to hand-build the outline or decline, for a shape the engine had the whole time. `itemType` goes 17 → 28, each one documented with the engine's own description rather than a guess, and the emitted code is *executed* against a stub in the suite — reading a spread operator and inferring the rest is how a widened enum ships a dead door.
+**Eleven more shapes are reachable**: `disk`, `circle-outline`, `arrow-right`, and the annotation set (`speech-bubble`, `speech-bubble-square`, `speech-bubble-pointed`, `thought-bubble`, `comment-box`, `callout-box`, `double-bubble`, `quote-bubble`). Bubbles take `tailDirection` and `tailSize`. `itemType` goes 17 → 28, each one documented with the engine's own description.
 
-**The media list advertised seven of nine.** `hatch` and `watercolor` — both native fidelity, and `hatch` has its own `apply_hatch` action in the same tool — were missing from the served JSON description while the Zod copy beside it and the agent guide both listed them. Three copies, and the stale one was the copy a model reads. `pinepaper_compose`'s two-medium enum was checked against the engine for the same reason and is correct: `COMPOSABLE_MEDIA` is frozen at `['vector','thread']`, and both tables are fixtures now.
+**`hatch` and `watercolor` are in the media list** the tool serves.
 
-**A scene read could be 500 items of 800 and say nothing.** `exportCanvasOntology` returns the true `itemCount` beside an item list capped at `maxItems`, and `childCount` beside a capped children array — so a partial answer was indistinguishable from a complete one unless the caller thought to compare two fields that look like they agree. Truncation is now reported when, and only when, something was clipped: both numbers, the knob to raise, and what to do past 500 where the cap truncates rather than paginates. An older studio that omits `itemCount` is reported as unknown, never as partial.
+**A truncated scene read says so.** `exportCanvasOntology` returns an item list capped at `maxItems` and a children array capped likewise. Truncation is now reported when, and only when, something was clipped: both numbers, the knob to raise, and what to do past 500 where the cap truncates rather than paginates. An older studio that omits `itemCount` is reported as unknown, never as partial.
 
-**The server's own identity string banned two tools it ships.** `SERVER_INFO.description` carried a flat prohibition on producing HTML or React — no qualifier, no tool named — while this server ships `pinepaper_export_widget_html` and `pinepaper_export_widget`, which produce exactly those. That string is the first text a client shows a model, before any tool, every session. Same defect as the `agent_start_job` description fixed above, in the widest-read place available. The rule is substitution, not format — and the prohibition is described here rather than quoted, because the guard flags a banned imperative in this README too, and it is right to: a model reads the sentence, not the quotation marks around it. The guard that catches it had been reading two surfaces out of four; it now sweeps all 19 resources, every prompt, all three verbosity tiers, the manifest and this README, and its liveness floor compares against the declared lists name by name rather than counting.
+**The server's description no longer forbids HTML or React output**, which `pinepaper_export_widget_html` and `pinepaper_export_widget` produce. The rule is substitution, not format.
 
 ## What's new in 1.6.7
 
-**Four more item-stage shader effects** — `electric_arc`, `vortex`, `rain_veil`, `caustics` (ABYSSAL's noise library). The `item` shader stage went from four built-ins to eight and nothing here named the new half.
+**Four more item-stage shader effects** — `electric_arc`, `vortex`, `rain_veil`, `caustics`. The `item` shader stage has eight built-ins.
 
-**`on_key_fire` now matches a chord exactly.** Its modifier tests were one-way — they required a modifier that was asked for but never rejected one that was not — so `{ key: 'Enter' }` fired on Ctrl+Enter, Shift+Enter and Cmd+Enter alike, and `{ key: 's' }` fired on the browser's own Ctrl+S. Those are different intents. The relation's documentation says so now, along with the focus gate that keeps it from taking keys from the rest of the page. (Reported from this repo during the relation audit; fixed engine-side.)
+**`on_key_fire` matches a chord exactly.** `{ key: 'Enter' }` no longer fires on Ctrl+Enter, Shift+Enter or Cmd+Enter, and `{ key: 's' }` no longer fires on the browser's own Ctrl+S. The relation's documentation says so now, along with the focus gate that keeps it from taking keys from the rest of the page.
 
-**Three appliers that failed in silence now report.** The engine's `animate`, `applyAnimatedMask` and `applyCutoutStyle` refused an unknown key only through `console.warn`, and the production build strips the console — while returning values identical between success and failure (`undefined` either way, a Paper Group either way, and the very item it was given). Over MCP, where there is no console to read, an unknown key left the canvas unchanged and told every caller it had worked.
+**Three appliers report their refusals.** A refused animation type, a mask that applied but will never animate, and a cutout preset that returned the item untouched are all reported as failures, each carrying the requested value **and the known list**, so a caller can correct itself without a second round trip.
 
-The engine now records the refusal on the item it already hands back, and these tools read it: a refused animation type, a mask that applied but will never animate, and a cutout preset that returned the item untouched are all reported as failures, each carrying the requested value **and the known list**, so a caller can correct itself without a second round trip.
+**New tool: `pinepaper_character`** — place a figure from the graph and direct it.
 
-**New tool: `pinepaper_character`** — place a figure from the graph and direct it. The character layer was reachable from the cloud's build script and nowhere else, which by this project's own rule means it did not exist: an MCP client, a cloud caller and a small on-device model all see these schemas and nothing behind them.
-
-- It replaces roughly thirty exactly-right calls — create the skeleton, add each bone with the right parent and angle, create each shape, attach each to the right bone, then author poses — where one mistake anywhere leaves a broken figure. That volume of exactly-right output is the reported reason characters do not work for smaller models.
+- One call replaces roughly thirty exactly-right calls — create the skeleton, add each bone with the right parent and angle, create each shape, attach each to the right bone, then author poses — which makes characters practical for smaller models.
 - Direction is declarative beats: `{ concept: "pp:Pigeon", at: {...}, height: 300, beats: [{ at: 0, channel: "bob", until: 8 }, { at: 1.4, channel: "blink" }] }`.
 
-**`create_item` gains `shader` and `field` item types.** The cloud renderer has drawn shaders and parametric fields for months, reachable only by hand-writing a scene document — so the capability existed for whoever writes the build script and for nobody else.
+**`create_item` gains `shader` and `field` item types.**
 
-- The description names the parameters and the expression variables a field is written in: a parameter nobody can discover is the same as a parameter that is not there.
-- `bornAt`/`ttl` are documented on `properties`. They always passed through (`properties` is a free record) and nothing mentioned them, so no caller could build a piece that cuts between shots — which is why the only multi-shot pieces that exist had their shots inferred from a naming convention in a build script.
-- **A surface is not a shape**, and the ontology now says so instead of filing these under Path because they also end up as pixels: `pp:CanvasSurface`, with `pp:ShaderSurface` and `pp:ParametricField` under it. A shape is built as an item and drawn from its geometry; a surface is evaluated as the frame is drawn.
+- The description names the parameters and the expression variables a field is written in.
+- `bornAt`/`ttl` are documented on `properties`, so a piece can cut between shots.
+- **A surface is not a shape**, and the ontology says so: `pp:CanvasSurface`, with `pp:ShaderSurface` and `pp:ParametricField` under it. A shape is built as an item and drawn from its geometry; a surface is evaluated as the frame is drawn.
 
+**New tool: `pinepaper_import_motion_capture`** — BVH import and retarget.
 
-**New tool: `pinepaper_import_motion_capture`** — BVH import and retarget. The engine has had `importBVH`/`retargetBVH` for releases and nothing exposed them; a model cannot use a capability no tool call reaches.
+- `mode: 'import'` builds a new skeleton shaped like the capture file. `mode: 'retarget'` drives an **existing** rig, so proportions stay the character's and only the motion comes from the clip.
+- Angles transfer as bind-pose deltas, so a T-posed CMU rest is not slammed onto a rig with a relaxed stance. Bones the alias table cannot place come back as `unmatchedSource`/`unmatchedTarget`, so a caller can build `boneMap` from the failure. `fps` defaults to 15.
 
-- `mode: 'import'` builds a new skeleton shaped like the capture file. `mode: 'retarget'` drives an **existing** rig, so proportions stay the character's and only the motion comes from the clip — that distinction is the reason the tool exists.
-- Angles transfer as bind-pose deltas, so a T-posed CMU rest is not slammed onto a rig with a relaxed stance. Bones the alias table cannot place come back as `unmatchedSource`/`unmatchedTarget` instead of silently driving half a rig, so a caller can build `boneMap` from the failure. `fps` defaults to 15 — CMU records at 120, and nobody wants 120 poses a second on a canvas timeline.
-
-**`pinepaper_rigging` gains the pose-motion half — 18 actions.** The engine had 26 pose methods; the tool exposed two. The pose library (`list_poses`, `load_pose`, `interpolate_poses`, `list_skeletons`), playback (`play_pose_sequence`, `stop_pose_sequence`, `apply_pose_transition`), procedural layers (`auto_walk`, `auto_breath`, `auto_idle`, `auto_jump`), root locomotion (`move_root`, `stop_root_track`), and the export/deform edges (`bake_animation`, `add_secondary_motion`, `skin_path`, `list_shape_keys`, `load_shape_key`). Each was checked against the engine source rather than its docs, which name tools that were never registered.
+**`pinepaper_rigging` gains the pose-motion half — 18 actions.** The pose library (`list_poses`, `load_pose`, `interpolate_poses`, `list_skeletons`), playback (`play_pose_sequence`, `stop_pose_sequence`, `apply_pose_transition`), procedural layers (`auto_walk`, `auto_breath`, `auto_idle`, `auto_jump`), root locomotion (`move_root`, `stop_root_track`), and the export/deform edges (`bake_animation`, `add_secondary_motion`, `skin_path`, `list_shape_keys`, `load_shape_key`).
 
 - **New capability: `stitch_poses`** — join clips into one continuous performance, entering a cyclic clip at the phase closest to where the previous one ended so the legs do not teleport mid-stride.
 
 **New tool: `pinepaper_design_medium`** — the third design axis: what physically makes the marks. Every medium declares a *fidelity*, and `resolve` refuses the ones it cannot honestly render rather than producing flat shapes in their colours. `apply_thread` renders an item as needlepainting; the direction field is what separates that from hatching.
 
-**New tool: `pinepaper_text_effect`** — 37 character-level text animations (terminaltexteffects' vocabulary, reimplemented in the engine from source). `list` returns the effects; `apply` explodes a text item into one animated item per character.
+**New tool: `pinepaper_text_effect`** — 37 character-level text animations, reimplemented in the engine from the terminaltexteffects vocabulary. `list` returns the effects; `apply` explodes a text item into one animated item per character.
 
 - The planner is pure and emits **keyframes**, so the result is ordinary animated items: it scrubs on the timeline, survives undo and session restore, and exports through the existing MP4 / SMIL / Lottie paths. Every effect ends at rest.
-- **It replaces the text item.** Unlike `pinepaper_text_style` (which adopts the text's registry id), this removes the original and returns the new per-character ids — so relations and keyframes on the source id do not survive. `keepSource: true` is the escape hatch. The tool is marked `destructiveHint` and says so in its description, because it inverts the id-preservation convention every neighbouring tool follows.
-- Resting characters are painted with a gradient across the text block by default (what the upstream effects actually do); `gradient: false` keeps the authored fill. `seed` defaults to 1, so a given text + effect + seed animates identically every run.
+- **It replaces the text item.** Unlike `pinepaper_text_style` (which adopts the text's registry id), this removes the original and returns the new per-character ids — so relations and keyframes on the source id do not survive. `keepSource: true` is the escape hatch. The tool is marked `destructiveHint` and says so in its description.
+- Resting characters are painted with a gradient across the text block by default; `gradient: false` keeps the authored fill. `seed` defaults to 1, so a given text + effect + seed animates identically every run.
 
-**Two more enums that named things the engine does not have.** Both were the same shape as the relation gap, found by diffing every validated enum against the engine rather than by anything failing.
+**Two enum fixes.**
 
-- **`canvasPreset` on the agent-flow tools** passed an export *platform* name (`instagram`, `youtube`, `web`) straight to `setCanvasSize`, which keys on `instagram-post` and `full-hd-1080p`. Seven of ten matched nothing: the engine fell through to its default, resized the artboard to 800×600, and recorded the preset as applied — so asking for an Instagram canvas got neither the size nor an error. Now mapped, and pinned by a test against the engine's preset list. The platform vocabulary is unchanged, because `instagram` is the right word for an export target and only the canvas-size use was wrong.
+- **`canvasPreset` on the agent-flow tools** maps an export *platform* name (`instagram`, `youtube`, `web`) to the canvas preset the engine knows (`instagram-post`, `full-hd-1080p`), so asking for an Instagram canvas gets that size. The platform vocabulary is unchanged.
 - **`pinepaper_modify_item` now documents `pathData`** — reshaping the geometry itself, not just its styling, so a traced or hand-drawn outline can be corrected without deleting and recreating the item (which would lose its id and every relation and keyframe pointing at it).
 
-**`pinepaper_animate` offered an animation that does not exist.** `slide` was in the enum, in three JSON schemas and in two prose lists. The engine has no such type — the real ones are `slideLeftRight` and `slideUpDown`. It accepted the value, wrote it to the item, and the driver's switch fell through: the item sat still while its own data claimed a slide, and the call reported success. The same enum hid twelve types that do work (`breathe`, `glow`, `jelly`, `path`, `shake`, `swing`, `scrollUp/Down/Left/Right`, and the two real slides), so the surface both invented one animation and concealed a dozen.
+**`pinepaper_animate` offers the animation types the engine has.** `slide` is gone (the real ones are `slideLeftRight` and `slideUpDown`), and `breathe`, `glow`, `jelly`, `path`, `shake`, `swing` and `scrollUp/Down/Left/Right` are offered.
 
-All 18 driver types are now offered, and a parity test pins the enum, every JSON-Schema copy of it, and the prose against a fixture of the engine's `ANIMATION_TYPES`. A unit test that asserted `slide` parses — pinning the bug in place — was corrected. Letter collages keep their own separate four-name vocabulary, which is not drift.
+All 18 driver types are now offered. Letter collages keep their own separate four-name vocabulary.
 
-**95 live relations were not callable.** `pinepaper_add_relation` offered 39 of the engine's 134, and the enum is a hard gate — a name missing from it is rejected at validation. The missing set was not a random 95: it was essentially the entire **interactive** vocabulary, every event-channel relation included, so the state-machine-via-relations capability was undiscoverable and unusable. `pinepaper_scene_graph` was emitting `on_click_fire` and `on_event_set_active` relations that an agent could not then create, inspect or recreate by hand.
+**42 more relations are callable.** `pinepaper_add_relation` now offers essentially the whole **interactive** vocabulary, so state machines built from relations can be created, inspected and recreated by hand, including the `on_click_fire` and `on_event_set_active` relations `pinepaper_scene_graph` emits.
 
-Nothing was broken at runtime, which is why it survived: the engine could do it and nothing could *name* it. For a model those are the same condition.
+- The additions: the input triggers (`on_click_fire`, `on_pointer_enter_fire`, `on_pointer_exit_fire`, `on_key_fire`), the full `on_event_*` reaction set including template-interpolated property writes and the persistent-store pair, the `on_enter_*`/`on_exit_*` proximity families, `exclusive_group` / `menubar_group`, and the behavioural relations `repels`, `wiggle`, `spring_follow`, `syncs_with`, `triggers_animation`, `connects_to`, `part_of`, `attached_to_tail`, `head_points_to`, `anchored_in_world`, `tours`, `synced_to_audio`, and `expresses` — which makes an imported layered character blink.
+- **Relations a dedicated tool emits stay out** — `deform_*`, `effect_*`, `geo_*`, `bone_*` and friends. Author those *through* that tool.
+- **The validator knows them**, so a scene that uses them is not reported as using an unknown relation.
+- The offered list is checked against the engine's registry in both directions.
 
-- **42 relations are now callable** — the input triggers (`on_click_fire`, `on_pointer_enter_fire`, `on_pointer_exit_fire`, `on_key_fire`), the full `on_event_*` reaction set including template-interpolated property writes and the persistent-store pair, the `on_enter_*`/`on_exit_*` proximity families, `exclusive_group` / `menubar_group`, and the behavioural relations `repels`, `wiggle`, `spring_follow`, `syncs_with`, `triggers_animation`, `connects_to`, `part_of`, `attached_to_tail`, `head_points_to`, `anchored_in_world`, `tours`, `synced_to_audio`, and `expresses` — which `pinepaper_import_layered_character` already promised would make an imported character blink, while the enum made it unnameable.
-- **Relations a dedicated tool emits stay out** — `deform_*`, `effect_*`, `geo_*`, `bone_*` and friends. The agent authors those *through* that tool, and a second name here would be a worse way to do the same thing. That exclusion list is written down with its reason, so the next engine diff doesn't re-litigate all 95.
-- **The map behind the validator was the same bug one layer down.** `RELATION_TYPE_MAP` gates "is this a known relation", so a relation callable but unmapped makes the validator report a perfectly valid scene as using an unknown one. 40 entries and 42 `pp:` edge definitions were backfilled from the engine's own descriptions.
-- **The real fix is the parity test.** The enum is duplicated across five tool schemas plus the zod schema, and nothing checked any copy against the engine or against each other. It's now pinned to a fixture of the engine's registry map, asserting in both directions — nothing offered that the engine cannot run, nothing runnable that the surface hides — and that all six copies agree. The additions are just this week's payload.
+The relation catalogue in the tool description now names families rather than all 80 members, and points at `pinepaper_query_capabilities { kind: 'relation' }` for the live list.
 
-The relation catalogue in the tool description now names families rather than all 80 members, and points at `pinepaper_query_capabilities { kind: 'relation' }` for the live list, which reads the registry instead of a list written down in prose.
-
-**Hatching reaches the tool surface** — `pinepaper_design_medium` gains `apply_hatch`, `list_flow_fields` and `list_hatch_options`. PinePaper could fill and it could stitch, and it could not hatch; the gap was already named in the thread-painting code, which notes that a constant stitch field "looks like hatching, which is a different medium."
+**Hatching reaches the tool surface** — `pinepaper_design_medium` gains `apply_hatch`, `list_flow_fields` and `list_hatch_options`.
 
 - **Hatching states value through line density, not colour.** The same shape at 6px spacing and at 3px reads as light and dark with nothing else changed. `gradient` makes the density fall off across the shape — a shaded ramp rather than a flat tone.
 - The straight ruling is what a printer makes; `flowField` is what makes it read as *drawn* — `hand` is the small correlated wander of a hand-drawn line, `waves` for water and hair, `spiral` for wood grain around a knot. `continuous` joins the whole set into one serpentine path.
-- Reimplemented from [p5.brush](https://github.com/acamposuribe/p5.brush)'s source (MIT, Alejandro Campos Uribe), **not vendored**: p5.brush is WebGL2-only and its output is raster, so vendoring it would put a second renderer in front of Paper's vector geometry and forfeit infinite-resolution scaling, SVG export and the relation graph. The maths is renderer-agnostic and is the part worth having.
-- Every refusal names its fix. The engine reports all five of its distinct failures as `console.warn`, which production strips — so the tool checks the shape first and answers "text has no outline, convert it with `pinepaper_text_style` first" or "distance is 400px against bounds 150x150" instead of a bare null. A group is hatched up to 40 paths and says so when there were more.
+- Reimplemented from [p5.brush](https://github.com/acamposuribe/p5.brush)'s source (MIT, Alejandro Campos Uribe) as vector geometry, so it scales without limit, exports to SVG and takes part in the relation graph.
+- Every refusal names its fix: "text has no outline, convert it with `pinepaper_text_style` first" or "distance is 400px against bounds 150x150". A group is hatched up to 40 paths and says so when there were more.
 
-**GSAP's vocabulary, PinePaper's engine.** An audit of GSAP's concept set against the 49 relations found most of it already present under other names — MotionPath is `moves_along_path`, MorphSVG is `morphs_to`, DrawSVG is trim paths, Physics2D is `spring_follow`, SplitText is the 37 text effects, nested timelines are precomps, and `wiggle` is richer than CustomWiggle. Five concepts were genuinely missing. They are adopted as **vocabulary, not as a dependency**: a second animation runtime is one that none of the SMIL, Lottie or MP4 exporters would understand, so the grammar is GSAP's and the implementations are independent.
+**Timeline vocabulary.** Relative timeline positions, stagger shapes, layout transitions, time scale and scroll-driven playback, implemented in the engine so the SMIL, Lottie and MP4 exporters all understand them.
 
 **New tool: `pinepaper_sequence`** (`pp:TimelinePosition`) — say WHEN relative to something else instead of in absolute seconds. `"<"`, `">"`, `"+=1"`, `"-=25%"`, labels and `"intro+=0.5"` resolve to seconds, and `place` threads a whole run so each clip resolves against the ones before it. A pure planner; it touches nothing.
 
-- The one thing to get right: **a percentage means different things in different forms.** `"-=25%"` is a quarter of the clip *being inserted*; `"<25%"` is a quarter of the *previous* one. They agree only when the two clips are the same length, and getting it backwards yields timings that look almost right.
+- The one thing to get right: **a percentage means different things in different forms.** `"-=25%"` is a quarter of the clip *being inserted*; `"<25%"` is a quarter of the *previous* one. They agree only when the two clips are the same length.
 
-**New tool: `pinepaper_stagger`** (`pp:Stagger`) — the shape of a delay across many items: a grid lighting up outward from the centre, a row converging from both edges. `each` fixes the gap between neighbours; `amount` fixes the total. Delays are written to the channel the engine and the SMIL exporter already read, so a staggered scene scrubs and exports — nothing here is playback-only. `staggered_with` gains the same shape parameters (`count`, `from`, `amount`, `grid`, `axis`, `distributeEase`).
+**New tool: `pinepaper_stagger`** (`pp:Stagger`) — the shape of a delay across many items: a grid lighting up outward from the centre, a row converging from both edges. `each` fixes the gap between neighbours; `amount` fixes the total. Delays are written to the channel the engine and the SMIL exporter already read, so a staggered scene scrubs and exports. `staggered_with` gains the same shape parameters (`count`, `from`, `amount`, `grid`, `axis`, `distributeEase`).
 
-**New tool: `pinepaper_flip`** (`pp:Flip`) — animate a layout change *without describing the motion*. Record where things are, rearrange them however you like, and the transition is derived from the difference: the one animation an author never has to specify, which is what makes it usable for re-sorts, auto-layout passes and filters nobody could enumerate in advance. It writes ordinary keyframes, so the transition scrubs and exports. Rotation is compared on the shortest arc — 359° to 1° is a two-degree move, not a near-full spin the wrong way.
+**New tool: `pinepaper_flip`** (`pp:Flip`) — animate a layout change *without describing the motion*. Record where things are, rearrange them however you like, and the transition is derived from the difference — usable for re-sorts, auto-layout passes and filters nobody could enumerate in advance. It writes ordinary keyframes, so the transition scrubs and exports. Rotation is compared on the shortest arc — 359° to 1° is a two-degree move.
 
 **`pinepaper_play_timeline` gains rate, progress and scroll** (`pp:TimeScale`, `pp:InputDrivenPlayback`) — `set_time_scale` / `get_time_scale`, `get_progress` / `set_progress`, `bind_scroll` / `unbind_scroll` / `list_scrub_anchors`.
 
-- Rate is deliberately unclamped: 0 freezes the clock without stopping playback, and a negative rate runs the scene backwards. Changing it rebases the clock, so the playhead does not jump. **Export is unaffected** — a scene watched at 0.5x still exports its real duration rather than a file twice as long.
-- Scroll binding always releases a previous binding first: the listener holds the scene alive, so a rebind without an unbind is a leak *and* leaves two bindings scrubbing one timeline.
+- Rate is unclamped: 0 freezes the clock without stopping playback, and a negative rate runs the scene backwards. Changing it rebases the clock, so the playhead does not jump. **Export is unaffected** — a scene watched at 0.5x still exports its real duration.
+- Scroll binding always releases a previous binding first, so two bindings never scrub one timeline.
 
-**`orbits` gains `phaseDegrees`.** `phase` was the single parameter in the whole relation vocabulary measured in radians, against this engine's own stated convention that angles are degrees. `phaseDegrees` now takes precedence; `phase` is kept, and documented as the exception, because changing it outright would silently re-time every scene that already sets it — a 57× error of exactly the kind the convention exists to prevent.
+**`orbits` gains `phaseDegrees`.** `phase` is the one relation parameter measured in radians, against the convention that angles are degrees. `phaseDegrees` takes precedence; `phase` is kept, unchanged, and documented as the exception.
 
-**`pinepaper_design_medium` was served but unlisted.** It had been missing from `manifest.json`'s tool list since it shipped — introduced above, but invisible to the marketplace listing. Caught by the prepublish guard while regenerating the manifest for the tools above.
+**`pinepaper_design_medium` is listed** in `manifest.json`'s tool list.
 
 **New tool: `pinepaper_scene_graph`** — compiles an interactive story or quiz into native items and relations: cards, answer buttons, click→event routing, exclusive-group mutex visibility, and score tracking.
 
 - `action: 'validate'` runs the same structural check **without drawing anything** — errors, warnings, reachable nodes, cycles. Check a generated graph before committing a canvas full of cards to it.
-- The schema refuses a graph the engine would refuse, and one it would silently mangle: a dangling `to`, a `start` naming no node, a non-terminal card with no way out, and **duplicate node ids** — the engine keys its node index by id, so a repeated id quietly replaces the earlier node rather than erroring.
+- The schema refuses a graph the engine would refuse, and one it would mangle: a dangling `to`, a `start` naming no node, a non-terminal card with no way out, and **duplicate node ids** (a repeated id would replace the earlier node).
 - Two ways out of a card: `answers` waits for a click, `next` (+ `duration`) auto-advances for a linear story beat.
-- The result forwards `failed`, `wired` and `cycles`. A graph can render completely and still leave relations unwired — it looks built and is inert, and that count is the only thing that says so.
+- The result forwards `failed`, `wired` and `cycles`. A graph can render completely and still leave relations unwired, and that count is what says so.
 
 **New tool: `pinepaper_query_capabilities`** — asks the engine what it can do (text styles, character effects, generators, deforms, relations) and recommends one: `list`, `find`, `coverage`, and a mood/subject-weighted `choose`.
 
-- It reads `app.getCapabilities()`, which **warms the lazy registries first**. Generators do not exist until the heavy modules land (~1.2s after boot) and the rigging/blending/deform relation rules only register once their subsystem is touched — answered cold, the engine reports zero generators and roughly 77 of ~100 relations. `warm: false` opts out when a cheap re-read of what is already resident is enough.
-- `coverage` names its own blind spots: kinds with no source wired, and entries that can be applied but not *ranked* because they carry no description. A chooser that scores on description can never recommend those, so it says so.
+- It reads `app.getCapabilities()`, which **warms the lazy registries first**, so generators and relation rules that load after boot are counted. `warm: false` opts out when a cheap re-read of what is already resident is enough.
+- `coverage` names its own blind spots: kinds with no source wired, and entries that can be applied but not *ranked* because they carry no description.
 - `seed` gives a stable tiebreak among equal-scoring candidates; with no seed the order is stable by key. Either way a repeated call answers the same way.
 
-**Every tool property now declares a type.** Ten inputs across `pinepaper_event`, `pinepaper_component`, `pinepaper_world3d`, `pinepaper_rigging`, `pinepaper_text_style`, `pinepaper_equation_path` and the new capabilities tool were published with a description and no `type` — valid JSON Schema, but strict function-calling clients reject a typeless property, and this server claims to work with any MCP-capable model. They are `anyOf` unions now.
+**Every tool property now declares a type**, so strict function-calling clients accept every schema. The inputs across `pinepaper_event`, `pinepaper_component`, `pinepaper_world3d`, `pinepaper_rigging`, `pinepaper_text_style`, `pinepaper_equation_path` and the new capabilities tool that had none are `anyOf` unions now.
 
-**`pinepaper_connect` / `connect_ports` accept an `id`.** `update_connector` and `remove_connector` address a connector by `connectorId`, and there was previously no value a caller could correctly pass — creation returns code rather than a result, and the engine's fallback is timestamp-based. Assign your own and reuse it.
+**`pinepaper_connect` / `connect_ports` accept an `id`.** `update_connector` and `remove_connector` address a connector by `connectorId`; assign your own and reuse it.
 
-**`pinepaper_world3d` `add_object` forwards PBR material fields** — `metalness`, `roughness`, `emissiveIntensity`. *(Corrected in 1.6.8: `metalness` and `roughness` are accepted and ignored on a plain object — the prop shader declares no such uniform. They render on the mesh path. Left here rather than quietly edited, because a drifted claim is worse than a missing one.)*
+**`pinepaper_world3d` `add_object` forwards PBR material fields** — `metalness`, `roughness`, `emissiveIntensity`. *(From 1.6.8: `metalness` and `roughness` render on the mesh path only; a plain object ignores them.)*
 
-Follows 1.6.6, whose dependency-security work is described below.
+**Dependency security.** `puppeteer` moves to ^25, clearing GHSA-jmr9-qjv8-65gv (`extract-zip` symlink path traversal). The published package was never exposed (puppeteer is an optional peer). `qs` is pinned to ^6.16.0, clearing GHSA-4mjr-xmp4-gh2g — a denial of service on the **production** chain, via `@modelcontextprotocol/sdk` → `express`.
 
-**Dependency security.** `puppeteer` moves to ^25, clearing GHSA-jmr9-qjv8-65gv (`extract-zip` symlink path traversal) — `@puppeteer/browsers` 3.2.1 drops `extract-zip` entirely. The published package was never exposed (puppeteer is an optional peer), but the browser tools need one, and the path was re-verified against real Chrome rather than a green unit suite that never launches a browser.
-
-`qs` is pinned to ^6.16.0, clearing GHSA-4mjr-xmp4-gh2g — a denial of service on the **production** chain, via `@modelcontextprotocol/sdk` → `express`. `npm audit` reported zero against it, as it did through the 1.6.6 work: its registry feed lags GitHub's. Verified instead with an OSV sweep of all 82 production packages, which is clean.
-
-**Engine requirement.** Several capabilities this server has always emitted correct calls for did nothing until recent FxTool builds: **physics** (the step callback was never registered, so nothing moved), scene-wide **GPU filters** on the WebGPU tier, **map region colour animation** (which reported success while animating nothing), and `modify_item`'s `pathData`. No change was needed here — the calls were right — but run an FxTool from 2026-08-29 or later to get them.
+**Engine requirement.** **Physics**, scene-wide **GPU filters** on the WebGPU tier, **map region colour animation** and `modify_item`'s `pathData` need an FxTool build from 2026-08-29 or later. No change was needed in this package.
 
 ## What's new in 1.6.6
 
 Dependency security, no new tools and no API changes:
 
-- **10 vulnerable transitive pins cleared** (21 advisories: 1 critical, 13 high, 6 moderate, 1 low) across `basic-ftp`, `fast-uri`, `js-yaml`, `path-to-regexp`, `ws`, `ip-address`, `qs`, `flatted`, `body-parser` and `ajv`. Each is pinned to a floor in `overrides` so neither resolver can drift back.
-- **Root cause was a stale committed `bun.lock`.** It pinned the vulnerable versions while `package-lock.json` had already re-resolved most of them — and `bun test`/`bun run build` install from `bun.lock`, so that was the tree in use. Both lockfiles now agree.
-- **`npm audit` reported zero** against all of this; its registry advisory feed lags GitHub's. Verified instead with an OSV.dev sweep of both lockfiles, red-tested against the previous commit.
-- **`manifest.json` version parity is now tested.** It had silently sat at 1.6.4 through the 1.6.5 release.
+- **10 vulnerable transitive pins cleared** (21 advisories: 1 critical, 13 high, 6 moderate, 1 low) across `basic-ftp`, `fast-uri`, `js-yaml`, `path-to-regexp`, `ws`, `ip-address`, `qs`, `flatted`, `body-parser` and `ajv`. Each is pinned to a floor in `overrides`.
+- **Both lockfiles agree** and resolve the fixed versions.
+- **`manifest.json` carries the package version.**
 
 Exposure note: `puppeteer` has been an optional peer since 1.6.5, so its chain (`basic-ftp`, `ws`, `ip-address`, `js-yaml`) never reached installs of this package. The `@modelcontextprotocol/sdk` chain (`fast-uri`, `path-to-regexp`, `qs`, `body-parser`, `ajv`) is the production surface.
 
@@ -2810,8 +2695,8 @@ Exposure note: `puppeteer` has been an optional peer since 1.6.5, so its chain (
 
 Security hardening, no new tools:
 
-- **Generated code is breakout-proof.** Three emitters wrapped user text in hand-escaped quotes without escaping backslashes (CodeQL `js/incomplete-sanitization`, High ×3) — an input like ``x\'; evil()`` could land outside the string in emitted code. All string literals now emit via `JSON.stringify`; regression tests pin the class.
-- **Puppeteer is now an optional peer.** The 4 browser tools lazy-load it and explain the one-line install (`npm i puppeteer`) when absent. The default dependency tree drops the headless-browser download, its install script, and its large transitive tree (`tar-fs`/`bare-*` — the usual "obfuscated code" scanner alerts). Default deps: `@modelcontextprotocol/sdk` + `zod`.
+- **Generated code is breakout-proof.** Every string literal in generated code is emitted via `JSON.stringify`, so text you pass cannot land outside its string (CodeQL `js/incomplete-sanitization`).
+- **Puppeteer is now an optional peer.** The 4 browser tools lazy-load it and explain the one-line install (`npm i puppeteer`) when absent. The default dependency tree drops the headless-browser download, its install script, and its large transitive tree. Default deps: `@modelcontextprotocol/sdk` + `zod`.
 - **Slimmer tarball.** Compiled test fixtures no longer ship in `dist/`.
 
 ## What's new in 1.6.4

@@ -1,5 +1,5 @@
 /**
- * THE AD EXPORT'S FILE NAME STAYS INSIDE THE EXPORT FOLDER (merged #77: `saveAdExport` builds
+ * THE AD EXPORT'S FILE NAME STAYS INSIDE THE EXPORT FOLDER (`saveAdExport` builds
  * `pinepaper_${fileLabel(platform)}_${Date.now()}`; the function is not exported, so it is reached through the real tool).
  *
  * Through `pinepaper_agent_export` with an ad format and a stubbed studio:

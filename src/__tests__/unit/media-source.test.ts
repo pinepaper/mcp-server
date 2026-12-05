@@ -1,7 +1,7 @@
 /**
- * Upload media is fetched / read by the SERVER (round 6 retest, 1.45): the
- * page's CSP refuses fetch() of third-party hosts, so a working https audio
- * URL failed "Failed to fetch" on production.
+ * Upload media is fetched / read by the SERVER: the page's CSP refuses fetch()
+ * of third-party hosts, so a working https audio URL would fail "Failed to
+ * fetch" in the page.
  */
 import { describe, it, expect, afterEach, afterAll } from 'bun:test';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -68,7 +68,7 @@ describe('resolveMediaSource', () => {
   });
 });
 
-describe('detect_objects names a blocked model download (1.36)', () => {
+describe('detect_objects names a blocked model download', () => {
   it('translates "Failed to fetch (huggingface.co)" and leaves other errors alone', async () => {
     const { codeGenerator } = await import('../../types/code-generator.js');
     const code = codeGenerator.generateDetectObjects({ itemId: 'item_1' } as never);
@@ -81,7 +81,7 @@ describe('detect_objects names a blocked model download (1.36)', () => {
   });
 });
 
-describe('the media schema accepts what the server can read (1.46)', () => {
+describe('the media schema accepts what the server can read', () => {
   it('takes a bare absolute path', async () => {
     const { MediaInputSchema } = await import('../../types/schemas.js');
     expect(MediaInputSchema.safeParse({ action: 'upload_video', url: '/Users/x/broll1.mp4' }).success).toBe(true);

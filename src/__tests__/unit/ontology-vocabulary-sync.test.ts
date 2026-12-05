@@ -1,7 +1,6 @@
 /**
- * The ontology port carries the engine's vocabulary (round 8 EE, 1.72):
- * validate_design called an uploaded "audio" item an unknown type because the
- * hand port had fallen 41 map entries and 28 classes behind FxTool.
+ * The ontology port carries the engine's vocabulary, so validate_design knows
+ * every type the engine has (an uploaded "audio" item is not an unknown type).
  */
 import { describe, it, expect } from 'bun:test';
 import { ITEM_TYPE_MAP, PP_VOCABULARY } from '../../ontology/vocabulary.js';

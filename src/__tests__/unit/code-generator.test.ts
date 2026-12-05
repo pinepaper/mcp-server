@@ -1225,7 +1225,7 @@ describe('PinePaperCodeGenerator', () => {
   // TARGET's id); pushing those into itemIds shifted every later $N reference —
   // a [create ×2, keyframe_animate ×2, create ×2, keyframe_animate($2) ×2]
   // batch silently re-animated the FIRST items and left the later creates
-  // without keyframes (mis-animated vehicles, 2026-07-30).
+  // without keyframes.
   describe('generateAgentBatchExecute — only ops that make an item (create, group) claim $N slots', () => {
     it('emits itemIds.push only for create operations', () => {
       const code = codeGenerator.generateAgentBatchExecute({
@@ -1268,10 +1268,9 @@ describe('PinePaperCodeGenerator', () => {
     });
   });
 
-  // Regression: agent-pipeline defects found while authoring the ICML GAUGE
-  // reproduction poster/explainer (2026-07-31). Both failed SILENTLY — the
-  // batch reported success while the scene was wrong.
-  describe('agent batch — silent-failure regressions', () => {
+  // Both cases would fail SILENTLY — the batch would report success while
+  // the scene was wrong.
+  describe('agent batch — failures that must not be silent', () => {
     describe('explicit position on coordinate-built items', () => {
       // app.create('path', …) builds geometry from segments/pathData and never
       // reads params.position (PinePaper.js ~1425-1482), so a caller asking for
@@ -1376,13 +1375,13 @@ describe('PinePaperCodeGenerator', () => {
         const merged = plan.merged.get(0)!;
         // t=0 keeps opacity from op-0, takes rotation from op-1, gains strokeColor
         expect(merged.keyframes[0].properties).toEqual({ rotation: 90, opacity: 1, strokeColor: '#0f0' });
-        // t=4 existed only in op-0, but op-1's one key HOLDS there and, being later, wins (B120)
+        // t=4 existed only in op-0, but op-1's one key HOLDS there and, being later, wins
         expect(merged.keyframes[1]).toEqual({ time: 4, properties: { rotation: 90, strokeColor: '#0f0' } });
         expect(merged.duration).toBe(9);
         expect(merged.loop).toBe(true);
       });
 
-      it('B120: samples each track at every key time, so no key drops the other op\'s channel', () => {
+      it('samples each track at every key time, so no key drops the other op\'s channel', () => {
         const plan = planKeyframeMerges([
           { type: 'keyframe_animate', itemId: 'c', duration: 2,
             keyframes: [{ time: 0, properties: { x: 100 } }, { time: 2, properties: { x: 300 } }] },
@@ -1396,7 +1395,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(kfs[2].properties).toEqual({ x: 300, opacity: 1 });   // opacity held past its last key
       });
 
-      it('B120: interpolates equal-length number arrays and keeps the arriving easing', () => {
+      it('interpolates equal-length number arrays and keeps the arriving easing', () => {
         const plan = planKeyframeMerges([
           { type: 'keyframe_animate', itemId: 'p',
             keyframes: [{ time: 0, properties: { position: [0, 0] } }, { time: 4, properties: { position: [400, 200] }, easing: 'easeOut' }] },
@@ -1435,8 +1434,8 @@ describe('PinePaperCodeGenerator', () => {
       });
     });
 
-    describe('beta feedback v1.6.20 regressions (B65, B66, B88, B89, B93)', () => {
-      it('B65: set_background resolves op-level color alias and does not default to black', () => {
+    describe('batch aliases, gradients and keyframe checks', () => {
+      it('set_background resolves op-level color alias and does not default to black', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [
             { type: 'set_background', color: '#1a1a2e' } as never,
@@ -1446,7 +1445,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('backgroundColor: "#1a1a2e"');
       });
 
-      it('B66: batch create honours op-level text, x, y, and fillColor', () => {
+      it('batch create honours op-level text, x, y, and fillColor', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [
             {
@@ -1466,7 +1465,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('#facc15');
       });
 
-      it('B66: create_item aliases properties.text to content', () => {
+      it('create_item aliases properties.text to content', () => {
         const code = codeGenerator.generateCreateItem({
           itemType: 'text',
           position: { x: 100, y: 200 },
@@ -1475,7 +1474,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain("content\": \"Aliased Text\"");
       });
 
-      it('B89: create_item aliases textAlign to justification and does not report it ignored', () => {
+      it('create_item aliases textAlign to justification and does not report it ignored', () => {
         const code = codeGenerator.generateCreateItem({
           itemType: 'text',
           position: { x: 100, y: 200 },
@@ -1485,7 +1484,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).not.toContain("ignoredProperties: [\"textAlign\"]");
       });
 
-      it('B89: modify_item aliases textAlign to justification', () => {
+      it('modify_item aliases textAlign to justification', () => {
         const code = codeGenerator.generateModifyItem({
           itemId: 'item_1',
           properties: { textAlign: 'right' },
@@ -1493,7 +1492,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain("justification\": \"right\"");
       });
 
-      it('B89: modify_item does not report an aliased key as having no effect', () => {
+      it('modify_item does not report an aliased key as having no effect', () => {
         const code = codeGenerator.generateModifyItem({
           itemId: 'item_1',
           properties: { textAlign: 'right', text: 'Hi', bogusKey: 1 },
@@ -1502,7 +1501,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).not.toMatch(/ignoredProperties: \[[^\]]*"(textAlign|text)"/);
       });
 
-      it('B88: radial gradient defaults origin to item center instead of up-left offset', () => {
+      it('radial gradient defaults origin to item center instead of up-left offset', () => {
         const code = codeGenerator.generateCreateItem({
           itemType: 'circle',
           position: { x: 500, y: 400 },
@@ -1527,7 +1526,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).not.toContain("origin: [450, 350]");
       });
 
-      it('B93: batch keyframe_animate checks target existence; replaces unless append, like the standalone tool', () => {
+      it('batch keyframe_animate checks target existence; replaces unless append, like the standalone tool', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [
             {
@@ -1550,7 +1549,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(appended).toContain('append: true');
       });
 
-      it('B134: batch keyframe_animate takes {x,y} and [x,y] positions, and forwards clip options', () => {
+      it('batch keyframe_animate takes {x,y} and [x,y] positions, and forwards clip options', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [{ type: 'keyframe_animate', itemId: 'item_1', timeOffset: 2, clipOutPoint: 3, timeUnits: 'seconds',
             keyframes: [{ time: 0, properties: { position: { x: 10, y: 20 } } }, { time: 4, properties: { position: [30, 40] } }] } as never],
@@ -1560,7 +1559,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('duration: 4, loop: false, timeOffset: 2, clipOutPoint: 3, timeUnits: "seconds"');
       });
 
-      it('B134: unvalidated batch clip options never reach the script raw', () => {
+      it('unvalidated batch clip options never reach the script raw', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [{ type: 'keyframe_animate', itemId: 'item_1', timeOffset: '1); alert(1', timeUnits: "x'); alert(1",
             keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 } }] } as never],
@@ -1572,7 +1571,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).not.toContain("timeUnits: 'x");
       });
 
-      it('generateMorphSequence hides inline reference shapes immediately upon creation (B73)', () => {
+      it('generateMorphSequence hides inline reference shapes immediately upon creation', () => {
         const code = codeGenerator.generateMorphSequence({
           itemId: 'hero_1',
           states: [
@@ -1583,7 +1582,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('if (made) { made.visible = false; }');
       });
 
-      it('generatePhysics add_body uses flexible item lookup with app.getItemById fallback (B84)', () => {
+      it('generatePhysics add_body uses flexible item lookup with app.getItemById fallback', () => {
         const code = codeGenerator.generatePhysics({
           action: 'add_body',
           itemId: 'ball_1',
@@ -1593,7 +1592,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('app.physicsWorld.addBody("ball_1"');
       });
 
-      it('B115: batch seeds itemIds from previous batch and saves on completion', () => {
+      it('batch seeds itemIds from previous batch and saves on completion', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [
             {
@@ -1607,7 +1606,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain('__ref(0)');
       });
 
-      it('B115: $N inside a batch is THIS batch\'s Nth create; a reach past it names the previous id', () => {
+      it('$N inside a batch is THIS batch\'s Nth create; a reach past it names the previous id', () => {
         const code = codeGenerator.generateAgentBatchExecute({
           operations: [
             { type: 'create', itemType: 'rectangle', position: { x: 1, y: 1 }, properties: { width: 5, height: 5 } },
@@ -1619,7 +1618,7 @@ describe('PinePaperCodeGenerator', () => {
         expect(code).toContain("In the previous batch $");
       });
 
-      it('B116: keyframe_animate and batch keyframe_animate warn on letterSpacing', async () => {
+      it('keyframe_animate and batch keyframe_animate warn on letterSpacing', async () => {
         const single = codeGenerator.generateKeyframeAnimate({
           itemId: 'text_1',
           keyframes: [
@@ -1675,14 +1674,14 @@ describe('emitted string literals are breakout-proof (CodeQL js/incomplete-sanit
   });
 
   it('batch item refs and background colours cannot escape their literal', () => {
-    // A hostile background colour no longer reaches the emitter: it is not a colour, so validation refuses it
-    // (COLORBAD37). The literal escaping is still checked on the colour that IS valid and on the ids.
+    // A hostile background colour no longer reaches the emitter: it is not a colour, so validation refuses it.
+    // The literal escaping is still checked on the colour that IS valid and on the ids.
     expect(() => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_background', backgroundColor: HOSTILE }] } as never)).toThrow(/not a colour/);
     const code = codeGenerator.generateAgentBatchExecute({
       operations: [
         { type: 'set_background', backgroundColor: 'rgb(1, 2, 3)' },
         { type: 'modify', itemId: HOSTILE, properties: { opacity: 1 } },
-        // `$` followed by anything but digits is an id, not a ref: it used to be spliced as __ref(1);evil();().
+        // `$` followed by anything but digits is an id, not a ref, so it is never spliced as __ref(1);evil();().
         { type: 'delete', itemId: '$1);evil();(' },
       ],
     } as never);

@@ -1,9 +1,7 @@
 /**
  * get_items reads back what create applied: the name, and scale / rotation / opacity when not the default.
  *
- * CROWSCALE30: a create-time scale rendered exactly and get_items did not show it. PATCHIMG29: an import's name (the
- * key a patch addresses it by) was not shown either. Measured live on 1c2e17f0 after the change: scale {x: 2, y: 2}
- * and the names read back.
+ * A create-time scale shows in get_items, and so does an import's name (the key a patch addresses it by).
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';

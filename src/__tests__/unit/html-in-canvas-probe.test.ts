@@ -1,5 +1,5 @@
 /**
- * Owner 2026-11-16: every surface should be able to use Chrome's HTML-in-Canvas (Chrome 157+), and only where the
+ * Every surface should be able to use Chrome's HTML-in-Canvas (Chrome 157+), and only where the
  * browser has it. browser_status measures it in the page: canvas content="drawable" reflected AND drawElementImage.
  */
 import { describe, it, expect } from 'bun:test';

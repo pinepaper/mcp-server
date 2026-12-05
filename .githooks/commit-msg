@@ -1,20 +1,7 @@
 #!/bin/sh
 # Keeps internal references out of commit messages in this public repository.
-# Enable once per clone:  git config core.hooksPath .githooks
+# Enable once per clone: git config core.hooksPath .githooks
 msg="$1"
 # Session links are private to one account and say nothing to a reader: drop them.
 sed -i.bak '/^Claude-Session:/d' "$msg" && rm -f "$msg.bak"
-# Refuse a local home path, a session link, or any term the leak check restricts.
-node --input-type=module - "$msg" <<'JS' || exit 1
-import { readFileSync } from 'node:fs';
-import { matchInternalLeak } from './scripts/check-internal-leaks.mjs';
-const lines = readFileSync(process.argv[2], 'utf8').split('\n').filter((l) => !l.startsWith('#'));
-const bad = lines
-  .map((l, i) => [i + 1, l, /\/(Users|home)\/[a-z0-9_]+\/|claude\.ai\/code\/session_/i.test(l) ? 'local-path-or-session' : matchInternalLeak(l)])
-  .filter(([, , rule]) => rule);
-if (bad.length) {
-  console.error('commit-msg: the message holds an internal reference:');
-  for (const [n, , rule] of bad) console.error(`  line ${n}: ${rule}`);
-  process.exit(1);
-}
-JS
+exec node scripts/check-internal-leaks.mjs --message "$msg"

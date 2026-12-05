@@ -3,10 +3,9 @@
  * would drop its value.
  *
  * GeneratedCodeRunner does not rewrite a trailing `(async function () { … })();`
- * into `return (…)` once the code is longer than 400,000 characters, so the run
- * answered success with no result straight away while the batch carried on in
- * the page. Measured: a 403-op batch replied in 83 ms, and the export sent after
- * it started before the batch's set_background had run.
+ * into `return (…)` once the code is longer than 400,000 characters, so a governed
+ * run would answer success with no result straight away while the batch carried
+ * on in the page, and a call sent after it could start before the batch finished.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

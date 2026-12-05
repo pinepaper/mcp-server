@@ -1,5 +1,5 @@
 /**
- * Every tool reports the top-level arguments it dropped (issue #14), and never
+ * Every tool reports the top-level arguments it dropped, and never
  * reports one it reads.
  *
  * The runtime check trusts each tool's published JSON schema plus
@@ -57,7 +57,7 @@ function survey() {
   return { bodies, unlocated, unreadable, passthrough, hidden };
 }
 
-describe('every tool reports dropped top-level arguments (issue #14)', () => {
+describe('every tool reports dropped top-level arguments', () => {
   const s = survey();
 
   it('finds a handler body for every tool', () => {

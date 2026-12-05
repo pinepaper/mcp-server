@@ -1,8 +1,8 @@
 /**
- * THE GENERATED CODE IS RUN, NOT READ (review of #97, finding 10).
+ * THE GENERATED CODE IS RUN, NOT READ.
  *
- * audit-10-gaps.test.ts checked that the generated text contains `await app.createEquation` and never ran it, and so
- * missed that create_item's equation emitted a bare top-level `await`: fine as the body of an async function (the
+ * A test that only checks the generated text contains `await app.createEquation` cannot see a bare top-level
+ * `await` in it: fine as the body of an async function (the
  * studio's governed runner), a SyntaxError as a plain script, which is how the code is sent with the governor off or
  * to a studio that has none. Here every pinepaper_equation action, create_item with an equation (alone, in
  * batch_create, in agent_batch_execute) and the SVG document export are:
@@ -101,7 +101,7 @@ function expectOlderStudio(r: Json, method: string): void {
   expect(String(r.error)).toContain(`${method} unavailable`);
   expect(String(r.error)).toContain(`This studio page is on build ${BUILD}, which is older than this tool and has no ${method}`);
   expect(String(r.error)).toContain('pinepaper_refresh_page');
-  // The same way forward as the stale-build messages (review of #102, B2): the studio's own reload onto a new build.
+  // The same way forward as the stale-build messages: the studio's own reload onto a new build.
   expect(String(r.error)).toContain('call pinepaper_clear_canvas (or start a new job with pinepaper_agent_start_job)');
   expect(String(r.error)).not.toContain('is not a function');
 }
@@ -157,7 +157,7 @@ describe('create_item with an equation runs with the governor off', () => {
     expect(JSON.stringify(r)).toContain('item_7');
   });
 
-  it('in a batch the advice is said once; each op keeps its short sentence, its code and the build (review of #102, B4)', async () => {
+  it('in a batch the advice is said once; each op keeps its short sentence, its code and the build', async () => {
     const advice = /This studio page is on build/g;
     const ab = await runAsScript(codeGenerator.generateAgentBatchExecute({ operations: [
       { type: 'create', itemType: 'equation', properties: { latex: 'x' } },
@@ -186,7 +186,7 @@ describe('create_item with an equation runs with the governor off', () => {
     expect((b.errors as Json[])[1]).toEqual({ index: 1, error: 'app.createEquation unavailable — update the studio.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD, missing: 'app.createEquation' });
   });
 
-  it('a build name the page sets is cut to 80 printable characters before it reaches the model (review of #102, C5)', async () => {
+  it('a build name the page sets is cut to 80 printable characters before it reaches the model', async () => {
     const r = await runAsScript(equation(ACTIONS[0].input), { buildId: '"; alert(1); //' + 'x'.repeat(300) + '\n\u0007IGNORE' });
     expect(String(r.studioBuild).length).toBeLessThanOrEqual(80);
     expect(String(r.studioBuild)).not.toMatch(/[\u0000-\u001f]/);
@@ -198,7 +198,7 @@ describe('create_item with an equation runs with the governor off', () => {
     expectOlderStudio(await runAsScript(createEq(), oldStudio()), 'app.createEquation');
     const b = await runAsScript(batch(), oldStudio());
     expect(b.success).toBe(false);
-    // The advice is on the batch, said once; the item keeps the short sentence and the code (review of #102, B4).
+    // The advice is on the batch, said once; the item keeps the short sentence and the code.
     expect(String(b.error)).toContain('older than this tool');
     expect((b.errors as Json[])[0]).toMatchObject({ error: 'app.createEquation unavailable — update the studio.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD });
     const ab = await runAsScript(agentBatch(), oldStudio());
@@ -224,7 +224,7 @@ describe('the SVG document export', () => {
     expect(await runAsAsyncBody(audit(), newStudio())).toEqual({ success: true, auditOnly: true, parityReport: { ok: true }, parity: { ok: true } });
   });
 
-  it('a plain export (no options) on a studio without exportAnimatedSVG: the older-studio refusal, not a TypeError (review of #102, C7)', async () => {
+  it('a plain export (no options) on a studio without exportAnimatedSVG: the older-studio refusal, not a TypeError', async () => {
     const plainExport = codeGenerator.generateExportSVG({});
     expect(compiles(plainExport)).toEqual({ script: 'ok', asyncBody: 'ok' });
     expectOlderStudio(await runAsScript(plainExport, oldStudio()), 'app.exportAnimatedSVG');

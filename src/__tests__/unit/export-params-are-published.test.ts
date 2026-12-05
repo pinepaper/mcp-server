@@ -5,9 +5,9 @@
  * honoured by the code generator, and described in the tool's own prose
  * ("Override either half directly - fps for frame rate, scale for resolution")
  * — and absent from the published inputSchema, which is the only thing a model
- * reads when deciding what it may pass. So a beta report landed saying "no fps
- * parameter exists" and "quality secretly bundles resolution + fps" (B29,
- * re-probed 2026-09-21). Both halves were true from where the agent stood.
+ * reads when deciding what it may pass. From where an agent stands, such a
+ * parameter does not exist, and "quality" looks like it secretly bundles
+ * resolution + fps.
  *
  * This is the same failure as reading a name-only enum for a capability that
  * self-describes: invisible, not missing.
@@ -43,13 +43,13 @@ describe('pinepaper_agent_export publishes what it accepts', () => {
     expect(missing).toEqual([]);
   });
 
-  it('fps and scale are the two the beta report could not find', () => {
+  it('fps and scale are published in the inputSchema', () => {
     const published = publishedProperties('pinepaper_agent_export');
     expect(published.has('fps')).toBe(true);
     expect(published.has('scale')).toBe(true);
   });
 
-  it('quality no longer claims to be only about quality', () => {
+  it('quality does not claim to be only about quality', () => {
     const tool = (PINEPAPER_TOOLS as any[]).find((t) => t.name === 'pinepaper_agent_export');
     const quality = tool.inputSchema.properties.quality.description as string;
     // The old text was exactly 'Export quality level (default: standard)',
@@ -78,9 +78,8 @@ describe("platform 'auto' means the canvas, not a preset that happens to be firs
   });
 
   it("'auto' reads the canvas size at runtime instead of baking 800x600", async () => {
-    // The probe measured three exports of a 960x540 canvas all returning
-    // 800x600 — the `web` preset, reached because 'auto' was not a key in the
-    // preset table and the lookup fell through to it.
+    // A 960x540 canvas must not export at 800x600 — the `web` preset, which a
+    // lookup reaches if 'auto' is not a key in the preset table and falls through.
     const { PinePaperCodeGenerator } = await import('../../types/code-generator.js');
     const code = new PinePaperCodeGenerator().generateAgentExport({
       format: 'mp4', duration: 5,

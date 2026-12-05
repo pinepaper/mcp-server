@@ -1,13 +1,12 @@
 /**
- * The fixes mcp-cloud carried as a local patch on 1.6.24, upstreamed in 1.6.29 so the hosted server needs no patch.
- * Each was re-checked against FxTool main (c7d337c1) first: ADDANIM-UNSORTED (keyframe order) is fixed in the engine
- * and was dropped; the others are still the engine's behaviour, so the server works around or says them.
+ * Engine behaviours the server works around or says in its reply: scale at create, keyframe warnings for shear and
+ * size pairs, bloom / look-restore notes, morph hideTarget, and ink colour.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';
 import { DesignMediumInputSchema, MorphSequenceInputSchema, ImageFilterInputSchema, LookInputSchema } from '../../types/schemas.js';
 
-describe('CROWMOON: scale at create', () => {
+describe('scale at create', () => {
   function run(code: string, calls: unknown[]) {
     const item = { data: { registryId: 'item_1' }, scaling: { x: 1, y: 1 }, bringToFront() {} };
     const app = {
@@ -37,7 +36,7 @@ describe('CROWMOON: scale at create', () => {
   });
 });
 
-describe('SHEARKEY / SIZEKEY-PAIR: keyframe warnings', () => {
+describe('shear and size-pair keyframe warnings', () => {
   const runKf = (input: Record<string, unknown>, animatable: string[]) => {
     const item = { data: { keyframes: [] as unknown[] } };
     const app = {
@@ -55,7 +54,7 @@ describe('SHEARKEY / SIZEKEY-PAIR: keyframe warnings', () => {
     expect(r.warning).toContain('transform matrix');
   });
 
-  it('x beside fontSize on one item is warned (SIZEKEY-PAIR); either alone is not', () => {
+  it('x beside fontSize on one item is warned; either alone is not', () => {
     const both = runKf({ itemId: 'a', keyframes: [{ time: 0, properties: { x: 0, fontSize: 20 } }, { time: 1, properties: { x: 100, fontSize: 40 } }] }, ['x', 'fontSize']);
     expect(both.sizekeyPairWarning).toContain('SIZEKEY-PAIR');
     const one = runKf({ itemId: 'a', keyframes: [{ time: 0, properties: { fontSize: 20 } }, { time: 1, properties: { fontSize: 40 } }] }, ['fontSize']);
@@ -63,7 +62,7 @@ describe('SHEARKEY / SIZEKEY-PAIR: keyframe warnings', () => {
   });
 });
 
-describe('BLOOMCLIP / LOOKRESTORE: said in the result', () => {
+describe('bloom clipping and look restore: said in the result', () => {
   it('a bloom filter says its halo stops at the image edge; other filters do not', () => {
     expect(gen.generateImageFilter(ImageFilterInputSchema.parse({ action: 'apply', itemId: 'img', filterName: 'bloom' }) as never)).toContain('BLOOMCLIP');
     expect(gen.generateImageFilter(ImageFilterInputSchema.parse({ action: 'apply', itemId: 'img', filterName: 'blur' }) as never)).not.toContain('BLOOMCLIP');
@@ -75,7 +74,7 @@ describe('BLOOMCLIP / LOOKRESTORE: said in the result', () => {
   });
 });
 
-describe('HIDETARGET: morph_sequence passes hideTarget to morphs_to', () => {
+describe('morph_sequence passes hideTarget to morphs_to', () => {
   const run = (input: unknown) => {
     const rels: Array<Record<string, unknown>> = [];
     const items: Record<string, unknown> = { item_1: { bounds: { width: 10, height: 10, center: { x: 0, y: 0 } } }, ref: { bounds: { width: 10, height: 10, center: { x: 0, y: 0 } } } };
@@ -90,7 +89,7 @@ describe('HIDETARGET: morph_sequence passes hideTarget to morphs_to', () => {
   });
 });
 
-describe('INKCOLOR: ink with keepColor and no color takes the item colour for its marks', () => {
+describe('ink with keepColor and no color takes the item colour for its marks', () => {
   it('passes the item stroke colour as color', async () => {
     let got: Record<string, unknown> | null = null;
     const item = { strokeColor: { toCSS: () => '#2e86de' }, fillColor: null };
@@ -109,10 +108,9 @@ describe('INKCOLOR: ink with keepColor and no color takes the item colour for it
 });
 
 /**
- * FxTool #261–#263 fixed all six in the engine (pinepaper-0.5.4-beta+56c79202). On such a studio the server steps
- * aside; on an older one it keeps the workaround or the warning. Each fix is recognised by what its own change
- * brought: _applyScaleParams (#262), _writeRasterPixels (#261), _applySkewKeyframePose (#263), and for scale and skew
- * by reading the result itself.
+ * A studio whose engine handles all six itself: there the server steps aside; on an older one it keeps the
+ * workaround or the warning. Each engine capability is recognised by its own marker: _applyScaleParams,
+ * _writeRasterPixels, _applySkewKeyframePose, and for scale and skew by reading the result itself.
  */
 describe('a studio with the engine fixes: the server steps aside', () => {
   it('create scale already applied by create(): no modifyItem', () => {
@@ -133,7 +131,7 @@ describe('a studio with the engine fixes: the server steps aside', () => {
     expect(r.sizekeyPairWarning).toBeUndefined();
   });
 
-  it('shear is named even on a studio with skew channels: it is not one (measured on 56c79202)', () => {
+  it('shear is named even on a studio with skew channels: it is not one', () => {
     const item = { data: { keyframes: [] as unknown[] } };
     const app = { getItemById: () => item, addAnimation: (_i: string, k: unknown[]) => { item.data.keyframes = k; }, listAnimatableProperties: () => ({ properties: [{ name: 'skewX' }, { name: 'skewY' }] }) };
     const code = gen.generateKeyframeAnimate({ itemId: 'a', keyframes: [{ time: 0, properties: { shear: 0 } }, { time: 1, properties: { shear: 30 } }] } as never);

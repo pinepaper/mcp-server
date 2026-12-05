@@ -1,15 +1,13 @@
 /**
- * Three tools reported a pixel count that came from the RENDERING SCALE rather
- * than from what the caller asked for.
+ * A reported pixel count must come from what the caller asked for, not from
+ * the RENDERING SCALE, which would give:
  *
  *   analysis.canvasSize   2233x1472 for a 1920x1080 board (backing store)
  *   framing: 'camera'     2234x1472 for every board (backing store / zoom)
  *   format: 'png'         3000x1688 for every platform (board x dpi/96)
  *
- * All three read a number the browser chose. None of the ratios is the device
- * pixel ratio, so a caller cannot divide any of them back out — which is what
- * separates this from an ordinary off-by-a-preset and why it forced ffmpeg and
- * sips workarounds downstream.
+ * Each is a number the browser chose. None of the ratios is the device pixel
+ * ratio, so a caller could not divide any of them back out.
  *
  * The rule these now share: the artboard is what the caller set, and it is
  * read through getCanvasSize() with app.canvasSize behind it. A resolved
@@ -131,9 +129,8 @@ describe('an export result is normalised before it is read', () => {
   });
 });
 
-// Round 6 T, 8.4: the pdf case called asBlob, which was a const inside the
-// VIDEO case's block — "asBlob is not defined" on every PDF export. Extracting
-// the function as text (above) could not see scope; this runs the whole snippet.
+// Extracting the function as text (above) cannot see scope — a helper declared
+// inside another case's block would be undefined here; this runs the whole snippet.
 describe('pdf export runs end to end against a stub studio', () => {
   it('resolves to a successful pdf result', async () => {
     const { codeGenerator } = await import('../../types/code-generator.js');

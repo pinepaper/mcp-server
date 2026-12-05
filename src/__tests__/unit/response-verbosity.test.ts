@@ -1,14 +1,9 @@
 /**
  * The response was mostly the request, read back.
  *
- * A cost study measured tool calls at 3.6x to 33.7x the tokens of an equivalent
- * JavaScript loop, and found the largest single component was not the request
- * at all — it was the response. 46 KB echoed for 50 creates, ~86% of that
- * path's cost.
- *
- * Measured here: a successful 50-item batch returned 8,740 characters of
- * echoed source against 983 characters of result. The agent wrote the request;
- * reading it back to them is a token tax that grows linearly with how much
+ * The largest single cost of a tool call is easily the response, not the
+ * request: echoing the generated source back for a 50-item batch is many times
+ * the size of the result. The agent wrote the request; reading it back to them is a token tax that grows linearly with how much
  * structure they had to spell out, which is exactly the cost curve that makes
  * enumerating below intent level irrational.
  *

@@ -51,8 +51,8 @@
  * - RELATION_PARAM_KEYS. For each rule RelationRegistry.js registers itself,
  *   the params it declares plus every params.X its own block reads (internal
  *   _state keys left out). A relationOptions key outside that set is one the
- *   rule never looks at; the tool says so instead of accepting it silently
- *   (benchmark: "warn on unknown relation options"). A rule whose block cannot
+ *   rule never looks at; the tool says so instead of accepting it silently.
+ *   A rule whose block cannot
  *   be bounded cleanly, or that declares nothing (event reactions take opaque
  *   params), is left out: no list means no warning, never a wrong one.
  * - RELATION_LOOP_PARAMS. The params RelationRegistry.js's relation loop reads on
@@ -209,8 +209,8 @@ async function importCommitted(rel) {
 }
 
 /**
- * CANVAS PRESETS, COMPOSABLE MEDIA, STITCHES and SHAPES: four lists whose stored fixtures nothing compared with the
- * engine (they matched on 2026-11-14; relationType, animationType and canvasPreset had each drifted silently before).
+ * CANVAS PRESETS, COMPOSABLE MEDIA, STITCHES and SHAPES: four lists mirrored from the
+ * engine so they cannot drift from it silently.
  * - presets: the keys of canvasPresets.js's presets table (CanvasPresets.presets, what setCanvasSize looks up).
  * - composable media: CollagePatterns.js's COMPOSABLE_MEDIA (not exported, so read from its frozen literal).
  * - stitches: ThreadPainting.js's STITCH_OPS keys, what applyThreadPainting dispatches.
@@ -473,9 +473,9 @@ function ruleParamKeys(block) {
 /**
  * A rule's params, by name. Two shapes: written inline, `this.registerRule('x', { params: {…} })`, and
  * registered by reference, `this.registerRule('x', xRule)` where xRule is `export const xRule = { params }`
- * in a js/relations module the registry imports. The second shape was not read, so phase_wave, ring_forming,
- * flock, on_complete, at_beat, camera_tracks, soundtrack_cue, then and after had no key list, and a param
- * they never read (flock duration) was stored with no warning (tester's 1.6.34 list).
+ * in a js/relations module the registry imports. Both are read, so rules registered by reference (phase_wave,
+ * ring_forming, flock, on_complete, at_beat, camera_tracks, soundtrack_cue, then, after) get a key list too, and
+ * a param they never read (flock duration) is warned about.
  */
 function relationParamKeys(src) {
   const out = [];

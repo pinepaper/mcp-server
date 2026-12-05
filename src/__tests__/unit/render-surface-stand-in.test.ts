@@ -1,10 +1,9 @@
 /**
- * 'shader' and 'field' are created as a plate tagged data.renderAs (round 5 R, 5.31).
+ * 'shader' and 'field' are created as a plate tagged data.renderAs.
  *
- * Create used to answer with the plate's renderParams and no itemId. Since
- * FxTool D19 the studio draws the surface over that plate in the live view and
- * every export, so the old "a local export shows the plate" note and the
- * render_time_surface_stand_in export warning became false and were removed.
+ * Create answers with an itemId. The studio draws the surface over that plate
+ * in the live view and every export, so no "a local export shows the plate"
+ * note and no render_time_surface_stand_in export warning is given.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';
@@ -29,7 +28,7 @@ describe('shader / field create', () => {
   });
 });
 
-describe('agent_export no longer calls a surface a stand-in', () => {
+describe('agent_export does not call a surface a stand-in', () => {
   it('emits no stand-in warning', () => {
     const code = gen.generateAgentExport({ platform: 'youtube', format: 'mp4' } as never);
     expect(code).not.toContain('render_time_surface_stand_in');
@@ -37,7 +36,7 @@ describe('agent_export no longer calls a surface a stand-in', () => {
   });
 });
 
-describe('fidelity names alpha a format drops (8.12)', () => {
+describe('fidelity names alpha a format drops', () => {
   const code = gen.generateAgentExport({ platform: 'youtube', format: 'webm' } as never);
   const src = /function alphaLoss\(fmt\) \{[\s\S]*?\n  \}\n/.exec(code)?.[0];
   const alphaLoss = new Function('app', 'fmt', `${src}; return alphaLoss(fmt);`);

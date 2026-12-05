@@ -1,11 +1,10 @@
 /**
- * The mcp-server half of three engine-queue items (FxTool claude/engine-core-queue,
- * tester queue 2026-10-14), run against fake studios:
- *   - B154 / 11 HOOKCLOCK3 and 8 ROLLSLIP: pinepaper_choreograph anchors a second
+ * The mcp-server half of three engine behaviours, run against fake studios:
+ *   - pinepaper_choreograph anchors a second
  *     call at app.poseAt(item, firstBeat), writes no t=0 hold key into a track the
  *     actor already has, and rolls on the drawn radius;
- *   - 22 ORBITDUR: moves_along_path with an equation keeps its duration;
- *   - 2 / 5 EASEPLACE: keyframe_animate's text properties and easingAt.
+ *   - moves_along_path with an equation keeps its duration;
+ *   - keyframe_animate's text properties and easingAt.
  */
 import { describe, it, expect } from 'bun:test';
 import { compileChoreography } from '../../tools/choreograph.js';
@@ -18,12 +17,12 @@ const FRAME = { x: 0, y: 0, width: 1920, height: 1080 };
 const runIIFE = (code: string, globals: Record<string, unknown>) =>
   new Function(...Object.keys(globals), code.replace(/^(\s*\/\/.*\n)+/, '').replace(/\((async )?function\(\)/, (m) => `return ${m}`))(...Object.values(globals));
 
-describe('choreograph: the second call (B154 / HOOKCLOCK3, ROLLSLIP)', () => {
+describe('choreograph: the second call', () => {
   const BALL = { x: 200, y: 300, w: 100, h: 100, sx: 1, sy: 1, rot: 0 };
 
   it('compiler: no t=0 hold key when merging into a track the actor has', () => {
     const fresh = compileChoreography(BALL, FRAME, [{ at: 1, verb: 'hop', to: [700, 300] }]);
-    expect(fresh.keyframes![0].time).toBe(0);                 // B109 kept for a fresh actor
+    expect(fresh.keyframes![0].time).toBe(0);                 // the hold key at 0 is kept for a fresh actor
     const merged = compileChoreography({ ...BALL, hasTrack: true }, FRAME, [{ at: 1, verb: 'hop', to: [700, 300] }]);
     expect(merged.keyframes![0].time).toBe(1);
     expect(merged.keyframes!.some((k) => k.time === 0)).toBe(false);
@@ -104,7 +103,7 @@ describe('choreograph: the second call (B154 / HOOKCLOCK3, ROLLSLIP)', () => {
     expect(r.warnings.join(' ')).toContain('poseAt');
   });
 
-  it('a track of other properties still gets the B109 hold key at 0', () => {
+  it('a track of other properties still gets the hold key at 0', () => {
     const app = studio({ prev: [{ time: 0, properties: { fillColor: '#f00' } }, { time: 2, properties: { fillColor: '#00f' } }],
       poseAt: () => ({ x: 350, y: 300, scaleX: 1, scaleY: 1, rotation: 0, width: 100, height: 100 }) });
     run({ itemId: 'item_1', beats: [{ at: 1, verb: 'hop', to: [800, 300] }] }, app);
@@ -113,7 +112,7 @@ describe('choreograph: the second call (B154 / HOOKCLOCK3, ROLLSLIP)', () => {
   });
 });
 
-describe('moves_along_path with an equation keeps its duration (ORBITDUR)', () => {
+describe('moves_along_path with an equation keeps its duration', () => {
   const EQ = { kind: 'preset', preset: 'circle', cx: 400, cy: 300, scale: 100 };
   function studio(timedEquations: boolean) {
     const added: unknown[] = [];
@@ -162,7 +161,7 @@ describe('moves_along_path with an equation keeps its duration (ORBITDUR)', () =
   });
 });
 
-describe('keyframe_animate: text keys and easingAt (2, 5 EASEPLACE)', () => {
+describe('keyframe_animate: text keys and easingAt', () => {
   const def = PINEPAPER_TOOLS.find((t: { name: string }) => t.name === 'pinepaper_keyframe_animate')!;
 
   it('the description lists the text properties and easingAt', () => {
@@ -250,7 +249,7 @@ describe('keyframe_animate: text keys and easingAt (2, 5 EASEPLACE)', () => {
     expect(none.ignoredProperties).toEqual(['letterSpacing', 'lineHeight']);
   });
 
-  it('wordSpacing, textDecoration and textTransform keys are named, not accepted silently (WORDSPC26)', () => {
+  it('wordSpacing, textDecoration and textTransform keys are named, not accepted silently', () => {
     const keys = [{ time: 0, properties: { wordSpacing: 0, textDecoration: 'none', textTransform: 'none', x: 0 } },
       { time: 1, properties: { wordSpacing: 84, textDecoration: 'underline', textTransform: 'uppercase', x: 10 } }];
     const r = run({ itemId: 'a', keyframes: keys }, studio({ consumesEasingAt: true, animatable: ['letterSpacing', 'leading', 'x'] }));

@@ -1,6 +1,6 @@
 /**
- * Round 12 (DOOH / projection): 12.8 canvas cap, 12.7 substituted container,
- * 12.3 frozen output, 12.12 ProRes / HAP.
+ * Large-format output (DOOH / projection): canvas cap, substituted container,
+ * frozen output, ProRes / HAP.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -9,7 +9,7 @@ import { handleToolCall } from '../../tools/handlers.js';
 
 const body = (code: string) => code.replace('(async function()', 'return (async function()');
 
-describe('12.8 the canvas cap is the engine\'s safe size', () => {
+describe('the canvas cap is the engine\'s safe size', () => {
   it('12000 wide is accepted, 16385 is not; above 8192 the result warns about Safari', () => {
     expect(SetCanvasSizeInputSchema.safeParse({ width: 12000, height: 1080 }).success).toBe(true);
     expect(SetCanvasSizeInputSchema.safeParse({ width: 16385, height: 1080 }).success).toBe(false);
@@ -29,13 +29,13 @@ describe('video delivery checks', () => {
     return { r, codes: ((r.fidelity?.warnings ?? []) as Array<{ code: string }>).map((w) => w.code) };
   };
 
-  it('12.7 an mp4 request that came back WebM is named by what it is, and said', async () => {
+  it('an mp4 request that came back WebM is named by what it is, and said', async () => {
     const { r, codes } = await run({}, { size: 50_000_000, type: 'video/webm;codecs=vp9' });
     expect(r).toMatchObject({ format: 'webm', mimeType: 'video/webm' });
     expect(codes).toContain('format_substituted');
   });
 
-  it('12.3 an animated scene in a near-empty file is flagged as possibly frozen', async () => {
+  it('an animated scene in a near-empty file is flagged as possibly frozen', async () => {
     // 600 frames of 3552x1080 in 400 KB: ~0.0014 bits per pixel per frame.
     expect((await run({}, { size: 400_000, type: 'video/mp4' })).codes).toContain('possibly_frozen');
     // A normal-sized file, or a still scene, is not.
@@ -43,7 +43,7 @@ describe('video delivery checks', () => {
     expect((await run({}, { size: 400_000, type: 'video/mp4' }, null, false)).codes).not.toContain('possibly_frozen');
   });
 
-  it('12.3 the studio\'s distinct-frame count decides where it reports one', async () => {
+  it('the studio\'s distinct-frame count decides where it reports one', async () => {
     // Tiny file, but the studio fed 600 distinct frames (a minimal scene): not flagged.
     expect((await run({}, { size: 400_000, type: 'video/mp4' }, { frames: { distinct: 600 } })).codes).not.toContain('possibly_frozen');
     // A big file, but one distinct frame: flagged.
@@ -78,7 +78,7 @@ describe('the studio\'s own video report', () => {
   });
 });
 
-describe('round-12 engine report, final shape', () => {
+describe('the engine report replaces the size and bitrate guesses', () => {
   class FR { result = 'data:x;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (report: Record<string, unknown>, size = 400_000, args: Record<string, unknown> = {}) => {
     const vx: Record<string, unknown> = { lastVideoReport: null, export: async () => { vx.lastVideoReport = report; return { size, type: 'video/mp4', slice() { return this; } }; } };
@@ -103,7 +103,7 @@ describe('round-12 engine report, final shape', () => {
   });
 });
 
-describe('12.12 ProRes / HAP', () => {
+describe('ProRes / HAP', () => {
   it('named, with the png-sequence route, not a generic enum error', async () => {
     for (const format of ['prores', 'HAP', 'prores4444']) {
       const r = await handleToolCall('pinepaper_agent_export', { format }, { executionMode: 'code' });
@@ -115,7 +115,7 @@ describe('12.12 ProRes / HAP', () => {
   });
 });
 
-describe('12.9 contrast is sampled over time, and nothing visible is not a pass', () => {
+describe('contrast is sampled over time, and nothing visible is not a pass', () => {
   it('a caption shown only from 2 s is found and judged', async () => {
     const cap: Record<string, any> = { className: 'PointText', content: 'Late caption', fontSize: 14, visible: false, opacity: 1,
       fillColor: { red: 0.8, green: 0.8, blue: 0.8 }, bounds: { center: {} }, data: { bornAt: 2, ttl: 2 } };
@@ -140,7 +140,7 @@ describe('12.9 contrast is sampled over time, and nothing visible is not a pass'
   });
 });
 
-describe('12.13 upload_video fit', () => {
+describe('upload_video fit', () => {
   it('reaches the engine', async () => {
     const { MediaInputSchema } = await import('../../types/schemas.js');
     const code = codeGenerator.generateMedia(MediaInputSchema.parse({ action: 'upload_video', url: 'https://x.test/a.mp4', fit: 'none', scale: 0.5 }));
@@ -149,7 +149,7 @@ describe('12.13 upload_video fit', () => {
   });
 });
 
-describe('12.13 import_image maxEdge / nativeSize', () => {
+describe('import_image maxEdge / nativeSize', () => {
   it('reach uploadFromURL and placeImage; a downscaled store is said', async () => {
     const calls: unknown[][] = [];
     const raster = { data: { id: 'item_3' }, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
@@ -165,7 +165,7 @@ describe('12.13 import_image maxEdge / nativeSize', () => {
   });
 });
 
-describe('12.5 / 12.6 video in stills and captures waits for the seek', () => {
+describe('video in stills and captures waits for the seek', () => {
   it('capture_frames prefers captureFramesAtAsync and says so', async () => {
     const code = codeGenerator.generateCaptureFrames({ times: [6, 10.5] } as never);
     let asyncUsed = false;

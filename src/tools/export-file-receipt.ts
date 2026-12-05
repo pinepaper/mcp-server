@@ -1,5 +1,5 @@
 /**
- * What an export wrote, as facts a caller checks instead of re-auditing frames (owner, 2026-10-26: "hash first").
+ * What an export wrote, as facts a caller checks instead of re-auditing frames.
  *
  * - `sha256` and `bytes` of the file ON DISK, read back after it was written: the agent compares two renders in one
  *   field, and a file that came out empty or truncated cannot report the size it was meant to have.
@@ -273,8 +273,8 @@ export async function segmentStreams(filePath: string): Promise<{ ok: boolean; s
 /**
  * Join video segments end to end (ffmpeg's concat demuxer). The video is stream-copied: same encoder settings,
  * every segment starting on a keyframe. The AUDIO is re-encoded, because a copy cannot honour each segment's AAC
- * priming edit list: copied, three 2 s segments came out 48 ms longer than the video, with timestamp warnings and up
- * to 90 ms of silence at each seam; decoded and re-encoded, the next scene's sound starts on the cut (measured). The
+ * priming edit list: copied, the audio runs longer than the video, with timestamp warnings and silence at each seam;
+ * decoded and re-encoded, the next scene's sound starts on the cut. The
  * list file holds absolute paths, quoted for the demuxer; -safe 0 lets it read them.
  */
 export async function concatSegments(segments: string[], listFile: string, outFile: string, opts: { audio?: boolean; format?: string; videoOnly?: boolean } = {}): Promise<{ ok: boolean; reason?: string }> {
@@ -308,7 +308,7 @@ export async function muxSilence(videoFile: string, outFile: string, opts: { for
 }
 
 /**
- * B45, option D (the owner's decision, FxTool #377): an MP4 whose soundtrack the browser could only encode as Opus
+ * AAC delivery: an MP4 whose soundtrack the browser could only encode as Opus
  * (Chromium on Linux has no AAC encoder) is re-encoded to AAC here, video stream copied, wherever ffmpeg runs (the
  * Claude Desktop extension's runner). Without ffmpeg, a share-ready request (a social platform) is refused by name
  * rather than delivered as a file WhatsApp-class players reject; any other request keeps the Opus file and says so.

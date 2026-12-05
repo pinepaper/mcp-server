@@ -64,8 +64,8 @@ describe('pinepaper_import_layered_character', () => {
     expect(c).toContain('...(r.warnings || [])');
   });
 
-  // Gate 1.6.19: eye_left / eye_right were skipped as "no image found" while the
-  // call reported success with rolesWired 2. Run the EMITTED code against a fake
+  // eye_left / eye_right must not be skipped as "no image found" while the
+  // call reports success. Run the EMITTED code against a fake
   // importer that applies the engine's lookup rule (images.has(normalizePartTag))
   // and its taxonomy's suffix rule (role tokens are not tags: eyel is).
   it('keys reach the engine normalised + role tokens aliased; a dropped layer fails by name', async () => {

@@ -37,7 +37,7 @@ Unified public verification entrypoint.
   3. **`lane` contract size**: Confirms `PINEPAPER_TOOLKIT=lane` exposes 8 tools (`LANE_TOOL_NAMES`), `tools/list <= 21,500 B`, and instructions + schemas `<= 10,000 tok`.
   4. **`T2` & `N1–N4` budgets + codegen**: Confirms the 36-item `T2` batch (`1920x1080`, 30fps, 8.0s) is `<= 3,500 B` (`<= 875 tok`) and incremental edits `N1–N4` are each `< 150 tok` (`C_total`) and compile cleanly.
   5. **9-way `anchor` parity**: Confirms all 9 anchors (`top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, plus `centre`) compile and invalid anchors fail listing all 9.
-  6. **Declarative `pattern` + GSAP-JSON `timeline` + atomic rollback**: Confirms batch composition emits `addPattern` + `addAnimation` and rolls back created patterns on atomic failure.
+  6. **Declarative `pattern` + JSON `timeline` + atomic rollback**: Confirms batch composition emits `addPattern` + `addAnimation` and rolls back created patterns on atomic failure.
   7. **Strict `relationOptions` validation**: Confirms invalid keys such as `orbits` with `angle: 45` are rejected with `"did you mean \"phaseDegrees\"?"`.
   8. **CLI `init` / `setup` / `check --offline`**: Confirms `init` scaffolds `create_many` + `timeline` + `pattern`, `setup` keeps `core` default while exposing `--toolkit lane` and `cloud`, and `check --offline` catches `relationOptions` errors.
 - **Live Studio checks (`--studio-dist <dir>` or `PINEPAPER_STUDIO_URL`)**:

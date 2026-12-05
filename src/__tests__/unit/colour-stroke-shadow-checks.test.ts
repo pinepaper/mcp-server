@@ -1,6 +1,6 @@
 /**
- * Server-side fixes from the tester's 1.6.37 list (2026-11-16): each one a plausible request accepted with success
- * and then not done, or a receipt that said nothing was lost when something was.
+ * Server-side guarantees: a plausible request is not accepted with success and then not done, and a receipt does not
+ * say nothing was lost when something was.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator, normalizeEmitterSpec } from '../../types/code-generator.js';
@@ -14,7 +14,7 @@ const run = (code: string, app: Record<string, unknown>, extra: Record<string, u
   return new Function('app', ...names, `return ${body}`)(app, ...names.map((n) => extra[n]));
 };
 
-describe('COLORBAD37: a string that is not a colour is refused, not drawn black', () => {
+describe('a string that is not a colour is refused, not drawn black', () => {
   it('knows colours', () => {
     for (const c of ['#fff', '#ffcc00', '#ffcc0080', 'rgb(1, 2, 3)', 'rgba(1,2,3,0.5)', 'hsl(10 50% 50%)', 'tomato', 'Transparent', 'none']) expect(isCssColor(c)).toBe(true);
     for (const c of ['#notacolor', '#12', 'reddish', 'rgb(1,2,3', '', 'blue;']) expect(isCssColor(c)).toBe(false);
@@ -28,14 +28,14 @@ describe('COLORBAD37: a string that is not a colour is refused, not drawn black'
   });
 });
 
-describe('STROKEPOSKEY37: a keyframed strokePosition that is not outside / center is refused', () => {
+describe('a keyframed strokePosition that is not outside / center is refused', () => {
   it('"inside" on a keyframe', () => {
     expect(() => KeyframeAnimateInputSchema.parse({ itemId: 'i', keyframes: [{ time: 0, properties: { strokePosition: 'inside' } }] })).toThrow(/not 'outside' or 'center'/);
     expect(KeyframeAnimateInputSchema.parse({ itemId: 'i', keyframes: [{ time: 0, properties: { strokePosition: 'outside' } }] })).toBeTruthy();
   });
 });
 
-describe('SHADOFFX37 / SHADOFFY37: create takes shadowOffsetX / shadowOffsetY', () => {
+describe('create takes shadowOffsetX / shadowOffsetY', () => {
   it('applies them and does not call them ignored, negative and zero included', () => {
     const code = codeGenerator.generateCreateItem({ itemType: 'text', position: { x: 1, y: 1 }, properties: { content: 'hi', shadowColor: '#000', shadowOffsetX: -6, shadowOffsetY: 0 } } as never);
     expect(code).toContain('item.shadowOffset = new paper.Point(-6, 0)');
@@ -47,14 +47,14 @@ describe('SHADOFFX37 / SHADOFFY37: create takes shadowOffsetX / shadowOffsetY', 
   });
 });
 
-describe('SIZESWARN37: a sizes list shorter than count says it cycles', () => {
+describe('a sizes list shorter than count says it cycles', () => {
   it('warns when it cycles, not when there is one size per particle', () => {
     expect(normalizeEmitterSpec({ bursts: [{ t: 0, x: 0, y: 0, count: 10, sizes: [2, 8, 16] }] }).warnings.join(' ')).toContain('bursts[0]: count 10 with 3 sizes: particle i takes sizes[i % 3]');
     expect(normalizeEmitterSpec({ bursts: [{ t: 0, x: 0, y: 0, count: 3, sizes: [2, 8, 16] }] }).warnings).toEqual([]);
   });
 });
 
-describe('LOOPZERO37: loop 0 plays once on gif and apng', () => {
+describe('loop 0 plays once on gif and apng', () => {
   it('is sent as false', () => {
     const code = codeGenerator.generateAgentExport({ format: 'apng', loop: 0 } as never);
     expect(code).toContain('loop: false');
@@ -62,14 +62,14 @@ describe('LOOPZERO37: loop 0 plays once on gif and apng', () => {
   });
 });
 
-describe('ESTGIF37 / ESTSUB37: an estimate says what it does not model', () => {
+describe('an estimate says what it does not model', () => {
   it('the GIF budget, and encoder support for video', () => {
     expect(codeGenerator.generateAgentExport({ format: 'gif', maxBytes: 20000, estimateOnly: true } as never)).toContain('the 20000-byte GIF budget');
     expect(codeGenerator.generateAgentExport({ format: 'mp4', estimateOnly: true } as never)).toContain('encoder support: if this browser cannot encode');
   });
 });
 
-describe('AUDFALSE37: a format with no audio track says the soundtrack is missing', () => {
+describe('a format with no audio track says the soundtrack is missing', () => {
   const fidelityOf = (fmt: string, hasAudio: boolean, engineWarnings: Array<{ code: string }> = []) => {
     const code = codeGenerator.generateAgentExport({ format: fmt, estimateOnly: true } as never);
     const app = {
@@ -95,11 +95,11 @@ describe('AUDFALSE37: a format with no audio track says the soundtrack is missin
 
 describe('docs', () => {
   const desc = (t: string) => JSON.stringify(PINEPAPER_TOOLS.find((x) => x.name === t));
-  it('ROLLTO37: roll and fly need to', () => expect(desc('pinepaper_choreograph')).toContain('to is required for roll and fly'));
-  it('SNDGAIN37: cue gain is relative', () => expect(PINEPAPER_TOOLS.map((t) => t.description).join(' ')).toContain('gain is RELATIVE'));
+  it('roll and fly need to', () => expect(desc('pinepaper_choreograph')).toContain('to is required for roll and fly'));
+  it('cue gain is relative', () => expect(PINEPAPER_TOOLS.map((t) => t.description).join(' ')).toContain('gain is RELATIVE'));
 });
 
-describe('CHECKCOVER37: a loaded font that draws none of the text is not "not loaded"', () => {
+describe('a loaded font that draws none of the text is not "not loaded"', () => {
   it('re-checks without the text and says it is loaded', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     let code = '';

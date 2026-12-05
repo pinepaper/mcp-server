@@ -1,5 +1,5 @@
 /**
- * A catalogue font is loaded before text is created with it (round 6 T/U, 1.33).
+ * A catalogue font is loaded before text is created with it.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -74,7 +74,7 @@ describe('brand_kit apply loads the kit fonts first', () => {
   });
 });
 
-describe('fonts outside the studio sheets come from Google Fonts (1.59)', () => {
+describe('fonts outside the studio sheets come from Google Fonts', () => {
   it('injects the family stylesheet when the studio load does not make it available', async () => {
     const order: string[] = [];
     let available = false;
@@ -93,7 +93,7 @@ describe('fonts outside the studio sheets come from Google Fonts (1.59)', () => 
   });
 });
 
-describe('font check / load (1.51, X#12)', () => {
+describe('font check / load', () => {
   it('check explains "not loaded yet"; load exists and uses the shared loader', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const check = JSON.stringify(await handleToolCall('pinepaper_font', { action: 'check', name: 'Caveat' }, { executionMode: 'code' } as never));
@@ -104,7 +104,7 @@ describe('font check / load (1.51, X#12)', () => {
   });
 });
 
-describe('font load accepts family (1.62)', () => {
+describe('font load accepts family', () => {
   it('family and fontFamily stand in for name', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     for (const key of ['family', 'fontFamily']) {

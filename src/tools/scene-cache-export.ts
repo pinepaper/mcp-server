@@ -2,9 +2,8 @@
  * agent_export { perScene: true }: a long scene chain exported as segments, each cached by what it depends on, and
  * joined: the video without re-encoding, the audio re-encoded so the seams are seamless.
  *
- * WHY. Editing one scene of a ten-minute piece re-rendered all ten minutes. Agents on the local server learned to
- * export scene by scene and join the files themselves, and that alone made local edits 2–2.5x faster in the
- * benchmark (mcp-server#37's run). This builds it in: a segment whose inputs did not change comes from the cache.
+ * WHY. Without it, editing one scene of a ten-minute piece re-renders all ten minutes. Exporting scene by scene and
+ * joining the files makes local edits much faster; this builds that in: a segment whose inputs did not change comes from the cache.
  *
  * WHAT A SEGMENT DEPENDS ON is hashed: the scene's own saved data (sceneManager.exportScenes), its length, every
  * export setting, and the studio build. A change to any of them is a new hash and a new render; nothing is
@@ -141,7 +140,7 @@ export async function exportPerScene(args: Record<string, unknown>, format: stri
     scenesById = new Map((parsed.scenes ?? []).filter((s) => s && typeof s.id === 'string').map((s) => [s.id as string, s]));
   } catch { return whole('the studio\'s scene export did not parse'); }
 
-  // PROGRAM AUDIO (FxTool #251): segments render without sound and the studio's own full-export audio goes on once,
+  // PROGRAM AUDIO: segments render without sound and the studio's own full-export audio goes on once,
   // after the join. A cached segment's sound would otherwise carry a master level an edit elsewhere has changed.
   const program = info.programAudio === true && !!deps.programAudio && !!ff.mux;
   const segSettings: Record<string, unknown> = program ? { ...settings, audio: false } : settings;
@@ -149,7 +148,7 @@ export async function exportPerScene(args: Record<string, unknown>, format: stri
   await mkdir(cacheDir, { recursive: true });
   const segments: Array<{ sceneId: string; file: string; cached: boolean; seconds: number }> = [];
   if (ranges) {
-    // RANGES of the chain timeline (FxTool #250): transitions and cut sounds render as in a whole export. Each range
+    // RANGES of the chain timeline: transitions and cut sounds render as in a whole export. Each range
     // still renders the frames before its start (unencoded), so this path is for chains a hard cut cannot carry.
     const fps = Number(settings.fps) > 0 ? Number(settings.fps) : 30;
     const chain = info.chain!;

@@ -170,7 +170,7 @@ describe('MCP Elicitation & outbound server requests', () => {
     expect(accepted.result?.isError).toBeUndefined();
     expect(t2.sent.filter((m) => 'method' in m && m.method === 'elicitation/create')).toHaveLength(1);
 
-    // 3. A model-supplied confirm: true does NOT skip the person's prompt (it was the waiver this replaces); it is
+    // 3. A model-supplied confirm: true does NOT skip the person's prompt; it is
     //    dropped, not reported as an ignored argument
     const preConfirmed = await t2.rpc(3, 'tools/call', { name: 'pinepaper_clear_canvas', arguments: { confirm: true } });
     expect(preConfirmed.result?.isError).toBeUndefined();

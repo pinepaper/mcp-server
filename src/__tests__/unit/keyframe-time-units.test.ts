@@ -1,5 +1,5 @@
 /**
- * LONGKEY36 / GRIEF: a 120 s scene exported frozen at its end state from t = 0.5 s, reported as a success.
+ * Keyframe times are seconds: a long scene must not be read as milliseconds and play out in a fraction of a second.
  *
  * With no unit given, the studio guesses (FxTool core/TimeUnits.js): if any keyframe time or the duration is over
  * 100, EVERY time is read as milliseconds and divided by 1000. A track with keys at 0..120 s ran in 0.12 s. The
@@ -43,7 +43,7 @@ describe('keyframe times are seconds unless the caller says ms', () => {
   });
 });
 
-/** A studio that rescales: any key over 100 divides every key by 1000, whatever timeUnits says (prod, 2026-11-14). */
+/** A studio that rescales: any key over 100 divides every key by 1000, whatever timeUnits says. */
 function studio(rescales: boolean, prior: Array<{ time: number; properties: Record<string, number> }> = []) {
   const item: { data: { keyframes: Array<{ time: number }>; timeOffset?: number } } = { data: { keyframes: prior.slice() } };
   const calls: Array<Record<string, unknown>> = [];
@@ -63,7 +63,7 @@ function studio(rescales: boolean, prior: Array<{ time: number; properties: Reco
 const exec = (code: string, app: unknown) => new Function('app', `return ${code.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n').trim().replace(/;\s*$/, '')}`)(app);
 const kf = (times: number[]) => codeGenerator.generateKeyframeAnimate({ itemId: 'item_1', keyframes: times.map((t, i) => ({ time: t, properties: { x: i } })) } as never);
 
-describe('the key times are read back after the write (LONGKEY36)', () => {
+describe('the key times are read back after the write', () => {
   it('a studio that keeps the times: success, nothing shifted', () => {
     const s = studio(false);
     const r = exec(kf([0, 60, 120]), s.app);

@@ -2,19 +2,15 @@
 /**
  * Generate src/character/*.ts from mcp-cloud's originals.
  *
- * WHY THIS DID NOT EXIST AND HAD TO. These two files were hand-vendored: the
- * header says "Do NOT edit here — change it in mcp-cloud and re-vendor", a
- * parity test compares them byte for byte, and there was no re-vendoring tool.
- * So the only way to honour the instruction was to transcribe ~36KB of timing
- * logic by hand and hope, which is the failure mode the header itself
- * describes — "the two implementations drift and a figure performs differently
- * depending on which surface a caller reached".
- *
- * It drifted on 2026-09-18: upstream's character-perform.ts changed and the
- * parity test went red with no mechanical way to fix it. FxTool's
- * sync-stick-modules.mjs and this repo's sync-design-systems.mjs already solve
- * exactly this, for anatomy and for design tokens respectively. This is the
- * third instance of one pattern, which is the argument for it being a pattern.
+ * WHY. These two files are vendored: the header says "Do NOT edit here —
+ * change it in mcp-cloud and re-vendor", and a parity test compares them byte
+ * for byte. Transcribing ~36KB of timing logic by hand invites the failure
+ * mode the header itself describes — "the two implementations drift and a
+ * figure performs differently depending on which surface a caller reached".
+ * When upstream's character-perform.ts changes, this regenerates the copy
+ * mechanically. FxTool's sync-stick-modules.mjs and this repo's
+ * sync-design-systems.mjs follow the same pattern, for anatomy and for design
+ * tokens respectively.
  *
  * MECHANICAL. Three textual edits, each applied by rule, each the inverse of a
  * substitution the existing parity test already performs — so the test and the

@@ -9,8 +9,8 @@ import { getToolsForToolkit, detectVerbosityFromEnvironment, TOOL_TAGS, TOOLKIT_
 /**
  * Which tools a toolkit holds depends on the descriptions the SERVER sends: core also takes every tool its listed
  * tools name, and a longer description names more. So membership is computed at the server's verbosity
- * (PINEPAPER_VERBOSITY, compact by default), and --verbosity here changes only the text shown. It used to compute
- * it at the display verbosity, and `tools list --toolkit core` showed 57 tools where the server lists 71.
+ * (PINEPAPER_VERBOSITY, compact by default), and --verbosity here changes only the text shown: computed at the
+ * display verbosity, `tools list --toolkit core` would show fewer tools than the server lists.
  */
 const serverTools = () => getToolsForVerbosity(detectVerbosityFromEnvironment());
 import { strFlag, suggestCommand } from '../args.js';

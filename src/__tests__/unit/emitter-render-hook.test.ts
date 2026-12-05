@@ -1,4 +1,4 @@
-/** D29: the emitter item and saved render hooks through MCP (FxTool #92). */
+/** The emitter item and saved render hooks through MCP. */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { EmitterInputSchema, RenderHookInputSchema } from '../../types/schemas.js';

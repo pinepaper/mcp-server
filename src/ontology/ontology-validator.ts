@@ -18,10 +18,10 @@ export const SEVERITY = { ERROR: 'error', WARNING: 'warning', HINT: 'hint' } as 
 const SEVERITY_RANK: Record<string, number> = { error: 0, warning: 1, hint: 2 };
 
 // Semver the diagnostic-code catalog: bump on any code add/semantics change so
-// benchmark runs are comparable across validator versions. Emitted in every result.
+// validation runs are comparable across validator versions. Emitted in every result.
 const VALIDATOR_VERSION = '1.2.0';
 
-// Structural layout relations (S12-E1) that write BOTH position axes. aligned_with
+// Structural layout relations that write BOTH position axes. aligned_with
 // is handled separately (it writes one axis, chosen by params.axis). FxTool keeps
 // this same hardcoded set in its validator's _structuralAxes; the MCP mirrors the
 // fact here because it has no RelationRegistry to read a schema from.
@@ -268,7 +268,7 @@ export class OntologyValidator {
         { target: { kind: 'relation', relation: op.relation } }));
       return;
     }
-    // Required params (S12-E1): a param may be required with no sensible default
+    // Required params: a param may be required with no sensible default
     // (aligned_with.axis). _checkParams only inspects supplied keys, so the
     // missing-required case is checked here. Sources: the rule's own `required`
     // flags (if a context supplies them) plus the static mirror table.
@@ -294,7 +294,7 @@ export class OntologyValidator {
           { target: { kind: 'relation', relation: op.relation }, context: { cyclePath } }));
       }
     }
-    // Structural placement conflict (S12-E1): two structural relations writing the
+    // Structural placement conflict: two structural relations writing the
     // SAME axis on one source fight — last-writer-wins at runtime, so this is
     // advisory (WARNING). aligned_with on a disjoint axis is legal.
     const newAxes = this._structuralAxes(op.relation, op.params || {});

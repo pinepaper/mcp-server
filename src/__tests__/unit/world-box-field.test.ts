@@ -1,7 +1,7 @@
 /**
  * pinepaper_world3d cube_field / animate_mesh_instances: the instanced box field and its scene-clock driver, which
- * the studio's own tool spec had and this surface did not. Also: set_mesh_instances read the studio's { ok, error }
- * answer with `!!`, so a refusal (an object) was reported as success.
+ * the studio's own tool spec has. Also: set_mesh_instances reads the studio's { ok, error } answer properly, so a
+ * refusal (an object) is not taken as success.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

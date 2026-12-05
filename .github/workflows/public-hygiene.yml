@@ -1,0 +1,33 @@
+name: public-hygiene
+
+# The same internal-reference check the git hooks run, for commits made where the hooks are not enabled.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  leaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Files
+        run: node scripts/check-internal-leaks.mjs
+      - name: Commit messages
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            node scripts/check-internal-leaks.mjs --commits "$HEAD^..$HEAD"
+          else
+            node scripts/check-internal-leaks.mjs --commits "$BASE..$HEAD"
+          fi

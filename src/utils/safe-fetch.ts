@@ -28,7 +28,7 @@
  * LAN addresses, for a local dev server. Cloud metadata addresses stay
  * refused with it set: nothing a design tool does needs them.
  *
- * A CONFIGURED PROXY (1.7.1, IMPURL40). Behind a fake-IP DNS proxy every public
+ * A CONFIGURED PROXY. Behind a fake-IP DNS proxy every public
  * name resolves into 198.18.0.0/15 and only the proxy knows the real host, so a
  * direct connection cannot work and the address tells nothing. When the
  * operator has set HTTPS_PROXY / HTTP_PROXY (NO_PROXY is honoured), such a name
@@ -90,7 +90,7 @@ for (const [net, bits] of [
 
 /**
  * 198.18.0.0/15 is the benchmarking range (RFC 2544), and what a fake-IP DNS proxy answers with: every public name
- * resolves into it and only the proxy knows where it goes (IMPURL40). With HTTPS_PROXY / HTTP_PROXY set, such a name is
+ * resolves into it and only the proxy knows where it goes. With HTTPS_PROXY / HTTP_PROXY set, such a name is
  * fetched through that proxy by name (proxyFor). Without one it is refused like any private address, but said as what
  * it is, because a direct connection to that address goes nowhere.
  */

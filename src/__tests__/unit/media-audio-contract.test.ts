@@ -1,6 +1,6 @@
 /**
- * Audio/video media: which id, and which level key (round 5 S 1.29, round 6 V
- * 6.20 / 6.22). Each snippet is run against a stub studio.
+ * Audio/video media: which id, and which level key. Each snippet is run against
+ * a stub studio.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -36,7 +36,7 @@ function studio() {
   return { A, app, registry, calls, window: { PinePaperAgent: A } };
 }
 
-describe('media actions accept the registryId callers hold (1.29)', () => {
+describe('media actions accept the registryId callers hold', () => {
   it('set_playback_rate with item_3 reaches the media id', async () => {
     const s = studio();
     const r = await run(codeGenerator.generateMedia({ action: 'set_playback_rate', id: 'item_3', rate: 1.5 } as never), { window: s.window, app: s.app });
@@ -58,7 +58,7 @@ describe('media actions accept the registryId callers hold (1.29)', () => {
   });
 });
 
-describe('an audio level reaches the key the exporter reads (6.20)', () => {
+describe('an audio level reaches the key the exporter reads', () => {
   it('upload volume is written to audioGain', async () => {
     const s = studio();
     await run(codeGenerator.generateMedia({ action: 'upload_audio', url: 'https://x/bed.mp3', volume: 0.25 } as never), { window: s.window, app: s.app });
@@ -80,7 +80,7 @@ describe('an audio level reaches the key the exporter reads (6.20)', () => {
   });
 });
 
-describe('gain keyframes on audio items are refused, not ignored (6.22)', () => {
+describe('gain keyframes on audio items are refused, not ignored', () => {
   const kf = [{ time: 0, properties: { audioGain: 0 } }, { time: 1, properties: { audioGain: 1 } }];
 
   it('refuses on an audio item and adds nothing', async () => {
@@ -98,7 +98,7 @@ describe('gain keyframes on audio items are refused, not ignored (6.22)', () => 
   });
 });
 
-describe('audio_beats analyses uploaded media (6.23)', () => {
+describe('audio_beats analyses uploaded media', () => {
   function beatStudio() {
     const seen: unknown[] = [];
     const A = { listMedia: () => [{ id: 'araster_1', registryId: 'item_3', kind: 'audio' }] };
@@ -132,7 +132,7 @@ describe('audio_beats analyses uploaded media (6.23)', () => {
   });
 });
 
-describe('keyframe easing on the first key is called out (1.37)', () => {
+describe('keyframe easing on the first key is called out', () => {
   it('notes it, and says nothing when easing is on a later key', () => {
     const on0 = codeGenerator.generateKeyframeAnimate({ itemId: 'item_4', keyframes: [
       { time: 0, properties: { scale: 1 }, easing: 'easeInOut' }, { time: 5, properties: { scale: 1.2 } },
@@ -145,7 +145,7 @@ describe('keyframe easing on the first key is called out (1.37)', () => {
   });
 });
 
-describe('large data: uploads travel staged, not inline (1.43)', () => {
+describe('large data: uploads travel staged, not inline', () => {
   it('upload_audio reads a staged key from window.__ppStage', async () => {
     const s = studio();
     let got: unknown;
@@ -190,7 +190,7 @@ describe('large data: uploads travel staged, not inline (1.43)', () => {
   });
 });
 
-describe('a remap that the clip window cannot carry is warned about (2.17)', () => {
+describe('a remap that the clip window cannot carry is warned about', () => {
   function remapStudio(props: Record<string, unknown>) {
     const entry = { type: 'video', properties: { ...props } as Record<string, unknown> };
     const app = {
@@ -222,14 +222,14 @@ describe('a remap that the clip window cannot carry is warned about (2.17)', () 
   });
 });
 
-describe('keyframe loop:true carries the export caveat (2.24)', () => {
-  it('makes no claim about a loop: loop:true cycles in export (LOOPKEY31)', () => {
+describe('keyframe loop:true carries the export caveat', () => {
+  it('makes no claim about a loop: loop:true cycles in export', () => {
     const kf = [{ time: 0, properties: { rotation: 0 } }, { time: 1, properties: { rotation: 90 } }];
     expect(codeGenerator.generateKeyframeAnimate({ itemId: 'item_4', keyframes: kf, loop: true } as never)).not.toContain('loopNote');
   });
 });
 
-describe('keyed audio gain passes on a studio that animates it (fcec0194)', () => {
+describe('keyed audio gain passes on a studio that animates it', () => {
   const kf = [{ time: 0, properties: { gain: 1 } }, { time: 1, properties: { gain: 0.25 } }];
   const app = (listed: string[]) => {
     const calls: unknown[] = [];

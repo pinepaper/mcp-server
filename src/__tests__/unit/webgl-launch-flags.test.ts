@@ -1,22 +1,15 @@
 /**
  * `--disable-gpu` turned off WebGL, and with it a whole class of features.
  *
- * It was carried into agent mode as a headless convention, under a comment
- * calling it an "optimization flag", and the cost was never measured. Measured
- * now, on the same machine, same puppeteer, only the flags differing:
- *
- *   --disable-gpu              webgl1 false, webgl2 false, renderer null
- *   --enable-unsafe-swiftshader webgl1 true,  webgl2 true,
- *                               ANGLE Metal Renderer: Apple M3 Pro
- *
- * So world3d, drawShaderArt, drawFormulaArt and every shader aura
- * (liquid_metal, caustics, heatmap, gem_smoke, electric_arc, vortex) were dead
- * through this controller — and liquid_metal and drawFormulaArt answered
- * success:true while rendering nothing. One flag turned a feature class into
- * silent no-ops.
+ * With --disable-gpu, webgl1 and webgl2 are unavailable; with
+ * --enable-unsafe-swiftshader both are available. Without WebGL, world3d,
+ * drawShaderArt, drawFormulaArt and every shader aura (liquid_metal, caustics,
+ * heatmap, gem_smoke, electric_arc, vortex) are dead, and some answer
+ * success:true while rendering nothing. One flag would turn a feature class
+ * into silent no-ops.
  *
  * `--enable-unsafe-swiftshader` covers the machines with no GPU: Chrome
- * stopped falling back to software GL silently, so without it a headless
+ * does not fall back to software GL silently, so without it a headless
  * server or container gets no WebGL at all rather than a slow one. "Unsafe"
  * means software rasterisation, not a security relaxation.
  */

@@ -1,6 +1,6 @@
 /**
- * Top-level arguments a tool drops are reported (round 7 Y, 1.47):
- * agent_export {loop, seamless} answered success and did nothing.
+ * Top-level arguments a tool drops are reported, so a call such as
+ * agent_export {loop, seamless} does not answer success while doing nothing.
  */
 import { describe, it, expect } from 'bun:test';
 import { ignoredArgumentsNote } from '../../tools/handlers.js';

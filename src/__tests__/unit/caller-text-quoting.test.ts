@@ -41,7 +41,7 @@ describe('the raw quoted splice does not come back', () => {
 });
 
 describe('a hostile colour never reaches generated code', () => {
-  it('set_background_color refuses it at validation (COLORBAD37), before any code is written', () => {
+  it('set_background_color refuses it at validation, before any code is written', () => {
     expect(() => codeGenerator.generateSetBackgroundColor({ color: HOSTILE } as never)).toThrow(/is not a colour/);
   });
 });

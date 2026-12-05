@@ -590,7 +590,7 @@ describe('exportParallelSegments: the studio\'s planner, the older rule, the bou
     });
   });
 
-  // What the reply CLAIMS about the frames follows what the studio reports, never more (merged #73). The real-studio test is opt-in,
+  // What the reply CLAIMS about the frames follows what the studio reports, never more. The real-studio test is opt-in,
   // so these two hold the wording on every run, with the stub studio.
   const framesIdenticalWith = async (extra: Record<string, unknown>) => {
     let said = '';

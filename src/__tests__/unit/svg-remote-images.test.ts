@@ -7,8 +7,8 @@
  * clears it but a page reload. So one import poisons the whole session, and it
  * surfaces somewhere else entirely, long after the call that did it returned.
  *
- * Reported from production: import_svg with a picsum href answered
- * success/itemsCreated:0 and then killed every later export.
+ * For example, import_svg with a remote photo href could answer
+ * success/itemsCreated:0 and then break every later export.
  *
  * Each remote href is therefore fetched and inlined as a data: URL before the
  * SVG reaches the importer. One that cannot be fetched has its ELEMENT REMOVED:

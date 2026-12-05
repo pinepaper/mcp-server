@@ -42,9 +42,8 @@ import {
  */
 const EFFECT_TYPES_LIST = EffectTypeSchema.options.join(', ');
 const SIMPLE_ANIMATION_TYPES_LIST = SimpleAnimationTypeSchema.options.join(', ');
-// The easings a keyframe accepts. The batch description once listed
-// easeInCubic / easeOutCubic / easeOutBounce, which keyframe_animate rejects
-// (round 8 DD, 1.68) — derived now, so it cannot say what the schema refuses.
+// The easings a keyframe accepts, derived from the schema so a description
+// can never list one keyframe_animate rejects.
 const KEYFRAME_EASINGS_LIST = EasingSchema.options.join(', ');
 const EASING_LINES = KEYFRAME_EASINGS.map((e) => `- ${e}: ${EASING_DESCRIPTIONS[e]}`).join('\n');
 
@@ -53,11 +52,10 @@ const EASING_LINES = KEYFRAME_EASINGS.map((e) => `- ${e}: ${EASING_DESCRIPTIONS[
 // =============================================================================
 
 /**
- * THE DOOR CHOICE (tracker D72). The guide, the server instructions and
- * start_job all used to say "everything in ONE batch_execute" and "use
- * generators for rich backgrounds" — which is exactly the stock result (a
- * procedural backdrop, primitive shapes, a pulse) the quality bar rejects.
- * Higher-level tools go first; the batch is the glue. One copy, so the places
+ * THE DOOR CHOICE. "Everything in ONE batch_execute" and "use generators for
+ * rich backgrounds" lead to the stock result (a procedural backdrop, primitive
+ * shapes, a pulse) the quality bar rejects. Higher-level tools go first; the
+ * batch is the glue. One copy, so the places
  * a model reads it cannot drift apart.
  */
 /** One row of the door table: a request type and the tools that answer it, in preference order. */
@@ -83,7 +81,7 @@ const DOORS: Door[] = [
 ];
 
 /**
- * The door block for a host's tool list (D72; cloud request from a3). A host
+ * The door block for a host's tool list. A host
  * that offers only some tools passes their names: a row keeps only the doors
  * that host has, and a row with none is dropped — so the model is never told
  * to "use pinepaper_X" for a tool it cannot see. With no list, every door.
@@ -445,8 +443,8 @@ WHAT YOU ACTUALLY GET, which is not always an empty canvas:
 - Dismiss or clear whatever appears before judging the result, and prefer
   pinepaper_agent_reset when you want a clean canvas rather than a clean PAGE:
   it skips the reload and the dialogs entirely.
-- This description used to promise the welcome template would not appear and
-  that the canvas would be empty. Neither is reliable, so neither is claimed.`,
+- Neither an absent welcome template nor an empty canvas is guaranteed after
+  a reload.`,
     inputSchema: {
       type: 'object',
       properties: {},
@@ -4831,7 +4829,7 @@ SUPPORTED ANIMATIONS: bounce, breathe, fade, glow, jelly, path, pulse, rotate, s
               itemType: {
                 type: 'string',
                 enum: [...ItemTypeSchema.options],
-                description: 'Type of item to create. Every type the engine has — this used to advertise ten while the tool hand-built four and turned the rest into a small circle.',
+                description: 'Type of item to create. Every type the engine has.',
               },
               position: {
                 type: 'object',
@@ -5577,8 +5575,8 @@ flags as a badly-composed scene, and they do not survive an artboard change.`,
         applyCamera: { type: 'boolean', description: 'false to arrange without compiling a camera track' },
         loop: { type: 'boolean' },
         craft: { type: 'object', description: 'Override craft ratios (gutter, margin…), as fractions of the short canvas edge' },
-        // These were in the Zod schema and the description but not here, so a
-        // client never saw them (1.6.19 gate C3).
+        // Listed here as well as in the Zod schema and the description, so a
+        // client sees them.
         reveal: { type: ['string', 'null'], description: 'apply: temporal reveal key from list_reveals — items arriving over time' },
         revealOptions: { type: 'object', description: 'apply: reveal tuning { duration, beat, fade, beats: number[] }; explicit beats sync cuts to audio' },
         style: { type: 'string', description: 'apply: visual style bundle from list_styles (treatments + spacing + motion defaults)' },
@@ -5950,7 +5948,7 @@ CHAIN ORDER MATTERS: each filter runs on the previous one's output. duotone then
         filterName: { type: 'string', description: 'Filter name (for apply)' },
         params: {
           type: 'object',
-          description: "Filter parameters, named per filter in the list above. Blur takes {radius: 5} — a misspelled parameter is ignored rather than refused, so check the name. For blur only, 'amount' is accepted as an alias for radius because this example used to say so; every other filter that lists amount reads amount.",
+          description: "Filter parameters, named per filter in the list above. Blur takes {radius: 5} — a misspelled parameter is ignored rather than refused, so check the name. For blur only, 'amount' is accepted as an alias for radius; every other filter that lists amount reads amount.",
         },
         filters: {
           type: 'array',

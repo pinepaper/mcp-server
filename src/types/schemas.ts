@@ -24,8 +24,7 @@ import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LI
 
 /**
  * Position on canvas. Accepts either the object form {x, y} or the array
- * form [x, y] (matches FxTool's PinePaper.create() normalization, fix
- * 3574992). Both forms normalize to {x, y} after parse, so downstream code
+ * form [x, y] (matches FxTool's PinePaper.create() normalization). Both forms normalize to {x, y} after parse, so downstream code
  * that reads position.x / position.y is unaffected.
  */
 export const PositionSchema = z.union([
@@ -60,7 +59,7 @@ export type Gradient = z.infer<typeof GradientSchema>;
 
 // Color can be a simple string OR a gradient object
 export const ColorSchema = z.union([
-  // COLORBAD37: a string that is not a colour was drawn black with no word; it is refused by name.
+  // A string that is not a colour would be drawn black with no word; it is refused by name.
   z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Solid color value (hex, rgb, or named color)'),
   GradientSchema,
 ]).describe('Color value - either a solid color string or a gradient object');
@@ -111,7 +110,7 @@ export const KEYFRAME_EASINGS = ENGINE_EASING_NAMES;
 
 /**
  * Lines for easings an engine branch adds before the list is resynced
- * (FxTool D11: hold / step). Spread in, so they satisfy the record the moment
+ * (hold / step). Spread in, so they satisfy the record the moment
  * the sync brings the names, and are unused until then.
  */
 const UPCOMING_EASING_DESCRIPTIONS = {
@@ -362,12 +361,12 @@ export const SimpleAnimationTypeSchema = z.enum(ANIMATION_TYPES).describe('Simpl
 export type SimpleAnimationType = z.infer<typeof SimpleAnimationTypeSchema>;
 
 
-/** A properties record whose colour-keyed strings (color, fillColor, strokeColor, ...) must be colours (COLORBAD37). */
+/** A properties record whose colour-keyed strings (color, fillColor, strokeColor, ...) must be colours. */
 const colorCheckedProps = () => z.record(z.string(), z.unknown()).superRefine((p, ctx) => {
   for (const m of colorProblems(p)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: m });
 });
-/** Keyframe properties: colours, and a strokePosition value (STROKEPOSKEY37: "inside" was accepted in silence here,
- *  while create reports it; create and modify keep their own softer handling, which still makes the item). */
+/** Keyframe properties: colours, and a strokePosition value ("inside" is refused here, as create reports it;
+ *  create and modify keep their own softer handling, which still makes the item). */
 const keyframeCheckedProps = () => colorCheckedProps().superRefine((p, ctx) => {
   const sp = (p as Record<string, unknown>).strokePosition;
   if (typeof sp === 'string' && !['outside', 'center', 'centre'].includes(sp.trim().toLowerCase())) {
@@ -379,7 +378,7 @@ const keyframeCheckedProps = () => colorCheckedProps().superRefine((p, ctx) => {
 export const KeyframeSchema = z.object({
   time: z.number().describe('Time in seconds for this keyframe'),
   properties: keyframeCheckedProps().describe('Property values at this keyframe'),
-  // NO DEFAULT HERE (SQUASH35): a filled-in 'linear' on a key the caller left without an easing overwrote the existing
+  // NO DEFAULT HERE: a filled-in 'linear' on a key the caller left without an easing would overwrite the existing
   // key's easing on append. The studio defaults a new key to linear itself, and on a merge keeps the existing easing.
   easing: KeyframeEasingSchema.optional(),
   interpolation: z.literal('hold').optional().describe("'hold': this key holds ITS OWN value until the next key, then jumps. Refused on a studio without hold keys."),
@@ -671,7 +670,7 @@ export const GroupMorphsToParamsSchema = z.object({
 });
 
 // =============================================================================
-// EQUATION-DRIVEN PATHS (Expression IR — FxTool S10 B5)
+// EQUATION-DRIVEN PATHS (Expression IR)
 // Deterministic: math strings are parsed via expr-to-ir (no eval), sampled on
 // the Expression IR. Shared by pinepaper_equation_path (geometry) and the
 // moves_along_path `equation` motion source.
@@ -716,7 +715,7 @@ const equationSpecShape = {
 // Self-relation: item is driven along a custom-drawn path stored in params.
 // In the editor the Relations picker offers a drag-to-draw capture mode; via
 // MCP / agent code, pass the points array explicitly.
-// Equation motion source for moves_along_path (S10 B5): the item TRAVERSES a
+// Equation motion source for moves_along_path: the item TRAVERSES a
 // math curve instead of a drawn point list. Origin is cx/cy (default 0) —
 // distinct from pinepaper_equation_path's x/y (canvas-center default).
 // .passthrough(): preset tuning params (e.g. rose's k/r, spiral's turns) ride on
@@ -761,7 +760,7 @@ export const EquationPathInputSchema = z.object({
 }).passthrough();
 export type EquationPathInput = z.infer<typeof EquationPathInputSchema>;
 
-// Procedural / deterministic property binding (Expression IR — FxTool S10 G1).
+// Procedural / deterministic property binding (Expression IR).
 // driven_by: source's `sourceProperty` = target's `targetProperty` * multiplier
 // + offset (optionally clamped). For fillColor/strokeColor the driven value
 // (clamped 0..1) interpolates colorFrom→colorTo — a relation that drives COLOR.
@@ -783,15 +782,10 @@ export const DrivenByParamsSchema = z.object({
 // parses the expression into the Expression IR and evaluates a pure f(t)
 // (replay-stable).
 //
-// THERE IS NO LONGER A PER-FRAME FALLBACK FOR random(). The engine used to
-// compile the scene's own text as JavaScript on the per-frame path, which
-// made the authoring language JavaScript rather than the grammar the other
-// renderers speak — `^` was bitwise XOR there and exponentiation everywhere
-// else, so one scene string drew two different pictures, and `random()` could
-// not be refused, so a scene could never be baked or exported deterministically.
-// Both paths now go through the same parser, `random` is rejected by name, and
-// `^` is exponentiation. This comment said "falls back to per-frame" until
-// 2026-09-15; it described behaviour the engine had removed.
+// THERE IS NO PER-FRAME FALLBACK FOR random(). Every path goes through the
+// same expression parser as the other renderers, so one scene string draws one
+// picture: `^` is exponentiation (never bitwise XOR), and `random` is rejected
+// by name so a scene can always be baked or exported deterministically.
 export const TimeExpressionParamsSchema = z.object({
   property: z.string().optional().default('y').describe('Property to drive: x, y, rotation, opacity, scale'),
   expression: z.string().optional().default('sin(t * 2) * 50 + 300').describe('Math expression of t (time) and v (baseValue), e.g. "sin(t*2)*50 + v". `^` is exponentiation, not XOR. Available: sin cos tan asin acos atan sinh cosh tanh abs floor ceil round trunc sign sqrt cbrt exp log log2 log10 · pow min max atan2 hypot clamp mod · fract pingpong inverseLerp remap noise sec csc cot · easeInQuad easeOutQuad easeInOutQuad easeInCubic easeOutCubic easeInOutCubic · constants PI, E, TAU. `random()` is REJECTED by name on both the signal and per-frame paths — a scene that cannot render the same way twice can never be baked or exported deterministically.'),
@@ -800,7 +794,7 @@ export const TimeExpressionParamsSchema = z.object({
 });
 
 // =============================================================================
-// EVENT-DRIVEN SCENE CHAINS (FxTool S11). Source of each is a pp:event.
+// EVENT-DRIVEN SCENE CHAINS. Source of each is a pp:event.
 // =============================================================================
 
 // on_event_fire_after (event→event): chain a delayed pulse. timeline 'canvas'
@@ -915,7 +909,7 @@ export const EventInputSchema = z.object({
 export type EventInput = z.infer<typeof EventInputSchema>;
 
 // =============================================================================
-// STRUCTURAL LAYOUT RELATIONS (FxTool S12-E1)
+// STRUCTURAL LAYOUT RELATIONS
 // =============================================================================
 // Placement expressed as a graph edge rather than baked-in coordinates. Every
 // compute reads the TARGET'S bounds and the SOURCE'S own bounds, and re-runs each
@@ -1259,9 +1253,9 @@ export const AddFilterInputSchema = z.object({
 });
 
 // Create Item
-// Item data flags. Advertised on create_item and modify_item for releases while
-// z.object() stripped them, so {data: {selectable: false}} was accepted and
-// did nothing. The engine reads all three off item.data.
+// Item data flags, declared so z.object() does not strip them (a stripped
+// {data: {selectable: false}} would be accepted and do nothing). The engine
+// reads all three off item.data.
 export const ItemDataFlagsSchema = z.object({
   selectable: z.boolean().optional(),
   isDraggable: z.boolean().optional(),
@@ -1269,7 +1263,7 @@ export const ItemDataFlagsSchema = z.object({
 });
 
 /**
- * Per-item engine setters applied after create / modify (FxTool D20, D11).
+ * Per-item engine setters applied after create / modify.
  * Sent through their own engine calls, never as create params: an engine
  * without them would ignore an unknown param in silence, and the call says so
  * instead.
@@ -1283,7 +1277,7 @@ export const StepTimingSchema = z.union([
   z.null(),
 ]).describe("Animate this item 'on twos' (or threes…): N or {every: N, baseFps?} steps every N frames of a 30 fps base unless baseFps is given; {fps} steps at that rate; null turns it off. A stepped group steps its children. Not stepped: follows, spring_follow, auras, rigging and GPU generators.");
 
-/** A text item's counter (FxTool D70): a number that counts on the scene clock. */
+/** A text item's counter: a number that counts on the scene clock. */
 export const CounterSchema = z.union([
   z.object({
     from: z.number(), to: z.number(),
@@ -1315,8 +1309,8 @@ export const CreateItemInputSchema = z.object({
   keyframes: z.array(KeyframeSchema).optional().describe('Required when animationType is "keyframe". Inline keyframe array attached at creation.'),
   data: ItemDataFlagsSchema.optional(),
   // Also accepted at the top level: it names which point `position` is, so it
-  // is read beside position as often as inside properties — and at the top
-  // level it was stripped without a word (round 7 retest, 1.63).
+  // is read beside position as often as inside properties, and at the top
+  // level zod would otherwise strip it without a word.
   anchor: z.string().optional().describe("Which point position names: 'center' (default), 'top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right'. Same as properties.anchor."),
   screenSpace: ScreenSpaceSchema.optional(),
   stepTiming: StepTimingSchema.optional(),
@@ -1395,7 +1389,7 @@ export const AddRelationInputSchema = z.object({
   // A PRESET IS A SELF-RELATION and has no target slot. applyRelationPreset
   // takes (item, presetId, values) — pass a targetId alongside one and the
   // emitted call has nowhere to put it, so a caller adopting a preset for a
-  // two-item relation silently got a self-relation with no diagnostic.
+  // two-item relation would silently get a self-relation with no diagnostic.
   // Refused here rather than dropped there.
   .refine((v) => !v.presetId || v.targetId == null, {
     message: 'presetId cannot be combined with targetId — a relation preset applies to one item. Name the relationType directly for a two-item relation.',
@@ -1446,12 +1440,12 @@ export const KeyframeAnimateInputSchema = z.object({
   // Applied to the keys by the handler (batch-macros.ts withKeyframeDefaults), so it never reaches the generator.
   easing: KeyframeEasingSchema.optional().describe('The easing of every key that names none of its own. A key\'s own easing wins.'),
   append: z.boolean().optional().describe('Add these keys to the item\'s existing track instead of replacing it (a key at the same time merges, the new values win). Without it, a second keyframe_animate on an item replaces its track. result.track says which happened.'),
-  // B147: the studio's own keyframe_track_replaced warning says "Pass { mode:
-  // 'merge' }" — the engine's spelling of append. Without this key zod stripped
-  // it and the track was replaced anyway, so the advice the engine gave could
-  // not be followed through this tool.
+  // The studio's own keyframe_track_replaced warning says "Pass { mode:
+  // 'merge' }" — the engine's spelling of append. Without this key zod would
+  // strip it and the track would be replaced anyway, so the advice the engine
+  // gives could not be followed through this tool.
   mode: z.enum(['replace', 'merge']).optional().describe("The studio's spelling of append: 'merge' is append: true, 'replace' (the default) replaces the track. The keyframe_track_replaced warning names it."),
-  // EASEPLACE (FxTool queue item 5): passed to addAnimation, which rewrites the
+  // Passed to addAnimation, which rewrites the
   // keys into its own arrival form. An older studio ignores it and the result says so.
   easingAt: z.enum(['arrival', 'departure']).optional().describe("Which segment a key's easing shapes. 'arrival' (the default): the move ARRIVING at the key, so the first key's easing has no effect. 'departure': the move LEAVING the key. Current studio; an older one reads arrival and the result says so."),
 }).refine((v) => !((v.mode === 'replace' && v.append === true) || (v.mode === 'merge' && v.append === false)), {
@@ -1481,10 +1475,9 @@ export const CharacterInputSchema = z.object({
   beats: z.array(CharacterBeatSchema).optional().describe('What happens, in order.'),
   timings: z.array(z.object({ at: z.number(), until: z.number().optional() })).optional()
     .describe('Word or syllable timings from a voice track; each entry drives one mouth opening.'),
-  // THESE WERE HANDLED AND UNDECLARED. resolveCharacter reads all four and its
-  // own comment says a call written the way the rest of the vocabulary reads
-  // must not land dead-centre at the default size — but zod strips unknown
-  // keys, so `{concept, position, scale}` did exactly that, silently.
+  // DECLARED BECAUSE THEY ARE HANDLED. resolveCharacter reads all four: a call
+  // written the way the rest of the vocabulary reads must not land dead-centre
+  // at the default size, and zod strips undeclared keys silently.
   position: z.object({ x: z.number().optional(), y: z.number().optional() }).optional()
     .describe('Where the figure stands. A synonym for `at`, because the rest of this surface says position; `at` wins if both are sent.'),
   scale: z.number().optional()
@@ -1554,15 +1547,14 @@ export const ImportMotionCaptureInputSchema = z.object({
 
 // Execute Generator
 //
-// Region (added FxTool c81781c): when set, the generator draws into a clipped
+// Region: when set, the generator draws into a clipped
 // sub-group translated to (x,y) sized (width × height). Region runs imply
 // preserve (won't wipe the canvas). An instance is generator + box, or an
-// explicit region.id (FxTool 5adfcf1c): the same box or id replaces, another
-// box adds an instance. (Before 5adfcf1c a second box silently replaced the
-// first — "drawWaves in a roundedRect draws nothing".) Invalid/zero-size
+// explicit region.id: the same box or id replaces, another
+// box adds an instance. Invalid/zero-size
 // regions fall back to full-canvas FxTool-side.
 //
-// Shape (FxTool c68524a2): the clip may be a rounded rect, ellipse, circle,
+// Shape: the clip may be a rounded rect, ellipse, circle,
 // polygon, star, or an existing path's own geometry ({itemId}, whose bounds
 // are the box when none is given).
 export const GENERATOR_REGION_SHAPES = ['rect', 'roundedRect', 'ellipse', 'circle', 'polygon', 'star'] as const;
@@ -1676,12 +1668,11 @@ export const SetBackgroundColorInputSchema = z.object({
 export const SetCanvasSizeInputSchema = z.object({
   // 16384: the engine's own safe dimension for Chrome / Firefox
   // (ExportEngine.CANVAS_LIMITS; its hard limit is 32767 per side and 2^28
-  // pixels), and what DOOH / projection canvases need (round 12: 8220 and
-  // 12000 px wide rendered fine while this refused them at 8192, which is
-  // Safari's safe size). Above 8192 the result warns that Safari / iOS may
-  // not manage it.
-  // The refusal NAMES the route: a 728x90 banner refused with a bare "too
-  // small" left a caller to export the preset instead (round 8 BB, 1.48).
+  // pixels), and what DOOH / projection canvases need (8220 and 12000 px wide
+  // render fine; 8192 is only Safari's safe size). Above 8192 the result warns
+  // that Safari / iOS may not manage it.
+  // The refusal NAMES the route: a bare "too small" would leave a caller with
+  // a 728x90 banner no way forward.
   width: z.number().min(100, "a canvas side under 100 px is not supported. For small assets (a 728x90 or 320x50 banner, a 28 px emote) design at 2-4x — e.g. 1456x180 — and export with agent_export region {x:0, y:0, width, height, outputWidth:728, outputHeight:90}. For VIDEO at a small size, design at 2x and export with agent_export scale: 0.5.").max(16384).optional().describe('Canvas width (100-16384; above 8192 Safari / iOS may fail)'),
   height: z.number().min(100, "a canvas side under 100 px is not supported. For small assets (a 728x90 or 320x50 banner, a 28 px emote) design at 2-4x — e.g. 1456x180 — and export with agent_export region {x:0, y:0, width, height, outputWidth:728, outputHeight:90}. For VIDEO at a small size, design at 2x and export with agent_export scale: 0.5.").max(16384).optional().describe('Canvas height (100-16384; above 8192 Safari / iOS may fail)'),
   preset: z.string().optional().describe('A named size instead of width/height (or "custom" when passing explicit width and height); an unknown name is refused with the known ones listed.'),
@@ -1690,7 +1681,7 @@ export const SetCanvasSizeInputSchema = z.object({
   if (isCustom) return v.width !== undefined && v.height !== undefined;
   return !!v.preset || (v.width !== undefined && v.height !== undefined);
 }, {
-  // {preset} alone was refused for a missing width (1.6.19 gate).
+  // {preset} alone is enough; only "custom" needs width and height.
   message: 'pass width and height (required for preset "custom"), or a named preset', path: ['width'],
 });
 
@@ -2146,8 +2137,8 @@ export type CreateDiagramShapeInput = z.infer<typeof CreateDiagramShapeInputSche
 /**
  * Connect items input
  */
-// strokeColor / strokeWidth are what a model guesses (Paper's names); they
-// were stripped and the connector drew in the default colour (gate run 3).
+// strokeColor / strokeWidth are what a model guesses (Paper's names); without
+// the mapping they would be stripped and the connector drawn in the default colour.
 export const ConnectInputSchema = z.preprocess((v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
   const o = { ...(v as Record<string, unknown>) };
@@ -2259,8 +2250,8 @@ export type GetDiagramShapesInput = z.infer<typeof GetDiagramShapesInputSchema>;
  * Update connector input
  */
 // Paper.js's own names are what a model guesses for a connector's style, and
-// an unknown key was STRIPPED, so {strokeColor} changed nothing and reported
-// success (gate run 3). The Paper names are mapped; anything else is refused
+// an unknown key would be STRIPPED, so {strokeColor} would change nothing and
+// report success. The Paper names are mapped; anything else is refused
 // with the keys that work.
 const CONNECTOR_STYLE_ALIASES: Record<string, string> = { strokeColor: 'lineColor', color: 'lineColor', strokeWidth: 'lineWidth', width: 'lineWidth' };
 const CONNECTOR_STYLE_KEYS = ['lineColor', 'lineWidth', 'headStyle', 'tailStyle', 'routing', 'lineStyle'];
@@ -2371,7 +2362,7 @@ export const MaskKeyframePropertiesSchema = z.object({
 }).describe('Mask keyframe properties');
 
 export const MaskKeyframeSchema = z.object({
-  time: z.number().min(0).describe("SECONDS, not a 0-1 fraction. The engine compares this against the animation's startTime, so the units are the same as startTime and duration. The 0-1 cap this used to carry made a keyframe at 2.0s a validation error, and it is also why 0-1 LOOKED mandatory: `duration` defaults to 1, so anything past 1s does nothing until you raise it. Set duration to cover your last keyframe."),
+  time: z.number().min(0).describe("SECONDS, not a 0-1 fraction. The engine compares this against the animation's startTime, so the units are the same as startTime and duration. 0-1 can LOOK mandatory because `duration` defaults to 1, so anything past 1s does nothing until you raise it. Set duration to cover your last keyframe."),
   properties: MaskKeyframePropertiesSchema.describe('Mask properties at this keyframe'),
   easing: MaskEasingSchema.optional().describe('Easing function for this keyframe'),
 }).describe('Mask animation keyframe');
@@ -2440,9 +2431,9 @@ export const AgentPlatformSchema = z.enum([
   'web',
   'print-a4',
   'print-letter',
-  // Landscape print (round 8 DD, 8.18): the engine has a4-landscape and
-  // letter-landscape at 300 dpi, but no platform reached them, so a
-  // landscape print job had no preset carrying the print DPI.
+  // Landscape print: the engine has a4-landscape and
+  // letter-landscape at 300 dpi; these platforms give a landscape print job
+  // a preset carrying the print DPI.
   'print-a4-landscape',
   'print-letter-landscape',
 ]).describe('Target platform for export');
@@ -2555,7 +2546,7 @@ export const AgentBatchOperationSchema = z.object({
   type: AgentBatchOperationTypeSchema,
   // Create operation fields
   itemType: z.string().optional().describe('Item type for create operations'),
-  // PositionSchema, as create_item takes: [x, y] was refused here (1.6.19 gate).
+  // PositionSchema, as create_item takes: {x, y} or [x, y].
   position: PositionSchema.optional().describe('Position for create operations: {x, y} or [x, y]'),
   properties: z.record(z.string(), z.unknown()).optional().describe('Properties for create/modify operations'),
   screenSpace: ScreenSpaceSchema.optional().describe('create: keep the item fixed in the frame under camera moves (HUD).'),
@@ -2716,7 +2707,7 @@ export type ArrangeInput = z.infer<typeof ArrangeInputSchema>;
  */
 export const AgentBatchExecuteInputSchema = z.object({
   operations: z.array(AgentBatchOperationSchema.superRefine((op, ctx) => {
-    // COLORBAD37: on set_background, color is the background colour (an alias for backgroundColor) and must be one.
+    // On set_background, color is the background colour (an alias for backgroundColor) and must be one.
     if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: `${JSON.stringify(op.color)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` });
     }
@@ -2747,8 +2738,8 @@ export const GIF_MAX_DURATION_S = 15;
 /**
  * Longest mp4/webm export the tool will accept, in seconds.
  *
- * Was 60. A ten-minute export is only reachable because the bytes no longer
- * cross the browser→server bridge as one base64 string: above an inline
+ * A ten-minute export is reachable because the bytes do not cross the
+ * browser→server bridge as one base64 string: above an inline
  * ceiling the studio keeps the file in its export store and the handler pages
  * it out in chunks. On a studio with no export store the emitted code refuses
  * by name with the numbers instead, so raising this cap cannot turn into an
@@ -2825,8 +2816,8 @@ export const AgentExportInputSchema = z.object({
   parallel: z.number().int().min(1).max(8).optional().describe('mp4 / webm: split a long or heavy timeline into up to N contiguous whole-frame worker segments across isolated browser pages and join them: an mp4 without sound is joined by the server; sound and webm are joined with your own ffmpeg (-c copy video, clean seam audio), which needs ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension). Automatically clamped by host CPU cores and frame count; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Falls back to single-page export with a note when a join is unavailable.'),
   estimateOnly: z.boolean().optional().default(false).describe('Preflight only: return the estimated file size AND what this scene would lose to this format, rendering nothing. Use before a long or high-quality export to check the size first. Modeled for mp4/webm/gif; png/pdf/svg return confidence "none" because no dimension-based model exists for them; wav is reported as "exact", because uncompressed PCM size is arithmetic rather than a guess.'),
   background: z.boolean().optional().default(false).describe('Start the export in the background and return { exportId, status: "running" } immediately instead of blocking the tool call. Poll pinepaper_export_store { action: "status", exportId } for progress %, retrieve the final reply with action "result", or stop it with action "cancel". One export at a time: while a background export runs, another export (background or not) is refused with its exportId.'),
-  // NTSC rates (round 9 FF, 1.75): CTV / OTT spots require 29.97 and it was
-  // refused as "Expected integer", though the engine exports true 30000/1001.
+  // NTSC rates: CTV / OTT spots require 29.97, and the engine exports true
+  // 30000/1001, so a non-integer rate is accepted.
   // A rational string ('30000/1001') or the NTSC decimals snap to the exact
   // rational — 29.97 is 30000/1001, not the float 29.97, whose drift over a
   // spot is a dropped frame.
@@ -2949,8 +2940,8 @@ export const AgentExportInputSchema = z.object({
     if (val.parallel !== undefined && val.parallel > 1 && val.format !== 'mp4' && val.format !== 'webm' && val.format !== 'auto') {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['parallel'], message: 'parallel is a video setting: mp4, webm, or auto.' });
     }
-    // 'any' is the default said aloud, so it is accepted on every format (AACWEBM170, GIFAUD170: a helper that
-    // always sets audioCodec had every webm and gif export refused). Only a demand, 'aac', needs an mp4, and the
+    // 'any' is the default said aloud, so it is accepted on every format (a helper that always sets audioCodec
+    // must not have every webm and gif export refused). Only a demand, 'aac', needs an mp4, and the
     // refusal names the format that was asked for. With 'auto' the platform picks, as for the other video settings.
     if (val.audioCodec === 'aac' && val.format !== 'mp4' && val.format !== 'auto') {
       const why = val.format === 'webm' ? "A webm's soundtrack is Opus, which WebM players expect."
@@ -3321,7 +3312,7 @@ export const LoadMapInputSchema = z.object({
   enableClick: z.boolean().optional().describe('Enable click events'),
   hoverFill: z.string().optional().describe('Hover fill color'),
   hoverStroke: z.string().optional().describe('Hover stroke color'),
-  options: z.record(z.string(), z.unknown()).optional().describe("Passed to the engine's loadMap as-is, for the options this schema does not name individually: style ('standard' | 'dark' | 'light' | 'satellite' | 'outdoors' — a whole preset), styles (per-key overrides), showOcean, oceanColor, fitBounds, smoothPaths, simplifyTolerance, preserve. The tool's own description has always documented this; it used to be stripped before it reached the engine."),
+  options: z.record(z.string(), z.unknown()).optional().describe("Passed to the engine's loadMap as-is, for the options this schema does not name individually: style ('standard' | 'dark' | 'light' | 'satellite' | 'outdoors' — a whole preset), styles (per-key overrides), showOcean, oceanColor, fitBounds, smoothPaths, simplifyTolerance, preserve."),
 }).describe('Load map input');
 
 export type LoadMapInput = z.infer<typeof LoadMapInputSchema>;
@@ -3329,7 +3320,7 @@ export type LoadMapInput = z.infer<typeof LoadMapInputSchema>;
 export const HighlightRegionsInputSchema = z.object({
   regionIds: z.array(z.string()).describe('Array of region IDs to highlight'),
   options: z.object({
-    color: z.string().optional().describe('Highlight fill colour. The natural name, and an alias for fillColor — it used to be stripped here and the highlight came out the default blue.'),
+    color: z.string().optional().describe('Highlight fill colour. The natural name, and an alias for fillColor.'),
     fillColor: z.string().optional().describe('Highlight fill color'),
     fill: z.string().optional().describe("The engine's own name for the fill; accepted so a caller who read the engine is not wrong here."),
     strokeColor: z.string().optional().describe('Highlight stroke color'),
@@ -3432,9 +3423,9 @@ export type GetRegionAtPointInput = z.infer<typeof GetRegionAtPointInputSchema>;
 
 // Map Animation Schemas
 // The engine reads fillColor OR color, plus easing (MapSystem.animateRegions);
-// requiring fillColor refused keyframes written with color (gate D17, 1.6.19).
+// either is accepted.
 // A keyframe may nest its values under `properties`, the shape every other
-// keyframe tool takes; it is flattened rather than refused (gate run 2).
+// keyframe tool takes; it is flattened rather than refused.
 export const MapRegionKeyframeSchema = z.preprocess((k) => {
   if (!k || typeof k !== 'object' || Array.isArray(k)) return k;
   const { properties, ...rest } = k as Record<string, unknown>;
@@ -3822,7 +3813,7 @@ export const StaggerInputSchema = z.object({
 
 export type StaggerInput = z.infer<typeof StaggerInputSchema>;
 
-// pp:Pattern — many items moved by ONE stored declaration, not per-item keyframes (AR-2 P1/P2; FxTool js/core/Patterns.js).
+// pp:Pattern — many items moved by ONE stored declaration, not per-item keyframes (FxTool js/core/Patterns.js).
 export const PatternMembersSchema = z.union([
   z.array(z.string()).describe('ids or names, in order'),
   z.object({
@@ -3998,7 +3989,7 @@ export const TransformInputSchema = z.object({
 });
 export type TransformInput = z.infer<typeof TransformInputSchema>;
 
-// ─── 1.6.4: agent surface for the Tier-2 engine features ────────────────────
+// ─── agent surface for the Tier-2 engine features ──────────────────────────
 //
 // Eleven modules landed in js/core/ with PinePaper facades and NO way for an
 // agent to reach any of them. These are grouped by subject with an `action`
@@ -4082,8 +4073,7 @@ export type CommentInput = z.infer<typeof CommentInputSchema>;
 export const ProvenanceInputSchema = z.object({
   action: z.enum(['get', 'lineage', 'dependents', 'record']),
   itemId: z.string(),
-  // GENERATED (LINEAGE_KINDS): the default was 'derived', which the engine
-  // refuses, and the docs named three kinds that do not exist (1.6.19 gate).
+  // GENERATED (LINEAGE_KINDS), so the kinds and the default are the engine's own.
   kind: z.enum(LINEAGE_KINDS).optional().describe('record: how the item came from sourceRef (default derivedFrom).'),
   sourceRef: z.string().optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
@@ -4098,18 +4088,13 @@ export type ProvenanceInput = z.infer<typeof ProvenanceInputSchema>;
  * src/__tests__/fixtures/engine-stitches.txt, both directions, with a
  * guard-the-guard that plants a seventh stitch and asserts the comparison
  * fails. A parity claim that cites the test enforcing it is checkable in one
- * command; one that does not is a memory of someone having checked once, and
- * this sentence was that memory for six commits. The table is
+ * command. The table is
  * vocabulary `applyThreadPainting` dispatches on; it refuses an unknown name
  * rather than falling through to a default fill.
  *
- * There were four copies of this list here — two Zod enums and their two JSON
- * mirrors — and fixing one left `pinepaper_compose` unable to ask for two
- * stitches `apply_thread` could. The engine had the identical split for the
- * identical reason: `MEDIA.thread.stitches` was hardcoded to the same stale
- * four while STITCH_OPS published six (FxTool 6aaa9069). Two repos, four
- * copies, one list, drifted the same direction on the same day — so it is
- * declared once here and spread everywhere it is needed.
+ * Separate copies of this list (Zod enums and their JSON mirrors) drift apart,
+ * leaving one tool unable to ask for stitches another can, so it is declared
+ * once here and spread everywhere it is needed.
  */
 // The stitches the studio dispatches: generated from ThreadPainting.js STITCH_OPS (scripts/sync-engine-lists.mjs).
 export const THREAD_STITCHES = ENGINE_STITCHES;
@@ -4256,8 +4241,8 @@ export const ImageFilterInputSchema = z.object({
   amount: z.number().min(0).max(1).optional().describe('recolor_palette: blend 0–1.'),
   preserveShading: z.number().min(0).max(1).optional().describe('recolor_palette: how much of the original luminance detail survives (default 1).'),
 }).superRefine((v, ctx) => {
-  // paletteMap's swatches are {from, to} pairs. A list of colours matched nothing, the studio passed the image
-  // through, and the reply said success (found verifying FILTKEY35 on prod 9dedbd1e).
+  // paletteMap's swatches are {from, to} pairs. A list of colours would match nothing, the studio would pass the
+  // image through, and the reply would say success.
   const check = (name: string | undefined, params: Record<string, unknown> | undefined, path: (string | number)[]) => {
     if (name !== 'paletteMap' || !params || params.swatches === undefined) return;
     const sw = params.swatches;
@@ -4298,7 +4283,7 @@ export const PrecompInputSchema = z.object({
   name: z.string().optional(),
   loop: z.boolean().optional(),
   duration: z.number().optional(),
-  precompId: z.union([z.string(), z.number()]).transform(String).optional().describe('The id create returned. Accepts a number too: the engine mints numeric ids and this used to demand a string, so an id straight out of create was rejected on the way back in.'),
+  precompId: z.union([z.string(), z.number()]).transform(String).optional().describe('The id create returned. Accepts a number too: the engine mints numeric ids, so an id straight out of create is accepted on the way back in.'),
   itemId: z.string().optional(),
 });
 export type PrecompInput = z.infer<typeof PrecompInputSchema>;
@@ -4306,7 +4291,7 @@ export type PrecompInput = z.infer<typeof PrecompInputSchema>;
 export const BackgroundInputSchema = z.object({
   action: z.enum(['set', 'clear', 'get']),
   mode: z.enum(['color', 'pattern', 'generator']).optional(),
-  // COLORBAD37 background route: "#notacolor" was set with success and drawn black.
+  // Background route: a string that is not a colour is refused rather than drawn black.
   color: SolidColorSchema.optional(),
   pattern: z.string().optional(),
   generator: z.string().optional(),
@@ -4366,7 +4351,7 @@ export const HandDrawnInputSchema = z.object({
 });
 export type HandDrawnInput = z.infer<typeof HandDrawnInputSchema>;
 
-// Pen figures (FxTool 671d8a58): app.createFigure builds the ink and a pen and
+// Pen figures: app.createFigure builds the ink and a pen and
 // joins them with draws_figure; the catalogue is the engine's (app.listFigures).
 export const PenFigureInputSchema = z.object({
   action: z.enum(['create', 'list']).optional().describe("'create' (default) draws a figure; 'list' returns the catalogue: id, title and kind."),
@@ -4458,7 +4443,7 @@ export const ExportWidgetHtmlInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
   title: z.string().optional(),
   download: z.boolean().optional(),
-  // Accessibility / localisation (round 8 EE, 8.20): the engine writes
+  // Accessibility / localisation: the engine writes
   // <html lang="en"> with no dir and no text alternative for the canvas.
   lang: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional().describe('BCP 47 language tag for the page, e.g. "ar", "hi", "zh-Hans".'),
   dir: z.enum(['ltr', 'rtl', 'auto']).optional().describe('Text direction for the page.'),
@@ -4601,7 +4586,7 @@ export const ValidateSceneInputSchema = z.object({
 });
 export type ValidateSceneInput = z.infer<typeof ValidateSceneInputSchema>;
 
-// Deterministic headless frame capture (S3) — evaluate the scene at each time via
+// Deterministic headless frame capture — evaluate the scene at each time via
 // sceneAt(t) with Math.random seeded once around the whole sequence, then snapshot.
 /**
  * A contact sheet: many frames tiled into ONE small image, saved to a file,
@@ -4610,12 +4595,12 @@ export type ValidateSceneInput = z.infer<typeof ValidateSceneInputSchema>;
  * modes below.
  */
 /**
- * pinepaper_export_scene / pinepaper_import_scene (D28): a restorable save.
+ * pinepaper_export_scene / pinepaper_import_scene: a restorable save.
  * The default export is a summary for inspection; `full` writes the engine's
  * project document (captureProjectDocument) to a file.
  */
 /**
- * pinepaper_place_on_surface (D22, FxTool #56): a UI onto a screen in a photo,
+ * pinepaper_place_on_surface: a UI onto a screen in a photo,
  * corner-pinned, matted and lit, baked into the photo's pixels.
  */
 const PointPair = z.tuple([z.number(), z.number()]);
@@ -4684,7 +4669,7 @@ export const CaptureFramesInputSchema = z.object({
     { message: 'sheet.every and sheet.loopSeam need sheet.duration (the scene length in seconds)', path: ['sheet', 'duration'] });
 export type CaptureFramesInput = z.infer<typeof CaptureFramesInputSchema>;
 
-// Ontology→scene compiler (S12-E3). Compiles a pp:-namespaced JSON-LD design graph
+// Ontology→scene compiler. Compiles a pp:-namespaced JSON-LD design graph
 // (typed nodes + structural edges like pp:onTopOf) into a real scene. Compilation
 // runs server-side (deterministic, testable); only the resulting create/addRelation
 // ops are emitted. Only ROOT nodes get coordinates — the rest are placed at runtime
@@ -4702,7 +4687,7 @@ export const InstantiateOntologyInputSchema = z.object({
 });
 export type InstantiateOntologyInput = z.infer<typeof InstantiateOntologyInputSchema>;
 
-// Relational-density lint of the LIVE scene (S12-E2). Reports how much of the scene
+// Relational-density lint of the LIVE scene. Reports how much of the scene
 // participates in the relation graph and suggests structural relations for unrelated
 // items already sitting in a structural configuration. Advisory (nothing applied).
 export const LintSceneInputSchema = z.object({
@@ -4718,13 +4703,12 @@ export type LintSceneInput = z.infer<typeof LintSceneInputSchema>;
 export const MediaInputSchema = z.object({
   action: z.enum(['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'analyze_reference', 'remake_from_reference'])
     .describe("'upload_video' / 'upload_audio' (from a URL) · 'list' media · 'remove' by id · 'set_playback_rate' · 'set_clip' (re-trim; with timeOffset also moves the clip) · 'split' (cut a clip in two at canvas time `at`; the first half keeps its id) · 'add_transition' (crossfade or dip between fromItemId, which ends at the cut, and toItemId, which starts there) · 'sequence' (put the videos and images on the canvas back to back from 0 s) · 'set_time_remap' (canvas-time→source-time curve: ramps, freezes, reverse) · 'speed_ramp' ({duration, speed} segments — the human way to say a remap) · 'match_cut' (cut between two shots aligning the SUBJECT via on-device detection) · 'apply_track_matte' (an item's alpha driven by another item's luma/alpha — type-filled-with-footage; live:true keeps it tracking as the matte animates) · 'stop_live_matte'"),
-  // Not .url(): a bare absolute path is not a URL, and 48f3a2a made the server
-  // read local files — so `/Users/…/broll1.mp4` was advertised and then rejected
-  // by the schema before anything could read it. resolveMediaSource validates
+  // Not .url(): a bare absolute path is not a URL, and the server reads local
+  // files, so `/path/to/broll1.mp4` must reach the reader. resolveMediaSource validates
   // what it is given and names the problem.
   url: z.string().min(1).optional().describe('Required for upload_video / upload_audio: an http(s) URL, a data: URL, or a local file path (absolute, relative to the server, or file://).'),
   id: z.string().optional().describe('Media id — required for remove / set_playback_rate / set_clip / split / analyze_reference.'),
-  // G4 reference intake (FxTool #52): measure a reference video's FORMAT and
+  // G4 reference intake: measure a reference video's FORMAT and
   // build on it. Nothing of its footage, words or sound is copied.
   texts: z.array(z.string()).optional().describe('remake_from_reference: your words, one per shot of the reference (a short list is reused across shots).'),
   duration: z.number().positive().optional().describe('remake_from_reference: total length in seconds (default the reference\'s own).'),
@@ -4828,8 +4812,8 @@ export const TextStyleInputSchema = z.object({
         taper: z.number().min(0).max(0.5).optional().describe('0..0.5; thin entry and exit.'),
       }).strict(),
     ]).optional().describe("The pen. 'monoline' (or false): one even line. 'broad' (or true): a broad nib, thick across it and hairline along it; an object tunes the broad nib. Omitted: the studio's default pen."),
-    // Draw-on (gate D41): the engine keyframes trimEnd 0→1 itself; these were
-    // stripped, so a handwritten title arrived fully drawn.
+    // Draw-on: the engine keyframes trimEnd 0→1 itself; without these keys a
+    // handwritten title would arrive fully drawn.
     animate: z.boolean().optional().describe('true writes the words on, stroke by stroke, over `duration` seconds — no keyframe_animate needed (default false: drawn at once).'),
     duration: z.number().positive().optional().describe('animate: seconds to write the whole line (default 2).'),
     easing: z.enum(ENGINE_EASING_NAMES).optional().describe("animate: the write-on easing (default 'easeOut')."),
@@ -4862,8 +4846,8 @@ export const TextStyleInputSchema = z.object({
 })
   .refine((v) => v.action !== 'apply_style' || (!!v.itemId && !!v.styleKey), { message: 'apply_style requires itemId and styleKey', path: ['styleKey'] })
   .refine((v) => v.action !== 'set_font_axes' || (!!v.itemId && !!v.axes && Object.keys(v.axes).length > 0), { message: 'set_font_axes requires itemId and at least one axis', path: ['axes'] })
-  // cursive WRITES new words; with no text it reached the engine and failed as
-  // "Cannot read properties of undefined (reading 'length')" (gate, P2).
+  // cursive WRITES new words; with no text the engine would fail with an
+  // opaque "Cannot read properties of undefined".
   .refine((v) => v.action !== 'cursive' || (typeof v.text === 'string' && v.text.trim() !== ''), {
     message: "cursive writes new text from `text`; it does not restyle an existing item. Pass text (the words to write); for a style on an existing text item use apply_style with its itemId.",
     path: ['text'] });
@@ -4953,7 +4937,7 @@ export const DesignMediumInputSchema = z.object({
     .describe('apply_hatch: bend each line along a flow field. The straight scanline is the ruling; the field is what makes it read as drawn rather than printed. See list_flow_fields.'),
   t: z.number().optional().describe('apply_hatch: flow-field time offset — advances the field without changing the seed.'),
 
-  // --- SDF brush stroke (FxTool D5) ---
+  // --- SDF brush stroke ---
   points: z.array(z.union([
     z.object({ x: z.number(), y: z.number(), pressure: z.number().min(0).max(1).optional() }),
     z.tuple([z.number(), z.number()]),
@@ -4974,7 +4958,7 @@ export const DesignMediumInputSchema = z.object({
 export type DesignMediumInput = z.infer<typeof DesignMediumInputSchema>;
 
 /**
- * pinepaper_relight — a lighting pass over the 3D world layer (FxTool D5).
+ * pinepaper_relight — a lighting pass over the 3D world layer.
  * CPU-backed; normals from the world's luminance (no depth). Applied in the
  * preview and in PNG / PDF / MP4 / WebM; not GIF / APNG; not saved with the
  * project. Lights are validated by the engine, which names every error.
@@ -5009,7 +4993,7 @@ export const RelightInputSchema = z.object({
   { message: 'set requires at least one light (or enabled: false)', path: ['lights'] });
 export type RelightInput = z.infer<typeof RelightInputSchema>;
 
-/** pinepaper_emitter — the data-driven particle item (FxTool D29). The engine validates the spec and refuses by name. */
+/** pinepaper_emitter — the data-driven particle item. The engine validates the spec and refuses by name. */
 export const EmitterInputSchema = z.object({
   action: z.enum(['create', 'set']),
   itemId: z.string().optional().describe('set: the emitter to change.'),
@@ -5017,7 +5001,7 @@ export const EmitterInputSchema = z.object({
 }).refine((v) => v.action !== 'set' || !!v.itemId, { message: 'set requires itemId', path: ['itemId'] });
 export type EmitterInput = z.infer<typeof EmitterInputSchema>;
 
-/** pinepaper_look (D64): restyle an item, a subtree or the whole scene as a named look. */
+/** pinepaper_look: restyle an item, a subtree or the whole scene as a named look. */
 export const LookInputSchema = z.object({
   action: z.enum(['list', 'describe', 'apply', 'remove', 'get', 'grid']),
   look: z.union([z.string().min(1), z.record(z.string(), z.unknown())]).optional().describe('describe / apply: a look id from list, or a look spec.'),
@@ -5029,7 +5013,7 @@ export const LookInputSchema = z.object({
   .refine((v) => !['describe', 'apply'].includes(v.action) || v.look !== undefined, { message: 'describe and apply require look', path: ['look'] });
 export type LookInput = z.infer<typeof LookInputSchema>;
 
-/** pinepaper_original_character (D66): an ORIGINAL character from a base rig and a declarative variant. */
+/** pinepaper_original_character: an ORIGINAL character from a base rig and a declarative variant. */
 export const OriginalCharacterInputSchema = z.object({
   action: z.enum(['bases', 'describe', 'random', 'create']),
   base: z.string().optional().describe('person | robot | cat | bird | blob (bases lists them).'),
@@ -5045,7 +5029,7 @@ export const OriginalCharacterInputSchema = z.object({
   .refine((v) => v.action !== 'random' || v.seed !== undefined, { message: 'random requires seed', path: ['seed'] });
 export type OriginalCharacterInput = z.infer<typeof OriginalCharacterInputSchema>;
 
-/** pinepaper_morph_sequence (D73): one element through N states as a morphs_to chain. */
+/** pinepaper_morph_sequence: one element through N states as a morphs_to chain. */
 export const MorphSequenceInputSchema = z.object({
   itemId: z.string().describe('The element that morphs (it keeps its id through every state).'),
   states: z.array(z.object({
@@ -5074,7 +5058,7 @@ export const MorphSequenceInputSchema = z.object({
 });
 export type MorphSequenceInput = z.infer<typeof MorphSequenceInputSchema>;
 
-/** pinepaper_render_hook — per-frame drawing saved as SOURCE (FxTool D29). */
+/** pinepaper_render_hook — per-frame drawing saved as SOURCE. */
 export const RenderHookInputSchema = z.object({
   action: z.enum(['register', 'unregister', 'list']),
   id: z.string().min(1).optional(),
@@ -5086,7 +5070,7 @@ export const RenderHookInputSchema = z.object({
   .refine((v) => v.action !== 'register' || !!v.source, { message: 'register requires source', path: ['source'] });
 export type RenderHookInput = z.infer<typeof RenderHookInputSchema>;
 
-/** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track (D67). */
+/** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track. */
 const ChoreoPointSchema = z.union([z.tuple([z.number(), z.number()]), z.object({ x: z.number(), y: z.number() })]);
 const ChoreoEdgeSchema = z.enum(['left', 'right', 'top', 'bottom']);
 export const CHOREO_VERBS = ['pop', 'drop', 'hop', 'bounce', 'roll', 'fly', 'peek', 'shake', 'squash', 'enter', 'exit'] as const;
@@ -5121,7 +5105,7 @@ export const ChoreographInputSchema = z.object({
 export type ChoreographInput = z.infer<typeof ChoreographInputSchema>;
 
 /**
- * pinepaper_shader_graph — validated JSON pixel graphs (FxTool D5), CPU-backed.
+ * pinepaper_shader_graph — validated JSON pixel graphs, CPU-backed.
  * Linear chains only; the engine names every error (unknown type, duplicate,
  * dangling edge, cycle, branching).
  */
@@ -5292,17 +5276,16 @@ export const World3DInputSchema = z.object({
     id: z.string().optional().describe('Mesh id (generated if omitted).'),
     depth: z.number().optional().describe('extrude_path: how far to sweep, in WORLD units (default 1). Not pixels: the outline is canvas px × unitsPerPixel.'),
     unitsPerPixel: z.number().optional().describe('Canvas pixels → world units (default 0.01, so a 200 px outline is 2 world units). The whole scale relationship between the drawing and the world.'),
-    // FxTool #49 (7c50c838). Declared here, or z.object() strips them before
-    // the emitter's spread can pass them on (the 5.64 colour bug, again).
+    // Declared here, or z.object() strips them before the emitter's spread
+    // can pass them on.
     upright: z.boolean().optional().describe('extrude_path: stand the drawing up (canvas up = world up, extruded along Z) — a sign, a letter, a cut-out. Default false: flat, a floor plan in XZ extruded along Y.'),
     placement: z.enum(['centered', 'canvas']).optional().describe("extrude_path: 'centered' (default) centres the mesh on x/z with its BASE at y, so it stands on the ground at the point you give. 'canvas' keeps the outline's canvas position (× unitsPerPixel), the older behaviour."),
     caps: z.boolean().optional().describe('extrude_path: close the two ends. A capped extrude is a solid; an uncapped one is a ribbon.'),
     segments: z.number().optional().describe('extrude_path: segments along the sweep · lathe_path: segments around the revolution.'),
     arc: z.number().optional().describe('lathe_path: how far round to revolve, in degrees. 360 is a full solid of revolution; less leaves it open.'),
     flatness: z.number().optional().describe('Curve flattening tolerance when the path is sampled into rings — smaller is finer and heavier.'),
-    // 5.64: these were read by the generator (65a1a21) but not declared here,
-    // so z.object() stripped them before it ran — every mesh came out the
-    // default grey. Declared, and tested through the handler this time.
+    // Read by the generator, so declared here: z.object() would otherwise strip
+    // them before it runs and every mesh would come out the default grey.
     color: z.union([z.string(), z.array(z.number())]).optional().describe('Mesh colour: hex or [r,g,b] (0..255 or 0..1). Default light grey.'),
     metalness: z.number().min(0).max(1).optional(),
     roughness: z.number().min(0).max(1).optional(),
@@ -5423,7 +5406,7 @@ export const World3DInputSchema = z.object({
 export type World3DInput = z.infer<typeof World3DInputSchema>;
 
 // =============================================================================
-// ONE-SHOT IMAGE OPS (crop / chroma key — Track A agent parity, 2026-07-31)
+// ONE-SHOT IMAGE OPS (crop / chroma key)
 // =============================================================================
 
 /**
@@ -5645,13 +5628,13 @@ export const SoundInputSchema = z.object({
     note: z.string().optional().describe("Pitch for a preset instrument, e.g. 'A4'."),
     duration: z.number().positive().optional().describe('Seconds this cue lasts.'),
     visual: z.union([z.record(z.string(), z.unknown()), z.literal(false)]).optional().describe('Per-cue waveform drawing options, as create takes them. false = no drawing options: the chip is editor-only and never drawn in an export.'),
-  })).optional().describe('sequence: every cue in one call. Each is created and placed at its own t, so a music bed is ONE call rather than one per cue — a pilot spent 112 calls on a bed this expresses in a single array.'),
+  })).optional().describe('sequence: every cue in one call. Each is created and placed at its own t, so a music bed is ONE call rather than one per cue.'),
   visual: z.union([z.literal(false), z.object({
     width: z.number().optional().describe('Waveform path width in canvas units (default 220).'),
     height: z.number().optional().describe('Waveform path height in canvas units (default 64).'),
     position: z.object({ x: z.number(), y: z.number() }).optional(),
     color: z.string().optional(),
-    startTime: z.number().optional().describe('When the cue sounds, in seconds. Applied at create, so a cue is ONE call: this used to be stripped here and every sound needed a second set_placement, which turned 80 cues into 160 calls.'),
+    startTime: z.number().optional().describe('When the cue sounds, in seconds. Applied at create, so a cue is ONE call, with no second set_placement.'),
     duration: z.number().optional().describe('How long the cue lasts, in seconds. Applied at create alongside startTime.'),
   })]).optional().describe('create: how the waveform path is drawn, and when it sounds. false = no drawing options: the waveform chip is an editor affordance that no export draws, so there is nothing to turn off. The sound IS this item — edit the path and the timbre changes with it.'),
 })
@@ -5777,7 +5760,7 @@ export const ChromaKeyInputSchema = z.object({
 export type ChromaKeyInput = z.infer<typeof ChromaKeyInputSchema>;
 
 // Rigging (skeletons, bones, IK, breakdown-pose keyframes) via app.riggingSystem.
-// One consolidated tool: build a skeleton, then pose/animate it. The S12 breakdown-pose
+// One consolidated tool: build a skeleton, then pose/animate it. The breakdown-pose
 // options (favor/breakdown/curve/boneOffsets/movingHold/holdDrift) ride add_pose_keyframe.
 export const RiggingInputSchema = z.object({
   action: z.enum([
@@ -5902,7 +5885,7 @@ export const RiggingInputSchema = z.object({
   duration: z.number().positive().optional().describe('Seconds to traverse the path (default 1) — set_target_path.'),
   loop: z.boolean().optional().describe('Cycle the path — set_target_path.'),
 })
-  // Listing ALL skeletons or pose libraries needs no skeleton (gate D6, 1.6.19).
+  // Listing ALL skeletons or pose libraries needs no skeleton.
   .refine((v) => ['create_skeleton', 'import_bvh', 'import_spine', 'list_skeletons', 'list_pose_libraries'].includes(v.action) || !!v.skeletonId, { message: 'this action requires skeletonId', path: ['skeletonId'] })
   .refine((v) => v.action !== 'add_bone' || v.skeletonId != null, { message: 'add_bone requires skeletonId', path: ['skeletonId'] })
   .refine((v) => v.action !== 'attach_item' || (!!v.boneId && !!v.itemId), { message: 'attach_item requires boneId and itemId', path: ['boneId'] })
@@ -5917,7 +5900,7 @@ export type RiggingInput = z.infer<typeof RiggingInputSchema>;
 
 
 // =============================================================================
-// CRAFT TOOLS SHARED WITH THE CLOUD (1.6.21): weave, knots, sashiko,
+// CRAFT TOOLS SHARED WITH THE CLOUD: weave, knots, sashiko,
 // subdivision, UI kit. The JSON schemas are mcp-cloud's, vendored by
 // scripts/sync-design-systems.mjs; schema-parity.test.ts holds these to them.
 // The generators write colours into the script inside quotes and numbers bare,

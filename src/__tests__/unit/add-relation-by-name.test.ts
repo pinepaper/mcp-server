@@ -1,6 +1,6 @@
 /**
- * pinepaper_add_relation takes an item's name, as modify and keyframe_animate do. Measured on production 2026-11-29:
- * add_relation { sourceId: 'tail', targetId: 'hub' } on two items so named answered "are not items on the canvas".
+ * pinepaper_add_relation takes an item's name, as modify and keyframe_animate do: add_relation
+ * { sourceId: 'tail', targetId: 'hub' } on two items so named must not answer "are not items on the canvas".
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

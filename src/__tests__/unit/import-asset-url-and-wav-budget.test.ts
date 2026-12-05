@@ -1,7 +1,6 @@
 /**
- * Two release-review items (1.6.14): import_asset with a url crashed after a
- * successful fetch, and a soundtrack render ran under the governor's 10 s
- * default instead of the export budget.
+ * import_asset with a url completes after a successful fetch, and a soundtrack
+ * render runs under the export budget rather than the governor's 10 s default.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -40,7 +39,7 @@ describe('render_soundtrack gets the export budget', () => {
   });
 });
 
-describe('deterministic exports (B31)', () => {
+describe('deterministic exports', () => {
   it('reaches the encoder on both routes, video formats only', async () => {
     const { codeGenerator } = await import('../../types/code-generator.js');
     const { AgentExportInputSchema } = await import('../../types/schemas.js');
@@ -52,7 +51,7 @@ describe('deterministic exports (B31)', () => {
   });
 });
 
-describe('deterministic: pixels pinned only on the software encoder (FxTool e34ae03d)', () => {
+describe('deterministic: pixels pinned only on the software encoder', () => {
   const body = (code: string) => code.replace('(async function()', 'return (async function()');
   class FR { result = 'data:video/mp4;base64,AA'; onloadend: (() => void) | null = null; readAsDataURL() { this.onloadend?.(); } }
   const run = async (report: Record<string, unknown> | null) => {
@@ -67,7 +66,7 @@ describe('deterministic: pixels pinned only on the software encoder (FxTool e34a
     expect(r.video.hardwareAcceleration).toBe('prefer-software');
     expect(codes).not.toContain('determinism_not_pinned');
   });
-  it('bitExact decides where the studio reports it (FxTool PR #31)', async () => {
+  it('bitExact decides where the studio reports it', async () => {
     // The hardware encoder that repeats: pinned, no warning.
     expect((await run({ bitrate: 2e6, hardwareAcceleration: 'prefer-hardware', bitExact: true })).codes).not.toContain('determinism_not_pinned');
     // Software that does NOT repeat at this size: warned.
@@ -90,7 +89,7 @@ describe('deterministic: pixels pinned only on the software encoder (FxTool e34a
   });
 });
 
-describe('camera_animate without keyframes is INVALID_INPUT, not a raw SyntaxError (external review, 1.6.15)', () => {
+describe('camera_animate without keyframes is INVALID_INPUT, not a raw SyntaxError', () => {
   it('missing, empty, or a key without a time', async () => {
     for (const args of [{}, { duration: 2 }, { keyframes: [] }, { keyframes: [{ zoom: 2 }] }]) {
       const r = await handleToolCall('pinepaper_camera_animate', args, { executionMode: 'code' });

@@ -1,6 +1,6 @@
 /**
- * create_chart plots the tool's own documented data shape (round 7 Z, 1.53):
- * [{category, value}] drew no bars because the engine defaults to x / y.
+ * create_chart plots the tool's own documented data shape:
+ * [{category, value}] draws bars even though the engine defaults to x / y.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

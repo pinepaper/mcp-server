@@ -211,7 +211,7 @@
     },
     {
       "name": "pinepaper_generate",
-      "description": "AI image generation in the PinePaper cloud (charged; beta, per org; needs PINEPAPER_API_KEY). {model|useCase, input:{prompt, aspect, n, seed?, imageUrls?}, brief?, designRef?, place?: cover|contain, timeoutSec?} → assets + chargedUsd"
+      "description": "AI image generation in the PinePaper cloud (charged in credits; needs PINEPAPER_API_KEY). {model|useCase, input:{prompt, aspect, n, seed?, imageUrls?}, brief?, designRef?, place?: cover|contain, timeoutSec?} → assets + chargedUsd"
     },
     {
       "name": "pinepaper_generate_estimate",

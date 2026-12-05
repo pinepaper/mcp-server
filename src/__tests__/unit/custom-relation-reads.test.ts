@@ -1,7 +1,7 @@
 /**
- * A custom relation's options are checked against what it reads (RELWARN27: a bogus option on a built-in relation was
- * named, the same option on a custom one was stored in silence). Measured live on 1c2e17f0 after the change:
- * { amp, freq, ampp } on a relation that declares amp and reads freq → "bobble does not read ampp".
+ * A custom relation's options are checked against what it reads, as a built-in relation's are, so an option it does
+ * not read is named rather than stored in silence: { amp, freq, ampp } on a relation that declares amp and reads freq
+ * → "bobble does not read ampp".
  */
 import { describe, it, expect } from 'bun:test';
 import { customRelationReads, codeGenerator as gen } from '../../types/code-generator.js';

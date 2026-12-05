@@ -9,13 +9,11 @@
  * and the call succeeds either way — an unread parameter is dropped in silence
  * and the caller gets a shape, just not the one they asked for.
  *
- * That is how B10 happened. `triangle` was documented as taking `color` and
- * nothing else while the engine read width, height, `angles` and `kind` and
- * built the triangle by the law of sines. Nothing was broken and no error was
- * ever raised; the capability was simply invisible, so every model that wanted
- * a right triangle hand-built one out of a path. `polygon` had the same gap —
- * `points` accepts an explicit vertex list — and ellipse and heart were both
- * documented `color`-only.
+ * For example, the engine's `triangle` reads width, height, `angles` and `kind`
+ * and builds the triangle by the law of sines. Documented as taking `color`
+ * alone, that capability is invisible, and a model that wants a right triangle
+ * hand-builds one out of a path. `polygon` (`points` accepts an explicit vertex
+ * list), ellipse and heart have parameters of the same kind.
  *
  * So this snapshot records, per registered shape id, which `config.*` keys its
  * `create` actually reads, and which `params.*` each of those keys is fed from

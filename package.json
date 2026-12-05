@@ -64,7 +64,8 @@
     "fix:engine-lists": "node scripts/sync-engine-lists.mjs",
     "check:engine-lists": "node scripts/sync-engine-lists.mjs --check",
     "check:relation-names": "node scripts/check-relation-names.mjs",
-    "build:mcpb": "bun run build && node scripts/build-mcpb.mjs"
+    "build:mcpb": "bun run build && node scripts/build-mcpb.mjs",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "keywords": [
     "mcp",

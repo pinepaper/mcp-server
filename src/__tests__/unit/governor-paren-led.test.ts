@@ -1,8 +1,8 @@
 /**
  * The governor (app.runGenerated) keeps only the value of a `(`-led snippet;
- * anything else runs and comes back undefined. Eighteen camera and font
- * emitters were bare expressions (`app.camera.getState()`) and so reported
- * nothing (1.6.19 gate). Every action here must emit a `(`-led snippet.
+ * anything else runs and comes back undefined, so a camera or font emitter
+ * written as a bare expression (`app.camera.getState()`) would report nothing.
+ * Every action here must emit a `(`-led snippet.
  * (font show_studio is a refusal, so it emits nothing.)
  */
 

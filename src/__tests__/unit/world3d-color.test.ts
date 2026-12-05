@@ -48,8 +48,8 @@ describe('a world3d colour reaches the uniform as floats', () => {
 
   it('refuses a value it cannot parse, naming both forms, rather than guessing', () => {
     // 'red' is not a hex triple. Converting it to a wrong colour would be
-    // worse than refusing; and passed on, the engine said "must be [r,g,b]",
-    // which contradicted the docs saying hex works (1.6.19 gate). So: refused
+    // worse than refusing; and passed on, the engine says "must be [r,g,b]",
+    // which would contradict the docs saying hex works. So: refused
     // here, with both accepted forms named.
     expect(() => add({ color: 'red' })).toThrow(/hex .* or \[r, g, b\]/);
   });

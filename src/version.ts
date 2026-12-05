@@ -23,12 +23,11 @@ const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as PackageJson;
 export const SERVER_VERSION: string = pkg.version;
 
 /**
- * WHICH BUILD, not which release (tester request, round 9: several builds in
- * a row all reported 1.6.14). A built package reads dist/build-info.json,
- * written at build time. null when it is absent (running from source) —
- * never a guess. This asked git when running from source until 1.6.25; that
- * put a child_process call in the published package for a path no installed
- * copy ever takes, so the build step is now the only place that asks git.
+ * WHICH BUILD, not which release (several builds in a row can carry the same
+ * version). A built package reads dist/build-info.json, written at build
+ * time. null when it is absent (running from source) — never a guess. The
+ * build step is the only place that asks git, so the published package holds
+ * no child_process call for a path no installed copy ever takes.
  */
 function readBuild(): string | null {
   try {

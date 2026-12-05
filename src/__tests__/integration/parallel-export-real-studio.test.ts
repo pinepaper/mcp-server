@@ -115,7 +115,7 @@ suite('agent_export parallel, real studio, real frames', () => {
     // the result says what happened: the engine planned it, the probe ran and passed, the windows tile the film
     expect(par).toMatchObject({ used: true, planner: 'engine', join: 'ffmpeg-concat-copy', boundaryProbe: { ran: true, passed: true } });
     expect(par.windows.map((w: any) => [w.startFrame, w.endFrame, w.retried])).toEqual([[0, 90, false], [90, 180, false]]);
-    // and the film's digest is the whole film's, the single pass's own (it used to be window 1's)
+    // and the film's digest is the whole film's, the single pass's own, not window 1's
     expect(r.structuredContent?.file?.frameDigest).toBe(lastSingleDigest);
   }, 240_000);
 

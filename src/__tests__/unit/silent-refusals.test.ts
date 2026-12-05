@@ -1,14 +1,14 @@
 /**
- * Three engine appliers used to refuse ONLY to a console the production build
- * strips, returning values identical between success and failure:
+ * Three engine appliers return values identical between success and failure,
+ * and a console the production build strips is no place for a refusal:
  *
  *   animate            returned undefined either way
  *   applyAnimatedMask  returned a Paper Group either way
  *   applyCutoutStyle   returned the very item it was given
  *
- * So over MCP — an agent with no console — an unknown key left the canvas
- * unchanged and every caller told it had worked. FxTool 52c4a72b records the
- * refusal on the item it already hands back instead. These pin that we READ it:
+ * Over MCP — an agent with no console — an unknown key would leave the canvas
+ * unchanged and every caller told it had worked. The engine records the
+ * refusal on the item it already hands back. These pin that we READ it:
  * the engine writing a record nobody reads is the same silence in a new place.
  */
 
@@ -87,9 +87,8 @@ describe('applyCutoutStyle surfaces a refused preset', () => {
   it('an unchanged item is a failure, not a success', async () => {
     // The applier returns the very item it was given, so a truthy result
     // proves nothing at all about whether anything happened.
-    // The stub used to be `imageTools.applyCutoutStyle`, a method the engine
-    // has never had — so this exercised the refusal path against a facade that
-    // did not exist. The real one is app.cutoutStyles.applyPreset.
+    // The real applier is app.cutoutStyles.applyPreset (there is no
+    // imageTools.applyCutoutStyle).
     const item = { data: { cutoutStyleRejected: { requested: 'nope', known: ['sticker'] } } };
     const res = await new Function('app', runnable(code))({
       getItemById: () => item,

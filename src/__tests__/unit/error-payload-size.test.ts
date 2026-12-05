@@ -1,13 +1,12 @@
 /**
  * The generated script is not the error.
  *
- * Most error paths passed the emitted code in `details` as evidence. For a long
- * script that is ~12KB of JavaScript in front of a one-line failure — measured
- * in a pilot session — which an agent pays for and learns nothing from, and
- * which on a big export can crowd out the result itself.
+ * Passing the emitted code in `details` as evidence puts kilobytes of
+ * JavaScript in front of a one-line failure, which an agent pays for and learns
+ * nothing from, and which on a big export can crowd out the result itself.
  *
- * Replaced with its shape plus the switch that returns it, so nothing is
- * hidden from anyone debugging a generator.
+ * Error details carry the code's shape plus the switch that returns it, so
+ * nothing is hidden from anyone debugging a generator.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
 import { errorResult } from '../../tools/handlers.js';

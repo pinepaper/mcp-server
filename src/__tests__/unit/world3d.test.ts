@@ -82,8 +82,8 @@ describe('generateWorld3D codegen', () => {
   it('configure forwards the validator error verbatim — it names the right key', () => {
     const c = codeGenerator.generateWorld3D(World3DInputSchema.parse({ action: 'configure', patch: { terain: {} } }));
     // The engine answers { ok: false, errors: string[] } (World3D.configure →
-    // validateWorldPatch). This used to assert `(r && r.error)`, which pinned
-    // the bug: the reason was dropped and every refusal read "configure failed".
+    // validateWorldPatch), so the reason is in `errors`, not `error`; reading
+    // `error` would turn every refusal into a bare "configure failed".
     expect(c).toContain("r.errors.join('; ')");
   });
 });

@@ -1,18 +1,13 @@
 /**
- * "Failed to load image from URL" — and nothing else.
+ * An image import that fails says why, and a local file can be imported.
  *
- * A tester with ten downloaded photographs could not get one onto the canvas.
- * Two separate problems wore the same unhelpful face:
- *
- *  - A LOCAL PATH was rejected outright. A browser page cannot open file://, so
- *    the tool took URLs only and named no alternative — leaving an agent that
- *    had just downloaded its images with nothing to try. The SERVER can read
- *    the file, so it does, and hands the page data instead.
- *  - A REMOTE failure reported no reason. `uploadFromURL` sets img.src, and an
- *    <img> onerror genuinely carries no cause — that message is the browser's
- *    limit, not the engine's sloppiness. fetch() knows the cause, so the
- *    emitted code fetches first and reports the status, the refusal or the
- *    wrong content type.
+ *  - A LOCAL PATH: a browser page cannot open file://, so an agent that has
+ *    just downloaded its images needs another route. The SERVER can read the
+ *    file, so it does, and hands the page data instead.
+ *  - A REMOTE failure: `uploadFromURL` sets img.src, and an <img> onerror
+ *    genuinely carries no cause — that is the browser's limit. fetch() knows
+ *    the cause, so the image is fetched first and the status, the refusal or
+ *    the wrong content type is reported.
  */
 import { describe, it, expect, afterAll } from 'bun:test';
 import { writeFile, rm, mkdtemp } from 'node:fs/promises';
@@ -39,12 +34,11 @@ describe('resolveImageSource', () => {
     expect(await resolveImageSource('data:image/png;base64,AAAA')).toEqual({ src: 'data:image/png;base64,AAAA' });
   });
 
-  it('no longer hands an http URL to the page to fetch', async () => {
-    // This test used to assert the opposite, on the reasoning that "the page
-    // fetches these itself and reports its own reasons". It cannot:
-    // pinepaper.studio's connect-src forbids a third-party fetch, so the page
-    // reported only failure. Resolved in this process instead — see
-    // node-side-image-fetch.test.ts for the fetch behaviour itself.
+  it('does not hand an http URL to the page to fetch', async () => {
+    // The page cannot fetch these itself: pinepaper.studio's connect-src
+    // forbids a third-party fetch, so the page could report only failure.
+    // Resolved in this process instead — see node-side-image-fetch.test.ts
+    // for the fetch behaviour itself.
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true, status: 200, statusText: 'OK',
@@ -104,7 +98,7 @@ describe('resolveImageSource', () => {
     if ('error' in wrong) expect(wrong.error).toContain('.png');
   });
 
-  it('reads a file in a subfolder of process.cwd() when localFiles is allowed, and names the switch when off (#669)', async () => {
+  it('reads a file in a subfolder of process.cwd() when localFiles is allowed, and names the switch when off', async () => {
     const { mkdir } = await import('node:fs/promises');
     const { setCapability, capabilityAllowed } = await import('../../utils/capabilities.js');
     // Put the switch back as it was found. Setting it to undefined handed it to the environment, where it is off, and

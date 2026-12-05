@@ -1,5 +1,5 @@
 /**
- * #37: custom relation definitions travel with a saved scene; on import they are registered only when asked, since
+ * Custom relation definitions travel with a saved scene; on import they are registered only when asked, since
  * their compute and apply bodies are code that runs in the studio.
  */
 import { describe, it, expect } from 'bun:test';

@@ -1,14 +1,12 @@
 /**
- * World3D colours and refusals, as reported from a 3D Halloween frame on prod
- * (2026-09-29):
+ * World3D colours and refusals:
  *
- * W1 `configure {env:{zenith:"#03050c"}}` came back "configure failed" and
- *    nothing else. Two faults: the hex converter only touched keys named
- *    `color` (none of the world's eleven colour fields is), and the emitter
- *    read `r.error` where the engine answers `errors: string[]`, so the
- *    validator's reason never reached the agent.
- * W2 `add_material {color:"#e9e4d8"}` was refused by OUR schema.
- * W3 `ground_height {x, z}` was refused for a missing y it never reads.
+ * - `configure {env:{zenith:"#03050c"}}` converts hex in every colour field
+ *   (none of the world's eleven colour fields is named `color`), and a refusal
+ *   reads the engine's `errors: string[]`, so the validator's reason reaches
+ *   the agent.
+ * - `add_material {color:"#e9e4d8"}` is accepted by the schema.
+ * - `ground_height {x, z}` needs no y, which it never reads.
  *
  * The colour paths are GENERATED from FxTool WORLD_SCHEMA's kind:'color'
  * entries (scripts/sync-engine-lists.mjs); check:engine-lists guards drift.
@@ -85,14 +83,14 @@ describe('world3d points', () => {
     expect(code).toContain('d.params.map(function (e) { return e && e.path; })');
   });
 
-  it('extrude_path passes upright and placement through (FxTool #49), not stripped by the schema', () => {
+  it('extrude_path passes upright and placement through, not stripped by the schema', () => {
     const code = emit({ action: 'extrude_path', pathId: 'p1', mesh: { depth: 0.4, upright: true, placement: 'canvas' } });
     expect(code).toContain('"upright":true');
     expect(code).toContain('"placement":"canvas"');
     expect(World3DInputSchema.safeParse({ action: 'extrude_path', pathId: 'p1', mesh: { placement: 'floating' } }).success).toBe(false);
   });
 
-  it('a 3D world counts as the background for alpha_dropped (FxTool #50 composites it into stills)', () => {
+  it('a 3D world counts as the background for alpha_dropped (the engine composites it into stills)', () => {
     const code = gen.generateAgentExport({ format: 'jpg', platform: 'web' } as never);
     expect(code).toContain('const hasWorld = !!app._world3d;');
   });

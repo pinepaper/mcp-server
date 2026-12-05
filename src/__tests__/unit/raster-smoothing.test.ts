@@ -1,5 +1,5 @@
 /**
- * Pixel art needs nearest-neighbour rasters (round 6 U, 5.39).
+ * Pixel art needs nearest-neighbour rasters.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

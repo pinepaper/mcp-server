@@ -1,6 +1,6 @@
 /**
- * fontWeight / fontStyle / leading / lineHeight reach the PointText (round 6 U,
- * 1.39), and the text stays anchored where the engine put it.
+ * fontWeight / fontStyle / leading / lineHeight reach the PointText, and the
+ * text stays anchored where the engine put it.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

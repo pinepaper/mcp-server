@@ -104,9 +104,8 @@ describe('emitted medium code is valid JavaScript', () => {
 /**
  * The same guard over the newer emitters.
  *
- * Extended after a backtick inside a template literal broke two of these during
- * development — twice, and `tsc --noEmit` reported nothing either time. A
- * generator body IS a template literal, so every backtick and every `${` in a
+ * A backtick inside a template literal breaks an emitter, and `tsc --noEmit`
+ * does not notice. A generator body IS a template literal, so every backtick and every `${` in a
  * comment or a message is punctuation that becomes syntax.
  */
 describe('emitted sequence / stagger / flip code is valid JavaScript', () => {
@@ -178,21 +177,19 @@ describe('emitted play_timeline code is valid JavaScript', () => {
 /**
  * EVERY generator, not just the four that broke before.
  *
- * This file grew one describe-block per incident: rigging, medium, sequence,
- * play_timeline. Each was added after something shipped broken, and the next
- * one shipped broken anyway — `import_image` emitted
+ * Per-generator blocks (rigging, medium, sequence, play_timeline) cannot cover
+ * every emitter. For example, emitting
  *
  *     '. This is the browser\'s network stack: …'
  *
- * inside a template literal, where `\'` collapses to a bare `'` and closes the
- * single-quoted string early. Every URL import failed with a syntax error
- * before anything ran, in published 1.6.11 and 1.6.12, found by a session
- * driving production rather than by this suite.
+ * inside a template literal collapses `\'` to a bare `'` and closes the
+ * single-quoted string early, so every URL import would fail with a syntax
+ * error before anything ran.
  *
  * So the sweep is mechanical: call every generator with one permissive input
  * and require that whatever comes back is parseable JavaScript. It cannot
  * check that the code is CORRECT — only that it can run at all — which is
- * exactly the class that keeps escaping.
+ * exactly the class that escapes per-generator tests.
  */
 describe('every generator emits parseable JavaScript', () => {
   // Enough keys to satisfy most generators' validation. A generator that

@@ -1,9 +1,9 @@
 /**
- * One export on the studio page at a time (review of #96, finding 6).
+ * One export on the studio page at a time.
  *
- * The page encodes one export at a time and every background job drives that same page. Before: a second background
- * export started while the first ran (both on one page), 200 could be registered, a cancel stopped whatever was on the
- * page whichever job was named, and nothing was stopped when the server ended. These run the real registry, the real
+ * The page encodes one export at a time and every background job drives that same page. So a second background
+ * export must not start while the first runs (both on one page), the registry must not grow without bound, a cancel
+ * must stop only the job it names, and running exports must stop when the server ends. These run the real registry, the real
  * handlers with the mock controller background-exports.test.ts uses, and the real exit hook.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
@@ -176,7 +176,7 @@ describe('the handlers: a second export is refused while a background export run
   });
 });
 
-describe('a foreground export holds the page too (review of #101)', () => {
+describe('a foreground export holds the page too', () => {
   it('a background export is refused while a foreground export encodes, and nothing is registered or started', async () => {
     const studio = fakeStudio();
     // A foreground export, left running (MCP clients may send tool calls in parallel).
@@ -260,7 +260,7 @@ describe('when the server ends, a running background export is told to stop', ()
   });
 });
 
-describe('the stop on exit is bounded and leaves the browser close its time (review of #101)', () => {
+describe('the stop on exit is bounded and leaves the browser close its time', () => {
   it('cancelBusy answers within its limit when the studio never answers the cancel', async () => {
     const r = new BackgroundExportRegistry();
     const job = r.register({}, () => new Promise<boolean>(() => { /* never answers */ }));
@@ -292,7 +292,7 @@ describe('the stop on exit is bounded and leaves the browser close its time (rev
   });
 });
 
-describe('a stop signal also stops a running background export (review of #101)', () => {
+describe('a stop signal also stops a running background export', () => {
   function withSignals() {
     const handlers: Partial<Record<'SIGINT' | 'SIGTERM', () => void>> = {};
     const exits: number[] = [];

@@ -1,6 +1,6 @@
 /**
- * The D5 engine facades through MCP (FxTool #79): relight, the SDF brush and
- * the shader graph. The fakes copy #79's return shapes. Each tool refuses by
+ * The engine facades through MCP: relight, the SDF brush and
+ * the shader graph. The fakes copy the engine's return shapes. Each tool refuses by
  * name on a studio without the facade, and never reports a success the
  * engine did not give.
  */
@@ -101,7 +101,7 @@ describe('shader graph apply bounds wait for the image to decode', () => {
 });
 });
 
-describe('painted image filters (D38)', () => {
+describe('painted image filters', () => {
   it('a refusal (old engine, or a video) is a failure with the engine reason', async () => {
     const { ImageFilterInputSchema } = await import('../../types/schemas.js');
     const code = codeGenerator.generateImageFilter(ImageFilterInputSchema.parse({ action: 'apply', itemId: 'item_2', filterName: 'watercolor', params: { seed: 3 } }) as never);

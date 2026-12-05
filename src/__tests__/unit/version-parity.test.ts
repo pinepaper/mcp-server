@@ -1,5 +1,5 @@
 /**
- * Regression test for version drift across the codebase.
+ * Guards against version drift across the codebase.
  *
  * Pre-1.5.6: package.json said 1.5.5, src/index.ts hardcoded 1.5.4,
  * diagnostic_report's serverSection hardcoded 1.5.1. Three sources, three
@@ -37,7 +37,7 @@ describe('SERVER_VERSION — single source of truth', () => {
   });
 
   it('no source file hardcodes a different version string', () => {
-    // Anti-regression: scan the version-emitting entry files for any quoted
+    // Scan the version-emitting entry files for any quoted
     // semver literal that doesn't match SERVER_VERSION. These files MUST NOT
     // contain a quoted semver of their own — every version they emit has to
     // come from SERVER_VERSION (which reads package.json). cli.ts is included

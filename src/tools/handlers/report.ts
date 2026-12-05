@@ -54,7 +54,7 @@ async function gatherLiveDiagnostics(options: HandlerOptions): Promise<Record<st
       serverVersion: SERVER_VERSION,
       browserConnected: !!(controller && controller.connected),
     };
-    // @engine-surface-exempt _preservesFlipRotation — capability flag added in FxTool FLIPKEY0 PR
+    // @engine-surface-exempt _preservesFlipRotation — capability flag, absent on older studios
     if (controller && controller.connected && typeof controller.executeCode === 'function') {
       const exec = await controller.executeCode(
         `(() => {

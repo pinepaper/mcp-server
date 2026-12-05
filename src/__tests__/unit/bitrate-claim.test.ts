@@ -1,6 +1,6 @@
 /**
- * bitrateCeilingHeld: true on files 7% over the ceiling (tester, 1.6.36): the studio counts anything within 10% over
- * as held. The server sets the flag from the numbers beside it.
+ * bitrateCeilingHeld is set by the server from the numbers beside it: the studio counts anything within 10% over
+ * the ceiling as held.
  */
 import { describe, it, expect } from 'bun:test';
 import { correctBitrateClaim } from '../../tools/handlers.js';
@@ -26,7 +26,7 @@ describe('a held-ceiling claim is checked against the achieved bitrate', () => {
   });
 });
 
-describe('BITRATE34: the reply says which encoder made the file', () => {
+describe('the reply says which encoder made the file', () => {
   it('puts codec, hardware acceleration and bitrate mode together, and names them in bitrate_exceeded', async () => {
     const { noteEncoderRan } = await import('../../tools/handlers.js');
     const r: any = { video: { encode: { codec: 'avc1.640028' }, hardwareAcceleration: 'prefer-hardware', bitrateMode: 'variable', bitrateCeilingHeld: false,
@@ -44,7 +44,7 @@ describe('BITRATE34: the reply says which encoder made the file', () => {
   });
 });
 
-describe('bitrate_exceeded advice is true of the encoder that ran (BITREC170)', () => {
+describe('bitrate_exceeded advice is true of the encoder that ran', () => {
   const engine = "the 1.00 Mbps target was exceeded: the file is 1.50 Mbps (50% over). This browser's avc1 encoder does not hold its target on content it cannot compress (noise, grain, fine moving detail). To land under it: pass a bitrate about 67% of this one, or bitrateMode: 'constant', which held VP9 closer; or bitrateMode: 'quantizer' with a higher quantizer; or enforceBitrate: true (with deterministic: false), which asks the exporter to try to hold the cap from a probe of the first frames; or re-encode (e.g. ffmpeg -b:v with -maxrate/-bufsize).";
   it("H.264: the studio's three prescriptions are replaced, once", async () => {
     const { noteEncoderRan } = await import('../../tools/handlers.js');

@@ -1,5 +1,5 @@
 /**
- * Every video export is deterministic unless the caller opts out (owner, 2026-11-07). The MCP path never reaches the
+ * Every video export is deterministic unless the caller opts out. The MCP path never reaches the
  * engine's own default (that is PinePaperAgent.quickExport), so without this a plain export ran no probe and its
  * receipt could not say whether the file repeats.
  */

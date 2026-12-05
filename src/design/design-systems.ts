@@ -352,13 +352,13 @@ export function getSystem(systemId: string, tokenType?: DTCGTokenType) {
     if (t.$type === tokenType) tokens[k] = t;
   }
 
-  // AN EMPTY RESULT USED TO LOOK LIKE AN EMPTY SYSTEM.
+  // AN EMPTY RESULT MUST NOT LOOK LIKE AN EMPTY SYSTEM.
   //
-  // These systems were captured for their MOTION ladders, spacing grids and
-  // type scales; none of them carries colour. Asking material_3 for
-  // tokenType 'color' returned `{tokens: {}}`, which reads as "this system has
-  // no colours" rather than "this tool does not carry them" — and the caller
-  // had no way to tell those apart or learn where colours do live.
+  // These systems are captured for their MOTION ladders, spacing grids and
+  // type scales; none of them carries colour. A bare `{tokens: {}}` for
+  // tokenType 'color' would read as "this system has no colours" rather than
+  // "this tool does not carry them", and the caller could not tell those apart
+  // or learn where colours do live.
   if (Object.keys(tokens).length === 0) {
     const available = [...new Set(
       Object.values(sys.tokens ?? {}).map((t) => t.$type).filter((t): t is DTCGTokenType => !!t),
@@ -522,16 +522,14 @@ export function compose(style: string, options: ComposeOptions): ComposedScene |
  * element's bounds, because a style's "fan_motif" is a named shape upstream and
  * a filled box here rather than a silently dropped element.
  *
- * IT IS NOT A RENAME, which is what this used to claim while passing `x`/`y`
- * straight through. The generators author CSS-shaped layout — a TOP-LEFT box —
- * and `app.create` is CENTRE-anchored: js/shapes/basic.js builds a rectangle at
- * `point: position - size/2` and a circle at `center: position`. So every
- * composed scene rendered half a box up and to the left of where the generator
- * put it, and a left-aligned headline was worse than that: bauhaus authors its
- * title at x = 0.1 × width, which on a 1080 canvas is 108, and a 600px-wide
- * string centred on 108 starts at -192. That is the "title half off-canvas"
- * this surface was reported with, and why composing was abandoned for
- * hand-built primitives.
+ * IT IS NOT A RENAME: `x`/`y` cannot pass straight through. The generators
+ * author CSS-shaped layout — a TOP-LEFT box — and `app.create` is
+ * CENTRE-anchored: js/shapes/basic.js builds a rectangle at
+ * `point: position - size/2` and a circle at `center: position`. Passed
+ * through, every composed scene would render half a box up and to the left of
+ * where the generator put it, and a left-aligned headline worse than that:
+ * bauhaus authors its title at x = 0.1 × width, which on a 1080 canvas is 108,
+ * and a 600px-wide string centred on 108 starts at -192, half off-canvas.
  *
  * Three conventions, resolved per element, because one blanket shift breaks two
  * of them:
@@ -542,9 +540,9 @@ export function compose(style: string, options: ComposeOptions): ComposedScene |
  *    them by a radius would break the styles that are currently *correct*.
  *  - **Text** → PinePaper reads `alignment` ('left' makes x the LEFT edge,
  *    'right' the right edge, y the bounds centre either way). That accommodation
- *    exists in the engine specifically for scene authors, and this function was
- *    dropping `textAlign` on the floor — so every left-aligned string centred on
- *    its anchor even once the boxes were right.
+ *    exists in the engine specifically for scene authors, so `textAlign` is
+ *    passed on — without it every left-aligned string would centre on its
+ *    anchor even with the boxes right.
  *
  * The one place this stops short of certain: the layout-shape generators author
  * text as x/y/fontSize with no box at all, and nothing upstream says whether

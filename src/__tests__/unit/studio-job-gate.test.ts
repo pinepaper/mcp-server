@@ -1,4 +1,4 @@
-/** D92: a stale studio reloads at start_job (and only there), then the job opens on the new page. */
+/** A stale studio reloads at start_job (and only there), then the job opens on the new page. */
 import { describe, it, expect } from 'bun:test';
 import { studioJobGate } from '../../tools/handlers.js';
 

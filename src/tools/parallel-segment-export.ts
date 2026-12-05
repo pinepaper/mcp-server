@@ -199,7 +199,7 @@ export function resolveEffectiveFps(args: { fps?: unknown; quality?: unknown }):
 
 /**
  * Clamp requested parallel worker count to the useful capacity of this host and frame budget.
- * On 4 vCPU, 3 workers measured faster than 4 (FxTool/claude-docs/export-parallel-segments.md);
+ * On 4 vCPU, 3 workers are faster than 4;
  * on 1–2 cores we allow up to the core count so dual-core machines can still split into 2.
  */
 export function effectiveWorkerCount(requested: number, totalFrames: number, availableCores = cpus().length): number {

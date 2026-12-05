@@ -191,7 +191,7 @@ async function runModel(client: Client, model: string, prompt: string, calls: Ca
   return { usage, turns, stopReason };
 }
 
-/** The reference build, as a correct agent would send it (and, naive, as the lessons file used to prevent). */
+/** The reference build, as a correct agent would send it (and, naive, the mistakes the lessons file prevents). */
 function scriptedCalls(naive: boolean): Array<[string, unknown]> {
   const title: Record<string, unknown> = { content: 'SIGNAL / NOISE', fontSize: 72, color: '#ffffff', name: 'title' };
   if (!naive) title.anchor = 'top-left';

@@ -1,5 +1,5 @@
 /**
- * Round 7 (lanes X / Z / AA) MCP fixes, run against stub studios.
+ * Batch, template, material and text-stroke behaviours, run against stub studios.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -7,7 +7,7 @@ import { codeGenerator } from '../../types/code-generator.js';
 const runIIFE = (code: string, globals: Record<string, unknown>) =>
   new Function(...Object.keys(globals), code.replace(/\((async )?function\(\)/, (m) => `return ${m}`))(...Object.values(globals));
 
-describe('template_params apply names undeclared params (1.52)', () => {
+describe('template_params apply names undeclared params', () => {
   const app = (declared: string[]) => ({
     getTemplateParams: async () => ({ ok: true, params: declared.map((name) => ({ name })) }),
     applyTemplateWithParams: () => true,
@@ -28,7 +28,7 @@ describe('template_params apply names undeclared params (1.52)', () => {
   });
 });
 
-describe('lasso cut (1.55)', () => {
+describe('lasso cut', () => {
   function lassoStudio() {
     const P = (x: number, y: number) => ({ x, y, getDistance: (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y) });
     const deleted: string[] = [];
@@ -78,7 +78,7 @@ describe('lasso cut (1.55)', () => {
   });
 });
 
-describe('no fill at create and modify (1.50)', () => {
+describe('no fill at create and modify', () => {
   const create = (properties: Record<string, unknown>) => {
     const item: Record<string, any> = { fillColor: '#3b82f6', data: { registryId: 'item_1' }, bringToFront() {} };
     let params: Record<string, unknown> = {};
@@ -108,7 +108,7 @@ describe('no fill at create and modify (1.50)', () => {
   });
 });
 
-describe('dashArray / strokeCap / strokeJoin on every shape (1.54)', () => {
+describe('dashArray / strokeCap / strokeJoin on every shape', () => {
   it('a dashed circle keeps its dashes', () => {
     const item: Record<string, any> = { data: { registryId: 'item_1' }, bringToFront() {} };
     const app = { create: () => item, historyManager: { saveState() {} } };
@@ -119,7 +119,7 @@ describe('dashArray / strokeCap / strokeJoin on every shape (1.54)', () => {
   });
 });
 
-describe('moves_along_path from a path item (2.25)', () => {
+describe('moves_along_path from a path item', () => {
   function relStudio(pathItem: Record<string, unknown> | null) {
     const added: unknown[] = [];
     const app = {
@@ -190,7 +190,7 @@ describe('globe disable (2.8)', () => {
   });
 });
 
-describe('top-level anchor on create_item (1.63)', () => {
+describe('top-level anchor on create_item', () => {
   it('is carried into properties', () => {
     const code = codeGenerator.generateCreateItem({ itemType: 'rectangle', position: { x: 10, y: 10 }, anchor: 'top-left', properties: { width: 615, height: 345 } } as never);
     expect(code).toContain('"anchor": "top-left"');
@@ -232,7 +232,7 @@ describe('moves_along_path: native route, offset, start position (1.60 / 1.61)',
   });
 });
 
-describe('batch create is create_item (1.67)', () => {
+describe('batch create is create_item', () => {
   it('keeps fontWeight and a countdown, and returns the created id', async () => {
     const calls: unknown[] = [];
     const item: Record<string, any> = { className: 'PointText', justification: 'center', fontSize: 40, data: { registryId: 'item_5' }, bringToFront() {},
@@ -256,7 +256,7 @@ describe('batch create is create_item (1.67)', () => {
   });
 });
 
-describe('batch modify is modify_item (1.67)', () => {
+describe('batch modify is modify_item', () => {
   it('resolves $N at run time and applies modify_item-only fixes (no-fill)', async () => {
     const item: Record<string, any> = { fillColor: '#3b82f6', data: { registryId: 'item_7' }, bringToFront() {} };
     const app = {
@@ -277,7 +277,7 @@ describe('batch modify is modify_item (1.67)', () => {
   });
 });
 
-describe('generator param aliases (5.56)', () => {
+describe('generator param aliases', () => {
   it('drawWindField direction / speed reach windDirection / windSpeed', () => {
     const code = codeGenerator.generateExecuteGenerator({ generatorName: 'drawWindField', params: { direction: 135, speed: 2 } } as never);
     expect(code).toContain('"windDirection": 135');
@@ -286,7 +286,7 @@ describe('generator param aliases (5.56)', () => {
   });
 });
 
-describe('landscape print presets (8.18)', () => {
+describe('landscape print presets', () => {
   it('map to the engine landscape presets and export at landscape print size', async () => {
     const { canvasPresetFor } = await import('../../types/code-generator.js');
     expect(canvasPresetFor('print-a4-landscape')).toBe('a4-landscape');
@@ -295,7 +295,7 @@ describe('landscape print presets (8.18)', () => {
   });
 });
 
-describe('small canvas refusal names the region recipe (1.48)', () => {
+describe('small canvas refusal names the region recipe', () => {
   it('says how to make a 728x90 banner', async () => {
     const { SetCanvasSizeInputSchema } = await import('../../types/schemas.js');
     const r = SetCanvasSizeInputSchema.safeParse({ width: 728, height: 90 });
@@ -305,7 +305,7 @@ describe('small canvas refusal names the region recipe (1.48)', () => {
   });
 });
 
-describe('clearing the canvas removes uploaded media (1.66)', () => {
+describe('clearing the canvas removes uploaded media', () => {
   it('clear_canvas removes every uploaded clip through the media pipeline', () => {
     const removed: string[] = [];
     const window = { PinePaperAgent: { listMedia: () => [{ id: 'vraster_1' }, { id: 'araster_2' }], removeMedia: (id: string) => { removed.push(id); return true; } } };
@@ -321,7 +321,7 @@ describe('clearing the canvas removes uploaded media (1.66)', () => {
   });
 });
 
-describe('import_image with a mask returns the group that is drawn (4.10)', () => {
+describe('import_image with a mask returns the group that is drawn', () => {
   function importStudio(maskResult: 'group' | 'null', rasterSize = 200) {
     const rebinds: unknown[] = [];
     const raster = { data: { id: 'item_3' }, bounds: { x: 0, y: 0, width: rasterSize, height: rasterSize } };
@@ -360,7 +360,7 @@ describe('import_image with a mask returns the group that is drawn (4.10)', () =
   });
 });
 
-describe('widget HTML lang / dir / alt (8.20)', () => {
+describe('widget HTML lang / dir / alt', () => {
   it('rewrites the html tag and labels the canvas', async () => {
     const html = '<!DOCTYPE html><html lang="en"><head><title>x</title></head><body><canvas id="c"></canvas></body></html>';
     const app = { exportEngine: { exportWidgetHTML: async () => ({ html, estimatedSize: 1, analysis: { itemTypes: new Set(), relationTypes: new Set() } }) } };
@@ -381,7 +381,7 @@ describe('widget HTML lang / dir / alt (8.20)', () => {
   });
 });
 
-describe('add_relation refuses unknown endpoints (1.74)', () => {
+describe('add_relation refuses unknown endpoints', () => {
   const app = (known: string[]) => ({
     _isKnownRelationEndpoint: (id: string) => known.includes(id),
     _resolveRelationEndpoint: (id: string) => id.replace(/^#/, ''),
@@ -401,7 +401,7 @@ describe('add_relation refuses unknown endpoints (1.74)', () => {
   });
 });
 
-describe('export_widget embed fits the scene and names its dependencies (8.32)', () => {
+describe('export_widget embed fits the scene and names its dependencies', () => {
   it('a 300x250 scene gets a 300/250 box and the runtime files are listed', async () => {
     const embed = '<div id="my-widget" style="width: 100%; max-width: 800px; aspect-ratio: 16/9;"></div>\n<script src="https://pinepaper.studio/js/PineWidget.js"></script>';
     const app = { getCanvasSize: () => ({ width: 300, height: 250 }),
@@ -414,7 +414,7 @@ describe('export_widget embed fits the scene and names its dependencies (8.32)',
   });
 });
 
-describe('batch_create is create_item for each item (1.79)', () => {
+describe('batch_create is create_item for each item', () => {
   it('keeps fontWeight, reports ignoredProperties, saves history once', async () => {
     let saves = 0;
     const made: Record<string, any>[] = [];
@@ -459,7 +459,7 @@ describe('batch_modify is modify_item for each item', () => {
   });
 });
 
-describe('component instantiate returns its id and the keys overrides use (1.80)', () => {
+describe('component instantiate returns its id and the keys overrides use', () => {
   it('parts list key, type and text; orphaned overrides are named', () => {
     const inst = { data: { id: 'item_12' }, children: [
       { className: 'PointText', content: 'HEADLINE', data: { componentKey: 'ck_1' } },
@@ -473,7 +473,7 @@ describe('component instantiate returns its id and the keys overrides use (1.80)
   });
 });
 
-describe('a pathData path keeps its coordinates without a position (1.81)', () => {
+describe('a pathData path keeps its coordinates without a position', () => {
   const params = (input: Record<string, unknown>) =>
     JSON.parse(/app\.create\("path", ([\s\S]*?)\);\n/.exec(codeGenerator.generateCreateItem(input as never))![1]!);
 
@@ -493,7 +493,7 @@ describe('a pathData path keeps its coordinates without a position (1.81)', () =
   });
 });
 
-describe('keyframe property gaps are named (2.30)', () => {
+describe('keyframe property gaps are named', () => {
   it('lists which keys lack which properties', () => {
     const code = codeGenerator.generateKeyframeAnimate({ itemId: 'item_4', keyframes: [
       { time: 0, properties: { x: 0, opacity: 0 } }, { time: 1, properties: { x: 100 } }, { time: 2, properties: { x: 200, opacity: 1 } },
@@ -529,7 +529,7 @@ describe('camera pitch / yaw note depends on the studio (3.6 / f116b6ad)', () =>
   });
 });
 
-describe('extrude / lathe meshes take a colour (5.64)', () => {
+describe('extrude / lathe meshes take a colour', () => {
   it('color becomes the diffuse uniform; no colour is light grey, not black', () => {
     const coloured = codeGenerator.generateWorld3D({ action: 'extrude_path', pathId: 'item_1', mesh: { depth: 20, color: '#ff0000', metalness: 0.2 } } as never);
     expect(coloured).toContain('"uniforms":{"diffuse":[1,0,0],"metalness":0.2,"roughness":0.6}');
@@ -539,7 +539,7 @@ describe('extrude / lathe meshes take a colour (5.64)', () => {
   });
 });
 
-describe('modify_item skew / matrix (round 9 HH)', () => {
+describe('modify_item skew / matrix', () => {
   it('shears about the centre and applies a matrix, and is not reported ignored', () => {
     const ops: unknown[] = [];
     const item = { bounds: { center: 'C' }, shear: (h: number, v: number, c: unknown) => ops.push(['shear', +h.toFixed(4), +v.toFixed(4), c]), transform: (m: unknown) => ops.push(['matrix', m]) };
@@ -554,7 +554,7 @@ describe('modify_item skew / matrix (round 9 HH)', () => {
   });
 });
 
-describe('gradient specs are checked (1.82)', () => {
+describe('gradient specs are checked', () => {
   const make = (color: unknown) => codeGenerator.generateCreateItem({ itemType: 'rectangle', properties: { width: 10, height: 10, color } } as never);
 
   it('an unreadable hex is refused by name', () => {
@@ -598,13 +598,13 @@ describe('camera_animate duration is optional (retest)', () => {
 });
 
 describe('through the HANDLER: mesh colour and gif loop survive the schema', () => {
-  it('world3d extrude_path mesh.color reaches the diffuse uniform (5.64)', async () => {
+  it('world3d extrude_path mesh.color reaches the diffuse uniform', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const out = JSON.stringify(await handleToolCall('pinepaper_world3d', { action: 'extrude_path', pathId: 'item_1', mesh: { depth: 10, color: '#f97316' } }, { executionMode: 'code' } as never));
     expect(out).toContain('\\"diffuse\\":[0.9764705882352941,0.45098039215686275,0.08627450980392157]');
   });
 
-  it('agent_export gif loop is in the base settings every route builds from (8.30)', async () => {
+  it('agent_export gif loop is in the base settings every route builds from', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const out = JSON.stringify(await handleToolCall('pinepaper_agent_export', { format: 'gif', loop: 1, duration: 2 }, { executionMode: 'code' } as never));
     // out is JSON-stringified: a line break is the two characters \n, so stop at a backslash.

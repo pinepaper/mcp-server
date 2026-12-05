@@ -1,6 +1,6 @@
 /**
- * Server-side fixes from the tester's 1.6.37 addendum #2 (2026-11-17): WEBPFID37, GIFDRAFT37 / GIFMAXLAD37,
- * GRADTRAIL37 / GRADRIM36, and the estimate's notModelled once the studio models the budget and the encoder.
+ * Still-of-motion notes, the GIF budget loop, gradient fills without an unrequested stroke, and the estimate's
+ * notModelled once the studio models the budget and the encoder.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -17,7 +17,7 @@ const estimateOf = (input: Record<string, unknown>, est: Record<string, unknown>
     canvasEl: { style: { backgroundColor: '#fff' } },
   }) as Promise<Record<string, any>>;
 
-describe('WEBPFID37: a still of a moving scene says the motion is lost', () => {
+describe('a still of a moving scene says the motion is lost', () => {
   it('webp, jpg and png of an animated scene: warned, no "loses nothing"', async () => {
     for (const format of ['webp', 'jpg', 'png']) {
       const r = await estimateOf({ format }, { bytes: 1 }, { warnings: [], checked: { animated: true } });
@@ -33,7 +33,7 @@ describe('WEBPFID37: a still of a moving scene says the motion is lost', () => {
   });
 });
 
-describe('ESTGIF37 / ESTSUB37: notModelled lists only what the studio did not run', () => {
+describe('notModelled lists only what the studio did not run', () => {
   it('passes the budget to the studio, and drops the notes it answered', async () => {
     expect(codeGenerator.generateAgentExport({ format: 'gif', maxBytes: 60000, estimateOnly: true } as never)).toContain('maxBytes: 60000,');
     expect((await estimateOf({ format: 'gif', maxBytes: 60000 }, { bytes: 1, budget: { met: true } })).notModelled).toBeUndefined();
@@ -43,7 +43,7 @@ describe('ESTGIF37 / ESTSUB37: notModelled lists only what the studio did not ru
   });
 });
 
-describe('GIFDRAFT37 / GIFMAXLAD37: the GIF budget loop', () => {
+describe('the GIF budget loop', () => {
   const code = codeGenerator.generateAgentExport({ format: 'gif', maxBytes: 60000 } as never);
   it('does not prescribe quality draft, which does not shrink a GIF', () => {
     expect(code).not.toContain('use quality "draft"');
@@ -52,7 +52,7 @@ describe('GIFDRAFT37 / GIFMAXLAD37: the GIF budget loop', () => {
   it('takes a third retry', () => expect(code).toContain('k < 3 && best.size > 60000'));
 });
 
-describe('GRADTRAIL37 / GRADRIM36: a gradient fill gets no stroke it was not given', () => {
+describe('a gradient fill gets no stroke it was not given', () => {
   const grad = { type: 'linear', stops: [{ color: '#f00', offset: 0 }, { color: '#00f', offset: 1 }] };
   const create = (itemType: string, properties: Record<string, unknown>) => codeGenerator.generateCreateItem({ itemType, properties } as never);
   it('clears the default stroke on a closed path and a shape', () => {
@@ -66,7 +66,7 @@ describe('GRADTRAIL37 / GRADRIM36: a gradient fill gets no stroke it was not giv
   });
 });
 
-describe('GIFMAX34: after smaller frames, fewer frames per second', () => {
+describe('after smaller frames, fewer frames per second', () => {
   const code = codeGenerator.generateAgentExport({ format: 'gif', maxBytes: 60000, fps: 30 } as never);
   it('tries 20 and 15 fps at the best size, and says when the rate came down', () => {
     expect(code).toContain('Math.round(__fps0 * 2 / 3), Math.round(__fps0 / 2)');
@@ -74,7 +74,7 @@ describe('GIFMAX34: after smaller frames, fewer frames per second', () => {
   });
 });
 
-describe('MILKYRIDGE36 re-run: gradient ends as {x, y}', () => {
+describe('gradient ends as {x, y}', () => {
   const stops = [{ color: '#000000', offset: 0 }, { color: '#ffffff', offset: 1 }];
   const create = (color: unknown) => codeGenerator.generateCreateItem({ itemType: 'rectangle', properties: { width: 100, height: 50, color } } as never);
   it('reads {x, y} as [x, y]', () => {

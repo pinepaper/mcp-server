@@ -1,4 +1,4 @@
-/** Anthropic Messages API: no oneOf/anyOf/allOf/not/enum/$ref at the top level of an input_schema; names match ^[a-zA-Z0-9_-]{1,64}$ (field report 2026-11-21, #3). */
+/** Anthropic Messages API: no oneOf/anyOf/allOf/not/enum/$ref at the top level of an input_schema; names match ^[a-zA-Z0-9_-]{1,64}$ */
 import { describe, it, expect } from 'bun:test';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 

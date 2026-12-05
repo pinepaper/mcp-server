@@ -1,11 +1,10 @@
 /**
- * PinePaperStudioHandler security regression tests.
+ * PinePaperStudioHandler security tests.
  *
- * Socket.dev flagged dist/browser/bridge.js (2026-08-01): the studio handler
- * defaulted to allowedOrigins=['*'], skipped origin validation whenever the
- * wildcard was present, then eval()'d the postMessage payload and posted the
- * result back — a cross-origin RCE primitive for any page holding a window
- * reference to the studio.
+ * A studio handler that defaults to allowedOrigins=['*'], skips origin
+ * validation for the wildcard and eval()s the postMessage payload would be a
+ * cross-origin RCE primitive for any page holding a window reference to the
+ * studio.
  *
  * Invariants locked here:
  *   1. No implicit/wildcard origin allowlist — construction must fail.

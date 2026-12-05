@@ -1,14 +1,11 @@
 /**
- * The batch said everything worked while an op had reported it had not.
+ * A batch never says everything worked while an op reported it had not.
  *
- * Each operation was wrapped in try/catch, and NOT THROWING was taken as
- * succeeding. But most failures in this engine do not throw — a guard that
- * finds a facade missing, a preset the engine does not have, a precondition
- * unmet, all RETURN `{ success: false, error }`. So the per-op error was
- * perfectly good and the batch reported success over it.
- *
- * A tester hit it with applyAnimatedMask(item, 'star'): the mask preset did not
- * exist, the op said so, and the batch said the scene was built.
+ * Not throwing is not succeeding. Most failures in this engine do not throw — a
+ * guard that finds a facade missing, a preset the engine does not have, a
+ * precondition unmet, all RETURN `{ success: false, error }` — so the batch
+ * reads each op's own verdict. Example: applyAnimatedMask(item, 'star') with a
+ * mask preset that does not exist must fail the batch, not build the scene.
  *
  * Same family as executeOrGenerate's inner-failure check and the sync-IIFE
  * async drop — a layer reading whether the call RETURNED rather than what it

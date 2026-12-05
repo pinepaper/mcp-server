@@ -1,10 +1,10 @@
 /**
- * Found by running every CLI command against pinepaper.studio (2026-11-20), not by the unit suite:
- *  - the chart starter's bars grew from their centres, were all one height, and the video ended with them collapsed;
- *  - minimal and social-post put their easing on the first keyframe, where it does nothing;
- *  - `render -f png` / `-f pdf` failed on every starter: the manifest's video fps was sent with a still;
- *  - `tools list --toolkit core` showed 57 tools where the server lists 71;
- *  - `check` printed each lint suggestion as a bare "Consider relation constraint" WARN.
+ * CLI commands run end to end:
+ *  - the chart starter's bars grow from their base, differ in height, and the video does not end with them collapsed;
+ *  - minimal and social-post put their easing where it has an effect, not on the first keyframe;
+ *  - `render -f png` / `-f pdf` work on every starter: the manifest's video fps is not sent with a still;
+ *  - `tools list --toolkit core` shows the same tools the server lists;
+ *  - `check` prints each lint suggestion with its detail, not as a bare WARN.
  */
 import { describe, it, expect } from 'bun:test';
 import { spawnSync } from 'node:child_process';

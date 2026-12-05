@@ -121,7 +121,7 @@ describe('background exports & progress polling (Item #5)', () => {
   });
 });
 
-describe('cancel reports whether the studio really stopped (review of #96)', () => {
+describe('cancel reports whether the studio really stopped', () => {
   it('says stopped: false when the driver had nothing to stop, and stopped: true when it did', async () => {
     const r = new BackgroundExportRegistry();
     const none = r.register({}, () => false);

@@ -1,13 +1,10 @@
 /**
- * Regression test for tool-count / tool-table drift in the docs.
+ * Guards against tool-count / tool-table drift in the docs.
  *
  * The README advertises a tool count in prose ("The server exposes **N
  * tools**") AND enumerates every tool in a table. Both drift silently as
- * tools are added: 1.6.1 shipped claiming "All 121 tools" above a table
- * that listed 119 — pinepaper_crop_image and pinepaper_chroma_key were
- * added to definitions/handlers/toolkits but never to the table. The two
- * now-removed internal docs had drifted further apart still (one said 97
- * tools, another 119).
+ * tools are added: a tool added to definitions/handlers/toolkits but never
+ * to the table leaves the prose count and the table disagreeing.
  *
  * This pins the README to PINEPAPER_TOOLS: the prose count, the table
  * length, and the exact set of names all have to agree with the code.

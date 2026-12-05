@@ -1,4 +1,4 @@
-/** D66: original characters from a base rig + variant (FxTool #105). */
+/** Original characters from a base rig + variant. */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { OriginalCharacterInputSchema, RelationTypeSchema } from '../../types/schemas.js';

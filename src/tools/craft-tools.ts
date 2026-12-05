@@ -15,8 +15,8 @@
  *   - THE IDS. The generators name items `${prefix}_warp_0`…; a second weave
  *     with the same prefix would re-register the first one's ids. Each call
  *     gets its own prefix.
- *   - THE TYPE. The kit sets type in Geist. The studio registers only Inter
- *     (prod probe 2026-10-13), so the call loads Geist and Geist Mono first, as
+ *   - THE TYPE. The kit sets type in Geist. The studio registers only Inter,
+ *     so the call loads Geist and Geist Mono first, as
  *     brand_kit loads a brand's faces (emitEnsureFont: the studio, then Google
  *     Fonts). If that fails the kit draws in Inter, the studio's own face, and
  *     the result says which face it used.

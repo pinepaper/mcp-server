@@ -1,12 +1,11 @@
 /**
- * Follow-ups from the 1.6.24 probes.
- *   - Emitter keys the studio reads as ONE number turned a [min, max] range into
- *     the default without a word (gravity [100, 300] → 0, opacity [0.2, 1] → 1).
- *     The studio has since sampled gravity, drag, friction, opacity, sizeEnd and
- *     jitter per particle, so only the keys that take one number everywhere are
- *     named now.
- *   - PATCHIMG24: an imported image had no name, so a batch patch (which
- *     addresses by name) could not reach it.
+ * Emitter ranges and imported-image names.
+ *   - An emitter key the studio reads as ONE number would turn a [min, max] range
+ *     into the default without a word. The studio samples gravity, drag, friction,
+ *     opacity, sizeEnd and jitter per particle, so only the keys that take one
+ *     number everywhere are named.
+ *   - An imported image gets a name, so a batch patch (which
+ *     addresses by name) can reach it.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen, normalizeEmitterSpec } from '../../types/code-generator.js';
@@ -25,7 +24,7 @@ describe('emitter ranges on single-number keys', () => {
   });
 
   it('leaves the per-particle keys to the studio: a range on gravity, drag, friction, opacity, sizeEnd or jitter is not called unread', () => {
-    // The studio samples these per particle (tester: drag 101–206, opacity 0.25–0.98); an older one says so itself.
+    // The studio samples these per particle; an older one says so itself.
     expect(normalizeEmitterSpec({ gravity: [100, 300], drag: [1, 2], friction: [0, 1], opacity: [0.2, 1], sizeEnd: [1, 4], jitter: [0, 2], count: 4, bursts: [{ t: 0, x: 0, y: 0 }] }).warnings).toEqual([]);
   });
 

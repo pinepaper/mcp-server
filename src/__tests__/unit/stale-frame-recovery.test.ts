@@ -1,11 +1,10 @@
 /**
- * Stale-frame recovery — regression tests.
+ * Stale-frame recovery.
  *
- * Before this, a detached frame (tab reloaded / main frame swapped) hard-failed
- * executeCode and left isConnected=true, so every subsequent call returned the
- * same error until the caller manually disconnected — and disconnect+connect
- * relaunches the browser, throwing away the canvas. Found while rebuilding the
- * ICML GAUGE reproduction poster twice for exactly this reason (2026-07-31).
+ * A detached frame (tab reloaded / main frame swapped) must not hard-fail
+ * executeCode while leaving isConnected=true, so that every subsequent call
+ * returns the same error until the caller manually disconnects — disconnect +
+ * connect relaunches the browser, throwing away the canvas.
  */
 
 import { describe, it, expect } from 'bun:test';
@@ -113,10 +112,10 @@ describe('stale-frame recovery', () => {
     });
   });
 
-  // M6 (2026-10-02): after ~2 days idle EVERY frame was detached, so there was
-  // no live tab to re-bind; every tool, refresh_page included, failed until a
-  // manual disconnect + connect, which then came back at 800x600.
-  describe('recoverSession / refreshPage (M6)', () => {
+  // After a long idle EVERY frame can be detached, so there is no live tab to
+  // re-bind; without recovery every tool, refresh_page included, fails until a
+  // manual disconnect + connect, which then comes back at 800x600.
+  describe('recoverSession / refreshPage', () => {
     const controller = () => new PinePaperBrowserController({ studioUrl: 'http://localhost:3100' });
     const deadBrowser = () => ({
       pages: async () => [{ url: () => 'http://localhost:3100/editor', evaluate: async () => { throw new Error('Attempted to use detached Frame'); } }],

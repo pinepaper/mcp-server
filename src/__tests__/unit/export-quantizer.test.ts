@@ -1,6 +1,6 @@
 /**
- * HOOKSTALL37: faint 1 px lines held between frames at the deterministic default quantizer (23). FxTool's check asks for
- * a re-export at quantizer 18, which pinepaper_agent_export could not ask for.
+ * Faint 1 px lines can hold between frames at the deterministic default quantizer (23). The engine's check asks for
+ * a re-export at quantizer 18, so pinepaper_agent_export must be able to ask for it.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

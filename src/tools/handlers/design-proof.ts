@@ -4,8 +4,7 @@
  * A proof is one measured answer to "can this be built, by which route, at what cost, and did it hold on this
  * build?": a subject, the route taken, the scene and the artifact it produced, the builds it ran on, what it cost
  * and a verdict, with edges to the tools it exercised, the claims it verifies or refutes, the findings it exhibits,
- * the proof it supersedes and the pattern it is an instance of. Until now these lived as prose in a tester's
- * workspace, where nothing could query them.
+ * the proof it supersedes and the pattern it is an instance of, as a node that can be queried rather than prose.
  *
  * This is the door that checks a proof and keeps it WITHOUT compiling a scene: pinepaper_instantiate_ontology is a
  * scene compiler, and a node type it does not draw becomes a rectangle there. The node is JSON-LD in the pp:

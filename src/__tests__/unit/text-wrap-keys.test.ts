@@ -1,7 +1,7 @@
 /**
- * TXTWRAP40: a 44-character caption on a 390 px phone canvas stayed one line clipped off both edges, and
- * maxWidth / wordWrap / width did nothing (width silently). The studio wraps through app.wrapText; these keys
- * now reach it on create_item and modify_item, and width alone on text is reported with the spelling that works.
+ * Text wrap: a long caption on a narrow phone canvas must wrap instead of running off both edges. The studio
+ * wraps through app.wrapText; maxWidth / wordWrap reach it on create_item and modify_item, and width alone on
+ * text is reported with the spelling that works.
  */
 import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator, textWrapRequest, emitTextWrap } from '../../types/code-generator.js';
@@ -14,7 +14,7 @@ const create = (props: Record<string, unknown>, itemType = 'text') =>
 const ignoredOf = (code: string) => { const m = code.match(/ignoredProperties: (\[[^\]]*\])/); return m ? JSON.parse(m[1]) : []; };
 const parses = (code: string) => { expect(() => new Function(code)).not.toThrow(); };
 
-describe('TXTWRAP40 create_item text wrap keys', () => {
+describe('create_item text wrap keys', () => {
   it('maxWidth wraps through app.wrapText and is not sent to create()', () => {
     const code = create({ maxWidth: 330 });
     parses(code);
@@ -73,7 +73,7 @@ describe('TXTWRAP40 create_item text wrap keys', () => {
   });
 });
 
-describe('TXTWRAP40 modify_item', () => {
+describe('modify_item text wrap keys', () => {
   const modify = (props: Record<string, unknown>) => gen.generateModifyItem({ itemId: 'item_1', properties: props } as never);
   it('maxWidth wraps, null unwraps; neither goes to modifyItem nor is reported ignored', () => {
     const w = modify({ maxWidth: 280 });
@@ -95,7 +95,7 @@ describe('TXTWRAP40 modify_item', () => {
   });
 });
 
-describe('TXTWRAP40 emitTextWrap at runtime', () => {
+describe('emitTextWrap at runtime', () => {
   // A stand-in text item whose bounds follow its content, as a PointText does: the first baseline stays put and
   // lines grow downward; width is the longest line at 12 px a character.
   const makeItem = (justification: string) => {

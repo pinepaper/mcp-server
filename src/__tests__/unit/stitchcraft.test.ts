@@ -1,18 +1,14 @@
 /**
- * Stitchcraft: the tool that was removed, and where its capability went.
+ * Stitchcraft: the tool that is not served, and where its capability lives.
  *
- * `pinepaper_create_stitchcraft` was built on `app.applyStitchcraftToItem`,
- * which does not exist anywhere in the engine — zero hits on FxTool's
- * origin/main. Every real call fell through to a fallback that forwarded
- * colour, width and count and dropped preset, roughness, bowing, sheen and
- * seed, then reported success with the preset it had not rendered. It also
- * advertised `roughness` and `bowing`, and the engine has no such option
- * anywhere; four of its six presets were renames of stitches
- * `pinepaper_design_medium` already offered through the method that does exist.
+ * `pinepaper_create_stitchcraft` depended on `app.applyStitchcraftToItem`,
+ * which the engine does not have, and options (`roughness`, `bowing`) the
+ * engine does not read; most of its presets are stitches
+ * `pinepaper_design_medium` offers through the method that does exist.
  *
- * A tool whose primary path calls a phantom is the same defect as a tool
- * nothing dispatches, one layer down — so it is gone, and the one genuinely new
- * idea in it (hand wobble, applied to the group after the engine lays the
+ * A tool whose primary path calls a missing method is the same defect as a
+ * tool nothing dispatches, one layer down — so it is not served, and its one
+ * distinct idea (hand wobble, applied to the group after the engine lays the
  * stitches) moved to `apply_thread`, where the rest of the thread vocabulary
  * already lives.
  */
@@ -119,33 +115,20 @@ describe('the ontology points at the tool that can do it', () => {
 /**
  * One list, not four.
  *
- * This list had four copies here — two Zod enums and their two JSON mirrors —
- * and correcting one left pinepaper_compose unable to ask for two stitches
- * apply_thread could. FxTool had the identical split for the identical reason
- * on the same day: MEDIA.thread.stitches was hardcoded to the same stale four
- * while STITCH_OPS published six (6aaa9069). Two repos, four copies, one list,
- * drifted in the same direction — because neither read the published table.
+ * Copies of this list (Zod enums and their JSON mirrors) drift apart: one
+ * corrected copy leaves another tool unable to ask for stitches its sibling
+ * can. Every surface reads the one published table instead.
  */
 describe('the stitch list has exactly one definition', () => {
   /**
    * A DETECTOR, TESTED ON FIXTURES — and then pointed at the live schemas.
    *
-   * Three versions of this guard, each broken in a way only planting the defect
-   * revealed:
-   *
-   * 1. Exact-JSON containment. A REORDERED copy walked past it, so it would
-   *    have gone green on the very bug it was written for.
-   * 2. A set comparison plus "at least two stitch enums must exist". The
-   *    FxTool session took that assertion, applied it to a healthy tree, and it
-   *    FAILED — because on their side every hardcoded copy had been removed, so
-   *    finding zero was the success state. Asserting offenders exist makes a
-   *    guard depend on the defect persisting. It happens to hold here because
-   *    these enums ARE the product — JSON Schema needs literal arrays, so the
-   *    served schemas always carry them — but the day one becomes a $ref or a
-   *    tool is retired, that assertion fails and reads as a regression.
-   * 3. This. The detector is tested against fixtures, so it cannot pass by
-   *    covering nothing and does not require the tree to stay broken; then it
-   *    is run over what the server actually serves.
+   * - Exact-JSON containment is not enough: a REORDERED copy would pass it.
+   * - Asserting that offenders exist makes a guard depend on the defect
+   *   persisting: a healthy tree with no hardcoded copies would fail it.
+   * - So the detector is tested against fixtures, so it cannot pass by
+   *   covering nothing and does not require the tree to stay broken; then it
+   *   is run over what the server actually serves.
    */
   type Found = { path: string; values: string[] };
 
@@ -324,8 +307,7 @@ describe('the stitch list has exactly one definition', () => {
  * exactly one: THREAD_STITCHES' own declaration. It covers the Zod side, the
  * JSON side, and any surface added later.
  *
- * Two directories are excluded, both for a measured reason rather than by
- * habit:
+ * Two directories are excluded, each for a stated reason:
  *  - `__tests__`, because the fixtures above deliberately CONTAIN stale copies.
  *    Including it would make the suite flag itself.
  *  - `vendor`, because it is generated from mcp-cloud and guarded by its own

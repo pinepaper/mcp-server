@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 
-describe('SQUASH35: an appended key that lands on an existing key and changes its easing is named', () => {
+describe('an appended key that lands on an existing key and changes its easing is named', () => {
   const run = (prevEasing: string, newEasing: string | undefined) => {
     const item: any = { data: { keyframes: [{ time: 0, easing: 'linear', properties: { x: 0 } }, { time: 1, easing: prevEasing, properties: { x: 10 } }] } };
     const entry = { item, id: 'item_1' };
@@ -27,7 +27,7 @@ describe('SQUASH35: an appended key that lands on an existing key and changes it
   });
 });
 
-describe('SQUASH35 cause: a key with no easing is sent without one', () => {
+describe('a key with no easing is sent without one', () => {
   it('append with no easing on the colliding key keeps the existing easing (no warning)', () => {
     const item: any = { data: { keyframes: [{ time: 0, easing: 'linear', properties: { x: 0 } }, { time: 1, easing: 'easeOutBack', properties: { x: 10 } }] } };
     const entry = { item, id: 'item_1' };

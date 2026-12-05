@@ -145,7 +145,7 @@ describe('pinepaper_scene_graph — structural integrity is checked HERE', () =>
     expect(JSON.stringify(r.error?.issues)).toContain('no way out');
   });
 
-  it('accepts `next` — a linear story beat, which the schema used to drop', () => {
+  it('accepts `next` — a linear story beat, which the schema keeps', () => {
     const r = parse({
       nodes: [
         { id: 'beat1', text: 'Once upon a time', next: 'beat2', duration: 4 },

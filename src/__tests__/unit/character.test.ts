@@ -1,5 +1,5 @@
 /**
- * `pinepaper_character`, which until 2026-09-11 was a phantom.
+ * `pinepaper_character`.
  *
  * Two things are worth testing here and one of them is not obvious.
  *
@@ -10,7 +10,7 @@
  * pathData as origin-authored and places it by (x, y), guarding on
  * `x !== undefined`, which `0` satisfies. Copied verbatim, every part of every
  * figure would land stacked on the canvas origin while item counts, the
- * registry and the attachments all reported a healthy scene. So the test that
+ * registry and the attachments all describe a healthy scene. So the test that
  * matters asserts the PIXELS ARE WHERE THEY WERE, not that ops exist.
  */
 import { describe, it, expect } from 'bun:test';
@@ -162,13 +162,13 @@ describe('the emitted program', () => {
 
 
   it('binds the ENGINE\'s item ids, because the part names are not registry ids', () => {
-    // MEASURED IN A REAL BUNDLE, and invisible to every other test here.
+    // A real-bundle behaviour, invisible to every other test here.
     // `performCharacter` keys its tracks on `pigeon_eye`; PinePaper's
     // `create()` never forwards `params.id` to the registry, which mints
     // `item_1`, `item_2` … So `addAnimation('pigeon_eye', …)` finds nothing —
     // and it does not throw, it console.warns, and production strips console.
-    // First run: 13 parts drew correctly at the right place and ZERO carried a
-    // keyframe. The figure appears and never moves.
+    // Keyed by part name, every part would draw at the right place and none
+    // would carry a keyframe: the figure appears and never moves.
     const r = planCharacter({ concept: 'pp:Pigeon', at: { x: 470, y: 250 }, height: 300, durationSeconds: 6, beats: [{ at: 1, channel: 'blink' }] });
     expect(r.ok).toBe(true);
     if (!r.ok) return;

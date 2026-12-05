@@ -161,7 +161,7 @@ describe('OntologyValidator', () => {
     });
   });
 
-  // Mirrors FxTool PR #40: keyframe easing is checked against the engine table.
+  // Mirrors the engine: keyframe easing is checked against the engine table.
   it('keyframe easing uses the engine table: springs, back and Bézier arrays are valid', () => {
     const def = { data: { items: [{ id: 'a', type: 'circle' }], relations: [] } };
     const v = new OntologyValidator(buildDefinitionValidatorContext(def));

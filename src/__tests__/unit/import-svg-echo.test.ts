@@ -1,4 +1,4 @@
-/** An SVG's undrawn text must not reach the model (field report 2026-11-21 #2; review B3, S1-S3). */
+/** An SVG's undrawn text must not reach the model. */
 import { describe, it, expect } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';
 import { stripSvgForRecord, stripSvgForEcho, MAX_SVG_TEXT } from '../../utils/echo-safe.js';

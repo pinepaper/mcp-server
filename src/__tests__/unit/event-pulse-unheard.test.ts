@@ -1,6 +1,6 @@
 /**
- * A pulse of an id no event has returned success:true (tester, 1.6.36). An event's channel is its id; a literal
- * name is a channel only where a rule or relation listens on it. A pulse nothing hears now fails and says why.
+ * A pulse of an id no event has must not return success:true. An event's channel is its id; a literal name is a
+ * channel only where a rule or relation listens on it. A pulse nothing hears fails and says why.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

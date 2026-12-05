@@ -32,7 +32,7 @@ import type {
 // QUALITY METRIC WEIGHTS
 // =============================================================================
 
-// S12-T4.2 rebalance (mirrors FxTool KnowledgeGraphValidator): relationalDensity
+// Rebalance (mirrors FxTool KnowledgeGraphValidator): relationalDensity
 // (0.15) added; the prior five each shed weight to make room. structuralDepth
 // measures relation *diversity*, relationalDensity measures relation *coverage*.
 export const QUALITY_WEIGHTS: Record<keyof QualityDimensions, number> = {
@@ -363,7 +363,7 @@ export class KnowledgeGraphValidator {
   }
 
   /**
-   * Relational Density (S12-T2.2): the fraction of nodes incident to at least one
+   * Relational Density: the fraction of nodes incident to at least one
    * relation edge. Items placed by absolute coordinate with no relations score 0;
    * a fully composed graph scores 1. Complements structuralDepth (edge diversity).
    */

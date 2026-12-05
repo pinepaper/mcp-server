@@ -1,4 +1,4 @@
-/** #42: a batch modify with a top-level position moved nothing and said modified:true. */
+/** A batch modify with a top-level position moves the item, and a modify that changes nothing never says modified:true. */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 

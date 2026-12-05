@@ -1,7 +1,6 @@
 /**
- * RISO-RESIZE (tester, 1.6.36; owner 2026-11-14: keep the canvas). An unsized compose laid out at the style's own
- * default size (1280x720 for most) and resized the canvas to it. Where the studio is reachable, it now lays out at the
- * current canvas size.
+ * An unsized compose keeps the canvas: where the studio is reachable, it lays out at the current canvas size rather
+ * than at the style's own default size (1280x720 for most) and resizing the canvas to it.
  */
 import { describe, it, expect } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';

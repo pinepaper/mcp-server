@@ -3,13 +3,11 @@
  * Generate src/ontology/upstream-vocabulary.ts — FxTool's item-type map and
  * type classes, snapshotted from the engine.
  *
- * WHY GENERATED. src/ontology/vocabulary.ts was a one-time hand port of
- * FxTool/js/ontology/Vocabulary.js, and it drifted: the engine's 2026-09-09
- * audit mapped video, audio, sound, precomp, event, the world-3d and field
- * types and more, and the port never heard of them — so validate_design
- * called the product's own "audio" item an unknown type (round 8 EE, 1.72),
- * 41 map entries and 28 classes behind. Hand-maintenance is the mechanism
- * that failed; this file is regenerated instead, and vocabulary.ts merges it.
+ * WHY GENERATED. A hand port of FxTool/js/ontology/Vocabulary.js falls behind
+ * the engine as it maps new item types (video, audio, sound, precomp, event,
+ * the world-3d and field types), and validate_design would then call one of
+ * the product's own items an unknown type. This file is regenerated instead,
+ * and vocabulary.ts merges it.
  *
  * Upstream Vocabulary.js is loaded as a module and the real exported objects
  * are read — no parsing of object literals. It re-exports from sibling

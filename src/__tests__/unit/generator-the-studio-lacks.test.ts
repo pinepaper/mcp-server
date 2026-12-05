@@ -1,8 +1,7 @@
 /**
  * A generator this server lists and the running studio does not have. The server's list is built from the engine's
- * source and can be ahead of the build a studio serves (1.7.1 listed nine generators before production had them).
- * Measured on production 2026-11-29: execute_generator drawQuizCard answered success: true and drew nothing. It is
- * now refused by name, in execute_generator and in the batch op, on a studio that can list what it has.
+ * source and can be ahead of the build a studio serves, where a missing generator would answer success: true and draw
+ * nothing. It is refused by name, in execute_generator and in the batch op, on a studio that can list what it has.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

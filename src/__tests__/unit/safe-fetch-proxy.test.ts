@@ -1,5 +1,5 @@
 /**
- * A name known only to a fake-IP DNS proxy is fetched through the operator's proxy, by name (IMPURL40).
+ * A name known only to a fake-IP DNS proxy is fetched through the operator's proxy, by name.
  * Everything else the guard refuses stays refused with a proxy set.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'bun:test';

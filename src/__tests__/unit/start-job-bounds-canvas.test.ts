@@ -1,9 +1,9 @@
 /**
- * start_job fixes an unbounded canvas at the size it reports (gate D57).
+ * start_job fixes an unbounded canvas at the size it reports.
  *
  * An unbounded canvas answers getCanvasSize with a 1920x1080 fallback, so the
- * job reported 1920x1080; but its stills export the artwork's bounds plus a
- * margin (a 400x200 rectangle came out 432x232) while video exports the board.
+ * job would report 1920x1080; but its stills export the artwork's bounds plus a
+ * margin (a 400x200 rectangle comes out 432x232) while video exports the board.
  * setCanvasSize({width, height}) is the engine call that clears `unbounded`.
  */
 import { describe, it, expect } from 'bun:test';
@@ -29,7 +29,7 @@ async function run(code: string, app: Record<string, any>) {
   return (await new Function('app', `return ${body}`)(app)) as Record<string, any>;
 }
 
-describe('start_job bounds an unbounded canvas (D57)', () => {
+describe('start_job bounds an unbounded canvas', () => {
   it('fixes it at the reported size and says so', async () => {
     const { app, calls } = fakeApp(true);
     const r = await run(codeGenerator.generateAgentStartJob({ includeOntology: false } as never), app);

@@ -1,8 +1,8 @@
 /**
- * The easing doors beside keyframe_animate, measured on production 2026-11-28 before 1.7.1:
- * - a camera keyframe's easing shapes the move LEAVING it (on the last key it drew linear, with no word);
- * - a custom mask whose keys the studio does not read (width and height, no x) came back success and never moved;
- * - grows_from with an easing name the studio lacks drew linear, with no word.
+ * The easing doors beside keyframe_animate:
+ * - a camera keyframe's easing shapes the move LEAVING it (an easing on the last key is said, not silently linear);
+ * - a custom mask whose keys the studio does not read (width and height, no x) is not reported as a success;
+ * - grows_from with an easing name the studio lacks is said, not silently drawn linear.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -34,7 +34,7 @@ function maskStudio(easings = ['linear', 'easeOut', 'easeInOutElastic']) {
       if (a.properties.x !== undefined && a.properties.width !== undefined) {
         d.maskPath.bounds.width = a.properties.width + (b.properties.width - a.properties.width) * u;
       }
-      // A keyed rotation is added on every draw, as on the studio this was measured on.
+      // A keyed rotation is added on every draw, as the studio does.
       if (a.properties.rotation !== undefined) d.maskPath.segments[0].point.x += 1 + u;
     },
   };

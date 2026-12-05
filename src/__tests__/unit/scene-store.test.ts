@@ -33,9 +33,9 @@ afterEach(() => {
   }
 });
 
-describe('persistent PINEPAPER_SCENE_DIR store (Item #6)', () => {
+describe('persistent PINEPAPER_SCENE_DIR store', () => {
   it('refuses an id it would have to change, and empty or traversal-only ids', () => {
-    // Was rewritten to "hero-banner-..-test" before the review of #96 (finding 12): an id is now used as given or refused.
+    // An id is used as given or refused, never rewritten into another id.
     const r = sanitizeProjectId('hero/banner .. test');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('"hero-banner-..-test"');
@@ -121,7 +121,7 @@ describe('persistent PINEPAPER_SCENE_DIR store (Item #6)', () => {
   });
 });
 
-describe('scene store file safety (review of #96)', () => {
+describe('scene store file safety', () => {
   it('creates the folder 0700 and files 0600, and does not write through a planted symlink', async () => {
     const { symlinkSync, statSync, writeFileSync, readFileSync, lstatSync } = await import('node:fs');
     const base = makeTempDir();
@@ -155,7 +155,7 @@ describe('scene store file safety (review of #96)', () => {
   });
 });
 
-describe('two ids that differ only in case (review of #101)', () => {
+describe('two ids that differ only in case', () => {
   // A disk that ignores case (macOS by default, Windows) opens "p1.pinepaper.json" as the file "P1.pinepaper.json".
   // A disk that tells case apart (Linux) does not, so there the alias is simulated with a hard link: two names, ONE file.
   it('refuses a save whose name opens a project saved under the same id in another case, and leaves that file alone', async () => {

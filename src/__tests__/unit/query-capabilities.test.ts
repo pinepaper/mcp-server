@@ -2,14 +2,12 @@
  * pinepaper_query_capabilities — the tool whose entire job is "what can this
  * engine do", so a silently PARTIAL answer is its one unacceptable failure.
  *
- * It used to rebuild the capability index itself, walking app.generatorRegistry
- * and app.relationRegistry directly. Both are lazy: generatorRegistry is null
- * until ensureHeavyModules() lands (~1.2s after boot), and the rigging /
- * blending / deform relation rules only register when their subsystem is first
- * touched. So an early `coverage` call reported ZERO generators and roughly 77
- * of ~100 relations, with nothing in the result admitting it was a fraction.
+ * app.generatorRegistry and app.relationRegistry are lazy: generatorRegistry
+ * is null until ensureHeavyModules() lands, and the rigging / blending /
+ * deform relation rules only register when their subsystem is first touched.
+ * Walking them directly would make an early `coverage` call a silent fraction.
  *
- * It now reads app.getCapabilities(), which warms first and returns a coverage
+ * So the tool reads app.getCapabilities(), which warms first and returns a coverage
  * report describing what it read from. These tests pin that it delegates rather
  * than re-deriving, and that `seed` — documented as giving reproducible
  * selection — actually affects the outcome.

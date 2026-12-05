@@ -76,25 +76,14 @@ describe('generatorName ↔ the engine registry', () => {
 
 describe('effectType ↔ the engine, from a fixture rather than my own typing', () => {
   /**
-   * THIS GUARD USED TO AGREE WITH ITSELF.
+   * A GUARD MUST NOT AGREE WITH ITSELF.
    *
-   * The first version typed the engine's fifteen EffectSystem cases and seven
-   * shader auras INTO THIS FILE and compared the enum against them, including
-   * an assertion that the enum's length equalled the two lists added together.
-   * Both sides were my own typing, so it proved the enum matched what I had
-   * written down — and would have passed for a sixteenth engine effect it had
-   * never seen.
-   *
-   * It did worse than fail to catch drift: it CONCEALED a live gap. The engine
-   * has eight auras, not seven, and `ink_bleed` was being rejected by the
-   * preflight the whole time. Typing seven into the test made the count add up.
-   *
-   * (FxTool's session hit the same shape the same day — an ontology test
-   * comparing a vocabulary against a hardcoded list in the test file, which
-   * would have passed for a seventh preset. Two repos, one mistake, neither
-   * visible by inspection.)
+   * Typing the engine's effect cases into this file and comparing the enum
+   * against them proves only that the enum matches what was written down: it
+   * would pass for an engine effect it had never seen, and can hide one the
+   * preflight rejects. So the engine's list is read from the engine.
    */
-  // Generated from the engine by scripts/sync-engine-lists.mjs (the fixture went stale: #362's four new effects).
+  // Generated from the engine by scripts/sync-engine-lists.mjs, so new engine effects are seen without a hand edit.
   const engine: string[] = [...ENGINE_EFFECT_TYPES];
 
   it('every effect the engine can apply is callable', () => {
@@ -231,39 +220,24 @@ describe('parity claims cite a guard that exists', () => {
 /**
  * No citation may point at a line number in another file.
  *
- * FxTool swept their tree for this after the citation rule landed and found
- * four rotted claims — three line ranges naming a method that had moved by a
- * hundred lines, one of them landing on a bare return, another inside an HTML
- * template string, and two sitting entirely before the function they named.
- * They banned the shape rather than correcting it, because correcting a line
- * range only resets a clock: it rots again on the next edit above it, in a file
- * neither author is looking at.
- *
- * This repo had one, and it had already rotted — a citation into FxTool's
- * exporter that pointed at DPI and canvas-size code rather than the
- * camera-framing block it claimed to mirror. Cite the method; a name survives
- * an edit.
+ * A line range rots on the next edit above it, in a file neither author is
+ * looking at, and correcting it only resets the clock. The shape is banned
+ * rather than corrected. Cite the method; a name survives an edit.
  *
  * The comment above deliberately DESCRIBES the banned shape without writing an
- * example of one. FxTool tripped their own guard twice by quoting the artefact
- * they were explaining, which is the fourth instance of that collision in their
- * session; describing rather than reproducing is the rule that avoids it.
+ * example of one: quoting the artefact would trip the guard it explains.
  */
 describe('citations name methods, not line numbers', () => {
   const sourceFiles = (dir: string): string[] => {
     const out: string[] = [];
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.isDirectory()) {
-        // TESTS ARE IN SCOPE HERE, and excluding them was a reflex.
+        // TESTS ARE IN SCOPE HERE.
         //
-        // The stitch scan excludes __tests__ for a measured reason: its
-        // fixtures deliberately contain stale copies, so including it would
-        // make the suite flag itself. I carried that exclusion to this rule
-        // without asking whether the reason transferred. It does not — a
-        // citation in a test comment rots exactly like one in source, and
-        // measuring found FOUR here, two of them mine, two pointing into
-        // FxTool at coordinates that had already decayed to a comment about
-        // `.content` and to `analysis.totalItems++`.
+        // The stitch scan excludes __tests__ because its fixtures
+        // deliberately contain stale copies. That reason does not transfer
+        // to this rule: a citation in a test comment rots exactly like one
+        // in source.
         //
         // `vendor` stays out: it is generated, and a citation there is
         // upstream's to fix.
@@ -280,8 +254,7 @@ describe('citations name methods, not line numbers', () => {
    * Held as a SOURCE string and compiled per use, because a shared `/g` regex
    * carries `lastIndex` between calls: the second assertion below starts
    * scanning where the first stopped and fails on a string it should match.
-   * The guard-the-guard caught that before this shipped, which is the whole
-   * argument for writing the both-directions test first.
+   * The both-directions test below guards against that.
    */
   const CROSS_FILE_LINE_SRC = [
     // a filename followed by a coordinate separator and digits

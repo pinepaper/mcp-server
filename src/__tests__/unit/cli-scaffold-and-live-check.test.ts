@@ -1,5 +1,5 @@
 /**
- * Tests for the review findings on the CLI (PR #54): scaffolds that the Studio accepts, `$N` validation offline,
+ * CLI guarantees: scaffolds that the Studio accepts, `$N` validation offline,
  * manifest paths that stay inside the project, a server that still starts for an unknown first word, and the
  * error paths that must be one line (or JSON), never a stack trace.
  */
@@ -63,7 +63,7 @@ const ANIMATION_OPTION_KEYS = new Set([
   'duration', 'keyframes', 'staggerDelay', 'timeUnits', 'units',
 ]);
 
-describe('scaffolds (items 1, 2, 3)', () => {
+describe('scaffolds', () => {
   it('minimal: the keyframe_animate op names the title, item $1 (only two items exist)', async () => {
     const { ops } = await scaffold('minimal');
     const kf = ops.find((o) => o.type === 'keyframe_animate')!;
@@ -95,7 +95,7 @@ describe('scaffolds (items 1, 2, 3)', () => {
   }
 });
 
-describe('live check surfaces what the Studio ignored or rewrote (item 1)', () => {
+describe('live check surfaces what the Studio ignored or rewrote', () => {
   it('turns ignoredOptions warnings and translatedArguments into notes', () => {
     const summary = {
       translatedArguments: ['operations[1].animationOptions.speed → animationOptions.animationSpeed'],
@@ -110,7 +110,7 @@ describe('live check surfaces what the Studio ignored or rewrote (item 1)', () =
   });
 });
 
-describe('offline $N reference validation (item 3)', () => {
+describe('offline $N reference validation', () => {
   it('fails a scaffold that names an item before it exists, in the Studio\'s words', async () => {
     const { dir, sceneFile, ops } = await scaffold('minimal');
     const kf = ops.find((o) => o.type === 'keyframe_animate')!;
@@ -157,7 +157,7 @@ describe('offline $N reference validation (item 3)', () => {
   });
 });
 
-describe('manifest output stays inside the project (item 4)', () => {
+describe('manifest output stays inside the project', () => {
   function project(output: string): { dir: string; outside: string } {
     const root = makeTempDir();
     const dir = join(root, 'proj');
@@ -220,7 +220,7 @@ describe('manifest output stays inside the project (item 4)', () => {
   });
 });
 
-describe('local files default off (item 7)', () => {
+describe('local files default off', () => {
   it('a CLI browser session turns local files on only when asked', () => {
     expect(cliCapabilities({})).toEqual({ localFiles: false, code: false });
     expect(cliCapabilities({ allowLocalFiles: false })).toEqual({ localFiles: false, code: false });
@@ -240,7 +240,7 @@ describe('local files default off (item 7)', () => {
   });
 });
 
-describe('error paths (item 8)', () => {
+describe('error paths', () => {
   it('guardedRun turns a throw into one line, or one JSON error, exit 1, and shows the stack only with debug', async () => {
     const boom = async (): Promise<number> => { throw new Error('boom'); };
     const err: string[] = [];
@@ -367,7 +367,7 @@ describe('error paths (item 8)', () => {
   }, 60000);
 });
 
-describe('first-word routing (item 5)', () => {
+describe('first-word routing', () => {
   it('no word, a flag and serve start the server; known words are commands', () => {
     expect(routeFirstArg(undefined, false)).toBe('serve');
     expect(routeFirstArg('--mode', true)).toBe('serve');
@@ -431,7 +431,7 @@ function startServer(args: string[]): Promise<{ firstChunk: string; firstLine: s
   });
 }
 
-describe('the real binary starts the MCP server (item 6)', () => {
+describe('the real binary starts the MCP server', () => {
   for (const [label, args] of [
     ['no arguments', []],
     ['serve', ['serve']],

@@ -40,8 +40,7 @@ describe('a remote image is fetched server-side', () => {
   });
 
   it('no longer hands the raw URL to the page', async () => {
-    // The whole bug: this used to return the URL unchanged for the browser to
-    // fetch, which CSP forbids.
+    // Returning the URL unchanged for the browser to fetch would fail: CSP forbids it.
     stub({ body: 'X' });
     const got = await resolveImageSource('https://cdn.example/a.png') as { src: string };
     expect(got.src).not.toContain('cdn.example');

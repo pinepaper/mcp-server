@@ -1,5 +1,5 @@
 /**
- * Tests for the 9 long-form relations introduced in FxTool #162 (PRs #309-#312):
+ * Tests for the 9 long-form relations:
  * - then, after (sequence relations with cascading re-timing)
  * - phase_wave, ring_forming, flock (collection relations with per-member phase)
  * - on_complete, at_beat (declared event triggers)
@@ -10,7 +10,7 @@ import { RelationTypeSchema } from '../../types/schemas.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { RELATION_TYPE_MAP, PP_VOCABULARY } from '../../ontology/vocabulary.js';
 
-describe('FxTool #162 long-form relations', () => {
+describe('long-form relations', () => {
   const NEW_RELATIONS = [
     'then',
     'after',

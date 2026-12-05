@@ -1,6 +1,6 @@
 /**
- * SPRINGSTICK40 follow-up: a stick figure's id ("bob") is the prefix of its parts, not an item, so a relation to it
- * was refused as "not an item on the canvas" with no way forward. The refusal now names a part to relate to.
+ * A stick figure's id ("bob") is the prefix of its parts, not an item, so a relation to it is refused as "not an
+ * item on the canvas" — and the refusal names a part to relate to, so there is a way forward.
  */
 import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator } from '../../types/code-generator.js';

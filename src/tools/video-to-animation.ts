@@ -2,18 +2,14 @@
  * pinepaper_video_to_animation: a person's movement onto a rigged character, through the studio's compact retargeter.
  *
  * EVERYTHING RUNS IN THE STUDIO. The pose model, the Rust/WASM compiler and the apply are the editor's own
- * (`app.importPoseFromVideo`, `app.importPoseFromLandmarks`, `app.applyVideoToAnimation`, FxTool #434, live since build
- * 95918847). This package ships no WASM and reads no file: a video reaches the page through pinepaper_media
+ * (`app.importPoseFromVideo`, `app.importPoseFromLandmarks`, `app.applyVideoToAnimation`). This package ships no WASM and reads no file: a video reaches the page through pinepaper_media
  * upload_video, which already takes a URL or a local path, and this tool names the clip by the id that returned.
  *
- * The engine is FAITHFUL BY DEFAULT (owner, 2026-11-20): with no `style` the rotations follow the source. Nothing is
+ * The engine is FAITHFUL BY DEFAULT: with no `style` the rotations follow the source. Nothing is
  * defaulted here; `style` reaches the engine (as its `satire`) only when the caller sent one.
  *
  * ADDITIVE: the engine refuses a rig that already has pose keys, a root track or a step timing unless replaceExisting
  * is true. That refusal comes back as an error with the engine's own words.
- *
- * Held out of 1.7.0 (parked as backup/v2a-4425e6a: it loaded WASM from a sibling checkout or a home path, and its
- * stateless compile tool has no door in the studio, so it was dropped with the owner's agreement, 2026-11-21).
  */
 import { z } from '../utils/zod.js';
 
@@ -145,8 +141,7 @@ export function generateVideoToAnimationCode(input: VideoToAnimationInput): stri
     return { success: false, code: 'v2a_unavailable', error: 'the studio has no compact retargeter in this build and used the standard one instead: ' + ((r.warnings || [])[0] || ''), applied: { retargeter: r.retargeter, skeletonId: r.skeletonId } };
   }
   const warnings = (r.warnings || []).slice();
-  // A detector can see a person in a frame or two of a clip that has none (prod, 2026-11-21: 1 of 20 frames of a clip
-  // with nobody in it), and the motion is then built from that. Said, not refused: a short glimpse can be real.
+  // A detector can see a person in a frame or two of a clip that has none, and the motion is then built from that. Said, not refused: a short glimpse can be real.
   if (typeof r.frames === 'number' && typeof r.found === 'number' && r.frames > 0 && r.found < r.frames / 2) {
     warnings.unshift('A person was found in only ' + r.found + ' of ' + r.frames + ' frames, so the motion comes from those alone. Check the result before building on it; a clip with nobody in it can still produce a stray detection.');
   }

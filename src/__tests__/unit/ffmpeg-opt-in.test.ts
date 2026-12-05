@@ -1,5 +1,5 @@
 /**
- * The AAC route on the npm package (the tester's build list, item 14). FFmpeg is not PinePaper's to ship: the server
+ * The AAC route on the npm package. FFmpeg is not PinePaper's to ship: the server
  * runs the user's own copy, and only after PINEPAPER_ALLOW_FFMPEG=1. Three states have to read differently, because
  * each has a different next step: not allowed, allowed but not installed, ready.
  */

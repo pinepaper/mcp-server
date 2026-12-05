@@ -1,9 +1,9 @@
 /**
  * agent_export { enforceBitrate: true }: make `bitrate` a hard cap for an MP4, with ffmpeg, when the caller asks.
  *
- * The headless browser's H.264 encoder treats the bitrate as a hint. A dense scene (a swarm of 100,000 marks) came
- * out at 43 Mbps whether it was given nothing or 6 Mbps. Re-encoding the file with libx264 under `-maxrate` does hold
- * a cap, at a visible cost on that kind of picture (measured SSIM 0.81 at 6 Mbps, 0.85 at 12), so it is opt-in and
+ * The headless browser's H.264 encoder treats the bitrate as a hint: a dense scene (a swarm of 100,000 marks) can come
+ * out far above the bitrate it was given. Re-encoding the file with libx264 under `-maxrate` does hold a cap, at a
+ * visible cost on that kind of picture (SSIM around 0.81 at 6 Mbps, 0.85 at 12), so it is opt-in and
  * says what it did:
  *
  * - not asked for: nothing here runs and the reply is exactly what it was;

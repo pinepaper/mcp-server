@@ -1,13 +1,13 @@
 /**
- * O1 (mcp-server#29): the item-id counter survived clear_canvas. A batch that made one circle returned item_1; after
- * pinepaper_clear_canvas the same batch returned item_2, so a replay after a clear diverged.
+ * The item-id counter resets on clear_canvas: a batch that makes one circle returns item_1 both before and after
+ * pinepaper_clear_canvas, so a replay after a clear does not diverge.
  *
- * Why it happened: the studio's clearCanvas() keeps uploaded clips, so it calls
+ * Why it needs care: the studio's clearCanvas() keeps uploaded clips, so it calls
  * itemRegistry.clear(null, { preserveTypes: ['video', 'audio'] }), and that branch of ItemRegistry.clear never
  * resets nextId (only the no-argument clear does). The stub registry below copies that behaviour from FxTool's
- * js/ItemRegistry.js, so these tests fail against the old emitted code exactly as the live studio did.
+ * js/ItemRegistry.js, so emitted code that relied on the registry would fail here as it would in the studio.
  *
- * The rule the fix holds: after a clear, the next id is one past the highest item_N still on the canvas, and 1 when
+ * The rule: after a clear, the next id is one past the highest item_N still on the canvas, and 1 when
  * the canvas is empty. It never goes below a live id, so a clip a clear kept cannot be collided with. (Undo of a
  * clear is safe as it was: a history restore runs rebuildFromCanvas, which sets nextId past every restored item.)
  */
@@ -74,7 +74,7 @@ async function runIIFE(code: string, s: ReturnType<typeof stubStudio>) {
   return new Function('app', 'paper', 'window', 'document', code.replace('(async function()', 'return (async function()'))(s.app, {}, s.window, {});
 }
 
-describe('clearing the canvas resets the item-id counter (O1)', () => {
+describe('clearing the canvas resets the item-id counter', () => {
   it('a batch replayed after clear_canvas returns the same ids', async () => {
     const s = stubStudio();
     expect((await runBatch(s)).itemIds).toEqual(['item_1']);

@@ -59,9 +59,9 @@ describe('generateTextStyle codegen', () => {
   });
 
   it('passes UNKNOWN axes through, because the engine is what knows the font', () => {
-    // A closed zod object used to strip these, so the engine received {} — it
-    // had nothing to refuse, returned rejected: [], and the tool reported a
-    // clean success over axes that were never applied.
+    // A closed zod object would strip these, so the engine would receive {} —
+    // nothing to refuse, rejected: [], and the tool would report a clean
+    // success over axes that were never applied.
     const c = codeGenerator.generateTextStyle(TextStyleInputSchema.parse({
       action: 'set_font_axes', itemId: 't1', axes: { GRAD: 100, wght: 650 },
     }));

@@ -3,7 +3,7 @@ import { AgentExportInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { PinePaperCodeGenerator } from '../../types/code-generator.js';
 
-describe('pinepaper_agent_export forwards PR #455 options and enforceBitrate (#669 / wave1)', () => {
+describe('pinepaper_agent_export forwards the bounded-effects options and enforceBitrate', () => {
   it('publishes boundedEffects and prerollDraw alongside startTime and enforceBitrate', () => {
     const tool = (PINEPAPER_TOOLS as any[]).find((t) => t.name === 'pinepaper_agent_export');
     expect(tool).toBeDefined();
@@ -51,8 +51,8 @@ describe('pinepaper_agent_export forwards PR #455 options and enforceBitrate (#6
   });
 });
 
-// A studio that predates boundedEffects ignores the option without a word (frames identical to a plain export,
-// measured on production 2026-11-25). The reply says so from the studio's own report, on any studio.
+// A studio that predates boundedEffects ignores the option without a word (frames identical to a plain export).
+// The reply says so from the studio's own report, on any studio.
 describe('boundedEffects is confirmed from the studio report, not assumed', () => {
   const gen = new PinePaperCodeGenerator();
   const tail = (code: string) => {

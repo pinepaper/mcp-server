@@ -28,10 +28,8 @@
  * the ops as the cloud writes them would move every part's centre to (0, 0) and
  * stack the whole figure on the canvas origin.
  *
- * That is not hypothetical: PinePaper's own comment at that line records it,
- * "measured on a rigged figure whose 27 parts all drew correctly and all landed
- * on the canvas origin, stacked, while every other signal (item count,
- * registry, attachments) said the scene was fine."
+ * Every other signal (item count, registry, attachments) would still say the
+ * scene was fine.
  *
  * So each part is converted to PinePaper's convention here: the pathData is
  * shifted to sit around its own bbox centre, and that centre is passed as the
@@ -73,8 +71,8 @@ export function toEngineConvention(op: CharacterOp, centres?: Map<string, { cx: 
     // cloud's tracks are anchored on the depiction's DECLARED anchor instead —
     // `baseX = at.x + p.at[0]*k` — and the two are not the same point. Left
     // alone, every animated part jumps from its placed centre to its anchor the
-    // instant the t=0 keyframe evaluates: measured at 19.6px for a pigeon's
-    // beak, which detaches it from the head. That is the very failure the
+    // instant the t=0 keyframe evaluates, which can detach a pigeon's beak
+    // from its head. That is the very failure the
     // `carriedBy` machinery exists to prevent, arriving through the back door.
     //
     // A track is RELATIVE MOTION around a base, so re-basing it on the centre
@@ -244,10 +242,9 @@ export function generateCharacterCode(
   // `addAnimation('pigeon_eye', …)` finds nothing — and it does not throw, it
   // `console.warn`s, and production strips console.
   //
-  // MEASURED, because the unit tests could not see it: thirteen parts rendered
-  // correctly at the right place and ZERO of them carried a keyframe. The
-  // figure appears, and simply never moves. Every signal short of reading the
-  // items said the call had succeeded.
+  // Unit tests cannot see this: every part renders at the right place and none
+  // of them carries a keyframe. The figure appears, and simply never moves,
+  // while every signal short of reading the items says the call succeeded.
   //
   // So the program binds each part to the id the engine actually assigned and
   // the tracks reference that, which is what makes the performance run.

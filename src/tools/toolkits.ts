@@ -626,10 +626,8 @@ export interface ClientProfile {
  * Applied only when env vars are NOT explicitly set.
  */
 /**
- * A client that should START on another profile. Empty since 1.6.25: every client starts on the default toolkit (core
- * up to 1.7.2, minimal from 1.7.3) and loads what it needs. It used to give Claude Desktop, Cursor and Windsurf `full` (178 tools, ~115k tokens of definitions
- * before the first message) and claude-ai `minimal`, which listed none of the craft tools the instructions name.
- * The client's name is logged at initialize either way, so an entry here can be made from a real connection.
+ * A client that should START on another profile. Empty: every client starts on the default toolkit and loads what it
+ * needs (a `full` start costs ~115k tokens of definitions before the first message). The client's name is logged at initialize either way, so an entry here can be made from a real connection.
  */
 const CLIENT_PROFILES: Record<string, ClientProfile> = {};
 

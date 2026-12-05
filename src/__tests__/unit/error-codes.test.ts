@@ -36,8 +36,7 @@ describe('ErrorCodes enum consistency', () => {
    * Both rules above succeed by finding NOTHING, so a pattern that no longer
    * matches anything — a rename, an escaping slip — passes them silently and
    * reads as compliance. An empty derivation passes louder than a wrong one.
-   * (FxTool's third guard-the-guard, 2026-09-18: "a regex that matched nothing
-   * cannot make the whole suite vacuously green".)
+   * A regex that matches nothing must not make the whole suite vacuously green.
    */
   it('the raw-code patterns still match a known-bad sample', () => {
     const inline = /errorResult\(\s*['"][A-Z_]+['"]/g;

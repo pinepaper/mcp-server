@@ -21,9 +21,8 @@ describe('stick', () => {
     const fig = stick({ action: 'figure', pose: 'wave', walk: true });
     expect(fig).toContain('app.stickFigure(');
     expect(fig).toContain('"pose":"wave"');
-    // NOT `"walk":true`, which this test used to assert. The engine iterates
-    // opts.walk, so the literal `true` the schema advertised as "the default"
-    // walked nowhere — see stick-contract.test.ts.
+    // NOT `"walk":true`. The engine iterates opts.walk, so a literal `true`
+    // would walk nowhere — see stick-contract.test.ts.
     expect(fig).toContain('"walk":[{"seconds":1.2,"from":0}]');
     // `action` is this tool's routing, not the kit's option.
     expect(fig).not.toContain('"action"');

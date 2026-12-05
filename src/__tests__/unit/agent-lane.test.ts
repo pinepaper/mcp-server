@@ -76,8 +76,8 @@ describe('the agent lane', () => {
     expect(lane.length).toBe(8);
   });
 
-  // O10 (mcp-server#29): the lane had no way to start over and no events. It keeps every tool it had.
-  it('keeps the five it had, and adds clearing and events (O10)', () => {
+  // The lane can start over and has events, and keeps its five core tools.
+  it('keeps the five core tools, and adds clearing and events', () => {
     const names = lane.map((t) => t.name);
     for (const had of ['pinepaper_agent_batch_execute', 'pinepaper_keyframe_animate', 'pinepaper_pattern', 'pinepaper_agent_export', 'pinepaper_lint_scene']) {
       expect(names).toContain(had);
@@ -88,7 +88,7 @@ describe('the agent lane', () => {
     expect(LANE_INSTRUCTIONS).toMatch(/pinepaper_event/);
   });
 
-  it('teaches a timed event and a click, and every example is accepted (O10)', () => {
+  it('teaches a timed event and a click, and every example is accepted', () => {
     const ev = LANE_TOOLS.pinepaper_event.description;
     for (const line of exampleLines(ev)) expect(EventInputSchema.safeParse(line).success, JSON.stringify(line)).toBe(true);
     expect(ev).toContain('"at":');
@@ -96,14 +96,13 @@ describe('the agent lane', () => {
     const batch = LANE_TOOLS.pinepaper_agent_batch_execute.description;
     expect(batch).toMatch(/"relationType":"on_event_set_visibility"/);
     expect(batch).toMatch(/"relationType":"on_click_fire"/);
-    // show/hide is params.visible: the engine reads visible, not value (O4).
+    // show/hide is params.visible: the engine reads visible, not value.
     expect(batch).toContain('"visible":true');
   });
 
-  // 13,441 before O10; ~15.9k after it; 17,715 with register_custom_relation (#36), its lane schema not its 3.4 KB full
-  // one; 18,556 with name patterns, update and the lint read-back documented (#37); 19,068 with the time_expression
-  // grammar, generated from the engine (#39, #41): the line that stops Math.sin() succeeding with no motion; 21,124 with the compact forms (keys,
-  // create_many), which pay for themselves in one dense call. It stays well inside the 10k token contract.
+  // The lane carries register_custom_relation's lane schema (not its full one), name patterns, the lint read-back,
+  // the time_expression grammar generated from the engine, and the compact forms (keys, create_many), which pay for
+  // themselves in one dense call. It stays well inside the 10k token contract.
   it('the lane tools/list stays small: ≤ 21,500 bytes', async () => {
     const client = await connect('lane');
     const listed = await client.listTools();
@@ -185,7 +184,7 @@ describe('the agent lane', () => {
     const ops = exampleLines(LANE_TOOLS.pinepaper_agent_batch_execute.description).filter((o) => o.type !== 'modify');
     const r = await client.callTool({ name: 'pinepaper_agent_batch_execute', arguments: { operations: ops } });
     expect(r.isError, JSON.stringify(r.content).slice(0, 400)).toBeFalsy();
-    // O10: the lane's own event examples and a bare clear reach their handlers and are accepted.
+    // The lane's own event examples and a bare clear reach their handlers and are accepted.
     for (const args of exampleLines(LANE_TOOLS.pinepaper_event.description)) {
       const e = await client.callTool({ name: 'pinepaper_event', arguments: args });
       expect(e.isError, JSON.stringify(e.content).slice(0, 400)).toBeFalsy();

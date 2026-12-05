@@ -37,7 +37,7 @@ describe('pinepaper_pattern', () => {
     expect(() => PatternInputSchema.parse({ action: 'create', id: 'x', kind: 'spiral', members: ['a'] })).toThrow();
   });
 
-  it('a params-only modify of an array-membered pattern keeps its members (PATIMG24)', () => {
+  it('a params-only modify of an array-membered pattern keeps its members', () => {
     let got: any;
     // The engine stores an array as { refs } and its own re-check refuses that shape.
     const app = {

@@ -1,26 +1,17 @@
 /**
  * Every `app.X` this repo emits must exist on the engine.
  *
- * THE BUG THAT MADE THIS NECESSARY. Nine diagram tools emitted
- * `app.diagramManager.createShape(...)`. `app.diagramManager` has never existed
- * in FxTool — the object is `app.diagramSystem`. Twelve references shipped in
- * every release, and a beta tester found them by running the tools.
- *
- * This repo already HAD a drift guard, and it could not see them. `check:engine-
- * methods` extracts the names the emitters GUARD — `typeof app.X !== 'function'`
- * — which is opt-in by construction: a call site with no guard in front of it is
- * invisible to it, and an unguarded call is exactly the kind nobody was thinking
- * about the engine when they wrote. The guard covered the careful code and
- * missed the careless code.
+ * WHY OPT-OUT. A name the engine does not have (for example
+ * `app.diagramManager`, where the object is `app.diagramSystem`) fails only
+ * when the tool runs. `check:engine-methods` extracts the names the emitters
+ * GUARD — `typeof app.X !== 'function'` — which is opt-in by construction: a call site with no guard in front of it is
+ * invisible to it, so it covers only the call sites that already check.
  *
  * So this one is OPT-OUT. It reads every `app.X` in the emitters and checks all
  * of them. An emitter that means to name something outside the engine's surface
  * declares it with `@engine-surface-exempt`, with a reason, in the source.
  *
- * THE RATCHET. Inverting the guard found 10 drifted names across 43 references,
- * not the 1 the tester hit — the other nine were simply never exercised by their
- * demo. Fixing all of them is a release's worth of work, and leaving the guard
- * off until then is how it never lands. So the known drift is listed here with
+ * THE RATCHET. The known drift is listed here with
  * its reference count, and the test asserts the list only ever SHRINKS: new
  * drift fails immediately, old drift cannot grow, and the list is the fix
  * backlog. A number that can only go down is a guard.
@@ -66,15 +57,13 @@ export function emitterFiles(dir = SRC): string[] {
  * they are not one fix — `diagramManager` is a rename to `diagramSystem`, while
  * `timeline`, `groupManager` and `magicSystem` are not present in FxTool under
  * any name, so the tools reaching for them are wholly broken and need a
- * different answer. The count beside each is the reference count at the time
- * the guard was inverted (2026-09-20, FxTool eb786a3a). `clearAllRelations`
- * was on the first draft of this list and is NOT here: it appears only inside
+ * different answer. The count beside each is its reference count, which may
+ * only go down. `clearAllRelations` is NOT here: it appears only inside
  * an emitted comment, which the extractor below strips. A guard that counted
- * prose would have sent someone to fix a call that does not exist. Three more
- * — groupManager, templateManager and magicSystem — came off when the surface
- * learned to read js/app.js, which bolts ~65 names onto the instance after
- * construction. All three are real and working. The "nothing in the list is
- * secretly fine" check below is what caught them.
+ * prose would send someone to fix a call that does not exist. The surface
+ * also reads js/app.js, which adds names onto the instance after
+ * construction; the "nothing in the list is secretly fine" check below keeps
+ * a working name from staying listed.
  *
  * To fix one: correct the references, drop the entry, watch the total fall.
  * Adding an entry here is not a fix and the reviewer should say so.
@@ -124,10 +113,8 @@ export function countInto(counts: Map<string, number>, src: string): void {
     counts.delete(m[1]);
   }
   // A PROBED top-level name is forward compatibility, exactly as a probed
-  // facade method is. The two were asymmetric: `typeof app.x.y === 'function'`
-  // was exempt and `typeof app.x === 'function'` was not, so calling ahead of
-  // the shipped engine was allowed one dot deep and reported as drift at the
-  // top level. Same principle, so the same exemption.
+  // facade method is: `typeof app.x === 'function'` is exempt just as
+  // `typeof app.x.y === 'function'` is.
   for (const m of src.matchAll(/typeof\s+app\.([A-Za-z_]\w*)\s*===?\s*'function'/g)) {
     counts.delete(m[1]);
   }

@@ -115,7 +115,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
       const code = codeGenerator.generateExportScene();
       return executeOrGenerate(code, 'Scene summary (for inspection; not restorable)', options, 'pinepaper_export_scene');
     }
-    // A RESTORABLE SAVE (D28). The summary returned success while dropping
+    // A RESTORABLE SAVE. The summary returned success while dropping
     // every keyframe track (238 animated items of 337 in a 15 s film), and
     // its description promised "later restoration". The engine's project
     // document is the format; it can be megabytes, so it goes to a file.

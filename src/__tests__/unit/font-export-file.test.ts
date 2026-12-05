@@ -1,6 +1,6 @@
 /**
- * pinepaper_font export / export_data write a file and say where (FACEEXPORT170): both used to answer success with
- * no font bytes and no JSON in the reply.
+ * pinepaper_font export / export_data write a file and say where, rather than answering
+ * success with no font bytes and no JSON in the reply.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -45,7 +45,7 @@ beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'pp-font-')); process.env.PIN
 afterAll(() => { if (before === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = before; rmSync(dir, { recursive: true, force: true }); });
 
 describe('pinepaper_font export', () => {
-  it('with no download argument (the reported call) writes the OTF and names the file', async () => {
+  it('with no download argument writes the OTF and names the file', async () => {
     const r = await call({ action: 'export' }, studio());
     expect(r.isError).toBeFalsy();
     const s = structured(r);

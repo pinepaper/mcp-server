@@ -1,8 +1,8 @@
 /**
  * A batch op takes the names its standalone tool takes, and the reply says what was translated.
  *
- * Measured live before the change: animate's animationOptions { intensity, speed, delay } applied none of them and
- * reported nothing; relation params, effect params, generator params / region and mask options / preset were dropped.
+ * Covers animate's animationOptions { intensity, speed, delay }, relation params, effect params, generator params /
+ * region and mask options / preset: none of them may be dropped in silence.
  */
 import { describe, it, expect } from 'bun:test';
 import { normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';

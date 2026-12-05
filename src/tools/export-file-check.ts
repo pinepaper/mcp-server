@@ -1,7 +1,7 @@
 /**
- * No export reports success without a file, and no error path says "undefined" (owner, 2026-10-27).
+ * No export reports success without a file, and no error path says "undefined".
  *
- * An export could end with success and no file. Every path here that says "saved" now reads the
+ * Every path here that says "saved" reads the
  * file back from disk first: it must exist and must not be empty. When it does not, the caller gets an error that
  * names the step (export, save or write), the path and the reason, never a success with a note inside it.
  *
@@ -75,7 +75,7 @@ export async function writeStep<T>(filePath: string, write: () => Promise<T>): P
 
 /**
  * The bytes of a data URL or a text payload, ready for disk. Throws at the `save` step for a data URL with no payload
- * and at the `export` step for nothing at all — both used to write a 0-byte file and report it saved.
+ * and at the `export` step for nothing at all, rather than write a 0-byte file and report it saved.
  */
 export function bytesForSave(data: unknown, what = 'the export'): Buffer {
   if (typeof data !== 'string' || data.length === 0) {

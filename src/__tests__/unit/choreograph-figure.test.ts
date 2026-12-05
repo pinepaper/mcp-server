@@ -1,7 +1,7 @@
 /**
- * A rigged character is choreographed by its whole figure, not its root item (SQUASHRIG37 / CHOREOHEIGHT37, tester
- * 1.6.37): the root is the torso (165.5 px of a 480 px figure), so the default fly arc was a third of "2 x the actor's
- * height", and a squash kept the torso's bottom planted while the feet sank under the ground line.
+ * A rigged character is choreographed by its whole figure, not its root item: the root is the torso
+ * (165.5 px of a 480 px figure), so sizing on it would make the default fly arc a third of "2 x the actor's height",
+ * and a squash would keep the torso's bottom planted while the feet sank under the ground line.
  */
 import { describe, it, expect } from 'bun:test';
 import { compileChoreography } from '../../tools/choreograph.js';
@@ -43,7 +43,7 @@ describe('choreograph on a character figure', () => {
   });
 });
 
-describe('POPRIG37: pop never keys a scale of 0', () => {
+describe('pop never keys a scale of 0', () => {
   it('starts from 1%, invisible at opacity 0', () => {
     const r = compileChoreography(figure as never, frame as never, [{ verb: 'pop', at: 0 }] as never);
     for (const k of r.keyframes || []) { expect(k.properties.scaleX).toBeGreaterThan(0); expect(k.properties.scaleY).toBeGreaterThan(0); }

@@ -14,7 +14,7 @@
  *                 because a false "nothing changed" teaches a model to ignore
  *                 the flag.
  *
- * The class behind D59, D37, D62 and the audioTracks drop: a handler that
+ * The class behind several silent drops, the audioTracks one among them: a handler that
  * reported success for work the engine did not do.
  */
 

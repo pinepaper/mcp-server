@@ -1,7 +1,6 @@
 /**
  * `render --json` carries the receipt: the studio build that drew the file, whether it repeats byte for byte, and the
- * warnings. Before 1.7.2 it printed the hash and dropped these, so a scripted caller had no build id and never saw
- * a warning such as bitrate_below_floor.
+ * warnings, so a scripted caller has the build id and sees a warning such as bitrate_below_floor.
  */
 import { describe, it, expect } from 'bun:test';
 import { renderReceipt } from '../../cli/commands/render.js';

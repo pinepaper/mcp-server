@@ -1,5 +1,5 @@
 /**
- * pinepaper_video_to_animation (1.7.1): the studio's compact retargeter (FxTool #434, live from build 95918847).
+ * pinepaper_video_to_animation: the studio's compact retargeter.
  * Everything runs in the page; nothing here loads WASM or reads a file. Faithful by default: `style` reaches the engine
  * only when sent.
  */

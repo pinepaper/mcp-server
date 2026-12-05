@@ -1,10 +1,10 @@
 /**
- * The mcp-server half of three engine items merged in FxTool #288–#290:
- *   - WORDSPC (#289): wordSpacing, textTransform, textDecoration and justify are drawn on text. They are on the
- *     engine's read list now, so create / modify stop calling them ignored; the reply's `typography` is read back
- *     from item.data, so a studio before #289 is still named instead of reported as done.
- *   - B45 (#288): `audioCodec: 'aac'` on an MP4 export reaches the studio, and is refused for other formats.
- *   - B31 (#290): the deterministic docs state the signed-off contract.
+ * The mcp-server half of three engine features:
+ *   - wordSpacing, textTransform, textDecoration and justify are drawn on text. They are on the engine's read list,
+ *     so create / modify do not call them ignored; the reply's `typography` is read back from item.data, so a studio
+ *     without typography support is named instead of reported as done.
+ *   - `audioCodec: 'aac'` on an MP4 export reaches the studio, and is refused for other formats.
+ *   - the deterministic docs state the signed-off contract.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -21,7 +21,7 @@ function runModify(input: Record<string, unknown>, app: Record<string, unknown>)
   return new Function('app', 'window', `return ${body}`)(app, {});
 }
 
-/** A studio whose create / modifyItem store typography on data the way FxTool #289 does (or not at all). */
+/** A studio whose create / modifyItem store typography on data the way the engine does (or not at all). */
 function studio(draws: boolean) {
   const item: Record<string, any> = { className: 'PointText', data: { registryId: 'item_1' }, bringToFront() {} };
   const take = (p: Record<string, unknown>) => {
@@ -56,7 +56,7 @@ describe('WORDSPC: text typography on create and modify', () => {
     expect(r.ignoredProperties).toBeUndefined();
   });
 
-  it('a studio before #289: applied false, the keys named, never reported as done', () => {
+  it('a studio without typography support: applied false, the keys named, never reported as done', () => {
     const r = runCreate({ itemType: 'text', position: { x: 0, y: 0 }, properties: TYPO }, studio(false).app);
     expect(r.typography.applied).toBe(false);
     expect(r.typography.ignored).toEqual(['wordSpacing', 'textTransform', 'textDecoration', 'justify']);
@@ -106,7 +106,7 @@ describe('WORDSPC: text typography on create and modify', () => {
   });
 });
 
-describe('B45: audioCodec on an MP4 export', () => {
+describe('audioCodec on an MP4 export', () => {
   it("'aac' reaches the studio's export options", () => {
     const code = codeGenerator.generateAgentExport(AgentExportInputSchema.parse({ format: 'mp4', audioCodec: 'aac' }) as never);
     expect(code).toContain('"audioCodec":"aac"');
@@ -123,7 +123,7 @@ describe('B45: audioCodec on an MP4 export', () => {
     expect(JSON.stringify(r.error?.issues)).toContain('audioCodec is an mp4 setting');
   });
 
-  it("'any', the default, is accepted on every format (AACWEBM170, GIFAUD170)", () => {
+  it("'any', the default, is accepted on every format", () => {
     for (const format of ['webm', 'gif', 'png', 'mp4']) {
       const r = AgentExportInputSchema.safeParse({ format, audioCodec: 'any' });
       expect(r.success).toBe(true);
@@ -145,7 +145,7 @@ describe('B45: audioCodec on an MP4 export', () => {
   });
 });
 
-describe('B31: the deterministic docs state the signed-off contract', () => {
+describe('the deterministic docs state the signed-off contract', () => {
   it('names frameDigest, bitExact and WebM, and no longer claims only timestamps vary', () => {
     const t = PINEPAPER_TOOLS.find((d) => d.name === 'pinepaper_agent_export')!;
     const s = JSON.stringify(t.inputSchema);

@@ -1,15 +1,14 @@
 /**
- * The tester's staged queue of 2026-10-14 (MCP server 1.6.20), the items that
- * are this server's to fix. Each block names the item and fails on 1.6.21.
+ * Guarantees this file pins:
  *
- *  - B147          the studio's warning says "Pass { mode: 'merge' }"; the tool
- *                  had no mode, zod stripped it, and the track was replaced.
- *  - UNITS         emitter spin / jitter / fadeOut documented without units.
- *  - IMPORTSHADOW  import_image stripped shadowColor / shadowBlur.
- *  - QUALITYBUNDLE "leave quality to mean compression" — on video it barely does.
- *  - CYBER-SCANLINES, CYBER-HUDFRAME, BAUHAUS-CIRCLE, BAUHAUS-SUBTITLE.
- *  - Owner rule 1  a refused relation (spring_follow "not loaded yet") reported
- *                  success: true with relationId: false.
+ *  - keyframe mode   the studio's warning says "Pass { mode: 'merge' }"; the tool
+ *                    keeps mode, so the track is merged rather than replaced.
+ *  - emitter units   spin / jitter / fadeOut are documented with their units.
+ *  - import shadow   import_image keeps shadowColor / shadowBlur.
+ *  - export quality  the docs say what compression does (and does not do) to a video.
+ *  - compose         cyber and bauhaus translations keep their scanlines, frames and circles.
+ *  - refusals        a refused relation (spring_follow "not loaded yet") is not
+ *                    reported as success.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -36,7 +35,7 @@ const tool = (name: string) => {
   return t as { description: string; inputSchema: { properties: Record<string, { description?: string; enum?: string[] }> } };
 };
 
-describe("B147: mode: 'merge' — the studio's own advice — merges", () => {
+describe("mode: 'merge' — the studio's own advice — merges", () => {
   it('the schema keeps mode instead of stripping it', () => {
     const v = KeyframeAnimateInputSchema.parse({ itemId: 'item_1', keyframes: KEYS, mode: 'merge' });
     expect((v as { mode?: string }).mode).toBe('merge');
@@ -78,7 +77,7 @@ describe('emitter units are documented (spin, jitter, fadeOut) and the per-burst
     expect(d).toMatch(/spin: DEGREES PER SECOND/);
     expect(d).toMatch(/jitter: PIXELS/);
     expect(d).toMatch(/fadeIn \/ fadeOut: SECONDS/);
-    // The two behaviours the tester measured as defects: no default 0.5 s, a cap at the life.
+    // Two documented behaviours: no default 0.5 s, a cap at the life.
     expect(d).toMatch(/fadeOut is capped at that particle's lifetime/);
     expect(d).toMatch(/a circle has no orientation/);
   });
@@ -94,7 +93,7 @@ describe('emitter units are documented (spin, jitter, fadeOut) and the per-burst
   });
 });
 
-describe('IMPORTSHADOW: import_image applies the shadow it is given', () => {
+describe('import_image applies the shadow it is given', () => {
   it('the schema keeps the shadow keys', () => {
     const v = ImportImageInputSchema.parse({ url: 'data:image/png;base64,AAAA', shadowColor: '#000000', shadowBlur: 20, shadowOffset: [4, 6] });
     expect(v).toMatchObject({ shadowColor: '#000000', shadowBlur: 20, shadowOffset: [4, 6] });
@@ -129,9 +128,9 @@ describe('IMPORTSHADOW: import_image applies the shadow it is given', () => {
   });
 });
 
-describe('QUALITYBUNDLE: the export docs say what compression does to a video', () => {
+describe('the export docs say what compression does to a video', () => {
   const t = tool('pinepaper_agent_export');
-  it('no longer promises quality means compression for video', () => {
+  it('does not promise quality means compression for video', () => {
     expect(t.description).not.toContain('leave quality to mean compression');
     expect(t.inputSchema.properties.quality.description).not.toContain('leave quality meaning compression');
   });
@@ -146,7 +145,7 @@ describe('compose translations', () => {
   const cyberOps = sceneToOps(cyber);
   const byName = (ops: Array<Record<string, unknown>>, n: string) => ops.find((o) => o.name === n)!;
 
-  it('CYBER-SCANLINES: the scanline overlay is lines, not a flat veil', () => {
+  it('cyber: the scanline overlay is lines, not a flat veil', () => {
     const el = cyber.elements.find((e) => e.type === 'scanline_overlay')!;
     const op = byName(cyberOps, el.id);
     expect(op.type).toBe('path');
@@ -158,7 +157,7 @@ describe('compose translations', () => {
     expect([op.x, op.y]).toEqual([el.x + el.width! / 2, el.y + el.height! / 2]);
   });
 
-  it('CYBER-HUDFRAME: the frame keeps its cut corners and its glow', () => {
+  it('cyber: the HUD frame keeps its cut corners and its glow', () => {
     const el = cyber.elements.find((e) => e.type === 'hud_frame')!;
     const op = byName(cyberOps, el.id);
     expect(op.type).toBe('path');
@@ -168,12 +167,12 @@ describe('compose translations', () => {
     expect(op).toMatchObject({ strokeColor: '#00f0ff', shadowColor: '#00f0ff', shadowOffset: [0, 0] });
   });
 
-  it('CYBER-HUDFRAME: a glowing title carries its text-shadow as a shadow', () => {
+  it('cyber: a glowing title carries its text-shadow as a shadow', () => {
     const title = cyber.elements.find((e) => e.id === 'cyber_title')!;
     expect(byName(cyberOps, title.id)).toMatchObject({ shadowColor: '#00f0ff', shadowBlur: 12, shadowOffset: [0, 0] });
   });
 
-  it('BAUHAUS-CIRCLE: the red circle is a circle', () => {
+  it('bauhaus: the red circle is a circle', () => {
     const scene = compose('bauhaus_geometric', { title: 'Form', subtitle: 'Function' })!;
     const el = scene.elements.find((e) => e.id === 'bauhaus-red-circle')!;
     const op = byName(sceneToOps(scene), el.id);
@@ -182,9 +181,9 @@ describe('compose translations', () => {
     expect([op.x, op.y]).toEqual([el.x + el.width! / 2, el.y + el.height! / 2]);
   });
 
-  it('BAUHAUS-SUBTITLE: the wide layouts clear the subtitle; where it still lands on the circle it is reported', async () => {
-    // Upstream now sizes the circle from the shorter side (mcp-cloud, vendored
-    // in 1363459), so 1920x1080 and 1280x720 no longer overlap at all.
+  it('bauhaus: the wide layouts clear the subtitle; where it still lands on the circle it is reported', async () => {
+    // The circle is sized from the shorter side, so 1920x1080 and 1280x720
+    // do not overlap at all.
     for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       const o = { title: 'Form', subtitle: 'Function and form unite', width, height };
       expect(scalingCollisions('bauhaus_geometric', o, compose('bauhaus_geometric', o)!)).toEqual([]);
@@ -209,7 +208,7 @@ describe('compose translations', () => {
   });
 });
 
-describe('owner rule 1: a refused relation is not a success', () => {
+describe('a refused relation is not a success', () => {
   const reason = "relation 'spring_follow' is not loaded yet (its subsystem initialises on first use) — nothing was bound.";
   const refusingApp = () => ({
     getItemById: (id: string) => ({ data: { id } }),

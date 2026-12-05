@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 // @ts-ignore - JS helper script in scripts/
-import { matchInternalLeak, restrictedTermHash, RESTRICTED_TERM_HASHES, scanDirectoryForInternalLeaks } from '../../../scripts/check-internal-leaks.mjs';
+import { matchInternalLeak, restrictedTermHash, RESTRICTED_TERM_HASHES, scanDirectoryForInternalLeaks, scanMessage } from '../../../scripts/check-internal-leaks.mjs';
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..');
 
@@ -25,6 +25,24 @@ describe('public repository internal-leakage guard', () => {
     expect(matchInternalLeak('pp_sa_fake0123456789abcd')).toBeNull();
     expect(matchInternalLeak('pp_live_FAKEFAKEFAKE1234')).toBeNull();
     expect(matchInternalLeak('internal studio rendering helper')).toBeNull();
+  });
+
+  it('flags tracking codes, home-folder paths and session links, and leaves ordinary tokens', () => {
+    const code = ['ABCDE', '12'].join('');
+    expect(matchInternalLeak(`fixes ${code}`)).toBe('tracking-code');
+    expect(matchInternalLeak(`the ${'B'}45 route`)).toBe('tracking-code');
+    expect(matchInternalLeak(`see /Users/${'jdoe'}/work`)).toBe('local-home-path');
+    expect(matchInternalLeak(`https://claude.ai/code/${'session'}_abc`)).toBe('session-link');
+    for (const ok of ['BASE64 data', 'H264 video', 'FLOAT32', '/Users/alice/x', '/home/runner/work', 'FAKETOKENVALUE123', 'B4 paper', 'AB1234']) {
+      expect(matchInternalLeak(ok)).toBeNull();
+    }
+  });
+
+  it('scans a commit message and skips its comment lines', () => {
+    const code = ['ABCDE', '12'].join('');
+    const found = scanMessage(`fix: wrap text\n\nfound by ${code}\n# ${code} in a comment is dropped by git`);
+    expect(found.map((f) => [f.line, f.rule])).toEqual([[3, 'tracking-code']]);
+    expect(scanMessage('fix: wrap text\n\nA neutral body.')).toEqual([]);
   });
 
   it('all tracked and non-ignored repository files contain zero internal leaks', () => {

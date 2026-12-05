@@ -1,15 +1,12 @@
 /**
- * create_scene hand-built its own shapes, and most of them were wrong.
+ * create_scene builds its items through app.create, not its own shapes.
  *
- * It emitted a per-type switch of raw Paper constructors — a parallel
- * implementation of app.create covering circle, rectangle, star and text —
- * whose DEFAULT branch made a 30px circle. So ellipse, triangle, polygon,
- * path, line and arc (six of the ten types it declared) silently rendered as a
- * small blue circle, and every property the switch did not name was dropped.
- *
- * A pilot reported ellipse width/height being ignored. The same values work
- * through agent_batch_execute, because batch calls app.create — which is the
- * tell that this was a second implementation, not a missing parameter.
+ * A per-type switch of raw Paper constructors would be a parallel
+ * implementation of app.create: every type it does not name (ellipse,
+ * triangle, polygon, path, line, arc) falls to a default shape, and every
+ * property it does not name is dropped. Going through app.create keeps
+ * create_scene and agent_batch_execute drawing the same thing for the same
+ * values, e.g. an ellipse's width/height.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -32,7 +29,7 @@ describe('create_scene builds through the engine, not beside it', () => {
     expect(code).not.toContain('new paper.Path.Rectangle({');
   });
 
-  it('carries the properties the switch used to drop', () => {
+  it('carries every property of an item through to app.create', () => {
     const code = scene({
       items: [{ name: 'e', itemType: 'ellipse', position: { x: 10, y: 20 }, properties: { width: 300, height: 90 } }],
     });
@@ -41,8 +38,8 @@ describe('create_scene builds through the engine, not beside it', () => {
   });
 
   it('names a type the engine refuses instead of drawing something else', () => {
-    // The old default branch made a circle for anything unrecognised, so a
-    // wrong type produced a plausible picture and reported success.
+    // A fallback shape for anything unrecognised would turn a wrong type into
+    // a plausible picture and a reported success.
     const code = scene({ items: [{ name: 'x', itemType: 'circle', position: { x: 1, y: 2 } }] });
     expect(code).toContain('app.create returned nothing for type');
   });

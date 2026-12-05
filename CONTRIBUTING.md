@@ -99,6 +99,17 @@ fix: resolve item deletion failing on template items
 docs: update README with bun instructions
 ```
 
+### Public repository hygiene
+
+This repository is public. Commit messages, comments, test names and docs say what the code does, in neutral terms. They do not carry tracking codes, local paths, private links, measurements of how a fix was found, or the names of other products.
+
+`bun install` points git at `.githooks` (or run `git config core.hooksPath .githooks`):
+
+- `pre-commit` checks the lines a commit adds.
+- `commit-msg` checks the message and drops `Claude-Session:` lines.
+
+CI runs the same check on every pull request and push (`.github/workflows/public-hygiene.yml`), and `prepublishOnly` checks the whole tree. Run it yourself with `bun run check:leaks`.
+
 ## Code Style
 
 ### TypeScript

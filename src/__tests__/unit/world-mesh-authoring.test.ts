@@ -1,14 +1,12 @@
 /**
  * pinepaper_world gains the mesh half: a canvas path becomes real geometry.
  *
- * 1.6.8 taught the design graph to RECORD meshProvenance {op, sourceId, opts}
- * for a mesh — while no tool could make one. The graph could describe a thing
- * the surface could not author, which is the same gap this project keeps
- * finding pointed the other way.
+ * The design graph RECORDS meshProvenance {op, sourceId, opts} for a mesh, so a
+ * tool must be able to make one: the graph should not describe a thing the
+ * surface cannot author.
  *
  * Engine side: extrudeToMesh / latheToMesh / addWorldLight / addWorldMaterial
- * and friends on FxTool origin/main. Checked against origin/main, not a local
- * branch — a stale ref returns a confident zero.
+ * and friends.
  */
 
 import { describe, it, expect } from 'bun:test';

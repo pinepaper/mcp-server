@@ -7,14 +7,9 @@
  * That script extracts the names this repo GUARDS: `typeof app.X !== 'function'`.
  * It answers "which methods does a studio need", and it answers it well. What it
  * cannot see is a call site with no guard in front of it — and those are exactly
- * the ones that drift, because nobody was thinking about the engine when they
- * wrote them.
- *
- * Nine diagram tools emitted `app.diagramManager.createShape(...)` with no
- * typeof guard. `app.diagramManager` has never existed in FxTool — the object is
- * `app.diagramSystem`. Twelve references, every release, past a repo that has a
- * drift guard. A beta tester found it by running the tools; the guard could not,
- * because the guard was opt-in and those emitters never opted in.
+ * the ones that drift, because nothing ties them to the engine. An opt-in guard
+ * cannot catch an emitter that never opted in (a call to a misnamed object such
+ * as `app.diagramManager`, where the engine's object is `app.diagramSystem`).
  *
  * So this one is OPT-OUT. It snapshots the engine's surface, and the parity test
  * checks EVERY `app.X` this repo emits against it. An emitter that legitimately
@@ -174,11 +169,9 @@ export function readBootstrap(src = existsSync(BOOTSTRAP) ? readCommitted(BOOTST
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const names = new Set();
   for (const m of code.matchAll(/(?:window\.)?\bapp\.([A-Za-z_]\w*)\s*=(?!=)/g)) names.add(m[1]);
-  // A FOURTH way a name lands, and missing it read as the name disappearing.
-  // app.fontStudio moved from a plain assignment to a defineProperty getter —
-  // so the surface lost it, the parity guard called a working call drifted, and
-  // the boot-race test asserted a kind that no longer existed. Three ways were
-  // never the complete set; they were the ways that existed when I looked.
+  // A FOURTH way a name lands: a defineProperty getter (app.fontStudio is one).
+  // Without it, a name moved from a plain assignment to a getter would look
+  // like it disappeared, and the parity guard would call a working call drifted.
   for (const m of code.matchAll(/Object\.defineProperty\(\s*(?:window\.)?app\s*,\s*['"]([A-Za-z_]\w*)['"]/g)) names.add(m[1]);
   return names;
 }
@@ -234,15 +227,12 @@ export function readFacades(names, classOf = {}) {
       const methods = new Set();
       // INDENTATION-AGNOSTIC, and requiring the brace on the same line.
       //
-      // This used to demand EXACTLY two spaces. MagicSystem.js and
-      // FilterSystem.js indent their methods with four, so neither contributed
-      // a single method — and both still landed in the snapshot, because their
-      // `this.X =` data tables matched the second pattern below and made the
-      // set non-empty. A PARTIALLY captured facade is worse than a missing
-      // one: the rule above is that an absent facade is not checked, but a
-      // partial one IS, so `addFilter`, `autoAnimate` and `remixStyle` were
-      // reported as drift while being perfectly real. Three of twelve entries
-      // on the drift ratchet were this bug, not the engine's.
+      // Some engine files (MagicSystem.js, FilterSystem.js) indent methods with
+      // four spaces, not two. A pattern that missed them would still land the
+      // facade in the snapshot through its `this.X =` data tables, and a
+      // PARTIALLY captured facade is worse than a missing one: an absent facade
+      // is not checked, but a partial one IS, so real methods would be
+      // reported as drift.
       //
       // Requiring `{` on the same line keeps `if (`, `for (` and ordinary
       // calls out without relying on a keyword blacklist to be complete.
@@ -362,9 +352,8 @@ function main() {
   const wanted = generate();
   const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : null;
   // The Source line records which FxTool commit the snapshot was read at. It is provenance, not surface: FxTool
-  // commits that leave PinePaper.js and app.js alone (a test, a doc) moved it, and every such commit failed
-  // `npm publish` for an engine that had not changed (three times on 2026-11-20). Compared without it, and not
-  // rewritten when it is the only difference. The sha256 line below it still pins the engine's content.
+  // commits that leave PinePaper.js and app.js alone (a test, a doc) move it, and must not fail `npm publish`
+  // for an engine that has not changed. Compared without it, and not rewritten when it is the only difference. The sha256 line below it still pins the engine's content.
   const SOURCE_LINE = /^ \* Source: .*$/m;
   if (current !== null && current.replace(SOURCE_LINE, '') === wanted.replace(SOURCE_LINE, '')) {
     console.log(`✅ engine surface in sync (${(wanted.match(/^  \w+: '/gm) || []).length} names)`);

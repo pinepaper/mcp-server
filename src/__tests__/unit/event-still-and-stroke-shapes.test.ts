@@ -1,7 +1,6 @@
 /**
- * Issue #29: the defects the clean-room benchmark hit on the local server (1.6.24). Each block failed before its fix.
- * O1, O2 and O10 have their own tests (clear-resets-item-ids, batch-group-slot, agent-lane). Engine-side items (O3,
- * O5) are not here: they were reported to the engine, with the probes that show them.
+ * Event visibility, stills of a moving scene, stroke-only shapes, small items and caller-chosen ids on the local
+ * server. Related guarantees have their own tests (clear-resets-item-ids, batch-group-slot, agent-lane).
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator, relationSpecProblem } from '../../types/code-generator.js';
@@ -19,7 +18,7 @@ function runSnippet(code: string, app: unknown, win: Record<string, unknown> = {
   return new Function('app', 'window', 'paper', lines.join('\n'))(app, win, {});
 }
 
-describe('O4: an event that shows or hides', () => {
+describe('an event that shows or hides', () => {
   it('value without visible is refused on every visibility reaction, by name', () => {
     for (const t of ['on_event_set_visibility', 'on_enter_set_visibility', 'on_exit_set_visibility']) {
       const why = relationSpecProblem(t, { value: false });
@@ -34,14 +33,14 @@ describe('O4: an event that shows or hides', () => {
     expect(relationSpecProblem('on_event_set_property', { property: 'opacity', value: 0 })).toBeNull();
   });
 
-  it('the relation docs no longer offer value for visibility', () => {
+  it('the relation docs do not offer value for visibility', () => {
     const rel = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_add_relation')!.description!;
     expect(rel).toMatch(/on_event_set_visibility[^\n]*params \{ visible \}/);
     expect(rel).not.toMatch(/params in common: property, value/);
   });
 });
 
-describe('O6: a still of a moving scene', () => {
+describe('a still of a moving scene', () => {
   it('without time, a still of a playing scene is the first frame, said in the result', () => {
     const code = codeGenerator.generateAgentExport({ format: 'png' } as never);
     expect(code).toContain('__stillT');
@@ -56,7 +55,7 @@ describe('O6: a still of a moving scene', () => {
   });
 });
 
-describe('O7: a stroke-only shape', () => {
+describe('a stroke-only shape', () => {
   function create(itemType: string, properties: Record<string, unknown>, win: Record<string, unknown> = {}) {
     const item: Record<string, unknown> = { data: { registryId: 'item_1' }, bringToFront() {}, fillColor: '#4a9eff' };
     const mods: Array<Record<string, unknown>> = [];
@@ -84,7 +83,7 @@ describe('O7: a stroke-only shape', () => {
   });
 });
 
-describe('O8: three small ones', () => {
+describe('three small items', () => {
   it('ttl and bornAt on a line are not typos', () => {
     const ops = [{ type: 'create', itemType: 'line', properties: { from: [0, 0], to: [10, 0], ttl: 2, bornAt: 1 } }];
     expect(detectBatchPropertyTypos(ops)).toEqual([]);
@@ -114,7 +113,7 @@ describe('O8: three small ones', () => {
   });
 });
 
-describe('O9: an id of your own', () => {
+describe('an id of your own', () => {
   it('create_item and the batch say properties.id is the item id', () => {
     const create = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_create_item')!.description!;
     expect(create).toMatch(/properties\.id/);

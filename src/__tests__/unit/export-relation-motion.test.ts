@@ -1,6 +1,6 @@
 /**
- * An export whose motion comes only from relations reported animated:false (the studio's check counts keyframe
- * tracks and simple animations). When the studio says false, the frames decide.
+ * An export whose motion comes only from relations can read as animated:false from the studio (its check counts
+ * keyframe tracks and simple animations). When the studio says false, the frames decide.
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';

@@ -1,8 +1,8 @@
 /**
- * WRAPROT170 / FONTFAMROT170: a text created with rotation and maxWidth wrapped against the wrong width. The
- * studio's wrapText (and fitText) measure a line by the item's bounds, which on a rotated item is the upright
- * box round the slanted line: at 45 degrees a 280 px limit let a 316 px line through, and at 90 nothing wrapped.
- * The wrap and the fit are now done with the text upright and the angle put back afterwards.
+ * A text created with rotation and maxWidth wraps against its own width. The studio's wrapText (and fitText)
+ * measure a line by the item's bounds, which on a rotated item is the upright box round the slanted line, so at
+ * 45 degrees a limit would let a longer line through and at 90 nothing would wrap. The wrap and the fit are done
+ * with the text upright and the angle put back afterwards.
  */
 import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator, emitTextWrap, emitTextFit } from '../../types/code-generator.js';
@@ -49,7 +49,7 @@ const app = {
 };
 const wrap = (item: any) => new Function('app', 'item', `${emitTextWrap('item', 280, undefined)}\nreturn __textWrap;`)(app, item);
 
-describe('WRAPROT170 wrap of a rotated text', () => {
+describe('wrap of a rotated text', () => {
   const upright = makeItem(0); wrap(upright);
   for (const deg of [30, 45, -45, 60, 90, 180]) {
     it(`rotation ${deg}: same lines as upright, within maxWidth, same centre, angle kept`, () => {
@@ -73,7 +73,7 @@ describe('WRAPROT170 wrap of a rotated text', () => {
   });
 });
 
-describe('WRAPROT170 create_item and modify_item', () => {
+describe('create_item and modify_item', () => {
   it('fit on a rotated text fits the upright block, and modify_item reaches it', () => {
     const item = makeItem(45);
     const r = new Function('app', 'item', `let __textFit = null;${emitTextFit('item', { maxWidth: 280 })}\nreturn __textFit;`)(app, item);
@@ -93,7 +93,7 @@ describe('WRAPROT170 create_item and modify_item', () => {
 });
 
 // modify_item {content} on a wrapped text: the studio's modify writes the new words and the wrap source but does
-// not wrap again, so the text came back as one line with its wrap width still recorded (measured live 2026-11-24).
+// not wrap again, so without a re-wrap the text would come back as one line with its wrap width still recorded.
 describe('modify_item content keeps a maxWidth wrap', () => {
   const NEW = 'THE QUICK BROWN FOX JUMPS OVER A LAZY DOG TODAY';
   const setup = (deg: number, extra: Record<string, unknown> = {}) => {

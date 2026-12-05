@@ -1,5 +1,5 @@
 /**
- * pinepaper_world3d create { control: true }: the engine's keyboard control of the character (FxTool #232), which
+ * pinepaper_world3d create { control: true }: the engine's keyboard control of the character, which
  * also binds the `controls` relation. The result reports what the world says, not what was asked.
  */
 import { describe, it, expect } from 'bun:test';

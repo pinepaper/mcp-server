@@ -1,9 +1,9 @@
 /**
- * O2 (mcp-server#29): in agent_batch_execute a `group` op made an item and took no "$N" slot, so the benchmark's
- * batch [create, create, group, keyframe_animate "$2"] failed with "$2 is the item number 2 THIS batch created, and
- * it has created 2 so far" — while the batch had made three items.
+ * In agent_batch_execute a `group` op makes an item, so it takes a "$N" slot: the batch
+ * [create, create, group, keyframe_animate "$2"] must resolve "$2" to the group rather than refuse it as an item
+ * the batch has not created yet.
  *
- * The rule now: every op that MAKES an item takes the next $N slot, in op order: create (and the ring / grid / orbit
+ * The rule: every op that MAKES an item takes the next $N slot, in op order: create (and the ring / grid / orbit
  * macros, which expand to creates) and group. Every place that numbers a batch's items holds the same rule: the
  * emitted batch, the macro expander, and the timeline compiler's name table.
  */
@@ -48,8 +48,8 @@ async function run(input: unknown, app: unknown) {
   return new Function('app', 'paper', 'window', 'document', code.replace('(async function()', 'return (async function()'))(app, {}, {}, {});
 }
 
-describe('a group op takes the next $N slot (O2)', () => {
-  it('the benchmark batch runs: $2 is the group, and the group is keyed', async () => {
+describe('a group op takes the next $N slot', () => {
+  it('a create, create, group, animate batch runs: $2 is the group, and the group is keyed', async () => {
     const s = stubStudio();
     const r = await run(REPRO, s.app);
     expect(r.success, JSON.stringify(r).slice(0, 400)).toBe(true);
