@@ -154,7 +154,7 @@ describe('the hatch listings', () => {
     ] as const) {
       const code = gen({ action });
       expect(code).toContain(`app.${method}`);
-      expect(run(code, {}).error).toContain('update FxTool');
+      expect(run(code, {}).error).toContain('older than this tool');
     }
   });
 

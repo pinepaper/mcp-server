@@ -107,7 +107,7 @@ const __resolvePatParams = (pr) => {
   switch (action) {
     case 'create': {
       return `${resolveHelpers}
-if (typeof app.addPattern !== 'function') return { success: false, error: 'app.addPattern unavailable — update FxTool' };
+if (typeof app.addPattern !== 'function') return { success: false, error: 'app.addPattern unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
 if (!${S(p.kind ?? null)}) return { success: false, error: ${S('pattern create needs kind: ' + PATTERN_KINDS.join(', '))} };
 if (!${S(p.members ?? null)}) return { success: false, error: 'pattern create needs members: { names: [...] }, { ids: [...] }, { tag } or an array' };
 const __patSpec = {
@@ -123,7 +123,7 @@ return Object.assign({ success: !!(__patRes && __patRes.ok) }, __patRes || {});`
     }
     case 'modify': {
       return `${resolveHelpers}
-if (typeof app.modifyPattern !== 'function') return { success: false, error: 'app.modifyPattern unavailable — update FxTool' };
+if (typeof app.modifyPattern !== 'function') return { success: false, error: 'app.modifyPattern unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
 const __patCh = {};
 if (${S(p.params !== undefined)}) __patCh.params = __resolvePatParams(${S(p.params || {})});
 if (${S(p.members !== undefined)}) __patCh.members = __resolvePatMembers(${S(p.members)});
@@ -138,7 +138,7 @@ return Object.assign({ success: !!(__patRes && __patRes.ok) }, __patRes || {});`
     }
     case 'remove':
       return `
-if (typeof app.removePattern !== 'function') return { success: false, error: 'app.removePattern unavailable — update FxTool' };
+if (typeof app.removePattern !== 'function') return { success: false, error: 'app.removePattern unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
 const __hadPat = app.removePattern(${S(id)});
 return __hadPat ? { success: true, removed: ${S(id)} } : { success: false, error: ${S(`no pattern "${id}"`)} };`.trim();
     default:
@@ -704,7 +704,7 @@ function generateCreateItemCode(
 // Create LaTeX math equation item
 (async function() {
   if (typeof app.createEquation !== 'function') {
-    return ${olderStudioRefusalJs('app.createEquation unavailable — update FxTool', 'app.createEquation')};
+    return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
   const __eqRes = await app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
   const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
@@ -883,7 +883,7 @@ if (item) item.visible = ${createVisible};`;
   if (hasCreateScale) {
     code += `
 const __scale = (function(it) {
-  // A studio whose create() applies scale (FxTool #262) already has it: nothing to redo.
+  // A studio whose create() applies scale already has it: nothing to redo.
   const __want = ${JSON.stringify(createScale)};
   const __s0 = (it && it.scaling) || { x: 1, y: 1 };
   const __near = function(a, b) { return b === undefined || Math.abs(a - b) < 1e-6; };
@@ -1562,7 +1562,7 @@ function emitLifetime(itemExpr: string, bornAt: unknown, ttl: unknown): string {
   if (Array.isArray(it.data.keyframes) && it.data.keyframes.some(function(k) { return k && k._lifetime; })) {
     it.data.keyframes = it.data.keyframes.filter(function(k) { return !(k && k._lifetime); });
   }
-  // THE STUDIO'S OWN LIFETIME, WHEN IT HAS ONE (FxTool bf1a656b): same window,
+  // THE STUDIO'S OWN LIFETIME, WHEN IT HAS ONE: same window,
   // same tolerance, applied in the frame loop, on scrub and in export — and it
   // PERSISTS through save / reload, which the callback below cannot. Passed
   // straight through; the callback is only the fallback for older studios.
@@ -1768,7 +1768,7 @@ const _nf = app.itemRegistry.get(${ID});
 if (_nf && _nf.item) _nf.item.fillColor = null;`;
   }
 
-  // SKEW AND AFFINE, FOR MOCKUPS (round 9 HH). A box face or a phone screen in
+  // SKEW AND AFFINE, FOR MOCKUPS. A box face or a phone screen in
   // perspective-ish mockups is a shear / affine map; modify_item reported
   // skewX / shear / matrix as ignored and the only route was custom code.
   // Paper does both: item.shear(tan x, tan y) about the centre, and
@@ -1863,7 +1863,7 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   code += `
 app.historyManager.saveState();
 ${properties.content !== undefined ? `
-// CONTENT UNDER A CONTENT TRACK (round 10, 10.13): the keyframes set the text
+// CONTENT UNDER A CONTENT TRACK: the keyframes set the text
 // on every frame, so a direct edit is overwritten at once — it answered
 // success and changed nothing visible.
 const __ctItem = app.getItemById(${ID});
@@ -1871,7 +1871,7 @@ const __ctKeys = (__ctItem && __ctItem.data && Array.isArray(__ctItem.data.keyfr
   ? __ctItem.data.keyframes.filter(function(k) { return k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'content'); }).length : 0;` : ''}
 ${modDirection ? emitDirectionCheck(`app.getItemById(${ID})`, modDirection) : ''}${modTabular ? emitTabularCheck(`app.getItemById(${ID})`) : ''}${modTypography.length ? emitTypographyCheck(`app.getItemById(${ID})`, modTypography) : ''}${modFillOpacity ? emitFillOpacityCheck(`app.getItemById(${ID})`) : ''}${modStrokePos ? emitStrokePositionCheck(`app.getItemById(${ID})`, modStrokePos) : ''}
 ${typeof properties.imageStart === 'number' ? `
-// imageStart AS STORED (IMAGESTART37, modify route): the change answered success with nothing to read, and a studio
+// imageStart AS STORED (modify route): the change answered success with nothing to read, and a studio
 // that kept 0 was not said. Read back the way the import reads it, and compared with the ask.
 let __mpb = null;
 {
@@ -1919,7 +1919,7 @@ function generateDeleteItemCode(itemId: string): string {
 // the collaboration mutation event, and it resolves any ref form.
 (function () {
   if (typeof app.deleteItem !== 'function') {
-    return { success: false, error: 'app.deleteItem unavailable — update FxTool' };
+    return { success: false, error: 'app.deleteItem unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const ok = app.deleteItem(${ID});
   if (!ok) {
@@ -2155,7 +2155,7 @@ function customOptionWarningJs(relationType: unknown, params: unknown, key: 'war
     var cr = typeof window !== 'undefined' && window.__ppCustomRelations && window.__ppCustomRelations[${jsLiteral(relationType)}];
     if (!cr) return {};
     // A custom relation whose compute takes params whole cannot be checked key by key. That is said: a bogus option
-    // was stored in silence, where a built-in relation would have named it (RELWARN27, custom leg).
+    // was stored in silence, where a built-in relation would have named it (custom leg).
     if (!Array.isArray(cr.reads)) return { optionsNotChecked: ${JSON.stringify(keys)}, optionsNote: ${jsLiteral(relationType)} + ' is a custom relation whose code uses params as a whole, so which of these options it reads could not be checked. A misspelt option is stored and has no effect.' };
     var skip = ${JSON.stringify([...injected, ...RELATION_LOOP_PARAMS])};
     var un = ${JSON.stringify(keys)}.filter(function (k) { return cr.reads.indexOf(k) < 0 && skip.indexOf(k) < 0; });
@@ -2244,7 +2244,7 @@ function eventNameResolveJs(relationType: unknown, paramsVar: string): string {
   (function(p) {
     if (!p || typeof p.event !== 'string' || !p.event) return;
     // An id, not a name: getItemById also finds an item by its NAME, so a hit alone said 'done' was an id and the
-    // name was never resolved (ONCOMP35: no eventResolvedTo in eight sessions). Only an exact registry id counts.
+    // name was never resolved (no eventResolvedTo in eight sessions). Only an exact registry id counts.
     const __hit = app.getItemById(p.event);
     if (__hit && __hit.data && (__hit.data.registryId === p.event || __hit.data.id === p.event)) return;
     const ids = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [])
@@ -2309,7 +2309,7 @@ function generateAddRelationCode(
     if (bad.length) {
       return { success: false, relationType: ${jsLiteral(relationType)}, error: bad.map(function(id) { return JSON.stringify(id); }).join(' and ')
         + ' ' + (bad.length > 1 ? 'are not items' : 'is not an item') + ' on the canvas, so the relation would be stored and skipped every frame. Check the id (pinepaper_get_items lists them).'
-        // A stick figure's id is the prefix of its parts, not an item (SPRINGSTICK40): name a part that is one.
+        // A stick figure's id is the prefix of its parts, not an item: name a part that is one.
         + bad.filter(function(id) { return app._isKnownRelationEndpoint(norm(id + '_torso')); }).map(function(id) { return ' ' + JSON.stringify(id) + ' is the id of a stick figure, which is the prefix of its parts: relate to a part, such as ' + JSON.stringify(id + '_torso') + ' or ' + JSON.stringify(id + '_head') + '.'; }).join('') };
     }
   }
@@ -2572,7 +2572,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   const __mr = ${ref ? `${ITEM_REF_ID_JS}(${jsLiteral(ref)})` : 'null'};
   const params = ${JSON.stringify(params)};
   const hasPoints = Array.isArray(params.path) && params.path.length >= 2;
-  // A STUDIO THAT RIDES THE PATH ITSELF. From FxTool c16c9dd3 the rule
+  // A STUDIO THAT RIDES THE PATH ITSELF. In a newer studio the rule
   // declares duration / delay / offset and, with a path item as its target and
   // no points, follows that path's LIVE geometry on the playhead. Sampling it
   // into static points here would shadow that, so on such a build everything
@@ -2618,8 +2618,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   }` : ''}
   // AN EQUATION ROUTE WITH A DURATION (queue item 22, ORBITDUR). There are no
   // points here to turn a duration into speed, so it was dropped and the curve
-  // ran at the default speed. A studio whose rule times an equation (FxTool
-  // claude/engine-core-queue: its equation param says duration times it) gets
+  // ran at the default speed. A studio whose rule times an equation (its equation param says duration times it) gets
   // duration, and delay on the same playhead clock instead of a window (a
   // window would start the timed ride part-way through). An older studio hands
   // a timed equation to the arm that cannot read one and loses the curve, so it
@@ -3179,15 +3178,15 @@ function generateKeyframeAnimateCode(
   // merge support — an older engine takes the option and replaces anyway.
   const __ki = _target && (_target.item || _target);
   const __prev = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return k && k.time; }) : [];
-  // SQUASH35: a merge whose new key lands on an existing key's time takes the new key's easing, in silence. The
+  // a merge whose new key lands on an existing key's time takes the new key's easing, in silence. The
   // earlier keys' easings, by time, so a collision that changed one can be named.
   const __prevEase = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return [k && k.time, (k && k.easing) || 'linear']; }) : [];
   const __opts = ${JSON.stringify(opts)};
 ${guard.before}
-  // A ROTATION TRACK ON A HORIZONTALLY FLIPPED ITEM (FLIPKEY0). The studio stores that flip as a vertical mirror plus
+  // A ROTATION TRACK ON A HORIZONTALLY FLIPPED ITEM. The studio stores that flip as a vertical mirror plus
   // a half turn, and a rotation key replaces rotation outright, so a key at 0 drew the item flipped vertically.
   // Read before the keys are added. A vertical flip is stored with no rotation and is not affected.
-  // @engine-surface-exempt _preservesFlipRotation — capability flag added in FxTool FLIPKEY0 PR, strictly compared === true
+  // @engine-surface-exempt _preservesFlipRotation — capability flag, strictly compared === true
   const __flipRot = ${keyframes.some((k) => k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'rotation')) ? `(function() {
     try {
       if (app._preservesFlipRotation === true) return null;
@@ -3433,16 +3432,16 @@ const GET_ITEMS_ENTRY_JS = `entry => {
   const r2 = (v) => Math.round(v * 1000) / 1000;
   // An image always says its scale and drawn size, and so does anything with a keyed scale: left out at 1, the field
   // vanished from a masked import (a group at scaling 1) and from an import whose scale track sat at 1 when read
-  // (NATIVEMASK170, IMGSCALE170), which read as "no scale" rather than "scale 1".
+  // which read as "no scale" rather than "scale 1".
   const isImage = entry.type === 'image' || it.className === 'Raster' || !!(it.data && it.data.masked);
   const scaleKeyed = Array.isArray(it.data?.keyframes) && it.data.keyframes.some(k => k && k.properties && ('scale' in k.properties || 'scaleX' in k.properties || 'scaleY' in k.properties));
   if (it.scaling && (isImage || scaleKeyed || Math.abs(it.scaling.x - 1) > 1e-6 || Math.abs(it.scaling.y - 1) > 1e-6)) out.scale = { x: r2(it.scaling.x), y: r2(it.scaling.y) };
   if (isImage && it.bounds) out.size = { width: r2(it.bounds.width), height: r2(it.bounds.height) };
   if (typeof it.rotation === 'number' && Math.abs(it.rotation) > 1e-6) out.rotation = r2(it.rotation);
   if (typeof it.opacity === 'number' && it.opacity !== 1) out.opacity = r2(it.opacity);
-  // The mask an import was given (MASKMASK170: the import's reply said it and the list did not).
+  // The mask an import was given (the import's reply said it and the list did not).
   if (it.data && it.data.masked && it.data.maskType) out.mask = it.data.maskType;
-  // An animated image's playback as stored (IMAGESTART37: imageStart was nowhere to be read). Images only.
+  // An animated image's playback as stored (imageStart was nowhere to be read). Images only.
   if ((entry.type === 'image' || it.className === 'Raster') && typeof app.getImagePlayback === 'function') {
     try { const pb = app.getImagePlayback(it); if (pb) out.playback = pb; } catch (_) { /* a read never fails the list */ }
   }
@@ -3560,7 +3559,7 @@ function generatePlayTimelineCode(
 // pp:TimeScale — the rate the scene clock runs at.
 (function() {
   if (typeof app.setTimeScale !== 'function') {
-    return { success: false, error: 'app.setTimeScale unavailable — update FxTool' };
+    return { success: false, error: 'app.setTimeScale unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   // Changing the rate rebases the clock so the CURRENT position is preserved;
   // without that, doubling the rate mid-play jumps the playhead to twice its
@@ -3576,7 +3575,7 @@ function generatePlayTimelineCode(
       return `
 (function() {
   if (typeof app.getTimeScale !== 'function') {
-    return { success: false, error: 'app.getTimeScale unavailable — update FxTool' };
+    return { success: false, error: 'app.getTimeScale unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   return { success: true, action: 'get_time_scale', rate: app.getTimeScale() };
 })();
@@ -3585,7 +3584,7 @@ function generatePlayTimelineCode(
       return `
 (function() {
   if (typeof app.getProgress !== 'function') {
-    return { success: false, error: 'app.getProgress unavailable — update FxTool' };
+    return { success: false, error: 'app.getProgress unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   return { success: true, action: 'get_progress', progress: app.getProgress() };
 })();
@@ -3595,7 +3594,7 @@ function generatePlayTimelineCode(
 // Seek by proportion rather than by seconds — the unit a scrubber has.
 (function() {
   if (typeof app.setProgress !== 'function') {
-    return { success: false, error: 'app.setProgress unavailable — update FxTool' };
+    return { success: false, error: 'app.setProgress unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const time = app.setProgress(${S(extra?.progress ?? 0)});
   return { success: true, action: 'set_progress', progress: ${S(extra?.progress ?? 0)}, time };
@@ -3605,7 +3604,7 @@ function generatePlayTimelineCode(
       return `
 (function() {
   if (typeof app.listScrubAnchors !== 'function') {
-    return { success: false, error: 'app.listScrubAnchors unavailable — update FxTool' };
+    return { success: false, error: 'app.listScrubAnchors unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const anchors = app.listScrubAnchors();
   return { success: true, action: 'list_scrub_anchors', count: anchors.length, anchors };
@@ -3617,7 +3616,7 @@ function generatePlayTimelineCode(
 // pp:InputDrivenPlayback — drive the timeline from scroll instead of a clock.
 (function() {
   if (typeof app.bindTimelineToScroll !== 'function') {
-    return { success: false, error: 'app.bindTimelineToScroll unavailable — update FxTool' };
+    return { success: false, error: 'app.bindTimelineToScroll unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const cfg = ${S(scroll)};
   // The listener holds the app instance, so rebinding without unbinding leaks
@@ -3684,9 +3683,9 @@ app.stopKeyframeTimeline();
 (function() {
   const t = ${time || 0};
   if (typeof app.sceneAt === 'function') { app.sceneAt(t); return { success: true, action: 'seek', time: t, deterministic: true }; }
-  // Fallback for older FxTool builds without sceneAt
+  // Fallback for older studio builds without sceneAt
   app.setPlaybackTime(t);
-  return { success: true, action: 'seek', time: t, deterministic: false, note: 'app.sceneAt unavailable — used setPlaybackTime (keyframe state only); update FxTool for deterministic relations/generators' };
+  return { success: true, action: 'seek', time: t, deterministic: false, note: 'app.sceneAt unavailable — used setPlaybackTime (keyframe state only); the studio page is older than this tool: reload it with pinepaper_refresh_page, or update a local studio, for deterministic relations/generators' };
 })();
 `.trim();
       }
@@ -3862,10 +3861,10 @@ function generateExportSVGCode(options?: ExportSvgInput): string {
   if (!hasDocOpts) {
     return `
 // Export animated SVG. An export that produced nothing is a failure, named, not a success with an empty string.
-// A studio without exportAnimatedSVG gets the older-studio refusal, not "is not a function" (review of #102, C7).
+// A studio without exportAnimatedSVG gets the older-studio refusal, not "is not a function".
 const svgString = typeof app.exportAnimatedSVG === 'function' ? app.exportAnimatedSVG() : undefined;
 (typeof app.exportAnimatedSVG !== 'function')
-  ? ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update FxTool', 'app.exportAnimatedSVG')}
+  ? ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update the studio', 'app.exportAnimatedSVG')}
   : (typeof svgString !== 'string' || svgString.length === 0)
     ? ({ success: false, step: 'export', error: 'export failed at the export step: exportAnimatedSVG returned ' + (svgString === '' ? 'an empty string' : (svgString === null ? 'null' : typeof svgString)) + ', so there is no SVG to return' })
     : ({ success: true, svgString, hasAnimations: svgString.includes('<animate') });
@@ -3901,13 +3900,13 @@ const svgString = typeof app.exportAnimatedSVG === 'function' ? app.exportAnimat
     };
   }
   if (opts.auditOnly) {
-    return ${olderStudioRefusalJs('app.exportEngine.exportSVGDocument unavailable — update FxTool for SVG parity audits.', 'app.exportEngine.exportSVGDocument')};
+    return ${olderStudioRefusalJs('app.exportEngine.exportSVGDocument unavailable — update the studio for SVG parity audits.', 'app.exportEngine.exportSVGDocument')};
   }
   const __asked = Object.keys(opts).filter(function(k) { return k !== 'animated'; });
   const __staticMissing = opts.animated === false && !(typeof app.exportStaticSVG === 'function');
   // A studio with neither export threw "app.exportAnimatedSVG is not a function" here.
   if (typeof app.exportAnimatedSVG !== 'function' && !(opts.animated === false && typeof app.exportStaticSVG === 'function')) {
-    return ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update FxTool', 'app.exportEngine.exportSVGDocument or app.exportAnimatedSVG')};
+    return ${olderStudioRefusalJs('app.exportAnimatedSVG unavailable — update the studio', 'app.exportEngine.exportSVGDocument or app.exportAnimatedSVG')};
   }
   if (__staticMissing) __asked.push('animated');
   const svgString = opts.animated === false && typeof app.exportStaticSVG === 'function'
@@ -4189,7 +4188,7 @@ function withBrandDefaults(code: string, itemType: string, props: Record<string,
   const anchor = 'const itemId = item.data.registryId;';
   if (!code.includes(anchor)) return code;
   const patch = `
-// Active brand (D69): fill in what this call did not name.
+// Active brand: fill in what this call did not name.
 const __bk = (typeof window !== 'undefined' && window.__ppActiveBrand) || null;
 let __brand = null;
 if (__bk && __bk.colors && app.modifyItem) {
@@ -4210,9 +4209,9 @@ if (__bk && __bk.colors && app.modifyItem) {
  */
 type ItemSetters = { screenSpace?: boolean; stepTiming?: unknown; counter?: unknown };
 const ITEM_SETTERS = [
-  { key: 'screenSpace', fn: 'setScreenSpace', what: 'screen-space (HUD) items', since: 'D20' },
-  { key: 'stepTiming', fn: 'setStepTiming', what: 'step timing', since: 'D11' },
-  { key: 'counter', fn: 'setCounter', what: 'counters', since: 'D70' },
+  { key: 'screenSpace', fn: 'setScreenSpace', what: 'screen-space (HUD) items' },
+  { key: 'stepTiming', fn: 'setStepTiming', what: 'step timing' },
+  { key: 'counter', fn: 'setCounter', what: 'counters' },
 ] as const;
 
 /** Lift screenSpace / hud / stepTiming out of a properties bag (mutated), explicit fields winning. */
@@ -4241,7 +4240,7 @@ function hasItemSetters(s: ItemSetters): boolean {
 /** Statements: refuse, before anything changes, when a requested setter is missing. */
 function itemSettersPreflightJs(s: ItemSetters): string {
   return ITEM_SETTERS.filter((d) => (s as Record<string, unknown>)[d.key] !== undefined).map((d) =>
-    `  if (typeof app.${d.fn} !== 'function') { return { success: false, error: 'this studio has no ${d.what} (app.${d.fn}) — it predates FxTool ${d.since}; nothing was changed.' }; }`,
+    `  if (typeof app.${d.fn} !== 'function') { return { success: false, error: 'this studio has no ${d.what} (app.${d.fn}) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio); nothing was changed.' }; }`,
   ).join('\n');
 }
 
@@ -4478,7 +4477,7 @@ ${body}
 (async function() {
   const results = [];
   const errors = [];
-  // An older studio's refusal: its short sentence per item, what to do said once (review of #102, B4).
+  // An older studio's refusal: its short sentence per item, what to do said once.
   let advice = null;
   const older = function (index, r) {
     const full = String(r.error || '');
@@ -4972,7 +4971,7 @@ export class PinePaperCodeGenerator {
       return `
 // Adopt relation preset ${jsLiteral(validated.presetId)} on ${jsLiteral(validated.sourceId)}
 (async function() {
-  if (typeof app.applyRelationPreset !== 'function') { return { success: false, error: 'app.applyRelationPreset unavailable — update FxTool' }; }
+  if (typeof app.applyRelationPreset !== 'function') { return { success: false, error: 'app.applyRelationPreset unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.applyRelationPreset(${ITEM_REF_ID_JS}(${jsLiteral(validated.sourceId)}), ${JSON.stringify(validated.presetId)}, ${JSON.stringify(validated.presetValues ?? {})});
   if (!r || r.ok === false) {
     const why = (r && Array.isArray(r.errors))
@@ -5080,7 +5079,7 @@ export class PinePaperCodeGenerator {
     const easingCheck = missingEasingsJs(validated.keyframes);
     if (!holds && !easingCheck) return code;
     const checks: string[] = [];
-    if (holds) checks.push(`  if (!(typeof app.setStepTiming === 'function')) { return { success: false, error: 'this studio has no hold keys (interpolation: \\'hold\\') — it predates FxTool D11; nothing was written. Use two keys a frame apart for a cut.' }; }`);
+    if (holds) checks.push(`  if (!(typeof app.setStepTiming === 'function')) { return { success: false, error: 'this studio has no hold keys (interpolation: \\'hold\\') — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio); nothing was written. Use two keys a frame apart for a cut.' }; }`);
     if (easingCheck) checks.push(easingCheck);
     // The hold probe always answered a promise; an easing check alone keeps
     // the call as synchronous as the code it wraps.
@@ -5219,7 +5218,7 @@ ${asReturningBody(code)}
 // Create LaTeX equation
 (async function() {
   if (typeof app.createEquation !== 'function') {
-    return ${olderStudioRefusalJs('app.createEquation unavailable — update FxTool', 'app.createEquation')};
+    return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
   const __res = await app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
   const itemId = typeof __res === 'string' ? __res : (__res && __res.data && __res.data.registryId);
@@ -5246,7 +5245,7 @@ ${asReturningBody(code)}
 // Morph LaTeX equation terms between two items
 (async function() {
   if (typeof app.morphEquation !== 'function') {
-    return ${olderStudioRefusalJs('app.morphEquation unavailable — update FxTool', 'app.morphEquation')};
+    return ${olderStudioRefusalJs('app.morphEquation unavailable — update the studio', 'app.morphEquation')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
   const r = await app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
@@ -5261,7 +5260,7 @@ ${asReturningBody(code)}
 // Create math ValueTracker
 (async function() {
   if (typeof app.createValueTracker !== 'function') {
-    return ${olderStudioRefusalJs('app.createValueTracker unavailable — update FxTool', 'app.createValueTracker')};
+    return ${olderStudioRefusalJs('app.createValueTracker unavailable — update the studio', 'app.createValueTracker')};
   }
   const t = await app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
   return { success: true, action: 'create_tracker', name: ${JSON.stringify(input.name)}, tracker: t };
@@ -5272,7 +5271,7 @@ ${asReturningBody(code)}
 // Keyframe-animate math ValueTracker
 (async function() {
   if (typeof app.animateValueTracker !== 'function') {
-    return ${olderStudioRefusalJs('app.animateValueTracker unavailable — update FxTool', 'app.animateValueTracker')};
+    return ${olderStudioRefusalJs('app.animateValueTracker unavailable — update the studio', 'app.animateValueTracker')};
   }
   const r = await app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
   return { success: true, action: 'animate_tracker', name: ${JSON.stringify(input.name)}, result: r };
@@ -5282,7 +5281,7 @@ ${asReturningBody(code)}
 // Read math ValueTracker value
 (function() {
   if (typeof app.getValueTrackerValue !== 'function') {
-    return ${olderStudioRefusalJs('app.getValueTrackerValue unavailable — update FxTool', 'app.getValueTrackerValue')};
+    return ${olderStudioRefusalJs('app.getValueTrackerValue unavailable — update the studio', 'app.getValueTrackerValue')};
   }
   const val = app.getValueTrackerValue(${JSON.stringify(input.name)}${input.time !== undefined ? `, ${JSON.stringify(input.time)}` : ''});
   return { success: true, action: 'get_tracker', name: ${JSON.stringify(input.name)}, value: val };
@@ -5315,7 +5314,7 @@ ${asReturningBody(code)}
 // Register dynamic alwaysRedraw item
 (async function() {
   if (typeof app.alwaysRedraw !== 'function') {
-    return ${olderStudioRefusalJs('app.alwaysRedraw unavailable — update FxTool', 'app.alwaysRedraw')};
+    return ${olderStudioRefusalJs('app.alwaysRedraw unavailable — update the studio', 'app.alwaysRedraw')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
   const r = await app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
@@ -5527,7 +5526,7 @@ throw new Error('Either svgString or url must be provided');
     edgeCount: edges.length,
     // CANVAS ids, the ones auto_layout / animate / add_relation take. The
     // engine's own nodeIds are the MERMAID ids (A, B…), which resolve to
-    // nothing on the canvas (gate D45). Newer engines return nodeItemIds;
+    // nothing on the canvas. Newer engines return nodeItemIds;
     // otherwise they are read off the registered nodes.
     nodeItemIds: Array.isArray(result.nodeItemIds) && result.nodeItemIds.length
       ? result.nodeItemIds
@@ -5564,7 +5563,7 @@ throw new Error('Either svgString or url must be provided');
   if (!app.exportCanvasOntology) {
     return {
       success: false,
-      error: 'app.exportCanvasOntology not available — requires FxTool with canvas-ontology promotion. Falling back to pinepaper_get_items is acceptable but loses the triples representation.',
+      error: 'app.exportCanvasOntology not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio). Falling back to pinepaper_get_items is acceptable but loses the triples representation.',
     };
   }
   const ctx = app.exportCanvasOntology(${optsJson});
@@ -5619,7 +5618,7 @@ throw new Error('Either svgString or url must be provided');
   if (typeof app.validateScene !== 'function' || typeof app.validateOp !== 'function') {
     return {
       success: false,
-      error: 'app.validateScene/validateOp not available — requires FxTool with OntologyValidator v1 (commit 7f151f4 or later).',
+      error: 'app.validateScene/validateOp not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).',
     };
   }
   var mode = ${JSON.stringify(mode)};
@@ -5982,7 +5981,7 @@ results.error = 'refused ' + results.relationsRefused.length + ' relation(s): ' 
   if (sourceId && targetId) {
     const params = ${paramsStr};
     ${eventNameResolveJs(type, 'params')}
-    // A refused relation is not listed as made (owner rule 1).
+    // A refused relation is not listed as made.
     if (app.addRelation(sourceId, targetId, ${jsLiteral(type)}, params)) {
       results.relations.push(Object.assign({ source: ${jsLiteral(source)}, target: ${jsLiteral(target)}, type: ${jsLiteral(type)} }, __ev.eventResolvedTo ? { eventResolvedFrom: __ev.eventResolvedFrom, eventResolvedTo: __ev.eventResolvedTo } : {}));
       if (__ev.warning) (results.optionWarnings = results.optionWarnings || []).push(__ev.warning);
@@ -6296,7 +6295,7 @@ return { layoutType: ${jsLiteral(layoutType)}, itemsAffected: items.length, succ
 const category = ${categoryFilter};
 // The library is the registry; diagramSystem has no getAvailableShapes.
 const _lib = app.diagramSystem?.shapeLibrary;
-if (!_lib) throw new Error('app.diagramSystem.shapeLibrary unavailable — update FxTool');
+if (!_lib) throw new Error('app.diagramSystem.shapeLibrary unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)');
 const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
 
 ({ shapes, count: shapes.length, category: ${categoryFilter} || 'all' });
@@ -6313,8 +6312,7 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
     return `
 // Update connector: ${oneLine(connectorId)}
 (function() {
-  // CONNECTORS LIVE IN THE DIAGRAM SYSTEM, NOT THE ITEM REGISTRY (gate D1,
-  // 1.6.19): getItemById never resolves the id connect returned.
+  // CONNECTORS LIVE IN THE DIAGRAM SYSTEM, NOT THE ITEM REGISTRY : getItemById never resolves the id connect returned.
   const __cid = ${JSON.stringify(connectorId)};
   const ds = app.diagramSystem;
   const connector = ds && typeof ds.getConnector === 'function' ? ds.getConnector(__cid) : null;
@@ -6366,7 +6364,7 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
 
     return `
 // Remove connector: ${oneLine(connectorId)}
-// Resolved through the diagram system (gate D1, 1.6.19), as update_connector is.
+// Resolved through the diagram system (1.6.19), as update_connector is.
 const __cid = ${JSON.stringify(connectorId)};
 const connector = (app.diagramSystem && app.diagramSystem.getConnector(__cid)) || app.getItemById(__cid);
 if (!connector) throw new Error('Connector not found: ' + __cid);
@@ -6473,7 +6471,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
 `;
     } else {
       code += `
-  // BOUND THE BOARD IT REPORTS (gate D57). An UNBOUNDED canvas still answers
+  // BOUND THE BOARD IT REPORTS. An UNBOUNDED canvas still answers
   // getCanvasSize with its 1920x1080 fallback, which is what this job reports
   // and what every sizing rule here is relative to; but its stills export the
   // artwork's bounds plus a margin (432x232 for one rectangle), while video
@@ -6494,7 +6492,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // Capture initial canvas ontology so the agent has baseline context
   // without a follow-up pinepaper_get_canvas_ontology call. After
   // clearCanvas this is a tiny empty-state payload; with clearCanvas:false
-  // it captures whatever's already on the canvas. Older FxTool builds
+  // it captures whatever's already on the canvas. Older studio builds
   // without exportCanvasOntology produce an _ontologyUnavailable: true
   // marker so the agent knows to fall back to pinepaper_get_items.
   let _ontology = null;
@@ -6546,7 +6544,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     let code = `
 // End agent job
 (async function() {
-  // Close the studio's job (D92). It never reloads.
+  // Close the studio's job. It never reloads.
   try { if (typeof window !== 'undefined' && window.PinePaperAgent && window.PinePaperAgent.endJob) window.PinePaperAgent.endJob(); } catch (_) { /* older studio */ }
   const result = {
     success: true,
@@ -6622,7 +6620,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (item.shadowColor || item.shadowBlur) analysis.hasShadows = true;
   });
 
-  // FxTool has no animationManager — animations are detected via item.data.animationType walk above
+  // The studio has no animationManager — animations are detected via item.data.animationType walk above
   // Check timeline for active animations
   if (app.timelineState?.isPlaying || app.animatedItems?.size > 0) {
     analysis.hasAnimations = true;
@@ -6785,10 +6783,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       || 'the operation reported failure without naming a reason';
   };
   // $N is the Nth item THIS batch made (the documented contract): create and group ops take a slot each, in op
-  // order (O2, mcp-server#29: a group is an item every later op addresses, and it had no slot). The
+  // order (mcp-server#29: a group is an item every later op addresses, and it had no slot). The
   // previous batch's ids are kept only to name the right id when a $N reaches
   // past what this batch has made: picking it silently shifted every $N in a
-  // batch that also creates (B115 follow-up).
+  // batch that also creates.
   const itemIds = [];
   const __createdPatterns = [];
   const __prevBatchIds = ((typeof window !== 'undefined' && window.__pinepaper_batch_item_ids) || []).slice();
@@ -6805,7 +6803,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // A failure's words, never "undefined" for a thrown non-Error.
   const _why = (e, fb) => (e && typeof e.message === 'string' && e.message.trim()) ? e.message
     : (typeof e === 'string' && e.trim()) ? e : fb;
-  // THE SCENE LINT AFTER THE CODE (FxTool lintScene().warnings): what the scene will show wrong without anything
+  // THE SCENE LINT AFTER THE CODE (lintScene().warnings): what the scene will show wrong without anything
   // failing (a centred title that runs out of the frame). Carried out under __ppLint; the server moves it beside the
   // result. A studio without lintScene says nothing.
   const __ppLintNow = function () {
@@ -6818,7 +6816,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     }
   };
   // AN OLDER STUDIO'S REFUSAL (code STUDIO_TOO_OLD) keeps its code, its build and what is missing on the op, and its
-  // short sentence as the op's reason; the advice (what to do) is said once, on the batch (review of #102, B4).
+  // short sentence as the op's reason; the advice (what to do) is said once, on the batch.
   const _older = (v) => {
     if (!v || typeof v !== 'object' || v.code !== ${JSON.stringify(STUDIO_TOO_OLD_CODE)}) return null;
     const full = String(v.error || '');
@@ -7203,7 +7201,7 @@ if (!source) throw new Error('Source not found: ' + sourceId);
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}const __relOpts = ${relOpts};
 ${eventNameResolveJs(op.relationType, '__relOpts')}
 const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
-// NOT BOUND IS NOT A SUCCESS (owner rule 1, B119). addRelation answers false
+// NOT BOUND IS NOT A SUCCESS. addRelation answers false
 // when it refuses — spring_follow "not loaded yet" — and this op returned
 // { relationId: false } with nothing marking it failed, so the batch said
 // success over a relation that does not exist.
@@ -7476,7 +7474,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 // Read export chunk at ${oneLine(offset)}
 (async function() {
   if (!app.exportEngine || typeof app.exportEngine.readExport !== 'function') {
-    return { ok: false, reason: 'app.exportEngine.readExport unavailable — update FxTool' };
+    return { ok: false, reason: 'app.exportEngine.readExport unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   return await app.exportEngine.readExport(${JSON.stringify(exportId)}, ${JSON.stringify(range)});
 })();`.trim();
@@ -7496,7 +7494,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 // What the export store is holding
 (async function() {${ENSURE_EXPORT_ENGINE}
   if (!app.exportEngine || typeof app.exportEngine.listExports !== 'function') {
-    return { ok: false, reason: 'app.exportEngine.listExports unavailable — update FxTool' };
+    return { ok: false, reason: 'app.exportEngine.listExports unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   return { ok: true, exports: await app.exportEngine.listExports() };
 })();`.trim();
@@ -7513,7 +7511,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 // Release held export
 (async function() {
   if (!app.exportEngine || typeof app.exportEngine.releaseExport !== 'function') {
-    return { ok: false, reason: 'app.exportEngine.releaseExport unavailable — update FxTool' };
+    return { ok: false, reason: 'app.exportEngine.releaseExport unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   return await app.exportEngine.releaseExport(${JSON.stringify(exportId)});
 })();`.trim();
@@ -7706,7 +7704,7 @@ ${fmt === 'scc' ? `  return { success: true, format: 'scc', sccCues: cues, cues:
 // Export: the soundtrack on its own, rendered offline
 (async function() {${ENSURE_EXPORT_ENGINE}
   if (typeof app.renderSoundtrackWav !== 'function') {
-    return { success: false, format: 'wav', error: 'app.renderSoundtrackWav unavailable — update FxTool. This build cannot export audio on its own; mp4/webm still mux the soundtrack into the video.' };
+    return { success: false, format: 'wav', error: 'app.renderSoundtrackWav unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio). This build cannot export audio on its own; mp4/webm still mux the soundtrack into the video.' };
   }
   // EXACT, not estimated. Uncompressed PCM is header + rate x bytes x channels
   // x seconds, so a model is not needed and would only be less true. The mix
@@ -7831,21 +7829,21 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
 
   // TRANSPARENCY THE FORMAT CANNOT CARRY. A scene with no background exported
   // to webm came out on BLACK while the engine's check said it lost nothing
-  // (round 7, 8.12). Only said when the scene is evidently transparent — no
+  //. Only said when the scene is evidently transparent — no
   // solid CSS background colour AND nothing in the background layer — so a
   // generator or pattern backdrop never trips it.
   function alphaLoss(fmt) {
     try {
       if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp' || format === 'auto') && transparent !== true && !region ? (format === 'auto' ? ", 'png', 'webp'" : `, ${jsLiteral(format)}`) : ''}].indexOf(fmt) === -1) return [];
-      // A WHOLE-BOARD png / webp still is filled too (STILLALPHA171): the studio paints an unset page with its page
+      // A WHOLE-BOARD png / webp still is filled too: the studio paints an unset page with its page
       // colour unless the export asks for alpha or the page is marked transparent. It said nothing, and the note
       // read "loses nothing to png", for a scene whose apng was 96% clear. Only where the studio can say which.
       if ((fmt === 'png' || fmt === 'webp') && !(typeof app.isPageTransparent === 'function' && app.isPageTransparent() === false)) return [];
       const bg = app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor;
       const hasColor = !!bg && !/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(bg);
       const hasBgItems = !!(app.patternGroup && app.patternGroup.children && app.patternGroup.children.length);
-      // A 3D world under the canvas IS the background: since FxTool #50
-      // (747315e3) jpg/webp stills composite it, so nothing turns white/black.
+      // A 3D world under the canvas IS the background: since the studio's 3D worlds
+      // jpg/webp stills composite it, so nothing turns white/black.
       const hasWorld = !!app._world3d;
       // So does a styled scene: one raster sized to COVER the frame (gate run 3:
       // every export after styled_scene warned of black areas it does not have).
@@ -7855,7 +7853,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       // The fill is the studio's page colour, not black: every opaque export
       // path asks the engine's _pageColor, which is white when no page colour
       // is set (an older engine fell back to black for video). An apng was
-      // measured white (bitrate sweep, 11.02), so name the page colour, not a hue.
+      // measured white (bitrate sweep), so name the page colour, not a hue.
       return [{ code: 'alpha_dropped', message: fmt === 'apng'
         ? 'apng with transparent: false and no background colour: the frames are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or drop transparent: false to keep the alpha.'
         : fmt === 'jpg'
@@ -7865,7 +7863,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
         : fmt + ' is exported without transparency and this scene has no background, so transparent areas are filled with the studio page colour (white in current studios), not a colour this scene chose. Set a background colour, or export apng (animated, full alpha) or png with transparent: true to keep it.' }];
     } catch (e) { return []; }
   }
-  // TEXT THAT DOES NOT FIT (FxTool 661224ef: textOverflowReport) — text past
+  // TEXT THAT DOES NOT FIT (textOverflowReport) — text past
   // its fit box at the minimum size, or off the frame. The pre-batch check for
   // certificates, speaker cards and localised variants, on every export.
   function textOverflow() {
@@ -7885,7 +7883,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       const r = app.exportEngine.exportFidelity(fmt);
       if (!r) { return { fidelity: { available: false, reason: 'the fidelity check returned nothing.', ...(own.length ? { warnings: own } : {}) } }; }
       const warnings = (r.warnings || []).concat(own);
-      // A FORMAT WITH NO AUDIO TRACK DROPS THE SOUNDTRACK (AUDFALSE37). The studio says so for gif, png, pdf and svg;
+      // A FORMAT WITH NO AUDIO TRACK DROPS THE SOUNDTRACK. The studio says so for gif, png, pdf and svg;
       // apng, webp and jpg came back "this scene loses nothing" for a scene with a soundtrack. Said once, by code.
       try {
         const __noAudio = ['gif', 'apng', 'webp', 'png', 'jpg', 'jpeg', 'pdf', 'svg'].indexOf(fmt) >= 0;
@@ -7894,7 +7892,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
           warnings.push({ code: 'audio', message: 'A ' + fmt.toUpperCase() + ' carries no audio, so the soundtrack of this scene will be missing. Export mp4 or webm to keep it, or wav for the audio on its own.' });
         }
       } catch (_) { /* no verdict without the audio check */ }
-      // A STILL OF A MOVING SCENE (WEBPFID37). A studio before the fix left webp and jpg out of its still-format rule and
+      // A STILL OF A MOVING SCENE. A studio before the fix left webp and jpg out of its still-format rule and
       // said "loses nothing to webp" for a scene its own check had found animated. Said by code from that same check.
       try {
         const __still = ['png', 'webp', 'jpg', 'jpeg', 'pdf'].indexOf(fmt) >= 0;
@@ -7932,7 +7930,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       quality,
       width: dimensions.width,
       height: dimensions.height,${format === 'gif' && maxBytes !== undefined ? `
-      // The studio runs the GIF budget rule over its size model when it is given the budget (ESTGIF37).
+      // The studio runs the GIF budget rule over its size model when it is given the budget.
       maxBytes: ${maxBytes},` : ''}${motionBlur ? `
       // The estimate reports renders (frames x subframes) and renderCost.
       motionBlur: ${JSON.stringify(motionBlur)},` : ''}
@@ -7945,7 +7943,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       fps: settings.fps,
       dimensions: dimensions.width + 'x' + dimensions.height,
       estimate: est,
-      // WHAT THE ESTIMATE DOES NOT RUN (ESTGIF37, ESTSUB37). It models the size; it does not run the encoder or the
+      // WHAT THE ESTIMATE DOES NOT RUN. It models the size; it does not run the encoder or the
       // GIF budget, so a GIF with maxBytes (shrunk to fit, up to three tries) and an mp4 the browser cannot encode at
       // this size (delivered as WebM, format_substituted) came back with a size and dimensions the export did not keep.
       // A studio that ran one (est.budget, est.delivery) answered it: only what it did not run is listed.
@@ -7963,14 +7961,14 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
 
   // Resolve camera-view framing dims when requested. Reads the first
   // camera_animates keyframe's zoom and divides the canvas dims by it
-  // (mirrors the camera-view framing block in FxTool's
+  // (mirrors the camera-view framing block in the engine's
   // ExportEngine.showVideoExportOptions). Cited by METHOD, not by line: the
   // previous citation named a line range that had rotted to point at
   // DPI/canvas-size code in a file nobody here edits. A cross-file line range
   // cannot be kept accurate — it breaks on any edit above it — so this repo
   // does not use them. Camera animation still
   // drives motion during export — framing only fixes the output frame.
-  // THE SCENE LINT, BEFORE THE EXPORT (FxTool lintScene().warnings): what the file will show wrong without
+  // THE SCENE LINT, BEFORE THE EXPORT (lintScene().warnings): what the file will show wrong without
   // anything failing — a centre-anchored text that runs out of the frame exports as "IGNAL" for "SIGNAL". Read from the
   // scene as it is, never a refusal; a studio without the rule says nothing, a lint that throws says so.
   const __lint = (function () {
@@ -8095,18 +8093,18 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       try { __L.applyLifetimes(__stillT !== null ? __stillT : (typeof app.playbackTime === 'number' ? app.playbackTime : 0)); } catch (_) { /* the still renders either way */ }
     }
   }
-  // The engine's report on the audio track of THIS export (FxTool b41860aa:
-  // encoder delay compensated, padding past the picture dropped). Cleared
+  // The engine's report on the audio track of THIS export
+  // (encoder delay compensated, padding past the picture dropped). Cleared
   // first so a report left by an earlier export is never read as this one's.
   const __vx = app.exportEngine && app.exportEngine.videoExporter;
   if (__vx && 'lastAudioReport' in __vx) __vx.lastAudioReport = null;
   if (__vx && 'lastVideoReport' in __vx) __vx.lastVideoReport = null;
-  // A STILL AT A CHOSEN MOMENT (round 7 X, 1.57). Without this a png is
+  // A STILL AT A CHOSEN MOMENT. Without this a png is
   // whatever frame the playhead is on — two identical builds gave PNGs that
   // differed in the animated streak while their MP4s were byte-identical.
   // Seek, render, and put the playhead back afterwards.
   const __prevT = typeof app.playbackTime === 'number' ? app.playbackTime : 0;
-  // A PDF STILL HOLDS ITS MOMENT (PDFEXP34 a). exportPDF awaits its PDF library
+  // A PDF STILL HOLDS ITS MOMENT. exportPDF awaits its PDF library
   // and then captures the live view, so a playing timeline ran on past the seek
   // and the page showed about t=1.3 s whatever time asked for. The timeline is
   // paused for the PDF and resumed after it.
@@ -8170,17 +8168,17 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         }
         {
           const rw = ${region.outputWidth ?? Math.round(region.width)}, rh = ${region.outputHeight ?? Math.round(region.height)};
-          // OWNERSHIP BY CENTRE (1.78, FxTool 78ec5916): excludeForeign hides, for
+          // OWNERSHIP BY CENTRE: excludeForeign hides, for
           // this render, a top-level item that reaches in but is centred outside —
           // a neighbouring card's overflowing headline. Older studios ignore the
           // fourth argument, and leave lastRegionExcluded unset.
           if ('lastRegionExcluded' in app) app.lastRegionExcluded = null;
-          // A video in the region is waited for at this time (round 12, 12.5):
+          // A video in the region is waited for at this time:
           // the render drew before the clip's seek landed.
           if (typeof app.awaitMediaAt === 'function') await app.awaitMediaAt(__stillT !== null ? __stillT : (typeof app.playbackTime === 'number' ? app.playbackTime : 0));
           const regionUrl = app.renderRegionToDataURL(new paper.Rectangle(${regionSrc!.x}, ${regionSrc!.y}, ${regionSrc!.width}, ${regionSrc!.height}), rw, rh${region.excludeForeign === false ? '' : ', { excludeForeign: true }'});
           const __excluded = Array.isArray(app.lastRegionExcluded) ? app.lastRegionExcluded.filter(function(id) { return id; }) : null;
-          // ITEMS THAT CROSS THE REGION'S EDGE (round 9 II, 1.78). In the sheet
+          // ITEMS THAT CROSS THE REGION'S EDGE. In the sheet
           // recipe — one big canvas, one region per card — text that overflows
           // its cell spills into the next card's export (up to 5,826 foreign px),
           // silently. A region cannot know which card an item belongs to, so it
@@ -8203,7 +8201,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           result = { success: true, platform, format: 'png', data: regionUrl, mimeType: 'image/png',
             size: Math.round(String(regionUrl).length * 0.75), dimensions: { width: rw, height: rh },
             region: ${JSON.stringify({ x: region.x, y: region.y, width: region.width, height: region.height })}${regionSrc!.cropped ? `,
-            // A DIFFERENT OUTPUT ASPECT IS A CROP (REGION34). The studio grew the box to
+            // A DIFFERENT OUTPUT ASPECT IS A CROP. The studio grew the box to
             // the output's aspect instead, drawing content from outside the region and
             // black past the canvas edge. The server now trims the region about its
             // centre to the output's aspect, so the studio is only asked to scale.
@@ -8256,7 +8254,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               : { width: dimensions.width, height: dimensions.height },
           };
           // An unbounded canvas exports its ARTWORK (bounds plus a margin), not
-          // the board getCanvasSize reports (gate D57). Say so rather than
+          // the board getCanvasSize reports. Say so rather than
           // hand back a size nobody asked for unexplained.
           if (app.canvasSize && app.canvasSize.unbounded) {
             result.warning = (result.warning ? result.warning + ' ' : '') + 'this canvas is unbounded, so the still is cropped to the artwork, not the ' + pngBoard.width + 'x' + pngBoard.height + ' board. pinepaper_set_canvas_size {width, height} fixes the board; video exports the board either way.';
@@ -8279,7 +8277,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
 
       case 'html5-ad':
       case 'playable': {
-        // AN AD FROM THE WIDGET PAGE (8.21 / 8.24). The page is the studio's
+        // AN AD FROM THE WIDGET PAGE. The page is the studio's
         // standalone widget; the server adds the network's wrapper and builds
         // the zip (src/utils/ad-package.ts). Here: the page, its size, the CTA
         // box in percent of the canvas, and a backup image for html5-ad.
@@ -8323,7 +8321,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       case 'mp4':
       case 'webm': {
         const videoMimeType = { mp4: 'video/mp4', webm: 'video/webm', gif: 'image/gif', apng: 'image/apng' }[format];
-        // FxTool VideoExporter._calculateBitrate multiplies a per-resolution
+        // The engine's VideoExporter._calculateBitrate multiplies a per-resolution
         // base by settings.quality (0.5-1.0). Our existing per-tier compression
         // values (0.6 / 0.85 / 0.95) map directly to that scale. Without this,
         // ExportEngine._quickExportVideo overrides quality with undefined for
@@ -8371,7 +8369,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           });
           if (!stored || stored.ok === false) {
             result = { success: false, platform, format, error: (stored && stored.reason) || 'the export store refused the export without saying why',
-              // The studio's code for a refusal (audio_codec_unavailable, B45), for a caller to branch on.
+              // The studio's code for a refusal (audio_codec_unavailable), for a caller to branch on.
               ...(stored && typeof stored.code === 'string' ? { code: stored.code } : {}) };
           } else {
             let chunkBytes = 4 * 1024 * 1024;
@@ -8413,18 +8411,18 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           if (!blob || typeof blob.size !== 'number' || typeof blob.slice !== 'function') {
             return {
               success: false, platform, format,
-              error: 'this export streamed to a file instead of returning bytes, and this studio has no app.exportEngine.exportToStore to page it back from — update FxTool for long-form export',
+              error: 'this export streamed to a file instead of returning bytes, and this studio has no app.exportEngine.exportToStore to page it back from — the studio page is older than this tool; reload it with pinepaper_refresh_page, or update a local studio, for long-form export',
             };
           }
           if (blob.size > INLINE_MAX_BYTES) {
             return {
               success: false, platform, format, size: blob.size,
               error: 'export is ' + mb(blob.size) + ' MB, over the ' + mb(INLINE_MAX_BYTES)
-                + ' MB inline ceiling, and this studio has no app.exportEngine.exportToStore to page it out of — update FxTool, or lower duration/quality',
+                + ' MB inline ceiling, and this studio has no app.exportEngine.exportToStore to page it out of — the studio page is older than this tool; reload it with pinepaper_refresh_page, or update a local studio, or lower duration/quality',
             };
           }
           // The container the file IS: an encoder that cannot do H.264 at this
-          // size writes VP9 WebM (round 12: mp4 at 12000 px came back WebM),
+          // size writes VP9 WebM (mp4 at 12000 px came back WebM),
           // and naming it .mp4 breaks players. Said below in fidelity.
           const __mime = (blob.type && String(blob.type).split(';')[0]) || videoMimeType;
           const __fmt = __mime === 'video/webm' ? 'webm' : __mime === 'video/mp4' ? 'mp4' : format;
@@ -8433,7 +8431,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
 
         // Camera framing requires going direct to videoExporter so width/height
         // pass through — _quickExportVideo strips dim fields.
-        // ANIMATED PNG (8.12, FxTool 76312a55): stepped PNG frames with full
+        // ANIMATED PNG: stepped PNG frames with full
         // alpha, transparent unless transparent: false. Asked of the exporter
         // directly; a studio that lacks it says so in its capability table, and
         // is refused by name rather than handed a format it would reject.
@@ -8456,7 +8454,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           const blob = await app.exportEngine.videoExporter.export(baseVideoSettings);
           result = await deliver(blob);
         } else if (app.exportEngine && app.exportEngine._quickExportVideo) {
-          // THE STUDIO RUNS THE GIF BUDGET ITSELF where it says so (FxTool #418, GIFBUDGET38): the same size retries
+          // THE STUDIO RUNS THE GIF BUDGET ITSELF where it says so: the same size retries
           // and fps steps as the loop below, in the exporter. The loop stays for a studio without the marker.
           const __engineBudget = ${maxBytes !== undefined ? "format === 'gif' && app.exportEngine.supportsGifBudget === true" : 'false'};
           // GIF path (working): _quickExportVideo forwards gifQuality to
@@ -8484,17 +8482,17 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             result.budget.by = 'studio';
           }
           ${maxBytes !== undefined ? `// A studio that takes the budget but answers with no budget block left an over-budget GIF unsaid
-          // (GIFMAXBYTES23): neither rule had run, and the file was reported as an ordinary success.
+          // neither rule had run, and the file was reported as an ordinary success.
           if (format === 'gif' && __engineBudget && result && result.success && !(videoResult && videoResult.budget) && result.size > ${maxBytes}) {
             result.budget = { maxBytes: ${maxBytes}, met: false, by: 'not reported' };
             result.warning = 'the GIF is ' + result.size + ' bytes, over the ' + ${maxBytes} + '-byte budget, and the studio did not report shrinking it. Lower scale or fps, or shorten the duration.';
           }
-          ` : ''}${maxBytes !== undefined ? `// A BYTE BUDGET (round 9 GG, 8.31 — email wants <= 1 MB). gif.js has no
+          ` : ''}${maxBytes !== undefined ? `// A BYTE BUDGET (email wants <= 1 MB). gif.js has no
           // colour-count knob, so size is the lever: GIF bytes scale roughly with
           // pixel count, so the frame is shrunk by sqrt(budget / size) with a
           // margin and re-encoded, at most three times. Every attempt is reported.
           if (format === 'gif' && !__engineBudget && result && result.success && result.size > ${maxBytes}) {
-            // THE FILE'S OWN SIZE, from its header (GIFMAX34). The first GIF comes from _quickExportVideo, which
+            // THE FILE'S OWN SIZE, from its header. The first GIF comes from _quickExportVideo, which
             // may not render at the canvas size, so shrinking "the canvas" could ask for a LARGER frame: a
             // 20 kB budget turned a 74 kB GIF into a 170 kB one. Each attempt is measured, a retry never asks for
             // more pixels than the file it replaces, and the smallest file wins.
@@ -8509,7 +8507,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             const attempts = [{ width: __d0.width, height: __d0.height, bytes: result.size }];
             let best = result, bestDims = __d0;
             let w = __d0.width, h = __d0.height;
-            // Three retries, not two (GIFMAXLAD37: at a 60 kB budget the third file came out 1.5% over and the loop stopped).
+            // Three retries, not two (at a 60 kB budget the third file came out 1.5% over and the loop stopped).
             for (let k = 0; k < 3 && best.size > ${maxBytes}; k++) {
               const f = Math.sqrt(${maxBytes} / best.size) * 0.9;
               w = Math.max(16, Math.min(bestDims.width - 2, Math.round(bestDims.width * f / 2) * 2));
@@ -8525,9 +8523,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               attempts.push({ width: d2.width, height: d2.height, bytes: r2.size });
               if (r2.success && r2.size < best.size) { best = r2; bestDims = d2; }
             }
-            // THEN FEWER FRAMES (GIFMAX34, FxTool #402). Smaller frames stop paying once the palette and the frame
+            // THEN FEWER FRAMES. Smaller frames stop paying once the palette and the frame
             // count dominate. Two steps down in fps at the best size, same duration; quality is not a step, as a
-            // GIF's size does not follow it (GIFDRAFT37). Each is an attempt like the others.
+            // GIF's size does not follow it. Each is an attempt like the others.
             const __fps0 = Number(settings.fps) || 30;
             let bestFps = __fps0;
             for (const __f of [Math.round(__fps0 * 2 / 3), Math.round(__fps0 / 2)]) {
@@ -8544,14 +8542,14 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             result = best;
             if (result.success && bestFps !== __fps0) result.fpsReduced = { from: __fps0, to: bestFps, reason: 'maxBytes' };
             result.budget = { maxBytes: ${maxBytes}, met: !!(result.success && result.size <= ${maxBytes}), attempts: attempts };
-            // The file delivered is said by its own size, met or not (GIFMAX34: a missed budget kept the
+            // The file delivered is said by its own size, met or not (a missed budget kept the
             // requested dimensions in the reply).
             if (result.success) result.dimensions = { width: bestDims.width, height: bestDims.height };
             if (result.success && (bestDims.width !== dimensions.width || bestDims.height !== dimensions.height)) {
               result.downscaled = { from: { width: dimensions.width, height: dimensions.height }, to: { width: bestDims.width, height: bestDims.height }, reason: bestDims === __d0 ? 'studio' : 'maxBytes' };
             }
             if (result.success && result.size > ${maxBytes}) {
-              result.warning = 'still ' + result.size + ' bytes at ' + bestDims.width + 'x' + bestDims.height + ', the smallest of ' + attempts.length + ' tries (smaller frames, then fewer frames per second) — over the ' + ${maxBytes} + '-byte budget. Shorten the duration, or simplify the scene (fewer colours, less moving detail); the size of a GIF does not follow quality (GIFDRAFT37: draft came out the same size as standard).';
+              result.warning = 'still ' + result.size + ' bytes at ' + bestDims.width + 'x' + bestDims.height + ', the smallest of ' + attempts.length + ' tries (smaller frames, then fewer frames per second) — over the ' + ${maxBytes} + '-byte budget. Shorten the duration, or simplify the scene (fewer colours, less moving detail); the size of a GIF does not follow quality (draft came out the same size as standard).';
             }
           }` : ''}
         } else if (app.exportEngine && app.exportEngine.videoExporter) {
@@ -8564,7 +8562,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       }
 
       case 'pdf':
-        ${pdfOpts?.pages ? `// ONE PAGE PER SCENE (round 7 Z, 8.16). exportPDF renders the current
+        ${pdfOpts?.pages ? `// ONE PAGE PER SCENE . exportPDF renders the current
         // canvas only, so a deck of 8 saved scenes exported 1 page. Built here
         // the way exportPDF builds its one page — the engine's jsPDF, a frame
         // from captureFrameDataURL, the scene's own size at the canvas DPI —
@@ -8614,7 +8612,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           };
           let doc = null;
           const pagesOut = [];
-          // A SEARCHABLE TEXT LAYER PER PAGE (8.10, FxTool 3e22c0df): the
+          // A SEARCHABLE TEXT LAYER PER PAGE: the
           // engine lays the loaded scene's text invisibly over the page box;
           // the per-page reports are summed into result.pdf.
           const __wantLayer = ${pdfOpts.searchableText !== false};
@@ -8634,11 +8632,11 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               const __first = !doc;
               if (!doc) doc = new lib.jsPDF({ orientation: orient, unit: 'mm', format: [wMM, hMM] });
               else doc.addPage([wMM, hMM], orient);
-              // The scene's fonts (FxTool dbe8441d). Once per document on an
+              // The scene's fonts. Once per document on an
               // engine whose repeat call re-registers over page 1's face; per
               // page (this page's scene) where the engine caches faces on the
               // document — it leaves doc.__ppFontCache after the first call
-              // (3b9499f2), which is the evidence, not a version guess.
+              // which is the evidence, not a version guess.
               if (__layer && typeof app.exportEngine.embedTextFonts === 'function' && (__first || doc.__ppFontCache)) {
                 try {
                   const fr = await app.exportEngine.embedTextFonts(doc);
@@ -8683,7 +8681,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         if (app.exportEngine && app.exportEngine.exportPDF) {
           // Print options reach the engine (they were engine-only before), and
           // download:false, because the tool delivers the bytes itself.
-          // lastPdfReport is a report PROPERTY (9917cfa5), read through the
+          // lastPdfReport is a report PROPERTY, read through the
           // engine object like the exporter's audio / video reports, and only
           // when present.
           const __pee = app.exportEngine;
@@ -8716,10 +8714,10 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             // only place a caller can learn it.
             ...(pdfOut && pdfOut.width ? { dimensions: { width: pdfOut.width, height: pdfOut.height } } : {}),
             ...(pdfOut && pdfOut.format ? { paperFormat: pdfOut.format } : {}),
-            // What the page carries for print (FxTool #347): marks drawn, bleed applied, page and trim boxes.
+            // What the page carries for print: marks drawn, bleed applied, page and trim boxes.
             ...(pdfOut && pdfOut.print && typeof pdfOut.print === 'object' ? { print: pdfOut.print } : {}),${pdfOpts?.paperFormat && pdfOpts.paperFormat !== 'custom' && pdfOpts.trimMarks ? `
             // TRIM MARKS ON A NAMED SHEET. Bleed is applied there (page = sheet + 2 x bleed, TrimBox = sheet), but
-            // a studio before FxTool #347 draws no marks on a named sheet. Said unless the file's own record
+            // an older studio draws no marks on a named sheet. Said unless the file's own record
             // says it drew them.
             ...((pdfOut && pdfOut.print && pdfOut.print.trimMarksDrawn) || (__pee.lastPdfReport && __pee.lastPdfReport.trimMarksDrawn) ? {} : {
               warnings: [${JSON.stringify(`trimMarks were passed with paperFormat '${pdfOpts.paperFormat}', and this studio draws trim marks only with paperFormat 'custom' (the page is the canvas plus bleed), so this page has none. Any bleed was applied. For marks, pass paperFormat 'custom' on a canvas sized by a print preset (canvasPreset 'print-a4' etc., 300 dpi).`)}],
@@ -8834,7 +8832,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   }
 `}  // A LANDSCAPE CANVAS FOR A PORTRAIT PLATFORM (or the reverse) is not an
   // aspect nuance but the wrong deliverable: tiktok on a 16:9 canvas came out
-  // 1920x1080 with only a note (round 10, 10.7). Said where a caller looks.
+  // 1920x1080 with only a note. Said where a caller looks.
   if (result && result.success && __fit) {
     const __pw = __fit.preset.split('x').map(Number), __uw = __fit.used.split('x').map(Number);
     if ((__pw[0] > __pw[1]) !== (__uw[0] > __uw[1]) && __pw[0] !== __pw[1]) {
@@ -8844,17 +8842,17 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
       if (result.fidelity.note) delete result.fidelity.note;
     }
   }
-  // AUDIO TIMING, WHERE THE STUDIO REPORTS IT (6.27). An MP4's AAC track used
+  // AUDIO TIMING, WHERE THE STUDIO REPORTS IT. An MP4's AAC track used
   // to start ~44 ms late and run past the picture — a 6.000 s bumper with sound
   // then failed its cap. The engine now reports the track; it is surfaced as
   // result.audio, and its warning (sound in the trimmed lead-in) and any audio
   // longer than the picture go into fidelity.warnings, where a caller looks.
-  // WHAT THE ENCODER WAS GIVEN AND WHAT IT MADE (FxTool 16719759, 8.34-8.36).
+  // WHAT THE ENCODER WAS GIVEN AND WHAT IT MADE.
   // The browser's H.264 treats a bitrate as a ceiling, so an 8 Mbps broadcast
   // request can come out at 1.8 — the engine measures it and warns. A request
   // the report does not reflect (an engine without the options, or a route
   // that rebuilt its settings without them) is named, not assumed.
-  // A PDF'S TEXT LAYER (8.10, FxTool 9917cfa5): invisible text at each line's
+  // A PDF'S TEXT LAYER: invisible text at each line's
   // drawn position, so the PDF is searchable and screen-readable. The built-in
   // font is WinAnsi only, so Arabic / Hebrew / CJK lines are left out of the
   // layer (drawn, but not selectable) — counted by the engine, said here.
@@ -8870,7 +8868,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
     const __fnames = __ff.slice(0, 4).map(function(f) { return f.family + ' (' + f.reason + ')'; }).join('; ');
     if (__pr.searchableText && __pr.linesSkipped > 0) __pw.push({ code: 'pdf_text_lines_skipped', message: __pr.linesSkipped + ' text line(s) are not in the searchable layer — no font in the PDF covers their characters — so they are drawn but cannot be selected, searched or read by a screen reader.' + (__fnames ? ' Fonts that could not be embedded: ' + __fnames + '.' : '') });
     // Text hidden at the render moment (a lifetime window, visible: false,
-    // opacity 0) is in neither the picture nor the layer (FxTool 3b9499f2).
+    // opacity 0) is in neither the picture nor the layer.
     const __hid = __pr.fonts && typeof __pr.fonts.hiddenTextItems === 'number' ? __pr.fonts.hiddenTextItems : 0;
     if (__hid > 0) __pw.push({ code: 'pdf_text_hidden', message: __hid + ' text item(s) were hidden when the PDF was rendered (outside their bornAt / ttl window, visible: false, or opacity 0), so they are not in it. Export at a time they show (time), or change their lifetime.' });
     if (__ff.length && !(__pr.linesSkipped > 0)) __pw.push({ code: 'pdf_font_not_embedded', message: 'these fonts could not be embedded, so their text uses a fallback font in the searchable layer: ' + __fnames + '.' });
@@ -8916,9 +8914,9 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   // the request, never a confirmation that the studio applied it.
   if (result && result.success && (format === 'mp4' || format === 'webm')) result.layerCache = { requested: ${JSON.stringify(layerCache)}, note: 'requested; studio builds that predate layerCache ignore it and use their own default' };` : ''}${headroomDefaulted ? `
   // The applied value is the engine's own report where it gives one
-  // (5adfcf1c: lastVideoReport.headroom), so the result and the report agree.
+  // (lastVideoReport.headroom), so the result and the report agree.
   if (result && result.success) result.broadcastHeadroom = { value: (__vr && typeof __vr.headroom === 'number') ? __vr.headroom : 12, defaulted: true, note: 'broadcast defaults to 12 luma codes of headroom, which keeps encoder ringing legal; pass broadcastHeadroom: 0 for the full range.' };` : ''}
-  // FROZEN OUTPUT (round 12, 12.3): constant bitrate at 3552x1080 answered
+  // FROZEN OUTPUT: constant bitrate at 3552x1080 answered
   // success with 600 identical frames. The file cannot be decoded here on the
   // store route, so this is a size check: an animated scene whose video
   // carries under 0.002 bits per pixel per frame is almost certainly one
@@ -8948,7 +8946,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   // tool does not already raise from the numbers. Plain-string warnings are
   // the bitrate / luma texts, raised above from their numbers instead.
   if (result && result.success && __vr && Array.isArray(__vr.warnings)) {
-    // format_substituted is NOT here: the studio's own (agreed with FxTool)
+    // format_substituted is NOT here: the studio's own (agreed with the engine)
     // is the better-informed one, so it passes and this tool's is skipped.
     const __mine = ['bitrate_below_floor', 'luma_out_of_range', 'determinism_not_pinned', 'dimensions_rounded', 'possibly_frozen', 'alpha_not_applied', 'alpha_keyframe_mismatch'];
     const __extra = __vr.warnings.filter(function(w) { return w && typeof w === 'object' && typeof w.code === 'string' && __mine.indexOf(w.code) < 0; })
@@ -8959,7 +8957,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
       if (result.fidelity.note) delete result.fidelity.note;
     }
   }
-  // A DIFFERENT CONTAINER THAN ASKED (round 12, 12.7): the file is named by
+  // A DIFFERENT CONTAINER THAN ASKED: the file is named by
   // what it is, and the substitution is said, not left to a player to find.
   const __studioSaidFormat = !!(__vr && Array.isArray(__vr.warnings) && __vr.warnings.some(function(w) { return w && w.code === 'format_substituted'; }));
   if (!__studioSaidFormat && result && result.success && (result.format === 'mp4' || result.format === 'webm') && result.format !== format && (format === 'mp4' || format === 'webm')) {
@@ -8968,7 +8966,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
       message: format + ' was asked for, but the browser encoder could not make ' + format + ' at ' + ((result.dimensions && result.dimensions.width) || '') + 'x' + ((result.dimensions && result.dimensions.height) || '') + ((__vr && __vr.codecFallback && __vr.codecFallback.reason) ? ' (' + __vr.codecFallback.reason + ')' : '') + ', so the file is ' + result.format + ' (saved with that extension). For ' + format + ' at this size, export smaller (scale) and upscale, or re-encode the ' + result.format + '.' }]);
     if (result.fidelity.note) delete result.fidelity.note;
   }
-  // AN ODD SIDE ROUNDED UP (FxTool e64a5260). H.264 needs even dimensions, so
+  // AN ODD SIDE ROUNDED UP. H.264 needs even dimensions, so
   // 1200x675 came out 1200x676 — and platform specs are exact-pixel. The
   // result's dimensions become what the file IS, and fidelity says why.
   const __vd = __vr && __vr.dimensions;
@@ -8982,11 +8980,11 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   }
 ${deterministic ? `  // DETERMINISTIC: the container timestamps are pinned either way; the PIXELS
   // are only identical run to run on the software encoder, because the
-  // browser may pick a different hardware backend each time (FxTool
-  // e34ae03d: 92/255 between backends, 2/255 run to run on hardware). The
+  // browser may pick a different hardware backend each time
+  // (92/255 between backends, 2/255 run to run on hardware). The
   // engine requests software and reports what it got.
-  // Where the studio says outright whether the file repeats (bitExact, FxTool
-  // PR #31: it test-encodes and keeps whichever encoder does — often the
+  // Where the studio says outright whether the file repeats (bitExact:
+  // it test-encodes and keeps whichever encoder does — often the
   // HARDWARE one on a Mac, since Chrome's software H.264 is not repeatable at
   // some sizes), that answer decides; the encoder name is only the fallback
   // for studios that do not report it.
@@ -9008,7 +9006,7 @@ ${deterministic ? `  // DETERMINISTIC: the container timestamps are pinned eithe
       if (result.fidelity.note) delete result.fidelity.note;
     }
   }
-` : ''}  // LUMA OUTSIDE 16-235 (8.35, FxTool 4f1ec3ae). The broadcast encode is
+` : ''}  // LUMA OUTSIDE 16-235. The broadcast encode is
   // decoded back and measured: H.264 ringing at hard edges puts a fraction of
   // a percent of samples out of range, which QC rejects. broadcastHeadroom
   // cuts it but never to zero, so a legaliser pass is the requirement.
@@ -9029,7 +9027,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against a ' + (__vr.bitrateFloor / 1e6).toFixed(1) + ' Mbps floor: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the floor.' });
     }
     // Broadcast with an explicit bitrate: the studio reports a bitrateFloor only for its own default floor, so this
-    // case came back with no bitrate warning while the file was a twelfth of the constant rate asked for (BCASTBIT170).
+    // case came back with no bitrate warning while the file was a twelfth of the constant rate asked for.
     if (!__engineBitrate && __vr && __asked.broadcast && __vr.bitrateMode === 'constant' && typeof __asked.bitrate === 'number' && typeof __vr.bitrateFloor !== 'number' && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.95) {
       __vw.push({ code: 'bitrate_below_floor', message: 'achieved ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps against the ' + (__asked.bitrate / 1e6).toFixed(1) + ' Mbps constant rate this broadcast export asked for: the browser encoder treats the bitrate as a ceiling and does not pad simple content. Re-encode for delivery (e.g. ffmpeg -b:v with -minrate / -bufsize) if the spec requires the rate.' });
     }
@@ -9039,7 +9037,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       if (__asked.broadcast && __vr.broadcast !== true) __vw.push({ code: 'broadcast_not_applied', message: 'broadcast was asked for but the encode was not broadcast-safe (the export route dropped the option): full-range, untagged colour.' });
       if (__asked.bitrate !== undefined && typeof __vr.bitrate === 'number' && __vr.bitrate < __asked.bitrate * 0.99) __vw.push({ code: 'bitrate_not_applied', message: 'bitrate ' + __asked.bitrate + ' was asked for; the encoder was given ' + __vr.bitrate + '.' });
       // A quantizer the encoder has no mode for is kept out of the encode, and the receipt then showed a bitrate mode
-      // and a target the caller never gave (BITREC170). video.quantizer is what the encoder was given.
+      // and a target the caller never gave. video.quantizer is what the encoder was given.
       if (__asked.quantizer !== undefined && __vr.quantizer !== __asked.quantizer) __vw.push({ code: 'quantizer_not_applied', message: 'quantizer ' + __asked.quantizer + ' was asked for and was not used' + (typeof __vr.quantizer === 'number' ? ' (the encoder was given ' + __vr.quantizer + ')' : '') + ': the encoder that ran has no quantizer mode for this codec (the software H.264 encoder in Chromium has none; a hardware one may). The file was encoded in bitrateMode ' + (__vr.bitrateMode || 'variable') + (typeof __vr.bitrate === 'number' ? ' at a target of ' + (__vr.bitrate / 1e6).toFixed(2) + ' Mbps that the studio chose, not one you gave' : '') + ". For a fixed quality use format 'webm'." });
     }
     // Said even where the studio sent no fidelity block: the warning was dropped with it.
@@ -9049,16 +9047,16 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       if (result.fidelity.note) delete result.fidelity.note;
     }
   }
-` : ''}${motionBlur ? `  // What the exporter actually did with motionBlur (FxTool #55 records it as
+` : ''}${motionBlur ? `  // What the exporter actually did with motionBlur (the exporter records it as
   // lastMotionBlur, with renders = frames x subframes). A studio that predates
   // it ignores the option silently, so that is said by name.
   if (result && result.success) {
     const __mb = __vx && __vx.lastMotionBlur;
     if (__mb) result.motionBlur = __mb;
     else if (${motionBlur.subframes === 1 ? 'false' : 'true'}) {
-      // subframes: 1 is one render per frame, which is no blur: there is nothing for the studio to report (SUBBLUR170).
+      // subframes: 1 is one render per frame, which is no blur: there is nothing for the studio to report.
       result.fidelity = result.fidelity || { warnings: [] };
-      result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'motion_blur_not_applied', message: 'motionBlur was asked for, but this studio did not report applying it: it predates motion blur (FxTool #55), so the video has none.' }]);
+      result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'motion_blur_not_applied', message: 'motionBlur was asked for, but this studio did not report applying it: it predates motion blur, so the video has none.' }]);
     }
   }
 ` : ''}  const __ar = __vx && __vx.lastAudioReport;
@@ -9096,7 +9094,7 @@ ${(() => {
     if (__pausedForStill) { try { app.resumeKeyframeTimeline(); } catch (_) { /* the still is already rendered */ } }
     if (result && result.success) { result.time = __stillT; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
   }
-  // SCREEN-SPACE ITEMS (FxTool D20): SVG and Lottie write geometry, not the
+  // SCREEN-SPACE ITEMS: SVG and Lottie write geometry, not the
   // camera's frame map, so a HUD item is placed as if the camera had not moved.
   if (result && result.success && typeof app.screenSpaceItems === 'function' && ['svg', 'lottie', 'dotlottie'].indexOf(${JSON.stringify(format)}) !== -1) {
     try {
@@ -9107,7 +9105,7 @@ ${(() => {
       }
     } catch (_) { /* the export stands */ }
   }
-  // A SOUND PAST THE END (SNDTAIL31): placed, accepted, and not in the file. The video's length decides, as it should; it is said.
+  // A SOUND PAST THE END: placed, accepted, and not in the file. The video's length decides, as it should; it is said.
   if (result && result.success && ['mp4', 'webm'].indexOf(${JSON.stringify(format)}) !== -1 && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
     try {
       const __end = (result.video && result.video.durationS) || ${JSON.stringify(duration ?? null)};
@@ -9118,11 +9116,11 @@ ${(() => {
       }
     } catch (_) { /* the export stands */ }
   }
-  // WHICH STUDIO MADE THIS FILE (D92): a service worker can serve a stale
+  // WHICH STUDIO MADE THIS FILE: a service worker can serve a stale
   // build right after a deploy, and a retest then judges old code. The
   // engine's own identity, version + build sha, rides on every export reply.
   try { if (result && typeof result === 'object' && app.buildId) result.studioBuild = app.buildId; } catch (_) { /* older studio */ }
-  // A STALE STUDIO (D92): the file was made by an old build. Said in the
+  // A STALE STUDIO: the file was made by an old build. Said in the
   // fidelity warnings the reply shows, not only as a field.
   try {
     const __bs = app.buildStatus ? app.buildStatus() : null;
@@ -9135,7 +9133,7 @@ ${(() => {
       }
     }
   } catch (_) { /* older studio */ }
-  // RELIGHT (FxTool D5): applied to png / pdf / mp4 / webm, not gif / apng
+  // RELIGHT: applied to png / pdf / mp4 / webm, not gif / apng
   // or the vector formats; and it is what makes a video export slow.
   if (result && result.success && typeof app.getRelight === 'function') {
     try {
@@ -9235,7 +9233,7 @@ ${(() => {
     if (item.shadowColor || item.shadowBlur) hasShadow = true;
   });
 
-  // FxTool has no animationManager — animations are detected via item.data.animationType walk above
+  // The studio has no animationManager — animations are detected via item.data.animationType walk above
   // Check timeline for active animations
   if (app.timelineState?.isPlaying || app.animatedItems?.size > 0) {
     analysis.hasAnimations = true;
@@ -9497,7 +9495,7 @@ ${(() => {
       success: true,
       mapId: result.mapId || ${jsLiteral(mapId)},
       // regionPaths is a Map: .length was undefined, so every load reported
-      // regions: 0 (gate D3). size, with the feature count as a fallback.
+      // regions: 0. size, with the feature count as a fallback.
       regions: (result.regions && (result.regions.size ?? result.regions.length)) || (result.geoData && result.geoData.features ? result.geoData.features.length : 0),
       bounds: result.bounds,
       center: result.center,${warn}
@@ -9637,14 +9635,14 @@ ${(() => {
     } else {
       app.mapSystem.highlightRegions(${regionIds}, __style);
     }
-    // READ BACK (gate D16, D51): every id is resolved and its colour read.
+    // READ BACK: every id is resolved and its colour read.
     const __r = __check(${regionIds});
     if (!__r.done.length) {
       return { success: false, notFound: __r.notFound, notApplied: __r.notApplied,
         error: 'no region was highlighted.'
           + (__r.notFound.length ? ' Not on this map: ' + __r.notFound.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' : '') };
     }
-    // The colour asked for must be the colour drawn (gate D59: the readback
+    // The colour asked for must be the colour drawn (the readback
     // reported #3b82f6 for a #e11d48 request and still said success).
     const __want = ${JSON.stringify(style.fill ?? null)};
     if (__want) {
@@ -9747,7 +9745,7 @@ ${(() => {
   try {${this.mapRegionReadbackJs()}
     if (!__features().length) return __noMap;
     const __legend = app.mapSystem.applyDataColors(${dataStr}, ${optionsStr});
-    // READ BACK (gate D51): the engine skips a key it cannot resolve with a
+    // READ BACK: the engine skips a key it cannot resolve with a
     // console warning, which production strips, so a misspelt key looked coloured.
     const __r = __check(${JSON.stringify(Object.keys(validated.data))});
     if (!__r.done.length) {
@@ -9790,7 +9788,7 @@ ${(() => {
   try {
     // addMarker(longitude, latitude, options). One object went in as the
     // longitude, projected to NaN, and the engine returned null while this
-    // reported success with the made-up id 'marker_added' (gate D51).
+    // reported success with the made-up id 'marker_added'.
     const __o = ${JSON.stringify(options)};
     const marker = app.mapSystem.addMarker(__o.lon, __o.lat, __o);
     if (!marker) {
@@ -10222,7 +10220,7 @@ ${(() => {
 
   try {${this.mapRegionReadbackJs()}
     // getHighlightedRegions returns an ARRAY of {regionId, name, path}; this
-    // read result.highlighted off it and always answered [] (gate D51). It also
+    // read result.highlighted off it and always answered []. It also
     // walks regionPaths, empty on a rasterised map, so the override channel is
     // read as well.
     const __byId = new Map();
@@ -10474,7 +10472,7 @@ ${(() => {
     return `
 // Place a UI onto a screen in a photo
 (async function() {
-  if (typeof app.placeOnSurface !== 'function') { return { success: false, error: 'app.placeOnSurface unavailable — update FxTool' }; }
+  if (typeof app.placeOnSurface !== 'function') { return { success: false, error: 'app.placeOnSurface unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.placeOnSurface(${JSON.stringify(photoId)}, ${JSON.stringify(sourceId)}, ${JSON.stringify(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the UI could not be placed' }; }
   return { success: true, photoId: r.id, slot: r.slot, quad: r.quad, detected: r.detected || null,
@@ -10493,10 +10491,10 @@ ${(() => {
     return `
 // Capture a restorable project document
 (function() {
-  if (typeof app.captureProjectDocument !== 'function') { return { success: false, error: 'app.captureProjectDocument unavailable — update FxTool' }; }
+  if (typeof app.captureProjectDocument !== 'function') { return { success: false, error: 'app.captureProjectDocument unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   ${SCENE_COUNTS_JS}
   const doc = app.captureProjectDocument(${JSON.stringify(name ? { name } : {})});
-  // What the document CANNOT carry (D29): render hooks added as raw functions
+  // What the document CANNOT carry: render hooks added as raw functions
   // and frame callbacks from generated code. Named, never dropped in silence.
   const __un = (doc && Array.isArray(doc.unserialized)) ? doc.unserialized
     : (app.listUnserializedCallbacks ? app.listUnserializedCallbacks() : []);
@@ -10509,7 +10507,7 @@ ${(() => {
     return `
 // Load a project document, replacing the current scene
 (function() {
-  if (typeof app.loadProjectDocument !== 'function') { return { success: false, error: 'app.loadProjectDocument unavailable — update FxTool' }; }
+  if (typeof app.loadProjectDocument !== 'function') { return { success: false, error: 'app.loadProjectDocument unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   ${SCENE_COUNTS_JS}
   const text = window.__ppStage && window.__ppStage.projectDoc;
   if (typeof text !== 'string' || !text) { return { success: false, error: 'no project document was staged' }; }
@@ -10635,7 +10633,7 @@ ${(() => {
       canvasSize: canvasSize,
       itemCount: items.length,
       relationCount: relations.length,
-      // NOT A BACKUP (D28). This summary carries positions and bounds, not
+      // NOT A BACKUP. This summary carries positions and bounds, not
       // keyframe tracks, rigging or scene chains: a scene saved this way and
       // rebuilt from it has no motion. Said in the result, not only in docs.
       note: 'summary for inspection: animation tracks, rigging and scene chains are not included and this cannot be restored. To save a restorable scene: pinepaper_export_scene with full: true, then pinepaper_import_scene.'
@@ -10776,7 +10774,7 @@ ${(() => {
     // importJSON already put the item in the active layer.
     if (!app.itemRegistry || typeof app.itemRegistry.register !== 'function') {
       try { item.remove(); } catch (e) {}
-      return { success: false, error: 'app.itemRegistry.register unavailable — update FxTool' };
+      return { success: false, error: 'app.itemRegistry.register unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
     }
     const customProps = ${propertiesStr};
     const itemId = app.itemRegistry.register(item, ${JSON.stringify(input.itemType)}, customProps, 'import');
@@ -10871,7 +10869,7 @@ ${(() => {
     return `
 // ${oneLine(description)}
 (async function() {
-  // THE SCENE LINT AFTER THE CODE (FxTool lintScene().warnings): what the scene will show wrong without anything
+  // THE SCENE LINT AFTER THE CODE (lintScene().warnings): what the scene will show wrong without anything
   // failing (a centred title that runs out of the frame). Carried out under __ppLint; the server moves it beside the
   // result. A studio without lintScene says nothing.
   const __ppLintNow = function () {
@@ -11353,7 +11351,7 @@ ${smoothing ? `    // Pixel art wants 'off': Paper's Raster draws with smoothing
       return { error: 'Image placed but not registered — no usable item id. This is a bug; report the scene.' };
     }
     let placed = raster;
-${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds a
+${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
     // clipping group from a CLONE and removes the original, so the id and bounds
     // read off \`raster\` afterwards described an item no longer on the canvas.
     // The group is what is drawn: the registry id is rebound to it (the
@@ -11365,12 +11363,12 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
     }
     if (app.itemRegistry && typeof app.itemRegistry.rebind === 'function') app.itemRegistry.rebind(itemId, masked);
     placed = masked;
-` : ''}${hasLook ? `    // opacity, blendMode, scale: read by modify, on what is drawn. They were not import arguments (OPACIMP31, BLENDIMP31, IMGSCALE31).
+` : ''}${hasLook ? `    // opacity, blendMode, scale: read by modify, on what is drawn. They were not import arguments.
     let __look = null;
     {
       let __ok = false;
       const __lk = ${JSON.stringify(look)};
-      // scale MULTIPLIES THE PLACED SIZE (SCALEWIDTH170, SCALEMAX170). modify sets a raster's scaling outright, which
+      // scale MULTIPLIES THE PLACED SIZE. modify sets a raster's scaling outright, which
       // threw away the fit maxWidth / maxHeight had given it: a 400x200 source with maxWidth 200 and scale 2 drew at
       // 800x400, twice the source, not twice the 200 asked for. A masked image is a group at scaling 1 already.
       const __fit = placed && placed.className === 'Raster' && placed.scaling && Number.isFinite(placed.scaling.x) && placed.scaling.x > 0 ? placed.scaling.x : 1;
@@ -11390,7 +11388,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
         ? { applied: true, shadowColor: placed.shadowColor ? String(placed.shadowColor.toCSS ? placed.shadowColor.toCSS(true) : placed.shadowColor) : null, shadowBlur: placed.shadowBlur }
         : { applied: false, warning: 'the image was imported but its shadow was not applied — set it with pinepaper_modify_item on ' + itemId + '.' };
     }
-` : ''}${name ? `    // PATCHIMG24: an image had no name, so a batch patch (which addresses by
+` : ''}${name ? `    // an image had no name, so a batch patch (which addresses by
     // name) could not reach it. Set where the registry's name lookup reads it,
     // on what is drawn (the mask group when masked).
     placed.name = ${JSON.stringify(name)};
@@ -11399,8 +11397,8 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
     if (!b || !(b.width > 0) || !(b.height > 0)) {
       return { success: false, itemId: itemId, error: 'the image was placed with no size (' + (b ? b.width + 'x' + b.height : 'no bounds') + ') — it may not have loaded. Nothing visible was drawn.' };
     }${loop !== undefined || imageStart !== undefined ? `
-    // PLAYBACK AS STORED (IMAGESTART37): imageStart was never sent, and the reply could not say so. Read back from
-    // the studio (app.getImagePlayback, FxTool #410), else the raster's own record, and compared with the ask.
+    // PLAYBACK AS STORED: imageStart was never sent, and the reply could not say so. Read back from
+    // the studio (app.getImagePlayback), else the raster's own record, and compared with the ask.
     let __pb = null;
     try { __pb = typeof app.getImagePlayback === 'function' ? app.getImagePlayback(itemId) : null; } catch (_) { __pb = null; }
     const __anim = raster && raster.data && raster.data.animatedImage;
@@ -11425,14 +11423,14 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
         ? { stored: { width: entry.width, height: entry.height }, native: { width: entry.nativeWidth, height: entry.nativeHeight },
             note: 'the studio stored this image at ' + entry.width + 'x' + entry.height + ' (its source is ' + entry.nativeWidth + 'x' + entry.nativeHeight + '). Pass maxEdge: "native" to keep its full size.' }
         : {}),
-      // STORED AS JPEG (IMPDEGRADE171): the studio re-encodes a large opaque image as JPEG when it stores it. The size
+      // STORED AS JPEG: the studio re-encodes a large opaque image as JPEG when it stores it. The size
       // does not change, so nothing above says it, and fine colour detail came back at about half its contrast. Read
       // from the stored entry's own type against the type of what was sent.
       ...((entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
         ? { recompressed: { from: src.slice(5, src.indexOf(';') > 0 ? src.indexOf(';') : 30), to: 'image/jpeg' },
             recompressNote: 'the studio stored this image as JPEG, not in the format it was sent in: its size is unchanged, but fine colour detail (thin coloured lines, noise, small text on colour) is softened. The studio does this to a large image with no transparent pixel; an image with any transparency is kept as it is.' }
         : {}),
-      // IMGNOUPSCALE23, SVG leg: an SVG that comes in here is drawn ONCE into pixels at its own size and scaled as
+      // SVG leg: an SVG that comes in here is drawn ONCE into pixels at its own size and scaled as
       // a bitmap from then on. Said when it is an SVG, with the door that keeps it a vector.
       ...((typeof src === 'string' && src.slice(0, 14).toLowerCase() === 'data:image/svg')
         ? { rasterized: true,
@@ -11586,13 +11584,13 @@ ${mask ? `    // A MASK REPLACES THE RASTER (round 8 DD, 4.10). applyMask builds
 (function() {
   ${guard}
   const __cr = app.sceneManager.createChain(${JSON.stringify(input.sceneIds)}${optsStr});
-  // An unknown cut sound comes back {ok:false, reason} (FxTool D85); a
+  // An unknown cut sound comes back {ok:false, reason}; a
   // studio without cut sounds ignores the option, which the cuts readback shows.
   if (__cr && __cr.ok === false) { return { success: false, action: 'create_chain', error: __cr.reason || 'the chain was refused' }; }
   const __res = { success: true, action: 'create_chain', sceneIds: ${JSON.stringify(input.sceneIds)}${input.loop !== undefined ? `, loop: ${input.loop}` : ''}${input.defaultDuration !== undefined ? `, defaultDuration: ${input.defaultDuration}` : ''} };
 ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.sceneManager.getChainCuts ? app.sceneManager.getChainCuts() : null);
   if (__cuts) __res.cuts = __cuts;
-  else __res.warning = 'this studio placed no cut sounds: it predates them (FxTool D85). The chain plays without them.';
+  else __res.warning = 'this studio placed no cut sounds: it predates them. The chain plays without them.';
 ` : ''}  return __res;
 })();
 `.trim();
@@ -11695,7 +11693,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // so an author can fix the graph before committing to a canvas full of cards.
 (function() {
   if (typeof app.validateSceneGraph !== 'function') {
-    return { success: false, error: 'app.validateSceneGraph unavailable — update FxTool' };
+    return { success: false, error: 'app.validateSceneGraph unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const r = app.validateSceneGraph(${S(validated.graph)});
   return {
@@ -11717,7 +11715,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Create interactive scene graph (story / quiz cards)
 (async function() {
   if (typeof app.createSceneGraph !== 'function') {
-    return { success: false, error: 'app.createSceneGraph unavailable — update FxTool' };
+    return { success: false, error: 'app.createSceneGraph unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const result = await app.createSceneGraph(${S(validated.graph)}, ${S(validated.opts || {})});
   if (!result) return { success: false, error: 'No result returned' };
@@ -11754,7 +11752,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
       return `
 (function() {
   if (typeof app.listPositionForms !== 'function') {
-    return { success: false, error: 'app.listPositionForms unavailable — update FxTool' };
+    return { success: false, error: 'app.listPositionForms unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const forms = app.listPositionForms();
   return { success: true, action: 'list_forms', count: forms.length, forms };
@@ -11767,7 +11765,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Resolve ONE relative position to absolute seconds.
 (function() {
   if (typeof app.resolveTimelinePosition !== 'function') {
-    return { success: false, error: 'app.resolveTimelinePosition unavailable — update FxTool' };
+    return { success: false, error: 'app.resolveTimelinePosition unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const ctx = { ...${S(validated.context || {})}, labels: ${S(validated.labels || {})} };
   const seconds = app.resolveTimelinePosition(${S(validated.position ?? null)}, ctx);
@@ -11780,7 +11778,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Place a run of clips in order, each resolved against the ones before it.
 (function() {
   if (typeof app.placeSequence !== 'function') {
-    return { success: false, error: 'app.placeSequence unavailable — update FxTool' };
+    return { success: false, error: 'app.placeSequence unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const clips = ${S(validated.clips || [])};
   const result = app.placeSequence(clips, {
@@ -11813,7 +11811,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   generatePattern(input: PatternInput): string {
     const v = PatternInputSchema.parse(input);
     const S = (x: unknown) => JSON.stringify(x);
-    const need = (fn: string) => `if (typeof app.${fn} !== 'function') return { success: false, error: 'app.${fn} unavailable — this studio predates patterns (FxTool AR-2 P1); update it' };`;
+    const need = (fn: string) => `if (typeof app.${fn} !== 'function') return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs pattern support (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     const idNeeded = v.action !== 'list' && !v.id ? `return { success: false, error: '${v.action} needs the pattern id' };` : '';
     let body: string;
     switch (v.action) {
@@ -11873,7 +11871,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
       return `
 (function() {
   if (typeof app.listStaggerOrigins !== 'function') {
-    return { success: false, error: 'app.listStaggerOrigins unavailable — update FxTool' };
+    return { success: false, error: 'app.listStaggerOrigins unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const origins = app.listStaggerOrigins();
   return { success: true, action: 'list_origins', count: origins.length, origins };
@@ -11886,7 +11884,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Delays for a count, without touching the canvas — plan before committing.
 (function() {
   if (typeof app.staggerDelays !== 'function') {
-    return { success: false, error: 'app.staggerDelays unavailable — update FxTool' };
+    return { success: false, error: 'app.staggerDelays unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const delays = app.staggerDelays(${S(validated.count ?? 0)}, ${S(validated.opts || {})});
   return {
@@ -11904,14 +11902,14 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Apply a stagger to real items, in the order given.
 (function() {
   if (typeof app.staggerItems !== 'function') {
-    return { success: false, error: 'app.staggerItems unavailable — update FxTool' };
+    return { success: false, error: 'app.staggerItems unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const ids = ${S(validated.itemIds || [])};
   if (!ids.length) {
     return { success: false, error: 'apply needs itemIds, in the order the stagger should follow (row-major for a grid)' };
   }
   const r = app.staggerItems(ids, ${S(validated.opts || {})});
-  // KEYFRAME TRACKS DO NOT READ animationDelay (round 7 X, 2.2). staggerItems
+  // KEYFRAME TRACKS DO NOT READ animationDelay. staggerItems
   // writes the delay to data.animationDelay, which the loop presets honour;
   // a tile that already had a keyframe fly-in ignored it, and all 64 tiles of
   // a shatter mosaic arrived on the same frames. A keyframed item's clock is
@@ -11957,7 +11955,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // expensive to carry, and \`apply\` is the only thing that ever wants it.
 (function() {
   if (typeof app.recordFlipState !== 'function') {
-    return { success: false, error: 'app.recordFlipState unavailable — update FxTool' };
+    return { success: false, error: 'app.recordFlipState unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const ids = ${S(validated.itemIds || null)};
   const record = ids && ids.length ? app.recordFlipState(ids) : app.recordFlipState();
@@ -11985,7 +11983,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 // Lottie, and survives a reload.
 (function() {
   if (typeof app.flipItems !== 'function') {
-    return { success: false, error: 'app.flipItems unavailable — update FxTool' };
+    return { success: false, error: 'app.flipItems unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const record = typeof window !== 'undefined' ? window.__ppFlipRecord : null;
   if (!record || !(record.snapshots || []).length) {
@@ -12545,7 +12543,7 @@ ${resolveSource}
       : { success: false, error: 'Item not found or not fittable: ' + ${ID} };
   }
   if (typeof app.fitToFrame !== 'function') {
-    return { success: false, error: 'fitToFrame unavailable — update FxTool' };
+    return { success: false, error: 'fitToFrame unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const ok = app.fitToFrame(${ID}, ${JSON.stringify(mode)});
   return ok
@@ -12686,7 +12684,7 @@ ${resolveSource}
     ? app._resolveRaster(${JSON.stringify(input.itemId)})
     : (app.itemRegistry ? app.itemRegistry.getItem(${JSON.stringify(input.itemId)}) : null);
   if (!item) return { success: false, error: 'Item not found or not a raster: ' + ${JSON.stringify(input.itemId)} };
-  if (typeof app.applyImageFilter !== 'function') return { success: false, error: 'GPU image filters unavailable — update FxTool' };`;
+  if (typeof app.applyImageFilter !== 'function') return { success: false, error: 'GPU image filters unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     switch (input.action) {
       case 'apply':
         return `
@@ -12725,7 +12723,7 @@ case 'analyze_palette':
         return `
 // Analyze palette: the dominant colours, largest area first (GPU path)
 (async function() {
-  if (typeof app.analyzePalette !== 'function') { return { success: false, error: 'app.analyzePalette unavailable — update FxTool to a palette-capable build' }; }
+  if (typeof app.analyzePalette !== 'function') { return { success: false, error: 'app.analyzePalette unavailable — the studio page is older than this tool, which needs a palette-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
     const r = await app.analyzePalette(${JSON.stringify(input.itemId)}, ${JSON.stringify({ ...(input.maxSwatches !== undefined ? { maxSwatches: input.maxSwatches } : {}) })});
     // swatches: [{hex, share, …}] largest-first — feed hex values straight into
@@ -12739,7 +12737,7 @@ case 'analyze_palette':
         return `
 // Recolor palette: swap colours, keep the shading (GPU path)
 (async function() {
-  if (typeof app.recolorPalette !== 'function') { return { success: false, error: 'app.recolorPalette unavailable — update FxTool to a palette-capable build' }; }
+  if (typeof app.recolorPalette !== 'function') { return { success: false, error: 'app.recolorPalette unavailable — the studio page is older than this tool, which needs a palette-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
     await app.recolorPalette(${JSON.stringify(input.itemId)}, ${JSON.stringify(input.mapping)}, ${JSON.stringify({ ...(input.amount !== undefined ? { amount: input.amount } : {}), ...(input.preserveShading !== undefined ? { preserveShading: input.preserveShading } : {}) })});
     return { success: true, action: 'recolor_palette', itemId: ${JSON.stringify(input.itemId)} };
@@ -12938,7 +12936,7 @@ case 'analyze_palette':
   // call is made.
   // THE REGISTRY ID, not Paper's. createPrecomp returns the group, whose
   // .id is Paper's numeric id ("49"), which no tool accepts back ("precomp:
-  // no such item(s): 49", round 10, 10.11). The registry id — what
+  // no such item(s): 49"). The registry id — what
   // listPrecomps and every other tool use — is on the group's data.
   const _d = (precomp && precomp.data) || {};
   const _pid = _d.registryId || _d.id || (precomp && precomp.id !== undefined ? precomp.id : precomp);
@@ -13193,7 +13191,7 @@ case 'analyze_palette':
     const want = ${S(validated.catalogue)};
     const fn = READERS[want];
     if (!fn) { return { success: false, error: 'unknown catalogue ' + JSON.stringify(want) + ' — try ' + Object.keys(READERS).join(', ') }; }
-    if (typeof app[fn] !== 'function') { return { success: false, error: 'app.' + fn + ' unavailable — update FxTool' }; }
+    if (typeof app[fn] !== 'function') { return { success: false, error: 'app.' + fn + ' unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
     const entries = await app[fn]();
     // loadRelationPresets answers {presets, rejected, source} rather than a bare
     // array, and REJECTED is the half worth surfacing: a preset this build
@@ -13210,7 +13208,7 @@ case 'analyze_palette':
   }
 
   if (typeof app.getCapabilities !== 'function') {
-    return { success: false, error: 'app.getCapabilities unavailable — update FxTool' };
+    return { success: false, error: 'app.getCapabilities unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
 
   let caps = [], report = null;
@@ -13678,7 +13676,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   else {
     // "Remove all" means the behaviors a caller ADDED. The engine's own
     // selectable / draggable go too with a bare remove, which left the item
-    // impossible to select or drag (gate run 3, N4).
+    // impossible to select or drag (gate run 3).
     const __sys = ['selectable', 'draggable'];
     const __m = app.interactionSystem.continuousBehaviors;
     ((__m && __m.get ? __m.get(${itemIdStr}) : null) || []).slice()
@@ -13742,8 +13740,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (!result || typeof result.json !== 'string' || result.json.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidget returned no scene JSON' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
-  // THE EMBED BOX WAS ALWAYS 16:9, AND IT IS NOT SELF-CONTAINED (round 9 GG,
-  // 8.32). The engine writes aspect-ratio: 16/9 and max-width: 800px whatever
+  // THE EMBED BOX WAS ALWAYS 16:9, AND IT IS NOT SELF-CONTAINED. The engine writes aspect-ratio: 16/9 and max-width: 800px whatever
   // the scene, so a 300x250 ad sat letterboxed in a wide box. The box is sized
   // from the canvas here. The embed also loads PineWidget.js from
   // pinepaper.studio and fetches the scene JSON at runtime — said, with the
@@ -14086,7 +14083,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
         return `
 // Snap to unit grid (drag / resize in the studio)
 (function() {
-  if (typeof app.setSnapToUnitEnabled !== 'function') { return { success: false, action: 'set_snap', error: 'this studio has no snap-to-unit setting; update FxTool' }; }
+  if (typeof app.setSnapToUnitEnabled !== 'function') { return { success: false, action: 'set_snap', error: 'this studio has no snap-to-unit setting; the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const enabled = app.setSnapToUnitEnabled(${input.enabled !== false});
   const gridOn = typeof app.getUnitGridEnabled === 'function' ? app.getUnitGridEnabled() : null;
   return { success: true, action: 'set_snap', enabled: enabled, unitGrid: gridOn,
@@ -14116,7 +14113,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 (function() {
   const item = app.getItemById(${id});
   if (!item) return { success: false, error: 'Item not found: ' + ${id} };
-  if (typeof app.${method} !== 'function') return { success: false, error: 'app.${method} unavailable — update FxTool' };
+  if (typeof app.${method} !== 'function') return { success: false, error: 'app.${method} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   app.select(${id});
   app.${method}();
   return { success: true, itemId: ${id}, action: ${jsLiteral(input.action)} };
@@ -14157,7 +14154,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Detect objects${oneLine(input.queries !== undefined ? ' (open-vocabulary / OWL-ViT)' : '')}${oneLine(input.asNodes ? ' (asNodes — relational compositing)' : '')}
 (async function() {
   if (typeof app.detectObjects !== 'function') {
-    return { success: false, error: 'app.detectObjects unavailable — update FxTool to a build that exposes on-device object detection on app' };
+    return { success: false, error: 'app.detectObjects unavailable — the studio page is older than this tool, which needs a build that exposes on-device object detection on app (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   try {
     const res = await app.detectObjects(${args});
@@ -14187,7 +14184,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     return `
 // Styled scene${input.style ? ` (${oneLine(input.style.replace(/[\r\n]/g, ' '))})` : ''}
 (async function() {
-  if (typeof app.styledScene !== 'function') { return { success: false, error: 'app.styledScene unavailable — update FxTool' }; }
+  if (typeof app.styledScene !== 'function') { return { success: false, error: 'app.styledScene unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.styledScene(${JSON.stringify(input.spec ?? {})}, ${JSON.stringify(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the styled scene was refused' }; }
   const notes = ['export for ' + r.duration + ' s (agent_export duration: ' + r.duration + '): the scene runs that long'];
@@ -14209,7 +14206,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Extract object${input.label ? ` ${jsLiteral(input.label)}` : ''} from the image
 (async function() {
   if (typeof app.extractObject !== 'function') {
-    return { success: false, error: 'app.extractObject unavailable — update FxTool to a build that exposes on-device object detection on app' };
+    return { success: false, error: 'app.extractObject unavailable — the studio page is older than this tool, which needs a build that exposes on-device object detection on app (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   try {
     const res = await app.extractObject(${args});
@@ -14243,7 +14240,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Camera director — apply explicit shot list
 (function() {
   if (typeof app.applyDirectorShots !== 'function') {
-    return { success: false, error: 'app.applyDirectorShots unavailable — update FxTool to a build with the camera director' };
+    return { success: false, error: 'app.applyDirectorShots unavailable — the studio page is older than this tool, which needs a build with the camera director (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const shots = ${shotsJson};
   const ok = app.applyDirectorShots(shots, ${opts});
@@ -14260,7 +14257,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Camera director — auto-direct a walkthrough of the scene
 (function() {
   if (typeof app.autoDirectStory !== 'function') {
-    return { success: false, error: 'app.autoDirectStory unavailable — update FxTool to a build with the camera director' };
+    return { success: false, error: 'app.autoDirectStory unavailable — the studio page is older than this tool, which needs a build with the camera director (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const shots = app.autoDirectStory(${opts});
   if (!shots) return { success: false, mode: 'auto', error: 'No items to direct — add content first' };
@@ -14276,7 +14273,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    */
   private groupCodeBody(idsArrayExpr: string, nameExpr: string): string {
     return `
-  if (!app.groupManager) return { success: false, error: 'GroupManager not available — update FxTool' };
+  if (!app.groupManager) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const ids = (${idsArrayExpr}).filter(function(x) { return x != null; });
   const items = ids.map(function(id) { return app.getItemById(id); }).filter(Boolean);
   if (!items.length) return { success: false, error: 'No valid items to group (check the ids / $N refs)' };
@@ -14285,9 +14282,9 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   app.groupManager.addItemsToGroup(items, group);
   if (app.historyManager) app.historyManager.saveState();
   const groupId = (group.data && (group.data.registryId || group.data.groupId)) || null;
-  // itemId too (round 8 BB, 1.70): every other create answers itemId, and a
+  // itemId too: every other create answers itemId, and a
   // group is an item every other tool addresses by that id. In a batch it
-  // claims the next $N slot, as a create does (O2).
+  // claims the next $N slot, as a create does.
   return { success: true, groupId: groupId, itemId: groupId, groupName: group.data && group.data.groupName, itemCount: items.length };`;
   }
 
@@ -14301,7 +14298,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       return `
 // Break apart ${oneLine(input.itemId || '')} into movable parts
 (function() {
-  if (typeof app.breakApart !== 'function') return { success: false, error: 'app.breakApart unavailable — update FxTool to a build with SVG/group segmentation' };
+  if (typeof app.breakApart !== 'function') return { success: false, error: 'app.breakApart unavailable — the studio page is older than this tool, which needs a build with SVG/group segmentation (reload it with pinepaper_refresh_page, or update a local studio)' };
   const target = app.getItemById(${idExpr});
   if (!target) return { success: false, error: 'Item not found: ' + ${idExpr} };
   const result = app.breakApart(target);
@@ -14316,7 +14313,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       return `
 // Ungroup ${oneLine(input.groupId || '')}
 (function() {
-  if (!app.groupManager) return { success: false, error: 'GroupManager not available — update FxTool' };
+  if (!app.groupManager) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const gid = ${idExpr};
   const group = app.getItemById(gid) || (app.groupManager.getGroupById ? app.groupManager.getGroupById(gid) : null);
   if (!group) return { success: false, error: 'Group not found: ' + gid };
@@ -14350,14 +14347,14 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    */
   generateValidateScene(input: ValidateSceneInput): string {
     const guard = `const v = app.sceneValidator;
-  if (!v) return { success: false, error: 'app.sceneValidator unavailable — update FxTool to a build with the OntologyValidator' };`;
+  if (!v) return { success: false, error: 'app.sceneValidator unavailable — the studio page is older than this tool, which needs a build with the OntologyValidator (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     if (input.ops) {
       const opsJson = JSON.stringify(input.ops);
       return `
 // Pre-validate proposed ops against the live scene
 (function() {
   ${guard}
-  if (typeof v.validateOps !== 'function') return { success: false, error: 'validateOps unavailable in this FxTool build' };
+  if (typeof v.validateOps !== 'function') return { success: false, error: 'validateOps unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const r = v.validateOps(${opsJson});
   return { success: true, mode: 'ops', ok: r.ok, diagnosticCount: r.diagnostics.length, diagnostics: r.diagnostics };
 })();`.trim();
@@ -14399,7 +14396,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     return { r: Math.round(c.red * 255), g: Math.round(c.green * 255), b: Math.round(c.blue * 255), a: typeof c.alpha === 'number' ? c.alpha : 1 };
   };
   out.page = (app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || null;
-${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text is judged where it is on screen.
+${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it is on screen.
   // Reading only the current playhead found no visible text in a scene of
   // timed captions and passed with nothing checked. The times: 0, inside each
   // text's lifetime, every keyframe time, and every second of the duration —
@@ -14450,7 +14447,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
     const ctx = small.getContext('2d', { willReadFrequently: true });
     const lut = Array.from({ length: 256 }, function(_, v) { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
     const times = Array.from({ length: ${n} }, function(_, i) { return i / ${fps}; });
-    // Waits for video per frame where the studio can (12.6).
+    // Waits for video per frame where the studio can.
     const __cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : app.captureFramesAt.bind(app);
     out.series = await __cap(times, { capture: function(c) {
       // Transparent canvas shows the page's CSS background, so composite on it.
@@ -14481,7 +14478,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
 // Deterministic frame capture
 (async function() {
   if (typeof app.captureFramesAt !== 'function') {
-    return { success: false, error: 'app.captureFramesAt unavailable — update FxTool to a build with the deterministic capture entrypoint' };
+    return { success: false, error: 'app.captureFramesAt unavailable — the studio page is older than this tool, which needs a build with the deterministic capture entrypoint (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const includeDataUrls = ${includeDataUrls};
   // THE HASH LOOP RAN ONCE PER CHARACTER OF A DATA URL, inside generated code,
@@ -14493,10 +14490,10 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
     ? function(s) { return app.hashFrame(s); }
     // The fallback must not be a for loop either: the budget is per loop SITE
     // across the whole run, so 50 frames of ~40 KB data URLs exhausted it on a
-    // plain 9-text scene (round 7 X, #7) on studios without hashFrame. A native
+    // plain 9-text scene on studios without hashFrame. A native
     // reduce is not a generated loop and is not counted; same djb2-xor.
     : function(s) { return Array.prototype.reduce.call(s, function(h, c) { return (((h << 5) + h) ^ c.charCodeAt(0)) >>> 0; }, 5381).toString(16); };
-  // A VIDEO ON SCREEN IS WAITED FOR (round 12, 12.6): the sync capture drew
+  // A VIDEO ON SCREEN IS WAITED FOR: the sync capture drew
   // before a clip's seek landed, so a frame showed the previous time's
   // picture. captureFramesAtAsync waits per frame; older studios keep the
   // sync one (and say video-not-synced themselves).
@@ -14518,7 +14515,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
     capture: function(c, t, i) {
       // Prefer app.captureFrameDataURL(): it renders only the used region, so an
       // unbounded canvas's fill-workspace margin is never baked into the frame.
-      // Fall back to the raw canvas toDataURL on pre-capture-region FxTool builds.
+      // Fall back to the raw canvas toDataURL on pre-capture-region studio builds.
       const url = (typeof app.captureFrameDataURL === 'function')
         ? app.captureFrameDataURL()
         : ((c && c.toDataURL) ? c.toDataURL() : '');
@@ -14553,7 +14550,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
 // Contact sheet of ${oneLine(n)} frame(s)
 (async function() {
   if (typeof app.captureFramesAt !== 'function') {
-    return { success: false, error: 'app.captureFramesAt unavailable — update FxTool to a build with the deterministic capture entrypoint' };
+    return { success: false, error: 'app.captureFramesAt unavailable — the studio page is older than this tool, which needs a build with the deterministic capture entrypoint (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const times = ${S(times)};
   const labels = ${S(labels)};
@@ -14718,7 +14715,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
 // Relational-density lint (advisory)
 (function() {
   if (typeof app.lintScene !== 'function') {
-    return { success: false, error: 'app.lintScene unavailable — update FxTool to a build with the relational linter (S12-E2)' };
+    return { success: false, error: 'app.lintScene unavailable — the studio page is older than this tool, which needs a build with the relational linter (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const result = app.lintScene(${optsJson});
   // THE RELATIONS AS BOUND, so a later agent can find the one to edit without exporting the scene to read it:
@@ -14735,7 +14732,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
       __rels.push({ from: e.itemId, ...(__name ? { fromName: __name } : {}), to: a.target === undefined ? null : a.target, type: a.relation, params: ${RELATION_PUBLIC_PARAMS_JS}(a.params) });
     }));
   } catch (e) { /* the relations are an addition; the lint stands without them */ }
-  // CUSTOM RELATIONS THIS SCENE USES (#43): one registered before a clear_canvas stayed in the read-back of the scene
+  // CUSTOM RELATIONS THIS SCENE USES: one registered before a clear_canvas stayed in the read-back of the scene
   // after it. Those in use are listed; the rest are named in registeredUnused. Their source (computeFunction /
   // applyFunction) only with withSource: true, since an edit of params never needs it.
   const __usedTypes = new Set();
@@ -14744,7 +14741,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
   const __strip = (d) => { if (${input.withSource === true ? 'true' : 'false'}) return d; const o = Object.assign({}, d); delete o.computeFunction; delete o.applyFunction; return o; };
   const __custom = __allCustom.filter((d) => __usedTypes.has(d.name)).map(__strip);
   const __unusedCustom = __allCustom.filter((d) => !__usedTypes.has(d.name)).map((d) => d.name);
-  // HOW TO CHANGE IT (#43): an editing agent needs the op, not the schemas. Each relation comes with the batch op that
+  // HOW TO CHANGE IT: an editing agent needs the op, not the schemas. Each relation comes with the batch op that
   // changes it; a group bound by a name pattern ("dot-*", recorded in each member's params) comes once, with the ops
   // that add and remove a member; a custom motion with the call that redefines it.
   const __edit = { hint: 'To change this scene, send the ops below (your values in relationOptions) in ONE pinepaper_agent_batch_execute call; a custom motion changes by sending its pinepaper_register_custom_relation call again (withSource: true gives the complete call).', groups: [], relations: [], customRelations: [] };
@@ -14782,7 +14779,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
     });
   } catch (e) { /* the read-back stands without the edit ops */ }
   if (!${input.withSource === true ? 'true' : 'false'} && __custom.length) __edit.customHint = 'custom relations are listed without their source, and the call that redefines one needs it: pass withSource: true to get each complete pinepaper_register_custom_relation call.';
-  // A GROUP IS LISTED ONCE (#43): members bound by a name pattern repeated the same relation once per item in
+  // A GROUP IS LISTED ONCE: members bound by a name pattern repeated the same relation once per item in
   // \`relations\`; they are in edit.groups, and counted here.
   const __loose = __rels.filter((r) => !(r.params && typeof r.params.pattern === 'string'));
   const __grouped = __rels.length - __loose.length;
@@ -14810,7 +14807,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME (round 12, 12.9): text i
    */
   generateMedia(input: MediaInput): string {
     const guard = `  const A = (typeof window !== 'undefined') && window.PinePaperAgent;
-  if (!A || typeof A.uploadVideo !== 'function') { return { success: false, error: 'window.PinePaperAgent media API unavailable — update FxTool to a media-capable build' }; }`;
+  if (!A || typeof A.uploadVideo !== 'function') { return { success: false, error: 'window.PinePaperAgent media API unavailable — the studio page is older than this tool, which needs a media-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     // The URL to upload from: the staged bytes when the handler put a large
     // data: URL on window.__ppStage (see pinepaper_media in handlers.ts).
     //
@@ -14927,7 +14924,7 @@ ${resolveMedia}
 // Re-trim an existing media clip (media-time seconds)
 (function() {
 ${guard}
-  if (typeof A.setMediaClip !== 'function') { return { success: false, error: 'setMediaClip unavailable — update FxTool' }; }
+  if (typeof A.setMediaClip !== 'function') { return { success: false, error: 'setMediaClip unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${resolveMedia}
   if (!__m) return __miss;
 ${input.timeOffset !== undefined ? `  // Moving the clip is the 4th argument, which older studios' setMediaClip
@@ -14995,9 +14992,9 @@ ${guard}
 // Remap a clip's time — speed ramps, freeze frames, reverse (null clears)
 (function() {
   // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take (round 10, 10.12).
+  // registry id these app facades take.
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
-  if (typeof app.setTimeRemap !== 'function') { return { success: false, error: 'app.setTimeRemap unavailable — update FxTool to a time-remap-capable build' }; }
+  if (typeof app.setTimeRemap !== 'function') { return { success: false, error: 'app.setTimeRemap unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.setTimeRemap(__reg(${S(input.id)}), ${S(input.remapTrack ?? null)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'remap failed' };
   // WHAT THE REMAP CANNOT DO, READ BACK FROM WHAT WAS STORED. The clip is on
@@ -15034,9 +15031,9 @@ ${guard}
 // Speed ramp: consecutive {duration, speed} segments compiled to a remap curve
 (function() {
   // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take (round 10, 10.12).
+  // registry id these app facades take.
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
-  if (typeof app.speedRamp !== 'function') { return { success: false, error: 'app.speedRamp unavailable — update FxTool to a time-remap-capable build' }; }
+  if (typeof app.speedRamp !== 'function') { return { success: false, error: 'app.speedRamp unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.speedRamp(__reg(${S(input.id)}), ${S(input.segments)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'speed ramp failed' };
   // WHAT THE REMAP CANNOT DO, READ BACK FROM WHAT WAS STORED. The clip is on
@@ -15081,9 +15078,9 @@ ${guard}
 // Match cut: align the SUBJECT across the cut (on-device detection)
 (async function() {
   // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take (round 10, 10.12).
+  // registry id these app facades take.
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
-  if (typeof app.matchCut !== 'function') { return { success: false, error: 'app.matchCut unavailable — update FxTool to a match-cut-capable build' }; }
+  if (typeof app.matchCut !== 'function') { return { success: false, error: 'app.matchCut unavailable — the studio page is older than this tool, which needs a match-cut-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.matchCut(__reg(${S(input.fromItemId)}), __reg(${S(input.toItemId)}), ${opts});
   if (r && r.needsConsent) { return { success: false, needsConsent: true, cost: r.cost, error: 'Detection model download needs consent — re-call with consent: true' }; }
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'match cut failed' }; }
@@ -15103,9 +15100,9 @@ ${guard}
 // Track matte: the matte item's ${oneLine(input.channel || 'luma')} drives the target's alpha${oneLine(input.live ? ' (LIVE — re-cuts as the matte animates)' : '')}
 (async function() {
   // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take (round 10, 10.12).
+  // registry id these app facades take.
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
-  if (typeof app.applyTrackMatte !== 'function') { return { success: false, error: 'app.applyTrackMatte unavailable — update FxTool to a track-matte-capable build' }; }
+  if (typeof app.applyTrackMatte !== 'function') { return { success: false, error: 'app.applyTrackMatte unavailable — the studio page is older than this tool, which needs a track-matte-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
     await app.applyTrackMatte(__reg(${S(input.id)}), __reg(${S(input.matteItemId)}), ${opts});
     return { success: true, action: 'apply_track_matte', id: ${S(input.id)}, matte: ${S(input.matteItemId)}, live: ${S(!!input.live)} };
@@ -15120,7 +15117,7 @@ ${guard}
         return `
 // Measure a reference video's FORMAT: cuts, shot lengths, colours, pacing, beat
 (async function() {
-  if (typeof app.analyzeReferenceVideo !== 'function') { return { success: false, error: 'app.analyzeReferenceVideo unavailable — update FxTool' }; }
+  if (typeof app.analyzeReferenceVideo !== 'function') { return { success: false, error: 'app.analyzeReferenceVideo unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.analyzeReferenceVideo(${S(input.id)}, { thumbnails: ${input.thumbnails ? 'true' : 'false'} });
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'the reference could not be analysed' }; }
   // Kept in the page for remake_from_reference, so the analysis does not have
@@ -15144,7 +15141,7 @@ ${guard}
         return `
 // Build a new piece on the analysed reference's structure, in your own words
 (async function() {
-  if (typeof app.remakeFromReference !== 'function') { return { success: false, error: 'app.remakeFromReference unavailable — update FxTool' }; }
+  if (typeof app.remakeFromReference !== 'function') { return { success: false, error: 'app.remakeFromReference unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const last = window.__ppLastReference;
   if (!last || !last.analysis) { return { success: false, error: 'no analysed reference in this session: call pinepaper_media analyze_reference first' }; }
   // reference: the analysed clip stays in the project MUTED; without it the
@@ -15162,9 +15159,9 @@ ${guard}
 // Stop a live matte, leaving the last cut in place
 (function() {
   // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take (round 10, 10.12).
+  // registry id these app facades take.
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
-  if (typeof app.stopLiveMatte !== 'function') { return { success: false, error: 'app.stopLiveMatte unavailable — update FxTool' }; }
+  if (typeof app.stopLiveMatte !== 'function') { return { success: false, error: 'app.stopLiveMatte unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.stopLiveMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'stop_live_matte' } : { success: false, error: (r && r.error) || 'no live matte on that item' };
 })();`.trim();
@@ -15190,7 +15187,7 @@ ${guard}
         return `
 // Display text style: ${oneLine(input.styleKey)} — stacked-layer title, id adopted from the text
 (async function() {
-  if (typeof app.applyTextStyle !== 'function') { return { success: false, error: 'app.applyTextStyle unavailable — update FxTool to a text-styles build' }; }
+  if (typeof app.applyTextStyle !== 'function') { return { success: false, error: 'app.applyTextStyle unavailable — the studio page is older than this tool, which needs a text-styles build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // LOAD THE FACES FIRST. The decorative stylesheet is fetched on pointerenter
   // over the style grid — a gesture no agent ever makes — so every decorative
   // family was missing in production and a style asking for one silently drew
@@ -15217,7 +15214,7 @@ ${guard}
         return `
 // Variable-font axes (standard trio: weight/width/slant — Canvas 2D has no custom axes)
 (function() {
-  if (typeof app.setFontAxes !== 'function') { return { success: false, error: 'app.setFontAxes unavailable — update FxTool to a variable-font build' }; }
+  if (typeof app.setFontAxes !== 'function') { return { success: false, error: 'app.setFontAxes unavailable — the studio page is older than this tool, which needs a variable-font build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.setFontAxes(${S(input.itemId)}, ${S(input.axes)});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'axes failed' }; }
   // rejected is the interesting half: an axis silently ignored is the failure
@@ -15243,7 +15240,7 @@ ${guard}
         return `
 // Text styles + palettes + font axes — the picker surface
 (function() {
-  if (typeof app.listTextStyles !== 'function') { return { success: false, error: 'app.listTextStyles unavailable — update FxTool to a text-styles build' }; }
+  if (typeof app.listTextStyles !== 'function') { return { success: false, error: 'app.listTextStyles unavailable — the studio page is older than this tool, which needs a text-styles build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return {
     success: true,
     styles: app.listTextStyles(),
@@ -15257,13 +15254,13 @@ ${guard}
         return `
 // Text: write it as STROKED handwriting — a path, not a glyph
 (function() {
-  if (typeof app.createCursiveText !== 'function') { return { success: false, error: 'app.createCursiveText unavailable — update FxTool' }; }
+  if (typeof app.createCursiveText !== 'function') { return { success: false, error: 'app.createCursiveText unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // createCursiveText answers { items, group, totalWidth, bounds } — not an
   // item — so reading .data.id off the answer returned no id, every time. The
   // group is registered only on one of its two branches; the other is
   // registered here so the caller always gets an addressable id.
   // nib goes to the engine as a boolean or a tuning object. A STRING is
-  // truthy there, so 'monoline' would have selected the broad nib (D31).
+  // truthy there, so 'monoline' would have selected the broad nib.
   const r = app.createCursiveText(${S(input.text)}, ${S(cursiveEngineOptions(input.cursiveOptions))});
   const g = r && (r.group || (r.data ? r : null));
   if (!g) { return { success: false, error: 'the cursive text produced no path' }; }
@@ -15279,8 +15276,8 @@ ${guard}
         return `
 // Text: break to a width — reversibly
 (function() {
-  if (typeof app.wrapText !== 'function') { return { success: false, error: 'app.wrapText unavailable — update FxTool' }; }
-  // Upright for the measure, then turned back (WRAPROT170): see UPRIGHT_OPEN.
+  if (typeof app.wrapText !== 'function') { return { success: false, error: 'app.wrapText unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  // Upright for the measure, then turned back: see UPRIGHT_OPEN.
   const __ti = typeof app.getItemById === 'function' ? app.getItemById(${S(input.itemId)}) : null;
   ${UPRIGHT_OPEN('__ti')}
   let r = null;
@@ -15293,7 +15290,7 @@ ${guard}
         return `
 // Text: restore the single line wrap replaced
 (function() {
-  if (typeof app.unwrapText !== 'function') { return { success: false, error: 'app.unwrapText unavailable — update FxTool' }; }
+  if (typeof app.unwrapText !== 'function') { return { success: false, error: 'app.unwrapText unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // 'not wrapped' is the engine's own refusal and is more useful than
   // anything this layer could infer, so it is passed through.
   const r = app.unwrapText(${S(input.itemId)});
@@ -15305,7 +15302,7 @@ ${guard}
         return `
 // Text: turn an EXISTING text item into a letter collage, in place
 (function() {
-  if (typeof app.convertTextToCollage !== 'function') { return { success: false, error: 'app.convertTextToCollage unavailable — update FxTool' }; }
+  if (typeof app.convertTextToCollage !== 'function') { return { success: false, error: 'app.convertTextToCollage unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const item = app.getItemById ? app.getItemById(${S(input.itemId)}) : null;
   if (!item) { return { success: false, error: 'no such item: ' + ${S(input.itemId)} }; }
   // Returns null when there is no letterCollage subsystem — a bare null that
@@ -15358,15 +15355,13 @@ ${guard}
   const __baked = (__it.data && typeof __it.data._bakedRotation === 'number') ? __it.data._bakedRotation : 0;
   ${authoringFrameJs('__fr')}
   const __frame = { x: __fr.x || 0, y: __fr.y || 0, width: __fr.width, height: __fr.height };
-  // THE ACTOR AT THE FIRST BEAT, not where the playhead left it (B154 /
-  // HOOKCLOCK3). Live values of a keyframed item depend on the playhead, so a
+  // THE ACTOR AT THE FIRST BEAT, not where the playhead left it. Live values of a keyframed item depend on the playhead, so a
   // second call anchored at +0 / +57 / +22 / +43 px from session to session
-  // and multiplied scales the first track had applied. app.poseAt (FxTool,
-  // claude/engine-core-queue) answers at a track time; older studios fall back
+  // and multiplied scales the first track had applied. app.poseAt answers at a track time; older studios fall back
   // to the live read.
   const __at0 = ${S(Math.min(...input.beats.map((b: any) => Number(b && b.at) || 0)))};
   // A track that already keys the beat properties defines the pose before the
-  // first beat; the B109 hold key at 0 would overwrite its key there. A track
+  // first beat; the hold key at 0 would overwrite its key there. A track
   // of other properties (a colour) still needs the hold key.
   const __beatProps = ['x', 'y', 'scaleX', 'scaleY', 'scale', 'rotation', 'opacity', 'position'];
   const __hasTrack = !!(__it.data && Array.isArray(__it.data.keyframes) && __it.data.keyframes.some(function (k) {
@@ -15393,7 +15388,7 @@ ${guard}
   const __actor = __pose
     ? { x: __pose.x, y: __pose.y, w: __pose.width, h: __pose.height, sx: __pose.scaleX || 1, sy: __pose.scaleY || 1, rot: isFinite(__pose.rotation) ? __pose.rotation : (__it.rotation || 0) + __baked, hasTrack: __hasTrack,
         rollRadius: __pose.drawnHeight ? __pose.drawnHeight / 2 : undefined,
-        // A character root: the whole figure's reach (SQUASHRIG37 / CHOREOHEIGHT37). width/height are the torso's.
+        // A character root: the whole figure's reach. width/height are the torso's.
         feetBelow: __pose.feetBelow, headAbove: __pose.headAbove, leftOf: __pose.leftOf, rightOf: __pose.rightOf, authoredHeight: __pose.authoredHeight }
     : { x: __it.position.x, y: __it.position.y,
       w: __b.width / (Math.abs(__sc.x) || 1), h: __b.height / (Math.abs(__sc.y) || 1),
@@ -15417,7 +15412,7 @@ ${guard}
   if (__r.final && (__r.final.centreOnScreen === undefined ? !__r.final.onScreen : !__r.final.centreOnScreen)) __warnings.push('after the last beat the actor is off screen at [' + __r.final.x + ', ' + __r.final.y + '].');
   if (__fr.unbounded && __warnings.some(function (w) { return /off screen/.test(w); })) __warnings.push('the canvas is unbounded, so it has no fixed frame: on-screen was checked against its nominal ' + __fr.width + 'x' + __fr.height + ' artboard. Set a canvas size or preset to fix the frame.');
   const __res = { success: true, itemId: ${id}, beats: ${input.beats.length}, keyframes: __r.keyframes.length, duration: __r.end, final: __r.final, ...(__r.defaultsUsed ? { defaultsUsed: __r.defaultsUsed } : {}) };
-${input.sound ? `  // SOUND ON THE ACTION (D68): one placed sound per moment the motion makes —
+${input.sound ? `  // SOUND ON THE ACTION: one placed sound per moment the motion makes —
   // pop, launch, contact, shake — loud as the moment is strong. A sound that
   // does not place is reported; it never undoes the motion.
   const __map = Object.assign({ pop: 'pop', whoosh: 'whoosh', contact: 'tom', shake: 'hat' }, ${S(typeof input.sound === 'object' ? Object.fromEntries(Object.entries(input.sound).filter(([k]) => k !== 'gain')) : {})});
@@ -15435,7 +15430,7 @@ ${input.sound ? `  // SOUND ON THE ACTION (D68): one placed sound per moment the
       const spec = Object.assign({}, base, { gain: Math.round(((base.gain || 0.8) * __gain * (0.35 + 0.65 * e.strength)) * 1000) / 1000 });
       // MP4 (AAC) encoder priming swallows the first ~50 ms of audio, and this
       // muxer writes no edit list (the engine reports audio_lead_trimmed): a pop
-      // at 0 s exported as silence (prod retest of D68). 60 ms later is in sync
+      // at 0 s exported as silence. 60 ms later is in sync
       // to the eye and audible in every format.
       const at = e.time < 0.06 ? 0.06 : e.time;
       const it = app.createSound(spec, { startTime: at, duration: spec.duration || 0.5 });
@@ -15526,7 +15521,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       res.camera = { keyframes: kfs.length };
     }
   }
-` : ''}${sound ? `  // A sound on each morph (D68's placement, with its MP4-lead nudge).
+` : ''}${sound ? `  // A sound on each morph (the same placement, with its MP4-lead nudge).
   const base = (app.sfxSpec && app.sfxSpec(${S(sound)})) || (app.percussionSpec && app.percussionSpec(${S(sound)}));
   if (base && app.createSound) {
     res.sounds = done.map(function (d) { const at = d.at < 0.06 ? 0.06 : d.at; const it = app.createSound(Object.assign({}, base), { startTime: at, duration: base.duration || 0.5 }); return { t: at, itemId: it && it.data && it.data.id }; });
@@ -15543,7 +15538,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    */
   generateOriginalCharacter(input: OriginalCharacterInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    const guard = `if (typeof app.createCharacter !== 'function') { return { success: false, error: 'this studio has no original characters (app.createCharacter) — it predates FxTool D66.' }; }`;
+    const guard = `if (typeof app.createCharacter !== 'function') { return { success: false, error: 'this studio has no original characters (app.createCharacter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     switch (input.action) {
       case 'bases':
         return `(function() {\n  ${guard}\n  return { success: true, action: 'bases', bases: app.listCharacterBases() };\n})();`;
@@ -15710,7 +15705,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    */
   generateLook(input: LookInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    const guard = `if (typeof app.applyLook !== 'function') { return { success: false, error: 'this studio has no looks (app.applyLook) — it predates FxTool D64.' }; }`;
+    const guard = `if (typeof app.applyLook !== 'function') { return { success: false, error: 'this studio has no looks (app.applyLook) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     const target = S(input.target ?? 'scene');
     switch (input.action) {
       case 'list':
@@ -15752,7 +15747,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     approximations: r.approximations || [], warnings: r.warnings || [] };
   // filters lists the SCENE filters a look added. On an item or subtree the same effects are drawn as passes over
   // that item's own raster, which the reply left out: a subtree apply answered filters: [] while the frame was
-  // pixelated (LOOKFILT37). Both are passed on, with what a scene-only effect was skipped for.
+  // pixelated. Both are passed on, with what a scene-only effect was skipped for.
   if (r.scope) res.scope = r.scope;
   if (Array.isArray(r.rasterPasses) && r.rasterPasses.length) {
     res.rasterPasses = r.rasterPasses;
@@ -15762,7 +15757,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   if (Array.isArray(r.sceneOnlySkipped) && r.sceneOnlySkipped.length) res.sceneOnlySkipped = r.sceneOnlySkipped;
   // images counts the images given a filter OF THEIR OWN. When the look's scene filter already does the same work over
   // the whole frame the studio skips the per-image one, and a scene apply answered images: 0 for a scene whose
-  // imported picture was restyled (LOOKSCENE171). Said when the restyled items do hold images.
+  // imported picture was restyled. Said when the restyled items do hold images.
   if (res.images === 0 && Array.isArray(res.filters) && res.filters.length && Array.isArray(r.ids)) {
     let __imgs = 0;
     r.ids.forEach(function (id) {
@@ -15822,8 +15817,8 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       return `
 // Emitter: change a spec
 (function() {
-  if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — it predates FxTool D29.' }; }${capFn}
-  // set merges the spec's TOP-LEVEL keys; an array it names (bursts) replaces the old one whole (EMSETBURST36).
+  if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
+  // set merges the spec's TOP-LEVEL keys; an array it names (bursts) replaces the old one whole.
   const __b0 = (function () { try { const it = app.getItemById(${S(input.itemId)}); const b = it && it.data && it.data.emitter && it.data.emitter.bursts; return Array.isArray(b) ? b.length : null; } catch (_) { return null; } })();
   const r = app.setEmitter(${S(input.itemId)}, ${S(input.spec)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the emitter change was refused' }; }
@@ -15840,7 +15835,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     return `
 // Emitter: create
 (function() {
-  if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — it predates FxTool D29.' }; }${capFn}
+  if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
   const it = app.create('emitter', ${S(input.spec)});
   // A bad spec comes back null with an emitter-invalid warning; the reason
   // reaches this reply through the governor's warnings.
@@ -15854,7 +15849,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   /** pinepaper_render_hook (D29): drawing saved as source, re-installed on load. */
   generateRenderHook(input: RenderHookInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    const guard = `if (typeof app.registerRenderHook !== 'function') { return { success: false, error: 'this studio has no saved render hooks (app.registerRenderHook) — it predates FxTool D29.' }; }`;
+    const guard = `if (typeof app.registerRenderHook !== 'function') { return { success: false, error: 'this studio has no saved render hooks (app.registerRenderHook) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     if (input.action === 'list') {
       return `(function() {\n  ${guard}\n  return { success: true, action: 'list', hooks: app.listRenderHooks() };\n})();`;
     }
@@ -15874,7 +15869,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 
   generateRelight(input: RelightInput): string {
     const S = (v: unknown) => JSON.stringify(v);
-    const missing = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no relight pass (app.${fn}) — it predates FxTool D5.' }; }`;
+    const missing = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no relight pass (app.${fn}) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     switch (input.action) {
       case 'set': {
         const spec = S({
@@ -15935,7 +15930,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   generateShaderGraph(input: ShaderGraphInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const ref = input.graph ?? input.graphId;
-    const head = `  if (!app.shaderGraph || typeof app.shaderGraph.create !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no shader graph (app.shaderGraph) — it predates FxTool D5.' }; }`;
+    const head = `  if (!app.shaderGraph || typeof app.shaderGraph.create !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no shader graph (app.shaderGraph) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     const fail = `(r && ((r.errors && r.errors.join('; ')) || r.reason)) || 'the shader graph call failed'`;
     const body = (() => {
       switch (input.action) {
@@ -15947,12 +15942,12 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
         case 'remove': return `  const r = app.shaderGraph.remove(${S(input.graphId)});\n  if (!r || !r.ok) return { success: false, action: 'remove', error: ${fail} };\n  return { success: true, action: 'remove', removed: r.removed };`;
         case 'apply': {
           const opts = S({ ...(input.keepSource !== undefined ? { keepSource: input.keepSource } : {}), ...(input.asItem !== undefined ? { asItem: input.asItem } : {}) });
-          return `  if (typeof app.applyShaderGraph !== 'function') { return { success: false, action: 'apply', error: 'this studio has no app.applyShaderGraph — it predates FxTool D5.' }; }
+          return `  if (typeof app.applyShaderGraph !== 'function') { return { success: false, action: 'apply', error: 'this studio has no app.applyShaderGraph — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }
   const r = await app.applyShaderGraph(${S(input.target)}, ${S(ref)}, ${opts});
   if (!r || !r.ok) return { success: false, action: 'apply', errors: (r && r.errors) || undefined, error: ${fail} };
   if (r.target === 'item') {
     if (!r.id) return { success: false, action: 'apply', error: 'the graph ran but made no item' };
-    // The new item's OWN bounds: a bloom with reach (FxTool D60) is larger
+    // The new item's OWN bounds: a bloom with reach is larger
     // than its source, centred on it, so the source's bounds are not these.
     const __ne = app.itemRegistry && typeof app.itemRegistry.get === 'function' ? app.itemRegistry.get(r.id) : null;
     const __ni = __ne && __ne.item;
@@ -15996,12 +15991,12 @@ ${body}
         return `
 // Medium: apply ${oneLine(input.medium)}
 (async function() {
-  if (typeof app.applyMedium !== 'function') { return { success: false, error: 'app.applyMedium unavailable — update FxTool' }; }
-${input.medium === 'ink' && input.options && (input.options as Record<string, unknown>).keepColor && !(input.options as Record<string, unknown>).color ? `  // INKCOLOR (mcp-cloud #30): keepColor keeps the item's colour, but with no
+  if (typeof app.applyMedium !== 'function') { return { success: false, error: 'app.applyMedium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${input.medium === 'ink' && input.options && (input.options as Record<string, unknown>).keepColor && !(input.options as Record<string, unknown>).color ? `  // keepColor keeps the item's colour, but with no
   // color the ink MARKS take the brush default (#16141c). They take the item's
   // own colour instead.
   const __mopts = ${S(input.options)};
-  // A studio from FxTool #261 on (which also brought _writeRasterPixels) picks the item's colour itself, gradients
+  // A newer studio (one that also brought _writeRasterPixels) picks the item's colour itself, gradients
   // and text included, and says so in colorNote: leave it to the studio there.
   const __e0 = typeof app._writeRasterPixels === 'function' ? null : app.itemRegistry && app.itemRegistry.get(${S(input.itemId)});
   const __it0 = typeof app._writeRasterPixels === 'function' ? null : ((__e0 && __e0.item) || (app.getItemById ? app.getItemById(${S(input.itemId)}) : null));
@@ -16012,9 +16007,9 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   if (!r || r.ok === false) {
     return { success: false, error: (r && (r.error || r.reason)) || 'the medium could not be applied', medium: ${S(input.medium)}, ...(r && r.fidelity ? { fidelity: r.fidelity } : {}) };
   }
-  // ink / charcoal restyle IN PLACE (FxTool D32): the same item, marked with
+  // ink / charcoal restyle IN PLACE: the same item, marked with
   // data.brushStyle on its paths and texts. Read the mark back, so an item
-  // the engine passed over is a failure rather than a success (gate D32).
+  // the engine passed over is a failure rather than a success.
   if (${S(input.medium)} === 'ink' || ${S(input.medium)} === 'charcoal') {
     const __e = app.itemRegistry && app.itemRegistry.get(r.id || ${S(input.itemId)});
     const __it = (__e && __e.item) || r.item;
@@ -16044,7 +16039,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
           ...(input.name !== undefined ? { name: input.name } : {}),
         });
         return wrap('Medium: SDF brush stroke',
-          `  if (typeof app.sdfBrushStroke !== 'function') { return { success: false, action: 'sdf_stroke', error: 'this studio has no SDF brush (app.sdfBrushStroke) — it predates FxTool D5.' }; }
+          `  if (typeof app.sdfBrushStroke !== 'function') { return { success: false, action: 'sdf_stroke', error: 'this studio has no SDF brush (app.sdfBrushStroke) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }
   const r = app.sdfBrushStroke(${S(input.points)}, ${opts});
   if (!r || r.ok === false) { return { success: false, action: 'sdf_stroke', error: (r && ((r.errors && r.errors.join('; ')) || r.reason)) || 'the stroke was not drawn' }; }
   if (!r.id) { return { success: false, action: 'sdf_stroke', error: 'the stroke was drawn but returned no item id' }; }
@@ -16052,17 +16047,17 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
       }
       case 'list_media':
         return wrap('Medium: list',
-          `  if (typeof app.listDesignMedia !== 'function') { return { success: false, error: 'medium axis unavailable — update FxTool' }; }
+          `  if (typeof app.listDesignMedia !== 'function') { return { success: false, error: 'medium axis unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const media = app.listDesignMedia();
   return { success: true, action: 'list_media', media: media, native: media.filter(function(m) { return m.fidelity === 'native'; }).map(function(m) { return m.key; }) };`);
       case 'resolve':
         return wrap('Medium: resolve',
-          `  if (typeof app.resolveDesignMedium !== 'function') { return { success: false, error: 'medium axis unavailable — update FxTool' }; }
+          `  if (typeof app.resolveDesignMedium !== 'function') { return { success: false, error: 'medium axis unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const v = app.resolveDesignMedium(${S(input.medium)});
   return Object.assign({ success: true, action: 'resolve' }, v);`);
       case 'list_stitches':
         return wrap('Medium: list stitches',
-          `  if (typeof app.listStitches !== 'function') { return { success: false, error: 'thread medium unavailable — update FxTool' }; }
+          `  if (typeof app.listStitches !== 'function') { return { success: false, error: 'thread medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const stitches = app.listStitches();
   return { success: true, action: 'list_stitches', stitches: stitches, count: stitches.length };`);
       case 'apply_thread': {
@@ -16086,7 +16081,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         const roughStr = JSON.stringify(input.roughness ?? 0);
         const seedStr = JSON.stringify(input.seed ?? 1);
         return wrap('Medium: render in thread',
-          `  if (typeof app.applyThreadPainting !== 'function') { return { success: false, error: 'thread medium unavailable — update FxTool' }; }
+          `  if (typeof app.applyThreadPainting !== 'function') { return { success: false, error: 'thread medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const entry = app.itemRegistry && app.itemRegistry.get(${S(input.itemId)});
   const src = entry && entry.item;
   if (!src) { return { success: false, action: 'apply_thread', error: 'no item ' + ${S(input.itemId)} }; }
@@ -16117,12 +16112,12 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
       }
       case 'list_flow_fields':
         return wrap('Medium: list flow fields',
-          `  if (typeof app.listFlowFields !== 'function') { return { success: false, error: 'hatch medium unavailable — update FxTool' }; }
+          `  if (typeof app.listFlowFields !== 'function') { return { success: false, error: 'hatch medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const fields = app.listFlowFields();
   return { success: true, action: 'list_flow_fields', fields: fields, count: fields.length };`);
       case 'list_hatch_options':
         return wrap('Medium: hatch defaults',
-          `  if (typeof app.listHatchOptions !== 'function') { return { success: false, error: 'hatch medium unavailable — update FxTool' }; }
+          `  if (typeof app.listHatchOptions !== 'function') { return { success: false, error: 'hatch medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, action: 'list_hatch_options', defaults: app.listHatchOptions() };`);
       case 'apply_hatch': {
         const opts = S({
@@ -16138,7 +16133,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
           ...(input.seed !== undefined ? { seed: input.seed } : {}),
         });
         return wrap('Medium: rule an item with hatching',
-          `  if (typeof app.applyHatching !== 'function') { return { success: false, error: 'hatch medium unavailable — update FxTool' }; }
+          `  if (typeof app.applyHatching !== 'function') { return { success: false, error: 'hatch medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const entry = app.itemRegistry && app.itemRegistry.get(${S(input.itemId)});
   const src = entry && entry.item;
   if (!src) { return { success: false, action: 'apply_hatch', error: 'no item ' + ${S(input.itemId)} }; }
@@ -16210,7 +16205,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // Text effect: ${oneLine(input.effect)} — the text becomes one animated item PER CHARACTER
 (async function() {
-  if (typeof app.applyTextEffect !== 'function') { return { success: false, error: 'app.applyTextEffect unavailable — update FxTool to a text-effects build' }; }
+  if (typeof app.applyTextEffect !== 'function') { return { success: false, error: 'app.applyTextEffect unavailable — the studio page is older than this tool, which needs a text-effects build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.applyTextEffect(${S(input.itemId)}, ${S(input.effect)}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'text effect failed' }; }
   // r.items are live Paper objects — NOT serializable, deliberately dropped.
@@ -16259,7 +16254,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // The 37 character-level text effects — the picker surface
 (async function() {
-  if (typeof app.listTextEffects !== 'function') { return { success: false, error: 'app.listTextEffects unavailable — update FxTool to a text-effects build' }; }
+  if (typeof app.listTextEffects !== 'function') { return { success: false, error: 'app.listTextEffects unavailable — the studio page is older than this tool, which needs a text-effects build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const effects = await app.listTextEffects();
   return { success: true, effects, count: effects.length };
 })();`.trim();
@@ -16283,7 +16278,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     return `
 // Shatter ${oneLine(input.itemId)} into tiles (inert until animated — that is the point)
 (function() {
-  if (typeof app.shatterImage !== 'function') { return { success: false, error: 'app.shatterImage unavailable — update FxTool to a shatter-capable build' }; }
+  if (typeof app.shatterImage !== 'function') { return { success: false, error: 'app.shatterImage unavailable — the studio page is older than this tool, which needs a shatter-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.shatterImage(${S(input.itemId)}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'shatter failed' }; }
   // groupId === the original item's id (adopted). tiles/rows/cols tell the
@@ -16307,13 +16302,13 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     return `
 // Import a layered character (decomposer output → role-bound parts; blink works out of the box)
 (async function() {
-  if (typeof app.importLayeredCharacter !== 'function') { return { success: false, error: 'app.importLayeredCharacter unavailable — update FxTool to a layered-character build' }; }
+  if (typeof app.importLayeredCharacter !== 'function') { return { success: false, error: 'app.importLayeredCharacter unavailable — the studio page is older than this tool, which needs a layered-character build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // The engine looks layers up by NORMALISED tag (lowercase, no dir/extension,
   // '_'/'-' collapsed to a space): parseSeeThroughManifest asks
   // images.has(normalizePartTag(tag)), then images.get(layer.tag). Its own
   // folder reader keys the Map that way; a wire object keyed 'eye_left' is never
   // found and every multi-word layer is skipped as "no image found".
-  // Mirrors FxTool js/ontology/CharacterPartTaxonomy.js normalizePartTag.
+  // Mirrors the engine's normalizePartTag.
   const norm = (t) => String(t).trim().toLowerCase().replace(/^.*[\\\\/]/, '').replace(/\\.(png|webp|tga|psd)$/i, '').replace(/[_\\-\\s]+/g, ' ').trim();
   // The taxonomy resolves DECOMPOSER tags (eyel, iridesr, eyebrowl, hairf) — not
   // the role tokens it emits. A layer tagged with a role token (eye_left,
@@ -16378,7 +16373,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // A* pathfind — waypoints for moves_along_path
 (async function() {
-  if (typeof app.findPath !== 'function') { return { success: false, error: 'app.findPath unavailable — update FxTool to a games-capable build' }; }
+  if (typeof app.findPath !== 'function') { return { success: false, error: 'app.findPath unavailable — the studio page is older than this tool, which needs a games-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.findPath(${S(input.grid)}, ${S(input.start)}, ${S(input.goal)}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'pathfind failed' }; }
   // path is world-space [{x,y}] — feed it DIRECTLY to pinepaper_add_relation
@@ -16397,7 +16392,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // Tilemap: board data + pathfinding grid + merged collision rects
 (async function() {
-  if (typeof app.createTilemap !== 'function') { return { success: false, error: 'app.createTilemap unavailable — update FxTool to a games-capable build' }; }
+  if (typeof app.createTilemap !== 'function') { return { success: false, error: 'app.createTilemap unavailable — the studio page is older than this tool, which needs a games-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.createTilemap(${spec});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'tilemap failed' }; }
   // map: persist it (item.data / project document) — it is DATA, not items;
@@ -16426,7 +16421,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // World3D: create — terrain, sky, shadows, walkable character, under the Paper canvas
 (async function() {
-  if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — update FxTool to a world3d-capable build' }; }
+  if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   await app.createWorld3D(${S(world3dSpecColors(world3dColors(input.spec ?? 'forest')))}, ${opts});
   // describe() is the world's own parameter schema — return the preset list +
   // top-level keys so the agent knows what configure can touch, without the
@@ -16446,14 +16441,14 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return `
 // World3D: the engine's own parameter schema — types, ranges, descriptions
 (async function() {
-  if (typeof app.describeWorld3D !== 'function') { return { success: false, error: 'app.describeWorld3D unavailable — update FxTool' }; }
+  if (typeof app.describeWorld3D !== 'function') { return { success: false, error: 'app.describeWorld3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, schema: await app.describeWorld3D() };
 })();`.trim();
       case 'configure':
         return `
 // World3D: live configure (deep-merged, schema-validated)
 (function() {
-  if (typeof app.configureWorld3D !== 'function') { return { success: false, error: 'app.configureWorld3D unavailable — update FxTool' }; }
+  if (typeof app.configureWorld3D !== 'function') { return { success: false, error: 'app.configureWorld3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = app.configureWorld3D(${S(world3dSpecColors(world3dColors(input.patch)))});
   // The validator names the right key on a wrong one — forward it verbatim.
@@ -16471,10 +16466,10 @@ ${needWorld}
         return `
 // World3D: put an actor on the stage${oneLine(input.live ? ' (live sprite — a rigged character PERFORMS, not a photograph of itself)' : '')}
 (function() {
-  if (typeof app.addWorldActor !== 'function') { return { success: false, error: 'app.addWorldActor unavailable — update FxTool' }; }
+  if (typeof app.addWorldActor !== 'function') { return { success: false, error: 'app.addWorldActor unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const __r = app.addWorldActor(${actor});
-  // The engine may return the actor itself; the id is what later calls take (gate D5).
+  // The engine may return the actor itself; the id is what later calls take.
   const id = (__r && typeof __r === 'object') ? (__r.id || null) : __r;
   return id ? { success: true, actorId: id } : { success: false, error: 'actor not added — is the sprite id a canvas item?' };
 })();`.trim();
@@ -16514,7 +16509,7 @@ ${needWorld}
 (function() {
 ${needWorld}
   const __o = app.addWorldObject(${S(world3dColors(input.object))});
-  // addWorldObject returns the OBJECT; its id is what set/remove calls take (gate D5).
+  // addWorldObject returns the OBJECT; its id is what set/remove calls take.
   const id = (__o && typeof __o === 'object') ? (__o.id || null) : __o;
   return id ? { success: true, objectId: id } : { success: false, error: 'object not added' };
 })();`.trim();
@@ -16529,9 +16524,9 @@ ${needWorld}
         return `
 // World3D: tear the world down — Paper's canvas is untouched (it was always its own layer)
 (function() {
-  if (typeof app.removeWorld3D !== 'function') { return { success: false, error: 'app.removeWorld3D unavailable — update FxTool' }; }
+  if (typeof app.removeWorld3D !== 'function') { return { success: false, error: 'app.removeWorld3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // removeWorld3D's return value is not a success flag; whether the world is
-  // gone is (gate D5: it worked and reported failure).
+  // gone is (it worked and reported failure).
   app.removeWorld3D();
   return { success: !app._world3d };
 })();`.trim();
@@ -16570,7 +16565,7 @@ ${needWorld}
 // World3D: ${oneLine(input.action)} — a canvas path becomes real geometry
 (async function() {
   // @engine-methods extrudeToMesh latheToMesh importOBJToWorld importGLTFToWorld
-  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool to a world3d-capable build' }; }
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.${fn}(${S(input.pathId)}, ${S(mesh)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : '') || r.reason)) || 'the world refused the mesh' }; }
   return { success: true, meshId: r.id, op: ${S(input.action === 'extrude_path' ? 'extrude' : 'lathe')}, sourceId: ${S(input.pathId)} };
@@ -16581,7 +16576,7 @@ ${needWorld}
         return `
 // World3D: every authored mesh on the stage
 (function() {
-  if (typeof app.listWorldMeshes !== 'function') { return { success: false, error: 'app.listWorldMeshes unavailable — update FxTool' }; }
+  if (typeof app.listWorldMeshes !== 'function') { return { success: false, error: 'app.listWorldMeshes unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // Summarised (gate A, 1.6.19): one star returned over 10 KB, nearly all of it
   // collision and vertex arrays nobody asked for. Arrays longer than 16 numbers
   // become their length; everything else passes as is.
@@ -16601,7 +16596,7 @@ ${needWorld}
         return `
 // World3D: drop a mesh
 (function() {
-  if (typeof app.removeWorldMesh !== 'function') { return { success: false, error: 'app.removeWorldMesh unavailable — update FxTool' }; }
+  if (typeof app.removeWorldMesh !== 'function') { return { success: false, error: 'app.removeWorldMesh unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: !!app.removeWorldMesh(${S(input.meshId)}) };
 })();`.trim();
 
@@ -16612,7 +16607,7 @@ ${needWorld}
         return `
 // World3D: add a point light — at most 8, and the ninth is refused by name
 (function() {
-  if (typeof app.addWorldLight !== 'function') { return { success: false, error: 'app.addWorldLight unavailable — update FxTool' }; }
+  if (typeof app.addWorldLight !== 'function') { return { success: false, error: 'app.addWorldLight unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = app.addWorldLight(${S(world3dHexColor(input.light))});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : '') || r.reason)) || 'the world refused the light' }; }
@@ -16623,7 +16618,7 @@ ${needWorld}
         return `
 // World3D: edit a light in place
 (function() {
-  if (typeof app.setWorldLight !== 'function') { return { success: false, error: 'app.setWorldLight unavailable — update FxTool' }; }
+  if (typeof app.setWorldLight !== 'function') { return { success: false, error: 'app.setWorldLight unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: !!app.setWorldLight(${S(input.lightId)}, ${S(world3dHexColor(input.light))}) };
 })();`.trim();
 
@@ -16631,7 +16626,7 @@ ${needWorld}
         return `
 // World3D: drop a light
 (function() {
-  if (typeof app.removeWorldLight !== 'function') { return { success: false, error: 'app.removeWorldLight unavailable — update FxTool' }; }
+  if (typeof app.removeWorldLight !== 'function') { return { success: false, error: 'app.removeWorldLight unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: !!app.removeWorldLight(${S(input.lightId)}) };
 })();`.trim();
 
@@ -16639,7 +16634,7 @@ ${needWorld}
         return `
 // World3D: every light, with position, colour, intensity and range
 (function() {
-  if (typeof app.listWorldLights !== 'function') { return { success: false, error: 'app.listWorldLights unavailable — update FxTool' }; }
+  if (typeof app.listWorldLights !== 'function') { return { success: false, error: 'app.listWorldLights unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, lights: app.listWorldLights() };
 })();`.trim();
 
@@ -16648,7 +16643,7 @@ ${needWorld}
         return `
 // World3D: a named, SHARED surface — one edit restyles every object using it
 (function() {
-  if (typeof app.addWorldMaterial !== 'function') { return { success: false, error: 'app.addWorldMaterial unavailable — update FxTool' }; }
+  if (typeof app.addWorldMaterial !== 'function') { return { success: false, error: 'app.addWorldMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = app.addWorldMaterial(${S(world3dHexColor(input.material))});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : '') || r.reason)) || 'the world refused the material' }; }
@@ -16659,7 +16654,7 @@ ${needWorld}
         return `
 // World3D: patch a material — every object referencing it changes next frame
 (function() {
-  if (typeof app.setWorldMaterial !== 'function') { return { success: false, error: 'app.setWorldMaterial unavailable — update FxTool' }; }
+  if (typeof app.setWorldMaterial !== 'function') { return { success: false, error: 'app.setWorldMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: !!app.setWorldMaterial(${S(input.materialId)}, ${S(world3dHexColor(input.material))}) };
 })();`.trim();
 
@@ -16667,7 +16662,7 @@ ${needWorld}
         return `
 // World3D: drop a material
 (function() {
-  if (typeof app.removeWorldMaterial !== 'function') { return { success: false, error: 'app.removeWorldMaterial unavailable — update FxTool' }; }
+  if (typeof app.removeWorldMaterial !== 'function') { return { success: false, error: 'app.removeWorldMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: !!app.removeWorldMaterial(${S(input.materialId)}) };
 })();`.trim();
 
@@ -16675,7 +16670,7 @@ ${needWorld}
         return `
 // World3D: every material, with the knobs that actually render
 (function() {
-  if (typeof app.listWorldMaterials !== 'function') { return { success: false, error: 'app.listWorldMaterials unavailable — update FxTool' }; }
+  if (typeof app.listWorldMaterials !== 'function') { return { success: false, error: 'app.listWorldMaterials unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, materials: app.listWorldMaterials() };
 })();`.trim();
 
@@ -16688,7 +16683,7 @@ ${needWorld}
 // World3D: ${oneLine(input.action)}
 (async function() {
   // @engine-methods extrudeToMesh latheToMesh importOBJToWorld importGLTFToWorld
-  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool to a world3d-capable build' }; }
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = await app.${fn}(${S(input.source)}, ${S(input.importOptions ?? {})});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the world refused the import' }; }
@@ -16700,7 +16695,7 @@ ${needWorld}
         return `
 // World3D: the animation clips an imported skinned mesh carries
 (function() {
-  if (typeof app.listWorldMeshClips !== 'function') { return { success: false, error: 'app.listWorldMeshClips unavailable — update FxTool' }; }
+  if (typeof app.listWorldMeshClips !== 'function') { return { success: false, error: 'app.listWorldMeshClips unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: true, clips: app.listWorldMeshClips(${S(input.meshId)}) };
 })();`.trim();
@@ -16709,7 +16704,7 @@ ${needWorld}
         return `
 // World3D: choose which clip a skinned mesh plays
 (function() {
-  if (typeof app.setWorldMeshClip !== 'function') { return { success: false, error: 'app.setWorldMeshClip unavailable — update FxTool' }; }
+  if (typeof app.setWorldMeshClip !== 'function') { return { success: false, error: 'app.setWorldMeshClip unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: !!app.setWorldMeshClip(${S(input.meshId)}, ${S(input.clip)}${input.crossfade !== undefined ? `, { crossfade: ${S(input.crossfade)} }` : ''}) };
 })();`.trim();
@@ -16723,7 +16718,7 @@ ${needWorld}
         return `
 // World3D: point the pointer at the 2D canvas or the 3D world
 (function() {
-  if (typeof app.setWorldNavTarget !== 'function') { return { success: false, error: 'app.setWorldNavTarget unavailable — update FxTool' }; }
+  if (typeof app.setWorldNavTarget !== 'function') { return { success: false, error: 'app.setWorldNavTarget unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.setWorldNavTarget(${S(input.navTarget)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : '') || r.reason)) || 'the nav target was refused' }; }
   return { success: true, navTarget: ${S(input.navTarget)} };
@@ -16733,7 +16728,7 @@ ${needWorld}
         return `
 // World3D: which layer the pointer currently drives
 (function() {
-  if (typeof app.getWorldNavTarget !== 'function') { return { success: false, error: 'app.getWorldNavTarget unavailable — update FxTool' }; }
+  if (typeof app.getWorldNavTarget !== 'function') { return { success: false, error: 'app.getWorldNavTarget unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, navTarget: app.getWorldNavTarget() };
 })();`.trim();
 
@@ -16741,7 +16736,7 @@ ${needWorld}
         return `
 // World3D: the terrain height under a world (x, z)
 (function() {
-  if (typeof app.groundHeightAt !== 'function') { return { success: false, error: 'app.groundHeightAt unavailable — update FxTool' }; }
+  if (typeof app.groundHeightAt !== 'function') { return { success: false, error: 'app.groundHeightAt unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const p = ${S(input.point)};
   return { success: true, height: app.groundHeightAt(p.x, p.z !== undefined ? p.z : p.y) };
@@ -16751,7 +16746,7 @@ ${needWorld}
         return `
 // World3D: cast a ray and report what it hits
 (function() {
-  if (typeof app.raycastWorld !== 'function') { return { success: false, error: 'app.raycastWorld unavailable — update FxTool' }; }
+  if (typeof app.raycastWorld !== 'function') { return { success: false, error: 'app.raycastWorld unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const hit = app.raycastWorld(${S(input.origin)}, ${S(input.direction)}, {});
   // A null here means MISSED, not "no world" — the guard above already
@@ -16763,7 +16758,7 @@ ${needWorld}
         return `
 // World3D: dolly the camera — >1 away, <1 closer
 (function() {
-  if (typeof app.dollyWorldCamera !== 'function') { return { success: false, error: 'app.dollyWorldCamera unavailable — update FxTool' }; }
+  if (typeof app.dollyWorldCamera !== 'function') { return { success: false, error: 'app.dollyWorldCamera unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: true, camera: app.dollyWorldCamera(${S(input.multiplier)}) };
 })();`.trim();
@@ -16772,7 +16767,7 @@ ${needWorld}
         return `
 // World3D: pan the camera across the ground, in SCREEN pixels
 (function() {
-  if (typeof app.panWorldCamera !== 'function') { return { success: false, error: 'app.panWorldCamera unavailable — update FxTool' }; }
+  if (typeof app.panWorldCamera !== 'function') { return { success: false, error: 'app.panWorldCamera unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: true, camera: app.panWorldCamera(${S(input.dx)}, ${S(input.dy)}) };
 })();`.trim();
@@ -16781,9 +16776,9 @@ ${needWorld}
         return `
 // World3D: project a world point onto the Paper canvas
 (function() {
-  if (typeof app.worldToCanvas !== 'function') { return { success: false, error: 'app.worldToCanvas unavailable — update FxTool' }; }
+  if (typeof app.worldToCanvas !== 'function') { return { success: false, error: 'app.worldToCanvas unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
-  // projectToCanvas destructures [x, y, z]; an {x, y, z} object threw "is not iterable" (gate D5).
+  // projectToCanvas destructures [x, y, z]; an {x, y, z} object threw "is not iterable".
   const __p = ${S(input.point)};
   const __pt = app.worldToCanvas(Array.isArray(__p) ? __p : [__p.x, __p.y, __p.z ?? 0]);
   return __pt ? { success: true, point: Array.isArray(__pt) ? { x: __pt[0], y: __pt[1] } : __pt } : { success: false, error: 'the point is not in front of the camera, or there is no world' };
@@ -16793,7 +16788,7 @@ ${needWorld}
         return `
 // World3D: where a canvas (x, y) lands on the world's ground
 (function() {
-  if (typeof app.canvasToGround !== 'function') { return { success: false, error: 'app.canvasToGround unavailable — update FxTool' }; }
+  if (typeof app.canvasToGround !== 'function') { return { success: false, error: 'app.canvasToGround unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const p = ${S(input.point)};
   return { success: true, ground: app.canvasToGround(p.x, p.y) };
@@ -16807,7 +16802,7 @@ ${needWorld}
         return `
 // World3D: a body under gravity, colliding with the world
 (function() {
-  if (typeof app.addPhysicsBody3D !== 'function') { return { success: false, error: 'app.addPhysicsBody3D unavailable — update FxTool' }; }
+  if (typeof app.addPhysicsBody3D !== 'function') { return { success: false, error: 'app.addPhysicsBody3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = app.addPhysicsBody3D(${S(input.body)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the world refused the body' }; }
@@ -16818,7 +16813,7 @@ ${needWorld}
         return `
 // World3D: fire a projectile
 (function() {
-  if (typeof app.fireProjectile3D !== 'function') { return { success: false, error: 'app.fireProjectile3D unavailable — update FxTool' }; }
+  if (typeof app.fireProjectile3D !== 'function') { return { success: false, error: 'app.fireProjectile3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   const r = app.fireProjectile3D(${S(input.body)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the projectile was refused' }; }
@@ -16829,7 +16824,7 @@ ${needWorld}
         return `
 // World3D: drop a body
 (function() {
-  if (typeof app.removePhysicsBody3D !== 'function') { return { success: false, error: 'app.removePhysicsBody3D unavailable — update FxTool' }; }
+  if (typeof app.removePhysicsBody3D !== 'function') { return { success: false, error: 'app.removePhysicsBody3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: !!app.removePhysicsBody3D(${S(input.bodyId)}) };
 })();`.trim();
@@ -16838,7 +16833,7 @@ ${needWorld}
         return `
 // World3D: every physics body
 (function() {
-  if (typeof app.listPhysicsBodies3D !== 'function') { return { success: false, error: 'app.listPhysicsBodies3D unavailable — update FxTool' }; }
+  if (typeof app.listPhysicsBodies3D !== 'function') { return { success: false, error: 'app.listPhysicsBodies3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: true, bodies: app.listPhysicsBodies3D() };
 })();`.trim();
@@ -16847,7 +16842,7 @@ ${needWorld}
         return `
 // World3D: advance the simulation, and report what touched what
 (function() {
-  if (typeof app.stepPhysics3D !== 'function') { return { success: false, error: 'app.stepPhysics3D unavailable — update FxTool' }; }
+  if (typeof app.stepPhysics3D !== 'function') { return { success: false, error: 'app.stepPhysics3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   // Without a world this answers {contacts:[],removed:[]} — a perfectly
   // ordinary quiet step. The guard above is what keeps those apart.
@@ -16859,7 +16854,7 @@ ${needWorld}
         return `
 // World3D: apply an impulse
 (function() {
-  if (typeof app.applyPhysicsImpulse3D !== 'function') { return { success: false, error: 'app.applyPhysicsImpulse3D unavailable — update FxTool' }; }
+  if (typeof app.applyPhysicsImpulse3D !== 'function') { return { success: false, error: 'app.applyPhysicsImpulse3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: !!app.applyPhysicsImpulse3D(${S(input.bodyId)}, ${S(input.vector)}) };
 })();`.trim();
@@ -16868,7 +16863,7 @@ ${needWorld}
         return `
 // World3D: set a body's velocity outright
 (function() {
-  if (typeof app.setPhysicsVelocity3D !== 'function') { return { success: false, error: 'app.setPhysicsVelocity3D unavailable — update FxTool' }; }
+  if (typeof app.setPhysicsVelocity3D !== 'function') { return { success: false, error: 'app.setPhysicsVelocity3D unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: !!app.setPhysicsVelocity3D(${S(input.bodyId)}, ${S(input.vector)}) };
 })();`.trim();
@@ -16877,7 +16872,7 @@ ${needWorld}
         return `
 // World3D: can one point see another
 (function() {
-  if (typeof app.worldLineOfSight !== 'function') { return { success: false, error: 'app.worldLineOfSight unavailable — update FxTool' }; }
+  if (typeof app.worldLineOfSight !== 'function') { return { success: false, error: 'app.worldLineOfSight unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   return { success: true, clear: app.worldLineOfSight(${S(input.from)}, ${S(input.to)}) };
 })();`.trim();
@@ -16886,7 +16881,7 @@ ${needWorld}
         return `
 // World3D: replace a mesh's instance data — six floats each
 (function() {
-  if (typeof app.setWorldMeshInstances !== 'function') { return { success: false, error: 'app.setWorldMeshInstances unavailable — update FxTool' }; }
+  if (typeof app.setWorldMeshInstances !== 'function') { return { success: false, error: 'app.setWorldMeshInstances unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   // x, y, z, scale, rotY (RADIANS, as everywhere on this path), variant.
   // The engine answers { ok, error }: an object either way, so its ok is read.
@@ -16913,7 +16908,7 @@ ${needWorld}
   if (typeof app.addWorldBoxField !== 'function') { return { success: false, error: 'this studio has no box fields (app.addWorldBoxField): update PinePaper Studio' }; }
   let createdWorld = null;
   if (!app._world3d) {
-    if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — update FxTool to a world3d-capable build' }; }
+    if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
     createdWorld = ${S(world)};
     await app.createWorld3D(createdWorld);
   }
@@ -16969,7 +16964,7 @@ ${needWorld}
     return `
 // Design: compose a ${oneLine(style)} scene — ${oneLine(ops.length)} items, laid out server-side
 (function() {
-  if (typeof app.create !== 'function') { return { success: false, error: 'app.create unavailable — update FxTool' }; }
+  if (typeof app.create !== 'function') { return { success: false, error: 'app.create unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const size = ${S({ width: scene.width, height: scene.height })};
   // The layout was computed for this size, so the canvas is set to it — and
   // the result SAYS so: a 1080x1080 canvas became 1280x720 silently (gate C).
@@ -17124,7 +17119,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
 // Stick: ${oneLine(action)}
 (async function() {
   // @engine-methods stickFigure stickSet
-  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool (the stick kit is vendored from mcp-cloud)' }; }
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs the stick kit (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.${fn}(${S(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the stick kit produced nothing' }; }
   return { success: true, ...r${action === 'figure' ? ", anchor: app.stickFigureAnchorsFeet === true ? 'feet' : 'hip'" : ''} };
@@ -17153,7 +17148,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
         return `
 // Story: reduce prose to beats, drawing NOTHING
 (async function() {
-  if (typeof app.distillArticle !== 'function') { return { success: false, error: 'app.distillArticle unavailable — update FxTool' }; }
+  if (typeof app.distillArticle !== 'function') { return { success: false, error: 'app.distillArticle unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const beats = await app.distillArticle(${S(input.text)});
   if (!beats) { return { success: false, error: 'the distiller made nothing of that text' }; }
   return { success: true, beats: beats };
@@ -17163,7 +17158,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
         return `
 // Story: distill and assemble in one call
 (async function() {
-  if (typeof app.storyFromText !== 'function') { return { success: false, error: 'app.storyFromText unavailable — update FxTool' }; }
+  if (typeof app.storyFromText !== 'function') { return { success: false, error: 'app.storyFromText unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.storyFromText(${S(input.text)}, ${opts});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the story did not assemble' }; }
   // NAMED FIELDS, not a spread. assembleStory returns its parts as live Paper
@@ -17182,7 +17177,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
         return `
 // Story: assemble a spec you already have
 (async function() {
-  if (typeof app.applyStorySpec !== 'function') { return { success: false, error: 'app.applyStorySpec unavailable — update FxTool' }; }
+  if (typeof app.applyStorySpec !== 'function') { return { success: false, error: 'app.applyStorySpec unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.applyStorySpec(${S(spec)}, ${opts});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the spec did not assemble' }; }
   const __out = { success: true, ...r };${cuts}
@@ -17193,7 +17188,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
         return `
 // Story: lay images out as pages
 (function() {
-  if (typeof app.planBook !== 'function') { return { success: false, error: 'app.planBook unavailable — update FxTool' }; }
+  if (typeof app.planBook !== 'function') { return { success: false, error: 'app.planBook unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const plan = app.planBook(${S(input.images)}, ${opts});
   if (!plan) { return { success: false, error: 'no plan came back for those images' }; }
   return { success: true, plan: plan };
@@ -17214,7 +17209,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
   generateInterchange(input: InterchangeInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const guard = (fn: string) =>
-      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool' }; }`;
+      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const opts = S(input.options ?? {});
 
     switch (input.action) {
@@ -17343,7 +17338,7 @@ ${guard('exportPNGSequence')}
   generateSound(input: SoundInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const guard = (fn: string) =>
-      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool' }; }`;
+      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const simple = (fn: string, args: string, key: string, label: string) => key === 'played' ? `
 // Sound: ${oneLine(label)}
 (function() {
@@ -17602,7 +17597,7 @@ ${guard('timbreFromPath')}
       return `
 // The engine's own motion catalogue — motions, waveforms, origins, knobs
 (async function() {
-  if (typeof app.listGeneratorMotions !== 'function') { return { success: false, error: 'app.listGeneratorMotions unavailable — update FxTool' }; }
+  if (typeof app.listGeneratorMotions !== 'function') { return { success: false, error: 'app.listGeneratorMotions unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const c = await app.listGeneratorMotions();
   return { success: true, ...c };
 })();`.trim();
@@ -17616,7 +17611,7 @@ ${guard('timbreFromPath')}
     return `
 // Motion: ${oneLine(input.motion)} on ${input.itemIds?.length ? `${oneLine(input.itemIds.length)} items` : input.itemId}
 (async function() {
-  if (typeof app.animateItems !== 'function') { return { success: false, error: 'app.animateItems unavailable — update FxTool' }; }
+  if (typeof app.animateItems !== 'function') { return { success: false, error: 'app.animateItems unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.animateItems(${target}, ${S(opts)});
   // An unknown motion comes back with the known list attached, so a caller can
   // correct itself without a second round trip.
@@ -17636,7 +17631,7 @@ ${guard('timbreFromPath')}
   generatePathOp(input: PathOpInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const guard = (fn: string) =>
-      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — update FxTool' }; }`;
+      `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     // Paper items in the engine's answer become their registry ids: spread
     // as-is they serialised to raw Paper dumps (1.6.19 gate: boolean,
     // outline_stroke and pattern).
@@ -17725,7 +17720,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
     return `
 // Crop image ${oneLine(input.itemId)}
 (async function() {
-  if (typeof app.cropImage !== 'function') { return { success: false, error: 'app.cropImage unavailable — update FxTool to a build with one-shot image ops' }; }
+  if (typeof app.cropImage !== 'function') { return { success: false, error: 'app.cropImage unavailable — the studio page is older than this tool, which needs a build with one-shot image ops (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const result = await app.cropImage(${JSON.stringify(input.itemId)}, ${JSON.stringify(input.rect)}, ${opts});
   if (!result) { return { success: false, error: 'crop failed — item is not a raster or rect does not intersect it' }; }
   return { success: true, itemId: result.data.id, width: Math.round(result.width), height: Math.round(result.height) };
@@ -17745,7 +17740,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
     return `
 // Chroma-key image ${oneLine(input.itemId)}
 (async function() {
-  if (typeof app.applyChromaKey !== 'function') { return { success: false, error: 'app.applyChromaKey unavailable — update FxTool to a build with one-shot image ops' }; }
+  if (typeof app.applyChromaKey !== 'function') { return { success: false, error: 'app.applyChromaKey unavailable — the studio page is older than this tool, which needs a build with one-shot image ops (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const result = await app.applyChromaKey(${JSON.stringify(input.itemId)}, ${opts});
   if (!result) { return { success: false, error: 'chroma key failed — item is not a raster or the color is invalid' }; }
   return { success: true, itemId: result.data.id, params: result.data.chromaKeyParams };
@@ -17759,7 +17754,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    */
   generateRigging(input: RiggingInput): string {
     const g = `  const R = app.riggingSystem;
-  if (!R) { return { success: false, error: 'app.riggingSystem unavailable — update FxTool to a rigging-capable build' }; }`;
+  if (!R) { return { success: false, error: 'app.riggingSystem unavailable — the studio page is older than this tool, which needs a rigging-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const wrap = (comment: string, body: string) => `\n// ${comment}\n(function() {\n${g}\n${body}\n})();`.trim();
     const S = (v: unknown) => JSON.stringify(v);
     switch (input.action) {
@@ -17882,7 +17877,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         // Without this an inline pose is unwritable: a pose is
         // { boneId: angleDeg } and nothing else returns a bone id.
         return wrap('Rigging: list bones',
-          `  if (typeof R.listBones !== 'function') { return { success: false, error: 'listBones unavailable — update FxTool' }; }
+          `  if (typeof R.listBones !== 'function') { return { success: false, error: 'listBones unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   // A bone's angle is stored in RADIANS, and every door that WRITES an angle takes DEGREES. Read back as stored, a
   // listed angle put into a pose was 57 times too large; angleDeg is the same angle in the unit a pose takes.
   const bones = R.listBones(${S(input.skeletonId)}).map(function(b) { return typeof b.angle === 'number' ? Object.assign({}, b, { angleDeg: Math.round(b.angle * 180 / Math.PI * 1000) / 1000 }) : b; });
@@ -17890,7 +17885,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
       case 'list_pose_libraries':
         return wrap('Rigging: list pose libraries',
           `  return (async function() {
-    if (typeof R.ensurePoseLibraries !== 'function') { return { success: false, error: 'pose libraries unavailable — update FxTool' }; }
+    if (typeof R.ensurePoseLibraries !== 'function') { return { success: false, error: 'pose libraries unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
     const names = await R.ensurePoseLibraries();
     return { success: true, action: 'list_pose_libraries', libraries: names.libraries, transitions: names.transitions };
   })();`);
@@ -17902,7 +17897,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         const map = input.boneMap ? S(input.boneMap) : 'null';
         return wrap('Rigging: load a stock pose library',
           `  return (async function() {
-    if (typeof R.ensurePoseLibraries !== 'function') { return { success: false, error: 'pose libraries unavailable — update FxTool' }; }
+    if (typeof R.ensurePoseLibraries !== 'function') { return { success: false, error: 'pose libraries unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
     const avail = await R.ensurePoseLibraries();
     let boneMap = ${map};
     if (!boneMap) {
@@ -17965,7 +17960,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
           ...(input.options ?? {}),
         });
         return wrap('Rigging: stitch pose clips',
-          `  if (typeof app.stitchPoses !== 'function') { return { success: false, error: 'app.stitchPoses unavailable — update FxTool' }; }
+          `  if (typeof app.stitchPoses !== 'function') { return { success: false, error: 'app.stitchPoses unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const res = app.stitchPoses(${S(input.skeletonId)}, ${S(input.clips ?? [])}, ${opts});
   return Object.assign({ success: !!res.ok, action: 'stitch_poses' }, res);`);
       }
@@ -18079,7 +18074,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         return `
 // Rigging: import BVH mocap as a new rig (stick figure included)
 (async function() {
-  if (typeof app.importBVH !== 'function') { return { success: false, error: 'app.importBVH unavailable — update FxTool to a BVH-capable build' }; }
+  if (typeof app.importBVH !== 'function') { return { success: false, error: 'app.importBVH unavailable — the studio page is older than this tool, which needs a BVH-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.importBVH(${S(input.bvhText ?? '')}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'BVH import failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
@@ -18094,7 +18089,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         return `
 // Rigging: retarget a BVH clip onto an EXISTING rig (matched by bone name)
 (async function() {
-  if (typeof app.retargetBVH !== 'function') { return { success: false, error: 'app.retargetBVH unavailable — update FxTool to a BVH-capable build' }; }
+  if (typeof app.retargetBVH !== 'function') { return { success: false, error: 'app.retargetBVH unavailable — the studio page is older than this tool, which needs a BVH-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.retargetBVH(${S(input.bvhText ?? '')}, ${S(input.skeletonId)}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'BVH retarget failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
@@ -18111,7 +18106,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         return `
 // Rigging: import a Spine JSON export (bones, poses, attachment placeholders)
 (async function() {
-  if (typeof app.importSpine !== 'function') { return { success: false, error: 'app.importSpine unavailable — update FxTool to a Spine-capable build' }; }
+  if (typeof app.importSpine !== 'function') { return { success: false, error: 'app.importSpine unavailable — the studio page is older than this tool, which needs a Spine-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.importSpine(${S(input.spineJson ?? '')}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'Spine import failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
@@ -18128,7 +18123,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    */
   generateConstructionSequence(input: ConstructionSequenceInput): string {
     const guard = `const cs = app.constructionSequence;
-  if (!cs) return { success: false, error: 'app.constructionSequence unavailable — update FxTool to a build with the construction-sequence library' };`;
+  if (!cs) return { success: false, error: 'app.constructionSequence unavailable — the studio page is older than this tool, which needs a build with the construction-sequence library (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     switch (input.action) {
       case 'build': {
         const stepsJson = JSON.stringify(input.steps ?? []);
@@ -18211,7 +18206,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 (function() {
   const g = app.geometry;
   if (!g || typeof g[${op}] !== 'function') {
-    return { success: false, error: 'app.geometry.' + ${op} + ' unavailable — update FxTool to a build with the geometry construction library' };
+    return { success: false, error: 'app.geometry.' + ${op} + ' unavailable — the studio page is older than this tool, which needs a build with the geometry construction library (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const result = g[${op}](...${argsJson});
   if (result == null) {
@@ -18261,7 +18256,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
       return `
 // Integrate an ODE and return the SOLUTION — nothing is drawn
 (async function() {
-  if (typeof app.solveODE !== 'function') { return { success: false, error: 'app.solveODE unavailable — update FxTool' }; }
+  if (typeof app.solveODE !== 'function') { return { success: false, error: 'app.solveODE unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const sol = await app.solveODE(${JSON.stringify({ equations: ode.equations, initialState: ode.initialState, tEnd: ode.tEnd, dt: ode.dt })}, ${JSON.stringify(ode.method ?? 'rk4')});
   if (!sol) { return { success: false, error: 'the solver returned nothing — check the equations and the initial state length' }; }
   return { success: true, method: ${JSON.stringify(ode.method ?? 'rk4')}, solution: sol };
@@ -18274,7 +18269,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Equation-driven path: ${oneLine(input.kind)}${oneLine(input.preset ? ' ' + input.preset : '')}
 (function() {
   if (typeof app.createEquationPath !== 'function') {
-    return { success: false, error: 'app.createEquationPath unavailable — update FxTool to a build with the Expression IR equation-path API (S10 B5)' };
+    return { success: false, error: 'app.createEquationPath unavailable — the studio page is older than this tool, which needs a build with the Expression IR equation-path API (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const path = app.createEquationPath(${optsJson});
   if (!path) {
@@ -18299,7 +18294,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Create event: ${oneLine(input.name)}
 (function() {
   if (typeof app.createEvent !== 'function') {
-    return { success: false, error: 'app.createEvent unavailable — update FxTool to a build with the event system (S11)' };
+    return { success: false, error: 'app.createEvent unavailable — the studio page is older than this tool, which needs a build with the event system (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const eventId = app.createEvent(${nameJson}, ${optsJson});
   if (!eventId) { return { success: false, error: 'Event creation failed' }; }
@@ -18315,7 +18310,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Pulse event: ${oneLine(input.eventId)}
 (function() {
   if (typeof app.pulseEvent !== 'function') {
-    return { success: false, error: 'app.pulseEvent unavailable — update FxTool to a build with the event system (S11)' };
+    return { success: false, error: 'app.pulseEvent unavailable — the studio page is older than this tool, which needs a build with the event system (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   // A PULSE NOTHING HEARS IS NOT A SUCCESS (tester, 1.6.36: a pulse of an id no event has returned success:true).
   // An event's channel is its id; a literal name is a channel only where a rule or relation listens on it.
@@ -18363,14 +18358,14 @@ function generateContraptionCode(input: EventInput): string {
         return `${refuse('addContraption')}
   const contraptionId = app.addContraption(${jsLiteral(config)});
   const missing = ${jsLiteral(targets)}.filter((id) => !app.getItemById(id));
-  // AN EVENT'S NAME IS NOT ITS CHANNEL (DBLEXP33). A timed event and a pulse by eventId both fire the id create
+  // AN EVENT'S NAME IS NOT ITS CHANNEL. A timed event and a pulse by eventId both fire the id create
   // returned; a rule on the event's name ran only when that literal name was pulsed, so it stayed at fireCount 0
   // with no word said. Named here, with the id to use.
   const __src = ${jsLiteral(input.sourceEvent ?? '')};
   const __named = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [])
     .filter((e) => e && e.item && e.item.data && e.item.data.isEvent && e.item.data.eventName === __src && (e.id || e.itemId) !== __src)
     .map((e) => e.id || e.itemId);
-  // A studio that resolves a name held by one event to its id (FxTool #346) stores the id: read the rule back
+  // A studio that resolves a name held by one event to its id stores the id: read the rule back
   // rather than trust a flag, so the warning is true on every build.
   const __stored = typeof app.listContraptions === 'function'
     ? (app.listContraptions() || []).find((c) => c && c.id === contraptionId) : null;

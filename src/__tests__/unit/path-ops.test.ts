@@ -40,7 +40,7 @@ describe('each action reaches its own facade', () => {
       expect(code).toContain(call);
       // Every facade is guarded: a studio without it is a different fault from
       // a path that cannot be operated on, and must not read the same.
-      expect(code).toContain('update FxTool');
+      expect(code).toContain('older than this tool');
       expect(() => new Function(code)).not.toThrow();
     });
   }

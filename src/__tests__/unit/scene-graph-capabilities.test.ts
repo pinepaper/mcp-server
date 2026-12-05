@@ -236,7 +236,7 @@ describe('pinepaper_scene_graph — validate action', () => {
     }));
     const res = new Function('app', code.replace('(function()', 'return (function()'))({});
     expect(res.success).toBe(false);
-    expect(res.error).toContain('update FxTool');
+    expect(res.error).toContain('older than this tool');
   });
 });
 

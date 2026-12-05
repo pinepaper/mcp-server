@@ -19,7 +19,7 @@ import { getBrowserController } from '../../browser/puppeteer-controller.js';
 import { getExecutionMode } from '../handlers.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep } from '../export-file-check.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../../utils/capabilities.js';
-import { resolveSceneDir, saveSceneToStore, loadSceneFromStore, listSceneProjects, checkProjectDocument, sanitizeProjectId, sceneDirConfigured, MAX_PROJECT_BYTES } from '../../utils/scene-store.js';
+import { resolveSceneDir, scenePathForReply, saveSceneToStore, loadSceneFromStore, listSceneProjects, checkProjectDocument, sanitizeProjectId, sceneDirConfigured, MAX_PROJECT_BYTES } from '../../utils/scene-store.js';
 import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 
 /**
@@ -50,13 +50,14 @@ export async function restoreStoredProject(
   if (!loaded.ok) {
     return { restored: false, note: loaded.notFound ? `no saved scene yet for projectId "${projectId}"` : `did not restore project "${projectId}": ${loaded.error} The canvas was not changed` };
   }
-  const checked = checkProjectDocument(loaded.json, loaded.filePath);
+  const shown = scenePathForReply(loaded.filePath);
+  const checked = checkProjectDocument(loaded.json, shown);
   if (!checked.ok) {
     const why = checked.reason === 'too_large'
-      ? `${loaded.filePath} is over the ${MAX_PROJECT_BYTES / 1048576} MB limit`
+      ? `${shown} is over the ${MAX_PROJECT_BYTES / 1048576} MB limit`
       : checked.reason === 'not_json'
-        ? `${loaded.filePath} is not a PinePaper scene file (not JSON)`
-        : `${loaded.filePath} is not a PinePaper scene file (no "kind": "pinepaper.project" marker with a formatVersion)`;
+        ? `${shown} is not a PinePaper scene file (not JSON)`
+        : `${shown} is not a PinePaper scene file (no "kind": "pinepaper.project" marker with a formatVersion)`;
     return { restored: false, note: `did not restore project "${projectId}": ${why}. The canvas was not changed` };
   }
   const res = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
@@ -99,7 +100,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
       return {
         content: [{
           type: 'text' as const,
-          text: JSON.stringify({ sceneDir: resolveSceneDir(), count: projects.length, projects }, null, 2),
+          text: JSON.stringify({ sceneDir: scenePathForReply(resolveSceneDir()), count: projects.length, projects: projects.map((p) => ({ ...p, filePath: scenePathForReply(p.filePath) })) }, null, 2),
         }],
       };
     }
@@ -132,8 +133,10 @@ export const exportHandlers: Record<string, ExportHandler> = {
         ? await options.elicitSceneFolderConsent(folder)
         : { allowed: false, unsupported: true };
       if (!consent.allowed) {
-        return errorResult(ErrorCodes.EXECUTION_ERROR, sceneFolderRefusal(folder, consent),
-          { code: 'scene_folder_not_allowed', projectId: input.projectId, sceneDir: folder, written: false },
+        // The question put to the person names the full folder; the reply to the model gives it from `~`.
+        const shownFolder = scenePathForReply(folder);
+        return errorResult(ErrorCodes.EXECUTION_ERROR, sceneFolderRefusal(shownFolder, consent),
+          { code: 'scene_folder_not_allowed', projectId: input.projectId, sceneDir: shownFolder, written: false },
           { toolName: 'pinepaper_export_scene' });
       }
     }
@@ -179,8 +182,8 @@ export const exportHandlers: Record<string, ExportHandler> = {
       const result = {
         success: true,
         projectId: entry.projectId,
-        filePath: entry.filePath,
-        sceneDir: resolveSceneDir(),
+        filePath: scenePathForReply(entry.filePath),
+        sceneDir: scenePathForReply(resolveSceneDir()),
         bytes: entry.bytes,
         savedAt: entry.savedAt,
         counts: v.counts,
@@ -190,7 +193,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
         ...(customNames.length ? { customRelations: customNames } : {}),
         ...customWarning,
       };
-      return { content: [{ type: 'text' as const, text: `Project saved (${entry.projectId}): ${entry.filePath}\n\n${JSON.stringify(result, null, 2)}` }] };
+      return { content: [{ type: 'text' as const, text: `Project saved (${entry.projectId}): ${scenePathForReply(entry.filePath)}\n\n${JSON.stringify(result, null, 2)}` }] };
     }
 
     const dir = getExportDir();
@@ -222,11 +225,12 @@ export const exportHandlers: Record<string, ExportHandler> = {
         return errorResult(
           loaded.notFound ? ErrorCodes.INVALID_PARAMS : ErrorCodes.EXECUTION_ERROR,
           loaded.error,
-          { projectId: input.projectId, sceneDir: resolveSceneDir() },
+          { projectId: input.projectId, sceneDir: scenePathForReply(resolveSceneDir()) },
           { toolName: 'pinepaper_import_scene' },
         );
       }
-      path = loaded.filePath;
+      // Only said from here on (the file was read above): a reply gives the store's path from `~`.
+      path = scenePathForReply(loaded.filePath);
       text = loaded.json;
     } else {
       // Confined like image and media imports (CWE-22): this read had no bound,

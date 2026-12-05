@@ -100,7 +100,7 @@ describe('lights and materials', () => {
     for (const [input, call] of cases) {
       const code = gen(input);
       expect(code).toContain(call);
-      expect(code).toContain('update FxTool');
+      expect(code).toContain('older than this tool');
     }
   });
 
@@ -187,7 +187,7 @@ describe('import', () => {
       const code = gen({ action, source: 'x' });
       expect(code).toContain(`app.${fn}(`);
       expect(code).toContain('no 3D world — call');
-      expect(code).toContain('update FxTool');
+      expect(code).toContain('older than this tool');
     }
   });
 

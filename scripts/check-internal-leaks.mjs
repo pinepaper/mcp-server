@@ -38,6 +38,11 @@ export const INTERNAL_LEAK_PATTERNS = [
     regex: new RegExp('pinepaper-' + 'marketing-bot'),
   },
   {
+    id: 'competitor-name',
+    description: 'Competitor product name (restored from check-no-competitors.mjs)',
+    regex: new RegExp('(^|[^a-z0-9_])(' + ['hyper' + 'frames?', 're' + 'motion'].join('|') + ')([^a-z0-9_]|$)', 'i'),
+  },
+  {
     id: 'real-api-key',
     description: 'Potential real PinePaper service/live API key',
     regex: new RegExp(

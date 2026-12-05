@@ -14,6 +14,9 @@ describe('public repository internal-leakage guard', () => {
     expect(matchInternalLeak(`INTERNAL ${'\u2014'} private strategy doc`)).toBe('internal-marker');
     expect(matchInternalLeak(`See benchmarks/${'competitive-'}` + '2026-12-01/REPORT.md')).toBe('internal-benchmarks-path');
     expect(matchInternalLeak(`pinepaper-${'marketing-bot'}`)).toBe('private-marketing-repo');
+    expect(matchInternalLeak(`built with ${'Re'}motion`)).toBe('competitor-name');
+    expect(matchInternalLeak(`${'Hyper'}Frames`)).toBe('competitor-name');
+    expect(matchInternalLeak('emotional promotion')).toBeNull();
     expect(matchInternalLeak(`Bearer pp_${'sa_'}a1b2c3d4e5f6g7h8i9j0`)).toBe('real-api-key');
 
     expect(matchInternalLeak('pp_sa_fake0123456789abcd')).toBeNull();

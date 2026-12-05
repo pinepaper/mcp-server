@@ -1,10 +1,9 @@
 /**
- * WHAT TO SAY WHEN THE STUDIO PAGE IS OLDER THAN THE TOOL (review of #97, finding 5).
+ * WHAT TO SAY WHEN THE STUDIO PAGE IS OLDER THAN THE TOOL.
  *
  * This server bundles no editor: it drives a studio page (the hosted one by default, or a local copy), and a tool can
  * be newer than that page. A tool that needs an editor method the page lacks refuses with
- * "app.X unavailable — update FxTool", which names nothing a person can act on. The refusal now keeps that sentence
- * and adds the build the page says it is (`app.buildId`, the value the stale-build guard and
+ * a short sentence ("app.X unavailable — update the studio"), and adds the build the page says it is (`app.buildId`, the value the stale-build guard and
  * `pinepaper_query_capabilities { action: 'studio' }` read), and what to do: load the live build, by the same call the
  * stale-build messages name (pinepaper_clear_canvas, which uses the studio's own reload onto a new build), or a plain
  * pinepaper_refresh_page when that does not change the build. No network call is made; the build is read from the page.
@@ -35,7 +34,7 @@ export function olderStudioAdvice(missing: string, buildId: string | null): stri
 
 /**
  * A JS EXPRESSION, run in the studio page, that evaluates to the refusal: `{ success: false, error, code, missing,
- * studioBuild }`. `sentence` is the existing first sentence ("app.createEquation unavailable — update FxTool"), kept
+ * studioBuild }`. `sentence` is the short first sentence ("app.createEquation unavailable — update the studio"), kept
  * word for word; `missing` names what is absent. Emit it as `return ${olderStudioRefusalJs(...)};` inside an emitter's
  * function, or as an assignment.
  */

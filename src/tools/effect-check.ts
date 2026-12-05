@@ -60,7 +60,7 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
   // window moves no member, so the items alone read a real create or modify as
   // no change.
   try { if (app.listPatterns) o.patterns = S(app.listPatterns()); } catch (e) {}
-  // Deformations live in the engine's own registry, not on the item (DEFORMWARN40: a deform that rendered was
+  // Deformations live in the engine's own registry, not on the item (a deform that rendered was
   // reported NO CHANGE). Its preset, params and stack are what a deform call authors; the live geometry is not.
   try {
     // deformPresets is a lazy getter: read it only once something has made it, or every call would build it.

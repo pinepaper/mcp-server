@@ -31,7 +31,7 @@ describe('counter', () => {
     const app = studio(false);
     const r = await run(codeGenerator.generateCreateItem({ itemType: 'text', position: { x: 1, y: 1 }, properties: {}, counter: KPI } as never), app);
     expect(r.success).toBe(false);
-    expect(r.error).toContain('D70');
+    expect(r.error).toContain('older than this tool');
     expect(app.created).toBe(0);
   });
   it('modify can remove a counter with null', async () => {

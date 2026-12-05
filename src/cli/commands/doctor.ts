@@ -212,7 +212,7 @@ export const doctorCommand: CliCommand = {
         status: hasEntry ? 'PASS' : 'FAIL',
         label: 'PinePaper Studio',
         detail: hasEntry ? `Local PINEPAPER_STUDIO_DIR ready (${studioDir})` : `PINEPAPER_STUDIO_DIR missing editor.html/index.html: ${studioDir}`,
-        ...(hasEntry ? {} : { fix: 'Build FxTool or point PINEPAPER_STUDIO_DIR to a built Studio folder.' }),
+        ...(hasEntry ? {} : { fix: 'Point PINEPAPER_STUDIO_DIR to a built Studio folder.' }),
       });
     } else if (desktop && !explicitStudioUrl) {
       const healthy = await probeDesktopHealth(desktop);

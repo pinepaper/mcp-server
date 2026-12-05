@@ -26,6 +26,6 @@ describe('pinepaper_look', () => {
   it('an unknown look fails with the known ones; an old studio refuses by name', async () => {
     const r = await run({ action: 'apply', look: 'vaporwave2' }, { describeLook: () => ({ ok: false }), applyLook: async () => ({ ok: false, error: 'unknown look "vaporwave2"', known: ['8-bit', 'blueprint'] }) });
     expect(r).toMatchObject({ success: false, known: ['8-bit', 'blueprint'] });
-    expect((await run({ action: 'list' }, {})).error).toContain('D64');
+    expect((await run({ action: 'list' }, {})).error).toContain('older than this tool');
   });
 });

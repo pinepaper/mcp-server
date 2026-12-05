@@ -382,7 +382,7 @@ export const KeyframeSchema = z.object({
   // NO DEFAULT HERE (SQUASH35): a filled-in 'linear' on a key the caller left without an easing overwrote the existing
   // key's easing on append. The studio defaults a new key to linear itself, and on a merge keeps the existing easing.
   easing: KeyframeEasingSchema.optional(),
-  interpolation: z.literal('hold').optional().describe("'hold': this key holds ITS OWN value until the next key, then jumps (FxTool D11). Refused on a studio without hold keys."),
+  interpolation: z.literal('hold').optional().describe("'hold': this key holds ITS OWN value until the next key, then jumps. Refused on a studio without hold keys."),
   hold: z.boolean().optional().describe("Same as interpolation: 'hold'."),
 });
 
@@ -734,7 +734,7 @@ export const MovesAlongPathParamsSchema = z.object({
             z.object({ x: z.number(), y: z.number() }),
             z.tuple([z.number(), z.number()]),
           ])).optional().describe('Path points: array of {x,y} objects or [x,y] tuples (omit when using `equation`)'),
-  equation: MovesAlongPathEquationSchema.optional().describe('Equation motion source (S10 B5): traverse a math curve instead of a drawn path — deterministic, sampled on the Expression IR'),
+  equation: MovesAlongPathEquationSchema.optional().describe('Equation motion source: traverse a math curve instead of a drawn path — deterministic, sampled on the Expression IR'),
   speed:  z.number().optional().default(1).describe('Speed multiplier (1 ≈ 150 px/s)'),
   closed: z.boolean().optional().default(true).describe('Loop back to start at end of path'),
   phase:  z.number().optional().default(0).describe('Starting position along path (0–1)'),
@@ -2504,7 +2504,7 @@ export const AgentStartJobInputSchema = z.object({
   }).optional().describe('Custom canvas dimensions'),
   backgroundColor: SolidColorSchema.optional().describe('Background color to set'),
   clearCanvas: z.boolean().optional().default(true).describe('Clear canvas when starting job'),
-  includeOntology: z.boolean().optional().default(true).describe('Include canvas ontology snapshot in the result. Tiny payload when clearCanvas is true (empty canvas) — captures existing state when clearCanvas is false. Set false to skip; reset to true if rerunning against an older FxTool that lacks exportCanvasOntology.'),
+  includeOntology: z.boolean().optional().default(true).describe('Include canvas ontology snapshot in the result. Tiny payload when clearCanvas is true (empty canvas) — captures existing state when clearCanvas is false. Set false to skip; reset to true if rerunning against an older studio that lacks exportCanvasOntology.'),
 }).describe('Options for starting an agent job');
 
 export type AgentStartJobInput = z.infer<typeof AgentStartJobInputSchema>;
@@ -2822,7 +2822,7 @@ export const AgentExportInputSchema = z.object({
   startTime: z.number().min(0).optional().describe('mp4 / webm: start the video at this time (seconds) on the timeline, the chain\'s when there is one; duration is then the length of the range. Each frame matches the full export\'s frame at that time; the frames before it are always stepped, and painted too unless the studio can skip that (see prerollDraw). Snapped to a frame (result.video.range says where).'),
   prerollDraw: z.enum(['auto', 'always']).optional().describe("mp4 / webm with startTime: 'auto' (default) lets a studio that can skip painting compatible pre-roll frames before startTime do so, keeping stateful timeline timing exact; 'always' forces full painting for every pre-roll frame. A studio without the option paints every pre-roll frame either way; the frames are the same."),
   perScene: z.boolean().optional().describe('mp4 / webm of a scene chain: export it as one cached segment per scene, joined without re-encoding, so after an edit only the scenes that changed are rendered again. Needs your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); a chain this cannot cache (crossfades, cut sounds) is exported whole and the result says why.'),
-  parallel: z.number().int().min(1).max(8).optional().describe('mp4 / webm: split a long or heavy timeline into up to N contiguous whole-frame worker segments across isolated browser pages and join with ffmpeg (-c copy video, clean seam audio). Automatically clamped by host CPU cores and frame count; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Requires your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); falls back to single-page export with a note when unavailable.'),
+  parallel: z.number().int().min(1).max(8).optional().describe('mp4 / webm: split a long or heavy timeline into up to N contiguous whole-frame worker segments across isolated browser pages and join them: an mp4 without sound is joined by the server; sound and webm are joined with your own ffmpeg (-c copy video, clean seam audio), which needs ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension). Automatically clamped by host CPU cores and frame count; pairs with boundedEffects: "decompose" for heavy multi-card scenes. Falls back to single-page export with a note when a join is unavailable.'),
   estimateOnly: z.boolean().optional().default(false).describe('Preflight only: return the estimated file size AND what this scene would lose to this format, rendering nothing. Use before a long or high-quality export to check the size first. Modeled for mp4/webm/gif; png/pdf/svg return confidence "none" because no dimension-based model exists for them; wav is reported as "exact", because uncompressed PCM size is arithmetic rather than a guess.'),
   background: z.boolean().optional().default(false).describe('Start the export in the background and return { exportId, status: "running" } immediately instead of blocking the tool call. Poll pinepaper_export_store { action: "status", exportId } for progress %, retrieve the final reply with action "result", or stop it with action "cancel". One export at a time: while a background export runs, another export (background or not) is refused with its exportId.'),
   // NTSC rates (round 9 FF, 1.75): CTV / OTT spots require 29.97 and it was
@@ -5061,7 +5061,7 @@ export const MorphSequenceInputSchema = z.object({
     easing: z.enum(ENGINE_EASING_NAMES).optional().describe('Easing of the morph into this state (default: the call\'s easing).'),
   }).refine((s) => !!s.to !== !!s.shape, { message: 'each state takes exactly one of to or shape' })).min(1).max(40),
   hideTarget: z.boolean().optional().describe('Default for every state: false keeps the reference items visible (default true: hidden).'),
-  easing: z.enum(ENGINE_EASING_NAMES).optional().describe('Morph easing (default easeInOut): any easing the studio names, back and elastic ones included (MORPHBACK32: only four were accepted, though morphs_to renders them all).'),
+  easing: z.enum(ENGINE_EASING_NAMES).optional().describe('Morph easing (default easeInOut): any easing the studio names, back and elastic ones included.'),
   camera: z.union([z.boolean(), z.object({ fill: z.number().min(0.05).max(1).optional(), easing: z.enum(ENGINE_EASING_NAMES).optional() })]).optional()
     .describe('true: the camera rides every morph on the same timing, framing each state (fill = share of the frame the state fills, default 0.45). Each camera move takes its morph\'s easing unless camera.easing names one for all of them.'),
   sound: z.union([z.boolean(), z.string().min(1)]).optional().describe("true: a whoosh at each morph start; or a catalogue sound name."),

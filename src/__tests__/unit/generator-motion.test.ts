@@ -24,7 +24,7 @@ describe('list', () => {
     // list that moves, which is the drift this repo keeps paying for.
     const code = gen({ action: 'list' });
     expect(code).toContain('app.listGeneratorMotions()');
-    expect(code).toContain('update FxTool');
+    expect(code).toContain('older than this tool');
     expect(() => new Function(code)).not.toThrow();
   });
 });
@@ -148,7 +148,7 @@ describe('query_capabilities catalogue', () => {
     // An empty array would read as "none exist", which is a different and
     // worse answer than "this studio cannot tell you".
     const code = genCaps({ action: 'catalogue', catalogue: 'shader_effects' });
-    expect(code).toContain('unavailable — update FxTool');
+    expect(code).toContain('older than this tool');
     expect(code).toContain("'app.' + fn");
   });
 

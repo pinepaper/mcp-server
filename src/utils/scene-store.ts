@@ -10,7 +10,7 @@
  * `resolveSceneDir()`.
  */
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { env } from './env.js';
 import { existsSync, lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from './fs.js';
 
@@ -73,8 +73,8 @@ async function writePrivate(target: string, data: string): Promise<void> {
 /** A stored file is read only when it is a plain file (not a symlink) within the size bound. */
 async function readStored(path: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const st = await lstat(path);
-  if (st.isSymbolicLink() || !st.isFile()) return { ok: false, error: `Refused ${path}: a stored scene must be a regular file, not a link.` };
-  if (st.size > MAX_STORED_BYTES) return { ok: false, error: `${path} is ${(st.size / 1048576).toFixed(0)} MB, over the ${MAX_STORED_BYTES / 1048576} MB limit.` };
+  if (st.isSymbolicLink() || !st.isFile()) return { ok: false, error: `Refused ${scenePathForReply(path)}: a stored scene must be a regular file, not a link.` };
+  if (st.size > MAX_STORED_BYTES) return { ok: false, error: `${scenePathForReply(path)} is ${(st.size / 1048576).toFixed(0)} MB, over the ${MAX_STORED_BYTES / 1048576} MB limit.` };
   return { ok: true, text: await readFile(path, 'utf-8') };
 }
 
@@ -86,6 +86,23 @@ export function sceneDirConfigured(): boolean {
 /** Tests only: the home folder the default scene folder is made in (the runtime may not re-read HOME). */
 let homeForTests: string | undefined;
 export function setSceneHomeForTests(dir: string | undefined): void { homeForTests = dir; }
+
+/**
+ * A scene-store path as a reply to the model gives it: `~/…` when it is under the home folder, else the file's or
+ * folder's own name. An absolute path names the person's own folders (often their user name). Only the consent
+ * question put to the PERSON names the full folder; nothing a caller does needs the path (a project is reopened by
+ * its projectId).
+ */
+export function scenePathForReply(p: string): string {
+  let home: string | undefined;
+  try { home = homeForTests ?? homedir(); } catch { home = undefined; }
+  if (home) {
+    const h = resolve(home);
+    if (p === h) return '~';
+    if (p.startsWith(h + sep)) return `~/${p.slice(h.length + 1).split(sep).join('/')}`;
+  }
+  return basename(p) || p;
+}
 
 export function resolveSceneDir(): string {
   const configured = env('PINEPAPER_SCENE_DIR');
@@ -199,7 +216,7 @@ export async function loadSceneFromStore(
     return {
       ok: false,
       notFound: true,
-      error: `No saved scene found for projectId "${paths.slug}" in ${paths.dir}. Save one first with pinepaper_export_scene { full: true, projectId: "${paths.slug}" }.`,
+      error: `No saved scene found for projectId "${paths.slug}" in ${scenePathForReply(paths.dir)}. Save one first with pinepaper_export_scene { full: true, projectId: "${paths.slug}" }.`,
     };
   }
   const read = await readStored(paths.scenePath);

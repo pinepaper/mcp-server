@@ -46,7 +46,7 @@ describe('generateQueryCapabilities — delegate, do not re-derive', () => {
   it('guards on the method existing, with an actionable message', () => {
     const code = gen({ action: 'list' });
     expect(code).toContain("typeof app.getCapabilities !== 'function'");
-    expect(code).toContain('update FxTool');
+    expect(code).toContain('older than this tool');
   });
 
   it('every action is syntactically valid JavaScript', () => {
@@ -116,6 +116,6 @@ describe('generateQueryCapabilities — seed is no longer inert', () => {
     const fn = new Function('app', runnable(code));
     const res = await fn({});
     expect(res.success).toBe(false);
-    expect(res.error).toContain('update FxTool');
+    expect(res.error).toContain('older than this tool');
   });
 });

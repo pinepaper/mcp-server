@@ -98,7 +98,7 @@ function expectOlderStudio(r: Json, method: string): void {
   expect(r.success).toBe(false);
   expect(r.code).toBe('STUDIO_TOO_OLD');
   expect(r.studioBuild).toBe(BUILD);
-  expect(String(r.error)).toContain(`${method} unavailable — update FxTool`);
+  expect(String(r.error)).toContain(`${method} unavailable`);
   expect(String(r.error)).toContain(`This studio page is on build ${BUILD}, which is older than this tool and has no ${method}`);
   expect(String(r.error)).toContain('pinepaper_refresh_page');
   // The same way forward as the stale-build messages (review of #102, B2): the studio's own reload onto a new build.
@@ -167,7 +167,7 @@ describe('create_item with an equation runs with the governor off', () => {
     expect(ab.studioBuild).toBe(BUILD);
     expect(String(ab.error)).toContain('older than this tool');
     const op = (ab.results as Json[])[0];
-    expect(op).toMatchObject({ success: false, reason: 'app.createEquation unavailable — update FxTool.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD, missing: 'app.createEquation' });
+    expect(op).toMatchObject({ success: false, reason: 'app.createEquation unavailable — update the studio.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD, missing: 'app.createEquation' });
     expect((ab.failures as Json[])[0]).toMatchObject({ code: 'STUDIO_TOO_OLD', studioBuild: BUILD });
     // Not atomic: the other ops still run, and the advice is still said once.
     const na = await runAsScript(codeGenerator.generateAgentBatchExecute({ atomic: false, operations: [
@@ -183,7 +183,7 @@ describe('create_item with an equation runs with the governor off', () => {
     ] } as never), oldStudio());
     expect(JSON.stringify(b).match(advice)).toHaveLength(1);
     expect(b).toMatchObject({ success: false, code: 'STUDIO_TOO_OLD', studioBuild: BUILD });
-    expect((b.errors as Json[])[1]).toEqual({ index: 1, error: 'app.createEquation unavailable — update FxTool.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD, missing: 'app.createEquation' });
+    expect((b.errors as Json[])[1]).toEqual({ index: 1, error: 'app.createEquation unavailable — update the studio.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD, missing: 'app.createEquation' });
   });
 
   it('a build name the page sets is cut to 80 printable characters before it reaches the model (review of #102, C5)', async () => {
@@ -200,7 +200,7 @@ describe('create_item with an equation runs with the governor off', () => {
     expect(b.success).toBe(false);
     // The advice is on the batch, said once; the item keeps the short sentence and the code (review of #102, B4).
     expect(String(b.error)).toContain('older than this tool');
-    expect((b.errors as Json[])[0]).toMatchObject({ error: 'app.createEquation unavailable — update FxTool.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD });
+    expect((b.errors as Json[])[0]).toMatchObject({ error: 'app.createEquation unavailable — update the studio.', code: 'STUDIO_TOO_OLD', studioBuild: BUILD });
     const ab = await runAsScript(agentBatch(), oldStudio());
     expect(JSON.stringify(ab)).toContain('older than this tool');
     expect(JSON.stringify(ab)).not.toContain('is not a function');

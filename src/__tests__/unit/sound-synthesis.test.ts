@@ -46,7 +46,7 @@ describe('every action reaches its own facade, guarded', () => {
     it(`${input.action} → ${call.split('(')[0]}`, () => {
       const code = gen(input);
       expect(code).toContain(call);
-      expect(code).toContain('update FxTool');
+      expect(code).toContain('older than this tool');
       expect(() => new Function(code)).not.toThrow();
     });
   }
