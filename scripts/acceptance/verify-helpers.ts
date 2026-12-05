@@ -1,5 +1,5 @@
 /**
- * Shared, strictly competitor-free helpers for PinePaper Studio public acceptance
+ * Shared, self-contained helpers for PinePaper Studio public acceptance
  * and verification scripts (`agent-lane-t1.ts`, `agent-lane-t2.ts`,
  * `public-verification-harness.ts`).
  */

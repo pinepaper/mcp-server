@@ -70,7 +70,7 @@ export interface ParallelWorkerExecutor {
   ) => Promise<ParallelSegmentExecResult>;
 }
 
-/** What `ExportEngine.planParallelExport` answers (pineapple docs/plans/PARALLEL_SEGMENT_EXPORT.md); only what is read here. */
+/** What `ExportEngine.planParallelExport` answers (the studio's parallel export planner); only what is read here. */
 export interface EngineParallelPlan {
   ok?: boolean;
   error?: string;

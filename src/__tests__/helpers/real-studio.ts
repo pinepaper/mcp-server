@@ -2,7 +2,7 @@
  * A real studio for tests that must see real frames: a static server over a studio build and a real headless
  * browser through the real PinePaperBrowserController. Opt-in, because the package does not carry a studio:
  *
- *   PINEPAPER_TEST_STUDIO_DIR=<a pineapple checkout with a built dist/>  bun test <file>
+ *   PINEPAPER_TEST_STUDIO_DIR=<a folder holding a built studio>  bun test <file>
  *
  * Chromium is found through PUPPETEER_EXECUTABLE_PATH, else /opt/pw-browsers. No network beyond 127.0.0.1.
  */

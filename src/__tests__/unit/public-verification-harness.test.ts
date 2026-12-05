@@ -1,5 +1,5 @@
 /**
- * Unit tests for the competitor-free public verification harness, shared helpers,
+ * Unit tests for the public verification harness, shared helpers,
  * and agent-lane-t1 toolkit alignment.
  */
 import { describe, expect, it } from 'bun:test';

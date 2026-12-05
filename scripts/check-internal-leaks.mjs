@@ -4,7 +4,7 @@
  *
  * Scans tracked/non-ignored files in the current repository (or any directory
  * passed via `--dir <path>` / `--partner <path>`) for accidental internal-only
- * doc markers, internal benchmark paths, private repo names, and real API keys.
+ * doc markers, restricted terms (kept as hashes) and real API keys.
  *
  * Usage:
  *   node scripts/check-internal-leaks.mjs
@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -26,21 +27,6 @@ export const INTERNAL_LEAK_PATTERNS = [
     id: 'internal-marker',
     description: 'Internal-only header or marker',
     regex: new RegExp('(^|[^A-Za-z0-9_])INTERNAL' + '(?:\\s+\\u2014\\s+|\\s+--\\s+|\\s+ONLY([^A-Za-z0-9_]|$))'),
-  },
-  {
-    id: 'internal-benchmarks-path',
-    description: 'Internal benchmark folder path',
-    regex: new RegExp('benchmarks/' + 'restricted-'),
-  },
-  {
-    id: 'private-repo',
-    description: 'Private repository name',
-    regex: new RegExp('pinepaper-' + 'private-repo'),
-  },
-  {
-    id: 'restricted-term',
-    description: 'Restricted term',
-    regex: new RegExp('(^|[^a-z0-9_])(' + [].join('|') + ')([^a-z0-9_]|$)', 'i'),
   },
   {
     id: 'real-api-key',
@@ -127,11 +113,40 @@ function listFilesViaWalk(rootDir) {
   return files.sort();
 }
 
-export function matchInternalLeak(line) {
+// Restricted terms are kept as salted hashes, so this public file names none of them. A line is split into
+// lower-case words; each word, and each run of two or three words joined with '-' and without a separator, is hashed
+// and looked up. Add a term with:  node -e "console.log(require('crypto').createHash('sha256').update('pp-restricted:' + process.argv[1]).digest('hex').slice(0, 24))" <term>
+export const RESTRICTED_TERM_HASHES = new Set([
+  "6ca1defde074caa6e406511d",
+  "5a5a59439182292222b6cf78",
+  "b232c4a7290ff8dac5a0c5a2",
+  "9e05590e201bef22e0a0ca23",
+  "9604db934a14f787c2cac49e",
+  "a9c1fd4f75fd5d9e8081ada9",
+  "9991f4f5d509c0d27dba2572",
+]);
+
+export function restrictedTermHash(term) {
+  return createHash('sha256').update('pp-restricted:' + term).digest('hex').slice(0, 24);
+}
+
+export function matchRestrictedTerm(line, hashes = RESTRICTED_TERM_HASHES) {
+  const words = String(line).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    for (let n = 1; n <= 3 && i + n <= words.length; n++) {
+      const run = words.slice(i, i + n);
+      if (hashes.has(restrictedTermHash(run.join('-')))) return true;
+      if (n > 1 && hashes.has(restrictedTermHash(run.join('')))) return true;
+    }
+  }
+  return false;
+}
+
+export function matchInternalLeak(line, hashes = RESTRICTED_TERM_HASHES) {
   for (const p of INTERNAL_LEAK_PATTERNS) {
     if (p.regex.test(line)) return p.id;
   }
-  return null;
+  return matchRestrictedTerm(line, hashes) ? 'restricted-term' : null;
 }
 
 export function scanDirectoryForInternalLeaks(targetDir, opts = {}) {

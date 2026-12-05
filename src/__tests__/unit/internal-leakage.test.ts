@@ -5,18 +5,21 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 // @ts-ignore - JS helper script in scripts/
-import { matchInternalLeak, scanDirectoryForInternalLeaks } from '../../../scripts/check-internal-leaks.mjs';
+import { matchInternalLeak, restrictedTermHash, RESTRICTED_TERM_HASHES, scanDirectoryForInternalLeaks } from '../../../scripts/check-internal-leaks.mjs';
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..');
 
 describe('public repository internal-leakage guard', () => {
   it('flags internal doc markers, private repo refs, and real keys while ignoring test placeholders', () => {
     expect(matchInternalLeak(`INTERNAL ${'\u2014'} private strategy doc`)).toBe('internal-marker');
-    expect(matchInternalLeak(`See benchmarks/${'restricted-'}` + '2026-12-01/REPORT.md')).toBe('internal-benchmarks-path');
-    expect(matchInternalLeak(`pinepaper-${'private-repo'}`)).toBe('private-repo');
-    
-    
-    expect(matchInternalLeak('emotional promotion')).toBeNull();
+    // Restricted terms are hashed: test the matcher with a term of its own, so no real one is written here.
+    const own = new Set([restrictedTermHash('zyxw'), restrictedTermHash('acme-widget')]);
+    expect(matchInternalLeak('built with Zyxw today', own)).toBe('restricted-term');
+    expect(matchInternalLeak('the Acme Widget kit', own)).toBe('restricted-term');
+    expect(matchInternalLeak('see acme_widget/x', own)).toBe('restricted-term');
+    expect(matchInternalLeak('AcmeWidget', own)).toBeNull();
+    expect(matchInternalLeak('zyxwv and acme', own)).toBeNull();
+    expect(RESTRICTED_TERM_HASHES.size).toBeGreaterThan(0);
     expect(matchInternalLeak(`Bearer pp_${'sa_'}a1b2c3d4e5f6g7h8i9j0`)).toBe('real-api-key');
 
     expect(matchInternalLeak('pp_sa_fake0123456789abcd')).toBeNull();
