@@ -1094,7 +1094,7 @@ export class PinePaperBrowserController {
   // IDLE PAUSE (#45). With a scene loaded and nothing asked of it, the studio's
   // live preview kept animating: 1.49 cores for a 400-item scene on a fast
   // machine, 0.44 on the tester's VM. Nobody watches a headless preview. After
-  // PINEPAPER_IDLE_PAUSE_SECONDS (default 30; 0 = never) with no tool call in
+  // PINEPAPER_IDLE_PAUSE_SECONDS (default 2 headless, 30 headed; 0 = never) with no tool call in
   // progress, the page is frozen (CDP Page.setWebLifecycleState), which stops
   // its timers and animation frames: 0.03 cores. The next tool call thaws it
   // first. A thawed page came back "hidden", with no animation frames, so focus

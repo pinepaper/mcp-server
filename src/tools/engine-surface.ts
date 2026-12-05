@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main e7108ec1d011a0b511ef27c269dee65a9dac9e64
- * sha256:    7a0f2ad874262e3464f6fcb7480ccf20d0bcf41e54bf7f34a220b034913a65ce   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main f08f3551ed5d29b7ef5a74d0ddabeecfcff910c6
+ * sha256:    b32f73df3b93c1d885075034b977b6c550714fdd5f266e2f9fccac8c1f7b96d9   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1695 names, from FxTool/js/PinePaper.js. */
+/** 1698 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -138,6 +138,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _collectEventListenerCleanups: 'method',
   _collectKeyListenerCleanups: 'method',
   _collectPointerTriggerIds: 'method',
+  _collectRigCharacterItems: 'method',
   _comments: 'property',
   _commitForegroundStrokes: 'method',
   _commitItemMove: 'method',
@@ -176,6 +177,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _downloadWidgetJSON: 'method',
   _downloadWidgetRuntime: 'method',
   _dragBoxAnchor: 'property',
+  _dragSkeletonStarts: 'property',
   _drainEventQueue: 'method',
   _drainParamTransforms: 'method',
   _drainSubsystemReadyHooks: 'method',
@@ -235,6 +237,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _frameSkipConfig: 'property',
   _fullBackingHolds: 'property',
   _getCropHandleCursor: 'method',
+  _getItemSkeletonId: 'method',
   _getItemVisualBounds: 'method',
   _getItemWorldBounds: 'method',
   _getRasterImageData: 'method',
