@@ -126,14 +126,24 @@ export const RESTRICTED_TERM_HASHES = new Set([
   "9991f4f5d509c0d27dba2572",
 ]);
 
+const termHashCache = new Map();
 export function restrictedTermHash(term) {
-  return createHash('sha256').update('pp-restricted:' + term).digest('hex').slice(0, 24);
+  let h = termHashCache.get(term);
+  if (h === undefined) {
+    h = createHash('sha256').update('pp-restricted:' + term).digest('hex').slice(0, 24);
+    if (termHashCache.size < 500_000) termHashCache.set(term, h);
+  }
+  return h;
 }
 
-export function matchRestrictedTerm(line, hashes = RESTRICTED_TERM_HASHES) {
+// First words of the multi-word terms, hashed the same way: a run of words is hashed only when it starts with one.
+export const RESTRICTED_FIRST_WORD_HASHES = new Set(["745dcc90863e5b9f5f7e49fe", "af35af3413e04559b5d0f022", "5d5bbb0f53b6594d09e1cea0"]);
+
+export function matchRestrictedTerm(line, hashes = RESTRICTED_TERM_HASHES, firstWords = hashes === RESTRICTED_TERM_HASHES ? RESTRICTED_FIRST_WORD_HASHES : null) {
   const words = String(line).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   for (let i = 0; i < words.length; i++) {
-    for (let n = 1; n <= 3 && i + n <= words.length; n++) {
+    const maxRun = !firstWords || firstWords.has(restrictedTermHash(words[i])) ? 3 : 1;
+    for (let n = 1; n <= maxRun && i + n <= words.length; n++) {
       const run = words.slice(i, i + n);
       if (hashes.has(restrictedTermHash(run.join('-')))) return true;
       if (n > 1 && hashes.has(restrictedTermHash(run.join('')))) return true;
