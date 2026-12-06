@@ -8,6 +8,22 @@
 import { describe, it, expect } from 'bun:test';
 import { normalizeEmitterSpec, unseenPoseBonesJs, codeGenerator } from '../../types/code-generator.js';
 
+describe('a studio that says the emitter moves nothing is not said to twice', () => {
+  const spec = { mode: 'continuous', x: 10, y: 10, rate: 5 };
+  const run = (engineSays: boolean) => {
+    const app: Record<string, unknown> = { _engineWarnings: [{ message: 'earlier', kind: 'emitter-speed-zero' }],
+      setEmitter() {},
+      create() { if (engineSays) (app._engineWarnings as unknown[]).push({ kind: 'emitter-speed-zero', message: 'engine says' }); return { data: { registryId: 'e1', emitter: {} } }; } };
+    return new Function('app', codeGenerator.generateEmitter({ action: 'create', spec } as never).replace('(function()', 'return (function()'))(app) as { warnings?: string[] };
+  };
+  it('keeps the server warning where the studio raised none in this call (an older studio)', () => {
+    expect((run(false).warnings ?? []).join(' ')).toContain('one dot');
+  });
+  it('drops it where this call raised emitter-speed-zero', () => {
+    expect((run(true).warnings ?? []).join(' ')).not.toContain('one dot');
+  });
+});
+
 describe('an emitter whose particles have nothing to move them', () => {
   const warn = (spec: Record<string, unknown>, create = true) => normalizeEmitterSpec(spec, create).warnings.filter((w) => /one dot/.test(w));
 

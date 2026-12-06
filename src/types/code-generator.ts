@@ -2376,9 +2376,9 @@ export function emitterCountWarnings(spec: Record<string, unknown> | undefined):
  * That is said, not changed: cycling is the studio's rule.
  * `assumeDefaultCount` is false for a set, whose spec is only the keys changed.
  */
-export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaultCount = true): { spec: Record<string, unknown>; warnings: string[] } {
+export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaultCount = true): { spec: Record<string, unknown>; warnings: string[]; speedWarnings: string[] } {
   const warnings: string[] = [];
-  if (!spec || typeof spec !== 'object') return { spec, warnings };
+  if (!spec || typeof spec !== 'object') return { spec, warnings, speedWarnings: [] };
   const pairs = (v: unknown): unknown => (Array.isArray(v)
     ? v.map((p) => (p && typeof p === 'object' && !Array.isArray(p) && ('x' in p || 'y' in p)
       ? [Number((p as { x?: unknown }).x ?? 0), Number((p as { y?: unknown }).y ?? 0)]
@@ -2506,6 +2506,8 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   // a moving target. A continuous emitter with no target, no speed and nothing else to spread them draws every particle
   // on the one spot: one dot. So does a burst with an explicit speed: 0 (the studio says it only
   // when speed is omitted). Only on a whole spec: a set carries part of one.
+  // The nothing-moves warnings, kept apart: a studio that raises its own (emitter-speed-zero) supersedes them.
+  const speedWarnings: string[] = [];
   if (assumeDefaultCount) {
     const zero = (v: unknown) => v === undefined || v === 0 || (Array.isArray(v) && v.length > 0 && v.every((n) => n === 0));
     const has = (o: Record<string, unknown>, k: string) => {
@@ -2517,17 +2519,17 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const SPREADS = ['velocities', 'offsets', 'offset', 'spawn', 'jitter', 'gravity'];
     const still = (o: Record<string, unknown>) => zero(o.speed) && !SPREADS.some((k) => has(o, k));
     if (out.mode === 'continuous' && out.target === undefined && still(out)) {
-      warnings.push(`this continuous emitter gives its particles nothing to move them: speed is ${out.speed === undefined ? 'not set (it defaults to 0)' : '0'} and there is no gravity, spawn area, jitter, velocities or offsets, so every particle is drawn on the emitter's own spot, as one dot. Set speed (px/s, with angle and spread), or gravity, or a spawn area. If you go on to move the emitter itself with keyframes, the particles are shed along its path and this does not apply.`);
+      speedWarnings.push(`this continuous emitter gives its particles nothing to move them: speed is ${out.speed === undefined ? 'not set (it defaults to 0)' : '0'} and there is no gravity, spawn area, jitter, velocities or offsets, so every particle is drawn on the emitter's own spot, as one dot. Set speed (px/s, with angle and spread), or gravity, or a spawn area. If you go on to move the emitter itself with keyframes, the particles are shed along its path and this does not apply.`);
     } else if (out.mode !== 'continuous' && out.mode !== 'trail' && out.target === undefined) {
       bursts.forEach((b, i) => {
         const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
         const merged = { ...out, ...own };
         const explicitZero = (own.speed !== undefined || out.speed !== undefined) && zero(merged.speed);
-        if (explicitZero && still(merged)) warnings.push(`bursts[${i}]: speed 0 with no gravity, spawn area, jitter, velocities or offsets, so every particle of the burst is drawn on one spot, as one dot. Set speed (px/s), or gravity, or a spawn area.`);
+        if (explicitZero && still(merged)) speedWarnings.push(`bursts[${i}]: speed 0 with no gravity, spawn area, jitter, velocities or offsets, so every particle of the burst is drawn on one spot, as one dot. Set speed (px/s), or gravity, or a spawn area.`);
       });
     }
   }
-  return { spec: out, warnings };
+  return { spec: out, warnings: warnings.concat(speedWarnings), speedWarnings };
 }
 
 /**
@@ -15632,7 +15634,9 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   // images counts the images given a filter OF THEIR OWN. When the look's scene filter already does the same work over
   // the whole frame the studio skips the per-image one, and a scene apply answered images: 0 for a scene whose
   // imported picture was restyled. Said when the restyled items do hold images.
-  if (res.images === 0 && Array.isArray(res.filters) && res.filters.length && Array.isArray(r.ids)) {
+  if (typeof r.imagesBySceneFilter === 'number') res.imagesBySceneFilter = r.imagesBySceneFilter;
+  // A studio that counts scene-filter images itself needs no note.
+  else if (res.images === 0 && Array.isArray(res.filters) && res.filters.length && Array.isArray(r.ids)) {
     let __imgs = 0;
     r.ids.forEach(function (id) {
       const it = app.getItemById && app.getItemById(id);
@@ -15709,13 +15713,22 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 // Emitter: create
 (function() {
   if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
+  const __ew0 = Array.isArray(app._engineWarnings) ? app._engineWarnings.length : 0;
   const it = app.create('emitter', ${S(input.spec)});
   // A bad spec comes back null with an emitter-invalid warning; the reason
   // reaches this reply through the governor's warnings.
   if (!it) { return { success: false, error: 'the emitter spec was refused' }; }
   const id = it.data && (it.data.registryId || it.data.id);
   if (!id) { return { success: false, error: 'the emitter was made but not registered — no usable id' }; }
-  return { success: true, action: 'create', itemId: id${capJs('it.data && it.data.emitter')} };
+  const __out = { success: true, action: 'create', itemId: id${capJs('it.data && it.data.emitter')} };${normalized.speedWarnings.length ? `
+  // A studio that says this itself (emitter-speed-zero) is not said to twice.
+  const __ewNew = Array.isArray(app._engineWarnings) ? app._engineWarnings.slice(__ew0) : [];
+  if (__out.warnings && __ewNew.some(function(w) { return w && w.kind === 'emitter-speed-zero'; })) {
+    const __sw = ${S(normalized.speedWarnings)};
+    __out.warnings = __out.warnings.filter(function(w) { return __sw.indexOf(w) < 0; });
+    if (!__out.warnings.length) delete __out.warnings;
+  }` : ''}
+  return __out;
 })();`.trim();
   }
 

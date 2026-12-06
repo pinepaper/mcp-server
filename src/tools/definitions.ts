@@ -4422,7 +4422,7 @@ KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on
 
 COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.
 
-PIVOT: a keyed rotation or scale turns the mask about the centre of the mask outline's own bounding box. For a rectangle, circle, ellipse and hexagon that is the item's centre and the mask turns in place. A star, triangle and heart are not centred in their bounding box (a triangle's box centre sits about an eighth of the item's height above the item's centre), so where the studio pivots on the box they swing around that point and can clip a vertex, and pinepaper_get_items reports the masked item's position as that box centre.`,
+PIVOT: a keyed rotation or scale turns the mask about the point it was drawn around, and x / y place that point. For a rectangle, circle, ellipse and hexagon that is the item's centre and the mask turns in place. A star, triangle and heart are not centred in their bounding box (a triangle's box centre sits about an eighth of the item's height above the item's centre): a current studio turns them about their drawn centre too, but an older studio pivots on the box centre, so they swing around that point and can clip a vertex. pinepaper_get_items reports the masked item's position as the box centre.`,
     inputSchema: {
       type: 'object',
       properties: {

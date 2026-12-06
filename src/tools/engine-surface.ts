@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
  * Source:    FxTool js/PinePaper.js + js/app.js, at commit unknown (not a git checkout)
- * sha256:    8e0d09406d1dff34c3700b56418d31a59968831fd6121cf2faa6d6c8abc00a14   (of PinePaper.js as committed)
+ * sha256:    26ad70f78d51ed2a110ddfb3e3f6ac2c1e9b686fa347a684cee4270bc6ca7a22   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1708 names, from FxTool/js/PinePaper.js. */
+/** 1709 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -227,6 +227,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _findParentPrecomp: 'method',
   _fitHoldPoint: 'method',
   _fixZeroSizeBlendItems: 'method',
+  _flipOffsetOf: 'method',
   _flipSnapshot: 'method',
   _flushDeferredViewFit: 'method',
   _formatElapsed: 'method',

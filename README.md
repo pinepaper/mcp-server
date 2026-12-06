@@ -403,7 +403,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - `pinepaper_agent_export` to `png` or `webp` takes `transparent: true` and keeps the alpha channel. Without it, a page with no background is filled white as before, and the result now warns `alpha_dropped` instead of saying the scene loses nothing. The `jpg` warning no longer points to a format that fills the same way.
 - A `bitrate_exceeded` warning says the same thing everywhere in the result. The copy under `fidelity` used to keep advice that does not work.
 - `prerollDraw: 'always'` that the studio did not apply is reported as `preroll_draw_not_applied`.
-- `pinepaper_look` on a scene explains `images: 0` when it restyled an image through the scene filter (`imagesNote`).
+- `pinepaper_look` on a scene explains `images: 0` when it restyled an image through the scene filter (`imagesNote`); a studio that counts those images itself reports `imagesBySceneFilter` instead.
+- The emitter warning that particles have nothing to move them is not repeated where the studio raises its own. The mask reference states that a current studio turns a star, triangle or heart mask about its drawn centre.
 - `pinepaper_import_image` says when the studio stored the image as JPEG (`recompressed`), which it does to a large image with no transparency and which softens fine colour detail.
 - An emitter whose particles have nothing to move them (a continuous emitter with no `speed`, or a burst with `speed: 0`) warns that it draws one dot.
 - `pinepaper_rigging` `add_pose_keyframe` and `play_pose_sequence` name a posed bone that carries no art, and an id that is not a bone of the skeleton. Both used to answer success and move nothing.
