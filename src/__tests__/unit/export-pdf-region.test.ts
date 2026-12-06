@@ -584,6 +584,28 @@ describe('broadcast luma is measured, and a legaliser named', () => {
     expect(old.w.map((x) => x.code)).toContain('colorspace_not_applied');
   });
 
+  it('deband reaches the encoder; a studio that did not apply it is said, and strength 0 asks for nothing', async () => {
+    const on = await run({ deband: true }, { deband: { strength: 1.5, threshold: 4, range: 32 } });
+    expect(on.calls[0]).toMatchObject({ deband: true });
+    expect(on.w.map((x) => x.code)).not.toContain('deband_not_applied');
+    const tuned = await run({ deband: { strength: 2, range: 64 } }, { colorSpace: 'encoder default' });
+    expect(tuned.calls[0]).toMatchObject({ deband: { strength: 2, range: 64 } });
+    expect(tuned.w.map((x) => x.code)).toContain('deband_not_applied');
+    const off = await run({ deband: { strength: 0 } }, { colorSpace: 'encoder default' });
+    expect(off.w.map((x) => x.code)).not.toContain('deband_not_applied');
+    const no = await run({ deband: false }, { colorSpace: 'encoder default' });
+    expect(no.w.map((x) => x.code)).not.toContain('deband_not_applied');
+  });
+
+  it('deband is a video setting with the studio\'s ranges', () => {
+    expect(AgentExportInputSchema.safeParse({ format: 'webm', deband: true }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', deband: { strength: 4, threshold: 16, range: 128 } }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'gif', deband: true }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', deband: { strength: 5 } }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', deband: { range: 2 } }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', deband: { strenght: 1 } }).success).toBe(false);
+  });
+
   it('codec and colorSpace are mp4 settings', () => {
     expect(AgentExportInputSchema.safeParse({ format: 'webm', codec: 'av1' }).success).toBe(false);
     expect(AgentExportInputSchema.safeParse({ format: 'webm', colorSpace: 'bt709' }).success).toBe(false);

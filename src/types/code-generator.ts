@@ -7458,7 +7458,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, codec, colorSpace, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, codec, colorSpace, deband, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever. Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -7486,6 +7486,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
   if (broadcast) videoEncodeOpts.broadcast = true;
   if (codec !== undefined) videoEncodeOpts.codec = codec;
   if (colorSpace !== undefined) videoEncodeOpts.colorSpace = colorSpace;
+  if (deband !== undefined) videoEncodeOpts.deband = deband;
   // Headroom defaults to 12 with broadcast: it keeps a hard-edged
   // white-on-black scene inside legal range, where 0 can leave encoder
   // overshoot out of range. 0 is still available by asking for it.
@@ -8961,6 +8962,8 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       if (__asked.codec && __vr.codecFallback && !(Array.isArray(__vr.warnings) && __vr.warnings.some(function(w) { return w && w.code === 'codec_substituted'; }))) __vw.push({ code: 'codec_substituted', codecFallback: __vr.codecFallback, message: 'codec ' + __asked.codec + ' was asked for; the file is ' + (__vr.codecFallback.used || 'another codec') + (__vr.codecFallback.reason ? ' (' + __vr.codecFallback.reason + ')' : '') + '.' });
       if (__asked.codec && !/^h264$/i.test(__asked.codec) && !(__vr.codecFallback && /^h264$/i.test(String(__vr.codecFallback.used || '')))) __vw.push({ code: 'determinism_not_pinned', message: 'an ' + String(__asked.codec).toUpperCase() + ' file is not pinned to repeat byte for byte: deterministic covers H.264 only. Do not cache this file by hash.' });
       if (__asked.colorSpace && !__asked.broadcast && (!__vr.colorSpace || __vr.colorSpace === 'encoder default')) __vw.push({ code: 'colorspace_not_applied', message: 'colorSpace ' + __asked.colorSpace + ' was asked for and the encode used the encoder default colour space: this studio does not have the option.' });
+      // deband: false, or a strength of 0, asks for nothing; the studio reports video.deband only when it ran.
+      if (__asked.deband && !(typeof __asked.deband === 'object' && __asked.deband.strength === 0) && !__vr.deband) __vw.push({ code: 'deband_not_applied', message: 'deband was asked for and the encode did not apply it: this studio does not have the option, so soft gradients may show bands.' });
       if (__asked.broadcast && __vr.broadcast !== true) __vw.push({ code: 'broadcast_not_applied', message: 'broadcast was asked for but the encode was not broadcast-safe (the export route dropped the option): full-range, untagged colour.' });
       if (__asked.bitrate !== undefined && typeof __vr.bitrate === 'number' && __vr.bitrate < __asked.bitrate * 0.99) __vw.push({ code: 'bitrate_not_applied', message: 'bitrate ' + __asked.bitrate + ' was asked for; the encoder was given ' + __vr.bitrate + '.' });
       // A quantizer the encoder has no mode for is kept out of the encode, and the receipt then showed a bitrate mode

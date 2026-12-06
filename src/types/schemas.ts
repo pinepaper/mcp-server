@@ -2886,6 +2886,11 @@ export const AgentExportInputSchema = z.object({
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
   codec: z.enum(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']).optional().describe("mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 → hevc → h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264."),
   colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default."),
+  deband: z.union([z.boolean(), z.object({
+    strength: z.number().min(0).max(4).optional().describe('How strongly gradients are smoothed (default 1.5; 0 = off).'),
+    threshold: z.number().min(1).max(16).optional().describe('Largest step between neighbouring levels still treated as banding (default 4); bigger steps are kept as edges.'),
+    range: z.number().int().min(4).max(128).optional().describe('How far, in pixels, it looks for the next band (default 32 at 1920 wide, scaled with the output width).'),
+  }).strict()]).optional().describe("mp4 / webm: smooth the banding a soft gradient shows after encoding (sky, glow, vignette), edges kept. true uses strength 1.5, threshold 4 and a range that grows with the output width; or give { strength 0..4, threshold 1..16, range 4..128 }. strength 0 turns it off. result.video.deband says what the encode used; the result warns deband_not_applied when the studio did not apply it."),
   broadcast: z.boolean().optional().describe('mp4 only: broadcast-safe — BT.709, limited range (samples 16-235), tagged bt709, constant bitrate with an 8 Mbps floor at 720p and up (4 below). result.video reports what the encoder did. The floor is asked of the encoder, not guaranteed: the browser encoder does not pad, so simple content comes out far below it and the result says so (bitrate_below_floor). The 720 line is the OUTPUT height, so scale moves it. For a delivery bitrate, re-encode outside the studio.'),
   frames: z.number().int().min(1).max(36_000).optional().describe('Animated formats: export exactly this many frames; it takes the place of duration (duration x fps frames is rounded UP for mp4 / webm / gif). For frame-exact segments to assemble.'),
   // FxTool #55 (motion-course G2): N sub-frames per frame, averaged across
@@ -2924,6 +2929,9 @@ export const AgentExportInputSchema = z.object({
       if (val[k] !== undefined && val.format !== 'mp4') {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `${k} is an mp4 setting. Export format: "mp4".` });
       }
+    }
+    if (val.deband !== undefined && val.format !== 'mp4' && val.format !== 'webm') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deband'], message: 'deband is a video setting. Export format: "mp4" or "webm".' });
     }
     if (val.broadcastHeadroom !== undefined && !val.broadcast) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['broadcastHeadroom'], message: 'broadcastHeadroom applies only with broadcast: true (mp4).' });

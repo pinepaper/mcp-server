@@ -4,11 +4,11 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main db7ce9104ab6556cfb1d7e5233683aa0cadc7acc
+ * Source: FxTool origin/main d0f646215c0581c99369eacca933fcad0c1c2d24
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 9a7c69011c396347
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
- *   js/FilterSystem.js  sha256: def28264e77d3b59
+ *   js/FilterSystem.js  sha256: 7eb28e5cf62f2de4
  *   js/core/Provenance.js  sha256: 27e4d8becfa382c8
  *   js/core/StyledScene.js  sha256: 550fd9b58b7f5d87
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
@@ -484,7 +484,7 @@ export const DESIGN_MEDIA_APPLY: Readonly<Record<string, string>> = Object.freez
   oil: 'applyOilWash',
 });
 
-/** 20 filters: everything FilterSystem.js registers. */
+/** 21 filters: everything FilterSystem.js registers. */
 export const FILTER_TYPES = [
   'grayscale',
   'sepia',
@@ -506,6 +506,7 @@ export const FILTER_TYPES = [
   'halftoneDots',
   'halftoneCMYK',
   'dither',
+  'deband',
 ] as const;
 
 /** Numeric parameter ranges per filter, [min, max], as the engine registers them. */
@@ -530,6 +531,7 @@ export const FILTER_PARAM_RANGES: Readonly<Record<string, Readonly<Record<string
   halftoneDots: { size: [2, 32], angle: [0, 3.14] },
   halftoneCMYK: { size: [2, 32] },
   dither: { levels: [2, 16], pixelSize: [1, 16] },
+  deband: { strength: [0, 4], threshold: [1, 16], range: [4, 128] },
 });
 
 /** 5 kinds: LINEAGE_KINDS, what provenance record accepts. */
@@ -796,4 +798,5 @@ export const FILTER_DOCS: Readonly<Record<string, string>> = Object.freeze({
   halftoneDots: "Black-and-white halftone dot pattern — size 2..32, default 6; angle 0..3.14, default 0.4",
   halftoneCMYK: "CMYK halftone separations (newspaper rosette) — size 2..32, default 6",
   dither: "Ordered Bayer 4x4 dithering — levels 2..16, default 2; pixelSize 1..16, default 1",
+  deband: "Edge-preserving multi-radius gradient anti-banding filter — strength 0..4, default 1.5; threshold 1..16, default 4; range 4..128, default 32",
 });
