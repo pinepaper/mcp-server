@@ -3692,7 +3692,7 @@ RELATION TYPES:
 - anchored_in_world: Pin the item to a 3D world position so it tracks the world camera.
 - spring_follow: Follow with spring dynamics rather than smoothing — it can overshoot and settle. stiffness (0-1) sets how quick the spring is; damping is a damping ratio (1 = critical: at 1 or above it settles without overshooting, below 1 it overshoots more the lower it goes); a heavier mass is slower. Older studio builds differ: some let a heavy mass overshoot even at damping 1 or above, and some ignore mass: check the motion if it matters.
 - repels: Move away from the target inside a radius and ease back when it leaves (params: force, maxDistance, minDistance, returnSpeed). Crowd avoidance, and reacting to a cursor without being dragged by it.
-- wiggle: Continuous procedural noise on the item. Richer than a sine: it does not repeat visibly.
+- wiggle: Continuous procedural noise on the item. Richer than a sine: it does not repeat visibly. params: amplitude, frequency, octaves, seed; property is position (default), rotation, opacity or scale, and any other value moves nothing; dimensions 2 (default) moves x and y, 1 moves x only.
 - syncs_with: Run the source's animation on the TARGET's timeline (params: offset, speedRatio) — they share a clock and stay in step even when the target's timing changes, which merely starting together does not give you.
 - triggers_animation: On a condition (params: trigger, delay, atTime) reveal a hidden target and pulse an event. It does not re-time the target's keyframes: to start B's track when A ends, use then / after.
 - tours / synced_to_audio: Move through a sequence of targets; bind playback to an audio track.

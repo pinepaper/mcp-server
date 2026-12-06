@@ -408,6 +408,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - `pinepaper_rigging` `add_pose_keyframe` and `play_pose_sequence` name a posed bone that carries no art, and an id that is not a bone of the skeleton. Both used to answer success and move nothing.
 - The emitter and custom mask descriptions state what a keyed emitter's particles do and where a mask's rotation pivots.
 - A joined parallel MP4 with a sound track keeps the sound in step at each join.
+- A `wiggle` relation whose `property` is not one the studio moves (`position`, `rotation`, `opacity`, `scale`) is stored and moves nothing. The reply now says so, lists `property` among the ignored options, and points to `dimensions: 1` for one axis.
 
 ## What's new in 1.7.2
 

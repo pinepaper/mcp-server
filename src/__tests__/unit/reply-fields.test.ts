@@ -47,6 +47,19 @@ describe('a relation loop parameter is read on every relation', () => {
     expect(relationOptionWarning('points_at', { window: { start: 0 }, startTime: 0, endTime: 1, autoRemove: true, paramKeyframes: [] })).toBeNull();
   });
 
+  it('says a wiggle property the studio does not move makes the wiggle move nothing', () => {
+    const w = relationOptionWarning('wiggle', { property: 'x', amplitude: 20 });
+    expect(w).toContain('moves nothing');
+    expect(w).toContain('dimensions: 1');
+    expect(relationOptionWarning('wiggle', { property: 'rotation', amplitude: 20 })).toBeNull();
+    expect(relationOptionWarning('wiggle', { amplitude: 20, dimensions: 1 })).toBeNull();
+  });
+
+  it('lists a wiggle property that moves nothing among the ignored options', () => {
+    const code = codeGenerator.generateAddRelation({ sourceId: 'a', targetId: 'a', relationType: 'wiggle', params: { property: 'x' } } as never);
+    expect(code).toContain('ignoredOptions: ["property"]');
+  });
+
   it('still names a misspelt option', () => {
     expect(relationOptionWarning('points_at', { sped: 2 })).toContain('does not read sped');
   });

@@ -2136,9 +2136,26 @@ function customOptionWarningJs(relationType: unknown, params: unknown, key: 'war
 }
 
 export function relationOptionWarning(relationType: unknown, params: unknown, injected: readonly string[] = []): string | null {
-  const flip = equationFlipNote(relationType, params);
-  const unread = unreadOptionWarning(relationType, params, injected);
-  return unread && flip ? `${unread} ${flip}` : unread ?? flip;
+  const notes = [unreadOptionWarning(relationType, params, injected), wigglePropertyNote(relationType, params), equationFlipNote(relationType, params)].filter(Boolean);
+  return notes.length ? notes.join(' ') : null;
+}
+
+/**
+ * The values of wiggle's `property` the studio moves (its rule's own list). Any other value is accepted and stored,
+ * and the relation then moves nothing at all, so it is said, with the setting that does confine it to one axis.
+ */
+const WIGGLE_PROPERTIES: readonly string[] = ['position', 'rotation', 'opacity', 'scale'];
+
+function wiggleMovesNothing(relationType: unknown, params: unknown): boolean {
+  if (relationType !== 'wiggle' || !params || typeof params !== 'object') return false;
+  const p = (params as Record<string, unknown>).property;
+  return p !== undefined && !(typeof p === 'string' && WIGGLE_PROPERTIES.includes(p));
+}
+
+function wigglePropertyNote(relationType: unknown, params: unknown): string | null {
+  if (!wiggleMovesNothing(relationType, params)) return null;
+  const p = (params as Record<string, unknown>).property;
+  return `wiggle moves ${WIGGLE_PROPERTIES.join(', ')}; property ${JSON.stringify(p)} is none of them, so this wiggle moves nothing. To wiggle along one axis, leave property out and set dimensions: 1, which moves x only.`;
 }
 
 /**
@@ -2172,6 +2189,7 @@ const unreadKeys = (keys: readonly string[] | undefined, params: unknown, inject
  */
 function relationOptionFields(relationType: unknown, params: unknown, key: 'warning' | 'optionWarning', injected: readonly string[] = []): string {
   const unread = unreadKeys(relationReads(relationType), params, injected);
+  if (wiggleMovesNothing(relationType, params)) unread.push('property');
   const warning = relationOptionWarning(relationType, params, injected);
   return `${unread.length ? `, ignoredOptions: ${jsLiteral(unread)}` : ''}${warning ? `, ${key}: ${jsLiteral(warning)}` : ''}${customOptionWarningJs(relationType, params, key, injected)}`;
 }
