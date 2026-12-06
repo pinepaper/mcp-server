@@ -38,3 +38,12 @@ export {
   type LocalStudioServer,
   type ResolvedStudioSource,
 } from './local-studio.js';
+
+export {
+  defaultBrowserDaemonPath,
+  parseLoopbackWsUrl,
+  readBrowserDaemon,
+  writeBrowserDaemon,
+  removeBrowserDaemon,
+  type BrowserDaemonDiscovery,
+} from './browser-daemon.js';

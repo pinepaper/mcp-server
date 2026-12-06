@@ -29,6 +29,7 @@ OPTIONS:
   --fps <n>                 Frame rate for video exports (e.g. 30, 60, 29.97)
   --duration <sec>          Video duration in seconds
   --quality <lvl>           draft (or low), standard (or medium), high
+  --encoder <name>          MP4 encoder: browser (default), x264, or x265 (requires PINEPAPER_ALLOW_FFMPEG=1)
   --deterministic           Request deterministic frame timing & encode
   --audio-codec <any|aac>   Require AAC audio for MP4 (fails fast if unavailable)
   --allow-code              Allow custom relations/hooks in loaded scene
@@ -115,6 +116,7 @@ export const renderCommand: CliCommand = {
       fps: { type: 'number' },
       duration: { type: 'number' },
       quality: { type: 'string' },
+      encoder: { type: 'string' },
       deterministic: { type: 'boolean' },
       'audio-codec': { type: 'string' },
       'allow-code': { type: 'boolean' },
@@ -144,6 +146,11 @@ export const renderCommand: CliCommand = {
     const quality = mapQuality(qualityRaw);
     if (qualityRaw && !quality) {
       return failWith(parsed.json, 'render', `Invalid --quality "${qualityRaw}". Use draft (low), standard (medium), or high.`, 2);
+    }
+
+    const encoderRaw = strFlag(parsed.parsed.flags, 'encoder')?.toLowerCase();
+    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265') {
+      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, or x265.`, 2);
     }
 
     // The manifest's export.output must stay inside the project (checked before anything runs or is written);
@@ -206,6 +213,7 @@ export const renderCommand: CliCommand = {
           ...(duration !== undefined ? { duration } : {}),
           ...(fps !== undefined ? { fps } : {}),
           ...(quality ? { quality } : {}),
+          ...(encoderRaw ? { encoder: encoderRaw } : {}),
           ...(deterministic !== undefined ? { deterministic } : {}),
           ...(audioCodec ? { audioCodec } : {}),
           ...stale,

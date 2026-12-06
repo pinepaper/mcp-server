@@ -196,6 +196,7 @@ import { getBackgroundExportRegistry, type BackgroundExportRecord } from './back
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
+import { reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
@@ -5432,6 +5433,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           && !input.perScene
           && !input.deterministic
           && input.motionBlur === undefined
+          && (!input.encoder || input.encoder === 'browser')
           && input.estimateOnly !== true
           && (wantFormat === 'mp4' || wantFormat === 'webm');
         if (((input.parallel ?? 1) > 1 || autoParallelEligible) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
@@ -5490,9 +5492,44 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (mayProduceMp4 && input.audioCodec === 'aac') {
           await maybeEnsureFfmpegConsent('re-encode Opus audio to AAC when the browser lacks an AAC encoder');
         }
+        const wantsStudioEncoder = (input.encoder === 'x264' || input.encoder === 'x265') && !input.estimateOnly && mayProduceMp4;
+        if (wantsStudioEncoder) {
+          await maybeEnsureFfmpegConsent(`encode the MP4 with ${input.encoder === 'x265' ? 'libx265' : 'libx264'} via FFmpeg`);
+          if (!(await hasFfmpeg())) {
+            const why = (await ffmpegUnavailableWhy()) ?? 'ffmpeg was not found on PATH';
+            return errorResult(
+              ErrorCodes.EXECUTION_ERROR,
+              `encoder "${input.encoder}" requires FFmpeg: ${why}.`,
+              { code: 'ffmpeg_unavailable', format: input.format, encoder: input.encoder },
+              { toolName: 'pinepaper_agent_export' },
+            );
+          }
+        }
+        let studioInput = { ...input };
+        let rebuildStudioCode = false;
         if (input.audioCodec === 'aac' && mayProduceMp4 && (await hasFfmpeg())) {
           requireAac = true;
-          code = codeGenerator.generateAgentExport({ ...input, audioCodec: undefined });
+          studioInput = { ...studioInput, audioCodec: undefined };
+          rebuildStudioCode = true;
+        }
+        if (wantsStudioEncoder) {
+          studioInput = {
+            ...studioInput,
+            deterministic: false,
+            ...(studioInput.format === 'mp4'
+              ? {
+                bitrate: undefined,
+                minBitrate: undefined,
+                bitrateMode: undefined,
+                broadcast: undefined,
+                quantizer: studioInput.quantizer ?? 12,
+              }
+              : {}),
+          };
+          rebuildStudioCode = true;
+        }
+        if (rebuildStudioCode) {
+          code = codeGenerator.generateAgentExport(studioInput);
         }
 
         // Auto-start agent session if not active
@@ -5611,19 +5648,26 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
-            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number') {
+            const studioEnc = await reencodeWithStudioEncoder(filePath, format, {
+              encoder: input.encoder,
+              bitrate: input.bitrate,
+              enforceBitrate: input.enforceBitrate,
+            });
+            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number' && studioEnc?.action !== 'reencoded') {
               await maybeEnsureFfmpegConsent('enforce your hard MP4 bitrate cap');
             }
-            const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
+            const cap = studioEnc?.action === 'reencoded'
+              ? null
+              : await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
-            relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);
+            relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...bitrateCapFields(cap) };
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap) };
             return withEngineReport({
               structuredContent: boundedStructured(cleanResult),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${lintLines(exportResult)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${lintLines(exportResult)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report);
           } catch (streamError) {
@@ -5696,14 +5740,21 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               return errorResult(ErrorCodes.EXECUTION_ERROR, delivery.message, { code: 'audio_codec_unavailable', format, platform: input.platform }, { toolName: 'pinepaper_agent_export' });
             }
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
-            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number') {
+            const studioEnc = await reencodeWithStudioEncoder(filePath, format, {
+              encoder: input.encoder,
+              bitrate: input.bitrate,
+              enforceBitrate: input.enforceBitrate,
+            });
+            if (input.enforceBitrate === true && format === 'mp4' && typeof input.bitrate === 'number' && studioEnc?.action !== 'reencoded') {
               await maybeEnsureFfmpegConsent('enforce your hard MP4 bitrate cap');
             }
-            const cap = await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
+            const cap = studioEnc?.action === 'reencoded'
+              ? null
+              : await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
-            relabelForReencode(exportResult, receipt as Record<string, unknown>, cap);
+            relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const fileSize = 'bytes' in receipt ? receipt.bytes : savedSize;
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize, file: receipt, ...audioDeliveryFields(delivery), ...bitrateCapFields(cap) };
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap) };
             // A mix that dropped sounds wrote a perfectly good file that is
             // missing tracks. It rides the SUCCESS path, which is exactly why
             // it has to be said out loud here rather than left in the JSON.
@@ -5713,7 +5764,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               content: [{
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n`
-                  + (dropNote ? `DROPPED: ${dropNote}\n` : '') + audioDeliveryLine(delivery) + bitrateCapLine(cap)
+                  + (dropNote ? `DROPPED: ${dropNote}\n` : '') + audioDeliveryLine(delivery) + studioEncoderLine(studioEnc) + bitrateCapLine(cap)
                   // The studio's own warning on a saved file (a GIF over its maxBytes budget) goes in the words,
                   // not only inside the Result JSON below.
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
