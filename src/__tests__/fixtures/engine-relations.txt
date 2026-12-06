@@ -18,6 +18,7 @@ camera_follows
 camera_tracks
 centered_on
 character_face
+child_of_world
 circumscribes
 composed_as
 concentric_with
@@ -25,6 +26,7 @@ connects_to
 construction_reveal
 contained_in_place
 controls
+copies_transform_world
 deform_breathe
 deform_bulge
 deform_fluid_bleed
@@ -77,6 +79,7 @@ expresses
 fills_slot
 flock
 follows
+follows_path_world
 geo_adjacent_to
 geo_centers_on
 geo_highlights
@@ -96,6 +99,7 @@ is_centroid_of
 is_circumcenter_of
 is_midpoint_of
 lies_on_line
+limits_transform_world
 localizes_sound
 locomotion
 looks_at
@@ -161,6 +165,7 @@ syncs_with
 then
 time_expression
 tours
+tracks_to_world
 triggers_animation
 wave_through
 wiggle

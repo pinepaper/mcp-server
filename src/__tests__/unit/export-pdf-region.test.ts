@@ -571,6 +571,25 @@ describe('broadcast luma is measured, and a legaliser named', () => {
     expect(w.map((x) => x.code)).not.toContain('bitrate_below_floor');
   });
 
+  it('codec and colorSpace reach the encoder; a substitution and a dropped colour space are said', async () => {
+    const ok = await run({ codec: 'hevc', colorSpace: 'bt709' }, { colorSpace: { primaries: 'bt709', fullRange: false }, bitExact: false });
+    expect(ok.calls[0]).toMatchObject({ codec: 'hevc', colorSpace: 'bt709' });
+    expect(ok.w.map((x) => x.code)).not.toContain('colorspace_not_applied');
+    expect(ok.w.map((x) => x.code)).toContain('determinism_not_pinned');
+    const fell = await run({ codec: 'av1' }, { codecFallback: { asked: 'av1', used: 'h264', reason: 'not supported at 1920x1080' } });
+    const sub = fell.w.find((x) => x.code === 'codec_substituted')!;
+    expect(sub.message).toContain('h264');
+    expect(fell.w.filter((x) => x.code === 'determinism_not_pinned' && x.message.includes('AV1'))).toEqual([]);
+    const old = await run({ colorSpace: 'bt709' }, { colorSpace: 'encoder default' });
+    expect(old.w.map((x) => x.code)).toContain('colorspace_not_applied');
+  });
+
+  it('codec and colorSpace are mp4 settings', () => {
+    expect(AgentExportInputSchema.safeParse({ format: 'webm', codec: 'av1' }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'webm', colorSpace: 'bt709' }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', codec: 'hevc10', colorSpace: 'bt709-limited' }).success).toBe(true);
+  });
+
   it('the luma warning prescribes a headroom ABOVE the one used, never the one that just failed', async () => {
     const at12 = (await run({ broadcast: true }, { broadcast: true, bitrate: 8e6, achievedBitrate: 8e6, headroom: 12, luma })).w.find((x) => x.code === 'luma_out_of_range')!;
     expect(at12.message).toContain('broadcastHeadroom 24 (above the 12 this used');

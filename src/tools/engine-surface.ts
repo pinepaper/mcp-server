@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
  * Source:    FxTool js/PinePaper.js + js/app.js, at commit unknown (not a git checkout)
- * sha256:    b865035029be9b923c3568f424be56d2fe40d977ad80f2bec52577b07a12dfb7   (of PinePaper.js as committed)
+ * sha256:    8e0d09406d1dff34c3700b56418d31a59968831fd6121cf2faa6d6c8abc00a14   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1698 names, from FxTool/js/PinePaper.js. */
+/** 1708 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -640,8 +640,12 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   addTransition: 'method',
   addWorldActor: 'method',
   addWorldBoxField: 'method',
+  addWorldCamera: 'method',
+  addWorldGeometryGraph: 'method',
+  addWorldGroup: 'method',
   addWorldLight: 'method',
   addWorldMaterial: 'method',
+  addWorldMaterialGraph: 'method',
   addWorldMesh: 'method',
   addWorldObject: 'method',
   agentSound: 'bootstrap',
@@ -1254,6 +1258,8 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   listTextStyles: 'method',
   listUnserializedCallbacks: 'method',
   listWorldActors: 'method',
+  listWorldCameras: 'method',
+  listWorldGroups: 'method',
   listWorldLights: 'method',
   listWorldMaterials: 'method',
   listWorldMeshClips: 'method',
@@ -1434,6 +1440,8 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   removeValueTracker: 'method',
   removeWorld3D: 'method',
   removeWorldActor: 'method',
+  removeWorldCamera: 'method',
+  removeWorldGroup: 'method',
   removeWorldLight: 'method',
   removeWorldMaterial: 'method',
   removeWorldMesh: 'method',
@@ -1499,6 +1507,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   sendToBack: 'method',
   setAbsoluteRotation: 'method',
   setActive: 'method',
+  setActiveWorldCamera: 'method',
   setActor: 'method',
   setAlignmentGuidesEnabled: 'method',
   setArtboard: 'method',
@@ -1565,6 +1574,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   setWorldCamera: 'method',
   setWorldCameraPath: 'method',
   setWorldCharacterSprite: 'method',
+  setWorldGroup: 'method',
   setWorldLight: 'method',
   setWorldMaterial: 'method',
   setWorldMesh: 'method',

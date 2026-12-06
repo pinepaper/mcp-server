@@ -4,19 +4,19 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main b672eaac723cb9827ca298367e702b0c028e2d8d
+ * Source: FxTool origin/main 24ded43174172600f0f60d46153c80e63dbdce09
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 9a7c69011c396347
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
- *   js/FilterSystem.js  sha256: 440cb2e6dafc50c5
+ *   js/FilterSystem.js  sha256: def28264e77d3b59
  *   js/core/Provenance.js  sha256: 27e4d8becfa382c8
  *   js/core/StyledScene.js  sha256: 550fd9b58b7f5d87
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: c49891601585961c
+ *   js/RelationRegistry.js  sha256: 54f23fc476af8d81
  *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: b865035029be9b92
+ *   js/PinePaper.js  sha256: 8e0d09406d1dff34
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
  *   js/GeneratorRegistry.js  sha256: 24ea89475d51ca69
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
@@ -529,7 +529,7 @@ export const FILTER_PARAM_RANGES: Readonly<Record<string, Readonly<Record<string
   edgeDetect: { strength: [0, 4] },
   halftoneDots: { size: [2, 32], angle: [0, 3.14] },
   halftoneCMYK: { size: [2, 32] },
-  dither: { levels: [2, 16] },
+  dither: { levels: [2, 16], pixelSize: [1, 16] },
 });
 
 /** 5 kinds: LINEAGE_KINDS, what provenance record accepts. */
@@ -619,7 +619,7 @@ export const EXPRESSION_CONSTANTS = [
   'TAU',
 ] as const;
 
-/** 60 relation rules: the params each declares or reads (RelationRegistry.js). A key outside its list is never read. */
+/** 65 relation rules: the params each declares or reads (RelationRegistry.js). A key outside its list is never read. */
 export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   after: ['chainVisibility', 'delay', 'offset'],
   aligned_with: ['axis', 'offset', 'signal'],
@@ -636,16 +636,19 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   camera_follows: ['bounds', 'deadzone', 'offset', 'smoothing', 'zoom'],
   camera_tracks: ['bounds', 'deadzone', 'framing', 'leadVelocity', 'letterbox', 'letterboxAspect', 'letterboxColor', 'letterboxFraction', 'offset', 'smoothing', 'zoom'],
   centered_on: ['offsetX', 'offsetY', 'signal'],
+  child_of_world: ['inheritRotation', 'offset'],
   circumscribes: ['color', 'delay', 'duration', 'fadeOut', 'padding', 'shape', 'strokeWidth'],
   connects_to: ['label', 'sourcePort', 'targetPort', 'via'],
   construction_reveal: ['fadeIn', 'revealAt'],
   contained_in_place: ['bounce', 'padding', 'regionId', 'signal'],
   controls: ['keys', 'speed'],
+  copies_transform_world: ['copyPosition', 'copyRotation', 'copyScale', 'influence', 'offset'],
   draws_figure: ['delay', 'duration', 'figure', 'loop'],
   driven_by: ['anchor', 'clamp', 'colorFrom', 'colorTo', 'multiplier', 'offset', 'signal', 'sourceProperty', 'targetProperty'],
   effect_: ['intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed'],
   flock: ['alignmentWeight', 'bounce', 'bounds', 'cohesionWeight', 'delay', 'duration', 'maxForce', 'maxSpeed', 'members', 'neighborDist', 'orient', 'seed', 'separationDist', 'separationWeight', 'speed', 'target', 'targetWeight'],
   follows: ['delay', 'offset', 'signal', 'smoothing', 'startOnTarget'],
+  follows_path_world: ['closed', 'followCurve', 'phase', 'points', 'speed'],
   geo_adjacent_to: ['offset', 'regionId', 'side', 'signal'],
   geo_centers_on: ['animate', 'duration', 'padding', 'regionId'],
   geo_highlights: ['active', 'highlightColor', 'regionId', 'strokeColor'],
@@ -659,6 +662,7 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   is_circumcenter_of: ['other1', 'other2', 'signal'],
   is_midpoint_of: ['other', 'signal'],
   lies_on_line: ['other', 'signal', 't'],
+  limits_transform_world: ['maxPos', 'maxRotY', 'minPos', 'minRotY'],
   localizes_sound: ['axis', 'distanceGain', 'reference', 'smoothing', 'spread'],
   maintains_distance: ['distance', 'signal', 'strength'],
   mirrors: ['axis', 'center'],
@@ -678,6 +682,7 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   then: ['chainVisibility', 'delay', 'offset'],
   time_expression: ['baseValue', 'expression', 'property', 'signal'],
   tours: ['dwell', 'easing', 'loop', 'orient', 'stopEvent', 'travel', 'waypoints'],
+  tracks_to_world: ['influence', 'offsetY'],
   triggers_animation: ['atTime', 'delay', 'trigger'],
   wave_through: ['amplitude', 'delay', 'direction', 'duration', 'frequency', 'signal'],
   wiggle: ['amplitude', 'dimensions', 'frequency', 'octaves', 'property', 'seed', 'signal'],
@@ -790,5 +795,5 @@ export const FILTER_DOCS: Readonly<Record<string, string>> = Object.freeze({
   edgeDetect: "Sobel edge detection — strength 0..4, default 1.0",
   halftoneDots: "Black-and-white halftone dot pattern — size 2..32, default 6; angle 0..3.14, default 0.4",
   halftoneCMYK: "CMYK halftone separations (newspaper rosette) — size 2..32, default 6",
-  dither: "Ordered Bayer 4x4 dithering — levels 2..16, default 2",
+  dither: "Ordered Bayer 4x4 dithering — levels 2..16, default 2; pixelSize 1..16, default 1",
 });

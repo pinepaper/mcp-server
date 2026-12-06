@@ -72,6 +72,10 @@ const ROUTED_TO_A_TOOL: Record<string, RegExp | string[]> = {
   'tool pending: app.addAudioReactive': ['reacts_to_audio'],
   // The engine binds it itself when a 3D world is created with { control: true } (_bindWorldController).
   'pinepaper_world3d create {control}': ['controls'],
+  // Constraints between 3D world nodes (track-to, copy transform, child-of, follow path, limits). Their endpoints
+  // are world node ids, which add_relation's endpoint check (canvas items) does not accept, so they wait for the
+  // world3d tool to bind them.
+  'tool pending: world3d node constraints': ['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'],
 };
 
 const isExcluded = (name: string) =>

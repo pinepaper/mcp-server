@@ -132,13 +132,14 @@ async function run(cmd: 'ffprobe' | 'ffmpeg', args: string[], timeout = 30_000):
 /** The same runner, for the other files that start ffmpeg or ffprobe (export-bitrate-cap.ts): one door, one set of rules. */
 export const runFfmpegTool = run;
 
-/** ffprobe's codec_name for a studio codec string (avc1.* is h264, vp09.* is vp9). */
+/** ffprobe's codec_name for a studio codec string (avc1.* is h264, hvc1.* / hev1.* is hevc, vp09.* is vp9). */
 function codecFamily(codec: string): string {
   const c = codec.toLowerCase();
   if (c.startsWith('avc1') || c.startsWith('avc3') || c === 'h264') return 'h264';
   if (c.startsWith('vp09') || c === 'vp9') return 'vp9';
   if (c.startsWith('vp8') || c === 'vp8') return 'vp8';
   if (c.startsWith('av01') || c === 'av1') return 'av1';
+  if (c.startsWith('hvc1') || c.startsWith('hev1') || c === 'hevc' || c === 'h265' || c.startsWith('hevc') || c.startsWith('h265')) return 'hevc';
   if (c.startsWith('mp4a') || c === 'aac') return 'aac';
   return c;
 }

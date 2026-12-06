@@ -6,7 +6,7 @@
  *
  * Source: FxTool origin/main 04fd530b774c0fe74f7e018369d97afc2ad91814
  *   js/ontology/Vocabulary.js
- * sha256: 7e35b62e026afdac
+ * sha256: 7f951b3c5c3b52a8
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -34,6 +34,7 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
   "circle-outline": "pp:Circle",
   "closed-path": "pp:ClosedPath",
   "cloudsraster": "pp:CloudField",
+  "compositor-graph": "pp:CompositorGraph",
   "compound-path": "pp:CompoundPath",
   "compoundpath": "pp:CompoundPath",
   "connector": "pp:Connector",
@@ -84,11 +85,17 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
   "unclassified": "pp:Unclassified",
   "video": "pp:VideoClip",
   "voronoiraster": "pp:VoronoiField",
+  "world-camera": "pp:WorldCamera",
   "world-character": "pp:WorldCharacter",
+  "world-environment": "pp:WorldEnvironment",
+  "world-geometry-graph": "pp:GeometryGraph",
+  "world-group": "pp:WorldGroup",
   "world-light": "pp:WorldLight",
   "world-material": "pp:WorldMaterial",
+  "world-material-graph": "pp:MaterialShaderGraph",
   "world-mesh": "pp:ShaderMesh",
-  "world-object": "pp:WorldObject"
+  "world-object": "pp:WorldObject",
+  "world-postfx": "pp:PostFXStack"
 });
 
 export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.freeze({
@@ -114,6 +121,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:DataVisualization",
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
+  },
+  "pp:AreaLight": {
+    "anchor": null,
+    "description": "Directional panel area light in a 3D world with width, height, facing direction, colour, intensity, and soft facing attenuation.",
+    "parentType": "pp:WorldLight"
   },
   "pp:AreaMark": {
     "description": "Filled region mark (area, stream, band) Fills emphasise volume and accumulation; stacked areas make the TOTAL easy and the individual series hard.",
@@ -183,6 +195,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:ScatterPlot",
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
+  },
+  "pp:BumpNormalNode": {
+    "anchor": null,
+    "description": "Screen-space derivative bump-to-normal perturbation node (dFdx/dFdy) for procedural heightmaps inside MaterialShaderGraph.",
+    "parentType": "pp:ShaderNode"
   },
   "pp:CameraTreatment": {
     "anchor": null,
@@ -303,6 +320,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Fill, stroke, or opacity — encodes category or intensity Use a sequential ramp for magnitude and distinct hues for categories — and keep categories under about seven, past which they stop being distinguishable.",
     "parentType": "pp:EncodingChannel"
   },
+  "pp:ColorGradeNode": {
+    "anchor": null,
+    "description": "Color grading node in CompositorGraph (ColorBalance Lift/Gamma/Gain, HueSaturationValue, BrightnessContrast, ColorRamp, Levels, MixColor, Invert).",
+    "parentType": "pp:CompositorNode"
+  },
+  "pp:ColorRampNode": {
+    "anchor": null,
+    "description": "Stop-based colour ramp gradient lookup node inside MaterialShaderGraph supporting linear, ease, and constant interpolation.",
+    "parentType": "pp:ShaderNode"
+  },
   "pp:ComparisonTask": {
     "description": "Compare magnitudes across categories (which is bigger?) Favours position and length: bars and dot plots. This is the most common task and the one most often served by the wrong chart.",
     "parentType": "pp:AnalyticalTask"
@@ -318,6 +345,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:CompositionTask": {
     "description": "Show parts of a whole (what proportion?) Favours stacked bars or a treemap; reach for a pie only with very few parts, since angle is read poorly.",
     "parentType": "pp:AnalyticalTask"
+  },
+  "pp:CompositorGraph": {
+    "anchor": null,
+    "description": "Node-based post-processing and image compositing DAG supporting 20 color grading, tone mapping, lighting, depth of field, bloom, and optical lens filter nodes.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:CompositorNode": {
+    "anchor": null,
+    "description": "Abstract parent for image compositing and EffectComposer post-processing nodes inside a CompositorGraph DAG.",
+    "parentType": "pp:Concept"
   },
   "pp:CompoundPath": {
     "anchor": null,
@@ -413,6 +450,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:Diagram",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
+  "pp:DirectionalLight": {
+    "anchor": null,
+    "description": "Parallel infinite directional key light in a 3D world casting real-time Vogel PCF shadows with configurable direction, colour, and HDR intensity.",
+    "parentType": "pp:WorldLight"
+  },
   "pp:Disk": {
     "anchor": "wd:Q238231",
     "description": "The plane REGION bounded by a circle — the filled dot, orb or ball, defined by `radius` alone. What almost every round shape on a canvas is, and what `create('circle')` produces by default (the id has always drawn filled); `create('disk')` says so explicitly. Its boundary is a pp:Circle; the two are typed apart because a ring and a dot are different things to a screen reader, a training corpus and a boolean operation. Wikidata Q238231, the disk (mathematics), not Q17278 the curve. `boundaryType` points back at that curve; a filled circle is a disk because filling a circle is exactly what makes the region.",
@@ -493,6 +535,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Geographic lat/lon projection (choropleth, bubble map) The projection is a real decision — every one distorts something, and the usual default exaggerates area toward the poles.",
     "parentType": "pp:CoordinateSystem"
   },
+  "pp:GeometryGraph": {
+    "anchor": null,
+    "description": "Declarative Blender Geometry Nodes and Three.js procedural mesh DAG that generates, modifies, deforms, arrays, and instances stride-8 3D geometry in World3D.",
+    "parentType": "pp:ShaderMesh"
+  },
+  "pp:GeometryNode": {
+    "anchor": null,
+    "description": "Abstract parent for procedural 3D geometry node operators inside a GeometryGraph DAG (primitives, modifiers, and instancers).",
+    "parentType": "pp:Concept"
+  },
   "pp:Glyph": {
     "anchor": null,
     "description": "A single character rendered as an editable vector outline (CompoundPath) — distinct from pp:Text (system-font text). Use to animate, morph, scale, or boolean a letter/digit as geometry. Emitted as custom Paper.js code (a CompoundPath per glyph).",
@@ -534,6 +586,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
   },
+  "pp:HemisphereLight": {
+    "anchor": null,
+    "description": "Dual-hemisphere sky-to-ground environmental fill light driving World3D zenith/horizon ambient bounce illumination across all 3D surfaces.",
+    "parentType": "pp:WorldLight"
+  },
   "pp:HierarchyTask": {
     "description": "Show nested structure (how is it organized?) Favours treemaps, sunbursts and node-link trees. Treemaps show magnitude well and structure poorly; node-link trees do the reverse.",
     "parentType": "pp:AnalyticalTask"
@@ -572,6 +629,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": null,
     "description": "Asynchronous structured storage, large enough for scene-sized state. Resolves LATER than the frame that asked, so it suits loading and saving rather than per-frame reads — that asynchrony is the whole reason it is a separate type from pp:LocalStore.",
     "parentType": "pp:Store"
+  },
+  "pp:InstanceFieldNode": {
+    "anchor": null,
+    "description": "Instancing distribution node generating stride-6 GPU instance matrices across grids, circles, spirals, Fibonacci spheres, or mesh vertices.",
+    "parentType": "pp:GeometryNode"
   },
   "pp:IntroScene": {
     "anchor": "schema:VisualArtwork",
@@ -639,10 +701,25 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:CanvasElement",
     "mcpTool": "pinepaper_apply_custom_mask"
   },
+  "pp:MaterialShaderGraph": {
+    "anchor": null,
+    "description": "Declarative Blender Shader Editor / Three.js TSL node material graph compiled live to WebGL2 GLSL ES 3.00 Cook-Torrance PBR shaders or evaluated deterministically on CPU.",
+    "parentType": "pp:WorldMaterial"
+  },
   "pp:MediaRef": {
     "anchor": null,
     "description": "Shared media handle for a video / audio source. Multiple clips can reference the same source — two timeline copies of one uploaded video share one MediaRef. Use this to deduplicate media across a scene and across exports.",
     "parentType": "pp:Concept"
+  },
+  "pp:MeshModifierNode": {
+    "anchor": null,
+    "description": "Procedural mesh modifier node in GeometryNodes (Transform, Join, ShadeSmooth, Subdivide, Bevel, Displace, Bend, Taper, Twist, Mirror, Linear/Radial/Grid Arrays).",
+    "parentType": "pp:GeometryNode"
+  },
+  "pp:MeshPrimitiveNode": {
+    "anchor": null,
+    "description": "Parametric 3D mesh generator node in GeometryNodes (Box, Sphere, Icosphere, Cylinder, Cone, Torus, TorusKnot, Capsule, Plane, Ring, Tube, Lathe, Extrude, Loft).",
+    "parentType": "pp:GeometryNode"
   },
   "pp:MotionScene": {
     "anchor": "schema:VisualArtwork",
@@ -682,6 +759,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:Path",
     "mcpTool": "pinepaper_create_item"
   },
+  "pp:OpticalFXNode": {
+    "anchor": null,
+    "description": "Lens and optical post-processing node in CompositorGraph (GaussianBlur, Sharpen, Vignette, ChromaticAberration, FilmGrain, DepthOfField, SelectiveBloom).",
+    "parentType": "pp:CompositorNode"
+  },
+  "pp:OrthographicCamera": {
+    "anchor": null,
+    "description": "Parallel orthographic projection camera in World3D for isometric, CAD, architectural, and technical studio views without perspective foreshortening.",
+    "parentType": "pp:WorldCamera"
+  },
   "pp:OutroScene": {
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured for call-to-action, summaries, and closing presentation frames.",
@@ -707,6 +794,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Repeating decorative field (scanlines, stripes, grid, dots) materialized as ONE item — a single CompoundPath tiling an area. The scale-safe form of what would otherwise be hundreds of individual primitives.",
     "parentType": "pp:CanvasShape",
     "mcpTool": "pinepaper_create_item"
+  },
+  "pp:PerspectiveCamera": {
+    "anchor": null,
+    "description": "Perspective projection camera in World3D with configurable vertical field of view, zoom factor, focal plane distance, and lens aperture.",
+    "parentType": "pp:WorldCamera"
   },
   "pp:PhysicsBody": {
     "anchor": null,
@@ -739,6 +831,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "wd:Q661134",
     "description": "Domain-warped fractal noise through a cosine palette — the demoscene plasma, which is what the anchor names: a DEMO EFFECT, not the physical state of matter (that is a different Wikidata concept and anchoring to it would be a category error a model would then repeat).",
     "parentType": "pp:ProceduralField"
+  },
+  "pp:PointLight": {
+    "anchor": null,
+    "description": "Omnidirectional point light in a 3D world with physically windowed inverse-square range falloff and Cook-Torrance specular response.",
+    "parentType": "pp:WorldLight"
   },
   "pp:PointMark": {
     "description": "Discrete position mark (scatter, bubble, dot) Position is read accurately, so scatter is the right mark for correlation; it degrades fastest under overplotting.",
@@ -773,6 +870,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Position on x/y axes — highest-bandwidth encoding Use it for the most important variable — nothing else is read as precisely.",
     "parentType": "pp:EncodingChannel"
   },
+  "pp:PostFXStack": {
+    "anchor": null,
+    "description": "Linear HDR RGBA16F WebGL2 post-processing pipeline featuring SSAO contact ambient occlusion, 3-stage Gaussian bloom, depth of field, ACES Filmic tone mapping, and FXAA 3.11.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:Precomp": {
     "anchor": null,
     "description": "A nested composition with its OWN timeline, so its contents can loop independently of the scene clock. That local clock is the whole difference from pp:Group, which shares the scene's time and cannot.",
@@ -786,10 +888,20 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:FlowchartShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
+  "pp:PrincipledBSDFNode": {
+    "anchor": null,
+    "description": "Physically-based Principled BSDF / MeshPhysicalMaterial shader node unifying baseColor, metalness, roughness, clearcoat, sheen, transmission, IOR, emission, and normal.",
+    "parentType": "pp:ScatteringNode"
+  },
   "pp:ProceduralField": {
     "anchor": "wd:Q3519388",
     "description": "A full-canvas surface whose pixels are COMPUTED rather than drawn — a generator's output, materialized as one raster the registry holds under its own id. It is a PLACE, not a decoration, and that distinction is the reason it is a node at all: a tunnel is a thing you can put something inside, so a rigged figure can run through one and a boat can sit on an ocean. A pp:ShaderEffectRelation, by contrast, is applied TO an item and dies with it. NOISE PROVENANCE: these programs call the SHARED pp:ShaderNode primitives from js/gpu/AuraNoiseGLSL.js, so a walk can descend from a field to the maths that draws it. Each used to inline its own hash and value noise — a third family beside the original auras' inline set and the shared one — which meant no usesShaderNode edge could be declared for any of them; that was corrected 2026-09-11 by porting them onto the shared module. pp:OceanField and pp:TunnelField declare no edge and that is not an omission: one is a sum of sine waves and the other a rotation, and neither hashes anything.",
     "parentType": "pp:CanvasElement"
+  },
+  "pp:ProceduralTextureNode": {
+    "anchor": null,
+    "description": "Procedural texture node inside MaterialShaderGraph (NoiseTexture, VoronoiTexture, WaveTexture, CheckerTexture, BrickTexture, GradientTexture).",
+    "parentType": "pp:ShaderNode"
   },
   "pp:ProcessShape": {
     "anchor": null,
@@ -878,6 +990,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:NetworkShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
+  "pp:ShaderMathNode": {
+    "anchor": null,
+    "description": "Scalar, Vector3, MapRange, and Clamp math operator node inside MaterialShaderGraph matching Blender Shader Math and Three.js TSL nodes.",
+    "parentType": "pp:ShaderNode"
+  },
   "pp:ShaderMesh": {
     "anchor": "wd:Q1154597",
     "description": "Geometry in a 3D world drawn by an author-supplied vertex and fragment program. Unlike pp:WorldObject, which is a box with a colour, its SHAPE and its SHADING are both the author's: vertices and triangles supplied as data, transformed by a vertex program that may displace them per frame. A registry citizen under its own id, so relations can target it — anchor a label to a procedural surface, or drive its uniforms from an event. INSTANCED when created with `instances`: one mesh drawn N times in one draw call, each copy six floats [x, y, z, scale, rotY, variant] (scale > 0 — the default program reads 0 as unbound and draws it full size). app.setWorldMeshInstances rewrites the copies; app.setWorldMeshInstanceDriver moves them on the SCENE clock — per-channel expressions in t, i, n, col, row, cols, rows, u, v, d and the base values, or keyframes [{t, instances}] — inside renderAt, so it scrubs and exports frame-exact; app.addWorldBoxField lays a cols × rows field of boxes (BoxGeometry) as one instanced mesh (a pin-art board: motion y = A*sin(d*k - t*w)). The on-device assistant reaches all three through its pinepaper_world3d tool (cube_field, set_mesh_instances, animate_mesh_instances); the server MCP tool does not expose them yet. Neither the geometry nor a driver is persisted.",
@@ -922,6 +1039,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:SpatialTask": {
     "description": "Show geographic distribution (where?) Favours a map, but only when LOCATION is the variable; when it is merely an attribute, a bar chart usually reads better than a map.",
     "parentType": "pp:AnalyticalTask"
+  },
+  "pp:SpotLight": {
+    "anchor": null,
+    "description": "Conical spotlight in a 3D world with aim direction vector, inner/outer cone angle, smooth penumbra falloff, colour, intensity, and range attenuation.",
+    "parentType": "pp:WorldLight"
   },
   "pp:SpriteAnimation": {
     "anchor": null,
@@ -1031,6 +1153,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A single synthesized voice: a pitch (note or base frequency), a timbre (waveform → additive harmonic partials), an ADSR envelope, gain, and pan. The atomic building block of a pp:Sound.",
     "parentType": "pp:Sound"
   },
+  "pp:ToneMapNode": {
+    "anchor": null,
+    "description": "HDR-to-display tone mapping compositor node supporting ACES Filmic, AgX, Reinhard, and Neutral curves with exposure control.",
+    "parentType": "pp:CompositorNode"
+  },
   "pp:TransitionScene": {
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured as a dynamic transition layer or section break.",
@@ -1110,6 +1237,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_world3d",
     "mcpAction": "create"
   },
+  "pp:WorldBackdrop": {
+    "anchor": null,
+    "description": "Studio stage backdrop configuration including alpha-dissolved infinite studio cyclorama, gradient horizon, and reflective ground presentation.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:WorldCamera": {
+    "anchor": null,
+    "description": "Addressable 3D camera node in a World3D stage supporting perspective and orthographic lenses, target tracking, zoom, near/far clipping, and DoF focus distance.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:WorldCharacter": {
     "anchor": "wd:Q1062345",
     "description": "A controllable body in a 3D world — walks, jumps and collides with the terrain. Drivable by keyboard, timeline, relations or an agent.",
@@ -1117,14 +1254,24 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_world3d",
     "mcpAction": "add_actor"
   },
+  "pp:WorldEnvironment": {
+    "anchor": null,
+    "description": "World3D stage atmosphere and environment configuration controlling procedural sky zenith/horizon gradients, atmospheric fog, directional sun, and RoomEnvironment IBL.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:WorldGroup": {
+    "anchor": null,
+    "description": "Hierarchical 3D Object3D transform container grouping World3D meshes and sub-groups with inherited position, rotation, and scale.",
+    "parentType": "pp:WorldObject"
+  },
   "pp:WorldLight": {
     "anchor": "wd:Q1146001",
-    "description": "A point light placed in a 3D world: a position, a colour, an intensity and a RANGE at which its contribution reaches exactly zero. A light as an OBJECT rather than a constant — addressable, so a relation can move it and a lamp that follows a character is an edge rather than a special case in the renderer. Casts no shadow: each shadow-casting light doubles the geometry passes, and the sun remains the single directional caster.",
+    "description": "A first-class light placed in a 3D world supporting point, directional, spot, hemisphere, and area types with position, colour, intensity, direction, cone angle/penumbra, and range attenuation. Casts no extra per-light shadow maps beyond the directional key shadow caster.",
     "parentType": "pp:CanvasElement"
   },
   "pp:WorldMaterial": {
     "anchor": null,
-    "description": "A named, SHARED surface description referenced by many world objects: one node, many users, so a single edit restyles all of them. That sharing is the whole point — a per-object colour already existed, and a material that styled one thing would be a rename rather than a capability. Carries colour and emissive, and — since js/world3d/PBR.js landed a real Cook-Torrance GGX BRDF — metalness and roughness, in Three.js's names and with Three.js's defaults, so a material authored against Three, Blender or Substance means the same thing here. WHERE THEY ACTUALLY RENDER is the part an agent must not guess: metalness and roughness reach the shader ONLY on the mesh path (addWorldMesh, and imported OBJ/glTF, which ride them through the uniforms bag into DEFAULT_MESH_FRAG). A plain pp:WorldObject — a box or a scattered prop — is drawn by PART_FRAG/PROP_FRAG, which shade with the older lambert term and declare no such uniform, so a material's metalness on a box is stored, listed and ignored. emissiveIntensity IS read: World3D scales the material's emissive by it before the frame is built, so it reaches every path that draws emissive. aoMapIntensity, normalScale and envMapIntensity have been REMOVED — each one scales a MAP, and there is no aoMap, no normalMap and no envMap; a knob that scales nothing is the claim-about-nothing defect wearing a Three.js name, and being Three's spelling does not make it real. They come back with the maps they scale, together, and not before. (This sentence previously said all four were accepted-but-inert. That was true when written and false from the moment emissiveIntensity was wired and the other three deleted; it is corrected here rather than quietly dropped, because a drifted claim is worse than a missing one.) clearcoat, clearcoatRoughness, sheenColor and sheenRoughness are REAL on the mesh path and carry Three's names and Three's defaults, which are inert: clearcoat 0 and a black sheenColor mean a material authored before they existed lights identically. Clearcoat is a second, always-DIELECTRIC specular lobe with its own roughness — a clearcoated metal shows a white highlight over a coloured one, which is what separates a coat from extra gloss — and it ATTENUATES the base beneath it, because light the coat reflects never reaches the base. Sheen is the Charlie retroreflective lobe that peaks at GRAZING angles, where GGX cannot reach at any roughness; it is what makes cloth read as cloth. Both are additive over the same Cook-Torrance evaluation and, like metalness and roughness, reach the shader ONLY on the mesh path. transmission, ior, thickness and opacity are ABSENT, and for one shared reason rather than as an oversight: each needs depth-sorted transparency, which this renderer does not have. They are named here so an agent learns the GATE rather than guessing the knob was forgotten. setMaterial patches colour, emissive, metalness, roughness, emissiveIntensity, clearcoat, clearcoatRoughness, sheenColor and sheenRoughness. Anchored to nothing: a plausible-looking Wikidata concept would be worse than none.",
+    "description": "A named, SHARED physically-based surface description referenced by many world objects: one node, many users, so a single edit restyles all of them. Carries diffuse colour, emissive, metalness, roughness, clearcoat, clearcoatRoughness, sheenColor, sheenRoughness, plus refractive transmission, IOR, thickness, and opacity backed by back-to-front sorted transparency, chromatic dispersion, and RoomEnvironment studio IBL in World3D. Supports both flat PBR uniform blocks and programmable procedural GLSL node materials via pp:MaterialShaderGraph.",
     "parentType": "pp:CanvasElement"
   },
   "pp:WorldObject": {
