@@ -4,8 +4,8 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 7ef019541746807301e432f7bd3b2ba7b2c7de20
- *   js/core/KeyframeInterpolator.js  sha256: cd14cee8d3da63f7
+ * Source: FxTool c757714dc c757714dcf8efeefd2f7922ec56ee25293d0b5f5
+ *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 9a7c69011c396347
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
  *   js/FilterSystem.js  sha256: 440cb2e6dafc50c5
@@ -13,9 +13,10 @@
  *   js/core/StyledScene.js  sha256: 550fd9b58b7f5d87
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
- *   js/RelationRegistry.js  sha256: 38e3c994a03dfce3
+ *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
+ *   js/RelationRegistry.js  sha256: c49891601585961c
  *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: 70d6897f3bb14026
+ *   js/PinePaper.js  sha256: b865035029be9b92
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
  *   js/GeneratorRegistry.js  sha256: 24ea89475d51ca69
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
@@ -689,6 +690,16 @@ export const RELATION_LOOP_PARAMS = [
   'paramKeyframes',
   'startTime',
   'window',
+] as const;
+
+/** The properties a wiggle relation moves (wiggle-properties.js WIGGLE_PROPERTIES); the studio refuses any other. */
+export const WIGGLE_PROPERTIES = [
+  'position',
+  'x',
+  'y',
+  'rotation',
+  'opacity',
+  'scale',
 ] as const;
 
 /** Names the grammar refuses outright (expr-to-ir.js REJECT): not deterministic. */

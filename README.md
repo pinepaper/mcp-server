@@ -408,7 +408,10 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - `pinepaper_rigging` `add_pose_keyframe` and `play_pose_sequence` name a posed bone that carries no art, and an id that is not a bone of the skeleton. Both used to answer success and move nothing.
 - The emitter and custom mask descriptions state what a keyed emitter's particles do and where a mask's rotation pivots.
 - A joined parallel MP4 with a sound track keeps the sound in step at each join.
-- A `wiggle` relation whose `property` is not one the studio moves (`position`, `rotation`, `opacity`, `scale`) is stored and moves nothing. The reply now says so, lists `property` among the ignored options, and points to `dimensions: 1` for one axis.
+- `wiggle` takes `property: 'x'` or `'y'` to wiggle along one axis, on a studio that has them. A studio refuses any property it does not move, and the reply gives the reason; where an older studio stores one and moves nothing, the reply says so and lists `property` among the ignored options. The list of properties is read from the engine.
+- The relation reference documents `paramKeyframes` (keyed relation parameters: the shape, how values and easing are read, and that an older studio draws the base params in a video export), states that a `once` window now includes its end frame, and lists wiggle's params.
+- The emitter reference documents `paletteMode`: `'cycle'` (the default) gives particle i `palette[i % length]`, as `sizes` does, so colour and size pair up when the two lengths share a factor; `'random'` picks per particle.
+- `pinepaper_import_image` reads the studio's own record of a JPEG re-encode where the studio keeps one, and `maxEdge: 'native'` keeps every pixel as PNG on a current studio.
 
 ## What's new in 1.7.2
 

@@ -42,6 +42,13 @@ describe('an import the studio stored as JPEG says so', () => {
     expect(code).toContain("entry.type === 'image/jpeg'");
     expect(code).toContain('recompressNote');
   });
+
+  it("prefers the studio's own record of a re-encode, and says how to keep every pixel", () => {
+    const code = codeGenerator.generateImportImage({ source: 'data:image/png;base64,AAAA' } as never);
+    expect(code.indexOf('entry.recompressed')).toBeGreaterThan(-1);
+    expect(code.indexOf('entry.recompressed')).toBeLessThan(code.indexOf("entry.type === 'image/jpeg'"));
+    expect(code).toContain('maxEdge: \\"native\\" to keep every pixel');
+  });
 });
 
 describe('pose keys on bones that draw nothing', () => {

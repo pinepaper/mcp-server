@@ -8,7 +8,7 @@
 import { compileChoreography } from '../tools/choreograph.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
-import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
+import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -2141,21 +2141,20 @@ export function relationOptionWarning(relationType: unknown, params: unknown, in
 }
 
 /**
- * The values of wiggle's `property` the studio moves (its rule's own list). Any other value is accepted and stored,
- * and the relation then moves nothing at all, so it is said, with the setting that does confine it to one axis.
+ * The values of wiggle's `property` the studio moves (WIGGLE_PROPERTIES, generated from the engine). A current studio
+ * refuses any other; an older one stores it and the relation moves nothing, and that success is what this note is for.
  */
-const WIGGLE_PROPERTIES: readonly string[] = ['position', 'rotation', 'opacity', 'scale'];
 
 function wiggleMovesNothing(relationType: unknown, params: unknown): boolean {
   if (relationType !== 'wiggle' || !params || typeof params !== 'object') return false;
   const p = (params as Record<string, unknown>).property;
-  return p !== undefined && !(typeof p === 'string' && WIGGLE_PROPERTIES.includes(p));
+  return p !== undefined && !(typeof p === 'string' && (WIGGLE_PROPERTIES as readonly string[]).includes(p));
 }
 
 function wigglePropertyNote(relationType: unknown, params: unknown): string | null {
   if (!wiggleMovesNothing(relationType, params)) return null;
   const p = (params as Record<string, unknown>).property;
-  return `wiggle moves ${WIGGLE_PROPERTIES.join(', ')}; property ${JSON.stringify(p)} is none of them, so this wiggle moves nothing. To wiggle along one axis, leave property out and set dimensions: 1, which moves x only.`;
+  return `wiggle moves ${WIGGLE_PROPERTIES.join(', ')}; property ${JSON.stringify(p)} is none of them, so this studio stored a wiggle that moves nothing. To wiggle along one axis, use property 'x' or 'y' where the studio has them, or leave property out and set dimensions: 1, which moves x only.`;
 }
 
 /**
@@ -2313,6 +2312,9 @@ function generateAddRelationCode(
 })();
 `.trim();
 }
+
+/** Said when the studio stored an imported image as JPEG instead of the format it was sent in. */
+const RECOMPRESS_NOTE = 'the studio stored this image as JPEG, not in the format it was sent in: its size is unchanged, but fine colour detail (thin coloured lines, noise, small text on colour) is softened. The studio does this to a large image with no transparent pixel; an image with any transparency is kept as it is. Pass maxEdge: "native" to keep every pixel (an older studio stores it as JPEG all the same).';
 
 /**
  * The per-burst particle cap of the CURRENT studio (ParticleEmitter
@@ -11325,9 +11327,13 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
       // STORED AS JPEG: the studio re-encodes a large opaque image as JPEG when it stores it. The size
       // does not change, so nothing above says it, and fine colour detail is softened. Read
       // from the stored entry's own type against the type of what was sent.
-      ...((entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
+      // A current studio records the re-encode on the entry itself (from, to, quality, reason); an older one is read
+      // from the stored type against the type sent.
+      ...((entry && entry.recompressed && typeof entry.recompressed === 'object')
+        ? { recompressed: entry.recompressed, recompressNote: ${JSON.stringify(RECOMPRESS_NOTE)} }
+        : (entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
         ? { recompressed: { from: src.slice(5, src.indexOf(';') > 0 ? src.indexOf(';') : 30), to: 'image/jpeg' },
-            recompressNote: 'the studio stored this image as JPEG, not in the format it was sent in: its size is unchanged, but fine colour detail (thin coloured lines, noise, small text on colour) is softened. The studio does this to a large image with no transparent pixel; an image with any transparency is kept as it is.' }
+            recompressNote: ${JSON.stringify(RECOMPRESS_NOTE)} }
         : {}),
       // SVG leg: an SVG that comes in here is drawn ONCE into pixels at its own size and scaled as
       // a bitmap from then on. Said when it is an SVG, with the door that keeps it a vector.

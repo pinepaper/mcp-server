@@ -105,6 +105,7 @@ const PATTERNS_REL = 'js/core/Patterns.js';
 const EXPR_REL = 'js/relations/expr-to-ir.js';
 const RELATIONS_REL = 'js/RelationRegistry.js';
 const ANIM_REL = 'js/core/AnimationDriver.js';
+const WIGGLE_REL = 'js/relations/wiggle-properties.js';
 const PINEPAPER_REL = 'js/PinePaper.js';
 const AURA_REL = 'js/ItemAuraSystem.js';
 const GENERATORS_REL = 'js/GeneratorRegistry.js';
@@ -537,6 +538,14 @@ async function generate() {
   const relSrc = readCommitted(RELATIONS_REL);
   if (!relSrc) throw new Error(`sync-engine-lists: cannot read ${RELATIONS_REL}`);
   const relKeys = relationParamKeys(relSrc);
+  const wiggleSrc = readCommitted(WIGGLE_REL);
+  if (!wiggleSrc) throw new Error(`sync-engine-lists: cannot read ${WIGGLE_REL}`);
+  const wiggleProps = (() => {
+    const m = /export const WIGGLE_PROPERTIES\s*=\s*Object\.freeze\(\[([^\]]*)\]\)/.exec(wiggleSrc);
+    const names = m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : [];
+    if (!names.length) throw new Error(`sync-engine-lists: WIGGLE_PROPERTIES not found in ${WIGGLE_REL}`);
+    return names;
+  })();
   const animSrc = readCommitted(ANIM_REL);
   if (!animSrc) throw new Error(`sync-engine-lists: cannot read ${ANIM_REL}`);
   const anim = { types: frozenList(animSrc, 'ANIMATION_TYPES'), waveforms: frozenList(animSrc, 'ANIMATION_WAVEFORMS'), origins: frozenList(animSrc, 'ANIMATION_ORIGINS') };
@@ -571,6 +580,7 @@ async function generate() {
  *   ${STYLED_REL}  sha256: ${digest(styledSrc)}
  *   ${PATTERNS_REL}  sha256: ${digest(patternsSrc)}
  *   ${EXPR_REL}  sha256: ${digest(exprSrc)}
+ *   ${WIGGLE_REL}  sha256: ${digest(wiggleSrc)}
  *   ${RELATIONS_REL}  sha256: ${digest(relSrc)}
  *   ${ANIM_REL}  sha256: ${digest(animSrc)}
  *   ${PINEPAPER_REL}  sha256: ${digest(ppSrc)}
@@ -698,6 +708,11 @@ ${relKeys.map(([n, ks]) => `  ${n}: [${ks.map((k) => `'${k}'`).join(', ')}],`).j
 /** Read by RelationRegistry.js's relation loop on every relation, whatever its rule (assoc.params.X). */
 export const RELATION_LOOP_PARAMS = [
 ${list(relationLoopParams(relSrc))}
+] as const;
+
+/** The properties a wiggle relation moves (wiggle-properties.js WIGGLE_PROPERTIES); the studio refuses any other. */
+export const WIGGLE_PROPERTIES = [
+${list(wiggleProps)}
 ] as const;
 
 /** Names the grammar refuses outright (expr-to-ir.js REJECT): not deterministic. */

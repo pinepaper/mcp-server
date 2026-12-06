@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { boundedStructured, reportedIgnoredPaths } from '../../tools/reply-fields.js';
 import { relationOptionWarning, codeGenerator } from '../../types/code-generator.js';
 import { handleToolCall } from '../../tools/handlers.js';
+import { WIGGLE_PROPERTIES } from '../../tools/engine-lists.js';
 
 const reply = (result: unknown) => ({ content: [{ type: 'text', text: JSON.stringify({ success: true, result }) }] });
 
@@ -48,15 +49,15 @@ describe('a relation loop parameter is read on every relation', () => {
   });
 
   it('says a wiggle property the studio does not move makes the wiggle move nothing', () => {
-    const w = relationOptionWarning('wiggle', { property: 'x', amplitude: 20 });
+    const w = relationOptionWarning('wiggle', { property: 'sideways', amplitude: 20 });
     expect(w).toContain('moves nothing');
     expect(w).toContain('dimensions: 1');
-    expect(relationOptionWarning('wiggle', { property: 'rotation', amplitude: 20 })).toBeNull();
+    for (const p of WIGGLE_PROPERTIES) expect(relationOptionWarning('wiggle', { property: p, amplitude: 20 })).toBeNull();
     expect(relationOptionWarning('wiggle', { amplitude: 20, dimensions: 1 })).toBeNull();
   });
 
   it('lists a wiggle property that moves nothing among the ignored options', () => {
-    const code = codeGenerator.generateAddRelation({ sourceId: 'a', targetId: 'a', relationType: 'wiggle', params: { property: 'x' } } as never);
+    const code = codeGenerator.generateAddRelation({ sourceId: 'a', targetId: 'a', relationType: 'wiggle', params: { property: 'sideways' } } as never);
     expect(code).toContain('ignoredOptions: ["property"]');
   });
 
