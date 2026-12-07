@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 925df56941e98e38b74540bb689b0803be916f72
- * sha256:    eb0de4d5f6080bd051a76e993acf22749c5b61abe6714effdc4af05dcb0ddfbc   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 8a5a482b986d4de51f0531c16e664213e9e68c8f
+ * sha256:    4241e11eed4e576dc61d6e45c491a7729849e33ea37e511dfc260eccc28ed84e   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1733 names, from FxTool/js/PinePaper.js. */
+/** 1734 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -172,6 +172,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _directorSubjectIds: 'method',
   _dispatchTimedEvents: 'method',
   _dispatchTimedPulses: 'method',
+  _doubleTapHandled: 'property',
   _downloadMermaidExport: 'method',
   _downloadUSD: 'method',
   _downloadWidgetHTML: 'method',
