@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main d0f646215c0581c99369eacca933fcad0c1c2d24
- * sha256:    26ad70f78d51ed2a110ddfb3e3f6ac2c1e9b686fa347a684cee4270bc6ca7a22   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main a72f42fa1beaf09102cc2bc4d54d63227d4e4b50
+ * sha256:    a078add356908aee1ba16d3714b2cdf04816a678d6b0889263f7eeaf0213846f   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1709 names, from FxTool/js/PinePaper.js. */
+/** 1719 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -67,6 +67,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _applyTextEffectToCollage: 'method',
   _applyTextTypography: 'method',
   _applyTrimState: 'method',
+  _applyWorldConstraints: 'method',
   _appReady: 'bootstrap',
   _armGpuLossRecovery: 'method',
   _arrangeableSelection: 'method',
@@ -238,6 +239,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _frameSkipConfig: 'property',
   _fullBackingHolds: 'property',
   _getCropHandleCursor: 'method',
+  _getHeavyModuleParts: 'method',
   _getItemSkeletonId: 'method',
   _getItemVisualBounds: 'method',
   _getItemWorldBounds: 'method',
@@ -261,6 +263,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _heavyModuleErrors: 'property',
   _heavyModuleFailures: 'property',
   _heavyModulesPromise: 'property',
+  _heavySinglePromises: 'property',
   _hideSoundChips: 'method',
   _holdFullBacking: 'method',
   _hoverOutline: 'property',
@@ -319,9 +322,11 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _liftGuidesForExport: 'method',
   _lines: 'property',
   _loadedMediaFile: 'method',
+  _loadHeavyByKey: 'method',
   _loadLatexMath: 'method',
   _loadSceneBasic: 'method',
   _loadSceneFontsSoon: 'method',
+  _loadSingleHeavyModule: 'method',
   _lockedInSelection: 'method',
   _loggedFallbackActivation: 'property',
   _lookContext: 'method',
@@ -597,6 +602,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _world3d: 'property',
   _world3dPrevTime: 'property',
   _worldCompass: 'property',
+  _worldConstraintWarned: 'property',
   _worldHintTimer: 'property',
   _worldNav: 'property',
   _worldNodeCtx: 'method',
@@ -642,6 +648,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   addWorldActor: 'method',
   addWorldBoxField: 'method',
   addWorldCamera: 'method',
+  addWorldConstraint: 'method',
   addWorldGeometryGraph: 'method',
   addWorldGroup: 'method',
   addWorldLight: 'method',
@@ -1260,6 +1267,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   listUnserializedCallbacks: 'method',
   listWorldActors: 'method',
   listWorldCameras: 'method',
+  listWorldConstraints: 'method',
   listWorldGroups: 'method',
   listWorldLights: 'method',
   listWorldMaterials: 'method',
@@ -1442,6 +1450,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   removeWorld3D: 'method',
   removeWorldActor: 'method',
   removeWorldCamera: 'method',
+  removeWorldConstraint: 'method',
   removeWorldGroup: 'method',
   removeWorldLight: 'method',
   removeWorldMaterial: 'method',
@@ -1715,6 +1724,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   withDeterministicRandom: 'method',
   workerPool: 'property',
   worldBearing: 'method',
+  worldConstraintTypes: 'method',
   worldFootprint: 'method',
   worldLineOfSight: 'method',
   worldMeshInstancesAt: 'method',

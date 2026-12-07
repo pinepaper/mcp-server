@@ -16563,6 +16563,53 @@ ${needWorld}
   return { success: true, materials: app.listWorldMaterials() };
 })();`.trim();
 
+      // --- Node constraints -------------------------------------------------
+      // The five world-node rules, applied every frame on scene time after physics. The studio refuses an unknown
+      // node, a missing target or a param the rule does not declare, with the reason, and changes nothing.
+      case 'add_constraint': {
+        const c = input.constraint!;
+        const self = c.type === 'follows_path_world' || c.type === 'limits_transform_world';
+        return `
+// World3D: constrain a world node (${oneLine(c.type)})
+(function() {
+  // @engine-methods addWorldConstraint
+  if (typeof app.addWorldConstraint !== 'function') { return { success: false, error: 'app.addWorldConstraint unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.addWorldConstraint(${S(c.node)}, ${S(c.type)}, ${self ? 'null' : S(c.target)}, ${S(c.params ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the world refused the constraint' }; }
+  return { success: true, constraintId: r.id, type: ${S(c.type)}, node: ${S(c.node)}${self ? '' : `, target: ${S(c.target)}`} };
+})();`.trim();
+      }
+
+      case 'remove_constraint':
+        return `
+// World3D: drop a node constraint
+(function() {
+  // @engine-methods removeWorldConstraint
+  if (typeof app.removeWorldConstraint !== 'function') { return { success: false, error: 'app.removeWorldConstraint unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  const ok = !!app.removeWorldConstraint(${S(input.constraintId)});
+  return ok ? { success: true, removed: ${S(input.constraintId)} } : { success: false, error: 'no world constraint ' + ${S(JSON.stringify(input.constraintId ?? ''))} + ' (list_constraints shows the ids)' };
+})();`.trim();
+
+      case 'list_constraints':
+        return `
+// World3D: every node constraint, in the order they apply
+(function() {
+  // @engine-methods listWorldConstraints
+  if (typeof app.listWorldConstraints !== 'function') { return { success: false, error: 'app.listWorldConstraints unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  const __c = app.listWorldConstraints() || [];
+  return { success: true, count: __c.length, constraints: __c };
+})();`.trim();
+
+      case 'constraint_types':
+        return `
+// World3D: the node constraint rules this studio has
+(function() {
+  // @engine-methods worldConstraintTypes
+  if (typeof app.worldConstraintTypes !== 'function') { return { success: false, error: 'app.worldConstraintTypes unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, types: app.worldConstraintTypes() };
+})();`.trim();
+
       // --- Import -----------------------------------------------------------
       // Both importers THROW when there is no world, so both are guarded ahead.
       case 'import_obj':

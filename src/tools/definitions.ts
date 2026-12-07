@@ -19,7 +19,7 @@ import { STICK_GAITS, STICK_POSES, STICK_SEQUENCES, STICK_EXPRESSIONS, STICK_PRO
 import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema } from '../types/schemas.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
-import { ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
+import { ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
 import {
   EffectTypeSchema,
   AgentExportFormatSchema,
@@ -3294,6 +3294,12 @@ NAVIGATION, PICKING, CAMERA:
 - dolly_camera: { multiplier } (>1 away, <1 closer) → { camera }
 - pan_camera: { dx, dy } (SCREEN px) → { camera }
 
+NODE CONSTRAINTS — one world node follows, copies or is bound to another, applied every frame on scene time (after physics, before the world draws, in the order added), saved with the world and restored by undo:
+- add_constraint: { constraint: { node, type, target?, params? } } → { constraintId }. node and target are world node ids: an actor, object, mesh, light, group or camera.
+${(['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'] as const).map((t) => `  - ${t}${t === 'follows_path_world' || t === 'limits_transform_world' ? ' (no target)' : ' (needs target)'}: params ${(RELATION_PARAM_KEYS[t] ?? []).join(', ') || 'none'}`).join('\n')}
+  An unknown node, a missing target or a param the rule does not declare is refused with the reason, and nothing changes.
+- remove_constraint: { constraintId } · list_constraints: {} → { constraints: [{ id, type, node, target, params }] } · constraint_types: {} → { types }
+
 PHYSICS — narrow by design: spheres and capsules under gravity colliding with terrain, objects, actors and meshes. No stacking, no joints (pinepaper_physics is the 2D world and has those).
 - add_body: { body: { id?, kind? ('sphere' default | 'capsule'), position? ([x, y, z]), velocity? ([x, y, z]), radius? (0.5), height? (1.8, capsule), mass? (1), restitution? (0.3), friction? (0.6), gravityScale? (1), kinematic?, ignoreIds?, ttl? (seconds), data? } } → { bodyId, body }
 - fire_projectile: { body: { id?, position?, direction? ([0, 0, -1]), speed? (40), radius? (0.15), restitution? (0), gravityScale? (0.35), ttl? (6 s), ignoreIds? (e.g. the shooter), data? } } → { id, body } — a SWEPT sphere, so it cannot tunnel through a thin wall.
@@ -3304,7 +3310,7 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it.' },
+        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it.' },
         spec: {
           anyOf: [{ type: 'string' }, { type: 'object' }],
           description: "create: preset id ('forest'|'snowMountain'|'field'|'jungle') or a full spec object.",
@@ -3334,6 +3340,8 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         lightId: { type: 'string', description: 'set_light / remove_light: the light id.' },
         material: { type: 'object', description: 'add_material / set_material: colours (color, emissive, sheenColor) take hex or [r, g, b] in 0..1. { id?, color?, emissive?, metalness?, roughness?, emissiveIntensity?, clearcoat?, clearcoatRoughness?, sheenColor?, sheenRoughness? }. A shared surface — one edit restyles every object using it. metalness/roughness render on the mesh path only.' },
         materialId: { type: 'string', description: 'set_material / remove_material: the material id.' },
+        constraint: { type: 'object', additionalProperties: false, required: ['node', 'type'], properties: { node: { type: 'string' }, type: { type: 'string', enum: ['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'] }, target: { type: ['string', 'null'] }, params: { type: 'object' } }, description: 'add_constraint: { node, type, target?, params? }. node and target are world node ids (actor, object, mesh, light, group or camera). tracks_to_world, copies_transform_world and child_of_world need a target; follows_path_world and limits_transform_world take none.' },
+        constraintId: { type: 'string', description: 'remove_constraint: the id add_constraint returned.' },
         source: { type: 'string', description: 'import_obj: the OBJ file TEXT. import_gltf: the .gltf JSON TEXT, buffers embedded (a URL, data: URI or path is not fetched; .glb is not supported here).' },
         importOptions: { type: 'object', description: 'import_obj / import_gltf: placement and scale options, passed through.' },
         clip: { type: 'string', description: 'set_mesh_clip: which imported animation clip a skinned mesh plays.' },

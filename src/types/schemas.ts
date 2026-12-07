@@ -5268,6 +5268,7 @@ export const World3DInputSchema = z.object({
     'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground',
     'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile',
     'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances',
+    'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types',
   ])
     .describe("'create' (a preset world) · 'describe' (every parameter with type/range — CALL THIS before configure) · 'configure' (live deep-merge patch, schema-validated) · actor ops · 'set_camera' (follow|fixed|orbit) · object ops · 'remove_world' · MESH AUTHORING: 'extrude_path' / 'lathe_path' turn a canvas path into real geometry, 'list_meshes', 'remove_mesh' · 'add_light' / 'set_light' / 'remove_light' / 'list_lights' (at most 8 point lights) · 'add_material' / 'set_material' / 'remove_material' / 'list_materials'"),
   spec: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("create: a preset id ('forest', 'snowMountain', …) or a full world spec object."),
@@ -5341,6 +5342,13 @@ export const World3DInputSchema = z.object({
     sheenRoughness: z.number().min(0).max(1).optional().describe('How broad the sheen lobe is.'),
   }).optional().describe("add_material / set_material: a NAMED, SHARED surface referenced by many objects, so one edit restyles all of them. metalness and roughness reach the shader on the MESH path only. There are no aoMapIntensity / normalScale / envMapIntensity knobs: each scales a map that does not exist, and a knob that scales nothing is worse than a missing one."),
   materialId: z.string().optional().describe('set_material / remove_material: the material id.'),
+  constraint: z.object({
+    node: z.string().min(1).describe('The world node the rule moves: an actor, object, mesh, light, group or camera id.'),
+    type: z.enum(['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world']).describe('The constraint rule.'),
+    target: z.string().min(1).nullable().optional().describe('The world node it follows: required by tracks_to_world, copies_transform_world and child_of_world; follows_path_world and limits_transform_world take none.'),
+    params: z.record(z.string(), z.unknown()).optional().describe("The rule's own params; one it does not declare is refused by name."),
+  }).strict().optional().describe('add_constraint: { node, type, target?, params? }.'),
+  constraintId: z.string().optional().describe('remove_constraint: the id add_constraint returned.'),
 
   // --- Import ---------------------------------------------------------------
   source: z.string().optional().describe('import_obj: the OBJ file TEXT. import_gltf: the .gltf JSON TEXT with its buffers embedded. A URL, data: URI or file path is NOT fetched (the string is parsed as JSON), so a .glb cannot be imported here.'),
@@ -5404,6 +5412,10 @@ export const World3DInputSchema = z.object({
   .refine((v) => v.action !== 'add_material' || !!v.material, { message: 'add_material requires material', path: ['material'] })
   .refine((v) => v.action !== 'set_material' || (!!v.materialId && !!v.material), { message: 'set_material requires materialId and material', path: ['materialId'] })
   .refine((v) => v.action !== 'remove_material' || !!v.materialId, { message: 'remove_material requires materialId', path: ['materialId'] })
+  .refine((v) => v.action !== 'add_constraint' || !!v.constraint, { message: 'add_constraint requires constraint { node, type, target?, params? }', path: ['constraint'] })
+  .refine((v) => v.action !== 'add_constraint' || !v.constraint || ['follows_path_world', 'limits_transform_world'].includes(v.constraint.type) || !!v.constraint.target, { message: 'tracks_to_world, copies_transform_world and child_of_world need constraint.target: the world node to follow', path: ['constraint', 'target'] })
+  .refine((v) => v.action !== 'add_constraint' || !v.constraint || !['follows_path_world', 'limits_transform_world'].includes(v.constraint.type) || !v.constraint.target, { message: 'follows_path_world and limits_transform_world act on the node alone: leave constraint.target out', path: ['constraint', 'target'] })
+  .refine((v) => v.action !== 'remove_constraint' || !!v.constraintId, { message: 'remove_constraint requires constraintId', path: ['constraintId'] })
   .refine((v) => !['import_obj', 'import_gltf'].includes(v.action) || !!v.source, { message: 'this action requires source', path: ['source'] })
   .refine((v) => !['list_mesh_clips', 'set_mesh_clip'].includes(v.action) || !!v.meshId, { message: 'this action requires meshId', path: ['meshId'] })
   .refine((v) => v.action !== 'set_mesh_clip' || !!v.clip, { message: 'set_mesh_clip requires clip', path: ['clip'] })
