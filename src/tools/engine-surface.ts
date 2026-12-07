@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 0583b372e8ea82ad940c73bd86d070b40cebd979
- * sha256:    a078add356908aee1ba16d3714b2cdf04816a678d6b0889263f7eeaf0213846f   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 925df56941e98e38b74540bb689b0803be916f72
+ * sha256:    eb0de4d5f6080bd051a76e993acf22749c5b61abe6714effdc4af05dcb0ddfbc   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1719 names, from FxTool/js/PinePaper.js. */
+/** 1733 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -648,7 +648,9 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   addWorldActor: 'method',
   addWorldBoxField: 'method',
   addWorldCamera: 'method',
+  addWorldCloth: 'method',
   addWorldConstraint: 'method',
+  addWorldGasSimulation: 'method',
   addWorldGeometryGraph: 'method',
   addWorldGroup: 'method',
   addWorldLight: 'method',
@@ -656,6 +658,9 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   addWorldMaterialGraph: 'method',
   addWorldMesh: 'method',
   addWorldObject: 'method',
+  addWorldPhysicsCollider: 'method',
+  addWorldSoftBody: 'method',
+  addWorldThermalMesh: 'method',
   agentSound: 'bootstrap',
   aiMotionTimelineUI: 'bootstrap',
   alignmentGuides: 'lazy',
@@ -725,6 +730,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   audioGraph: 'lazy',
   audioLayer: 'bootstrap',
   audioStudioUI: 'bootstrap',
+  auditDesignGraph: 'method',
   authoredRotation: 'method',
   authoredSize: 'method',
   autoBreath: 'method',
@@ -831,6 +837,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   createAreaChart: 'method',
   createArrow: 'method',
   createBarChart: 'method',
+  createBlueprintOverlay: 'method',
   createCanvasBoundary: 'method',
   createChain: 'method',
   createCharacter: 'method',
@@ -851,6 +858,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   createGroupItem: 'method',
   createGrowth: 'method',
   createGuideRegion: 'method',
+  createKinematicsChart: 'method',
   createLetterCollage: 'method',
   createLineChart: 'method',
   createMagazineText: 'method',
@@ -858,7 +866,9 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   createOpticalStage: 'method',
   createPaperCutText: 'method',
   createParticleCollage: 'method',
+  createPdePanel: 'method',
   createPrecomp: 'method',
+  createProceduralPBRMaterial: 'method',
   createRiggedCharacter: 'method',
   createScatterPlot: 'method',
   createScene: 'method',
@@ -939,6 +949,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   endFreehand: 'method',
   endPanDrag: 'method',
   endRenderHold: 'method',
+  enrichDesignGraph: 'method',
   ensureBoneAttachedRule: 'method',
   ensureCapabilityRegistries: 'method',
   ensureDrawModules: 'method',
@@ -1584,6 +1595,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   setWorldCamera: 'method',
   setWorldCameraPath: 'method',
   setWorldCharacterSprite: 'method',
+  setWorldEnvMap: 'method',
   setWorldGroup: 'method',
   setWorldLight: 'method',
   setWorldMaterial: 'method',
@@ -1595,6 +1607,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   setWorldMeshLayers: 'method',
   setWorldNavTarget: 'method',
   setWorldObjectKeyframes: 'method',
+  setWorldPostFX: 'method',
   sfxSpec: 'method',
   shaderGraph: 'lazy',
   shaderGraphUI: 'bootstrap',
@@ -1658,6 +1671,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   syncBlendBackground: 'method',
   syncComponent: 'method',
   syncWorldNodes: 'method',
+  synthesizeHandwriting: 'method',
   synthSounds: 'lazy',
   tabularFiguresReport: 'method',
   takeWarnings: 'method',

@@ -6,7 +6,7 @@
  *
  * Source: FxTool origin/main 04fd530b774c0fe74f7e018369d97afc2ad91814
  *   js/ontology/Vocabulary.js
- * sha256: 7f951b3c5c3b52a8
+ * sha256: 9e919102ea105056
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -160,6 +160,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:BarMark": {
     "description": "Rectangular extent mark (bar, column, histogram bin) Length from a common baseline is the most accurately-read encoding there is, which is why bars beat pie for comparison. The baseline must be zero or the lengths lie.",
     "parentType": "pp:MarkType"
+  },
+  "pp:BlueprintPass": {
+    "anchor": null,
+    "description": "Technical CAD and architectural blueprint render pass combining depth-normal Sobel edges, ink contour weights, and grid paper.",
+    "parentType": "pp:Concept"
   },
   "pp:Bone": {
     "anchor": null,
@@ -483,6 +488,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:FlowchartShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
+  "pp:DraftingBalloon": {
+    "anchor": null,
+    "description": "Numbered CAD callout balloon with leader line and elbow attached to a 3D part or 2D drafting detail.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:DynamicBody": {
     "anchor": null,
     "description": "Fully simulated rigid body — gravity, forces, impulses, collisions all act on it.",
@@ -498,6 +508,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:EncodingChannel": {
     "description": "Abstract visual encoding channel — maps data values to perceptual properties"
+  },
+  "pp:EnvMapIBL": {
+    "anchor": null,
+    "description": "Procedural sky or equirectangular HDRI image-based lighting environment map with prefiltered PMREM diffuse and specular lobes.",
+    "parentType": "pp:Concept"
+  },
+  "pp:EquationNode": {
+    "anchor": null,
+    "description": "LaTeX or algebraic mathematical equation annotation placed cleanly onto a canvas panel or scientific visualization.",
+    "parentType": "pp:CanvasElement"
   },
   "pp:Event": {
     "anchor": null,
@@ -647,6 +667,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "mcpTool": "pinepaper_physics",
     "mcpAction": "add_body"
   },
+  "pp:KinematicsChart": {
+    "anchor": null,
+    "description": "Interactive time-series kinematics chart displaying position, velocity, and acceleration curves synchronized with 3D world playback.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:LayeredSeries": {
     "description": "Series overlaid with transparency Preserves each series' own baseline, but overlapping fills obscure one another; best with two or three.",
     "parentType": "pp:CompositionMode"
@@ -773,6 +798,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured for call-to-action, summaries, and closing presentation frames.",
     "parentType": "pp:MotionScene"
+  },
+  "pp:PDESolver": {
+    "anchor": null,
+    "description": "Deterministic partial differential equation solver supporting heat, wave, reaction-diffusion, and advection grids for scientific rendering.",
+    "parentType": "pp:Concept"
   },
   "pp:ParallelCoordinates": {
     "description": "Parallel axes for multivariate comparison For multivariate data where relationships BETWEEN axes matter; axis ORDER changes which relationships are visible, so it is part of the analysis.",
@@ -1107,6 +1137,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Abstract: persistent state a scene can read and write, surviving a page reload. Addressable and non-visual — it exists so a relation has somewhere to put a value, which is what keeps saving a score an assertion rather than a script.",
     "parentType": "pp:CanvasElement"
   },
+  "pp:SynthesizedStroke": {
+    "anchor": null,
+    "description": "Parametric calligraphic or natural-handwriting spline stroke synthesized with velocity-driven width and bristle variation.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:Template": {
     "anchor": "schema:VisualArtwork",
     "description": "A complete authored scene, loadable as a starting point and parameterisable. Templates are the engine's worked examples — they exercise the same public API a caller has, so anything a template does is reproducible."
@@ -1284,6 +1319,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:WorldTerrain": {
     "anchor": "wd:Q271669",
     "description": "The heightfield a world is built on — seed, size, amplitude and relief. One height function serves both the mesh and collision.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:XPBDCloth": {
+    "anchor": null,
+    "description": "Extended position-based dynamics cloth mesh with distance, shear, and bending constraints plus wind and pin attachments.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:XPBDSoftBody": {
+    "anchor": null,
+    "description": "Extended position-based dynamics volumetric tetrahedral soft body with hydrostatic volume preservation and ground collision.",
     "parentType": "pp:CanvasElement"
   },
   "pp:actionCrouch": {
