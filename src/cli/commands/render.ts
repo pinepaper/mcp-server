@@ -14,6 +14,8 @@ import { loadSceneIntoStudio, withCliBrowser } from '../scene-runner.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 const SUPPORTED_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'svg', 'png', 'pdf', 'html']);
+const SUPPORTED_CODECS = new Set(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']);
+const SUPPORTED_COLOR_SPACES = new Set(['bt709', 'bt709-limited']);
 
 const HELP = `PinePaper Render
 
@@ -29,6 +31,10 @@ OPTIONS:
   --fps <n>                 Frame rate for video exports (e.g. 30, 60, 29.97)
   --duration <sec>          Video duration in seconds
   --quality <lvl>           draft (or low), standard (or medium), high
+  --codec <name>            MP4 codec: h264 (default), hevc, h265, hevc10, h265-10bit, hevc-10bit, av1
+  --color-space <cs>        MP4 color space: bt709 or bt709-limited
+  --deband                  Smooth banding across gradients during MP4/WebM export
+  --encoder <name>          MP4 encoder: browser (default), x264, or x265 (requires PINEPAPER_ALLOW_FFMPEG=1)
   --deterministic           Request deterministic frame timing & encode
   --audio-codec <any|aac>   Require AAC audio for MP4 (fails fast if unavailable)
   --allow-code              Allow custom relations/hooks in loaded scene
@@ -115,6 +121,10 @@ export const renderCommand: CliCommand = {
       fps: { type: 'number' },
       duration: { type: 'number' },
       quality: { type: 'string' },
+      codec: { type: 'string' },
+      'color-space': { type: 'string' },
+      deband: { type: 'boolean' },
+      encoder: { type: 'string' },
       deterministic: { type: 'boolean' },
       'audio-codec': { type: 'string' },
       'allow-code': { type: 'boolean' },
@@ -145,6 +155,23 @@ export const renderCommand: CliCommand = {
     if (qualityRaw && !quality) {
       return failWith(parsed.json, 'render', `Invalid --quality "${qualityRaw}". Use draft (low), standard (medium), or high.`, 2);
     }
+
+    const encoderRaw = strFlag(parsed.parsed.flags, 'encoder')?.toLowerCase();
+    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265') {
+      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, or x265.`, 2);
+    }
+
+    const codecRaw = strFlag(parsed.parsed.flags, 'codec')?.toLowerCase();
+    if (codecRaw && !SUPPORTED_CODECS.has(codecRaw)) {
+      return failWith(parsed.json, 'render', `Invalid --codec "${codecRaw}". Use ${[...SUPPORTED_CODECS].join(', ')}.`, 2);
+    }
+
+    const colorSpaceRaw = strFlag(parsed.parsed.flags, 'color-space')?.toLowerCase();
+    if (colorSpaceRaw && !SUPPORTED_COLOR_SPACES.has(colorSpaceRaw)) {
+      return failWith(parsed.json, 'render', `Invalid --color-space "${colorSpaceRaw}". Use bt709 or bt709-limited.`, 2);
+    }
+
+    const debandFlag = boolFlag(parsed.parsed.flags, 'deband');
 
     // The manifest's export.output must stay inside the project (checked before anything runs or is written);
     // an explicit -o is the person's own choice and is not restricted.
@@ -206,6 +233,10 @@ export const renderCommand: CliCommand = {
           ...(duration !== undefined ? { duration } : {}),
           ...(fps !== undefined ? { fps } : {}),
           ...(quality ? { quality } : {}),
+          ...(codecRaw ? { codec: codecRaw } : {}),
+          ...(colorSpaceRaw ? { colorSpace: colorSpaceRaw } : {}),
+          ...(debandFlag !== undefined ? { deband: debandFlag } : {}),
+          ...(encoderRaw ? { encoder: encoderRaw } : {}),
           ...(deterministic !== undefined ? { deterministic } : {}),
           ...(audioCodec ? { audioCodec } : {}),
           ...stale,

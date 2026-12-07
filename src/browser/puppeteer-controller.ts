@@ -12,6 +12,7 @@ import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
+import { parseLoopbackWsUrl, readBrowserDaemon } from './browser-daemon.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, rm } from '../utils/fs.js';
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
@@ -353,6 +354,8 @@ export interface BrowserControllerConfig {
    * one. Default true. False raw-evals instead — see ExecuteCodeOptions.
    */
   governor?: boolean;
+  /** Disable attaching to an existing warm browser daemon (`browser daemon start`). */
+  disableDaemonAttach?: boolean;
 }
 
 export interface ExecuteCodeOptions {
@@ -533,7 +536,12 @@ export const BROWSER_TIME = { executeMs: 0, screenshotMs: 0 };
  */
 const PUPPETEER_MIN_MAJOR = 22;
 
-type PuppeteerModule = { default: { launch: (opts: Record<string, unknown>) => Promise<Browser> } };
+type PuppeteerModule = {
+  default: {
+    launch: (opts: Record<string, unknown>) => Promise<Browser>;
+    connect: (opts: Record<string, unknown>) => Promise<Browser>;
+  };
+};
 
 /**
  * How each browser driver is found. Every module specifier is a string LITERAL, so a reader sees exactly which two
@@ -680,7 +688,10 @@ function refuseOldPuppeteer(name: string, version: string | null): void {
   }
 }
 
-async function loadPuppeteer(): Promise<{ launch: (opts: Record<string, unknown>) => Promise<Browser> }> {
+async function loadPuppeteer(): Promise<{
+  launch: (opts: Record<string, unknown>) => Promise<Browser>;
+  connect: (opts: Record<string, unknown>) => Promise<Browser>;
+}> {
   const coreLoaded = await importOptional('puppeteer-core');
   if (coreLoaded) refuseOldPuppeteer('puppeteer-core', coreLoaded.version);
   const full = await importOptional('puppeteer');
@@ -704,11 +715,13 @@ async function loadPuppeteer(): Promise<{ launch: (opts: Record<string, unknown>
             : `The canvas tools tried to start ${detectedExe} via puppeteer-core, and it failed (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH, or install \`puppeteer\`, then retry.`);
         }
       },
+      connect: (opts) => core.default.connect(opts),
     };
   }
   if (full) {
     return {
       launch: (opts) => full.mod.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : {}) }),
+      connect: (opts) => full.mod.default.connect(opts),
     };
   }
   if (coreLoaded) {
@@ -724,6 +737,7 @@ async function loadPuppeteer(): Promise<{ launch: (opts: Record<string, unknown>
             : `The canvas tools drive your installed Google Chrome via puppeteer-core, and it could not be started (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH to Chromium/Edge/Brave, or install \`puppeteer\`, then retry.`);
         }
       },
+      connect: (opts) => core.default.connect(opts),
     };
   }
   throw new Error(
@@ -739,12 +753,15 @@ export class PinePaperBrowserController {
   private isAgentMode = false;
   private connectingPromise: Promise<void> | null = null;
   private readonly hasExplicitStudioUrl: boolean;
+  private readonly disableDaemonAttach: boolean;
+  private attachedToDaemon = false;
   private localStudioClose: (() => Promise<void>) | null = null;
   private desktopAuth: { origin: string; token: string } | null = null;
   private resolvedSource: ResolvedStudioSource['source'] | null = null;
 
   constructor(config: BrowserControllerConfig = {}) {
     this.hasExplicitStudioUrl = Boolean(config.studioUrl?.trim());
+    this.disableDaemonAttach = config.disableDaemonAttach === true;
     // Ensure URL points to /editor where the code console and API are available
     let studioUrl = config.studioUrl?.trim() || 'https://pinepaper.studio';
     const originalUrl = studioUrl;
@@ -770,6 +787,7 @@ export class PinePaperBrowserController {
       waitUntil: config.waitUntil || 'domcontentloaded',
       proxy: config.proxy || '',
       governor: config.governor ?? true,
+      disableDaemonAttach: this.disableDaemonAttach,
     };
 
     console.error(`[PinePaper] Controller initialized:`);
@@ -971,6 +989,158 @@ export class PinePaperBrowserController {
     return this.config.headless;
   }
 
+  /** WebSocket DevTools endpoint of the connected browser, if available. */
+  get wsEndpoint(): string | null {
+    return this.browser && typeof this.browser.wsEndpoint === 'function' ? this.browser.wsEndpoint() : null;
+  }
+
+  /** True when this controller attached to an existing warm browser daemon instead of launching its own browser. */
+  get isAttachedToDaemon(): boolean {
+    return this.attachedToDaemon;
+  }
+
+  /** Pre-load the Studio's export engine bundle while a warm daemon sits idle. */
+  async warmExportEngine(): Promise<void> {
+    if (!this.page || !this.isConnected) return;
+    const exportCls = Object.values(LAZY_HEAVY_CLASSES).find((c) => /Export/.test(c));
+    await this.page.evaluate(async (clsName: string | undefined) => {
+      const app = (window as any).app || (window as any).PinePaper;
+      if (!app) return;
+      if (clsName && typeof app.ensureHeavy === 'function') await app.ensureHeavy(clsName);
+      else if (typeof app.ensureHeavyModules === 'function') await app.ensureHeavyModules();
+    }, exportCls);
+  }
+
+  private async releaseCurrentBrowser(): Promise<void> {
+    if (!this.browser) return;
+    if (this.attachedToDaemon) {
+      await this.browser.disconnect().catch(() => {});
+    } else {
+      await this.closeBrowserSafely(this.browser);
+    }
+    this.attachedToDaemon = false;
+    this.browser = null;
+    this.page = null;
+  }
+
+  private async tryAttachDaemon(
+    puppeteer: { connect: (opts: Record<string, unknown>) => Promise<Browser> },
+    useHeadless: boolean,
+    agentMode: boolean,
+    viewportWidth: number,
+    viewportHeight: number,
+  ): Promise<boolean> {
+    if (this.disableDaemonAttach) return false;
+    const explicitWs = env('PINEPAPER_BROWSER_WS')?.trim();
+    let wsEndpoint: string | null = null;
+    let compatibleUrl: string | null = null;
+
+    if (explicitWs) {
+      const valid = parseLoopbackWsUrl(explicitWs);
+      if (!valid) {
+        throw new Error('PINEPAPER_BROWSER_WS must be a loopback DevTools WebSocket URL (ws://127.0.0.1:<port>/devtools/browser/...).');
+      }
+      wsEndpoint = valid;
+    } else {
+      const daemon = readBrowserDaemon();
+      if (!daemon || daemon.headless !== useHeadless) return false;
+      const envStudioDir = env('PINEPAPER_STUDIO_DIR')?.trim();
+      if (!this.hasExplicitStudioUrl) {
+        const dirMatches = !envStudioDir || (daemon.studioDir !== undefined && resolvePath(envStudioDir) === daemon.studioDir);
+        if (!dirMatches) return false;
+        compatibleUrl = daemon.studioUrl;
+      } else {
+        try {
+          if (new URL(daemon.studioUrl).origin !== new URL(this.config.studioUrl).origin) return false;
+          compatibleUrl = daemon.studioUrl;
+        } catch {
+          return false;
+        }
+      }
+      wsEndpoint = daemon.wsEndpoint;
+    }
+
+    let browser: Browser | null = null;
+    try {
+      browser = await puppeteer.connect({
+        browserWSEndpoint: wsEndpoint,
+        defaultViewport: null,
+        protocolTimeout: Math.max(this.config.timeout, MIN_PROTOCOL_TIMEOUT_MS),
+      });
+      if (compatibleUrl && !this.hasExplicitStudioUrl) {
+        this.config.studioUrl = agentMode ? this.getAgentUrl(compatibleUrl) : compatibleUrl;
+      } else if (explicitWs && !this.hasExplicitStudioUrl) {
+        const openPages = await browser.pages();
+        for (const candidate of openPages) {
+          try {
+            const ready = await candidate.evaluate(pinePaperIsReady);
+            if (ready) {
+              const pageUrl = candidate.url();
+              if (/^https?:\/\//i.test(pageUrl)) {
+                this.config.studioUrl = agentMode ? this.getAgentUrl(pageUrl) : pageUrl;
+                compatibleUrl = pageUrl;
+              }
+              break;
+            }
+          } catch { /* inspect next page */ }
+        }
+      }
+
+      const targetOrigin = (() => {
+        try { return new URL(compatibleUrl || this.config.studioUrl).origin; } catch { return null; }
+      })();
+      const pages = await browser.pages();
+      let readyPage: Page | null = null;
+      for (const candidate of pages) {
+        try {
+          const u = candidate.url();
+          if (targetOrigin && /^https?:\/\//i.test(u) && new URL(u).origin !== targetOrigin) continue;
+          if (await candidate.evaluate(pinePaperIsReady)) {
+            readyPage = candidate;
+            break;
+          }
+        } catch { /* ignore stale/unready tab */ }
+      }
+
+      let page = readyPage;
+      if (!page) {
+        if (!compatibleUrl) await this.ensureStudioSource();
+        page = pages[0] ?? await browser.newPage();
+        await page.setViewport({ width: viewportWidth, height: viewportHeight });
+        await page.goto(this.navigationTargetUrl(agentMode), {
+          waitUntil: this.config.waitUntil,
+          timeout: this.config.timeout,
+        });
+        this.page = page;
+        await this.waitForPinePaper();
+      } else {
+        const vp = page.viewport();
+        if (!vp || vp.width !== viewportWidth || vp.height !== viewportHeight) {
+          await page.setViewport({ width: viewportWidth, height: viewportHeight });
+        }
+      }
+
+      this.browser = browser;
+      this.page = page;
+      this.attachedToDaemon = true;
+      this.isConnected = true;
+      this.isAgentMode = agentMode;
+      await this.rememberCanvasSize();
+      await this.plantSessionToken();
+      console.error(`[PinePaper] Attached to warm browser daemon (${redactUrl(this.config.studioUrl)})`);
+      return true;
+    } catch (err) {
+      if (browser) {
+        await browser.disconnect().catch(() => {});
+      }
+      if (explicitWs) {
+        throw err instanceof Error ? err : new Error(String(err));
+      }
+      console.error('[PinePaper] Warm browser daemon unavailable; launching fresh browser:', err instanceof Error ? err.message : err);
+      return false;
+    }
+  }
+
   /**
    * The resolved connection settings. Read-only, and a copy: these are what the
    * env vars and the caller's config actually worked out to, which is otherwise
@@ -1024,18 +1194,14 @@ export class PinePaperBrowserController {
 
     try {
       // Clean up any existing browser instance first to prevent multiple windows
-      if (this.browser) {
-        try {
-          await this.browser.close();
-        } catch {
-          // Ignore close errors
-        }
-        this.browser = null;
-        this.page = null;
+      await this.releaseCurrentBrowser();
+
+      const puppeteer = await loadPuppeteer();
+      if (await this.tryAttachDaemon(puppeteer, this.config.headless, false, this.config.viewportWidth, this.config.viewportHeight)) {
+        return;
       }
 
       await this.ensureStudioSource();
-      const puppeteer = await loadPuppeteer();
 
       console.error('[PinePaper] Launching browser...');
       this.browser = await puppeteer.launch(
@@ -1214,8 +1380,13 @@ export class PinePaperBrowserController {
     this.frozen = false;
     this.idleSession = null;
     if (this.browser) {
-      await this.closeBrowserSafely(this.browser);
+      if (this.attachedToDaemon) {
+        await this.browser.disconnect().catch(() => {});
+      } else {
+        await this.closeBrowserSafely(this.browser);
+      }
     }
+    this.attachedToDaemon = false;
     if (this.localStudioClose) {
       await this.localStudioClose().catch(() => {});
       this.localStudioClose = null;
@@ -1917,23 +2088,20 @@ export class PinePaperBrowserController {
 
     try {
       // Clean up any existing browser instance first to prevent multiple windows
-      if (this.browser) {
-        try {
-          await this.browser.close();
-        } catch {
-          // Ignore close errors
-        }
-        this.browser = null;
-        this.page = null;
-      }
+      await this.releaseCurrentBrowser();
 
-      await this.ensureStudioSource();
       const puppeteer = await loadPuppeteer();
 
       // Agent mode defaults to visible browser so user can see PinePaper Studio
       const useHeadless = options.headless ?? this.config.headless;
       const viewportWidth = options.viewportWidth ?? this.config.viewportWidth;
       const viewportHeight = options.viewportHeight ?? this.config.viewportHeight;
+
+      if (await this.tryAttachDaemon(puppeteer, useHeadless, true, viewportWidth, viewportHeight)) {
+        return;
+      }
+
+      await this.ensureStudioSource();
 
       console.error(`[PinePaper] Launching browser in agent mode (headless: ${useHeadless})...`);
       this.browser = await puppeteer.launch(

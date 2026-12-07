@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  defaultBrowserDaemonPath,
+  parseLoopbackWsUrl,
+  readBrowserDaemon,
+  removeBrowserDaemon,
+  writeBrowserDaemon,
+} from '../../browser/browser-daemon.js';
+import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
+
+const tempDirs: string[] = [];
+const prevEnv = new Map<string, string | undefined>();
+
+function setEnv(name: string, val: string | undefined): void {
+  if (!prevEnv.has(name)) prevEnv.set(name, process.env[name]);
+  if (val === undefined) delete process.env[name];
+  else process.env[name] = val;
+}
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pp-daemon-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const [k, v] of prevEnv) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  prevEnv.clear();
+  while (tempDirs.length) {
+    const dir = tempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('browser-daemon', () => {
+  it('accepts only loopback DevTools WebSocket URLs without credentials', () => {
+    expect(parseLoopbackWsUrl('ws://127.0.0.1:9222/devtools/browser/abc-123')).toBe(
+      'ws://127.0.0.1:9222/devtools/browser/abc-123',
+    );
+    expect(parseLoopbackWsUrl('ws://[::1]:9222/devtools/browser/abc-123')).toBe(
+      'ws://[::1]:9222/devtools/browser/abc-123',
+    );
+    expect(parseLoopbackWsUrl('wss://127.0.0.1:9222/devtools/browser/abc-123')).toBeNull();
+    expect(parseLoopbackWsUrl('ws://user:pass@127.0.0.1:9222/devtools/browser/abc-123')).toBeNull();
+    expect(parseLoopbackWsUrl('ws://192.168.1.50:9222/devtools/browser/abc-123')).toBeNull();
+    expect(parseLoopbackWsUrl('ws://example.com:9222/devtools/browser/abc-123')).toBeNull();
+    expect(parseLoopbackWsUrl('ws://127.0.0.1:9222/not-devtools')).toBeNull();
+    expect(parseLoopbackWsUrl('ws://127.0.0.1/devtools/browser/abc')).toBeNull();
+  });
+
+  it('writes, reads, and removes discovery files for live PIDs', () => {
+    const dir = makeTempDir();
+    const file = join(dir, 'daemon.json');
+    setEnv('PINEPAPER_BROWSER_DAEMON_FILE', file);
+    expect(defaultBrowserDaemonPath()).toBe(file);
+
+    writeBrowserDaemon({
+      wsEndpoint: 'ws://127.0.0.1:9333/devtools/browser/uuid-1',
+      studioUrl: 'http://127.0.0.1:8123/editor?agent=1&mode=agent',
+      studioDir: dir,
+      pid: process.pid,
+      startedAt: '2026-12-06T00:00:00.000Z',
+      headless: true,
+    });
+
+    const read = readBrowserDaemon();
+    expect(read).toEqual({
+      wsEndpoint: 'ws://127.0.0.1:9333/devtools/browser/uuid-1',
+      studioUrl: 'http://127.0.0.1:8123/editor?agent=1&mode=agent',
+      studioDir: dir,
+      pid: process.pid,
+      startedAt: '2026-12-06T00:00:00.000Z',
+      headless: true,
+    });
+
+    removeBrowserDaemon();
+    expect(readBrowserDaemon()).toBeNull();
+  });
+
+  it('rejects dead PIDs and world-writable discovery files', () => {
+    const dir = makeTempDir();
+    const file = join(dir, 'daemon.json');
+    writeBrowserDaemon({
+      wsEndpoint: 'ws://127.0.0.1:9333/devtools/browser/uuid-2',
+      studioUrl: 'http://127.0.0.1:8123/editor?agent=1&mode=agent',
+      pid: 999999999,
+      startedAt: '2026-12-06T00:00:00.000Z',
+      headless: true,
+    }, file);
+    expect(readBrowserDaemon(file)).toBeNull();
+
+    writeBrowserDaemon({
+      wsEndpoint: 'ws://127.0.0.1:9333/devtools/browser/uuid-3',
+      studioUrl: 'http://127.0.0.1:8123/editor?agent=1&mode=agent',
+      pid: process.pid,
+      startedAt: '2026-12-06T00:00:00.000Z',
+      headless: true,
+    }, file);
+    if (process.platform !== 'win32') {
+      chmodSync(file, 0o666);
+      expect(readBrowserDaemon(file)).toBeNull();
+    }
+  });
+
+  it('refuses non-loopback PINEPAPER_BROWSER_WS values', async () => {
+    setEnv('PINEPAPER_BROWSER_WS', 'ws://10.0.0.5:9222/devtools/browser/bad');
+    const controller = new PinePaperBrowserController({ studioUrl: 'http://127.0.0.1:9999/editor', headless: true });
+    await expect(controller.connect()).rejects.toThrow(/loopback/i);
+  });
+
+  it('detaches instead of closing the browser when attached to a daemon', async () => {
+    const controller = new PinePaperBrowserController({ studioUrl: 'http://127.0.0.1:9999/editor', headless: true });
+    let closed = false;
+    let disconnected = false;
+    const fakeBrowser = {
+      close: async () => { closed = true; },
+      disconnect: async () => { disconnected = true; },
+      wsEndpoint: () => 'ws://127.0.0.1:9444/devtools/browser/uuid-4',
+    };
+    const internal = controller as unknown as {
+      browser: unknown;
+      attachedToDaemon: boolean;
+      isConnected: boolean;
+    };
+    internal.browser = fakeBrowser;
+    internal.attachedToDaemon = true;
+    internal.isConnected = true;
+
+    expect(controller.isAttachedToDaemon).toBe(true);
+    expect(controller.wsEndpoint).toBe('ws://127.0.0.1:9444/devtools/browser/uuid-4');
+
+    await controller.disconnect();
+    expect(disconnected).toBe(true);
+    expect(closed).toBe(false);
+    expect(controller.isAttachedToDaemon).toBe(false);
+  });
+});

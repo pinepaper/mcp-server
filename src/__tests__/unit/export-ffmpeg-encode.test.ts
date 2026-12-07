@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AgentExportInputSchema } from '../../types/schemas.js';
+import {
+  buildStudioEncoderArgs,
+  reencodeWithStudioEncoder,
+} from '../../tools/export-ffmpeg-encode.js';
+import { currentFfmpegRunner, setFfmpegRunner } from '../../tools/export-file-receipt.js';
+
+const tempDirs: string[] = [];
+const prevRunner = currentFfmpegRunner();
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pp-enc-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  setFfmpegRunner(prevRunner);
+  while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
+describe('export-ffmpeg-encode', () => {
+  it('validates encoder enum and rejects non-MP4 formats in AgentExportInputSchema', () => {
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x264' }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x265' }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'browser' }).success).toBe(true);
+    const pngFail = AgentExportInputSchema.safeParse({ format: 'png', encoder: 'x264' });
+    expect(pngFail.success).toBe(false);
+    const webmFail = AgentExportInputSchema.safeParse({ format: 'webm', encoder: 'x265' });
+    expect(webmFail.success).toBe(false);
+  });
+
+  it('builds strict x264 and x265 ffmpeg arguments with BT.709 tags and aq-mode=3', () => {
+    const x264Args = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', {
+      encoder: 'x264',
+      bitrate: 8_000_000,
+      enforceBitrate: true,
+    });
+    expect(x264Args).toContain('libx264');
+    expect(x264Args).toContain('aq-mode=3');
+    expect(x264Args).toContain('bt709');
+    expect(x264Args).toContain('tv');
+    expect(x264Args).toContain('-maxrate');
+    expect(x264Args).toContain('8000000');
+    expect(x264Args).toContain('16000000');
+
+    const x265Args = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'x265' });
+    expect(x265Args).toContain('libx265');
+    expect(x265Args).toContain('hvc1');
+    expect(x265Args).toContain('aq-mode=3:log-level=error');
+    expect(x265Args).toContain('bt709');
+  });
+
+  it('skips when ffmpeg is unavailable instead of throwing', async () => {
+    setFfmpegRunner(null);
+    const dir = makeTempDir();
+    const mp4 = join(dir, 'sample.mp4');
+    writeFileSync(mp4, 'browser-bytes');
+    const out = await reencodeWithStudioEncoder(mp4, 'mp4', { encoder: 'x264' });
+    expect(out?.action).toBe('skipped');
+    expect(out?.code).toBe('ffmpeg_unavailable');
+    expect(readFileSync(mp4, 'utf8')).toBe('browser-bytes');
+  });
+
+  it('re-encodes via mocked runner and swaps atomically when probe validates', async () => {
+    const dir = makeTempDir();
+    const mp4 = join(dir, 'clip.mp4');
+    writeFileSync(mp4, 'intermediate-mp4');
+
+    const calls: Array<{ cmd: string; args: string[] }> = [];
+    setFfmpegRunner(async (cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'ffmpeg' && args[0] === '-version') {
+        return { ok: true, stdout: 'ffmpeg version 9.1', stderr: '' };
+      }
+      if (cmd === 'ffprobe') {
+        const target = args[args.length - 1]!;
+        const isOut = target.includes('.x264.tmp.mp4');
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            format: { duration: '6.0', size: isOut ? '5400000' : '12000000', bit_rate: isOut ? '7200000' : '16000000' },
+            streams: [{
+              codec_type: 'video',
+              codec_name: 'h264',
+              profile: 'High',
+              level: 40,
+              width: 1920,
+              height: 1080,
+              pix_fmt: 'yuv420p',
+              color_range: 'tv',
+              color_space: 'bt709',
+              color_primaries: 'bt709',
+              color_transfer: 'bt709',
+              nb_frames: '180',
+              r_frame_rate: '30/1',
+              bit_rate: isOut ? '7200000' : '16000000',
+            }],
+          }),
+          stderr: '',
+        };
+      }
+      if (cmd === 'ffmpeg') {
+        const outPath = args[args.length - 1]!;
+        writeFileSync(outPath, 'encoded-x264-bytes');
+        return { ok: true, stdout: '', stderr: '' };
+      }
+      return { ok: false, stdout: '', stderr: 'unexpected' };
+    });
+
+    const outcome = await reencodeWithStudioEncoder(mp4, 'mp4', { encoder: 'x264' });
+    expect(outcome?.action).toBe('reencoded');
+    expect(outcome?.encoder).toBe('libx264');
+    expect(outcome?.delivered?.codec).toBe('h264');
+    expect(outcome?.delivered?.colorTags?.space).toBe('bt709');
+    expect(readFileSync(mp4, 'utf8')).toBe('encoded-x264-bytes');
+    expect(calls.some((c) => c.cmd === 'ffmpeg' && c.args.includes('libx264'))).toBe(true);
+  });
+});

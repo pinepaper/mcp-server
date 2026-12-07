@@ -69,7 +69,7 @@ export interface BitrateCapOutcome {
   capBitsPerSecond?: number;
   before?: BitrateMeasure & { sha256?: string };
   after?: BitrateMeasure & { heldCap: boolean; overCapPercent: number };
-  encoder?: 'libx264';
+  encoder?: 'libx264' | 'libx265';
   settings?: { preset: string; maxrate: number; bufsize: number; pixelFormat: 'yuv420p' | 'yuvj420p'; colorRange: 'full' | 'limited'; colorTags?: ColourTags; faststart: true; audio: 'copied' | 'none' };
   /** The delivered file as ffprobe read it (the browser's summary no longer describes it). Present only after a re-encode. */
   delivered?: DeliveredSummary;
@@ -88,7 +88,7 @@ export interface ColourTags { space?: string; primaries?: string; transfer?: str
 /** The delivered file, from the ffprobe run on it after the re-encode. */
 export interface DeliveredSummary {
   container: 'mp4';
-  codec: 'h264';
+  codec: 'h264' | 'hevc';
   profile: string | null;
   level: number | null;
   pixelFormat: string | null;

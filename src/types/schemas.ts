@@ -2893,6 +2893,7 @@ export const AgentExportInputSchema = z.object({
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
   codec: z.enum(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']).optional().describe("mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 → hevc → h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264."),
+  encoder: z.enum(['browser', 'x264', 'x265']).optional().describe("mp4 only: 'browser' (default WebCodecs encode) | 'x264' (libx264 CRF + aq-mode=3 BT.709 via the user's FFmpeg, PINEPAPER_ALLOW_FFMPEG=1) | 'x265' (libx265 hvc1 CRF + aq-mode=3 BT.709 via the user's FFmpeg). With 'x264' or 'x265', the studio renders a fast near-lossless intermediate that FFmpeg encodes for highest perceptual fidelity."),
   colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default. frameHashes / frameDigest of a colorSpace or broadcast export may be taken over the encoder's BT.709 input rather than RGB, so compare them only with exports made with the same colour settings."),
   deband: z.union([z.boolean(), z.object({
     strength: z.number().min(0).max(4).optional().describe('How strongly gradients are smoothed (default 1.5; 0 = off).'),
@@ -2937,6 +2938,9 @@ export const AgentExportInputSchema = z.object({
       if (val[k] !== undefined && val.format !== 'mp4') {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `${k} is an mp4 setting. Export format: "mp4".` });
       }
+    }
+    if (val.encoder !== undefined && val.encoder !== 'browser' && val.format !== 'mp4' && val.format !== 'auto') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['encoder'], message: 'encoder ("x264" or "x265") applies only to MP4 exports.' });
     }
     if (val.deband !== undefined && val.format !== 'mp4' && val.format !== 'webm') {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deband'], message: 'deband is a video setting. Export format: "mp4" or "webm".' });
