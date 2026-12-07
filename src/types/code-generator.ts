@@ -340,7 +340,7 @@ import {
   AccessibilityCheckInput,
   InstantiateOntologyInput,
   LintSceneInput,
-  MediaInput, TextStyleInput, TextEffectInput, DesignMediumInput, RelightInput, ShaderGraphInput, ChoreographInput, EmitterInput, RenderHookInput, MorphSequenceInput, OriginalCharacterInput, LookInput, ShatterImageInput, ImportLayeredCharacterInput, GameInput, World3DInput,
+  MediaInput, TextStyleInput, TextEffectInput, DesignMediumInput, RelightInput, ShaderGraphInput, ChoreographInput, EmitterInput, RenderHookInput, MorphSequenceInput, OriginalCharacterInput, LookInput, ShatterImageInput, ImportLayeredCharacterInput, GameInput, World3DInput, ProStudioInput,
   CropImageInput,
   PathOpInput,
   MotionInput,
@@ -16298,6 +16298,86 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * world is lazily created by createWorld3D; every other action guards on the
    * facade AND on a world existing, with the create hint in the error.
    */
+  /**
+   * pinepaper_pro_studio — the studio's craft engine and technical drawing pieces. The drawing pieces are built
+   * from Paper items the studio does not register, so each is registered here: then it can be moved, deleted,
+   * saved and undone like any item.
+   */
+  generateProStudio(input: ProStudioInput): string {
+    const S = (v: unknown) => JSON.stringify(v);
+    const older = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
+    const craftOpts = { ...(input.intent !== undefined ? { intent: input.intent } : {}), ...(input.mode !== undefined ? { mode: input.mode } : {}) };
+    switch (input.action) {
+      case 'audit_craft':
+        return `
+// Pro studio: score the scene's craft decisions
+(function() {
+  // @engine-methods auditDesignGraph
+  ${older('auditDesignGraph')}
+  ${WORLD3D_SLIM_JS}
+  let r;
+  try { r = app.auditDesignGraph(${S(craftOpts)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  return Object.assign({ success: true }, __slim(r, 0));
+})();`.trim();
+      case 'enrich_craft':
+        return `
+// Pro studio: fill the craft gaps the audit finds${input.apply === false ? ' (decisions only)' : ''}
+(async function() {
+  // @engine-methods enrichDesignGraph
+  ${older('enrichDesignGraph')}
+  ${WORLD3D_SLIM_JS}
+  let r;
+  try { r = await app.enrichDesignGraph(${S({ ...craftOpts, ...(input.apply === false ? { apply: false } : {}) })}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!r) return { success: false, error: 'the studio returned nothing' };
+  const out = { success: true, appliedCount: r.appliedCount, applied: ${input.apply === false ? 'false' : 'r.appliedCount > 0'}, decisions: __slim(r.decisions, 0), before: __slim(r.before, 0), after: __slim(r.after, 0) };
+  ${input.includeJsonLd ? 'out.jsonLd = r.jsonLd;' : ''}
+  return out;
+})();`.trim();
+      case 'kinematics_chart': {
+        const opts = { ...(input.theme ? { theme: input.theme } : {}), ...(input.title ? { title: input.title } : {}), ...(input.bindings ? { bindings: input.bindings } : {}) };
+        return `
+// Pro studio: a kinematics chart (${String(input.chart?.type ?? 'crank_slider')})
+(function() {
+  // @engine-methods createKinematicsChart registerItem
+  ${older('createKinematicsChart')}
+  ${input.bindings ? 'if (!app._world3d) { return { success: false, error: "bindings drive 3D world nodes: call pinepaper_world3d create first, or leave bindings out" }; }' : ''}
+  let h;
+  try { h = app.createKinematicsChart(${S(input.chart)}, ${S(input.rect ?? {})}, ${S(opts)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!h || !h.root) { return { success: false, error: 'the studio drew no chart (it needs the Paper canvas)' }; }
+  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.root, 'kinematicsChart', { chart: true }) : null;
+  return { success: true, itemId: itemId, rect: h.rect, bound: !!h.binding };
+})();`.trim();
+      }
+      case 'pde_panel':
+        return `
+// Pro studio: a PDE panel that evolves on scene time
+(function() {
+  // @engine-methods createPdePanel registerItem
+  ${older('createPdePanel')}
+  let h;
+  try { h = app.createPdePanel(${S({ ...(input.width ? { width: input.width } : {}), ...(input.height ? { height: input.height } : {}) })}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!h || !h.raster) { return { success: false, error: 'the studio drew no panel (it needs a browser canvas)' }; }
+  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.raster, 'pdePanel', { pde: true }) : null;
+  return { success: true, itemId: itemId, frameCallback: h.id, size: { width: h.canvas ? h.canvas.width : undefined, height: h.canvas ? h.canvas.height : undefined } };
+})();`.trim();
+      case 'handwriting':
+        return `
+// Pro studio: synthesized handwriting
+(function() {
+  // @engine-methods synthesizeHandwriting registerItem
+  ${older('synthesizeHandwriting')}
+  let r;
+  try { r = app.synthesizeHandwriting(${S(input.text)}, ${S(input.handwriting ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  const items = r && Array.isArray(r.items) ? r.items.filter(Boolean) : [];
+  if (!items.length) { return { success: false, error: 'the studio wrote no strokes' }; }
+  const group = new paper.Group(items);
+  group.name = 'handwriting';
+  const itemId = typeof app.registerItem === 'function' ? app.registerItem(group, 'handwriting', { text: ${S(input.text)} }) : null;
+  return { success: true, itemId: itemId, strokes: Array.isArray(r.strokes) ? r.strokes.length : undefined, pointCount: r.pointCount, totalTime: r.totalTime, bounds: r.bounds };
+})();`.trim();
+    }
+  }
+
   generateWorld3D(input: World3DInput): string {
     const S = (v: unknown) => JSON.stringify(v);
     const needWorld = `  if (!app._world3d) { return { success: false, error: "no 3D world — call pinepaper_world3d create first" }; }`;
@@ -16608,6 +16688,73 @@ ${needWorld}
   // @engine-methods worldConstraintTypes
   if (typeof app.worldConstraintTypes !== 'function') { return { success: false, error: 'app.worldConstraintTypes unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   return { success: true, types: app.worldConstraintTypes() };
+})();`.trim();
+
+      // --- Pro studio: environment, post-effects, simulations ---------------
+      // Each calls one studio method. The world methods THROW without a world, so that is checked first; any other
+      // throw comes back as the error. The reply is made JSON-sized: typed arrays, canvases and functions are left
+      // out and long arrays become their length.
+      case 'set_env_map':
+      case 'set_post_fx':
+      case 'add_cloth':
+      case 'add_soft_body':
+      case 'add_thermal_mesh':
+      case 'add_gas':
+      case 'add_collider': {
+        const CALLS: Record<string, [string, unknown, string]> = {
+          set_env_map: ['setWorldEnvMap', input.envMap, 'environment lighting'],
+          set_post_fx: ['setWorldPostFX', input.postFx, 'post-processing'],
+          add_cloth: ['addWorldCloth', input.simulation ?? {}, 'cloth'],
+          add_soft_body: ['addWorldSoftBody', input.simulation ?? {}, 'soft body'],
+          add_thermal_mesh: ['addWorldThermalMesh', input.simulation ?? {}, 'thermal mesh'],
+          add_gas: ['addWorldGasSimulation', input.simulation ?? {}, 'gas simulation'],
+          add_collider: ['addWorldPhysicsCollider', input.collider, 'collider'],
+        };
+        const [fn, arg, what] = CALLS[input.action]!;
+        const arg2 = input.action === 'set_env_map' && arg === 'none' ? false : arg;
+        return `
+// World3D: ${what}
+(function() {
+  // @engine-methods setWorldEnvMap setWorldPostFX addWorldCloth addWorldSoftBody addWorldThermalMesh addWorldGasSimulation addWorldPhysicsCollider
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  ${WORLD3D_SLIM_JS}
+  let r;
+  try { r = app.${fn}(${S(arg2)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (r && r.ok === false) { return { success: false, error: r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join('; ') : 'the world refused the ${what}') }; }
+  // A simulation's body is its solver state (positions, constraints); the id and counts are what a caller uses.
+  const out = __slim(r && typeof r === 'object' && r.body ? Object.assign({}, r, { body: undefined }) : r, 0);
+  return Object.assign({ success: true, action: ${S(input.action)} }, out && typeof out === 'object' && !Array.isArray(out) ? out : { result: out });
+})();`.trim();
+      }
+
+      case 'blueprint_overlay':
+        return `
+// World3D: a drafting overlay on the canvas, balloons pointing at world points
+(function() {
+  // @engine-methods createBlueprintOverlay registerItem
+  if (typeof app.createBlueprintOverlay !== 'function') { return { success: false, error: 'app.createBlueprintOverlay unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  let h;
+  try { h = app.createBlueprintOverlay(${S(input.overlay ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!h || !h.root) { return { success: false, error: 'the studio drew no overlay (it needs the Paper canvas)' }; }
+  // Registered, so it can be moved, deleted, saved and undone like any item.
+  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.root, 'blueprintOverlay', { overlay: true }) : null;
+  return { success: true, itemId: itemId };
+})();`.trim();
+
+      case 'procedural_material':
+        return `
+// World3D: bake a procedural surface and report it
+(function() {
+  // @engine-methods createProceduralPBRMaterial
+  if (typeof app.createProceduralPBRMaterial !== 'function') { return { success: false, error: 'app.createProceduralPBRMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  let m;
+  try { m = app.createProceduralPBRMaterial(${S(input.materialPreset)}, ${S(input.materialOptions ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!m) { return { success: false, error: 'the studio baked nothing' }; }
+  const size = function (t) { return t && t.width ? { width: t.width, height: t.height } : undefined; };
+  return { success: true, preset: m.preset, map: size(m.map), normalMap: size(m.normalMap), metallicRoughnessMap: size(m.metallicRoughnessMap), uniforms: m.uniforms,
+    use: 'The maps stay in the studio. To put this surface on a world mesh, pass proceduralMaterial: ' + JSON.stringify(m.preset) + ' in add_cloth.' };
 })();`.trim();
 
       // --- Import -----------------------------------------------------------
@@ -18358,6 +18505,19 @@ function generateContraptionCode(input: EventInput): string {
 }
 
 // Export singleton instance
+/** Makes a studio reply JSON-sized: typed arrays and long arrays become their length; canvases, Paper items and functions go. */
+const WORLD3D_SLIM_JS = `const __slim = function (v, d) {
+    if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return v;
+    if (typeof v === 'function') return undefined;
+    if (ArrayBuffer.isView(v)) return { length: v.length };
+    if (Array.isArray(v)) return v.length > 16 ? { length: v.length } : v.map(function (x) { return __slim(x, d + 1); });
+    if (typeof v === 'object') {
+      if (d > 4 || v.className || (typeof HTMLCanvasElement !== 'undefined' && v instanceof HTMLCanvasElement) || (typeof OffscreenCanvas !== 'undefined' && v instanceof OffscreenCanvas)) return undefined;
+      const o = {}; for (const k in v) { const x = __slim(v[k], d + 1); if (x !== undefined) o[k] = x; } return o;
+    }
+    return undefined;
+  };`;
+
 export const codeGenerator = new PinePaperCodeGenerator();
 
 /**

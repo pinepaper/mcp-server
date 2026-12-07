@@ -3240,6 +3240,46 @@ The engine names each refusal — "a boolean needs at least two paths", "that pa
     },
   },
   {
+    name: 'pinepaper_pro_studio',
+    annotations: {
+      title: 'Pro Studio (craft audit, technical drawing, handwriting)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    description: `The studio's craft engine, and technical pieces drawn on the canvas.
+
+ACTIONS:
+- audit_craft: { intent?, mode? ('2d' | '3d' | 'video') } → { score, grade, passed, issueCount, issues } — checks the scene's design graph for missing craft decisions (lighting, depth, motion, hierarchy …). Reads only.
+- enrich_craft: { intent?, mode?, apply? (default true), includeJsonLd? } → { appliedCount, decisions, before, after } — fills the gaps the audit finds and rebuilds the scene from the enriched graph; apply: false returns the decisions without changing anything.
+- kinematics_chart: { chart: { type: 'crank_slider' | 'planetary_gear' | 'cam_follower', …dimensions }, rect?, theme? ('drafting_paper' | 'blueprint_cyan'), title?, bindings? } → { itemId } — position, velocity and acceleration over one cycle. bindings drive 3D world nodes (crank, flywheel, pistons, rods) from the same mechanism on scene time.
+- pde_panel: { width?, height? } → { itemId } — a panel of partial-differential-equation fields (heat, waves, reaction-diffusion) that evolves on scene time, so a video export shows it moving.
+- handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes.
+
+Every drawn piece is a canvas item: move, restyle, delete, save and undo it by its itemId.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'] },
+        intent: { type: 'string', description: 'audit_craft / enrich_craft: what the piece is for.' },
+        mode: { type: 'string', description: "audit_craft / enrich_craft: '2d', '3d' or 'video'." },
+        apply: { type: 'boolean', description: 'enrich_craft: false = decisions only.' },
+        includeJsonLd: { type: 'boolean', description: 'enrich_craft: also return the enriched JSON-LD.' },
+        chart: { type: 'object', description: "kinematics_chart: { type ('crank_slider' | 'planetary_gear' | 'cam_follower'), crankRadius?, rodLength?, cylinders?, cylinderSpacing?, omega?, sampleCount?, planetCount?, orbitRadius?, baseRadius?, lift? }" },
+        rect: { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'kinematics_chart: placement (default x 18, y 540, 520 x 156).' },
+        theme: { type: 'string', enum: ['drafting_paper', 'blueprint_cyan'] },
+        title: { type: 'string' },
+        bindings: { type: 'object', description: 'kinematics_chart: { crankId?, flywheelId?, flywheelOffset?, pistons?, rods?, crankPins?, origin? } — 3D world node ids.' },
+        width: { type: 'integer', minimum: 320, maximum: 4096, description: 'pde_panel: pixels (default 1280).' },
+        height: { type: 'integer', minimum: 240, maximum: 4096, description: 'pde_panel: pixels (default 720).' },
+        text: { type: 'string', description: 'handwriting: what to write.' },
+        handwriting: { type: 'object', description: 'handwriting: { x?, y?, fontSize?, maxWidth?, slant?, letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, startTime?, color? }' },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'pinepaper_world3d',
     annotations: {
       title: '3D World (Terrain / Actors / Camera)',
@@ -3296,6 +3336,21 @@ NAVIGATION, PICKING, CAMERA:
 - dolly_camera: { multiplier } (>1 away, <1 closer) → { camera }
 - pan_camera: { dx, dy } (SCREEN px) → { camera }
 
+LOOK — image-based lighting and a post-processing stack:
+- set_env_map: { envMap: 'studio_softbox' | 'pro_studio_cyc' | 'warm_loft' | 'outdoor_sky' | 'neon_stage' | { preset, intensity?, rotation? (RADIANS), backdrop? (also show it as the sky) } | false } — lights every PBR surface from a procedural environment.
+- set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, inkOutline? } | false } — merged into what is set; returns the whole stack.
+- procedural_material: { materialPreset: 'brushed_metal' | 'anodized_grain' | 'carbon_fiber' | 'leatherette' | 'walnut_wood' | 'optical_engraving' | 'silk_weave', materialOptions? } → the bake's size and uniforms. The textures stay in the studio: on a cloth, pass simulation.proceduralMaterial with the preset name.
+
+SIMULATIONS — each takes { simulation: {…} } and returns the studio's id and stats; positions and sizes in world units:
+- add_cloth: { id?, width?, height?, cols? / rows? (or segX / segY), position? / x, y, z, orientation? ('vertical' default | 'horizontal'), mass?, color?, proceduralMaterial? (a preset name) } — a cloth patch that drapes and collides.
+- add_soft_body: { id?, shape? ('box' default | 'sphere'), radius? / size?, subdivisions? (or nx, ny, nz), position? / x, y, z, mass?, color?, metalness?, roughness?, subsurface? } — a squashy volume.
+- add_thermal_mesh: { id?, x?, y?, z?, material? ('aluminum' default), ambientTempK?, maxTempK?, diffusivity?, convectionCoeff?, heatSources?: [{ min, max, tempK } or { radius, tempK }], emissiveStrength?, initialTime? } — a mesh that conducts heat and glows where it is hot.
+- add_gas: { id?, mode? ('particles' for parcels; default a volumetric grid), bounds? ({ min, max }), nx?, ny?, nz?, sourceBounds?, sourceTempK?, ambientTempK?, vorticity?, dissipation?, coolingRate?, colliders?, initialTime? } — a buoyant smoke or gas plume.
+- add_collider: { collider: { min: [x, y, z], max: [x, y, z] } } — a solid box that rigid bodies and gas flow around.
+
+DRAFTING:
+- blueprint_overlay: { overlay: { theme?, drawFrame?, drawGrid?, showLabels?, callouts?: [{ number?, label?, sublabel?, point: [x, y, z] }], titleBlock? } } → { itemId } — numbered balloons on the canvas pointing at world points, with a title block; a canvas item like any other.
+
 NODE CONSTRAINTS — one world node follows, copies or is bound to another, applied every frame on scene time (after physics, before the world draws, in the order added), saved with the world and restored by undo:
 - add_constraint: { constraint: { node, type, target?, params? } } → { constraintId }. node and target are world node ids: an actor, object, mesh, light, group or camera.
 ${(['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'] as const).map((t) => `  - ${t}${t === 'follows_path_world' || t === 'limits_transform_world' ? ' (no target)' : ' (needs target)'}: params ${(RELATION_PARAM_KEYS[t] ?? []).join(', ') || 'none'}`).join('\n')}
@@ -3312,7 +3367,7 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it.' },
+        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types', 'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider', 'blueprint_overlay', 'procedural_material'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it.' },
         spec: {
           anyOf: [{ type: 'string' }, { type: 'object' }],
           description: "create: preset id ('forest'|'snowMountain'|'field'|'jungle') or a full spec object.",
@@ -3344,6 +3399,13 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         materialId: { type: 'string', description: 'set_material / remove_material: the material id.' },
         constraint: { type: 'object', additionalProperties: false, required: ['node', 'type'], properties: { node: { type: 'string' }, type: { type: 'string', enum: ['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'] }, target: { type: ['string', 'null'] }, params: { type: 'object' } }, description: 'add_constraint: { node, type, target?, params? }. node and target are world node ids (actor, object, mesh, light, group or camera). tracks_to_world, copies_transform_world and child_of_world need a target; follows_path_world and limits_transform_world take none.' },
         constraintId: { type: 'string', description: 'remove_constraint: the id add_constraint returned.' },
+        envMap: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string', enum: ['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none'] }, { type: 'object', additionalProperties: false, properties: { preset: { type: 'string', enum: ['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none'] }, intensity: { type: 'number', minimum: 0 }, rotation: { type: 'number', description: 'RADIANS' }, backdrop: { type: 'boolean' } } }], description: "set_env_map: a preset name, { preset, intensity, rotation (RADIANS), backdrop }, or false / 'none' to remove it." },
+        postFx: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, ao: { type: 'number', minimum: 0 }, bloom: { type: 'number', minimum: 0 }, exposure: { type: 'number', minimum: 0 }, vignette: { type: 'number', minimum: 0 }, dof: { type: 'number', minimum: 0 }, focusDist: { type: 'number', minimum: 0 }, focusRange: { type: 'number', minimum: 0 }, ssr: { type: 'number', minimum: 0 }, inkOutline: { anyOf: [{ type: 'boolean' }, { type: 'object' }] } } }], description: 'set_post_fx: merged into the current stack; false turns it off.' },
+        simulation: { type: 'object', description: 'add_cloth / add_soft_body / add_thermal_mesh / add_gas: the spec (see SIMULATIONS above).' },
+        collider: { type: 'object', required: ['min', 'max'], properties: { min: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, max: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, description: 'add_collider: a solid box in world units.' },
+        overlay: { type: 'object', description: "blueprint_overlay: { theme? ('drafting_paper' | 'blueprint_cyan'), drawFrame?, drawGrid?, showLabels?, callouts?: [{ number?, label?, sublabel?, point: [x, y, z], radius? }], titleBlock?: { title?, subtitle?, drawingNo?, scale?, revision?, projection? }, name? }" },
+        materialPreset: { type: 'string', enum: ['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave'], description: 'procedural_material: the surface to bake.' },
+        materialOptions: { type: 'object', description: 'procedural_material: bake options, such as size and colour.' },
         source: { type: 'string', description: 'import_obj: the OBJ file TEXT. import_gltf: the .gltf JSON TEXT, buffers embedded (a URL, data: URI or path is not fetched; .glb is not supported here).' },
         importOptions: { type: 'object', description: 'import_obj / import_gltf: placement and scale options, passed through.' },
         clip: { type: 'string', description: 'set_mesh_clip: which imported animation clip a skinned mesh plays.' },

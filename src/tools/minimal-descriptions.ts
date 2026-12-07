@@ -222,6 +222,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_query_mutations: "A property's keyframe series over time (t, frame, value, easing). {itemId, property?, range?: [from, to]}",
   pinepaper_accessibility_check: 'Text contrast (WCAG 1.4.3 AA) and flashing (2.3.1, >3/sec) check of the live scene; heuristic. {checks?: [contrast, flash], duration?, fps?}',
   pinepaper_validate: "Semantic validation of the live scene/op → structured diagnostics {code, severity, message, fix}. mode:'scene'|'op'. Catches missing targets (+did-you-mean), bad params, cycles.",
+  pinepaper_pro_studio: 'Craft audit/enrich and technical pieces. action: audit_craft|enrich_craft|kinematics_chart {chart}|pde_panel|handwriting {text}. Pieces return an itemId.',
   pinepaper_design_proof: 'Measured design proof as a pp:DesignProof node; draws nothing. action: schema|validate|record|list. proof: {subject, route, verdict, engineBuild, cost?, exercises?}. schema first.',
   pinepaper_query_ontology: 'Query design knowledge graph. query: list_types|list_edges|list_generators|list_effects|type_hierarchy|type_properties|animatable_properties|is_subtype|node_type|edge_type.',
 

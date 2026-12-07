@@ -108,6 +108,7 @@ export const UNCHECKED_TOOLS: ReadonlySet<string> = new Set([
   'pinepaper_font', 'pinepaper_interaction', 'pinepaper_sprite_sheet', 'pinepaper_game',
   'pinepaper_relight', 'pinepaper_shader_graph', 'pinepaper_component', 'pinepaper_comment',
   'pinepaper_template_params', 'pinepaper_design_system', 'pinepaper_motion', 'pinepaper_magic', 'pinepaper_equation',
+  'pinepaper_pro_studio',
 ]);
 
 /** Whole action-dispatched tools that only touch UI or session state. */

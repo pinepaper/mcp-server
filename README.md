@@ -30,7 +30,7 @@
 
 PinePaper MCP Server enables AI assistants to create and animate graphics in [PinePaper Studio](https://pinepaper.studio) via the Model Context Protocol (MCP). Works with any AI that supports MCP tool calling (Claude, GPT, Gemini, local models, etc.).
 
-The server exposes **183 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
+The server exposes **184 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
 
 - Create geometric shapes, text collages, diagrams, and data charts
 - Apply 37+ character-level text effects and 28+ vertex deformation presets
@@ -398,6 +398,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Gradient dither modes:** `pinepaper_create_item` and `pinepaper_modify_item` take `data.gradientDither` to choose how a gradient is dithered against banding in a video export: `'bayer'`, `'blue-noise'`, `'tpdf'`, `{ mode, amplitude }`, or `false` for none. Left unset, the studio keeps its automatic Bayer dither. A `colorSpace` or `broadcast` export's frame hashes may now be taken over the encoder's BT.709 input, so compare them only with exports that use the same colour settings.
 - **FFmpeg encoders for MP4:** `pinepaper_agent_export` takes `encoder: 'x264'` or `'x265'` for mp4. The studio renders a near-lossless intermediate, and your own FFmpeg encodes it (libx264, or libx265 tagged `hvc1`, BT.709) for the best quality per byte. It needs `PINEPAPER_ALLOW_FFMPEG=1` (or the Claude Desktop extension) and `ffmpeg` on your PATH; without them the export is refused with `ffmpeg_unavailable` before it starts. `'browser'`, the default, encodes in the browser as before.
 - **A warm browser for the CLI:** `pinepaper-mcp browser daemon start` keeps one headless Chrome with the studio open, and later CLI runs reuse it instead of launching their own (`status` and `stop` manage it; `--idle-timeout` stops it after a quiet spell). It listens on loopback only. `pinepaper-mcp render` also takes `--codec`, `--color-space`, `--deband` and `--encoder`.
+- **Studio lighting and simulations in the 3D world:** `pinepaper_world3d` takes `set_env_map` (image-based lighting from a procedural environment: `studio_softbox`, `pro_studio_cyc`, `warm_loft`, `outdoor_sky`, `neon_stage`), `set_post_fx` (ambient occlusion, bloom, exposure, vignette, depth of field, reflections, ink outline), `add_cloth`, `add_soft_body`, `add_thermal_mesh` (a mesh that conducts heat and glows where it is hot), `add_gas` (a buoyant smoke plume), `add_collider`, `blueprint_overlay` (numbered drafting balloons pointing at world points, with a title block) and `procedural_material` (brushed metal, carbon fibre, walnut and more, for cloth).
+- **`pinepaper_pro_studio` (new tool):** `audit_craft` scores the scene's design graph for missing craft decisions and `enrich_craft` fills them in; `kinematics_chart` plots a crank, planetary gear or cam over one cycle and can drive 3D world parts from it; `pde_panel` draws heat, wave and reaction-diffusion fields that evolve on scene time; `handwriting` writes text in a synthesized hand. Every drawn piece comes back as a canvas item with an `itemId`.
 - **Idle pause sooner when headless:** with no visible browser, the studio page is paused after 2 s with no tool call (it was 30 s); with a visible browser it stays 30 s. `PINEPAPER_IDLE_PAUSE_SECONDS` still sets it.
 - **Parallel export workers in their own browser:** each segment of a `parallel` export renders in its own headless browser process, so the video encoders of two segments no longer contend for one GPU process, and each worker browser is closed (or stopped) when its segment ends. The boundary probe skips the deterministic encoder, a short export that falls back to one page no longer tries to split again, and a requested split asks the studio for windows of at least 45 frames.
 
@@ -2744,7 +2746,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 ## Toolkits & Token Budget
 
-183 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
+184 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
 
 **Toolkit profiles** (`PINEPAPER_TOOLKIT`):
 
@@ -2942,7 +2944,7 @@ Generate instruction/code pairs for LLM fine-tuning:
 
 ## Tools Reference
 
-All 183 tools, grouped by the tag used for toolkit filtering.
+All 184 tools, grouped by the tag used for toolkit filtering.
 
 ### Canvas (`canvas`)
 | Tool | Description |
@@ -3165,6 +3167,7 @@ All 183 tools, grouped by the tag used for toolkit filtering.
 | `pinepaper_physics` | Physics simulation |
 | `pinepaper_game` | Game logic: A* pathfinding (feeds moves_along_path) + tilemaps with collision rects |
 | `pinepaper_world3d` | 3D world under the canvas: terrain presets, live-sprite actors, follow/orbit camera |
+| `pinepaper_pro_studio` | Craft audit and enrichment of the design graph; kinematics charts, PDE panels and handwriting on the canvas |
 | `pinepaper_measurement` | Measurement and annotation |
 | `pinepaper_apply_template` | Apply a scene template |
 

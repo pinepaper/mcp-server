@@ -73,6 +73,7 @@ import {
   CharacterInputSchema,
   GameInputSchema,
   World3DInputSchema,
+  ProStudioInputSchema,
   BrandKitInputSchema,
   ComponentInputSchema,
   ArtboardInputSchema,
@@ -3545,6 +3546,12 @@ async function handleToolCallInner(
         const input = World3DInputSchema.parse(args);
         const code = codeGenerator.generateWorld3D(input);
         return executeOrGenerate(code, `World3D: ${input.action}`, options, 'pinepaper_world3d');
+      }
+
+      case 'pinepaper_pro_studio': {
+        const input = ProStudioInputSchema.parse(args);
+        const code = codeGenerator.generateProStudio(input);
+        return executeOrGenerate(code, `Pro studio: ${input.action}`, options, 'pinepaper_pro_studio');
       }
 
       case 'pinepaper_rigging': {

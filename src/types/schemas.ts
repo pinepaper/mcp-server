@@ -5281,6 +5281,8 @@ export const World3DInputSchema = z.object({
     'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile',
     'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances',
     'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types',
+    'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider',
+    'blueprint_overlay', 'procedural_material',
   ])
     .describe("'create' (a preset world) · 'describe' (every parameter with type/range — CALL THIS before configure) · 'configure' (live deep-merge patch, schema-validated) · actor ops · 'set_camera' (follow|fixed|orbit) · object ops · 'remove_world' · MESH AUTHORING: 'extrude_path' / 'lathe_path' turn a canvas path into real geometry, 'list_meshes', 'remove_mesh' · 'add_light' / 'set_light' / 'remove_light' / 'list_lights' (at most 8 point lights) · 'add_material' / 'set_material' / 'remove_material' / 'list_materials'"),
   spec: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("create: a preset id ('forest', 'snowMountain', …) or a full world spec object."),
@@ -5361,6 +5363,38 @@ export const World3DInputSchema = z.object({
     params: z.record(z.string(), z.unknown()).optional().describe("The rule's own params; one it does not declare is refused by name."),
   }).strict().optional().describe('add_constraint: { node, type, target?, params? }.'),
   constraintId: z.string().optional().describe('remove_constraint: the id add_constraint returned.'),
+  envMap: z.union([
+    z.literal(false),
+    z.enum(['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none']),
+    z.object({
+      preset: z.enum(['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none']).optional(),
+      intensity: z.number().min(0).optional(),
+      rotation: z.number().optional().describe('RADIANS about the vertical axis.'),
+      backdrop: z.boolean().optional().describe('true also shows the environment as the sky.'),
+    }).strict(),
+  ]).optional().describe("set_env_map: image-based lighting from a procedural environment — a preset name, { preset, intensity, rotation, backdrop }, or false / 'none' to remove it."),
+  postFx: z.union([z.literal(false), z.object({
+    enabled: z.boolean().optional(),
+    ao: z.number().min(0).optional(), bloom: z.number().min(0).optional(), exposure: z.number().min(0).optional(),
+    vignette: z.number().min(0).optional(), dof: z.number().min(0).optional(), focusDist: z.number().min(0).optional(),
+    focusRange: z.number().min(0).optional(), ssr: z.number().min(0).optional(),
+    inkOutline: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional(),
+  }).strict()]).optional().describe('set_post_fx: the 3D post-processing stack, merged into what is set; false turns it off.'),
+  simulation: z.record(z.string(), z.unknown()).optional().describe("add_cloth / add_soft_body / add_thermal_mesh / add_gas: the simulation's spec (see the action list)."),
+  collider: z.object({ min: z.array(z.number()).length(3), max: z.array(z.number()).length(3) }).passthrough().optional().describe('add_collider: a solid box, { min: [x, y, z], max: [x, y, z] } in world units.'),
+  overlay: z.object({
+    name: z.string().optional(),
+    theme: z.enum(['drafting_paper', 'blueprint_cyan']).optional(),
+    drawFrame: z.boolean().optional(), drawGrid: z.boolean().optional(), showLabels: z.boolean().optional(),
+    callouts: z.array(z.object({
+      id: z.string().optional(), number: z.union([z.number(), z.string()]).optional(), label: z.string().optional(), sublabel: z.string().optional(),
+      point: z.array(z.number()).min(2).max(3).describe('The 3D point the balloon points at, [x, y, z] in world units.'),
+      radius: z.number().positive().optional(),
+    }).passthrough()).optional(),
+    titleBlock: z.record(z.string(), z.unknown()).optional(),
+  }).passthrough().optional().describe('blueprint_overlay: a drafting overlay drawn on the canvas over the world.'),
+  materialPreset: z.enum(['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave']).optional().describe('procedural_material: which surface to bake.'),
+  materialOptions: z.record(z.string(), z.unknown()).optional().describe('procedural_material: options for the bake, such as size and colour.'),
 
   // --- Import ---------------------------------------------------------------
   source: z.string().optional().describe('import_obj: the OBJ file TEXT. import_gltf: the .gltf JSON TEXT with its buffers embedded. A URL, data: URI or file path is NOT fetched (the string is parsed as JSON), so a .glb cannot be imported here.'),
@@ -5428,6 +5462,10 @@ export const World3DInputSchema = z.object({
   .refine((v) => v.action !== 'add_constraint' || !v.constraint || ['follows_path_world', 'limits_transform_world'].includes(v.constraint.type) || !!v.constraint.target, { message: 'tracks_to_world, copies_transform_world and child_of_world need constraint.target: the world node to follow', path: ['constraint', 'target'] })
   .refine((v) => v.action !== 'add_constraint' || !v.constraint || !['follows_path_world', 'limits_transform_world'].includes(v.constraint.type) || !v.constraint.target, { message: 'follows_path_world and limits_transform_world act on the node alone: leave constraint.target out', path: ['constraint', 'target'] })
   .refine((v) => v.action !== 'remove_constraint' || !!v.constraintId, { message: 'remove_constraint requires constraintId', path: ['constraintId'] })
+  .refine((v) => v.action !== 'set_env_map' || v.envMap !== undefined, { message: "set_env_map requires envMap: a preset name, { preset, intensity, rotation, backdrop }, or false", path: ['envMap'] })
+  .refine((v) => v.action !== 'set_post_fx' || v.postFx !== undefined, { message: 'set_post_fx requires postFx: { ao, bloom, exposure, vignette, dof, focusDist, focusRange, ssr, inkOutline } or false', path: ['postFx'] })
+  .refine((v) => v.action !== 'add_collider' || !!v.collider, { message: 'add_collider requires collider { min: [x, y, z], max: [x, y, z] }', path: ['collider'] })
+  .refine((v) => v.action !== 'procedural_material' || !!v.materialPreset, { message: 'procedural_material requires materialPreset', path: ['materialPreset'] })
   .refine((v) => !['import_obj', 'import_gltf'].includes(v.action) || !!v.source, { message: 'this action requires source', path: ['source'] })
   .refine((v) => !['list_mesh_clips', 'set_mesh_clip'].includes(v.action) || !!v.meshId, { message: 'this action requires meshId', path: ['meshId'] })
   .refine((v) => v.action !== 'set_mesh_clip' || !!v.clip, { message: 'set_mesh_clip requires clip', path: ['clip'] })
@@ -5443,6 +5481,43 @@ export const World3DInputSchema = z.object({
   .refine((v) => v.action !== 'line_of_sight' || (!!v.from && !!v.to), { message: 'line_of_sight requires from and to', path: ['from'] })
   .refine((v) => v.action !== 'set_mesh_instances' || (!!v.meshId && !!v.instances), { message: 'set_mesh_instances requires meshId and instances', path: ['meshId'] });
 export type World3DInput = z.infer<typeof World3DInputSchema>;
+
+/**
+ * pinepaper_pro_studio — the studio's craft engine and its technical drawing pieces: a design-graph audit and
+ * enrichment, a kinematics chart, a PDE panel and synthesized handwriting.
+ */
+export const ProStudioInputSchema = z.object({
+  action: z.enum(['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'])
+    .describe("'audit_craft' (score the scene's craft decisions) · 'enrich_craft' (fill the gaps the audit finds) · 'kinematics_chart' · 'pde_panel' · 'handwriting'"),
+  intent: z.string().optional().describe('audit_craft / enrich_craft: what the piece is for (e.g. "product hero"); shapes which rules apply.'),
+  mode: z.string().optional().describe("audit_craft / enrich_craft: '2d', '3d' or 'video' — what the rules check."),
+  apply: z.boolean().optional().describe('enrich_craft: false returns the decisions without changing the scene (default true: the enriched graph is built on the canvas).'),
+  includeJsonLd: z.boolean().optional().describe('enrich_craft: also return the enriched JSON-LD document (it can be large).'),
+  chart: z.object({
+    type: z.enum(['crank_slider', 'planetary_gear', 'cam_follower']).optional(),
+    name: z.string().optional(),
+  }).passthrough().optional().describe("kinematics_chart: the mechanism — { type ('crank_slider' default | 'planetary_gear' | 'cam_follower'), and its dimensions: crankRadius, rodLength, cylinders, cylinderSpacing, omega (rad/s), sampleCount; planetary: planetCount, orbitRadius; cam: baseRadius, lift }."),
+  rect: z.object({ x: z.number().optional(), y: z.number().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }).strict().optional()
+    .describe('kinematics_chart: where on the canvas (default x 18, y 540, 520 x 156).'),
+  theme: z.enum(['drafting_paper', 'blueprint_cyan']).optional().describe('kinematics_chart: colours.'),
+  title: z.string().optional().describe('kinematics_chart: the heading.'),
+  bindings: z.record(z.string(), z.unknown()).optional().describe('kinematics_chart: drive 3D world nodes from the mechanism on scene time — { crankId?, flywheelId?, flywheelOffset?, pistons?: [ids], rods?: [ids], crankPins?: [ids], origin?: [x, y, z] }. Needs a world.'),
+  width: z.number().int().min(320).max(4096).optional().describe('pde_panel: pixels (default 1280).'),
+  height: z.number().int().min(240).max(4096).optional().describe('pde_panel: pixels (default 720).'),
+  text: z.string().min(1).max(2000).optional().describe('handwriting: what to write.'),
+  handwriting: z.object({
+    x: z.number().optional(), y: z.number().optional(),
+    fontSize: z.number().positive().optional(), maxWidth: z.number().positive().optional(),
+    slant: z.number().optional().describe('RADIANS of forward lean (default 0.1).'),
+    letterSpacing: z.number().optional(), lineSpacing: z.number().optional(),
+    cursive: z.boolean().optional(), seed: z.number().int().optional(),
+    tremor: z.number().min(0).optional(), speed: z.number().positive().optional(), startTime: z.number().min(0).optional(),
+    color: z.string().optional(),
+  }).passthrough().optional().describe('handwriting: placement and hand.'),
+}).strict()
+  .refine((v) => v.action !== 'handwriting' || !!v.text, { message: 'handwriting requires text', path: ['text'] })
+  .refine((v) => v.action !== 'kinematics_chart' || !!v.chart, { message: 'kinematics_chart requires chart { type, … }', path: ['chart'] });
+export type ProStudioInput = z.infer<typeof ProStudioInputSchema>;
 
 // =============================================================================
 // ONE-SHOT IMAGE OPS (crop / chroma key)

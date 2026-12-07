@@ -264,6 +264,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
   ],
   dataviz: [
     'pinepaper_create_chart',
+    'pinepaper_pro_studio',
     'pinepaper_equation_path',
   ],
   magic: [
