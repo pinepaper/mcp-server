@@ -1256,10 +1256,18 @@ export const AddFilterInputSchema = z.object({
 // Item data flags, declared so z.object() does not strip them (a stripped
 // {data: {selectable: false}} would be accepted and do nothing). The engine
 // reads all three off item.data.
+/** How a gradient fill is dithered when a video is drawn; shared by the zod schema and the tool definitions. */
+export const GRADIENT_DITHER_DOC = "A gradient fill's dither in video exports, against banding: true or 'bayer' (ordered), 'blue-noise' (finer, less patterned), 'tpdf' (random, film-like), { mode, amplitude } to set its strength, false for none. Unset, a current studio keeps its automatic Bayer dither. An older studio ignores it.";
+
 export const ItemDataFlagsSchema = z.object({
   selectable: z.boolean().optional(),
   isDraggable: z.boolean().optional(),
   isDecorative: z.boolean().optional(),
+  gradientDither: z.union([
+    z.boolean(),
+    z.enum(['bayer', 'blue-noise', 'tpdf']),
+    z.object({ mode: z.enum(['bayer', 'blue-noise', 'tpdf']).optional(), amplitude: z.number().min(0).optional() }).strict(),
+  ]).optional().describe(GRADIENT_DITHER_DOC),
 });
 
 /**
@@ -2885,7 +2893,7 @@ export const AgentExportInputSchema = z.object({
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
   codec: z.enum(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']).optional().describe("mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 → hevc → h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264."),
-  colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default."),
+  colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default. frameHashes / frameDigest of a colorSpace or broadcast export may be taken over the encoder's BT.709 input rather than RGB, so compare them only with exports made with the same colour settings."),
   deband: z.union([z.boolean(), z.object({
     strength: z.number().min(0).max(4).optional().describe('How strongly gradients are smoothed (default 1.5; 0 = off).'),
     threshold: z.number().min(1).max(16).optional().describe('Largest step between neighbouring levels still treated as banding (default 4); bigger steps are kept as edges.'),

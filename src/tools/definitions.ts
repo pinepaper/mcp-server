@@ -16,7 +16,7 @@ import { craftToolDefinitions } from './craft-tools.js';
 import { TOOL_TAGS } from './toolkits.js';
 import { GUARDED_TOOLS, ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
 import { STICK_GAITS, STICK_POSES, STICK_SEQUENCES, STICK_EXPRESSIONS, STICK_PROPS } from './stick-vocabulary.js';
-import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema } from '../types/schemas.js';
+import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema, GRADIENT_DITHER_DOC } from '../types/schemas.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
 import { ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
@@ -728,6 +728,7 @@ thousands of authored items.
             selectable: { type: 'boolean', description: 'Whether item can be selected (default: true for text layer items)' },
             isDraggable: { type: 'boolean', description: 'Whether item can be dragged (default: true for text layer items)' },
             isDecorative: { type: 'boolean', description: 'Mark as decorative/non-interactive (skipped by selection)' },
+            gradientDither: { anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['bayer', 'blue-noise', 'tpdf'] }, { type: 'object', additionalProperties: false, properties: { mode: { type: 'string', enum: ['bayer', 'blue-noise', 'tpdf'] }, amplitude: { type: 'number', minimum: 0 } } }], description: GRADIENT_DITHER_DOC },
           },
         },
         animationType: {
@@ -835,6 +836,7 @@ Use the collage group's id for palette/collageStyle; use a child letter's id for
             selectable: { type: 'boolean', description: 'Whether item can be selected' },
             isDraggable: { type: 'boolean', description: 'Whether item can be dragged' },
             isDecorative: { type: 'boolean', description: 'Mark as decorative/non-interactive' },
+            gradientDither: { anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['bayer', 'blue-noise', 'tpdf'] }, { type: 'object', additionalProperties: false, properties: { mode: { type: 'string', enum: ['bayer', 'blue-noise', 'tpdf'] }, amplitude: { type: 'number', minimum: 0 } } }], description: GRADIENT_DITHER_DOC },
           },
         },
         atTime: { type: 'number', minimum: 0, description: 'AUTO-KEY: instead of a static edit, write these properties as keyframes at this time (seconds) — the same as a user dragging with auto-key on. Eased from the previous value; other keys and other properties\' curves are kept. "At 4 s make it orange" is { properties: { fillColor: "orange" }, atTime: 4 }.' },
@@ -9676,7 +9678,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         alphaQuantizer: { type: 'integer', minimum: 0, maximum: 63, description: 'webm with transparent: alpha-stream quality, 0 = lossless … 63.' },
         loop: { anyOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 1000 }], description: 'gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times (email clients often want a few plays, not forever). Refused on video formats — see SEAMLESS LOOPS.' },
         codec: { type: 'string', enum: ['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1'], description: "mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 \u2192 hevc \u2192 h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264." },
-        colorSpace: { type: 'string', enum: ['bt709', 'bt709-limited'], description: "mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default." },
+        colorSpace: { type: 'string', enum: ['bt709', 'bt709-limited'], description: "mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default. frameHashes / frameDigest of a colorSpace or broadcast export may be taken over the encoder's BT.709 input rather than RGB, so compare them only with exports made with the same colour settings." },
         deband: { anyOf: [{ type: 'boolean' }, { type: 'object', additionalProperties: false, properties: { strength: { type: 'number', minimum: 0, maximum: 4 }, threshold: { type: 'number', minimum: 1, maximum: 16 }, range: { type: 'integer', minimum: 4, maximum: 128 } } }], description: 'mp4 / webm: smooth the banding a soft gradient shows after encoding (sky, glow, vignette), edges kept. true = strength 1.5, threshold 4, range scaled to the output width; or { strength 0..4, threshold 1..16, range 4..128 }; strength 0 = off. result.video.deband says what was used; deband_not_applied warns when the studio did not apply it.' },
         broadcast: { type: 'boolean', description: 'mp4 only: broadcast-safe — BT.709, limited range (16-235), tagged bt709, constant bitrate with an 8 Mbps floor at 720p+ (4 below). result.video reports what the encoder did. The floor is asked of the encoder, not guaranteed: the browser encoder does not pad, so simple content comes out far below it and the result says so (bitrate_below_floor). The 720 line is the OUTPUT height, so scale moves it. For a delivery bitrate, re-encode outside the studio.' },
         frames: { type: 'integer', minimum: 1, maximum: 36000, description: 'Animated formats: exactly this many frames instead of duration. A duration makes ceil(duration x fps) frames (7.91667 s at 24 fps is 191, not 190), so use frames for frame-exact segments.' },

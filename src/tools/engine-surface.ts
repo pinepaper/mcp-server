@@ -1,6 +1,6 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 11560983cedfa180e148e873501da729871775be
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 0583b372e8ea82ad940c73bd86d070b40cebd979
  * sha256:    a078add356908aee1ba16d3714b2cdf04816a678d6b0889263f7eeaf0213846f   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
