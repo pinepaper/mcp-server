@@ -571,6 +571,11 @@ describe('broadcast luma is measured, and a legaliser named', () => {
     expect(w.map((x) => x.code)).not.toContain('bitrate_below_floor');
   });
 
+  it("the studio's frame report, morph keyframes included, reaches the reply as it is", async () => {
+    const { r } = await run({}, { frames: { distinct: 60, keyframes: [0, 45, 60], morphKeyframes: [45] } });
+    expect(r.video.frames.morphKeyframes).toEqual([45]);
+  });
+
   it('codec and colorSpace reach the encoder; a substitution and a dropped colour space are said', async () => {
     const ok = await run({ codec: 'hevc', colorSpace: 'bt709' }, { colorSpace: { primaries: 'bt709', fullRange: false }, bitExact: false });
     expect(ok.calls[0]).toMatchObject({ codec: 'hevc', colorSpace: 'bt709' });

@@ -3,7 +3,7 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main a72f42fa1beaf09102cc2bc4d54d63227d4e4b50
+ * Source: FxTool origin/main 11560983cedfa180e148e873501da729871775be
  *   js/PinePaper.js + 5 shape modules
  * sha256: 92849889313343e4
  *
