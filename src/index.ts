@@ -5926,6 +5926,8 @@ MORE TOOLS LOAD ON DEMAND: the list starts slim (minimal default, ~20 core batch
 
 A scripted build of shapes, text, keyframes and relations needs none of the craft tools: PINEPAPER_TOOLKIT=lane serves an eight-tool agent lane whose descriptions carry the whole contract, and PINEPAPER_TOOLKIT=starter its first five, for a first scene (pinepaper_tool_guide says more).
 
+SKILLS: Read skill://<name>/SKILL.md (or call skills/list) for compact domain workflows that keep tools/list small via pinepaper_set_toolkit.
+
 The tools generate Paper.js/JavaScript code that executes on the PinePaper canvas. The generated code is visible in responses and can be copied into PinePaper's Code Console.`),
   });
 

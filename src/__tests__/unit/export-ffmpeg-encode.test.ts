@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentExportInputSchema } from '../../types/schemas.js';
 import {
+  buildRawYuv10BitEncoderArgs,
   buildStudioEncoderArgs,
+  encodeRawYuv10BitToMp4,
   reencodeWithStudioEncoder,
 } from '../../tools/export-ffmpeg-encode.js';
 import { currentFfmpegRunner, setFfmpegRunner } from '../../tools/export-file-receipt.js';
@@ -130,5 +132,75 @@ describe('export-ffmpeg-encode', () => {
     expect(outcome?.delivered?.colorTags?.space).toBe('bt709');
     expect(readFileSync(mp4, 'utf8')).toBe('encoded-x264-bytes');
     expect(calls.some((c) => c.cmd === 'ffmpeg' && c.args.includes('libx264'))).toBe(true);
+  });
+
+  it('validates bitDepth 8|10 for mp4 and builds strict raw yuv420p10le libx265 Main10 args', async () => {
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x265-10bit', bitDepth: 10 }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', codec: 'hevc10', bitDepth: 10 }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x264', bitDepth: 10 }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', bitDepth: 32 }).success).toBe(false);
+    expect(AgentExportInputSchema.safeParse({ format: 'wav', bitDepth: 10 }).success).toBe(false);
+
+    const rawArgs = buildRawYuv10BitEncoderArgs('/tmp/in.yuv', '/tmp/out.mp4', {
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      bitrate: 12_000_000,
+      enforceBitrate: true,
+    });
+    expect(rawArgs).toContain('rawvideo');
+    expect(rawArgs).toContain('yuv420p10le');
+    expect(rawArgs).toContain('1920x1080');
+    expect(rawArgs).toContain('libx265');
+    expect(rawArgs).toContain('main10');
+    expect(rawArgs).toContain('hvc1');
+    expect(rawArgs).toContain('bt709');
+    expect(rawArgs).toContain('+faststart');
+    expect(rawArgs).toContain('12000000');
+
+    // Mocked end-to-end encodeRawYuv10BitToMp4 validation
+    const dir = makeTempDir();
+    const raw = join(dir, 'frames.yuv');
+    const out = join(dir, 'out.mp4');
+    writeFileSync(raw, Buffer.alloc(128));
+    setFfmpegRunner(async (cmd, args) => {
+      if (cmd === 'ffmpeg' && args[0] === '-version') return { ok: true, stdout: 'ffmpeg version 9.1', stderr: '' };
+      if (cmd === 'ffmpeg') {
+        writeFileSync(args[args.length - 1]!, 'hevc10-mp4-bytes');
+        return { ok: true, stdout: '', stderr: '' };
+      }
+      if (cmd === 'ffprobe') {
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            format: { duration: '0.1', size: '12000', bit_rate: '960000' },
+            streams: [{
+              codec_type: 'video',
+              codec_name: 'hevc',
+              profile: 'Main 10',
+              level: 120,
+              width: 128,
+              height: 128,
+              pix_fmt: 'yuv420p10le',
+              color_range: 'tv',
+              color_space: 'bt709',
+              color_primaries: 'bt709',
+              color_transfer: 'bt709',
+              nb_frames: '3',
+              r_frame_rate: '30/1',
+              bit_rate: '960000',
+            }],
+          }),
+          stderr: '',
+        };
+      }
+      return { ok: false, stdout: '', stderr: 'unexpected' };
+    });
+
+    const outcome = await encodeRawYuv10BitToMp4(raw, out, { width: 128, height: 128, fps: 30 });
+    expect(outcome.action).toBe('reencoded');
+    expect(outcome.encoder).toBe('libx265-10bit');
+    expect(outcome.delivered?.pixelFormat).toBe('yuv420p10le');
+    expect(outcome.delivered?.profile).toBe('Main 10');
   });
 });

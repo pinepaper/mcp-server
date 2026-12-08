@@ -378,6 +378,19 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Scenes saved by `projectId` (`pinepaper_export_scene { projectId }`) go to `PINEPAPER_SCENE_DIR`. With it unset they would go to `~/.pinepaper/scenes` in your home folder, so the first such save in a session asks you first, naming the full folder, with the box unticked. Yes lasts until the server stops. No, a client that cannot ask, or no answer writes nothing, and the reply says that setting `PINEPAPER_SCENE_DIR` allows saving without a prompt. With `PINEPAPER_SCENE_DIR` set nothing is asked. Reading a saved project, listing them, and the restore on `pinepaper_browser_connect` never ask. A `projectId` is used as the file name, so it must be 1 to 96 characters of letters, digits, `.`, `_` and `-` (not starting or ending with `.` or `-`); any other id is refused, never rewritten. On a disk that does not tell upper and lower case apart (macOS and Windows by default), `Hero` and `hero` would be one file, so a save under an id that differs only in case from a saved project is refused and names that project. So two ids cannot land on one file.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
+## What's new in 1.7.4
+
+### Added & Changed
+
+- **True 10-bit GPU streaming pipeline (`--encoder x265-10bit --bit-depth 10`):** `pinepaper_agent_export` and `pinepaper-mcp render` support `bitDepth: 10` alongside `encoder: 'x265-10bit'` (`libx265` Main10 `yuv420p10le`, BT.709/tv, `+faststart`), streaming raw 10-bit YUV frames from the Studio's `RGBA16F` WebGL2 gradient compositor directly into FFmpeg when encoding silent animations, eliminating 8-bit quantization steps on dark gradients.
+- **Fast headless CLI render harness (`/render/index.html`):** When `PINEPAPER_STUDIO_DIR` contains `render/index.html`, headless `pinepaper-mcp render` sessions automatically connect to the lightweight render harness instead of the full editor shell, reducing cold CLI boot time while keeping agent execution identical.
+- **10 Built-in Agent Skills (`skill://<name>/SKILL.md`):** Expanded the MCP Skills catalog from 5 to 10 task-focused workflows (`pinepaper-cinema-export`, `pinepaper-edm-stage`, `pinepaper-character-choreography`, `pinepaper-3d-world`, `pinepaper-token-efficient-lane`, `pinepaper-motion-graphics-batch`, `pinepaper-diagrams-and-charts`, `pinepaper-maps-and-geodata`, `pinepaper-brand-and-ui-design`, `pinepaper-cli-warm-render`) and added a `SKILLS:` pointer in server instructions so clients cut `tools/list` schema tokens by 65%–92% via `pinepaper_set_toolkit`.
+- **`--warm` / `PINEPAPER_AUTO_DAEMON=1` headless browser reuse & `x265-10bit` CLI flags:** `pinepaper-mcp render` accepts `--warm`, `--encoder x265-10bit`, and `--bit-depth 10` for warm Chromium daemon reuse and 10-bit HEVC delivery.
+
+### Security & Hardening
+
+- **Fixed ReDoS in CSS color validation (`GHSA-358q-9p38-qcfh`) and repo-wide regex audit:** Bounded `isCssColor()` length and replaced overlapping quantifiers (`\s*[^()]+\s*`), replaced exponential wildcard `new RegExp` globs with iterative two-pointer matching (`matchGlob`), switched SVG `<image>` stripping and bitrate advice trimming to linear string scanning, and added an automated AST regex safety test suite across `src/`.
+
 ## What's new in 1.7.3
 
 ### Added & Changed

@@ -57,6 +57,7 @@ export const copyFile = p.copyFile;
 export const lstat = p.lstat;
 export const mkdir = p.mkdir;
 export const mkdtemp = p.mkdtemp;
+export const open = p.open;
 export const readFile = p.readFile;
 export const readdir = p.readdir;
 export const realpath = p.realpath;

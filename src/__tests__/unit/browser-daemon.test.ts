@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -211,6 +211,41 @@ describe('browser-daemon', () => {
     } finally {
       process.off('exit', existingExitHook);
       process.off('exit', puppeteerExitHook);
+    }
+  });
+
+  it('preserves explicit /render URLs and auto-selects /render/index.html when preferRenderHarness is enabled', async () => {
+    const urlOf = (ctl: PinePaperBrowserController) =>
+      (ctl as unknown as { config: { studioUrl: string } }).config.studioUrl;
+    const explicit = new PinePaperBrowserController({
+      studioUrl: 'http://127.0.0.1:4173/render/index.html',
+      headless: true,
+    });
+    expect(urlOf(explicit)).toBe('http://127.0.0.1:4173/render/index.html?agent=1&mode=agent');
+
+    const withRender = makeTempDir();
+    writeFileSync(join(withRender, 'index.html'), '<html><body>editor</body></html>');
+    mkdirSync(join(withRender, 'render'), { recursive: true });
+    writeFileSync(join(withRender, 'render', 'index.html'), '<html><body>render</body></html>');
+
+    setEnv('PINEPAPER_STUDIO_DIR', withRender);
+    const fast = new PinePaperBrowserController({ headless: true, preferRenderHarness: true });
+    try {
+      await (fast as unknown as { ensureStudioSource: () => Promise<void> }).ensureStudioSource();
+      expect(urlOf(fast)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/render\/index\.html\?agent=1&mode=agent$/);
+    } finally {
+      await fast.disconnect().catch(() => {});
+    }
+
+    const editorOnly = makeTempDir();
+    writeFileSync(join(editorOnly, 'index.html'), '<html><body>editor</body></html>');
+    setEnv('PINEPAPER_STUDIO_DIR', editorOnly);
+    const fallback = new PinePaperBrowserController({ headless: true, preferRenderHarness: true });
+    try {
+      await (fallback as unknown as { ensureStudioSource: () => Promise<void> }).ensureStudioSource();
+      expect(urlOf(fallback)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/editor\?agent=1&mode=agent$/);
+    } finally {
+      await fallback.disconnect().catch(() => {});
     }
   });
 });
