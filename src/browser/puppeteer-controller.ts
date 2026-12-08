@@ -12,7 +12,7 @@ import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
-import { parseLoopbackWsUrl, readBrowserDaemon } from './browser-daemon.js';
+import { parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, writeBrowserDaemon } from './browser-daemon.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, rm } from '../utils/fs.js';
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
@@ -356,6 +356,8 @@ export interface BrowserControllerConfig {
   governor?: boolean;
   /** Disable attaching to an existing warm browser daemon (`browser daemon start`). */
   disableDaemonAttach?: boolean;
+  /** Leave a newly launched browser alive as a warm daemon on disconnect (when using external/remote Studio URL). */
+  keepWarm?: boolean;
 }
 
 export interface ExecuteCodeOptions {
@@ -754,6 +756,7 @@ export class PinePaperBrowserController {
   private connectingPromise: Promise<void> | null = null;
   private readonly hasExplicitStudioUrl: boolean;
   private readonly disableDaemonAttach: boolean;
+  private readonly keepWarm: boolean;
   private attachedToDaemon = false;
   private localStudioClose: (() => Promise<void>) | null = null;
   private desktopAuth: { origin: string; token: string } | null = null;
@@ -762,6 +765,7 @@ export class PinePaperBrowserController {
   constructor(config: BrowserControllerConfig = {}) {
     this.hasExplicitStudioUrl = Boolean(config.studioUrl?.trim());
     this.disableDaemonAttach = config.disableDaemonAttach === true;
+    this.keepWarm = config.keepWarm === true;
     // Ensure URL points to /editor where the code console and API are available
     let studioUrl = config.studioUrl?.trim() || 'https://pinepaper.studio';
     const originalUrl = studioUrl;
@@ -788,6 +792,7 @@ export class PinePaperBrowserController {
       proxy: config.proxy || '',
       governor: config.governor ?? true,
       disableDaemonAttach: this.disableDaemonAttach,
+      keepWarm: this.keepWarm,
     };
 
     console.error(`[PinePaper] Controller initialized:`);
@@ -1127,6 +1132,7 @@ export class PinePaperBrowserController {
       this.isAgentMode = agentMode;
       await this.rememberCanvasSize();
       await this.plantSessionToken();
+      if (!explicitWs) touchBrowserDaemon();
       console.error(`[PinePaper] Attached to warm browser daemon (${redactUrl(this.config.studioUrl)})`);
       return true;
     } catch (err) {
@@ -1382,6 +1388,43 @@ export class PinePaperBrowserController {
     if (this.browser) {
       if (this.attachedToDaemon) {
         await this.browser.disconnect().catch(() => {});
+      } else if (this.keepWarm && !this.localStudioClose) {
+        const ws = this.wsEndpoint;
+        const proc = typeof (this.browser as { process?: () => unknown }).process === 'function'
+          ? (this.browser as {
+            process: () => {
+              pid?: number;
+              unref?: () => void;
+              stdin?: { unref?: () => void };
+              stdout?: { unref?: () => void };
+              stderr?: { unref?: () => void };
+            } | null;
+          }).process()
+          : null;
+        if (ws && parseLoopbackWsUrl(ws) && proc?.pid) {
+          const envStudioDir = env('PINEPAPER_STUDIO_DIR')?.trim();
+          const nowIso = new Date().toISOString();
+          try {
+            writeBrowserDaemon({
+              wsEndpoint: ws,
+              studioUrl: this.config.studioUrl,
+              ...(envStudioDir ? { studioDir: resolvePath(envStudioDir) } : {}),
+              pid: proc.pid,
+              startedAt: nowIso,
+              lastUsedAt: nowIso,
+              headless: this.config.headless,
+            });
+            proc.unref?.();
+            proc.stdin?.unref?.();
+            proc.stdout?.unref?.();
+            proc.stderr?.unref?.();
+            await this.browser.disconnect().catch(() => {});
+          } catch {
+            await this.closeBrowserSafely(this.browser);
+          }
+        } else {
+          await this.closeBrowserSafely(this.browser);
+        }
       } else {
         await this.closeBrowserSafely(this.browser);
       }

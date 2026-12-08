@@ -22,6 +22,8 @@ export interface BrowserDaemonDiscovery {
   studioDir?: string;
   pid: number;
   startedAt: string;
+  lastUsedAt?: string;
+  idleTimeoutSec?: number;
   headless: boolean;
 }
 
@@ -107,12 +109,17 @@ export function readBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): B
   }
   if (!isPidAlive(pid)) return null;
 
+  const lastUsedAt = typeof parsed.lastUsedAt === 'string' && parsed.lastUsedAt.trim() ? parsed.lastUsedAt.trim() : undefined;
+  const rawIdle = typeof parsed.idleTimeoutSec === 'number' && Number.isFinite(parsed.idleTimeoutSec) && parsed.idleTimeoutSec >= 0 ? parsed.idleTimeoutSec : undefined;
+
   return {
     wsEndpoint,
     studioUrl,
     ...(typeof parsed.studioDir === 'string' && parsed.studioDir.trim() ? { studioDir: parsed.studioDir.trim() } : {}),
     pid,
     startedAt: typeof parsed.startedAt === 'string' && parsed.startedAt.trim() ? parsed.startedAt.trim() : new Date(0).toISOString(),
+    ...(lastUsedAt ? { lastUsedAt } : {}),
+    ...(rawIdle !== undefined ? { idleTimeoutSec: rawIdle } : {}),
     headless: typeof parsed.headless === 'boolean' ? parsed.headless : true,
   };
 }
@@ -127,6 +134,19 @@ export function writeBrowserDaemon(record: BrowserDaemonDiscovery, discoveryPath
     JSON.stringify({ ...record, wsEndpoint: ws }, null, 2) + '\n',
     { encoding: 'utf8', mode: 0o600 },
   );
+}
+
+/** Update `lastUsedAt` on an active daemon discovery file cleanly. */
+export function touchBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): BrowserDaemonDiscovery | null {
+  const current = readBrowserDaemon(discoveryPath);
+  if (!current) return null;
+  const updated: BrowserDaemonDiscovery = { ...current, lastUsedAt: new Date().toISOString() };
+  try {
+    writeBrowserDaemon(updated, discoveryPath);
+  } catch {
+    return current;
+  }
+  return updated;
 }
 
 /** Remove the browser daemon discovery file if present. */

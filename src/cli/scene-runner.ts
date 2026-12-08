@@ -15,6 +15,7 @@ export interface RunSessionOptions {
   timeout?: number;
   allowCode?: boolean;
   allowLocalFiles?: boolean;
+  keepWarm?: boolean;
 }
 
 /** Temporarily enable capabilities only when not already enabled, restoring on exit. */
@@ -50,12 +51,15 @@ export async function withCliBrowser<T>(
   fn: (controller: PinePaperBrowserController, handlerOpts: HandlerOptions) => Promise<T>,
 ): Promise<T> {
   const studioUrl = opts.studioUrl || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
+  const autoEnv = env('PINEPAPER_AUTO_DAEMON')?.trim().toLowerCase();
+  const keepWarm = opts.keepWarm ?? (autoEnv === '1' || autoEnv === 'true');
   const controller = new PinePaperBrowserController({
     studioUrl,
     headless: opts.headless ?? true,
     timeout: opts.timeout,
     waitUntil: 'domcontentloaded',
     governor: env('PINEPAPER_GOVERNOR')?.trim().toLowerCase() !== 'off',
+    ...(keepWarm ? { keepWarm: true } : {}),
   });
 
   return withScopedCapabilities(

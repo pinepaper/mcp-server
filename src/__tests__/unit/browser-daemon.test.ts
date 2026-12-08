@@ -7,6 +7,7 @@ import {
   parseLoopbackWsUrl,
   readBrowserDaemon,
   removeBrowserDaemon,
+  touchBrowserDaemon,
   writeBrowserDaemon,
 } from '../../browser/browser-daemon.js';
 import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
@@ -139,5 +140,64 @@ describe('browser-daemon', () => {
     expect(disconnected).toBe(true);
     expect(closed).toBe(false);
     expect(controller.isAttachedToDaemon).toBe(false);
+  });
+
+  it('touchBrowserDaemon updates lastUsedAt and keepWarm detaches + persists daemon on disconnect', async () => {
+    const dir = makeTempDir();
+    const file = join(dir, 'warm-daemon.json');
+    setEnv('PINEPAPER_BROWSER_DAEMON_FILE', file);
+
+    writeBrowserDaemon({
+      wsEndpoint: 'ws://127.0.0.1:9555/devtools/browser/uuid-5',
+      studioUrl: 'http://127.0.0.1:8123/editor?agent=1&mode=agent',
+      pid: process.pid,
+      startedAt: '2026-12-06T00:00:00.000Z',
+      headless: true,
+    }, file);
+    const touched = touchBrowserDaemon(file);
+    expect(touched?.lastUsedAt).toBeDefined();
+    expect(readBrowserDaemon(file)?.lastUsedAt).toBe(touched?.lastUsedAt);
+    removeBrowserDaemon(file);
+
+    const controller = new PinePaperBrowserController({
+      studioUrl: 'http://127.0.0.1:8999/editor',
+      headless: true,
+      keepWarm: true,
+    });
+    let closed = false;
+    let disconnected = false;
+    let unrefCalled = 0;
+    const fakeBrowser = {
+      close: async () => { closed = true; },
+      disconnect: async () => { disconnected = true; },
+      wsEndpoint: () => 'ws://127.0.0.1:9556/devtools/browser/uuid-6',
+      process: () => ({
+        pid: process.pid,
+        unref() { unrefCalled++; },
+        stdin: { unref() { unrefCalled++; } },
+        stdout: { unref() { unrefCalled++; } },
+        stderr: { unref() { unrefCalled++; } },
+      }),
+    };
+    const internal = controller as unknown as {
+      browser: unknown;
+      attachedToDaemon: boolean;
+      localStudioClose: unknown;
+      isConnected: boolean;
+    };
+    internal.browser = fakeBrowser;
+    internal.attachedToDaemon = false;
+    internal.localStudioClose = null;
+    internal.isConnected = true;
+
+    await controller.disconnect();
+    expect(disconnected).toBe(true);
+    expect(closed).toBe(false);
+    expect(unrefCalled).toBe(4);
+    const saved = readBrowserDaemon(file);
+    expect(saved?.wsEndpoint).toBe('ws://127.0.0.1:9556/devtools/browser/uuid-6');
+    expect(saved?.pid).toBe(process.pid);
+    expect(saved?.lastUsedAt).toBeDefined();
+    removeBrowserDaemon(file);
   });
 });
