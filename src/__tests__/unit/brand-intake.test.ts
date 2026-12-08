@@ -5,9 +5,15 @@
  * fills the call-to-action buttons as primary.
  */
 
-import { describe, it, expect } from 'bun:test';
-import { chooseKit, firstRealFont, type PageMeasure, type SeenColor } from '../../tools/handlers/brand-intake.js';
+import { describe, it, expect, afterEach } from 'bun:test';
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chooseKit, firstRealFont, intakeBrand, type PageMeasure, type SeenColor } from '../../tools/handlers/brand-intake.js';
 import { BrandKitInputSchema } from '../../types/schemas.js';
+import { detectInstalledBrowsers } from '../../browser/puppeteer-controller.js';
+import { createPinnedBrowserProxy, safeFetchDeps, UnsafeUrlError } from '../../utils/safe-fetch.js';
 
 const c = (hex: string, rgb: [number, number, number], weight: number, roles: Record<string, number>): SeenColor => ({ hex, rgb, weight, roles });
 const page = (colors: SeenColor[], over: Partial<PageMeasure> = {}): PageMeasure => ({
@@ -59,4 +65,62 @@ describe('from_url input', () => {
     expect(BrandKitInputSchema.safeParse({ action: 'from_url', url: 'file:///etc/passwd' }).success).toBe(false);
     expect(BrandKitInputSchema.safeParse({ action: 'apply' }).success).toBe(false);
   });
+});
+
+const exe = process.env.PINEPAPER_CHROME_PATH || detectInstalledBrowsers()[0]?.path;
+const savedLookup = safeFetchDeps.lookup;
+
+describe.skipIf(!exe)('intakeBrand DNS-rebinding protection in real browser', () => {
+  afterEach(() => {
+    safeFetchDeps.lookup = savedLookup;
+  });
+
+  it('refuses a host that flips from public on check 1 to 127.0.0.1 on the browser proxy lookup', async () => {
+    const hits: string[] = [];
+    const secretServer: Server = createServer((req, res) => {
+      hits.push(req.url ?? '');
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('<html><head><title>INTERNAL ADMIN</title></head><body><h1>SECRET</h1></body></html>');
+    });
+    await new Promise<void>((r) => secretServer.listen(0, '127.0.0.1', r));
+    const secretPort = (secretServer.address() as { port: number }).port;
+
+    const outDir = mkdtempSync(join(tmpdir(), 'brand-rebind-'));
+    const proxy = await createPinnedBrowserProxy();
+    const puppeteer = (await import('puppeteer-core')).default;
+    const browser = await puppeteer.launch({ executablePath: exe, headless: true });
+
+    try {
+      let lookupCount = 0;
+      safeFetchDeps.lookup = async () => {
+        lookupCount += 1;
+        return lookupCount === 1
+          ? [{ address: '93.184.216.34', family: 4 }]
+          : [{ address: '127.0.0.1', family: 4 }];
+      };
+
+      const ctx = await browser.createBrowserContext({
+        proxyServer: proxy.url,
+        proxyBypassList: ['<-loopback>'],
+      });
+      try {
+        const page = await ctx.newPage();
+        await expect(
+          intakeBrand(page, `http://rebind.public.test:${secretPort}/`, outDir, 1, {
+            lastRefusal: () => proxy.lastRefusal(),
+          }),
+        ).rejects.toBeInstanceOf(UnsafeUrlError);
+      } finally {
+        await ctx.close().catch(() => {});
+      }
+
+      expect(hits).toEqual([]);
+      expect(readdirSync(outDir).filter((f) => f.endsWith('.png'))).toEqual([]);
+    } finally {
+      await browser.close().catch(() => {});
+      await proxy.close().catch(() => {});
+      await new Promise<void>((r) => secretServer.close(() => r()));
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

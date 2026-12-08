@@ -18,7 +18,7 @@
 import { mkdir, writeFile } from '../../utils/fs.js';
 import { join } from 'node:path';
 import type { Page } from 'puppeteer';
-import { checkUrl, safeFetch } from '../../utils/safe-fetch.js';
+import { checkUrl, safeFetch, UnsafeUrlError } from '../../utils/safe-fetch.js';
 
 /** One colour seen on the page, weighted by how much of the page it covers and how it is used. */
 export interface SeenColor {
@@ -200,16 +200,19 @@ export interface BrandIntakeResult {
   measured: { colors: Array<{ hex: string; weight: number; roles: string[] }>; headingFont: string | null; bodyFont: string | null };
 }
 
+export interface BrandIntakeGuard {
+  lastRefusal: () => UnsafeUrlError | null;
+}
+
 /**
- * The site is a URL the model chose, opened in a real browser: its redirects
- * and every resource it loads are requests this machine makes. Each request's
- * host is checked by the same rules as safeFetch (one lookup per host) and
- * aborted when it resolves to a private address. Chrome does its own DNS, so
- * this is check-then-connect rather than pinned; websockets are not
- * intercepted by Puppeteer.
+ * Guard browser navigation and subresource loads against non-HTTP(S) schemes and
+ * unpinned internal access. When a pinned proxy is active on the isolated
+ * context, `http:` and `https:` requests are validated and pinned at the proxy
+ * (covering frames, redirects, workers, and WebSockets on one lookup per connection).
+ * Without a pinned proxy (e.g., direct caller tests), every request is checked
+ * by `checkUrl` without caching host verdicts across requests.
  */
-async function guardPageRequests(page: Page): Promise<void> {
-  const verdicts = new Map<string, Promise<boolean>>();
+async function guardPageRequests(page: Page, hasPinnedProxy: boolean): Promise<void> {
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     if (req.isInterceptResolutionHandled()) return;
@@ -217,12 +220,11 @@ async function guardPageRequests(page: Page): Promise<void> {
     try { u = new URL(req.url()); } catch { void req.abort('blockedbyclient'); return; }
     if (u.protocol === 'data:' || u.protocol === 'blob:') { void req.continue(); return; }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') { void req.abort('blockedbyclient'); return; }
-    let ok = verdicts.get(u.host);
-    if (!ok) {
-      ok = checkUrl(u).then(() => true, () => false);
-      verdicts.set(u.host, ok);
-    }
-    void ok.then((allowed) => (allowed ? req.continue() : req.abort('blockedbyclient'))).catch(() => {});
+    if (hasPinnedProxy) { void req.continue(); return; }
+    void checkUrl(u).then(
+      () => req.continue(),
+      () => req.abort('blockedbyclient'),
+    ).catch(() => {});
   });
 }
 
@@ -230,11 +232,34 @@ async function guardPageRequests(page: Page): Promise<void> {
  * Read a site into a folder: screenshots down the page, the logo, and a kit.
  * `page` is an isolated page the caller owns.
  */
-export async function intakeBrand(page: Page, url: string, outDir: string, shots = 3): Promise<BrandIntakeResult> {
+export async function intakeBrand(
+  page: Page,
+  url: string,
+  outDir: string,
+  shots = 3,
+  guard?: BrandIntakeGuard,
+): Promise<BrandIntakeResult> {
   await checkUrl(url);
-  await guardPageRequests(page);
+  await guardPageRequests(page, Boolean(guard));
+  await page.evaluateOnNewDocument(() => {
+    try {
+      const g = globalThis as unknown as Record<string, unknown>;
+      g.RTCPeerConnection = undefined;
+      g.webkitRTCPeerConnection = undefined;
+    } catch { /* ignore */ }
+  }).catch(() => {});
   await page.setViewport({ width: 1440, height: 900 });
-  await page.goto(url, { waitUntil: 'networkidle2', timeout: 45_000 });
+  let mainResp;
+  try {
+    mainResp = await page.goto(url, { waitUntil: 'networkidle2', timeout: 45_000 });
+  } catch (e) {
+    const refused = guard?.lastRefusal();
+    if (refused) throw refused;
+    throw e;
+  }
+  if (mainResp?.headers?.()['x-pinepaper-blocked'] === '1') {
+    throw guard?.lastRefusal() ?? new UnsafeUrlError(`refused ${url} — blocked by network guard.`);
+  }
   const m = await page.evaluate(measurePage);
   await mkdir(outDir, { recursive: true });
 

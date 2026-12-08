@@ -13,6 +13,7 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
 import { parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, writeBrowserDaemon } from './browser-daemon.js';
+import { createPinnedBrowserProxy, type UnsafeUrlError } from '../utils/safe-fetch.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, rm } from '../utils/fs.js';
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
@@ -910,21 +911,27 @@ export class PinePaperBrowserController {
   }
 
   /**
-   * Run `fn` on a page in a fresh, ISOLATED browser context (its own cookies
-   * and storage), closed afterwards. For reading a site that is not the
-   * studio (brand intake): the studio tab, and the canvas in it, is never
-   * navigated away, and the site's cookies never mix with the studio's.
+   * Run `fn` on a page in a fresh, ISOLATED browser context (its own cookies,
+   * storage, and a dedicated loopback pinned proxy that validates every HTTP
+   * and CONNECT target once and connects directly to the checked IP).
    */
-  async withIsolatedPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
+  async withIsolatedPage<T>(
+    fn: (page: Page, guard?: { lastRefusal: () => UnsafeUrlError | null }) => Promise<T>,
+  ): Promise<T> {
     if (!this.browser) throw new Error('Not connected to browser');
-    const context = await this.browser.createBrowserContext();
+    const proxy = await createPinnedBrowserProxy();
+    const context = await this.browser.createBrowserContext({
+      proxyServer: proxy.url,
+      proxyBypassList: ['<-loopback>'],
+    });
     const started = Date.now();
     try {
       const page = await context.newPage();
-      return await fn(page);
+      return await fn(page, { lastRefusal: () => proxy.lastRefusal() });
     } finally {
       BROWSER_TIME.executeMs += Date.now() - started;
       await context.close().catch(() => {});
+      await proxy.close().catch(() => {});
     }
   }
 
