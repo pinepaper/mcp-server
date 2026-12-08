@@ -4654,10 +4654,36 @@ const INLINE_REMOTE_IMAGES = `
       if (dataUrl) {
         svgText = svgText.split(href).join(dataUrl);
       } else {
-        // Drop the element rather than let it taint the canvas.
-        const esc = href.replace(/[.*+?^\\\${}()|[\\]\\\\]/g, '\\\\$&');
-        svgText = svgText.replace(new RegExp('<image\\\\b[^>]*' + esc + '[^>]*\\\\/?>', 'gi'), '');
-        svgText = svgText.replace(new RegExp('<image\\\\b[^>]*' + esc + '[\\\\s\\\\S]*?<\\\\/image>', 'gi'), '');
+        // Drop the element rather than let it taint the canvas (linear tag scan avoids quadratic regex backtracking).
+        var lower = svgText.toLowerCase();
+        var target = href.toLowerCase();
+        var rebuilt = '';
+        var pos = 0;
+        while (pos < svgText.length) {
+          var start = lower.indexOf('<image', pos);
+          if (start === -1) { rebuilt += svgText.slice(pos); break; }
+          var nc = lower.charCodeAt(start + 6);
+          if ((nc >= 97 && nc <= 122) || (nc >= 48 && nc <= 57) || nc === 95 || nc === 45) {
+            rebuilt += svgText.slice(pos, start + 6);
+            pos = start + 6;
+            continue;
+          }
+          var tagEnd = svgText.indexOf('>', start + 6);
+          if (tagEnd === -1) { rebuilt += svgText.slice(pos); break; }
+          if (lower.slice(start, tagEnd + 1).indexOf(target) === -1) {
+            rebuilt += svgText.slice(pos, tagEnd + 1);
+            pos = tagEnd + 1;
+            continue;
+          }
+          rebuilt += svgText.slice(pos, start);
+          if (svgText[tagEnd - 1] === '/') {
+            pos = tagEnd + 1;
+          } else {
+            var closeIdx = lower.indexOf('</image>', tagEnd + 1);
+            pos = closeIdx === -1 ? tagEnd + 1 : closeIdx + 8;
+          }
+        }
+        svgText = rebuilt;
         notes.push({
           url: href,
           action: 'removed',
@@ -7065,10 +7091,21 @@ throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
         if (glob || op.update === true) {
           const type = jsLiteral(String(op.relationType));
           const members = glob
-            ? `const __re = new RegExp(${jsLiteral('^' + String(op.sourceId).split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')});
+            ? `const __glob = ${jsLiteral(String(op.sourceId))};
+const __matchGlob = (pat, txt) => {
+  let pi = 0, ti = 0, star = -1, mIdx = 0;
+  while (ti < txt.length) {
+    if (pi < pat.length && pat[pi] === '*') { star = pi++; mIdx = ti; }
+    else if (pi < pat.length && pat[pi] === txt[ti]) { pi++; ti++; }
+    else if (star !== -1) { pi = star + 1; ti = ++mIdx; }
+    else return false;
+  }
+  while (pi < pat.length && pat[pi] === '*') pi++;
+  return pi === pat.length;
+};
 const __members = app.itemRegistry.getAll()
   .map((e) => ({ id: e.id || e.itemId, name: (e.item && ((e.item.data && e.item.data.name) || e.item.name)) || '' }))
-  .filter((m) => __re.test(m.name))
+  .filter((m) => __matchGlob(__glob, m.name))
   .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 if (!__members.length) throw new Error('no item is named like ' + ${jsLiteral(op.sourceId)} + ': name items with properties.name');`
             : `const __members = [{ id: ${srcRef} }];

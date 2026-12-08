@@ -274,7 +274,10 @@ function parseValue(raw: unknown, kind: Kind, start: () => Val): { val: Val; not
   if (kind === 'dash') {
     if (typeof raw === 'number' && raw >= 0) return { val: { k: 'abs', v: [raw, raw] } };
     if (Array.isArray(raw) && raw.length >= 2 && raw.every((n) => typeof n === 'number')) return { val: { k: 'abs', v: raw as number[] } };
-    if (typeof raw === 'string' && /^\s*[\d.]+(?:[\s,]+[\d.]+)+\s*$/.test(raw)) return { val: { k: 'abs', v: raw.trim().split(/[\s,]+/).map(Number) } };
+    if (typeof raw === 'string') {
+      const s = raw.trim();
+      if (/^[\d.]+(?:[\s,]+[\d.]+)+$/.test(s)) return { val: { k: 'abs', v: s.split(/[\s,]+/).map(Number) } };
+    }
     return { error: 'a dash array is a number, [dash, gap] or "dash gap" in px' };
   }
   let note: string | undefined;
@@ -282,7 +285,10 @@ function parseValue(raw: unknown, kind: Kind, start: () => Val): { val: Val; not
   let rel = 0;
   if (typeof raw === 'number') n = raw;
   else if (typeof raw === 'string') {
-    const m = /^\s*([+-]=)?\s*(-?\d*\.?\d+(?:e-?\d+)?)\s*(px|deg)?\s*$/i.exec(raw);
+    const s = raw.trim();
+    const m = s.length <= 64
+      ? /^(?:([+-]=)[ \t]*)?(-?(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?)(?:[ \t]*(px|deg))?$/i.exec(s)
+      : null;
     if (!m) {
       return { error: /%/.test(raw) ? 'a percentage is not an engine value here; give px (x, y) or a number' : `"${raw}" is not a number, "+=N" or "-=N"` };
     }
@@ -308,7 +314,7 @@ function parseDraw(raw: unknown): [number, number] | { error: string } {
   if (raw === 0 || raw === '0') return [0, 0];
   if (typeof raw === 'string') {
     const parts = raw.trim().split(/\s+/);
-    const pct = parts.map((p) => /^(-?\d*\.?\d+)%$/.exec(p));
+    const pct = parts.map((p) => /^(-?(?:\d+(?:\.\d+)?|\.\d+))%$/.exec(p));
     if (pct.every(Boolean) && (parts.length === 1 || parts.length === 2)) {
       const nums = pct.map((m) => Number(m![1]) / 100);
       return parts.length === 1 ? [0, nums[0]] : [nums[0], nums[1]];
@@ -423,9 +429,28 @@ function parseOrigin(raw: unknown): 1 | -1 | 0 | { error: string } {
   return v === 'bottom' ? 1 : v === 'top' ? -1 : 0;
 }
 
-/** Glob "bar-*" over names; "*" matches any run. */
-function globToRegExp(glob: string): RegExp {
-  return new RegExp('^' + glob.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+/** Glob "bar-*" over names; "*" matches any run. Iterative two-pointer matching avoids regex backtracking. */
+export function matchGlob(pattern: string, text: string): boolean {
+  let pi = 0;
+  let ti = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+  while (ti < text.length) {
+    if (pi < pattern.length && pattern[pi] === '*') {
+      starIdx = pi++;
+      matchIdx = ti;
+    } else if (pi < pattern.length && pattern[pi] === text[ti]) {
+      pi++;
+      ti++;
+    } else if (starIdx !== -1) {
+      pi = starIdx + 1;
+      ti = ++matchIdx;
+    } else {
+      return false;
+    }
+  }
+  while (pi < pattern.length && pattern[pi] === '*') pi++;
+  return pi === pattern.length;
 }
 
 export function compileTimeline(op: Record<string, unknown>, ctx: { creates: TimelineCreateInfo[] } = { creates: [] }): TimelineResult {
@@ -521,8 +546,7 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
         return;
       }
       if (ref.includes('*')) {
-        const re = globToRegExp(ref);
-        const hits = ctx.creates.map((c, i) => (c.name && re.test(c.name) ? i : -1)).filter((i) => i >= 0);
+        const hits = ctx.creates.map((c, i) => (c.name && matchGlob(ref, c.name) ? i : -1)).filter((i) => i >= 0);
         if (!hits.length) { err(`${P}.to`, `"${ref}" matches no item this call creates before the timeline (a name pattern is resolved against this batch's creates)`); return; }
         for (const i of hits) targets.push({ ref: ctx.creates[i].name!, target: `$${i}` });
         return;

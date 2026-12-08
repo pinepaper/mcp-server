@@ -661,14 +661,19 @@ function splitTopLevel(s: string, sep: string): string[] {
 /** A CSS length against a reference size: `12px`, `12`, `50%`, `calc(100% - 32px)`. Null when unreadable. */
 function cssLength(token: string, size: number): number | null {
   const t = token.trim();
-  const calc = /^calc\((.*)\)$/.exec(t);
-  if (calc) {
+  if (t.length > 512) return null;
+  if (t.startsWith('calc(') && t.endsWith(')')) {
+    const inner = t.slice(5, -1).trim();
+    if (!inner) return null;
     // Terms joined by + and -, each a length; CSS requires spaces around them.
-    const terms = calc[1].trim().split(/\s+([+-])\s+/);
+    const terms = inner.split(/\s+/);
+    if (terms.length % 2 === 0) return null;
     let total = cssLength(terms[0], size);
     for (let i = 1; total !== null && i < terms.length; i += 2) {
+      const op = terms[i];
+      if (op !== '+' && op !== '-') return null;
       const v = cssLength(terms[i + 1] ?? '', size);
-      total = v === null ? null : terms[i] === '+' ? total + v : total - v;
+      total = v === null ? null : op === '+' ? total + v : total - v;
     }
     return total;
   }
@@ -682,10 +687,11 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 /** A CSS `polygon(...)` clip path over a box, as closed SVG path data in canvas coordinates. */
 export function clipPolygon(css: string, x: number, y: number, w: number, h: number):
   { pathData: string; centreX: number; centreY: number } | null {
-  const m = /^\s*polygon\((.*)\)\s*$/.exec(css);
-  if (!m) return null;
+  const trimmed = css.trim();
+  if (!trimmed.startsWith('polygon(') || !trimmed.endsWith(')')) return null;
+  const inner = trimmed.slice(8, -1);
   const pts: Array<[number, number]> = [];
-  for (const pair of splitTopLevel(m[1], ',')) {
+  for (const pair of splitTopLevel(inner, ',')) {
     const xy = splitTopLevel(pair.trim(), ' ').filter(Boolean);
     if (xy.length !== 2) return null;
     const px = cssLength(xy[0], w);

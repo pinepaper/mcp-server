@@ -59,11 +59,12 @@ const KIT_LOADED_FONTS = 'fonts: { heading: __kitFace, body: __kitFace, mono: __
 /** Cloud-only clauses in the upstream words, and what they say locally. */
 function localWords(text: string): string {
   return text
-    .replace(/\s*\[Cost: [^\]]*\]/g, '')
-    .replace(/\s*Appends to canvas state[^.]*\./g, ' Draws on the canvas as ordinary items you can select and edit.')
-    .replace(/\s*Recorded on your cloud canvas and drawn by pinepaper_render\./g, ' Draws on the canvas at once.')
+    .replace(/\[Cost: [^\]]*\]/g, '')
+    .replace(/Appends to canvas state[^.]*\./g, 'Draws on the canvas as ordinary items you can select and edit.')
+    .replace(/Recorded on your cloud canvas and drawn by pinepaper_render\./g, 'Draws on the canvas at once.')
     .replace(/\(default: full canvas 1280x720 or 1080x1350\)/g, '(default: the canvas)')
     .replace(/\(default Geist\)/g, '(default Inter)')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
 
