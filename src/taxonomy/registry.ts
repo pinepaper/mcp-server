@@ -146,21 +146,21 @@ export const MOTION_TAXONOMY: TaxonomyNode[] = [
         {
           param: 'radius',
           patterns: {
-            en: [/(\d+)\s*(?:px|pixels?)?\s*(?:radius|away|from|distance)/i, /radius\s*(?:of\s*)?(\d+)/i],
-            es: [/(\d+)\s*(?:px|píxeles?)?\s*(?:radio|lejos|distancia)/i],
-            fr: [/(\d+)\s*(?:px|pixels?)?\s*(?:rayon|distance)/i],
-            de: [/(\d+)\s*(?:px|Pixel)?\s*(?:Radius|Abstand)/i],
-            'zh-CN': [/(\d+)\s*(?:像素|px)?\s*(?:半径|距离)/],
-            ja: [/(\d+)\s*(?:ピクセル|px)?\s*(?:半径|距離)/],
+            en: [/(?<!\d)(\d+)[ \t]*(?:(?:px|pixels?)[ \t]*)?(?:radius|away|from|distance)/i, /radius[ \t]*(?:of[ \t]+)?(\d+)/i],
+            es: [/(?<!\d)(\d+)[ \t]*(?:(?:px|píxeles?)[ \t]*)?(?:radio|lejos|distancia)/i],
+            fr: [/(?<!\d)(\d+)[ \t]*(?:(?:px|pixels?)[ \t]*)?(?:rayon|distance)/i],
+            de: [/(?<!\d)(\d+)[ \t]*(?:(?:px|Pixel)[ \t]*)?(?:Radius|Abstand)/i],
+            'zh-CN': [/(?<!\d)(\d+)[ \t]*(?:(?:像素|px)[ \t]*)?(?:半径|距离)/],
+            ja: [/(?<!\d)(\d+)[ \t]*(?:(?:ピクセル|px)[ \t]*)?(?:半径|距離)/],
           },
           transform: (match) => parseInt(match, 10),
         },
         {
           param: 'speed',
           patterns: {
-            en: [/speed\s*(?:of\s*)?(\d+(?:\.\d+)?)/i, /(\d+(?:\.\d+)?)\s*speed/i],
-            es: [/velocidad\s*(?:de\s*)?(\d+(?:\.\d+)?)/i],
-            fr: [/vitesse\s*(?:de\s*)?(\d+(?:\.\d+)?)/i],
+            en: [/speed[ \t]*(?:of[ \t]+)?(\d+(?:\.\d+)?)/i, /(?<!\d)(\d+(?:\.\d+)?)[ \t]*speed/i],
+            es: [/velocidad[ \t]*(?:de[ \t]+)?(\d+(?:\.\d+)?)/i],
+            fr: [/vitesse[ \t]*(?:de[ \t]+)?(\d+(?:\.\d+)?)/i],
           },
           transform: (match) => parseFloat(match),
         },
@@ -224,9 +224,9 @@ export const MOTION_TAXONOMY: TaxonomyNode[] = [
         {
           param: 'speed',
           patterns: {
-            en: [/speed\s*(?:of\s*)?(\d+(?:\.\d+)?)/i, /(\d+(?:\.\d+)?)\s*(?:rpm|rotations)/i],
-            es: [/velocidad\s*(?:de\s*)?(\d+(?:\.\d+)?)/i],
-            fr: [/vitesse\s*(?:de\s*)?(\d+(?:\.\d+)?)/i],
+            en: [/speed[ \t]*(?:of[ \t]+)?(\d+(?:\.\d+)?)/i, /(?<!\d)(\d+(?:\.\d+)?)[ \t]*(?:rpm|rotations)/i],
+            es: [/velocidad[ \t]*(?:de[ \t]+)?(\d+(?:\.\d+)?)/i],
+            fr: [/vitesse[ \t]*(?:de[ \t]+)?(\d+(?:\.\d+)?)/i],
           },
           transform: (match) => parseFloat(match),
         },

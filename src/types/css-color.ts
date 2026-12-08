@@ -22,13 +22,17 @@ const NAMED = new Set(('aliceblue antiquewhite aqua aquamarine azure beige bisqu
   + 'silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet '
   + 'wheat white whitesmoke yellow yellowgreen transparent none currentcolor').split(' '));
 
+const MAX_CSS_COLOR_LENGTH = 128;
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(\s*[^()]+\s*\)$/i;
+const FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(([^()]+)\)$/i;
 
 export function isCssColor(value: string): boolean {
+  if (typeof value !== 'string') return false;
   const v = value.trim();
-  if (!v) return false;
-  return HEX.test(v) || FN.test(v) || NAMED.has(v.toLowerCase());
+  if (!v || v.length > MAX_CSS_COLOR_LENGTH) return false;
+  if (HEX.test(v) || NAMED.has(v.toLowerCase())) return true;
+  const m = FN.exec(v);
+  return m !== null && m[1].trim().length > 0;
 }
 
 export const COLOR_ERROR_HINT = 'Use a hex colour (#rrggbb), rgb() / hsl(), or a CSS colour name.';

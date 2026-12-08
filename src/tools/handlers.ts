@@ -441,6 +441,50 @@ export async function fetchImageAsDataUrl(url: string): Promise<{ src: string } 
  * same reasoning as the in-page pass: a missing picture is visible and
  * recoverable, a tainted canvas is neither.
  */
+/** Remove `<image ...>` elements referencing `href` without quadratic regex backtracking. */
+export function stripSvgImageElementsByHref(svg: string, href: string): string {
+  const lower = svg.toLowerCase();
+  const target = href.toLowerCase();
+  let out = '';
+  let pos = 0;
+  while (pos < svg.length) {
+    const start = lower.indexOf('<image', pos);
+    if (start === -1) {
+      out += svg.slice(pos);
+      break;
+    }
+    const nextChar = lower.charCodeAt(start + 6);
+    const isWordChar =
+      (nextChar >= 97 && nextChar <= 122) ||
+      (nextChar >= 48 && nextChar <= 57) ||
+      nextChar === 95 ||
+      nextChar === 45;
+    if (isWordChar) {
+      out += svg.slice(pos, start + 6);
+      pos = start + 6;
+      continue;
+    }
+    const tagEnd = svg.indexOf('>', start + 6);
+    if (tagEnd === -1) {
+      out += svg.slice(pos);
+      break;
+    }
+    if (!lower.slice(start, tagEnd + 1).includes(target)) {
+      out += svg.slice(pos, tagEnd + 1);
+      pos = tagEnd + 1;
+      continue;
+    }
+    out += svg.slice(pos, start);
+    if (svg[tagEnd - 1] === '/') {
+      pos = tagEnd + 1;
+    } else {
+      const closeIdx = lower.indexOf('</image>', tagEnd + 1);
+      pos = closeIdx === -1 ? tagEnd + 1 : closeIdx + 8;
+    }
+  }
+  return out;
+}
+
 async function inlineSvgImages(svg: string): Promise<{ svg: string; warnings: Array<Record<string, string>> }> {
   const warnings: Array<Record<string, string>> = [];
   const hrefs = [...new Set(
@@ -453,10 +497,7 @@ async function inlineSvgImages(svg: string): Promise<{ svg: string; warnings: Ar
       out = out.split(href).join(got.src);
       continue;
     }
-    const esc = href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out
-      .replace(new RegExp(`<image\\b[^>]*${esc}[^>]*\\/?>`, 'gi'), '')
-      .replace(new RegExp(`<image\\b[^>]*${esc}[\\s\\S]*?<\\/image>`, 'gi'), '');
+    out = stripSvgImageElementsByHref(out, href);
     warnings.push({ url: href, action: 'removed', reason: 'unfetchable', message: got.error });
   }
   return { svg: out, warnings };
@@ -1323,7 +1364,15 @@ export function noteEncoderRan(exportResult: unknown): void {
       list.forEach((w, i) => {
         if (!tag(w)) return;
         // The studio's "To land under it: …" list is replaced by what holds for the encoder that ran.
-        const fix = (text: string) => `${text.replace(/\s*(To land under it:|On this browser's H\.264 encoder a missed target)[\s\S]*$/, '')} ${bitrateAdvice(codec)} ${who[0].toUpperCase()}${who.slice(1)}`;
+        const fix = (text: string) => {
+          const markers = ['To land under it:', "On this browser's H.264 encoder a missed target"];
+          let cut = text.length;
+          for (const marker of markers) {
+            const idx = text.indexOf(marker);
+            if (idx !== -1 && idx < cut) cut = idx;
+          }
+          return `${text.slice(0, cut).trimEnd()} ${bitrateAdvice(codec)} ${who[0].toUpperCase()}${who.slice(1)}`;
+        };
         if (typeof w === 'string') list[i] = fix(w);
         else if (typeof (w as { message?: unknown }).message === 'string') (w as { message: string }).message = fix((w as { message: string }).message);
       });

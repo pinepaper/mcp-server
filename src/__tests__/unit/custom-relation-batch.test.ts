@@ -35,7 +35,9 @@ describe('custom relations: name patterns, update, read-back', () => {
 
   it('a name pattern binds every item named like it, in name order, with index and count', () => {
     const code = gen({ sourceId: 'dot-*' });
-    expect(code).toContain('new RegExp("^dot-.*$")');
+    expect(code).toContain('const __glob = "dot-*";');
+    expect(code).toContain('__matchGlob');
+    expect(code).not.toContain('new RegExp');
     expect(code).toContain("localeCompare(b.name, undefined, { numeric: true })");
     expect(code).toContain('{ index: i, count: __members.length, pattern: "dot-*" }');
   });
@@ -51,8 +53,27 @@ describe('custom relations: name patterns, update, read-back', () => {
     expect(code).toContain('to change: bind it first');
   });
 
-  it('a pattern with regex characters matches them literally', () => {
-    expect(gen({ sourceId: 'a.b(1)-*' })).toContain('new RegExp("^a\\\\.b\\\\(1\\\\)-.*$")');
+  it('a pattern with regex characters matches them literally', async () => {
+    const code = gen({ sourceId: 'a.b(1)-*' });
+    expect(code).toContain('const __glob = "a.b(1)-*";');
+    expect(code).toContain('const __matchGlob =');
+    expect(code).not.toContain('new RegExp');
+
+    const bound: string[] = [];
+    const items = new Map<string, { id: string; name: string }>([
+      ['1', { id: '1', name: 'a.b(1)-ok' }],
+      ['2', { id: '2', name: 'aXb(1)-no' }],
+    ]);
+    const mockApp = {
+      itemRegistry: { getAll: () => [...items.values()].map((item) => ({ id: item.id, item })) },
+      getItemById: (id: string) => items.get(id),
+      relationRegistry: { getAssociations: () => [] },
+      addRelation: (src: { id: string }) => { bound.push(src.id); return true; },
+    };
+    const body = code.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n').trim().replace(/;\s*$/, '');
+    const res = await new Function('app', `return ${body}`)(mockApp) as { success: boolean };
+    expect(res.success).toBe(true);
+    expect(bound).toEqual(['1']);
   });
 
   it('lint_scene reads back the relations and the custom definitions', () => {
