@@ -16381,22 +16381,39 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   let h;
   try { h = app.createKinematicsChart(${S(input.chart)}, ${S(input.rect ?? {})}, ${S(opts)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   if (!h || !h.root) { return { success: false, error: 'the studio drew no chart (it needs the Paper canvas)' }; }
-  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.root, 'kinematicsChart', { chart: true }) : null;
+  // A studio that registers the piece itself returns its itemId; an older one leaves that to us.
+  const itemId = h.itemId != null ? h.itemId : typeof app.registerItem === 'function' ? app.registerItem(h.root, 'kinematicsChart', { chart: true }) : null;
   return { success: true, itemId: itemId, rect: h.rect, bound: !!h.binding };
 })();`.trim();
       }
-      case 'pde_panel':
+      case 'pde_panel': {
+        const size = { ...(input.width ? { width: input.width } : {}), ...(input.height ? { height: input.height } : {}) };
+        if (input.mode === 'eckart') {
+          return `
+// Pro studio: the Eckart-Young low-rank approximation panel
+(function() {
+  // @engine-methods createPdePanel
+  ${older('createPdePanel')}
+  let h;
+  try { h = app.createPdePanel(${S({ mode: 'eckart', ...size, ...(input.x !== undefined ? { x: input.x } : {}), ...(input.y !== undefined ? { y: input.y } : {}) })}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  // An older studio handed its renderer the wrong arguments and drew nothing; it returned no raster.
+  if (!h || !h.raster) { return { success: false, error: "the studio drew no Eckart-Young panel: the page is older than this mode (reload it with pinepaper_refresh_page, or update a local studio), or it has no browser canvas" }; }
+  return { success: true, itemId: h.itemId != null ? h.itemId : null, mode: 'eckart', size: { width: h.width, height: h.height }, matrix: { rows: h.rows, cols: h.cols }, approximations: Array.isArray(h.approximations) ? h.approximations.length : undefined, equation: typeof h.equation === 'string' ? h.equation : undefined };
+})();`.trim();
+        }
         return `
 // Pro studio: a PDE panel that evolves on scene time
 (function() {
   // @engine-methods createPdePanel registerItem
   ${older('createPdePanel')}
   let h;
-  try { h = app.createPdePanel(${S({ ...(input.width ? { width: input.width } : {}), ...(input.height ? { height: input.height } : {}) })}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  try { h = app.createPdePanel(${S(size)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   if (!h || !h.raster) { return { success: false, error: 'the studio drew no panel (it needs a browser canvas)' }; }
-  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.raster, 'pdePanel', { pde: true }) : null;
+  // A studio that registers the piece itself returns its itemId; an older one leaves that to us.
+  const itemId = h.itemId != null ? h.itemId : typeof app.registerItem === 'function' ? app.registerItem(h.raster, 'pdePanel', { pde: true }) : null;
   return { success: true, itemId: itemId, frameCallback: h.id, size: { width: h.canvas ? h.canvas.width : undefined, height: h.canvas ? h.canvas.height : undefined } };
 })();`.trim();
+      }
       case 'handwriting':
         return `
 // Pro studio: synthesized handwriting
@@ -16407,9 +16424,13 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   try { r = app.synthesizeHandwriting(${S(input.text)}, ${S(input.handwriting ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   const items = r && Array.isArray(r.items) ? r.items.filter(Boolean) : [];
   if (!items.length) { return { success: false, error: 'the studio wrote no strokes' }; }
-  const group = new paper.Group(items);
-  group.name = 'handwriting';
-  const itemId = typeof app.registerItem === 'function' ? app.registerItem(group, 'handwriting', { text: ${S(input.text)} }) : null;
+  // A studio that groups and registers the strokes itself returns the itemId; regrouping them would empty its group.
+  let itemId = r.itemId != null ? r.itemId : null;
+  if (itemId == null) {
+    const group = new paper.Group(items);
+    group.name = 'handwriting';
+    itemId = typeof app.registerItem === 'function' ? app.registerItem(group, 'handwriting', { text: ${S(input.text)} }) : null;
+  }
   return { success: true, itemId: itemId, strokes: Array.isArray(r.strokes) ? r.strokes.length : undefined, pointCount: r.pointCount, totalTime: r.totalTime, bounds: r.bounds };
 })();`.trim();
     }
@@ -16776,7 +16797,8 @@ ${needWorld}
   try { h = app.createBlueprintOverlay(${S(input.overlay ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   if (!h || !h.root) { return { success: false, error: 'the studio drew no overlay (it needs the Paper canvas)' }; }
   // Registered, so it can be moved, deleted, saved and undone like any item.
-  const itemId = typeof app.registerItem === 'function' ? app.registerItem(h.root, 'blueprintOverlay', { overlay: true }) : null;
+  // A studio that registers the piece itself returns its itemId; an older one leaves that to us.
+  const itemId = h.itemId != null ? h.itemId : typeof app.registerItem === 'function' ? app.registerItem(h.root, 'blueprintOverlay', { overlay: true }) : null;
   return { success: true, itemId: itemId };
 })();`.trim();
 
