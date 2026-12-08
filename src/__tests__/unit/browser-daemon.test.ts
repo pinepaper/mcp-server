@@ -184,20 +184,33 @@ describe('browser-daemon', () => {
       attachedToDaemon: boolean;
       localStudioClose: unknown;
       isConnected: boolean;
+      preLaunchExitListeners: Set<(...args: unknown[]) => void> | null;
     };
-    internal.browser = fakeBrowser;
-    internal.attachedToDaemon = false;
-    internal.localStudioClose = null;
-    internal.isConnected = true;
+    const existingExitHook = () => {};
+    const puppeteerExitHook = () => {};
+    process.on('exit', existingExitHook);
+    try {
+      internal.preLaunchExitListeners = new Set(process.listeners('exit') as Array<(...args: unknown[]) => void>);
+      process.on('exit', puppeteerExitHook);
+      internal.browser = fakeBrowser;
+      internal.attachedToDaemon = false;
+      internal.localStudioClose = null;
+      internal.isConnected = true;
 
-    await controller.disconnect();
-    expect(disconnected).toBe(true);
-    expect(closed).toBe(false);
-    expect(unrefCalled).toBe(4);
-    const saved = readBrowserDaemon(file);
-    expect(saved?.wsEndpoint).toBe('ws://127.0.0.1:9556/devtools/browser/uuid-6');
-    expect(saved?.pid).toBe(process.pid);
-    expect(saved?.lastUsedAt).toBeDefined();
-    removeBrowserDaemon(file);
+      await controller.disconnect();
+      expect(disconnected).toBe(true);
+      expect(closed).toBe(false);
+      expect(unrefCalled).toBe(4);
+      expect(process.listeners('exit')).toContain(existingExitHook);
+      expect(process.listeners('exit')).not.toContain(puppeteerExitHook);
+      const saved = readBrowserDaemon(file);
+      expect(saved?.wsEndpoint).toBe('ws://127.0.0.1:9556/devtools/browser/uuid-6');
+      expect(saved?.pid).toBe(process.pid);
+      expect(saved?.lastUsedAt).toBeDefined();
+      removeBrowserDaemon(file);
+    } finally {
+      process.off('exit', existingExitHook);
+      process.off('exit', puppeteerExitHook);
+    }
   });
 });
