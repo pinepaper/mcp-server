@@ -1670,8 +1670,11 @@ async function brandFromUrl(url: string, shots: number, options: HandlerOptions)
   const outDir = join(getExportDir(), `brand-${host}-${Date.now()}`);
   try {
     const { intakeBrand } = await import('./handlers/brand-intake.js');
-    const r = await (controller as unknown as { withIsolatedPage: <T>(fn: (p: import('puppeteer').Page) => Promise<T>) => Promise<T> })
-      .withIsolatedPage((page) => intakeBrand(page, url, outDir, shots));
+    const r = await (controller as unknown as {
+      withIsolatedPage: <T>(
+        fn: (p: import('puppeteer').Page, guard?: import('./handlers/brand-intake.js').BrandIntakeGuard) => Promise<T>,
+      ) => Promise<T>;
+    }).withIsolatedPage((page, guard) => intakeBrand(page, url, outDir, shots, guard));
     const text = [
       `Brand read from ${url}. Files in ${outDir}:`,
       ...r.screenshots.map((f) => `- screenshot: ${f}`),
@@ -1683,6 +1686,9 @@ async function brandFromUrl(url: string, shots: number, options: HandlerOptions)
     ].join('\n');
     return { content: [{ type: 'text' as const, text }] };
   } catch (e) {
+    if (e instanceof UnsafeUrlError) {
+      return errorResult(ErrorCodes.INVALID_PARAMS, e.message, {}, { toolName: 'pinepaper_brand_kit' });
+    }
     return errorResult(ErrorCodes.EXECUTION_ERROR, `could not read ${url}: ${e instanceof Error ? e.message : String(e)}`, {}, { toolName: 'pinepaper_brand_kit' });
   }
 }

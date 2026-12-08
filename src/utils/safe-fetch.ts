@@ -84,8 +84,9 @@ for (const [net, bits] of [
 for (const [net, bits] of [
   // 64:ff9b:1::/48 is NAT64 LOCAL-USE (RFC 8215): it translates to addresses
   // inside the operator's own network, so it is private, not unpacked.
-  ['::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001:db8::', 32], ['fc00::', 7],
-  ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  ['::', 96], ['::ffff:0:0:0', 96], ['64:ff9b:1::', 48], ['100::', 64],
+  ['2001::', 32], ['2001:2::', 48], ['2001:10::', 28], ['2001:20::', 28], ['2001:db8::', 32],
+  ['3fff::', 20], ['5f00::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
 ] as const) PRIVATE.addSubnet(net, bits, 'ipv6');
 
 /**
@@ -99,7 +100,7 @@ FAKE_IP.addSubnet('198.18.0.0', 15, 'ipv4');
 
 /** Refused even with the opt-in. */
 const METADATA = new BlockList();
-for (const a of ['169.254.169.254', '169.254.170.2', '100.100.100.200']) METADATA.addAddress(a, 'ipv4');
+for (const a of ['169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', '192.0.0.192']) METADATA.addAddress(a, 'ipv4');
 METADATA.addAddress('fd00:ec2::254', 'ipv6');
 
 /**
@@ -142,31 +143,69 @@ export function proxyFor(url: URL): URL | null {
   }
 }
 
-/** The IPv4 address an IPv6 address carries, for NAT64 (64:ff9b::/96) and 6to4 (2002::/16). */
-function embeddedIPv4(address: string): string | null {
+/**
+ * IPv4 addresses carried inside IPv6 transition/translation mechanisms:
+ * IPv4-compatible, IPv4-mapped, IPv4-translated (SIIT), NAT64 (well-known and
+ * local-use across RFC 6052 prefix lengths), Teredo (client + server), 6to4,
+ * and ISATAP.
+ */
+function embeddedIPv4s(address: string): string[] {
   const groups = expandIPv6(address);
-  if (!groups) return null;
-  const v4 = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0)) return v4(groups[6], groups[7]);
-  if (groups[0] === 0x2002) return v4(groups[1], groups[2]);
-  return null;
+  if (!groups) return [];
+  const out: string[] = [];
+  const v4 = (hi: number, lo: number) => `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+  // IPv4-compatible ::/96
+  if (groups.slice(0, 6).every((g) => g === 0)) out.push(v4(groups[6], groups[7]));
+  // IPv4-mapped ::ffff:0:0/96
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) out.push(v4(groups[6], groups[7]));
+  // IPv4-translated ::ffff:0:0:0/96 (RFC 2765)
+  if (groups.slice(0, 4).every((g) => g === 0) && groups[4] === 0xffff && groups[5] === 0) out.push(v4(groups[6], groups[7]));
+  // Well-known NAT64 64:ff9b::/96 (RFC 6052)
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0)) out.push(v4(groups[6], groups[7]));
+  // Local-use NAT64 64:ff9b:1::/48 (RFC 8215 / RFC 6052 prefix lengths)
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups[2] === 0x0001) {
+    out.push(v4(groups[6], groups[7]));
+    out.push(v4(((groups[4] & 0xff) << 8) | (groups[5] >> 8), ((groups[5] & 0xff) << 8) | (groups[6] >> 8)));
+    out.push(v4(((groups[3] & 0xff) << 8) | (groups[4] & 0xff), groups[5]));
+    out.push(v4(groups[3], ((groups[4] & 0xff) << 8) | (groups[5] >> 8)));
+  }
+  // Teredo 2001:0000::/32 (RFC 4380): both obfuscated client IPv4 and server IPv4
+  if (groups[0] === 0x2001 && groups[1] === 0x0000) {
+    out.push(v4(groups[6] ^ 0xffff, groups[7] ^ 0xffff));
+    out.push(v4(groups[2], groups[3]));
+  }
+  // 6to4 2002::/16 (RFC 3056)
+  if (groups[0] === 0x2002) out.push(v4(groups[1], groups[2]));
+  // ISATAP (RFC 5214)
+  if ((groups[4] & 0xfcff) === 0 && groups[5] === 0x5efe) out.push(v4(groups[6], groups[7]));
+  return out;
 }
 
 function expandIPv6(address: string): number[] | null {
   let a = address.toLowerCase().split('%')[0];
   // A trailing dotted quad (::ffff:1.2.3.4) becomes two groups.
-  const dotted = a.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  const dotted = a.match(/^([^.]*:)(\d+\.\d+\.\d+\.\d+)$/);
   if (dotted) {
     const o = dotted[2].split('.').map(Number);
+    if (o.length !== 4 || o.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
     a = `${dotted[1]}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
   }
-  const [head, tail] = a.includes('::') ? a.split('::') : [a, null];
-  const h = head ? head.split(':') : [];
-  const t = tail ? tail.split(':') : [];
-  const fill = tail === null ? [] : new Array(8 - h.length - t.length).fill('0');
+  const parts = a.includes('::') ? a.split('::') : [a];
+  if (parts.length > 2) return null;
+  const h = parts[0] ? parts[0].split(':') : [];
+  const t = parts.length === 2 && parts[1] ? parts[1].split(':') : [];
+  if (parts.length === 2 && h.length + t.length > 8) return null;
+  const fill = parts.length === 1 ? [] : new Array(8 - h.length - t.length).fill('0');
   const all = [...h, ...fill, ...t];
   if (all.length !== 8) return null;
-  return all.map((g) => parseInt(g, 16));
+  const parsed: number[] = [];
+  for (const g of all) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    const n = parseInt(g, 16);
+    if (Number.isNaN(n) || n < 0 || n > 0xffff) return null;
+    parsed.push(n);
+  }
+  return parsed;
 }
 
 /** 'metadata' | 'private' | null (public). */
@@ -175,11 +214,15 @@ export function classifyAddress(address: string): 'metadata' | 'private' | null 
   if (family === 0) return 'private'; // not an address at all: never connect to it
   const type = family === 4 ? 'ipv4' : 'ipv6';
   if (METADATA.check(address, type)) return 'metadata';
-  if (PRIVATE.check(address, type)) return 'private';
+  let embeddedPrivate = false;
   if (family === 6) {
-    const v4 = embeddedIPv4(address);
-    if (v4) return classifyAddress(v4);
+    for (const v4 of embeddedIPv4s(address)) {
+      const inner = classifyAddress(v4);
+      if (inner === 'metadata') return 'metadata';
+      if (inner === 'private') embeddedPrivate = true;
+    }
   }
+  if (PRIVATE.check(address, type) || embeddedPrivate) return 'private';
   return null;
 }
 
@@ -567,5 +610,324 @@ export async function createLoopbackHttpServer(
   return {
     url: `http://127.0.0.1:${addr.port}`,
     close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose())),
+  };
+}
+
+export interface PinnedBrowserProxy {
+  url: string;
+  lastRefusal(): UnsafeUrlError | null;
+  clearRefusal(): void;
+  close(): Promise<void>;
+}
+
+/** Parse a `CONNECT` authority (`host:port` or `[ipv6]:port`) without backtracking regexes. */
+function parseConnectAuthority(raw: string): { host: string; port: number } | null {
+  if (!raw || raw.length > 512) return null;
+  let host: string;
+  let portStr: string;
+  if (raw.startsWith('[')) {
+    const close = raw.indexOf(']');
+    if (close <= 1 || raw.charAt(close + 1) !== ':') return null;
+    host = raw.slice(1, close);
+    portStr = raw.slice(close + 2);
+  } else {
+    const colon = raw.lastIndexOf(':');
+    if (colon <= 0) return null;
+    host = raw.slice(0, colon);
+    portStr = raw.slice(colon + 1);
+    if (host.includes('[') || host.includes(']')) return null;
+  }
+  if (!host || /[\s/@\\]/.test(host) || !/^\d{1,5}$/.test(portStr)) return null;
+  const port = Number(portStr);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { host, port };
+}
+
+function isSelfProxyLoop(addresses: ResolvedAddress[], port: number, proxyPort: number): boolean {
+  if (port !== proxyPort) return false;
+  return addresses.some((a) => {
+    const n = a.address.toLowerCase();
+    return n === '127.0.0.1' || n === '::1' || n === '::ffff:127.0.0.1' || n === '::ffff:7f00:1' || n === '0.0.0.0' || n === '::';
+  });
+}
+
+async function connectPinned(
+  addresses: ResolvedAddress[],
+  port: number,
+  timeoutMs = IDLE_TIMEOUT_MS,
+): Promise<import('node:net').Socket> {
+  if (!addresses.length) throw new Error('no resolved addresses to connect to');
+  const { connect } = await import('node:net');
+  let lastErr: Error | null = null;
+  for (const addr of addresses) {
+    try {
+      const sock = await new Promise<import('node:net').Socket>((resolveConn, rejectConn) => {
+        const s = connect({ host: addr.address, port, family: addr.family });
+        const onTimeout = () => {
+          s.destroy(new Error(`no response from ${addr.address}:${port} in ${timeoutMs / 1000} s`));
+        };
+        const onError = (err: Error) => {
+          s.removeListener('connect', onConnect);
+          s.removeListener('timeout', onTimeout);
+          s.destroy();
+          rejectConn(err);
+        };
+        const onConnect = () => {
+          s.removeListener('error', onError);
+          s.setTimeout(timeoutMs, () => s.destroy());
+          resolveConn(s);
+        };
+        s.setTimeout(timeoutMs, onTimeout);
+        s.once('error', onError);
+        s.once('connect', onConnect);
+      });
+      return sock;
+    } catch (e) {
+      lastErr = e instanceof Error ? e : new Error(String(e));
+    }
+  }
+  throw lastErr ?? new Error(`could not connect to port ${port}`);
+}
+
+async function connectViaUpstreamProxy(proxy: URL, host: string, port: number): Promise<import('node:net').Socket> {
+  const { request: httpRequest } = await import('node:http');
+  const target = `${host.includes(':') ? `[${host}]` : host}:${port}`;
+  const auth = proxyAuthorization(proxy);
+  return new Promise((resolveTunnel, rejectTunnel) => {
+    const req = httpRequest({
+      host: proxy.hostname.replace(/^\[|\]$/g, ''),
+      port: Number(proxy.port) || 80,
+      method: 'CONNECT',
+      path: target,
+      headers: { host: target, ...(auth ? { 'proxy-authorization': auth } : {}) },
+      agent: false,
+    });
+    req.setTimeout(IDLE_TIMEOUT_MS, () => req.destroy(new Error(`no answer from proxy ${proxy.host}`)));
+    req.on('error', (e) => rejectTunnel(new Error(`could not reach proxy ${proxy.host}: ${e.message}`)));
+    req.on('connect', (res, socket, head) => {
+      if (res.statusCode !== 200) {
+        socket.destroy();
+        rejectTunnel(new Error(`proxy ${proxy.host} refused tunnel to ${target} (${res.statusCode ?? 0})`));
+        return;
+      }
+      if (head && head.length > 0) socket.unshift(head);
+      socket.setTimeout(IDLE_TIMEOUT_MS, () => socket.destroy());
+      resolveTunnel(socket);
+    });
+    req.end();
+  });
+}
+
+/**
+ * Local validating HTTP/CONNECT proxy on IPv4 loopback for isolated browser pages.
+ * Every HTTP request and HTTPS/WS `CONNECT` tunnel resolves and validates the target
+ * once via `checkUrl()`, then connects directly to the validated literal IP address
+ * so DNS rebinding between guard check and browser socket connect cannot reach
+ * private, loopback, or metadata endpoints.
+ */
+export async function createPinnedBrowserProxy(): Promise<PinnedBrowserProxy> {
+  const { createServer, Agent, request: httpRequest } = await import('node:http');
+  const activeSockets = new Set<import('node:net').Socket>();
+  let refusal: UnsafeUrlError | null = null;
+  let proxyPort = 0;
+
+  const track = (socket: import('node:net').Socket) => {
+    activeSockets.add(socket);
+    socket.once('close', () => { activeSockets.delete(socket); });
+  };
+
+  const server = createServer((clientReq, clientRes) => {
+    void (async () => {
+      let target: URL;
+      let addresses: CheckedAddresses;
+      try {
+        target = new URL(clientReq.url || '');
+        if (target.protocol !== 'http:') {
+          throw new UnsafeUrlError(`refused ${target.href} — only http requests are proxied.`);
+        }
+        addresses = await checkUrl(target);
+        const port = Number(target.port) || 80;
+        if (isSelfProxyLoop(addresses, port, proxyPort)) {
+          throw new UnsafeUrlError(`refused ${target.href} — loopback proxy recursion is not allowed.`);
+        }
+      } catch (e) {
+        if (e instanceof UnsafeUrlError) refusal = e;
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!clientRes.headersSent && !clientRes.destroyed) {
+          clientRes.writeHead(403, { 'content-type': 'text/plain', 'x-pinepaper-blocked': '1', connection: 'close' });
+          clientRes.end(msg);
+        } else {
+          clientRes.destroy();
+        }
+        return;
+      }
+
+      const headers: Record<string, string | string[]> = {};
+      for (const [k, v] of Object.entries(clientReq.headers)) {
+        if (v === undefined) continue;
+        const lower = k.toLowerCase();
+        if (lower === 'proxy-connection' || lower === 'proxy-authorization' || lower === 'keep-alive' || lower === 'connection') continue;
+        headers[lower] = v;
+      }
+      headers.host = target.host;
+      headers.connection = 'close';
+
+      let upstreamSocket: import('node:net').Socket | null = null;
+      try {
+        const port = Number(target.port) || 80;
+        let options: import('node:http').RequestOptions;
+        if (addresses.viaProxy) {
+          const auth = proxyAuthorization(addresses.viaProxy);
+          if (auth) headers['proxy-authorization'] = auth;
+          options = {
+            host: addresses.viaProxy.hostname.replace(/^\[|\]$/g, ''),
+            port: Number(addresses.viaProxy.port) || 80,
+            path: target.href,
+            method: clientReq.method || 'GET',
+            headers,
+            agent: false,
+          };
+        } else {
+          upstreamSocket = await connectPinned(addresses, port);
+          track(upstreamSocket);
+          const pinnedAgent = Object.assign(new Agent({ keepAlive: false }), { createConnection: () => upstreamSocket! });
+          options = {
+            hostname: target.hostname.replace(/^\[|\]$/g, ''),
+            port,
+            path: `${target.pathname}${target.search}`,
+            method: clientReq.method || 'GET',
+            headers,
+            agent: pinnedAgent,
+          };
+        }
+
+        const upstreamReq = httpRequest(options, (upstreamRes) => {
+          if (clientRes.destroyed) {
+            upstreamRes.destroy();
+            return;
+          }
+          const respHeaders = { ...upstreamRes.headers, connection: 'close' };
+          clientRes.writeHead(upstreamRes.statusCode || 502, upstreamRes.statusMessage, respHeaders);
+          upstreamRes.pipe(clientRes);
+        });
+        upstreamReq.setTimeout(IDLE_TIMEOUT_MS, () => upstreamReq.destroy(new Error('upstream timeout')));
+        upstreamReq.on('error', (err) => {
+          if (upstreamSocket && !upstreamSocket.destroyed) upstreamSocket.destroy();
+          if (!clientRes.headersSent && !clientRes.destroyed) {
+            clientRes.writeHead(502, { 'content-type': 'text/plain', connection: 'close' });
+            clientRes.end(err.message);
+          } else if (!clientRes.destroyed) {
+            clientRes.destroy();
+          }
+        });
+        clientReq.on('aborted', () => {
+          upstreamReq.destroy();
+          if (upstreamSocket && !upstreamSocket.destroyed) upstreamSocket.destroy();
+        });
+        clientReq.pipe(upstreamReq);
+      } catch (e) {
+        if (upstreamSocket && !upstreamSocket.destroyed) upstreamSocket.destroy();
+        if (!clientRes.headersSent && !clientRes.destroyed) {
+          clientRes.writeHead(502, { 'content-type': 'text/plain', connection: 'close' });
+          clientRes.end(e instanceof Error ? e.message : String(e));
+        } else if (!clientRes.destroyed) {
+          clientRes.destroy();
+        }
+      }
+    })();
+  });
+
+  server.on('connection', (socket) => { track(socket); });
+
+  server.on('connect', (req, clientSocket, head) => {
+    const netClient = clientSocket as import('node:net').Socket;
+    track(netClient);
+    let clientGone = false;
+    const onClientGone = () => { clientGone = true; };
+    netClient.once('close', onClientGone);
+    netClient.once('error', () => { clientGone = true; netClient.destroy(); });
+
+    void (async () => {
+      const auth = parseConnectAuthority(req.url || '');
+      if (!auth) {
+        if (!clientGone && netClient.writable) netClient.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+        else netClient.destroy();
+        return;
+      }
+
+      let addresses: CheckedAddresses;
+      try {
+        const hostForUrl = auth.host.includes(':') ? `[${auth.host}]` : auth.host;
+        addresses = await checkUrl(new URL(`https://${hostForUrl}:${auth.port}/`));
+        if (isSelfProxyLoop(addresses, auth.port, proxyPort)) {
+          throw new UnsafeUrlError(`refused ${auth.host}:${auth.port} — loopback proxy recursion is not allowed.`);
+        }
+      } catch (e) {
+        if (e instanceof UnsafeUrlError) refusal = e;
+        if (!clientGone && netClient.writable) netClient.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        else netClient.destroy();
+        return;
+      }
+
+      let upstream: import('node:net').Socket;
+      try {
+        upstream = addresses.viaProxy
+          ? await connectViaUpstreamProxy(addresses.viaProxy, auth.host, auth.port)
+          : await connectPinned(addresses, auth.port);
+      } catch {
+        if (!clientGone && netClient.writable) netClient.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+        else netClient.destroy();
+        return;
+      }
+
+      track(upstream);
+      netClient.removeListener('close', onClientGone);
+      if (clientGone || netClient.destroyed) {
+        upstream.destroy();
+        return;
+      }
+
+      const closeBoth = () => {
+        if (!netClient.destroyed) netClient.destroy();
+        if (!upstream.destroyed) upstream.destroy();
+      };
+      netClient.on('error', closeBoth);
+      upstream.on('error', closeBoth);
+      netClient.on('close', () => { if (!upstream.destroyed) upstream.destroy(); });
+      upstream.on('close', () => { if (!netClient.destroyed) netClient.destroy(); });
+
+      netClient.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head && head.length > 0) upstream.write(head);
+      netClient.pipe(upstream);
+      upstream.pipe(netClient);
+    })();
+  });
+
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', rejectListen);
+      resolveListen();
+    });
+  });
+
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') {
+    await new Promise<void>((r) => server.close(() => r()));
+    throw new Error('Pinned browser proxy failed to bind an IPv4 loopback port');
+  }
+  proxyPort = addr.port;
+
+  return {
+    url: `http://127.0.0.1:${addr.port}`,
+    lastRefusal: () => refusal,
+    clearRefusal: () => { refusal = null; },
+    close: () => {
+      for (const s of activeSockets) {
+        if (!s.destroyed) s.destroy();
+      }
+      activeSockets.clear();
+      return new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    },
   };
 }

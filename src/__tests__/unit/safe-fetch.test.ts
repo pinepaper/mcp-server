@@ -17,7 +17,8 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { handleToolCall, resolveImageSource, resolveMediaSource } from '../../tools/handlers.js';
-import { safeFetch, safeFetchDeps, classifyAddress, UnsafeUrlError } from '../../utils/safe-fetch.js';
+import { safeFetch, safeFetchDeps, classifyAddress, UnsafeUrlError, createPinnedBrowserProxy } from '../../utils/safe-fetch.js';
+import { connect as netConnect } from 'node:net';
 
 const PNG_1PX = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -139,6 +140,50 @@ describe('address classes', () => {
   it('passes public addresses', () => {
     for (const a of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808']) {
       expect([a, classifyAddress(a)]).toEqual([a, null]);
+    }
+  });
+
+  it('classifies IPv4-translated, Teredo, ISATAP, NAT64, IPv4-compatible, and 6to4 metadata & private forms', () => {
+    const metadataCases = [
+      '169.254.170.23',
+      '192.0.0.192',
+      '::ffff:0:169.254.169.254',
+      '::ffff:0:a9fe:a9fe',
+      '2001:0:4136:e378:8000:63bf:5601:5601', // Teredo client = 169.254.169.254
+      '2001:0:a9fe:a9fe:0:0:f7f7:f7f7',       // Teredo server = 169.254.169.254
+      '::169.254.169.254',
+      '::a9fe:a9fe',
+      '64:ff9b:1::169.254.169.254',
+      '64:ff9b::169.254.169.254',
+      '2002:a9fe:a9fe::1',
+      '2600::5efe:169.254.169.254',
+      '2600::200:5efe:169.254.169.254',
+    ];
+    for (const a of metadataCases) {
+      expect([a, classifyAddress(a)]).toEqual([a, 'metadata']);
+    }
+
+    const privateCases = [
+      '::ffff:0:127.0.0.1',
+      '::ffff:0:10.0.0.1',
+      '::ffff:0:8.8.8.8',                     // RFC 2765 SIIT non-global prefix
+      '2001:0:4136:e378:8000:63bf:80ff:fffe', // Teredo client = 127.0.0.1
+      '2001:0:4136:e378:8000:63bf:f7f7:f7f7', // RFC 4380 Teredo prefix
+      '2600::5efe:127.0.0.1',                 // ISATAP with loopback IPv4
+    ];
+    for (const a of privateCases) {
+      expect([a, classifyAddress(a)]).toEqual([a, 'private']);
+    }
+  });
+
+  it('still refuses Teredo and IPv4-translated metadata URLs with the private-network opt-in', async () => {
+    process.env.PINEPAPER_ALLOW_PRIVATE_NETWORK = '1';
+    for (const url of [
+      'http://[::ffff:0:169.254.169.254]/latest/meta-data/',
+      'http://[2001:0:4136:e378:8000:63bf:5601:5601]/latest/meta-data/',
+      'http://[2600::5efe:169.254.169.254]/latest/meta-data/',
+    ]) {
+      await expect(safeFetch(url)).rejects.toBeInstanceOf(UnsafeUrlError);
     }
   });
 });
@@ -348,5 +393,114 @@ describe('the node transport carries bodies, headers and redirects (node)', () =
       expect(r.b).toBe(200);
       expect(r.bBody.method).toBe('GET');
     });
+  });
+});
+
+function proxyHttpGet(proxyUrl: string, targetUrl: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  const p = new URL(proxyUrl);
+  const t = new URL(targetUrl);
+  return new Promise((resolveReq, rejectReq) => {
+    const sock = netConnect(Number(p.port), p.hostname, () => {
+      sock.write(`GET ${targetUrl} HTTP/1.1\r\nHost: ${t.host}\r\nConnection: close\r\n\r\n`);
+    });
+    let raw = '';
+    sock.setEncoding('utf8');
+    sock.on('data', (c: string) => { raw += c; });
+    sock.on('end', () => {
+      const split = raw.indexOf('\r\n\r\n');
+      const head = split === -1 ? raw : raw.slice(0, split);
+      const body = split === -1 ? '' : raw.slice(split + 4);
+      const lines = head.split('\r\n');
+      const status = Number((lines[0] || '').split(' ')[1] || 0);
+      const headers: Record<string, string> = {};
+      for (const line of lines.slice(1)) {
+        const idx = line.indexOf(':');
+        if (idx !== -1) headers[line.slice(0, idx).trim().toLowerCase()] = line.slice(idx + 1).trim();
+      }
+      resolveReq({ status, headers, body });
+    });
+    sock.on('error', rejectReq);
+  });
+}
+
+function proxyConnect(proxyUrl: string, authority: string): Promise<number> {
+  const p = new URL(proxyUrl);
+  return new Promise((resolveConn, rejectConn) => {
+    const sock = netConnect(Number(p.port), p.hostname, () => {
+      sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
+    });
+    let raw = '';
+    sock.setEncoding('utf8');
+    sock.on('data', (chunk: string) => {
+      raw += chunk;
+      const lineEnd = raw.indexOf('\r\n');
+      if (lineEnd !== -1) {
+        const status = Number(raw.slice(0, lineEnd).split(' ')[1] || 0);
+        sock.destroy();
+        resolveConn(status);
+      }
+    });
+    sock.on('error', rejectConn);
+  });
+}
+
+describe('createPinnedBrowserProxy blocks private/metadata addresses and DNS rebinding', () => {
+  it('refuses private, metadata, translated/Teredo, and self-loop targets on HTTP and CONNECT', async () => {
+    const proxy = await createPinnedBrowserProxy();
+    try {
+      const proxyPort = new URL(proxy.url).port;
+      for (const target of [
+        `http://127.0.0.1:${proxyPort}/`,
+        'http://169.254.169.254/latest/meta-data/',
+        'http://[::ffff:0:169.254.169.254]/latest/meta-data/',
+        'http://[2001:0:4136:e378:8000:63bf:5601:5601]/latest/meta-data/',
+      ]) {
+        proxy.clearRefusal();
+        const r = await proxyHttpGet(proxy.url, target);
+        expect(r.status).toBe(403);
+        expect(r.headers['x-pinepaper-blocked']).toBe('1');
+        expect(proxy.lastRefusal()).toBeInstanceOf(UnsafeUrlError);
+      }
+
+      for (const auth of [
+        `127.0.0.1:${proxyPort}`,
+        '169.254.169.254:443',
+        '[::ffff:0:169.254.169.254]:443',
+        '[2001:0:4136:e378:8000:63bf:5601:5601]:443',
+      ]) {
+        proxy.clearRefusal();
+        const status = await proxyConnect(proxy.url, auth);
+        expect(status).toBe(403);
+        expect(proxy.lastRefusal()).toBeInstanceOf(UnsafeUrlError);
+      }
+    } finally {
+      await proxy.close();
+    }
+  });
+
+  it('blocks DNS rebinding between preflight check and proxy connection', async () => {
+    hits.length = 0;
+    const proxy = await createPinnedBrowserProxy();
+    try {
+      let calls = 0;
+      safeFetchDeps.lookup = async () => {
+        calls += 1;
+        return calls === 1
+          ? [{ address: '93.184.216.34', family: 4 }]
+          : [{ address: '127.0.0.1', family: 4 }];
+      };
+      const serverPort = (server.address() as { port: number }).port;
+      const targetUrl = `http://rebind.public.test:${serverPort}/img.png`;
+      // Preflight lookup (call 1) returns a public IP; proxy lookup (call 2) flips to 127.0.0.1.
+      const { checkUrl } = await import('../../utils/safe-fetch.js');
+      await checkUrl(targetUrl);
+      proxy.clearRefusal();
+      const res = await proxyHttpGet(proxy.url, targetUrl);
+      expect(res.status).toBe(403);
+      expect(proxy.lastRefusal()).toBeInstanceOf(UnsafeUrlError);
+      expect(hits).toEqual([]);
+    } finally {
+      await proxy.close();
+    }
   });
 });
