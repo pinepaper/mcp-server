@@ -757,6 +757,7 @@ export class PinePaperBrowserController {
   private readonly hasExplicitStudioUrl: boolean;
   private readonly disableDaemonAttach: boolean;
   private readonly keepWarm: boolean;
+  private preLaunchExitListeners: Set<(...args: unknown[]) => void> | null = null;
   private attachedToDaemon = false;
   private localStudioClose: (() => Promise<void>) | null = null;
   private desktopAuth: { origin: string; token: string } | null = null;
@@ -834,6 +835,7 @@ export class PinePaperBrowserController {
       headless,
       args,
       protocolTimeout: Math.max(this.config.timeout, MIN_PROTOCOL_TIMEOUT_MS),
+      ...(this.keepWarm ? { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false } : {}),
     };
   }
 
@@ -1210,6 +1212,9 @@ export class PinePaperBrowserController {
       await this.ensureStudioSource();
 
       console.error('[PinePaper] Launching browser...');
+      this.preLaunchExitListeners = this.keepWarm
+        ? new Set(process.listeners('exit') as Array<(...args: unknown[]) => void>)
+        : null;
       this.browser = await puppeteer.launch(
         this.launchOptions(
           this.config.headless,
@@ -1387,6 +1392,7 @@ export class PinePaperBrowserController {
     this.idleSession = null;
     if (this.browser) {
       if (this.attachedToDaemon) {
+        this.preLaunchExitListeners = null;
         await this.browser.disconnect().catch(() => {});
       } else if (this.keepWarm && !this.localStudioClose) {
         const ws = this.wsEndpoint;
@@ -1414,18 +1420,32 @@ export class PinePaperBrowserController {
               lastUsedAt: nowIso,
               headless: this.config.headless,
             });
+            // Puppeteer (@puppeteer/browsers) registers a process 'exit' listener that
+            // SIGKILLs the spawned browser when the launching CLI exits. Detach any exit
+            // hook added during launch so `--warm` keeps Chrome alive across CLI calls.
+            if (this.preLaunchExitListeners) {
+              for (const listener of process.listeners('exit') as Array<(...args: unknown[]) => void>) {
+                if (!this.preLaunchExitListeners.has(listener)) {
+                  process.off('exit', listener as NodeJS.ExitListener);
+                }
+              }
+              this.preLaunchExitListeners = null;
+            }
             proc.unref?.();
             proc.stdin?.unref?.();
             proc.stdout?.unref?.();
             proc.stderr?.unref?.();
             await this.browser.disconnect().catch(() => {});
           } catch {
+            this.preLaunchExitListeners = null;
             await this.closeBrowserSafely(this.browser);
           }
         } else {
+          this.preLaunchExitListeners = null;
           await this.closeBrowserSafely(this.browser);
         }
       } else {
+        this.preLaunchExitListeners = null;
         await this.closeBrowserSafely(this.browser);
       }
     }
@@ -2147,6 +2167,9 @@ export class PinePaperBrowserController {
       await this.ensureStudioSource();
 
       console.error(`[PinePaper] Launching browser in agent mode (headless: ${useHeadless})...`);
+      this.preLaunchExitListeners = this.keepWarm
+        ? new Set(process.listeners('exit') as Array<(...args: unknown[]) => void>)
+        : null;
       this.browser = await puppeteer.launch(
         this.launchOptions(
           useHeadless,
