@@ -5524,7 +5524,7 @@ export const ProStudioInputSchema = z.object({
   action: z.enum(['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'])
     .describe("'audit_craft' (score the scene's craft decisions) · 'enrich_craft' (fill the gaps the audit finds) · 'kinematics_chart' · 'pde_panel' · 'handwriting'"),
   intent: z.string().optional().describe('audit_craft / enrich_craft: what the piece is for (e.g. "product hero"); shapes which rules apply.'),
-  mode: z.string().optional().describe("audit_craft / enrich_craft: '2d', '3d' or 'video' — what the rules check."),
+  mode: z.string().optional().describe("audit_craft / enrich_craft: '2d', '3d' or 'video' — what the rules check. pde_panel: 'eckart' draws the Eckart-Young low-rank approximation still; leave it out for the panel that evolves on scene time."),
   apply: z.boolean().optional().describe('enrich_craft: false returns the decisions without changing the scene (default true: the enriched graph is built on the canvas).'),
   includeJsonLd: z.boolean().optional().describe('enrich_craft: also return the enriched JSON-LD document (it can be large).'),
   chart: z.object({
@@ -5538,6 +5538,8 @@ export const ProStudioInputSchema = z.object({
   bindings: z.record(z.string(), z.unknown()).optional().describe('kinematics_chart: drive 3D world nodes from the mechanism on scene time — { crankId?, flywheelId?, flywheelOffset?, pistons?: [ids], rods?: [ids], crankPins?: [ids], origin?: [x, y, z] }. Needs a world.'),
   width: z.number().int().min(320).max(4096).optional().describe('pde_panel: pixels (default 1280).'),
   height: z.number().int().min(240).max(4096).optional().describe('pde_panel: pixels (default 720).'),
+  x: z.number().optional().describe("pde_panel with mode 'eckart': the panel's centre x (default half its width)."),
+  y: z.number().optional().describe("pde_panel with mode 'eckart': the panel's centre y (default half its height)."),
   text: z.string().min(1).max(2000).optional().describe('handwriting: what to write.'),
   handwriting: z.object({
     x: z.number().optional(), y: z.number().optional(),
@@ -5550,7 +5552,9 @@ export const ProStudioInputSchema = z.object({
   }).passthrough().optional().describe('handwriting: placement and hand.'),
 }).strict()
   .refine((v) => v.action !== 'handwriting' || !!v.text, { message: 'handwriting requires text', path: ['text'] })
-  .refine((v) => v.action !== 'kinematics_chart' || !!v.chart, { message: 'kinematics_chart requires chart { type, … }', path: ['chart'] });
+  .refine((v) => v.action !== 'kinematics_chart' || !!v.chart, { message: 'kinematics_chart requires chart { type, … }', path: ['chart'] })
+  .refine((v) => v.action !== 'pde_panel' || v.mode === undefined || v.mode === 'eckart', { message: "pde_panel mode is 'eckart' or left out", path: ['mode'] })
+  .refine((v) => (v.x === undefined && v.y === undefined) || (v.action === 'pde_panel' && v.mode === 'eckart'), { message: "x and y place an 'eckart' pde_panel; other pieces take their own placement", path: ['x'] });
 export type ProStudioInput = z.infer<typeof ProStudioInputSchema>;
 
 // =============================================================================

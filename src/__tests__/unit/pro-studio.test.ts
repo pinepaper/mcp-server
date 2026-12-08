@@ -99,3 +99,44 @@ describe('pinepaper_pro_studio', () => {
     expect(ProStudioInputSchema.safeParse({ action: 'handwriting' }).success).toBe(false);
   });
 });
+
+describe('pieces the studio registers itself', () => {
+  const noReg = () => { throw new Error('registered twice'); };
+
+  it('takes the itemId the studio returns, and registers only for an older studio', () => {
+    const root = {};
+    expect(world({ action: 'blueprint_overlay', overlay: {} }, { _world3d: {}, createBlueprintOverlay: () => ({ root, itemId: 'item_3' }), registerItem: noReg }))
+      .toEqual({ success: true, itemId: 'item_3' });
+    expect(pro({ action: 'kinematics_chart', chart: { type: 'crank_slider' } }, { createKinematicsChart: () => ({ root, rect: {}, itemId: 'item_4' }), registerItem: noReg }).itemId).toBe('item_4');
+    expect(pro({ action: 'pde_panel' }, { createPdePanel: () => ({ raster: {}, id: 'cb', itemId: 'item_5' }), registerItem: noReg }).itemId).toBe('item_5');
+    expect(pro({ action: 'pde_panel' }, { createPdePanel: () => ({ raster: {}, id: 'cb' }), registerItem: () => 'item_6' }).itemId).toBe('item_6');
+  });
+
+  it("keeps the studio's handwriting group instead of regrouping its strokes", () => {
+    let grouped = 0;
+    class Group { name = ''; constructor() { grouped++; } }
+    const app = { synthesizeHandwriting: () => ({ items: [{}, {}], strokes: [1, 2], itemId: 'item_7' }), registerItem: noReg };
+    expect(pro({ action: 'handwriting', text: 'hi' }, app, { Group }).itemId).toBe('item_7');
+    expect(grouped).toBe(0);
+    const older = { synthesizeHandwriting: () => ({ items: [{}, {}] }), registerItem: () => 'item_8' };
+    expect(pro({ action: 'handwriting', text: 'hi' }, older, { Group }).itemId).toBe('item_8');
+    expect(grouped).toBe(1);
+  });
+
+  it("draws the Eckart-Young panel with its size and centre, and reports it without the matrices", () => {
+    const seen: unknown[] = [];
+    const app = { createPdePanel: (o: unknown) => { seen.push(o); return { raster: {}, itemId: 'item_9', width: 640, height: 360, rows: 72, cols: 72, svd: { U: new Float64Array(9) }, approximations: [{}, {}, {}], equation: 'A_k' }; } };
+    const r = pro({ action: 'pde_panel', mode: 'eckart', width: 640, height: 360, x: 400, y: 300 }, app);
+    expect(seen).toEqual([{ mode: 'eckart', width: 640, height: 360, x: 400, y: 300 }]);
+    expect(r).toEqual({ success: true, itemId: 'item_9', mode: 'eckart', size: { width: 640, height: 360 }, matrix: { rows: 72, cols: 72 }, approximations: 3, equation: 'A_k' });
+    expect(pro({ action: 'pde_panel', mode: 'eckart' }, { createPdePanel: () => ({ rows: 72 }) }).error).toContain('older than this mode');
+  });
+
+  it("the schema keeps mode 'eckart' and x, y to the PDE panel", () => {
+    const ok = (v: Record<string, unknown>) => ProStudioInputSchema.safeParse(v).success;
+    expect(ok({ action: 'pde_panel', mode: 'eckart', x: 10 })).toBe(true);
+    expect(ok({ action: 'pde_panel', mode: 'video' })).toBe(false);
+    expect(ok({ action: 'pde_panel', x: 10 })).toBe(false);
+    expect(ok({ action: 'audit_craft', mode: 'video' })).toBe(true);
+  });
+});

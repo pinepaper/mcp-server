@@ -3254,7 +3254,7 @@ ACTIONS:
 - audit_craft: { intent?, mode? ('2d' | '3d' | 'video') } → { score, grade, passed, issueCount, issues } — checks the scene's design graph for missing craft decisions (lighting, depth, motion, hierarchy …). Reads only.
 - enrich_craft: { intent?, mode?, apply? (default true), includeJsonLd? } → { appliedCount, decisions, before, after } — fills the gaps the audit finds and rebuilds the scene from the enriched graph; apply: false returns the decisions without changing anything.
 - kinematics_chart: { chart: { type: 'crank_slider' | 'planetary_gear' | 'cam_follower', …dimensions }, rect?, theme? ('drafting_paper' | 'blueprint_cyan'), title?, bindings? } → { itemId } — position, velocity and acceleration over one cycle. bindings drive 3D world nodes (crank, flywheel, pistons, rods) from the same mechanism on scene time.
-- pde_panel: { width?, height? } → { itemId } — a panel of partial-differential-equation fields (heat, waves, reaction-diffusion) that evolves on scene time, so a video export shows it moving.
+- pde_panel: { width?, height? } → { itemId } — a panel of partial-differential-equation fields (heat, waves, reaction-diffusion) that evolves on scene time, so a video export shows it moving. With mode: 'eckart' (and x?, y? for its centre) it draws the Eckart-Young low-rank approximation still instead.
 - handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes.
 
 Every drawn piece is a canvas item: move, restyle, delete, save and undo it by its itemId.`,
@@ -3263,7 +3263,7 @@ Every drawn piece is a canvas item: move, restyle, delete, save and undo it by i
       properties: {
         action: { type: 'string', enum: ['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'] },
         intent: { type: 'string', description: 'audit_craft / enrich_craft: what the piece is for.' },
-        mode: { type: 'string', description: "audit_craft / enrich_craft: '2d', '3d' or 'video'." },
+        mode: { type: 'string', description: "audit_craft / enrich_craft: '2d', '3d' or 'video'. pde_panel: 'eckart' for the Eckart-Young still." },
         apply: { type: 'boolean', description: 'enrich_craft: false = decisions only.' },
         includeJsonLd: { type: 'boolean', description: 'enrich_craft: also return the enriched JSON-LD.' },
         chart: { type: 'object', description: "kinematics_chart: { type ('crank_slider' | 'planetary_gear' | 'cam_follower'), crankRadius?, rodLength?, cylinders?, cylinderSpacing?, omega?, sampleCount?, planetCount?, orbitRadius?, baseRadius?, lift? }" },
@@ -3273,6 +3273,8 @@ Every drawn piece is a canvas item: move, restyle, delete, save and undo it by i
         bindings: { type: 'object', description: 'kinematics_chart: { crankId?, flywheelId?, flywheelOffset?, pistons?, rods?, crankPins?, origin? } — 3D world node ids.' },
         width: { type: 'integer', minimum: 320, maximum: 4096, description: 'pde_panel: pixels (default 1280).' },
         height: { type: 'integer', minimum: 240, maximum: 4096, description: 'pde_panel: pixels (default 720).' },
+        x: { type: 'number', description: "pde_panel with mode 'eckart': centre x." },
+        y: { type: 'number', description: "pde_panel with mode 'eckart': centre y." },
         text: { type: 'string', description: 'handwriting: what to write.' },
         handwriting: { type: 'object', description: 'handwriting: { x?, y?, fontSize?, maxWidth?, slant?, letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, startTime?, color? }' },
       },
