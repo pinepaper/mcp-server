@@ -5499,9 +5499,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (mayProduceMp4 && input.audioCodec === 'aac') {
           await maybeEnsureFfmpegConsent('re-encode Opus audio to AAC when the browser lacks an AAC encoder');
         }
-        const wantsStudioEncoder = (input.encoder === 'x264' || input.encoder === 'x265') && !input.estimateOnly && mayProduceMp4;
+        const wantsStudioEncoder = (input.encoder === 'x264' || input.encoder === 'x265' || input.encoder === 'x265-10bit') && !input.estimateOnly && mayProduceMp4;
         if (wantsStudioEncoder) {
-          await maybeEnsureFfmpegConsent(`encode the MP4 with ${input.encoder === 'x265' ? 'libx265' : 'libx264'} via FFmpeg`);
+          await maybeEnsureFfmpegConsent(`encode the MP4 with ${input.encoder === 'x264' ? 'libx264' : 'libx265'} via FFmpeg`);
           if (!(await hasFfmpeg())) {
             const why = (await ffmpegUnavailableWhy()) ?? 'ffmpeg was not found on PATH';
             return errorResult(
@@ -5657,6 +5657,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
             const studioEnc = await reencodeWithStudioEncoder(filePath, format, {
               encoder: input.encoder,
+              codec: input.codec,
               bitrate: input.bitrate,
               enforceBitrate: input.enforceBitrate,
             });
@@ -5749,6 +5750,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             if (delivery.action === 'transcoded') markAudioDelivered(exportResult);
             const studioEnc = await reencodeWithStudioEncoder(filePath, format, {
               encoder: input.encoder,
+              codec: input.codec,
               bitrate: input.bitrate,
               enforceBitrate: input.enforceBitrate,
             });

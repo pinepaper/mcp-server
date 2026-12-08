@@ -125,7 +125,9 @@ export const browserCommand: CliCommand = {
       }
 
       // sub === 'start': launch warm headless Chrome, pre-warm ExportEngine, write discovery file, wait until signal or idle-timeout
-      const idleTimeoutSec = numFlag(parsed.parsed.flags, 'idle-timeout') ?? 0;
+      const rawIdleEnv = Number(env('PINEPAPER_WARM_IDLE_SECONDS'));
+      const idleTimeoutSec = numFlag(parsed.parsed.flags, 'idle-timeout')
+        ?? (Number.isFinite(rawIdleEnv) && rawIdleEnv > 0 ? rawIdleEnv : 0);
       const controller = new PinePaperBrowserController({
         ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}),
         headless: true,
@@ -142,12 +144,15 @@ export const browserCommand: CliCommand = {
         else console.error(`pinepaper-mcp browser daemon start: ${msg}`);
         return 1;
       }
+      const nowIso = new Date().toISOString();
       const record = {
         wsEndpoint,
         studioUrl: controller.studioUrl,
         ...(studioDir ? { studioDir: resolvePath(studioDir) } : {}),
         pid: process.pid,
-        startedAt: new Date().toISOString(),
+        startedAt: nowIso,
+        lastUsedAt: nowIso,
+        ...(idleTimeoutSec > 0 && Number.isFinite(idleTimeoutSec) ? { idleTimeoutSec } : {}),
         headless: true,
       };
       writeBrowserDaemon(record, daemonPath);
@@ -188,8 +193,22 @@ export const browserCommand: CliCommand = {
         process.on('SIGINT', onSignal);
         process.on('SIGTERM', onSignal);
         if (idleTimeoutSec > 0 && Number.isFinite(idleTimeoutSec)) {
-          idleTimer = setTimeout(() => { void cleanup(); }, idleTimeoutSec * 1000);
-          (idleTimer as { unref?: () => void }).unref?.();
+          const idleMs = idleTimeoutSec * 1000;
+          const scheduleIdleCheck = (delayMs: number) => {
+            idleTimer = setTimeout(() => {
+              const latest = readBrowserDaemon(daemonPath);
+              const lastTs = Date.parse(latest?.lastUsedAt || latest?.startedAt || nowIso);
+              const elapsed = Number.isFinite(lastTs) ? (Date.now() - lastTs) : idleMs;
+              const remaining = idleMs - elapsed;
+              if (remaining > 500) {
+                scheduleIdleCheck(remaining);
+                return;
+              }
+              void cleanup();
+            }, delayMs);
+            (idleTimer as { unref?: () => void }).unref?.();
+          };
+          scheduleIdleCheck(idleMs);
         }
       });
       return 0;

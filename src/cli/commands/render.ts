@@ -34,7 +34,8 @@ OPTIONS:
   --codec <name>            MP4 codec: h264 (default), hevc, h265, hevc10, h265-10bit, hevc-10bit, av1
   --color-space <cs>        MP4 color space: bt709 or bt709-limited
   --deband                  Smooth banding across gradients during MP4/WebM export
-  --encoder <name>          MP4 encoder: browser (default), x264, or x265 (requires PINEPAPER_ALLOW_FFMPEG=1)
+  --encoder <name>          MP4 encoder: browser (default), x264, x265, or x265-10bit (requires PINEPAPER_ALLOW_FFMPEG=1)
+  --warm                    Keep launched Chrome alive as a warm daemon for subsequent CLI runs (with --studio-url)
   --deterministic           Request deterministic frame timing & encode
   --audio-codec <any|aac>   Require AAC audio for MP4 (fails fast if unavailable)
   --allow-code              Allow custom relations/hooks in loaded scene
@@ -125,6 +126,7 @@ export const renderCommand: CliCommand = {
       'color-space': { type: 'string' },
       deband: { type: 'boolean' },
       encoder: { type: 'string' },
+      warm: { type: 'boolean' },
       deterministic: { type: 'boolean' },
       'audio-codec': { type: 'string' },
       'allow-code': { type: 'boolean' },
@@ -157,8 +159,8 @@ export const renderCommand: CliCommand = {
     }
 
     const encoderRaw = strFlag(parsed.parsed.flags, 'encoder')?.toLowerCase();
-    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265') {
-      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, or x265.`, 2);
+    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265' && encoderRaw !== 'x265-10bit') {
+      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, x265, or x265-10bit.`, 2);
     }
 
     const codecRaw = strFlag(parsed.parsed.flags, 'codec')?.toLowerCase();
@@ -187,6 +189,7 @@ export const renderCommand: CliCommand = {
     const allowCode = boolFlag(parsed.parsed.flags, 'allow-code') === true;
     const allowLocalFiles = boolFlag(parsed.parsed.flags, 'allow-local-files') === true;
     const studioUrl = strFlag(parsed.parsed.flags, 'studio-url');
+    const keepWarm = boolFlag(parsed.parsed.flags, 'warm') === true ? true : undefined;
     const stale = boolFlag(parsed.parsed.flags, 'allow-stale-build') === true ? { allowStaleBuild: true } : {};
     const platform = strFlag(parsed.parsed.flags, 'platform') || cfg.platform || 'auto';
     // The manifest's fps and duration describe its video. A still (png, pdf) has neither, and the export refuses an
@@ -196,7 +199,7 @@ export const renderCommand: CliCommand = {
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
 
     try {
-      const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles }, async (_ctl, handlerOpts) => {
+      const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles, keepWarm }, async (_ctl, handlerOpts) => {
         const loaded = await loadSceneIntoStudio(input, handlerOpts, allowCode);
         if (!loaded.ok) return { ok: false as const, error: loaded.error || 'Scene load failed', loadMs: loaded.loadMs };
 

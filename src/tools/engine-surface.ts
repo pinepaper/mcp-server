@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 8a5a482b986d4de51f0531c16e664213e9e68c8f
- * sha256:    4241e11eed4e576dc61d6e45c491a7729849e33ea37e511dfc260eccc28ed84e   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 8cd34de2729e5091c3c2b77a8def96ec02c09b39
+ * sha256:    d65c338f212a966cf951427467f0c654745f0a3a618b1169f4ab083d1073a44e   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1734 names, from FxTool/js/PinePaper.js. */
+/** 1735 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -415,6 +415,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _refreshViewConstantOverlays: 'method',
   _regenerateForResize: 'method',
   _registerBootRelationRules: 'method',
+  _registerProStudioItem: 'method',
   _registerWorldNode: 'method',
   _relationPresetCache: 'property',
   _releaseGeneratorsWithoutOutput: 'method',

@@ -12,10 +12,11 @@ import { basename, dirname, extname, join, resolve as resolvePath } from 'node:p
 import type { BitrateCapOutcome, BitrateMeasure, ColourTags, DeliveredSummary } from './export-bitrate-cap.js';
 import { ffmpegUnavailableWhy, hasFfmpeg, runFfmpegTool, sha256OfFile } from './export-file-receipt.js';
 
-export type StudioEncoderChoice = 'browser' | 'x264' | 'x265';
+export type StudioEncoderChoice = 'browser' | 'x264' | 'x265' | 'x265-10bit';
 
 export interface StudioEncoderRequest {
   encoder?: StudioEncoderChoice;
+  codec?: string;
   bitrate?: number;
   enforceBitrate?: boolean;
   crf?: number;
@@ -23,7 +24,7 @@ export interface StudioEncoderRequest {
 }
 
 export type StudioEncoderOutcome = BitrateCapOutcome & {
-  studioEncoder?: 'x264' | 'x265';
+  studioEncoder?: 'x264' | 'x265' | 'x265-10bit';
   crf?: number;
   preset?: string;
 };
@@ -146,23 +147,41 @@ function toDeliveredSummary(o: ProbeFacts, wantCodec: 'h264' | 'hevc'): Delivere
   };
 }
 
-/** Build the strict argument vector for `x264` or `x265` delivery encoding. Exposed for unit tests. */
+const TEN_BIT_CODECS = new Set(['hevc10', 'h265-10bit', 'hevc-10bit']);
+
+/** True when FFmpeg should encode 10-bit HEVC (`yuv420p10le`, `main10`). */
+export function isTenBitX265(encoder: StudioEncoderChoice | undefined, codec?: string): boolean {
+  if (encoder === 'x265-10bit') return true;
+  return encoder === 'x265' && typeof codec === 'string' && TEN_BIT_CODECS.has(codec.toLowerCase());
+}
+
+/** Build the strict argument vector for `x264`, `x265`, or `x265-10bit` delivery encoding. Exposed for unit tests. */
 export function buildStudioEncoderArgs(
   inputPath: string,
   outputPath: string,
-  opts: { encoder: 'x264' | 'x265'; crf?: number; preset?: string; bitrate?: number; enforceBitrate?: boolean },
+  opts: { encoder: 'x264' | 'x265' | 'x265-10bit'; codec?: string; crf?: number; preset?: string; bitrate?: number; enforceBitrate?: boolean },
 ): string[] {
   const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'fast';
-  const defaultCrf = opts.encoder === 'x265' ? 18 : 16;
+  const tenBit = isTenBitX265(opts.encoder, opts.codec);
+  const useX265 = opts.encoder === 'x265' || opts.encoder === 'x265-10bit';
+  const defaultCrf = useX265 ? 18 : 16;
   const rawCrf = typeof opts.crf === 'number' && Number.isFinite(opts.crf) ? Math.round(opts.crf) : defaultCrf;
   const crf = Math.max(0, Math.min(51, rawCrf));
   const capFlags: string[] = [];
   if (opts.enforceBitrate && validCap(opts.bitrate)) {
     capFlags.push('-maxrate', String(opts.bitrate), '-bufsize', String(opts.bitrate * 2));
   }
-  const codecArgs = opts.encoder === 'x265'
-    ? ['-c:v', 'libx265', '-tag:v', 'hvc1', '-preset', preset, '-crf', String(crf), '-x265-params', 'aq-mode=3:log-level=error']
+  const codecArgs = useX265
+    ? [
+      '-c:v', 'libx265',
+      '-tag:v', 'hvc1',
+      ...(tenBit ? ['-profile:v', 'main10'] : []),
+      '-preset', preset,
+      '-crf', String(crf),
+      '-x265-params', 'aq-mode=3:log-level=error',
+    ]
     : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-x264-params', 'aq-mode=3'];
+  const pixFmt = tenBit ? 'yuv420p10le' : 'yuv420p';
 
   return [
     '-v', 'error',
@@ -172,7 +191,7 @@ export function buildStudioEncoderArgs(
     '-map', '0:v:0',
     '-map', '0:a?',
     ...codecArgs,
-    '-pix_fmt', 'yuv420p',
+    '-pix_fmt', pixFmt,
     '-colorspace', 'bt709',
     '-color_trc', 'bt709',
     '-color_primaries', 'bt709',
@@ -221,10 +240,13 @@ export async function reencodeWithStudioEncoder(
     tmp = join(dir, `${basename(filePath, extname(filePath))}.${encoder}.tmp.mp4`);
 
     const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'fast';
-    const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : (encoder === 'x265' ? 18 : 16);
+    const tenBit = isTenBitX265(encoder, req.codec);
+    const useX265 = encoder === 'x265' || encoder === 'x265-10bit';
+    const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : (useX265 ? 18 : 16);
     const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + Math.round((f.durationS ?? 0) * 5000)));
     const args = buildStudioEncoderArgs(filePath, tmp, {
       encoder,
+      codec: req.codec,
       crf,
       preset,
       bitrate: req.bitrate,
@@ -247,7 +269,7 @@ export async function reencodeWithStudioEncoder(
     }
 
     const outProbe = await probeMp4(tmp);
-    const expectedCodec = encoder === 'x265' ? 'hevc' : 'h264';
+    const expectedCodec = useX265 ? 'hevc' : 'h264';
     const reject = async (why: string): Promise<StudioEncoderOutcome> => {
       if (tmp) await unlink(tmp).catch(() => undefined);
       return {
@@ -281,6 +303,7 @@ export async function reencodeWithStudioEncoder(
       }
       : undefined;
 
+    const encoderLabel: 'libx264' | 'libx265' | 'libx265-10bit' = tenBit ? 'libx265-10bit' : (useX265 ? 'libx265' : 'libx264');
     return {
       action: 'reencoded',
       code: 'reencoded',
@@ -290,10 +313,10 @@ export async function reencodeWithStudioEncoder(
       ...(capBps ? { capBitsPerSecond: capBps } : {}),
       before: withBefore,
       after: afterOut,
-      encoder: encoder === 'x265' ? 'libx265' : 'libx264',
+      encoder: encoderLabel,
       delivered: toDeliveredSummary(o, expectedCodec),
       elapsedMs,
-      note: `Encoded with FFmpeg (${encoder === 'x265' ? 'libx265' : 'libx264'}, preset ${preset}, crf ${crf}, aq-mode=3, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
+      note: `Encoded with FFmpeg (${encoderLabel}, preset ${preset}, crf ${crf}, aq-mode=3, ${tenBit ? 'yuv420p10le ' : ''}bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
     };
   } catch (e) {
     if (tmp) await unlink(tmp).catch(() => undefined);

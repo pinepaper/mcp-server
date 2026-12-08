@@ -27,6 +27,7 @@ describe('export-ffmpeg-encode', () => {
   it('validates encoder enum and rejects non-MP4 formats in AgentExportInputSchema', () => {
     expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x264' }).success).toBe(true);
     expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x265' }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'x265-10bit' }).success).toBe(true);
     expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'browser' }).success).toBe(true);
     const pngFail = AgentExportInputSchema.safeParse({ format: 'png', encoder: 'x264' });
     expect(pngFail.success).toBe(false);
@@ -53,6 +54,16 @@ describe('export-ffmpeg-encode', () => {
     expect(x265Args).toContain('hvc1');
     expect(x265Args).toContain('aq-mode=3:log-level=error');
     expect(x265Args).toContain('bt709');
+    expect(x265Args).toContain('yuv420p');
+
+    const x265TenBitArgs = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'x265-10bit' });
+    expect(x265TenBitArgs).toContain('libx265');
+    expect(x265TenBitArgs).toContain('main10');
+    expect(x265TenBitArgs).toContain('yuv420p10le');
+
+    const x265WithHevc10Args = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'x265', codec: 'hevc10' });
+    expect(x265WithHevc10Args).toContain('main10');
+    expect(x265WithHevc10Args).toContain('yuv420p10le');
   });
 
   it('skips when ffmpeg is unavailable instead of throwing', async () => {

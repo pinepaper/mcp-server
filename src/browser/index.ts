@@ -43,6 +43,7 @@ export {
   defaultBrowserDaemonPath,
   parseLoopbackWsUrl,
   readBrowserDaemon,
+  touchBrowserDaemon,
   writeBrowserDaemon,
   removeBrowserDaemon,
   type BrowserDaemonDiscovery,
