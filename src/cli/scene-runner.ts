@@ -59,6 +59,7 @@ export async function withCliBrowser<T>(
     timeout: opts.timeout,
     waitUntil: 'domcontentloaded',
     governor: env('PINEPAPER_GOVERNOR')?.trim().toLowerCase() !== 'off',
+    preferRenderHarness: opts.headless !== false,
     ...(keepWarm ? { keepWarm: true } : {}),
   });
 

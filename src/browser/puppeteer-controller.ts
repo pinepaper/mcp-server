@@ -358,6 +358,8 @@ export interface BrowserControllerConfig {
   disableDaemonAttach?: boolean;
   /** Leave a newly launched browser alive as a warm daemon on disconnect (when using external/remote Studio URL). */
   keepWarm?: boolean;
+  /** Prefer `/render/index.html` over `/editor` when `PINEPAPER_STUDIO_DIR` provides a lightweight headless harness. */
+  preferRenderHarness?: boolean;
 }
 
 export interface ExecuteCodeOptions {
@@ -757,6 +759,7 @@ export class PinePaperBrowserController {
   private readonly hasExplicitStudioUrl: boolean;
   private readonly disableDaemonAttach: boolean;
   private readonly keepWarm: boolean;
+  private readonly preferRenderHarness: boolean;
   private preLaunchExitListeners: Set<(...args: unknown[]) => void> | null = null;
   private attachedToDaemon = false;
   private localStudioClose: (() => Promise<void>) | null = null;
@@ -767,11 +770,12 @@ export class PinePaperBrowserController {
     this.hasExplicitStudioUrl = Boolean(config.studioUrl?.trim());
     this.disableDaemonAttach = config.disableDaemonAttach === true;
     this.keepWarm = config.keepWarm === true;
-    // Ensure URL points to /editor where the code console and API are available
+    this.preferRenderHarness = config.preferRenderHarness === true;
+    // Ensure URL points to /editor where the code console and API are available (keep explicit /render harness paths intact)
     let studioUrl = config.studioUrl?.trim() || 'https://pinepaper.studio';
     const originalUrl = studioUrl;
 
-    if (!studioUrl.includes('/editor')) {
+    if (!studioUrl.includes('/editor') && !studioUrl.includes('/render')) {
       studioUrl = studioUrl.replace(/\/$/, '') + '/editor';
     }
 
@@ -794,6 +798,7 @@ export class PinePaperBrowserController {
       governor: config.governor ?? true,
       disableDaemonAttach: this.disableDaemonAttach,
       keepWarm: this.keepWarm,
+      preferRenderHarness: this.preferRenderHarness,
     };
 
     console.error(`[PinePaper] Controller initialized:`);
@@ -923,11 +928,43 @@ export class PinePaperBrowserController {
     }
   }
 
+  /**
+   * Expose a temporary host callback on `this.page` (`window[name]`) and guarantee cleanup after `run()` completes.
+   */
+  async withExposedFunction<T>(
+    name: string,
+    fn: (...args: any[]) => unknown,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (!this.page) throw new Error('Not connected to browser');
+    await this.page.exposeFunction(name, fn);
+    try {
+      return await run();
+    } finally {
+      try {
+        await (this.page as unknown as { removeExposedFunction?: (n: string) => Promise<void> }).removeExposedFunction?.(name);
+      } catch { /* ignore */ }
+      await this.page.evaluate((hookName: string) => {
+        try {
+          delete (window as unknown as Record<string, unknown>)[hookName];
+        } catch { /* ignore */ }
+      }, name).catch(() => {});
+    }
+  }
+
   private async ensureStudioSource(): Promise<void> {
     if (this.hasExplicitStudioUrl || this.resolvedSource !== null) return;
     const resolved = await resolveStudioSource();
     this.resolvedSource = resolved.source;
-    const raw = resolved.url.includes('/editor') ? resolved.url : resolved.url.replace(/\/$/, '') + '/editor';
+    const hasRenderHarness =
+      this.preferRenderHarness &&
+      resolved.source === 'studio-dir' &&
+      existsSync(join(resolved.dir, 'render', 'index.html'));
+    const raw = hasRenderHarness
+      ? resolved.url.replace(/\/$/, '') + '/render/index.html'
+      : resolved.url.includes('/editor') || resolved.url.includes('/render')
+        ? resolved.url
+        : resolved.url.replace(/\/$/, '') + '/editor';
     const nextUrl = this.getAgentUrl(raw);
     this.config.studioUrl = nextUrl;
 
@@ -935,6 +972,9 @@ export class PinePaperBrowserController {
       this.localStudioClose = resolved.close;
       this.desktopAuth = null;
       console.error(`[PinePaper] Using local Studio directory: ${resolved.dir} (${resolved.url})`);
+      if (hasRenderHarness) {
+        console.error('[PinePaper] Using lightweight headless render harness (/render/index.html)');
+      }
     } else if (resolved.source === 'desktop-app') {
       this.desktopAuth = { origin: new URL(resolved.url).origin, token: resolved.token };
       this.localStudioClose = null;

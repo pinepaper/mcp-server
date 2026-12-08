@@ -197,11 +197,11 @@ import { getBackgroundExportRegistry, type BackgroundExportRecord } from './back
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
-import { reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
+import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
-import { writeFile, mkdir, appendFile, unlink, readFile, stat } from '../utils/fs.js';
+import { writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
 import { cpus } from 'node:os';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5561,6 +5561,150 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             );
           }
         }
+        // True 10-bit GPU streaming pipeline (RGBA16F float backdrop + premultiplied Canvas2D overlay -> yuv420p10le -> libx265 Main10).
+        const wantsRaw10Bit = input.bitDepth === 10 && mayProduceMp4 && !input.estimateOnly && isTenBitX265(input.encoder, input.codec);
+        let fallback10BitNote: string | undefined;
+        if (wantsRaw10Bit && typeof (controller as PinePaperBrowserController).withExposedFunction === 'function') {
+          const capProbe = await controller.executeCode(
+            `(async function(){
+              var ee = window.app && window.app.exportEngine;
+              var ve = ee && ee.videoExporter;
+              var can10Bit = Boolean(ve && typeof ve.export10BitYuv === 'function');
+              var hasAudio = Boolean(ee && typeof ee.sceneHasAudio === 'function' && ee.sceneHasAudio());
+              return { can10Bit: can10Bit, hasAudio: hasAudio };
+            })();`,
+            false,
+          ).then((r) => (r.success ? (r.result as { can10Bit?: boolean; hasAudio?: boolean } | null) : null)).catch(() => null);
+          if (capProbe?.can10Bit && !capProbe.hasAudio) {
+            const exportSessionManager10 = getSessionManager();
+            if (!exportSessionManager10.hasActiveJob()) {
+              exportSessionManager10.startJob({ name: 'auto_session', screenshotPolicy: 'on_complete' });
+            }
+            const exportDir = getExportDir();
+            await writeStep(exportDir, () => mkdir(exportDir, { recursive: true }));
+            const stamp = Date.now();
+            const label = fileLabel(input.platform || 'auto');
+            const rawYuvPath = join(exportDir, `pinepaper_${label}_${stamp}.yuv`);
+            const filePath = join(exportDir, `pinepaper_${label}_${stamp}.mp4`);
+            const hookName = `__ppYuv10_${stamp}`;
+            let handle: Awaited<ReturnType<typeof open>> | null = null;
+            let writeChain = Promise.resolve();
+            try {
+              handle = await open(rawYuvPath, 'w');
+              const yuvRes = await (controller as PinePaperBrowserController).withExposedFunction(
+                hookName,
+                (b64: unknown) => {
+                  const chunk = Buffer.from(String(b64), 'base64');
+                  const h = handle;
+                  if (h) writeChain = writeChain.then(() => h.write(chunk).then(() => undefined));
+                  return writeChain;
+                },
+                () => controller.executeCode(
+                  `(async function(){
+                    var ee = window.app && window.app.exportEngine;
+                    var ve = ee && ee.videoExporter;
+                    if (!ve || typeof ve.export10BitYuv !== 'function') throw new Error('export10BitYuv unavailable');
+                    return await ve.export10BitYuv(${JSON.stringify({
+                      ...(input.fps !== undefined ? { fps: input.fps } : {}),
+                      ...(input.duration !== undefined ? { duration: input.duration } : {}),
+                      raw10BitWindowHook: hookName,
+                    })});
+                  })();`,
+                  false,
+                  { governorTimeoutMs: exportGovernorTimeoutMs() },
+                ),
+              );
+              await writeChain;
+              await handle.close();
+              handle = null;
+
+              if (!yuvRes.success || !yuvRes.result) {
+                return errorResult(
+                  ErrorCodes.EXECUTION_ERROR,
+                  yuvRes.error || '10-bit GPU export failed',
+                  { code, format: 'mp4', bitDepth: 10 },
+                  { toolName: 'pinepaper_agent_export' },
+                );
+              }
+              const meta = yuvRes.result as { width: number; height: number; fps: number; totalFrames: number; extractedGradientCount?: number; totalBytes?: number };
+              const studioEnc = await encodeRawYuv10BitToMp4(rawYuvPath, filePath, {
+                width: meta.width,
+                height: meta.height,
+                fps: meta.fps,
+                bitrate: input.bitrate,
+                enforceBitrate: input.enforceBitrate,
+              });
+              if (studioEnc.action !== 'reencoded') {
+                return errorResult(
+                  ErrorCodes.EXPORT_FAILED,
+                  studioEnc.note,
+                  { code: studioEnc.code, format: 'mp4', bitDepth: 10, studioEncoder: studioEnc },
+                  { toolName: 'pinepaper_agent_export' },
+                );
+              }
+              const durationS = meta.fps > 0 ? Math.round((meta.totalFrames / meta.fps) * 1000) / 1000 : 0;
+              const syntheticResult: Record<string, unknown> = {
+                success: true,
+                format: 'mp4',
+                bitDepth: 10,
+                pipeline: 'rgba16f-gpu-yuv420p10le',
+                extractedGradientCount: meta.extractedGradientCount ?? 0,
+                rawYuvBytes: meta.totalBytes ?? 0,
+                video: {
+                  width: meta.width,
+                  height: meta.height,
+                  fps: meta.fps,
+                  frames: meta.totalFrames,
+                  durationS,
+                  bitDepth: 10,
+                  codec: 'hevc10',
+                  profile: 'Main 10',
+                  pixelFormat: 'yuv420p10le',
+                  colorSpace: 'bt709-limited',
+                  colorRange: 'tv',
+                  colorTags: { space: 'bt709', primaries: 'bt709', transfer: 'bt709' },
+                },
+                probe: {
+                  container: 'mp4',
+                  codec: 'hevc',
+                  width: meta.width,
+                  height: meta.height,
+                  fps: meta.fps,
+                  durationS,
+                  frames: meta.totalFrames,
+                  profile: 'Main 10',
+                  pixelFormat: 'yuv420p10le',
+                  colorRange: 'tv',
+                  colorTags: { space: 'bt709', primaries: 'bt709', transfer: 'bt709' },
+                  audio: null,
+                },
+              };
+              const receipt = await exportFileReceiptOrReason(filePath, syntheticResult);
+              const deliveredSize = 'bytes' in receipt ? receipt.bytes : (studioEnc.delivered?.bytes ?? 0);
+              const cleanResult = {
+                ...syntheticResult,
+                filePath,
+                fileSize: deliveredSize,
+                file: receipt,
+                ...studioEncoderFields(studioEnc),
+              };
+              return withEngineReport({
+                structuredContent: boundedStructured(cleanResult),
+                content: [{
+                  type: 'text' as const,
+                  text: `Export saved to file:\n\nFile: ${filePath}\nFormat: mp4 (10-bit GPU RGBA16F -> yuv420p10le -> libx265 Main10)\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n${studioEncoderLine(studioEnc)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                }, exportFileLink(filePath, deliveredSize)],
+              }, yuvRes.report);
+            } finally {
+              if (handle) await handle.close().catch(() => undefined);
+              await unlink(rawYuvPath).catch(() => undefined);
+            }
+          } else {
+            fallback10BitNote = capProbe?.hasAudio
+              ? '10-bit raw YUV streaming skipped (scene contains audio; used intermediate MP4 + libx265 Main10 instead).'
+              : '10-bit raw YUV streaming unavailable on this studio page (used intermediate MP4 + libx265 Main10 instead).';
+          }
+        }
         let studioInput = { ...input };
         let rebuildStudioCode = false;
         if (input.audioCodec === 'aac' && mayProduceMp4 && (await hasFfmpeg())) {
@@ -5719,7 +5863,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap) };
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return withEngineReport({
               structuredContent: boundedStructured(cleanResult),
               content: [{

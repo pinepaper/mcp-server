@@ -38,10 +38,15 @@ const EXPECTED_SKILLS = [
   'pinepaper-character-choreography',
   'pinepaper-3d-world',
   'pinepaper-token-efficient-lane',
+  'pinepaper-motion-graphics-batch',
+  'pinepaper-diagrams-and-charts',
+  'pinepaper-maps-and-geodata',
+  'pinepaper-brand-and-ui-design',
+  'pinepaper-cli-warm-render',
 ];
 
 describe('Skills over MCP catalog', () => {
-  it('exposes 5 Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
+  it('exposes 10 Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
     const skills = listSkillsMetadata();
     expect(skills.map((s) => s.name)).toEqual(EXPECTED_SKILLS);
 

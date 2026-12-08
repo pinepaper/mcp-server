@@ -336,3 +336,139 @@ export function studioEncoderFields(outcome: StudioEncoderOutcome | null): Recor
 export function studioEncoderLine(outcome: StudioEncoderOutcome | null): string {
   return outcome ? `Encoder: ${outcome.note}\n` : '';
 }
+
+export interface RawYuv10BitEncodeRequest {
+  width: number;
+  height: number;
+  fps: number;
+  crf?: number;
+  preset?: string;
+  bitrate?: number;
+  enforceBitrate?: boolean;
+}
+
+/** Build the strict argument vector for raw `yuv420p10le` -> `libx265` Main10 (`hvc1`, BT.709) encoding. Exposed for unit tests. */
+export function buildRawYuv10BitEncoderArgs(
+  rawYuvPath: string,
+  outputPath: string,
+  opts: RawYuv10BitEncodeRequest,
+): string[] {
+  const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'fast';
+  const rawCrf = typeof opts.crf === 'number' && Number.isFinite(opts.crf) ? Math.round(opts.crf) : 18;
+  const crf = Math.max(0, Math.min(51, rawCrf));
+  const capFlags: string[] = [];
+  if (opts.enforceBitrate && validCap(opts.bitrate)) {
+    capFlags.push('-maxrate', String(opts.bitrate), '-bufsize', String(opts.bitrate * 2));
+  }
+  return [
+    '-v', 'error',
+    '-nostdin',
+    '-y',
+    '-f', 'rawvideo',
+    '-pix_fmt', 'yuv420p10le',
+    '-s:v', `${opts.width}x${opts.height}`,
+    '-r', String(opts.fps),
+    '-color_range', 'tv',
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
+    '-i', resolvePath(rawYuvPath),
+    '-c:v', 'libx265',
+    '-profile:v', 'main10',
+    '-tag:v', 'hvc1',
+    '-preset', preset,
+    '-crf', String(crf),
+    '-x265-params', 'aq-mode=3:log-level=error',
+    '-pix_fmt', 'yuv420p10le',
+    '-colorspace', 'bt709',
+    '-color_trc', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_range', 'tv',
+    ...capFlags,
+    '-movflags', '+faststart',
+    resolvePath(outputPath),
+  ];
+}
+
+/**
+ * Encode a streamed raw `yuv420p10le` file directly into a Main10 HEVC MP4 without an 8-bit intermediate.
+ */
+export async function encodeRawYuv10BitToMp4(
+  rawYuvPath: string,
+  outputPath: string,
+  req: RawYuv10BitEncodeRequest,
+): Promise<StudioEncoderOutcome> {
+  const encoder = 'x265-10bit' as const;
+  if (!(await hasFfmpeg())) {
+    return {
+      action: 'skipped',
+      code: 'ffmpeg_unavailable',
+      studioEncoder: encoder,
+      note: `FFmpeg 10-bit encode skipped: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg is unavailable'}.`,
+    };
+  }
+  const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'fast';
+  const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : 18;
+  const estDuration = req.fps > 0 ? Math.max(1, 5) : 5;
+  const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + estDuration * 5000));
+  const args = buildRawYuv10BitEncoderArgs(rawYuvPath, outputPath, req);
+  const started = Date.now();
+  const enc = await runFfmpegTool('ffmpeg', args, timeout);
+  const elapsedMs = Date.now() - started;
+  if (!enc.ok) {
+    await unlink(outputPath).catch(() => undefined);
+    const timedOut = elapsedMs >= timeout * 0.98;
+    return {
+      action: 'kept-original',
+      code: timedOut ? 'reencode_timeout' : 'reencode_failed',
+      studioEncoder: encoder,
+      elapsedMs,
+      note: `FFmpeg x265-10bit raw YUV encode failed (${enc.stderr.trim().split('\n').pop() || 'no reason given'}).`,
+    };
+  }
+  const outProbe = await probeMp4(outputPath);
+  if (!outProbe.ok) {
+    await unlink(outputPath).catch(() => undefined);
+    return {
+      action: 'kept-original',
+      code: 'reencode_rejected',
+      studioEncoder: encoder,
+      elapsedMs,
+      note: `FFmpeg x265-10bit output was discarded (ffprobe could not read result: ${outProbe.reason}).`,
+    };
+  }
+  const o = outProbe.facts;
+  if (o.videoCodec !== 'hevc' || o.bytes <= 0) {
+    await unlink(outputPath).catch(() => undefined);
+    return {
+      action: 'kept-original',
+      code: 'reencode_rejected',
+      studioEncoder: encoder,
+      elapsedMs,
+      note: `FFmpeg x265-10bit output was discarded (unexpected codec ${o.videoCodec ?? 'unknown'} or empty file).`,
+    };
+  }
+  const after = measureBitrate(o);
+  const mbps = (bps: number) => `${(bps / 1e6).toFixed(bps < 1e7 ? 2 : 1)} Mbps`;
+  const capBps = req.enforceBitrate && validCap(req.bitrate) ? req.bitrate : undefined;
+  const afterOut = after
+    ? {
+      ...after,
+      heldCap: capBps ? after.bitsPerSecond <= capBps : true,
+      overCapPercent: capBps ? Math.max(0, Math.round((after.bitsPerSecond / capBps - 1) * 1000) / 10) : 0,
+    }
+    : undefined;
+  return {
+    action: 'reencoded',
+    code: 'reencoded',
+    studioEncoder: encoder,
+    crf,
+    preset,
+    ...(capBps ? { capBitsPerSecond: capBps } : {}),
+    after: afterOut,
+    encoder: 'libx265-10bit',
+    delivered: toDeliveredSummary(o, 'hevc'),
+    elapsedMs,
+    note: `Encoded directly from 10-bit GPU YUV420p10le (libx265-10bit, main10, preset ${preset}, crf ${crf}, aq-mode=3, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
+  };
+}

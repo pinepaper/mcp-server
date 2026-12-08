@@ -147,7 +147,10 @@ describe('wav rejects the knobs that do not apply to it', () => {
     // the output that is not true.
     expect(() => AgentExportInputSchema.parse({ format: 'mp4', sampleRate: 44100 })).toThrow();
     expect(() => AgentExportInputSchema.parse({ format: 'png', bitDepth: 32 })).toThrow();
+    expect(() => AgentExportInputSchema.parse({ format: 'mp4', bitDepth: 32 })).toThrow();
+    expect(() => AgentExportInputSchema.parse({ format: 'wav', bitDepth: 10 })).toThrow();
     expect(() => AgentExportInputSchema.parse({ format: 'wav', sampleRate: 44100, bitDepth: 32 })).not.toThrow();
+    expect(() => AgentExportInputSchema.parse({ format: 'mp4', encoder: 'x265-10bit', bitDepth: 10 })).not.toThrow();
   });
 
   it('but keeps the shared duration ceiling', () => {

@@ -107,7 +107,12 @@
         "skill://pinepaper-edm-stage/SKILL.md",
         "skill://pinepaper-character-choreography/SKILL.md",
         "skill://pinepaper-3d-world/SKILL.md",
-        "skill://pinepaper-token-efficient-lane/SKILL.md"
+        "skill://pinepaper-token-efficient-lane/SKILL.md",
+        "skill://pinepaper-motion-graphics-batch/SKILL.md",
+        "skill://pinepaper-diagrams-and-charts/SKILL.md",
+        "skill://pinepaper-maps-and-geodata/SKILL.md",
+        "skill://pinepaper-brand-and-ui-design/SKILL.md",
+        "skill://pinepaper-cli-warm-render/SKILL.md"
       ]
     },
     "jsonrpc": "2.0",

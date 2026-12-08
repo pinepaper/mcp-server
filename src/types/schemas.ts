@@ -2843,7 +2843,7 @@ export const AgentExportInputSchema = z.object({
   resolution: z.enum(['720p', '1080p', '1440p', '4k', 'uhd', '3840x2160']).optional().describe('Optional output resolution tier (e.g. "4k" for 3840x2160).'),
   scale: z.number().min(0.1).max(2).optional().describe('Video only: render at this multiplier of the preset/canvas dimensions (0.1-2, output clamped to <= 3840x2160). scale 0.5 with quality "draft" is a fast preview; scale 2 on 1080p renders 4K (3840x2160). Rounded to even dimensions.'),
   sampleRate: z.number().int().positive().optional().describe('wav only: samples per second (default 48000). Ignored by every other format.'),
-  bitDepth: z.union([z.literal(16), z.literal(32)]).optional().describe('wav only: 16 (default) or 32-bit float. Ignored by every other format.'),
+  bitDepth: z.union([z.literal(8), z.literal(10), z.literal(16), z.literal(32)]).optional().describe("mp4: 8 (default) or 10 (true 10-bit RGBA16F -> yuv420p10le GPU pipeline with encoder 'x265-10bit'); wav: 16 (default) or 32-bit float."),
   pdf: z.object({
     paperFormat: z.string().optional().describe("Paper size: 'a4', 'a3', 'letter', … or 'custom' (the canvas's own size, the default)."),
     orientation: z.enum(['portrait', 'landscape']).optional().describe('Default: from the canvas aspect.'),
@@ -3030,12 +3030,46 @@ export const AgentExportInputSchema = z.object({
         message: `scale applies to video formats (mp4/webm/gif), not "${val.format}" — it sets the render resolution the encoder derives its bitrate from. For a static export, set the platform or the canvas size instead.`,
       });
     }
-    if (val.format !== 'wav' && (val.sampleRate !== undefined || val.bitDepth !== undefined)) {
+    if (val.format !== 'wav' && val.sampleRate !== undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['sampleRate'],
-        message: `sampleRate and bitDepth apply only to format "wav" (got "${val.format}").`,
+        message: `sampleRate applies only to format "wav" (got "${val.format}").`,
       });
+    }
+    if (val.bitDepth !== undefined) {
+      if (val.format === 'wav') {
+        if (val.bitDepth !== 16 && val.bitDepth !== 32) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['bitDepth'],
+            message: `wav bitDepth must be 16 or 32 (got ${val.bitDepth}).`,
+          });
+        }
+      } else if (val.format === 'mp4' || val.format === 'auto') {
+        if (val.bitDepth !== 8 && val.bitDepth !== 10) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['bitDepth'],
+            message: `mp4 bitDepth must be 8 or 10 (got ${val.bitDepth}).`,
+          });
+        } else if (val.bitDepth === 10) {
+          const tenBitCodec = typeof val.codec === 'string' && ['hevc10', 'h265-10bit', 'hevc-10bit'].includes(val.codec.toLowerCase());
+          if (val.encoder !== 'x265-10bit' && !(val.encoder === 'x265' && tenBitCodec) && !(val.encoder === undefined && tenBitCodec)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bitDepth'],
+              message: `bitDepth 10 for mp4 requires encoder: "x265-10bit" (or a 10-bit HEVC codec).`,
+            });
+          }
+        }
+      } else {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bitDepth'],
+          message: `bitDepth applies only to format "mp4" (8|10) or "wav" (16|32) (got "${val.format}").`,
+        });
+      }
     }
     if (val.format === 'gif' && val.duration > GIF_MAX_DURATION_S) {
       ctx.addIssue({
