@@ -12105,7 +12105,13 @@ ${loads}
   generateComponent(input: ComponentInput): string {
     const ids = JSON.stringify(input.itemIds || []);
     switch (input.action) {
-      case 'define':
+      case 'define': {
+        const defineOpts = {
+          name: input.name,
+          ...(input.props ? { props: input.props } : {}),
+          ...(input.variants ? { variants: input.variants } : {}),
+          ...(input.slots ? { slots: input.slots } : {}),
+        };
         // defineComponent takes ITEMS, not ids — resolve through the registry
         // here so the tool can speak the id space every other tool speaks.
         return `
@@ -12116,9 +12122,10 @@ ${loads}
   }
   const items = ${ids}.map((id) => app.itemRegistry.get(id)?.item).filter(Boolean);
   if (!items.length) return { success: false, error: 'no live items for the given ids' };
-  const r = app.defineComponent(items, ${JSON.stringify({ name: input.name })});
+  const r = app.defineComponent(items, ${JSON.stringify(defineOpts)});
   return { success: r.ok !== false, ...r };
 })();`.trim();
+      }
       // A COMPONENT'S PARTS, BY THE KEY AN OVERRIDE NEEDS.
       // Overrides are {componentKey: {prop: value}}, and the keys are generated
       // names (ck_12), so a count or a raw Paper item with no id is not enough
@@ -12151,26 +12158,39 @@ ${loads}
   });
   return { success: true, components: components, count: components.length };
 })();`.trim();
-      case 'instantiate':
+      case 'instantiate': {
+        const instOpts = {
+          ...(input.position ? { position: input.position } : {}),
+          ...(input.overrides ? { overrides: input.overrides } : {}),
+          ...(input.props ? { props: input.props } : {}),
+          ...(input.variant !== undefined ? { variant: input.variant } : {}),
+          ...(input.slots ? { slots: input.slots } : {}),
+        };
         return `
 // Component: instantiate — the instance id, and the keys its overrides use
 (function() {
   if (typeof app.instantiateComponent !== 'function') return { success: false, error: 'app.instantiateComponent() unavailable — update PinePaper Studio.' };
-  const r = app.instantiateComponent(${JSON.stringify(input.componentId || '')}, ${JSON.stringify({
-    ...(input.position ? { position: input.position } : {}),
-    ...(input.overrides ? { overrides: input.overrides } : {}),
-  })});
+  const r = app.instantiateComponent(${JSON.stringify(input.componentId || '')}, ${JSON.stringify(instOpts)});
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the component was not placed' };
   const parts = [];
   const walk = function(n) { if (!n) return; if (n.data && n.data.componentKey) parts.push(Object.assign({ key: n.data.componentKey, type: n.className }, typeof n.content === 'string' ? { content: n.content } : {}, n.name ? { name: n.name } : {})); (n.children || []).forEach(walk); };
   walk(r.item);
-  return { success: true, instanceId: r.id, itemId: r.id, parts: parts, orphaned: r.orphaned || [],
+  return { success: true, instanceId: r.id, itemId: r.id, parts: parts, orphaned: r.orphaned || [], orphanedSlots: r.orphanedSlots || [],
     ...(r.orphaned && r.orphaned.length ? { warning: 'overrides for ' + r.orphaned.map(function(o) { return o.key; }).join(', ') + ' matched no part of this component and were not applied. parts lists the keys it has.' } : {}) };
 })();`.trim();
+      }
       case 'set_override':
         return this._facadeCall('setComponentOverride',
           `${JSON.stringify(input.instanceId || '')}, ${JSON.stringify(input.componentKey || '')}, ${JSON.stringify(input.prop || '')}, ${JSON.stringify(input.value ?? null)}`,
           'Component: set override');
+      case 'set_props': {
+        const args = [
+          JSON.stringify(input.instanceId || ''),
+          JSON.stringify(input.props || {}),
+          ...(input.variant !== undefined ? [JSON.stringify(input.variant)] : []),
+        ].join(', ');
+        return this._facadeCall('setComponentProps', args, 'Component: set props');
+      }
       case 'sync':
         return this._facadeCall('syncComponent', JSON.stringify(input.componentId || ''), 'Component: sync');
       case 'update_from_instance':

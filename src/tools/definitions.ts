@@ -5730,13 +5730,14 @@ Both actions return a WCAG contrast audit, so you can see failing pairs before s
       title: 'Component', readOnlyHint: false, destructiveHint: false,
       idempotentHint: false, openWorldHint: false,
     },
-    description: `Reusable components with per-instance overrides — a master and its instances.
+    description: `Reusable components with per-instance overrides, typed props, variants, and slots — a master and its instances.
 
 ACTIONS:
-- define: Turn items into a component master. Params: itemIds[], name
+- define: Turn items into a component master. Params: itemIds[], name, props?, variants?, slots?
 - list: All defined components
-- instantiate: Place an instance. Params: componentId, position, overrides → { instanceId, parts: [{key, type, content?}], orphaned }. overrides is { <componentKey>: { <prop>: value } }, e.g. { "ck_1": { "content": "50% OFF" }, "ck_2": { "fillColor": "#e11d48" } } — keys come from list (each component's parts) or from a previous instantiate.
+- instantiate: Place an instance. Params: componentId, position, overrides?, props?, variant?, slots? → { instanceId, parts: [{key, type, content?}], orphaned, orphanedSlots }. overrides is { <componentKey>: { <prop>: value } } — keys come from list (each component's parts) or from a previous instantiate.
 - set_override: Change ONE part of ONE instance without detaching it. Params: instanceId, componentKey, prop, value
+- set_props: Apply parameterized props and/or a named variant onto an existing instance. Params: instanceId, props?, variant?
 - sync: Push the master's current state to every instance (overrides are preserved). Params: componentId
 - update_from_instance: Promote an instance's edits back into the master. Params: instanceId
 - detach: Make an instance an ordinary independent item. Params: instanceId
@@ -5749,7 +5750,7 @@ Instances carry the master's LOOK (geometry, style, text), not its animation: in
       properties: {
         action: {
           type: 'string',
-          enum: ['define', 'list', 'instantiate', 'set_override', 'sync', 'update_from_instance', 'detach'],
+          enum: ['define', 'list', 'instantiate', 'set_override', 'set_props', 'sync', 'update_from_instance', 'detach'],
         },
         itemIds: { type: 'array', items: { type: 'string' }, description: 'Items to define a component from' },
         componentId: { type: 'string' },
@@ -5766,6 +5767,10 @@ Instances carry the master's LOOK (geometry, style, text), not its animation: in
           description: 'Override value',
         },
         overrides: { type: 'object', description: 'instantiate: { <componentKey>: { <prop>: value } } — keys are listed in parts by list and instantiate. A key the component does not have is reported in orphaned, not applied silently.' },
+        props: { type: 'object', description: 'define: prop schema map ({ name: { type, target, prop, default, enum?, min?, max? } }); instantiate / set_props: prop value map ({ name: value })' },
+        variants: { type: 'object', description: 'define: named variant presets mapping variantName -> prop values object' },
+        variant: { type: 'string', description: 'instantiate / set_props: active variant name defined on the component' },
+        slots: { type: 'object', description: 'define: slot name -> componentKey map; instantiate: slot name -> text string or property patch' },
       },
       required: ['action'],
     },
