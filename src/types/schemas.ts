@@ -4091,7 +4091,7 @@ export const BrandKitInputSchema = z.object({
 export type BrandKitInput = z.infer<typeof BrandKitInputSchema>;
 
 export const ComponentInputSchema = z.object({
-  action: z.enum(['define', 'list', 'instantiate', 'set_override', 'sync', 'update_from_instance', 'detach']),
+  action: z.enum(['define', 'list', 'instantiate', 'set_override', 'set_props', 'sync', 'update_from_instance', 'detach']),
   itemIds: z.array(z.string()).optional(),
   componentId: z.string().optional(),
   instanceId: z.string().optional(),
@@ -4102,6 +4102,14 @@ export const ComponentInputSchema = z.object({
   prop: z.string().optional(),
   value: z.unknown().optional(),
   overrides: z.record(z.string(), z.unknown()).optional(),
+  /** Parameterized component schema (define) or values (instantiate / set_props). */
+  props: z.record(z.string(), z.unknown()).optional(),
+  /** Variant presets (define): { [variantName]: { [propName]: value } }. */
+  variants: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  /** Active variant name (instantiate / set_props). */
+  variant: z.string().optional(),
+  /** Slot mappings (define: slot -> componentKey; instantiate: slot -> value/patch). */
+  slots: z.record(z.string(), z.unknown()).optional(),
 });
 export type ComponentInput = z.infer<typeof ComponentInputSchema>;
 

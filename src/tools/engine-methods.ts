@@ -239,6 +239,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   'setArtboard',
   'setCollageTreatment',
   'setComponentOverride',
+  'setComponentProps',
   'setEmitter',
   'setFontAxes',
   'setInstances',
