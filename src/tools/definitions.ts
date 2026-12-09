@@ -10739,19 +10739,19 @@ export function getLocalizedTools(i18n: I18nManager): Tool[] {
  */
 export type ToolVerbosity = 'verbose' | 'compact' | 'minimal';
 
-const MAX_COMPACT_SCHEMA_DESC = 68;
+const MAX_COMPACT_SCHEMA_DESC = 48;
 
 function trimCompactSchemaDesc(text: string): string {
   if (text.length <= MAX_COMPACT_SCHEMA_DESC) return text;
   for (const sep of ['. ', ' — ', '; ']) {
     const idx = text.indexOf(sep);
-    if (idx >= 20 && idx <= MAX_COMPACT_SCHEMA_DESC) {
+    if (idx >= 16 && idx <= MAX_COMPACT_SCHEMA_DESC) {
       return text.slice(0, idx + (sep === '. ' ? 1 : 0)).trim();
     }
   }
   const cut = text.slice(0, MAX_COMPACT_SCHEMA_DESC - 1);
   const space = cut.lastIndexOf(' ');
-  return (space > 32 ? cut.slice(0, space) : cut).trim() + '…';
+  return (space > 20 ? cut.slice(0, space) : cut).trim() + '…';
 }
 
 function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0): unknown {
@@ -10760,7 +10760,7 @@ function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
     if (k === 'description' && typeof v === 'string') {
-      if (mode === 'minimal' || depth > 4) continue;
+      if (mode === 'minimal' || depth > 2) continue;
       out[k] = trimCompactSchemaDesc(v);
     } else {
       out[k] = compactSchemaNode(v, mode, depth + 1);
@@ -10769,12 +10769,27 @@ function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0
   return out;
 }
 
+/**
+ * Fallback description for tools in `'compact'` mode that lack a dedicated entry
+ * in `COMPACT_DESCRIPTIONS`: reuse their 1-line `MINIMAL_DESCRIPTIONS` summary
+ * (instead of leaking multi-KB verbose prose) and append any undocumented `action`
+ * enum names so `compact` mode remains self-describing without full docs.
+ */
+function buildCompactFallbackDescription(tool: Tool): string {
+  const base = MINIMAL_DESCRIPTIONS[tool.name] ?? tool.description;
+  const actions = (tool.inputSchema?.properties as Record<string, { enum?: string[] }> | undefined)?.action?.enum;
+  if (!Array.isArray(actions) || actions.length === 0) return base;
+  const missing = actions.filter((a) => !new RegExp(`\\b${a}\\b`).test(base));
+  return missing.length > 0 ? `${base} Actions: ${missing.join(', ')}.` : base;
+}
+
 const verbosityToolsCache = new Map<ToolVerbosity, Tool[]>();
 
 /**
  * Get tools with the specified verbosity level.
- * Compact mode swaps in shorter descriptions and trims oversized nested schema prose
- * (full schema docs remain available on demand via pinepaper_tool_guide).
+ * Compact mode swaps in curated compact descriptions (falling back to concise
+ * minimal summaries + action enums rather than full verbose docs) and trims
+ * oversized nested schema prose (full docs remain available via pinepaper_tool_guide).
  * Minimal mode swaps in 1-line summaries and strips nested property descriptions.
  */
 export function getToolsForVerbosity(verbosity: ToolVerbosity): Tool[] {
@@ -10782,13 +10797,15 @@ export function getToolsForVerbosity(verbosity: ToolVerbosity): Tool[] {
   const cached = verbosityToolsCache.get(verbosity);
   if (cached) return cached;
 
-  const descMap = verbosity === 'minimal' ? MINIMAL_DESCRIPTIONS : COMPACT_DESCRIPTIONS;
-  const mode = verbosity === 'minimal' ? 'minimal' : 'compact';
+  const isMinimal = verbosity === 'minimal';
+  const mode = isMinimal ? 'minimal' : 'compact';
   const built = PINEPAPER_TOOLS.map((tool) => {
-    const replacement = descMap[tool.name];
+    const description = isMinimal
+      ? (MINIMAL_DESCRIPTIONS[tool.name] ?? tool.description)
+      : (COMPACT_DESCRIPTIONS[tool.name] ?? buildCompactFallbackDescription(tool));
     return {
       ...tool,
-      description: replacement ?? tool.description,
+      description,
       inputSchema: compactSchemaNode(tool.inputSchema, mode) as Tool['inputSchema'],
     };
   }) as Tool[];

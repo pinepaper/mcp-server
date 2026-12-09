@@ -112,15 +112,19 @@ describe('getToolsForVerbosity', () => {
     expect(tools.length).toBe(PINEPAPER_TOOLS.length);
   });
 
-  it('compact mode swaps exactly EXPECTED_COMPACT_COUNT descriptions', () => {
+  it('compact mode uses COMPACT_DESCRIPTIONS overrides and concise fallbacks (no verbose leaks)', () => {
     const tools = getToolsForVerbosity('compact');
-    let swappedCount = 0;
+    let compactOverrideMatches = 0;
     for (let i = 0; i < tools.length; i++) {
-      if (tools[i].description !== PINEPAPER_TOOLS[i].description) {
-        swappedCount++;
+      const t = tools[i];
+      if (COMPACT_DESCRIPTIONS[t.name]) {
+        expect(t.description).toBe(COMPACT_DESCRIPTIONS[t.name]);
+        compactOverrideMatches++;
+      } else {
+        expect(t.description.length).toBeLessThanOrEqual(PINEPAPER_TOOLS[i].description.length);
       }
     }
-    expect(swappedCount).toBe(EXPECTED_COMPACT_COUNT);
+    expect(compactOverrideMatches).toBe(EXPECTED_COMPACT_COUNT);
   });
 
   it('compact mode preserves tool names and structural inputSchema while trimming schema prose', () => {

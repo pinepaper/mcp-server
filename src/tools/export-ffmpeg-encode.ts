@@ -161,9 +161,10 @@ export function buildStudioEncoderArgs(
   outputPath: string,
   opts: { encoder: 'x264' | 'x265' | 'x265-10bit'; codec?: string; crf?: number; preset?: string; bitrate?: number; enforceBitrate?: boolean },
 ): string[] {
-  const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'fast';
   const tenBit = isTenBitX265(opts.encoder, opts.codec);
   const useX265 = opts.encoder === 'x265' || opts.encoder === 'x265-10bit';
+  const defaultPreset = useX265 ? 'veryfast' : 'fast';
+  const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : defaultPreset;
   const defaultCrf = useX265 ? 18 : 16;
   const rawCrf = typeof opts.crf === 'number' && Number.isFinite(opts.crf) ? Math.round(opts.crf) : defaultCrf;
   const crf = Math.max(0, Math.min(51, rawCrf));
@@ -239,9 +240,10 @@ export async function reencodeWithStudioEncoder(
     const dir = dirname(resolvePath(filePath));
     tmp = join(dir, `${basename(filePath, extname(filePath))}.${encoder}.tmp.mp4`);
 
-    const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'fast';
     const tenBit = isTenBitX265(encoder, req.codec);
     const useX265 = encoder === 'x265' || encoder === 'x265-10bit';
+    const defaultPreset = useX265 ? 'veryfast' : 'fast';
+    const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : defaultPreset;
     const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : (useX265 ? 18 : 16);
     const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + Math.round((f.durationS ?? 0) * 5000)));
     const args = buildStudioEncoderArgs(filePath, tmp, {
@@ -353,7 +355,7 @@ export function buildRawYuv10BitEncoderArgs(
   outputPath: string,
   opts: RawYuv10BitEncodeRequest,
 ): string[] {
-  const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'fast';
+  const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'veryfast';
   const rawCrf = typeof opts.crf === 'number' && Number.isFinite(opts.crf) ? Math.round(opts.crf) : 18;
   const crf = Math.max(0, Math.min(51, rawCrf));
   const capFlags: string[] = [];
@@ -407,7 +409,7 @@ export async function encodeRawYuv10BitToMp4(
       note: `FFmpeg 10-bit encode skipped: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg is unavailable'}.`,
     };
   }
-  const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'fast';
+  const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'veryfast';
   const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : 18;
   const estDuration = req.fps > 0 ? Math.max(1, 5) : 5;
   const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + estDuration * 5000));
