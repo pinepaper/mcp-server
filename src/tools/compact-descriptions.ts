@@ -60,9 +60,9 @@ Pass description for creative direction and canvasPreset for platform sizing. WO
   // -------------------------------------------------------------------------
   pinepaper_agent_batch_execute: `Execute multiple operations in a single call — canvas setup, items, animations, effects, playback. Call ONCE per pipeline — calling twice doubles all items. This is the GLUE: a styled scene, a character, a story or a crafted title has its own tool (styled_scene, character, story, text_style), called first; shapes over a generator backdrop is the stock look.
 
-OPERATION TYPES (${AgentBatchOperationTypeSchema.options.length}): ${AgentBatchOperationTypeSchema.options.join(', ')}. create takes position {x, y} or [x, y]. timeline takes GSAP-shaped tweens {to, vars, from, duration, at, stagger, ease, repeat, yoyo} and compiles them onto keyframe tracks (x/y are offsets from home).
+OPERATION TYPES (${AgentBatchOperationTypeSchema.options.length}): ${AgentBatchOperationTypeSchema.options.join(', ')}. create takes position {x, y} or [x, y]. For repeated elements or moving particles use create_many (shared properties + items [x,y] or [x,y,vx,vy] + duration). For multi-item choreography use timeline (GSAP-shaped tweens {to, vars, from, duration, at, stagger, ease, repeat, yoyo} compiled onto keyframes).
 
-VARIABLE REFERENCES: "$0", "$1" etc. reference the items this batch makes, in op order: create and group ops are numbered, nothing else. properties.id on a create chooses the item's id.`,
+VARIABLE REFERENCES: "$0", "$1" etc. reference the items this batch makes, in op order: create and group ops (plus each create_many item) are numbered, nothing else. properties.id on a create chooses the item's id.`,
 
   // -------------------------------------------------------------------------
   // create_item
@@ -135,6 +135,11 @@ SHAPE TYPES: ${DIAGRAM_SHAPES}.`,
   // import_asset
   // -------------------------------------------------------------------------
   pinepaper_import_asset: `Import an SVG asset from search results or URL onto the canvas. Returns an itemId for modifications.`,
+
+  // -------------------------------------------------------------------------
+  // export_store
+  // -------------------------------------------------------------------------
+  pinepaper_export_store: `Recover or manage held and background exports. Actions: list (check held/background exports before re-rendering) | save (write held exportId to file) | release (drop permanently) | status (poll background exportId) | result (fetch completed export) | cancel (abort running export).`,
 
   // -------------------------------------------------------------------------
   // agent_export
