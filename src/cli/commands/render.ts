@@ -8,6 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { sha256OfFile } from '../../tools/export-file-receipt.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
+import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
 import { emitJson, extractToolJson, failWith, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
 import { confineManifestPath } from '../safe-path.js';
 import { loadSceneIntoStudio, withCliBrowser } from '../scene-runner.js';
@@ -19,14 +20,16 @@ const SUPPORTED_COLOR_SPACES = new Set(['bt709', 'bt709-limited']);
 
 const HELP = `PinePaper Render
 
-Build and export a PinePaper project folder, .batch.json, or .pinepaper.json file.
+Build and export a PinePaper project folder, .pp.json, .batch.json, or .pinepaper.json file.
 
 USAGE:
   pinepaper-mcp render [file-or-dir] [options]
 
 OPTIONS:
-  -o, --output <path>       Output file path (defaults to pinepaper.json export.output or renders/<name>.<ext>)
+  -o, --output, --out <path>  Output file path (defaults to pinepaper.json export.output or renders/<name>.<ext>)
   -f, --format <fmt>        mp4 (default), webm, gif, apng, svg, png, pdf, html
+  --lock <path>             Verify pinned fonts/assets against assets.lock before rendering
+  --strict-engine           Fail if assets.lock engineVersion differs from scene
   --platform <preset>       Target platform preset (auto, youtube, tiktok, instagram-post, etc.)
   --fps <n>                 Frame rate for video exports (e.g. 30, 60, 29.97)
   --duration <sec>          Video duration in seconds
@@ -57,7 +60,7 @@ function mapQuality(raw?: string): 'draft' | 'standard' | 'high' | undefined {
 
 /** Where a render goes when neither -o nor the manifest names a file: renders/<scene name>.<ext> in the project. */
 function defaultOutputPath(input: ResolvedSceneInput, format: string): string {
-  const base = basename(input.filePath).replace(/\.(batch|pinepaper)\.json$|\.json$/i, '') || 'output';
+  const base = basename(input.filePath).replace(/\.(pp|batch|pinepaper)\.json$|\.json$/i, '') || 'output';
   return resolve(input.dir, 'renders', `${base}.${format}`);
 }
 
@@ -118,7 +121,10 @@ export const renderCommand: CliCommand = {
   async run(argv) {
     const parsed = parseCommandArgs(argv, renderCommand, {
       output: { type: 'string', short: 'o' },
+      out: { type: 'string' },
       format: { type: 'string', short: 'f' },
+      lock: { type: 'string' },
+      'strict-engine': { type: 'boolean' },
       platform: { type: 'string' },
       fps: { type: 'number' },
       duration: { type: 'number' },
@@ -186,8 +192,8 @@ export const renderCommand: CliCommand = {
     const debandFlag = boolFlag(parsed.parsed.flags, 'deband');
 
     // The manifest's export.output must stay inside the project (checked before anything runs or is written);
-    // an explicit -o is the person's own choice and is not restricted.
-    const explicitOut = strFlag(parsed.parsed.flags, 'output');
+    // an explicit -o / --out is the person's own choice and is not restricted.
+    const explicitOut = strFlag(parsed.parsed.flags, 'output') || strFlag(parsed.parsed.flags, 'out');
     let desiredOut: string | null = null;
     if (explicitOut) {
       desiredOut = resolve(explicitOut);
@@ -195,6 +201,59 @@ export const renderCommand: CliCommand = {
       const confined = confineManifestPath(input.dir, cfg.output);
       if (!confined.ok) return failWith(parsed.json, 'render', confined.error, 1);
       desiredOut = confined.path;
+    }
+
+    // Fail-fast Canonical IR + assets.lock verification BEFORE launching Chrome
+    const lockFlag = strFlag(parsed.parsed.flags, 'lock');
+    const strictEngine = boolFlag(parsed.parsed.flags, 'strict-engine') === true;
+    let resolvedLockPath: string | null = null;
+    if (lockFlag) {
+      resolvedLockPath = resolve(lockFlag);
+    } else if (typeof input.projectConfig?.lock === 'string' && input.projectConfig.lock.trim()) {
+      const confined = confineManifestPath(input.dir, input.projectConfig.lock.trim(), 'lock');
+      if (!confined.ok) return failWith(parsed.json, 'render', confined.error, 1);
+      resolvedLockPath = confined.path;
+    }
+
+    let lockVerified = false;
+    const lockWarnings: string[] = [];
+    if (input.kind === 'project') {
+      const projVal = validateCanonicalProject(input.parsed);
+      if (!projVal.valid) {
+        return failWith(parsed.json, 'render', `Invalid project document: ${projVal.errors.join('; ')}`, 1, { validation: projVal });
+      }
+      if (resolvedLockPath) {
+        try {
+          const expectedLock = readAssetLockFile(resolvedLockPath);
+          const verification = verifyAssetLock(input.parsed, expectedLock, { strictEngine });
+          if (!verification.ok) {
+            return failWith(
+              parsed.json,
+              'render',
+              `Asset lock verification failed (${resolvedLockPath}): ${verification.errors.join('; ')}`,
+              1,
+              { lockPath: resolvedLockPath, lockVerification: verification },
+            );
+          }
+          lockVerified = true;
+          lockWarnings.push(...verification.warnings);
+        } catch (e) {
+          return failWith(
+            parsed.json,
+            'render',
+            e instanceof Error ? e.message : String(e),
+            1,
+            { lockPath: resolvedLockPath },
+          );
+        }
+      }
+    } else if (resolvedLockPath) {
+      return failWith(
+        parsed.json,
+        'render',
+        `--lock (${resolvedLockPath}) requires a saved project document ("kind": "pinepaper.project", e.g. .pp.json).`,
+        2,
+      );
     }
     const allowCode = boolFlag(parsed.parsed.flags, 'allow-code') === true;
     const allowLocalFiles = boolFlag(parsed.parsed.flags, 'allow-local-files') === true;
@@ -300,11 +359,17 @@ export const renderCommand: CliCommand = {
       }
 
       if (parsed.json) {
-        emitJson('render', { source: input.filePath, ...result });
+        emitJson('render', {
+          source: input.filePath,
+          ...(lockVerified ? { lockVerified: true, lockPath: resolvedLockPath, ...(lockWarnings.length ? { lockWarnings } : {}) } : {}),
+          ...result,
+        });
         return 0;
       }
 
       console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath}`);
+      if (lockVerified) console.log(`  Lock:   verified (${resolvedLockPath})`);
+      for (const lw of lockWarnings) console.log(`  Warn:   ${lw}`);
       console.log(`  Size:   ${(result.bytes / 1024).toFixed(1)} KB (${result.bytes} bytes)`);
       console.log(`  SHA256: ${result.sha256}`);
       if (result.frameDigest) console.log(`  Digest: ${result.frameDigest} (${result.frames ?? '?'} frames)`);

@@ -15,10 +15,12 @@ import { docsCommand } from './commands/docs.js';
 import { doctorCommand } from './commands/doctor.js';
 import { infoCommand } from './commands/info.js';
 import { initCommand } from './commands/init.js';
+import { lockCommand } from './commands/lock.js';
 import { previewCommand } from './commands/preview.js';
 import { renderCommand } from './commands/render.js';
 import { setupCommand } from './commands/setup.js';
 import { snapshotCommand } from './commands/snapshot.js';
+import { testCommand } from './commands/test.js';
 import { toolsCommand } from './commands/tools.js';
 import type { CliCategory, CliCommand } from './types.js';
 
@@ -32,8 +34,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
   initCommand,
   previewCommand,
   checkCommand,
+  lockCommand,
   renderCommand,
   snapshotCommand,
+  testCommand,
   benchmarkCommand,
   callCommand,
 ];

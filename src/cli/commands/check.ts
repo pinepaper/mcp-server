@@ -3,6 +3,9 @@
  * Run offline schema/macro/vocabulary validation and live Studio scene + lint checks.
  */
 
+import { resolve } from 'node:path';
+import { readAssetLockFile, serializeCanonicalProject, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
+import { confineManifestPath } from '../safe-path.js';
 import { detectBatchPropertyTypos, detectBatchRelationOptionViolations, validateBatchVocabulary } from '../../ontology/hints.js';
 import { BatchMacroError, batchPreflightView, expandBatchMacros } from '../../tools/batch-macros.js';
 import { PATTERN_KINDS } from '../../tools/engine-lists.js';
@@ -25,32 +28,94 @@ export interface CheckFinding {
 
 const HELP = `PinePaper Scene Checker
 
-Validate a PinePaper project folder, .batch.json, or .pinepaper.json file.
+Validate a PinePaper project folder, .pp.json, .batch.json, or .pinepaper.json file.
 Aliases: validate, lint
 
 USAGE:
   pinepaper-mcp check [file-or-dir] [options]
 
 OPTIONS:
-  --offline             Run schema, macro, and ontology checks without launching Chrome
+  --offline             Run schema, macro, canonical IR, and lock checks without launching Chrome
+  --lock <path>         Verify pinned fonts/assets against an assets.lock file
+  --strict-canonical    Fail if a .pp.json / .pinepaper.json file has volatile keys or non-canonical ordering
+  --strict-engine       Fail when assets.lock engineVersion differs from scene engineVersion
   --allow-code          Allow custom relations/hooks in loaded scene
   --allow-local-files   Let the live check read local files (a saved .pinepaper.json project, image paths); off by default
   --studio-url <url>    Override Studio URL
   --json                Emit machine-readable JSON output
   -h, --help            Show help`;
 
-function runOfflineChecks(input: ResolvedSceneInput): CheckFinding[] {
+export interface OfflineCheckOptions {
+  lockPath?: string;
+  strictCanonical?: boolean;
+  strictEngine?: boolean;
+}
+
+export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOptions = {}): CheckFinding[] {
   const findings: CheckFinding[] = [];
   if (input.kind === 'project') {
-    const doc = input.parsed as { kind?: unknown; formatVersion?: unknown };
-    if (doc.kind !== 'pinepaper.project' || typeof doc.formatVersion !== 'string') {
+    const val = validateCanonicalProject(input.parsed, input.rawText);
+    for (const err of val.errors) {
+      findings.push({ stage: 'offline', severity: 'error', message: err });
+    }
+    for (const warn of val.warnings) {
+      findings.push({ stage: 'offline', severity: 'warning', message: warn });
+    }
+    if (val.valid && opts.strictCanonical && !val.isCanonical) {
+      let canonicalHint = 'Run `pinepaper-mcp lock --canonicalize` to write canonical deterministic JSON.';
+      try {
+        void serializeCanonicalProject(input.parsed);
+      } catch (e) {
+        canonicalHint = e instanceof Error ? e.message : String(e);
+      }
       findings.push({
         stage: 'offline',
         severity: 'error',
-        message: 'Project document must declare "kind": "pinepaper.project" and string "formatVersion".',
+        message: `Scene file is not canonical IR (volatile timestamp/session fields or unsorted keys). ${canonicalHint}`,
       });
     }
+
+    let resolvedLockPath: string | null = null;
+    if (opts.lockPath) {
+      resolvedLockPath = resolve(opts.lockPath);
+    } else if (typeof input.projectConfig?.lock === 'string' && input.projectConfig.lock.trim()) {
+      const confined = confineManifestPath(input.dir, input.projectConfig.lock.trim(), 'lock');
+      if (!confined.ok) {
+        findings.push({ stage: 'offline', severity: 'error', message: confined.error });
+        return findings;
+      }
+      resolvedLockPath = confined.path;
+    }
+
+    if (resolvedLockPath) {
+      try {
+        const expectedLock = readAssetLockFile(resolvedLockPath);
+        const lockRes = verifyAssetLock(input.parsed, expectedLock, { strictEngine: opts.strictEngine });
+        for (const err of lockRes.errors) {
+          findings.push({ stage: 'offline', severity: 'error', path: 'assets.lock', message: err });
+        }
+        for (const warn of lockRes.warnings) {
+          findings.push({ stage: 'offline', severity: 'warning', path: 'assets.lock', message: warn });
+        }
+      } catch (e) {
+        findings.push({
+          stage: 'offline',
+          severity: 'error',
+          path: 'assets.lock',
+          message: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
     return findings;
+  }
+
+  if (opts.lockPath) {
+    findings.push({
+      stage: 'offline',
+      severity: 'error',
+      path: 'assets.lock',
+      message: '--lock verification requires a saved project document ("kind": "pinepaper.project", e.g. .pp.json).',
+    });
   }
 
   const payload = normalizeBatchPayload(input.parsed);
@@ -208,6 +273,9 @@ export const checkCommand: CliCommand = {
   async run(argv) {
     const parsed = parseCommandArgs(argv, checkCommand, {
       offline: { type: 'boolean' },
+      lock: { type: 'string' },
+      'strict-canonical': { type: 'boolean' },
+      'strict-engine': { type: 'boolean' },
       'allow-code': { type: 'boolean' },
       'allow-local-files': { type: 'boolean' },
       'studio-url': { type: 'string' },
@@ -215,6 +283,9 @@ export const checkCommand: CliCommand = {
     if (parsed.kind !== 'ok') return parsed.code;
 
     const offline = boolFlag(parsed.parsed.flags, 'offline') === true;
+    const lockPath = strFlag(parsed.parsed.flags, 'lock');
+    const strictCanonical = boolFlag(parsed.parsed.flags, 'strict-canonical') === true;
+    const strictEngine = boolFlag(parsed.parsed.flags, 'strict-engine') === true;
     const allowCode = boolFlag(parsed.parsed.flags, 'allow-code') === true;
     const allowLocalFiles = boolFlag(parsed.parsed.flags, 'allow-local-files') === true;
     const studioUrl = strFlag(parsed.parsed.flags, 'studio-url');
@@ -229,7 +300,7 @@ export const checkCommand: CliCommand = {
       return 1;
     }
 
-    const findings: CheckFinding[] = runOfflineChecks(input);
+    const findings: CheckFinding[] = runOfflineChecks(input, { lockPath, strictCanonical, strictEngine });
     const offlineErrors = findings.filter((f) => f.severity === 'error');
     let liveValidate: unknown = null;
     let liveLint: unknown = null;

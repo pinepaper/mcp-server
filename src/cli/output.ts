@@ -13,6 +13,7 @@ export type CheckStatus = 'PASS' | 'WARN' | 'FAIL' | 'INFO';
 export interface ProjectConfig {
   name?: string;
   entry?: string;
+  lock?: string;
   canvas?: {
     width?: number;
     height?: number;
@@ -119,12 +120,12 @@ function resolveFromDirectory(dir: string): { entryPath: string; projectConfig?:
     }
     return { entryPath, projectConfig: cfg };
   }
-  for (const candidate of ['scene.batch.json', 'scene.pinepaper.json']) {
+  for (const candidate of ['scene.pp.json', 'scene.batch.json', 'scene.pinepaper.json']) {
     const full = join(dir, candidate);
     if (existsSync(full)) return { entryPath: full };
   }
   throw new Error(
-    `No PinePaper project or scene found in ${dir}. Expected pinepaper.json, scene.batch.json, or scene.pinepaper.json (run \`pinepaper-mcp init\` to create one).`,
+    `No PinePaper project or scene found in ${dir}. Expected pinepaper.json, scene.pp.json, scene.batch.json, or scene.pinepaper.json (run \`pinepaper-mcp init\` to create one).`,
   );
 }
 
