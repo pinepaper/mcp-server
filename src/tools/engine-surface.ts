@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 50a1c8d8ffd4e16b76a470543309aae11b610461
- * sha256:    029faf94fd4e876bb3b1c0cc5808d5c44da967bb844319a4f71eab2425753267   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 1109a3c8c5466d54eda53dfa9f440b33df828d03
+ * sha256:    8c588a88187f35849f59302f9a368b134483ef42eae933c5d58c32fb67d0a1ff   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1739 names, from FxTool/js/PinePaper.js. */
+/** 1742 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -400,6 +400,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _propertyCache: 'property',
   _putGuidesBackAfterExport: 'method',
   _qualityLevel: 'property',
+  _rasterHasTrackMatte: 'method',
   _rasterMissReason: 'method',
   _reactionJournal: 'property',
   _readableDefaultTextColor: 'method',
@@ -424,6 +425,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _relitKeys: 'property',
   _remakeFromPlan: 'method',
   _removeAllDeformRelations: 'method',
+  _removeRasterTrackMattes: 'method',
   _removeRenderHookHosts: 'method',
   _removeTextEffect: 'method',
   _removeWorldCompass: 'method',
@@ -1462,6 +1464,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   removeSelectedItems: 'method',
   removeSound: 'method',
   removeTextEffect: 'method',
+  removeTrackMatte: 'method',
   removeValueTracker: 'method',
   removeWorld3D: 'method',
   removeWorldActor: 'method',
