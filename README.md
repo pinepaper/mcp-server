@@ -378,6 +378,22 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Scenes saved by `projectId` (`pinepaper_export_scene { projectId }`) go to `PINEPAPER_SCENE_DIR`. With it unset they would go to `~/.pinepaper/scenes` in your home folder, so the first such save in a session asks you first, naming the full folder, with the box unticked. Yes lasts until the server stops. No, a client that cannot ask, or no answer writes nothing, and the reply says that setting `PINEPAPER_SCENE_DIR` allows saving without a prompt. With `PINEPAPER_SCENE_DIR` set nothing is asked. Reading a saved project, listing them, and the restore on `pinepaper_browser_connect` never ask. A `projectId` is used as the file name, so it must be 1 to 96 characters of letters, digits, `.`, `_` and `-` (not starting or ending with `.` or `-`); any other id is refused, never rewritten. On a disk that does not tell upper and lower case apart (macOS and Windows by default), `Hero` and `hero` would be one file, so a save under an id that differs only in case from a saved project is refused and names that project. So two ids cannot land on one file.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
+## What's new in 1.7.7
+
+### Token Optimization, Open MIT Skills, Hardware 10-Bit HEVC & Render Harness
+
+- **Open MIT Skills Catalog (`skills/`, `skills-manifest.json`) & Cross-Agent Manifests:**
+  - Expanded built-in MIT Agent Skills (`18` on-disk `skills/<name>/SKILL.md` skills) with studio art direction and flagship tool routing, alongside distribution manifests for Claude (`.claude-plugin/`), Cursor (`.cursor-plugin/`), Codex (`.codex-plugin/`), and Gemini (`gemini-extension.json`).
+  - Deprecated verbose wire descriptions (`compact` default) and updated localized READMEs across 8 locales.
+- **Wire Schema Compaction & Authoring Shorthands:**
+  - Added compact wire `inputSchema`s, `buildCompactFallbackDescription`, and slimmer `lane`/`minimal` schema projections, reducing context schema overhead (`full` `-48.5%`, `core` `-62.3%`, `minimal` `-50.2%`, `lane` `-42.3%` to `3,153t`, `starter` `-41.3%` to `2,603t`, 18-skill avg `-44.9%`).
+  - Promoted `create_many` tuple batching and `timeline` tween authoring, and added a linear-time CSS gradient string parser (`"linear(...)"`, `"radial(...)"`) across `create` and `modify` operations.
+- **Hardware 10-Bit HEVC (`hevc-vt-10bit`) & Headless Render Harness Trims:**
+  - Added `hevc-vt-10bit` delivery encoding and opt-in `PINEPAPER_HEVC_HW=1` hardware Main10 acceleration on macOS (with automatic `libx265` fallback off-macOS), and switched the `x265` / `x265-10bit` default preset to `veryfast`.
+  - Added headless Chromium memory-trim flags, `/render/index.html` render harness preference, and a `300s` default idle timeout (`PINEPAPER_WARM_IDLE_SECONDS`) for warm browser daemons.
+- **Security & Component Validation:**
+  - Sanitized generated code literals with `jsLiteral` for CodeQL compliance, tuned glow guidance for crisp radial falloffs, and enforced strict `pinepaper_component` prop/variant shape validation alongside GIF timing receipts.
+
 ## What's new in 1.7.6
 
 ### Canonical Scene IR, CI Tooling, Component Parity & One-Way Code Exporters
