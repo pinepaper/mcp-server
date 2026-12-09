@@ -380,19 +380,14 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ## What's new in 1.7.7
 
-### Token Optimization, Open MIT Skills, Hardware 10-Bit HEVC & Render Harness
+### Open MIT skills, shorter tool schemas, gradient shorthand and hardware 10-bit HEVC
 
-- **Open MIT Skills Catalog (`skills/`, `skills-manifest.json`) & Cross-Agent Manifests:**
-  - Expanded built-in MIT Agent Skills (`18` on-disk `skills/<name>/SKILL.md` skills) with studio art direction and flagship tool routing, alongside distribution manifests for Claude (`.claude-plugin/`), Cursor (`.cursor-plugin/`), Codex (`.codex-plugin/`), and Gemini (`gemini-extension.json`).
-  - Deprecated verbose wire descriptions (`compact` default) and updated localized READMEs across 8 locales.
-- **Wire Schema Compaction & Authoring Shorthands:**
-  - Added compact wire `inputSchema`s, `buildCompactFallbackDescription`, and slimmer `lane`/`minimal` schema projections, reducing context schema overhead (`full` `-48.5%`, `core` `-62.3%`, `minimal` `-50.2%`, `lane` `-42.3%` to `3,153t`, `starter` `-41.3%` to `2,603t`, 18-skill avg `-44.9%`).
-  - Promoted `create_many` tuple batching and `timeline` tween authoring, and added a linear-time CSS gradient string parser (`"linear(...)"`, `"radial(...)"`) across `create` and `modify` operations.
-- **Hardware 10-Bit HEVC (`hevc-vt-10bit`) & Headless Render Harness Trims:**
-  - Added `hevc-vt-10bit` delivery encoding and opt-in `PINEPAPER_HEVC_HW=1` hardware Main10 acceleration on macOS (with automatic `libx265` fallback off-macOS), and switched the `x265` / `x265-10bit` default preset to `veryfast`.
-  - Added headless Chromium memory-trim flags, `/render/index.html` render harness preference, and a `300s` default idle timeout (`PINEPAPER_WARM_IDLE_SECONDS`) for warm browser daemons.
-- **Security & Component Validation:**
-  - Sanitized generated code literals with `jsLiteral` for CodeQL compliance, tuned glow guidance for crisp radial falloffs, and enforced strict `pinepaper_component` prop/variant shape validation alongside GIF timing receipts.
+- **Open MIT Agent Skills and agent plugin manifests:** 18 skills ship as `skills/<name>/SKILL.md`, with plugin manifests for Claude (`.claude-plugin/`), Cursor (`.cursor-plugin/`), Codex (`.codex-plugin/`) and Gemini (`gemini-extension.json`). The `verbose` description level is retired: it is served as `compact`, and `pinepaper_tool_guide` gives a tool's full documentation. The localized READMEs are updated.
+- **Shorter tool schemas, with their units kept:** compact and minimal tool listings carry shorter parameter descriptions. A description that states a unit or range (degrees, radians, seconds, 0-1) keeps it.
+- **CSS gradient shorthand:** `color`, `fillColor` and `strokeColor` in `create` and `modify` accept `"linear(...)"` and `"radial(...)"` strings. `create_many` and `timeline` are the documented ways to build many items and their tweens in one call.
+- **`hevc-vt-10bit` delivery encoding:** Main 10 HEVC on the Mac's hardware encoder (`PINEPAPER_HEVC_HW=1`), falling back to `libx265` where it is not available. The `x265` and `x265-10bit` encodings now default to the `veryfast` preset.
+- **Warm browser daemon:** it stops after 300 s idle by default (`PINEPAPER_WARM_IDLE_SECONDS`), and the headless browser starts with a smaller memory footprint.
+- **Generated code** quotes every literal it embeds through one escaping helper, and the glow guidance is tuned for crisp radial falloffs.
 
 ## What's new in 1.7.6
 
