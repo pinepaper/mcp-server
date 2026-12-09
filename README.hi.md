@@ -1,6 +1,6 @@
-# PinePaper MCP सर्वर
+# PinePaper MCP Server
 
-> Model Context Protocol के ज़रिए AI से एनिमेटेड वेक्टर ग्राफ़िक्स बनाएँ
+> Model Context Protocol के माध्यम से AI के साथ एनिमेटेड वेक्टर ग्राफिक्स और MP4 / WebM / SVG वीडियो बनाएं
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **हिन्दी**
 
@@ -10,87 +10,81 @@
     <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP — टूल कॉल से बने एनिमेटेड ग्राफ़िक्स" width="840">
+  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
-*ऊपर का बैनर एक एनिमेटेड SVG है — PinePaper टूल कॉल से सीधे एक्सपोर्ट किया गया, न कोई वीडियो, न GIF। GitHub पर खोलें और इसे चलते देखें।*
+*ऊपर दिया गया बैनर एक एनिमेटेड SVG है जिसे सीधे PinePaper टूल कॉल से एक्सपोर्ट किया गया है — न कोई वीडियो फ़ाइल, न कोई GIF। इसे GitHub पर खोलें और लाइव एनीमेशन देखें।*
 
 ## परिचय
 
-PinePaper MCP सर्वर AI असिस्टेंट्स को Model Context Protocol के ज़रिए [PinePaper Studio](https://pinepaper.studio) में ग्राफ़िक्स बनाने और एनिमेट करने देता है। MCP टूल कॉलिंग वाले किसी भी AI (Claude, GPT, Gemini, लोकल मॉडल आदि) के साथ काम करता है।
+PinePaper MCP Server AI असिस्टेंट को MCP के ज़रिए [PinePaper Studio](https://pinepaper.studio) में ग्राफिक्स और मोशन वीडियो बनाने, प्रीव्यू करने और रेंडर करने की सुविधा देता है। यह MCP टूल कॉल सपोर्ट करने वाले किसी भी AI क्लाइंट (Claude, GPT, Gemini, Codex, Cursor, लोकल मॉडल आदि) के साथ काम करता है।
 
-सर्वर **184 टूल** देता है — ड्रॉइंग, एनिमेशन, डायग्राम, नक्शे, टाइपोग्राफ़ी, फिज़िक्स, इमेज एडिटिंग, डेटा विज़ुअलाइज़ेशन और एक्सपोर्ट:
+ड्राइंग, एनीमेशन, डायग्राम, मैप्स, 3D, फ़िज़िक्स, इमेज एडिटिंग, डेटा विज़ुअलाइज़ेशन और एक्सपोर्ट के **184 टूल** उपलब्ध हैं:
 
-- टेक्स्ट, आकृतियाँ, ज्यामिति और जटिल ग्राफ़िक्स बनाना
-- कीफ़्रेम की जगह व्यवहार बताने वाले **रिलेशन** से एनिमेशन
-- प्रोसीजरल बैकग्राउंड और समीकरण-आधारित पथ
-- डायग्राम, नक्शे, चार्ट और लेटर कोलाज
-- इमेज एडिटिंग: क्रॉप, क्रोमा-की (ग्रीन स्क्रीन हटाना), GPU फ़िल्टर, लैसो कटआउट, ऑब्जेक्ट डिटेक्शन
-- एनिमेटेड SVG, वीडियो फ़्रेम, एम्बेड करने लायक विजेट और LLM ट्रेनिंग डेटा एक्सपोर्ट
+- **वेक्टर आकार, टाइपोग्राफी और क्राफ्ट पैटर्न**: ज्यामितीय प्रिमिटिव, लेटर कोलाज, टेक्सटाइल बुनाई (Weave), साशिको (Sashiko) सिलाई, गाँठ पैटर्न और ब्रांड किट
+- **डिक्लेरेटिव एनीमेशन और टाइमलाइन**: व्यवहार संबंधी रिलेशन (`orbits`, `follows`, `morphs_to`), कीफ़्रेम और स्टैगर इफ़ेक्ट
+- **World3D और इंटरैक्टिव सिमुलेशन**: PBR एनवायरनमेंट लाइटिंग / IBL, इंस्टैंस्ड 3D ग्रिड, क्लॉथ/थर्मल/गैस सॉल्वर, रिजिड-बॉडी फ़िज़िक्स और GLB/BVH एक्सपोर्ट
+- **गणित, डायग्राम और जियोडेटा**: नेटिव LaTeX समीकरण, Expression IR पाथ, Mermaid इम्पोर्ट, ऑटो-लेआउट फ्लोचार्ट, बार/लाइन/स्कैटर चार्ट, रीजनल मैप और 3D ग्लोब
+- **रिव्यू और डिलीवरी**: ऑटोमेटेड WCAG कंट्रास्ट/फ़्लैश जाँच, सीन लिंटिंग, एनिमेटेड SVG, अल्फ़ा WebM, 10-बिट HEVC MP4, HTML5 विज्ञापन और इंटरैक्टिव विजेट
 
-## जल्दी शुरू करें
+## क्विक स्टार्ट
 
-```bash
-npm install -g @pinepaper.studio/mcp-server
-```
+**Claude Desktop:** [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) डाउनलोड करें और वन-क्लिक सेटअप के लिए खोलें।
 
-**Claude Desktop** (`claude_desktop_config.json`):
+**अन्य MCP क्लाइंट** (`puppeteer-core` आपके पहले से मौजूद Chrome, Chromium, Brave या Edge का उपयोग करता है — **0 MB ब्राउज़र डाउनलोड**):
 
 ```json
 {
   "mcpServers": {
     "pinepaper": {
       "command": "npx",
-      "args": ["-y", "@pinepaper.studio/mcp-server"]
+      "args": ["-y", "-p", "puppeteer-core", "-p", "@pinepaper.studio/mcp-server", "pinepaper-mcp"]
     }
   }
 }
 ```
 
-अपने AI से कहकर देखें:
+**हेडलेस CLI और वार्म डेमॉन (Warm Daemon)** (बैच वीडियो रेंडरिंग के लिए लगातार चालू हेडलेस Chrome का तेज़ पुनः उपयोग):
 
-> "लाल रंग का धड़कता हुआ HELLO टेक्स्ट बनाओ"
+```bash
+npm install -g @pinepaper.studio/mcp-server puppeteer-core
+pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm -o out.mp4
+```
 
-> "एक सूरज और एक पृथ्वी बनाओ, और पृथ्वी को सूरज की परिक्रमा कराओ"
+**बिल्ट-इन MIT Agent Skills** (Claude Code, Cursor, Codex, Gemini CLI, Context7, या `npx skills add pinepaper/mcp-server`):
 
-> "नीले-बैंगनी रंग का सनबर्स्ट बैकग्राउंड जोड़ो"
+```bash
+npx skills add pinepaper/mcp-server
+```
+
+अपने AI से ये निर्देश आज़माएँ:
+
+> नियॉन ग्लो के साथ पल्स करता हुआ लाल HELLO टेक्स्ट बनाएँ
+> एक सूर्य और पृथ्वी बनाएँ, और पृथ्वी को सूर्य की परिक्रमा कराएँ
+> 10-बिट HEVC में स्मूद डार्क ग्रेडिएंट्स के साथ 1080p काइनेटिक टाइपोग्राफी प्रोमो रेंडर करें
 
 <p align="center">
-  <img src="assets/poster-sunburst.svg" width="220" alt="घूमता सनबर्स्ट पोस्टर">
-  <img src="assets/easing-splashes.svg" width="300" alt="क्रम से उछलती स्प्लैश आकृतियाँ">
-  <img src="assets/live-badge.svg" width="180" alt="झपकता LIVE बैज">
+  <img src="assets/poster-sunburst.svg" width="220" alt="Sunburst poster">
+  <img src="assets/easing-splashes.svg" width="300" alt="Staggered splashes">
+  <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## 1.6.0 में नया क्या है
+## 1.6.0 के बाद क्या नया है (1.7.5+ तक)
 
-- **इमेज एडिटिंग टूल**: `pinepaper_crop_image` (एक चरण में क्रॉप, id और रिलेशन बरकरार) और `pinepaper_chroma_key` (स्वतः अनुमानित थ्रेशोल्ड वाला क्रोमा-की)
-- **`pinepaper_media` में `set_clip`** — पहले से अपलोड क्लिप की ट्रिम फिर से सेट करें
-- **शेडर ऑरा**: `pinepaper_apply_effect` में `heatmap`, `liquid_metal`, `gem_smoke`
-- **`pinepaper_image_filter` ठीक और विस्तारित** — असली GPU फ़िल्टर इंजन से जुड़ा, पूरे 15 फ़िल्टर (हाफ़टोन परिवार, पोस्टराइज़, विनेट, HSL, डिदर…)
-- **README अब MCP रिसोर्स है** — क्लाइंट `pinepaper://docs/readme` (भाषा-वार वेरिएंट सहित) प्रोटोकॉल के भीतर पढ़ सकते हैं
+- **ओपन MIT Agent Skills और स्लिम टूलकिट**: डिफ़ॉल्ट `minimal` (~20 टूल) और `lane` (8 टूल) प्रोफ़ाइल `tools/list` स्कीमा टोकन को 95.7% तक कम करते हैं, और 18 MIT-लाइसेंस `skills/<name>/SKILL.md` बंडलों के साथ मिलकर `pinepaper_set_toolkit` के ज़रिए ऑन-डिमांड लोडिंग देते हैं। डेप्रिकेटेड `verbose` वायर मोड अब `compact` पर मैप होता है (विस्तृत दस्तावेज़ `pinepaper_tool_guide` से लोड होते हैं)।
+- **वार्म ब्राउज़र डेमॉन और तेज़ `/render/index.html` हार्नेस**: CLI रेंडर (`--warm`, `browser daemon start/stop`) के बीच एक स्थायी हेडलेस Chrome प्रोसेस का पुनः उपयोग होता है, जिससे सीन स्टार्टअप ~6 गुना तेज़ होता है।
+- **सिनेमा-ग्रेड एनकोडर और 10-बिट GPU पाइपलाइन**: वैकल्पिक FFmpeg (`PINEPAPER_ALLOW_FFMPEG=1`) में `--encoder x264`, `x265`, और वास्तविक एंड-टू-एंड 10-बिट `x265-10bit --bit-depth 10` (`RGBA16F` -> `yuv420p10le`, BT.709), GPU लीनियर-लाइट मोशन ब्लर (`motionBlur: "auto"`), ग्रेडिएंट डिथरिंग, डीबैंडिंग और VP9 अल्फ़ा WebM शामिल हैं।
+- **World3D, कैरेक्टर रिग, LaTeX और रिव्यू**: PBR लाइटिंग/IBL, इंस्टैंस्ड क्यूब फ़ील्ड्स, `pinepaper_stick` आर्टिकुलेटेड चाल और भाव, नेटिव LaTeX (`pinepaper_equation`), साशिको/बुनाई क्राफ्ट टूल, ब्रांड किट, UI किट और WCAG कंट्रास्ट/फ़्लैश ऑडिट जोड़े गए हैं।
+- **सुरक्षा और ऑफ़लाइन हार्डनिंग**: कोड निष्पादन (`PINEPAPER_ALLOW_CODE`), लोकल फ़ाइल रीड (`PINEPAPER_ALLOW_LOCAL_FILES`) और FFmpeg डिफ़ॉल्ट रूप से बंद रहते हैं; ऑफ़लाइन PinePaper Desktop का ऑटो-डिटेक्शन (`PINEPAPER_OFFLINE=1`); आइसोलेटेड पिन किया गया ब्राउज़र प्रॉक्सी, IPv6 SSRF गार्ड और ReDoS-सुरक्षित वैलिडेटर।
 
-## लोकल या होस्टेड
+## लोकल या क्लाउड-होस्टेड
 
-**लोकल मुफ़्त और पूरा है।** अगर आप यह सर्वर खुद चलाते हैं तो सारे टूल काम करते
-हैं। कोई सीमित संस्करण नहीं है।
+**लोकल निष्पादन मुफ़्त, निजी और पूर्ण है।** सभी एनीमेशन, वेक्टर, 3D, डायग्राम और वीडियो एक्सपोर्ट टूल बिना किसी खाते या क्रेडिट के चलते हैं। इसके लिए Node 22.13+, आपका मौजूदा Chrome/Edge/Brave (या `puppeteer`) और रेंडरिंग के दौरान ~1 GB RAM चाहिए। यदि आपको `x264` / `x265-10bit` / Linux AAC री-एनकोडिंग (`PINEPAPER_ALLOW_FFMPEG=1`) चाहिए, तो वैकल्पिक FFmpeg स्वयं इंस्टॉल करें।
 
-ज़रूरत: Node 22.13 या नया, लगभग **320 MB** डिस्क (Puppeteer क्रोम डाउनलोड करता है)
-और जॉब चलने के दौरान करीब 1 GB मेमोरी। लैपटॉप पर यह ठीक है; छोटे VPS या
-प्रतिबंधित ऑफ़िस मशीन पर मुश्किल।
-
-**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) वही सर्वर आपके लिए
-चलाता है** — वही टूल, वही वर्ज़न, HTTP पर, बिना इंस्टॉल और बिना ब्राउज़र के।
-
-होस्टिंग पर खर्च होता है, इसलिए यह सशुल्क है — यह क्रेडिट पर चलता है। मौजूदा
-मूल्य के लिए [cloud.pinepaper.studio](https://cloud.pinepaper.studio) देखें। हो सके तो
-लोकल चलाएँ, लेकिन यह एक जैसा नहीं है: होस्टेड सेवा परखे हुए LLM चलाती है और
-जनरेट किए गए कोड को कैनवास तक पहुँचने से पहले ठीक करती है — यह लोकल सर्वर
-अपने आप नहीं कर सकता। कौन-सा मॉडल बेहतर है, यह आप खुद जाँच सकते हैं: एक बेंचमार्क एक ही प्रॉम्प्ट
-कई मॉडलों पर चलाकर नतीजे साथ-साथ दिखाता है, और कोई भी रन साझा किया जा सकता है।
-यह फ़िलहाल केवल आमंत्रण-आधारित बीटा में है।
+**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) क्लाउड में यही सर्वर चलाता है** — बिना किसी लोकल इंस्टॉल या ब्राउज़र के HTTP पर, क्रेडिट-आधारित बिलिंग (वैकल्पिक `PINEPAPER_API_KEY` के ज़रिए), ऑटोमेटेड कोड रिपेयर और सर्वर-साइड FFmpeg एनकोडिंग के साथ।
 
 ## और जानें
 
-टूल का पूरा संदर्भ, टूलकिट और टोकन बजट, तथा रिलेशन की सूची [अंग्रेज़ी README](README.md) में है। एजेंटों के लिए मानक वर्कफ़्लो `pinepaper://docs/agent-guide` रिसोर्स में है।
+सभी **184 टूल** के पूर्ण संदर्भ, टूलकिट टोकन गाइड और रिलेशन कैटलॉग के लिए [English README](README.md) देखें। एजेंट वर्कफ़्लो के लिए `pinepaper://docs/agent-guide` या `skills/` पढ़ें।
 
 MIT लाइसेंस · [pinepaper.studio](https://pinepaper.studio)
