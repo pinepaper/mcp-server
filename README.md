@@ -378,6 +378,21 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Scenes saved by `projectId` (`pinepaper_export_scene { projectId }`) go to `PINEPAPER_SCENE_DIR`. With it unset they would go to `~/.pinepaper/scenes` in your home folder, so the first such save in a session asks you first, naming the full folder, with the box unticked. Yes lasts until the server stops. No, a client that cannot ask, or no answer writes nothing, and the reply says that setting `PINEPAPER_SCENE_DIR` allows saving without a prompt. With `PINEPAPER_SCENE_DIR` set nothing is asked. Reading a saved project, listing them, and the restore on `pinepaper_browser_connect` never ask. A `projectId` is used as the file name, so it must be 1 to 96 characters of letters, digits, `.`, `_` and `-` (not starting or ending with `.` or `-`); any other id is refused, never rewritten. On a disk that does not tell upper and lower case apart (macOS and Windows by default), `Hero` and `hero` would be one file, so a save under an id that differs only in case from a saved project is refused and names that project. So two ids cannot land on one file.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
+## What's new in 1.7.6
+
+### Canonical Scene IR, CI Tooling, Component Parity & One-Way Code Exporters
+
+- **P0 Canonical Scene IR & `assets.lock` CLI (`pinepaper-mcp lock`, `check`, `render`, `test`):**
+  - Added deterministic Canonical Scene IR serialization, volatile field stripping, exact number normalization, and content-addressed `pinepaper.asset-lock` verification (`--lock`, `--strict-canonical`, `--strict-engine`, `--canonicalize`).
+  - Added a zero-dependency RGBA PNG decoder (`--snapshots`, `--update-snapshots`) and perceptual diff runner to `pinepaper-mcp test` for Git/CI visual regression gates.
+- **P1 Split-File IR Layout & A/V Sync Checks:**
+  - Added `pinepaper-mcp lock --split <dir>` and `--bundle <dir>` to split `scene.pp.json` into localized `channels/`, `components/`, and `tracks/` files for clean PR diffs and reassemble byte-identically with strict path-traversal confinement.
+  - Added offline timeline A/V sync checks (`inspectSceneAudioVideoSync`) and rendered media stream duration/drift probing via `ffprobe` (`pinepaper-mcp check --media <file> --av-tolerance <sec>`).
+- **P1 Parameterized Components (`pinepaper_component`):**
+  - Extended `pinepaper_component` with typed `props`, named `variants`, `slots`, `orphanedSlots` diagnostics, and the `set_props` action (`app.setComponentProps`), synced against the PinePaper Studio engine surface.
+- **P3 One-Way Code Export Adapters (`pinepaper-mcp export --target react|html`):**
+  - Compiled canonical scenes deterministically into standalone React TSX (`src/Composition.tsx`, `src/Scene.tsx`) or HTML5/SVG + frame-seekable JS timeline (`composition.config.json`, `index.html`, `timeline.js`) bundles alongside `capability-report.json` (`--strict`, `--report-only`, and `check --capability-target`).
+
 ## What's new in 1.7.5
 
 ### Security & Hardening
