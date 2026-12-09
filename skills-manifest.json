@@ -1,0 +1,96 @@
+{
+  "source": "pinepaper/mcp-server",
+  "license": "MIT",
+  "skills": {
+    "pinepaper-3d-world": {
+      "hash": "ee2c0f6d5208413e",
+      "files": 1,
+      "bytes": 1107
+    },
+    "pinepaper-brand-and-ui-design": {
+      "hash": "7bd18d9f384b46cb",
+      "files": 1,
+      "bytes": 905
+    },
+    "pinepaper-character-choreography": {
+      "hash": "cb61365f1c58edfb",
+      "files": 1,
+      "bytes": 918
+    },
+    "pinepaper-cinema-export": {
+      "hash": "1ede1c0743e5bbdd",
+      "files": 1,
+      "bytes": 1654
+    },
+    "pinepaper-cli-warm-render": {
+      "hash": "db686c33dd4b2a32",
+      "files": 1,
+      "bytes": 1117
+    },
+    "pinepaper-design-review-and-accessibility": {
+      "hash": "83f249ecd8f8e7b0",
+      "files": 1,
+      "bytes": 927
+    },
+    "pinepaper-diagrams-and-charts": {
+      "hash": "ffe038f92cec1c82",
+      "files": 1,
+      "bytes": 949
+    },
+    "pinepaper-edm-stage": {
+      "hash": "e3bfb329016410d4",
+      "files": 1,
+      "bytes": 1169
+    },
+    "pinepaper-generative-craft-and-p5": {
+      "hash": "0d6535fb70a775e5",
+      "files": 1,
+      "bytes": 1068
+    },
+    "pinepaper-hand-drawn-and-morph-explainers": {
+      "hash": "b6f68024b87ddc96",
+      "files": 1,
+      "bytes": 1024
+    },
+    "pinepaper-maps-and-geodata": {
+      "hash": "3343f32c82302b35",
+      "files": 1,
+      "bytes": 829
+    },
+    "pinepaper-masks-and-image-compositing": {
+      "hash": "d4d3156b54558b8f",
+      "files": 1,
+      "bytes": 1046
+    },
+    "pinepaper-math-and-scientific-visuals": {
+      "hash": "bc7ad8ef864e089f",
+      "files": 1,
+      "bytes": 860
+    },
+    "pinepaper-motion-graphics-batch": {
+      "hash": "563f05b96bd9fa7f",
+      "files": 1,
+      "bytes": 1161
+    },
+    "pinepaper-physics-and-interactive-games": {
+      "hash": "d99fb73818a59e1a",
+      "files": 1,
+      "bytes": 922
+    },
+    "pinepaper-storyboarding-and-multi-scene": {
+      "hash": "b16145e99e62efde",
+      "files": 1,
+      "bytes": 943
+    },
+    "pinepaper-token-efficient-lane": {
+      "hash": "697c297336543dbd",
+      "files": 1,
+      "bytes": 1134
+    },
+    "pinepaper-typography-and-letter-collage": {
+      "hash": "09caa2a0fd52582a",
+      "files": 1,
+      "bytes": 925
+    }
+  }
+}

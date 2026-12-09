@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pinepaper/mcp-server",
+  "title": "PinePaper Studio",
+  "description": "Create, animate, preview, and render vector motion graphics and MP4/WebM/SVG videos with AI agents.",
+  "version": "1.7.5",
+  "repository": {
+    "url": "https://github.com/pinepaper/mcp-server",
+    "source": "github"
+  },
+  "websiteUrl": "https://pinepaper.studio",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@pinepaper.studio/mcp-server",
+      "version": "1.7.5",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
