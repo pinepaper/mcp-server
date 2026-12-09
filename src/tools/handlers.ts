@@ -5554,9 +5554,19 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (mayProduceMp4 && input.audioCodec === 'aac') {
           await maybeEnsureFfmpegConsent('re-encode Opus audio to AAC when the browser lacks an AAC encoder');
         }
-        const wantsStudioEncoder = (input.encoder === 'x264' || input.encoder === 'x265' || input.encoder === 'x265-10bit' || input.encoder === 'hevc-vt-10bit') && !input.estimateOnly && mayProduceMp4;
+        const wantsStudioEncoder = (input.encoder === 'x264' || input.encoder === 'x265' || input.encoder === 'x265-10bit' || input.encoder === 'hevc-vt-10bit' || input.encoder === 'hevc-nvenc-10bit' || input.encoder === 'hevc-vaapi-10bit') && !input.estimateOnly && mayProduceMp4;
         if (wantsStudioEncoder) {
-          await maybeEnsureFfmpegConsent(`encode the MP4 with ${input.encoder === 'x264' ? 'libx264' : input.encoder === 'hevc-vt-10bit' ? 'hevc_videotoolbox' : 'libx265'} via FFmpeg`);
+          const encoderConsentName =
+            input.encoder === 'x264'
+              ? 'libx264'
+              : input.encoder === 'hevc-vt-10bit'
+                ? 'hevc_videotoolbox'
+                : input.encoder === 'hevc-nvenc-10bit'
+                  ? 'hevc_nvenc'
+                  : input.encoder === 'hevc-vaapi-10bit'
+                    ? 'hevc_vaapi'
+                    : 'libx265';
+          await maybeEnsureFfmpegConsent(`encode the MP4 with ${encoderConsentName} via FFmpeg`);
           if (!(await hasFfmpeg())) {
             const why = (await ffmpegUnavailableWhy()) ?? 'ffmpeg was not found on PATH';
             return errorResult(
@@ -5637,7 +5647,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 width: meta.width,
                 height: meta.height,
                 fps: meta.fps,
-                encoder: input.encoder === 'hevc-vt-10bit' ? 'hevc-vt-10bit' : 'x265-10bit',
+                encoder:
+                  input.encoder === 'hevc-vt-10bit' || input.encoder === 'hevc-nvenc-10bit' || input.encoder === 'hevc-vaapi-10bit'
+                    ? input.encoder
+                    : 'x265-10bit',
                 bitrate: input.bitrate,
                 enforceBitrate: input.enforceBitrate,
               });

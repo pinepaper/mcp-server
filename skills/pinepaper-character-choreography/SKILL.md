@@ -14,7 +14,7 @@ metadata:
 - Expressive animated mascots, hero explainers, dialogue beats, and multi-shot character acting.
 
 ## Studio Workflow & Art Direction
-1. Load character tools via `pinepaper_set_toolkit` (`load: ["pinepaper_original_character", "pinepaper_character", "pinepaper_choreograph", "pinepaper_styled_scene", "pinepaper_capture_frames"]`).
+1. Load character tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_original_character", "pinepaper_character", "pinepaper_choreograph", "pinepaper_styled_scene", "pinepaper_capture_frames"]`).
 2. Always set a rich scenic stage FIRST (`pinepaper_styled_scene` or atmospheric sky/ground) — never drop characters onto a flat void.
 3. Prefer `pinepaper_original_character` (`action: "describe"` -> `"create"` with look `paper-cutout`/`ink`/`charcoal` & accessories) or `pinepaper_character` (`concept: "pp:Character"` or `"pp:Pigeon"` with dialogue/blink/hop beats). Reserve bare stick figures only when stick-figure art is explicitly requested.
 4. Drive weight, squash-and-stretch, and travel arcs with `pinepaper_choreograph` (`pop`, `hop`, `bounce`, `wave`).

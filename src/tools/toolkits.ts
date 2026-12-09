@@ -528,14 +528,14 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
     return tools;
   }
 
-  if (profile === 'lane') {
-    return applyLane(tools);
-  }
-  if (profile === 'edit') {
-    return applyLane(tools, EDIT_TOOL_NAMES);
-  }
-  if (profile === 'starter') {
-    return applyLane(tools, STARTER_TOOL_NAMES);
+  if (profile === 'lane' || profile === 'edit' || profile === 'starter') {
+    const baseNames = profile === 'edit' ? EDIT_TOOL_NAMES : profile === 'starter' ? STARTER_TOOL_NAMES : undefined;
+    const baseTools = applyLane(tools, baseNames);
+    if (!load.length) return baseTools;
+    const baseSet = new Set(baseTools.map((t) => t.name));
+    const extraNames = loadedNames(load);
+    const extraTools = tools.filter((t) => !baseSet.has(t.name) && extraNames.has(t.name));
+    return [...baseTools, ...extraTools];
   }
 
   const tags = TOOLKIT_PROFILES[profile];

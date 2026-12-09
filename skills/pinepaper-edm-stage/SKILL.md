@@ -14,7 +14,7 @@ metadata:
 - Festival stage backdrops, DJ lyric loops, visualizer reels, and beat-locked particle shows.
 
 ## Studio Workflow & Art Direction
-1. Load tools via `pinepaper_set_toolkit` (`load: ["pinepaper_execute_generator", "pinepaper_emitter", "pinepaper_sound", "pinepaper_beat_cuts", "pinepaper_keyframe_animate", "pinepaper_capture_frames"]`).
+1. Load tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator", "pinepaper_emitter", "pinepaper_sound", "pinepaper_beat_cuts", "pinepaper_keyframe_animate", "pinepaper_capture_frames"]`).
 2. Build a reactive stage base FIRST via `pinepaper_execute_generator` (`drawSunburst`, `drawWaves`, or `drawGrid`) in deep indigo/obsidian tones.
 3. Layer `pinepaper_emitter` (spark/ember/radial burst) behind bold stencil/display type (`contrast >= 7:1`) and keep margins `>= 60px`.
 4. Drive rhythm with `pinepaper_sound` (synth sequences or BPM cues) + `pinepaper_beat_cuts` camera/scale hits.

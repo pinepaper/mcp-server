@@ -203,4 +203,16 @@ describe('the agent lane', () => {
     expect(tools.find((t) => t.name === 'pinepaper_tool_guide')!.description).toContain('PINEPAPER_TOOLKIT=lane');
     await client.close();
   });
+
+  it('supports dynamic load on lane without dragging minimal/core closure bloat', () => {
+    const compact = getToolsForVerbosity('compact') as never;
+    const loaded = getToolsForToolkit(compact, 'lane', ['pinepaper_styled_scene', 'pinepaper_capture_frames']) as Array<{ name: string; description: string }>;
+    const names = loaded.map((t) => t.name);
+    expect(names.slice(0, 8)).toEqual([...LANE_TOOL_NAMES]);
+    expect(names).toContain('pinepaper_styled_scene');
+    expect(names).toContain('pinepaper_capture_frames');
+    expect(loaded.length).toBe(10);
+    // Base lane descriptions remain intact.
+    expect(loaded[0]!.description).toBe(LANE_TOOLS.pinepaper_agent_batch_execute.description);
+  });
 });

@@ -7,7 +7,9 @@ import {
   buildRawYuv10BitEncoderArgs,
   buildStudioEncoderArgs,
   encodeRawYuv10BitToMp4,
+  isTenBitX265,
   reencodeWithStudioEncoder,
+  resetHardwareHevcCacheForTests,
   resetVideoToolboxCacheForTests,
 } from '../../tools/export-ffmpeg-encode.js';
 import { currentFfmpegRunner, setFfmpegRunner } from '../../tools/export-file-receipt.js';
@@ -24,6 +26,7 @@ function makeTempDir(): string {
 afterEach(() => {
   setFfmpegRunner(prevRunner);
   resetVideoToolboxCacheForTests();
+  resetHardwareHevcCacheForTests();
   while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
@@ -287,5 +290,37 @@ describe('export-ffmpeg-encode', () => {
       expect(hwOutcome.encoder).toBe('hevc_videotoolbox');
       expect(hwOutcome.studioEncoder).toBe('hevc-vt-10bit');
     }
+  });
+
+  it('builds hevc-nvenc-10bit and hevc-vaapi-10bit 10-bit arguments cleanly and validates schemas', () => {
+    expect(isTenBitX265('hevc-nvenc-10bit')).toBe(true);
+    expect(isTenBitX265('hevc-vaapi-10bit')).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'hevc-nvenc-10bit', bitDepth: 10 }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'hevc-vaapi-10bit', bitDepth: 10 }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'png', encoder: 'hevc-nvenc-10bit' }).success).toBe(false);
+
+    const nvStudio = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'hevc-nvenc-10bit', bitrate: 6_000_000, enforceBitrate: true });
+    expect(nvStudio).toContain('hevc_nvenc');
+    expect(nvStudio).toContain('p010le');
+    expect(nvStudio).toContain('main10');
+    expect(nvStudio).toContain('-spatial-aq');
+    expect(nvStudio).toContain('6000000');
+
+    const nvRaw = buildRawYuv10BitEncoderArgs('/tmp/in.yuv', '/tmp/out.mp4', { width: 1920, height: 1080, fps: 30, encoder: 'hevc-nvenc-10bit' });
+    expect(nvRaw).toContain('hevc_nvenc');
+    expect(nvRaw).toContain('yuv420p10le');
+    expect(nvRaw).toContain('p010le');
+
+    const vaStudio = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'hevc-vaapi-10bit' });
+    expect(vaStudio.indexOf('-vaapi_device')).toBeLessThan(vaStudio.indexOf('-i'));
+    expect(vaStudio).toContain('format=p010,hwupload');
+    expect(vaStudio).toContain('hevc_vaapi');
+    expect(vaStudio).toContain('main10');
+    expect(vaStudio).not.toContain('p010le');
+
+    const vaRaw = buildRawYuv10BitEncoderArgs('/tmp/in.yuv', '/tmp/out.mp4', { width: 1280, height: 720, fps: 30, encoder: 'hevc-vaapi-10bit' });
+    expect(vaRaw.indexOf('-vaapi_device')).toBeLessThan(vaRaw.indexOf('-i'));
+    expect(vaRaw).toContain('format=p010,hwupload');
+    expect(vaRaw).toContain('hevc_vaapi');
   });
 });

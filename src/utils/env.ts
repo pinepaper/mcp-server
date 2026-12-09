@@ -42,6 +42,8 @@ const NAMES = [
   'PINEPAPER_LOCALE', 'LC_ALL', 'LC_MESSAGES', 'LANG',
   // The program search path, read only to see whether an ffmpeg is installed before asking to run it (ffmpeg-on-path.ts)
   'PATH', 'PATHEXT',
+  // CI detection for non-interactive CLI defaults
+  'CI',
 ] as const;
 
 /** Every environment variable the package reads (safe-fetch.ts also reads PINEPAPER_ALLOW_PRIVATE_NETWORK and the standard proxy variables itself). */

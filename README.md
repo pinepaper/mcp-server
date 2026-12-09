@@ -383,6 +383,9 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **A track matte reports what the studio did:** `apply_track_matte` returns the `live` the studio used and, for a text matte, `route: 'glyph'`: text is cut live through its glyphs even when `live` was not asked for.
 - **A text matte can be replaced and removed:** a matte over a text matte, or a text matte over any other, replaces it, and `remove_track_matte` takes a text matte off. A text matte is one group around everything it masks, so removing it from one item takes it off every item that shares it.
 - **Glow size guidance** gives the typical range as 1.15 to 1.6.
+- **Hardware 10-bit HEVC on NVIDIA and Linux GPUs:** the `hevc-nvenc-10bit` (NVIDIA, Linux and Windows) and `hevc-vaapi-10bit` (Linux VA-API) encodings join `hevc-vt-10bit`. Each falls back to `libx265` Main 10 where its encoder is not available, and says so. With `PINEPAPER_HEVC_HW=1`, `x265-10bit` uses whichever of them the machine has.
+- **`pinepaper-mcp render` keeps the browser warm in an interactive terminal:** a run started from a terminal leaves its browser running for the next one (it stops after the idle timeout). `--no-warm` or `PINEPAPER_AUTO_DAEMON=0` turns that off; scripts and CI are unchanged.
+- **`lane`, `edit` and `starter` toolkits load more tools on request:** `pinepaper_set_toolkit { load }` adds named tools on top of them, as it does for the other toolkits.
 - **A character part is not hidden by a channel it never uses:** a transform channel that rests at 0 (an opacity or scale held for an entrance) no longer sets that part to 0 when no beat drives the channel, so the part stays visible.
 
 ## What's new in 1.7.6
