@@ -1,6 +1,6 @@
 ---
 name: pinepaper-brand-and-ui-design
-description: "Brand-locked artboards, design tokens, reusable UI components, and variable typography systems."
+description: "Brand-locked product showcases and UI mockups combining Brand Kits, UI Kit widgets, craft auditing, and typographic polish."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Brand and UI Design
 
 ## When to use
-- Multi-format social campaigns, product UI mockups, brand guidelines, and typography-driven layouts.
+- SaaS UI product reveals, brand system lockups, design-token showcase cards, and interactive multi-component screens.
 
-## Workflow
-1. Load design system and typography tools via `pinepaper_set_toolkit` (`load: ["design_system", "font"]`).
-2. Register palette and type tokens using `pinepaper_brand_kit` and load custom families via `pinepaper_font`.
-3. Compose layout grids with `pinepaper_compose`, multi-size targets with `pinepaper_artboard`, or components via `pinepaper_ui_kit`.
-4. Refine hierarchy with `pinepaper_text_style`.
-5. Deliver print/social assets or video via `pinepaper_agent_export`.
+## Studio Workflow & Art Direction
+1. Load brand/UI tools via `pinepaper_set_toolkit` (`load: ["pinepaper_brand_kit", "pinepaper_ui_kit", "pinepaper_pro_studio", "pinepaper_compose", "pinepaper_stagger", "pinepaper_capture_frames"]`).
+2. Establish palette, typography, and radii FIRST via `pinepaper_brand_kit` (`action: "create"` or `"apply"`).
+3. Assemble authentic product surfaces with `pinepaper_ui_kit` (`screen`, `card`, `stat`, `nav`, `button`) on a balanced 12-col grid.
+4. Run `pinepaper_pro_studio` (`action: "audit_craft"` / `"enrich_craft"`) to tighten shadows, rhythm, and focal lighting.
+5. Animate card entrances with `pinepaper_stagger` and verify crisp legibility via `pinepaper_capture_frames`.

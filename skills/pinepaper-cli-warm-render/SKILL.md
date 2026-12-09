@@ -1,7 +1,7 @@
 ---
 name: pinepaper-cli-warm-render
-description: "Fast headless CLI rendering with render/index.html harness, --warm daemon reuse, and 10-bit HEVC verification."
-compatibility: "PinePaper MCP >=1.7.4"
+description: "High-throughput headless CLI batch rendering using --warm persistent Chrome daemon, /render/index.html fast harness, and 10-bit HEVC verification."
+compatibility: "PinePaper MCP >=1.7.0 (Node CLI + Puppeteer)"
 metadata:
   version: "1.0.0"
   author: "PinePaper Studio"
@@ -11,11 +11,10 @@ metadata:
 # PinePaper CLI Warm & 10-Bit Render
 
 ## When to use
-- Automated pipelines, batch video renders (`pinepaper-mcp render`), and deterministic visual CI checks.
+- Rendering multi-layer batch JSON files locally via `pinepaper-mcp render` with ~6x faster warm daemon startup.
 
-## CLI Fast Path
-1. Headless CLI renders automatically prefer the lightweight `/render/index.html` harness when available in `PINEPAPER_STUDIO_DIR`.
-2. Pass `--warm` (or `PINEPAPER_AUTO_DAEMON=1`) to reuse a headless Chrome daemon across sequential CLI renders.
-3. For band-free gradients, run `pinepaper-mcp render scene.batch.json -f mp4 --encoder x265-10bit --bit-depth 10 --json` (`PINEPAPER_ALLOW_FFMPEG=1`).
-4. Inspect `pinepaper_capture_frames` (after `load: ["review", "pinepaper_capture_frames"]` in `pinepaper_set_toolkit`) or `render --json` receipts (`sha256`, `frameDigest`, `bitExact`).
-5. Export via `pinepaper_agent_export` when driving interactively over MCP.
+## Workflow & Quality Standards
+1. Load verification helpers via `pinepaper_set_toolkit` (`load: ["review", "pinepaper_capture_frames"]`).
+2. Start daemon once (`pinepaper-mcp browser daemon start`) and keep a clean rich scene JSON: gradient backdrop generator + kinetic headline + glowing accent orbit/emitter (no sparse white-box placeholders).
+3. Render cleanly: `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm --encoder x265-10bit --bit-depth 10 -o out.mp4` (`x264` if ffmpeg lacks 10-bit; omit `-f` fallback for fast webm/mp4).
+4. Validate `pix_fmt`, dimensions, non-zero motion (`t=0.3s` vs `t=1.5s`), and stop daemon cleanly when done.

@@ -1,6 +1,6 @@
 ---
 name: pinepaper-typography-and-letter-collage
-description: "Kinetic letter collages, custom web fonts, stylized display typography, and text animation effects."
+description: "Magazine-grade kinetic typography pairing geometric letter collages, Web Fonts, procedural backdrops, and staggered character reveals."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Typography & Letter Collage
 
 ## When to use
-- Wordle/cutout title cards, variable web fonts, stylized hero headings, and kinetic text overlays.
+- Music festival posters, bold headline bumpers, magazine title sequences, and expressive multi-letter collages.
 
-## Workflow
-1. Load typography tools via `pinepaper_set_toolkit` (`load: ["letter_collage", "font", "pinepaper_text_effect"]`).
-2. Register custom typefaces via `pinepaper_font`.
-3. Generate multi-letter compositions via `pinepaper_create_letter_collage` and animate entrances with `pinepaper_animate_letter_collage`.
-4. Style headings and hierarchy using `pinepaper_text_style` and surface treatments via `pinepaper_text_effect`.
-5. Deliver MP4/GIF/PNG via `pinepaper_agent_export`.
+## Studio Workflow & Art Direction
+1. Load type tools via `pinepaper_set_toolkit` (`load: ["letter_collage", "pinepaper_text_effect", "pinepaper_execute_generator", "pinepaper_stagger", "pinepaper_capture_frames"]`).
+2. Anchor the canvas with a textural backdrop (`pinepaper_execute_generator` `drawGeometricAbstract` or `drawFluidFlow` in rich contrast against foreground ink).
+3. Build tactile cut-paper or poster lettering via `pinepaper_create_letter_collage` (`styles: ["newspaper", "magazine", "neon"]` or cohesive color palette).
+4. Pair with a crisp subtitle banner inside `>= 60px` margins and animate wave/pop motion with `pinepaper_text_effect` + `pinepaper_stagger`.
+5. Inspect kerning, alignment, and readability via `pinepaper_capture_frames`.

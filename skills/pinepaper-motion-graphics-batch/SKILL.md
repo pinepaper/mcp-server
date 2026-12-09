@@ -1,6 +1,6 @@
 ---
 name: pinepaper-motion-graphics-batch
-description: "Single-call motion graphics: kinetic cards, staggered entrances, glow/motion-blur passes, and deterministic MP4 verification."
+description: "Single-call broadcast motion graphics: procedural studio backdrops, editorial glass cards, staggered kinetic typography, glow passes, and MP4 verification."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Motion Graphics Batch
 
 ## When to use
-- Social reels, kinetic typography, UI reveal cards, and multi-layer procedural motion scenes.
+- Product launches, KPI title cards, kinetic lower-thirds, and editorial promos built in minimal round-trips.
 
-## Workflow
-1. Load animation and effect tools via `pinepaper_set_toolkit` (`load: ["pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
-2. Set dimensions with `pinepaper_agent_start_job` (`canvasPreset: "youtube"` or `"tiktok"`).
-3. Author items, keyframes, relations, and staggers in a single `pinepaper_agent_batch_execute` call (use `pinepaper_stagger` or `pinepaper_keyframe_animate` for multi-beat motion).
-4. Layer particle or glow accents via `pinepaper_apply_effect` without bloating per-item calls.
-5. Export with `pinepaper_agent_export` (`format: "mp4"`, `motionBlur: "auto"` for high-speed travel, `encoder: "x265-10bit"` for smooth gradients).
+## Studio Workflow & Art Direction
+1. Load tools via `pinepaper_set_toolkit` (`load: ["pinepaper_execute_generator", "pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_camera_animate", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
+2. Start with depth: draw a soft atmospheric field (`pinepaper_execute_generator` e.g. `drawGrid` / `drawBokeh` over dark gradient) inside `pinepaper_agent_batch_execute`.
+3. Structure a strict 2-card or hero-headline + subhead hierarchy with `>= 60px` outer padding and `>= 36px` element spacing.
+4. Choreograph staggered entrances (`pinepaper_stagger`, `backOut` / `cubicOut`) + subtle glow (`pinepaper_apply_effect`) and gentle camera zoom (`pinepaper_camera_animate`).
+5. Verify peak settle frame and motion via `pinepaper_capture_frames` before export.

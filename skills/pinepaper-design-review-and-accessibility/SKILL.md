@@ -1,6 +1,6 @@
 ---
 name: pinepaper-design-review-and-accessibility
-description: "Automated design ontology audits, contrast/accessibility validation, scene linting, visual diffs, and review comments."
+description: "Automated design-graph craft audit, Craft enrichment, WCAG contrast/photosensitivity verification, scene linting, and before/after diffing."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,10 +11,10 @@ metadata:
 # PinePaper Design Review & Accessibility
 
 ## When to use
-- Auditing hierarchy/contrast before final render, inspecting diffs between edits, and pinning anchored feedback.
+- Auditing and upgrading draft scenes for contrast, visual hierarchy, craft lighting/depth, and safe-zone compliance.
 
-## Workflow
-1. Load audit and review tools via `pinepaper_set_toolkit` (`load: ["ontology", "review", "history"]`).
-2. Run `pinepaper_analyze_design`, `pinepaper_validate_design`, and `pinepaper_accessibility_check` on the active stage.
-3. Check overlap and clipping bounds with `pinepaper_lint_scene` and compare revisions via `pinepaper_scene_diff`.
-4. Record anchored review notes or lineage using `pinepaper_comment` and `pinepaper_provenance`.
+## Studio Audit Workflow
+1. Load review tools via `pinepaper_set_toolkit` (`load: ["pinepaper_pro_studio", "pinepaper_accessibility_check", "pinepaper_lint_scene", "review", "history", "pinepaper_capture_frames"]`).
+2. Score the scene first with `pinepaper_pro_studio` (`action: "audit_craft"`), then auto-apply hierarchy/depth improvements with `enrich_craft` when needed.
+3. Run `pinepaper_accessibility_check` (WCAG contrast `>= 4.5:1` / flash threshold) and `pinepaper_lint_scene` (clipping & overlaps).
+4. Fix any flagged spacing/contrast issues, animate the showcase reveal cleanly, and confirm zero regressions across frames via `pinepaper_capture_frames`.

@@ -1,6 +1,6 @@
 ---
 name: pinepaper-hand-drawn-and-morph-explainers
-description: "Sketch-style hand-drawn lines, stick pen figures, shape morph sequences, construction reveals, and asset imports."
+description: "Tactile editorial explainers blending Pro Studio cursive handwriting, organic sketch strokes, and fluid camera-tracked shape morph sequences."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,10 @@ metadata:
 # PinePaper Hand-Drawn & Morph Explainers
 
 ## When to use
-- Whiteboard explainers, sketch-animated diagrams, seamless shape morphing, and icon-illustrated stories.
+- Pen-on-paper handwritten titles, organic sketch callouts, smooth geometric transformation explainers, and construction sequences.
 
-## Workflow
-1. Load sketch and morph tools via `pinepaper_set_toolkit` (`load: ["pinepaper_hand_drawn", "pinepaper_pen_figure", "pinepaper_morph_sequence", "pinepaper_construction_sequence", "assets"]`).
-2. Fetch vector icons/assets via `pinepaper_search_assets` and `pinepaper_import_asset`.
-3. Draw organic strokes with `pinepaper_hand_drawn` or `pinepaper_pen_figure`.
-4. Build step-by-step reveals via `pinepaper_construction_sequence` and smooth transitions using `pinepaper_morph_sequence`.
-5. Export crisp explainer video via `pinepaper_agent_export`.
+## Studio Workflow & Art Direction
+1. Load ink/morph tools via `pinepaper_set_toolkit` (`load: ["pinepaper_pro_studio", "pinepaper_hand_drawn", "pinepaper_morph_sequence", "pinepaper_construction_sequence", "pinepaper_capture_frames"]`).
+2. Set a warm tactile paper backdrop (`#f6efe2` cream or `#111827` dark chalkboard) with an intentional color pair (e.g. `#1e3a8a` cobalt ink + `#c2410c` terracotta accent).
+3. Combine `pinepaper_pro_studio` (`action: "handwriting"`) or `pinepaper_hand_drawn` (`roughness`, `bowing`) with fluid `pinepaper_morph_sequence` (`camera: true`) transitions.
+4. Keep generous whitespace (`>= 25%` breathing room) and verify mid-stroke/mid-morph frames via `pinepaper_capture_frames`.

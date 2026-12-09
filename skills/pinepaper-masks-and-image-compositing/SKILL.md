@@ -1,7 +1,7 @@
 ---
 name: pinepaper-masks-and-image-compositing
-description: "Animated vector masks, greenscreen chroma keying, paper cutouts, and shatter FX compositing."
-compatibility: "PinePaper MCP >=1.7.0 (browser WebGL context required)"
+description: "Editorial split-screen and animated shape-mask reveals, chroma keying, paper cutout framing, and shatter/glow transitions."
+compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
   author: "PinePaper Studio"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Masks & Image Compositing
 
 ## When to use
-- Subject cutouts, reveal wipes, greenscreen matting, and collage shatter transitions.
+- Cinematic iris/wipe image reveals, greenscreen compositing, layered paper cutouts, and shatter transitions.
 
-## Workflow
-1. Load masking and compositing tools via `pinepaper_set_toolkit` (`load: ["pinepaper_import_image", "pinepaper_apply_animated_mask", "pinepaper_apply_custom_mask", "pinepaper_chroma_key", "pinepaper_cutout_style", "pinepaper_shatter_image"]`).
-2. Bring raster media onto the stage with `pinepaper_import_image`.
-3. Isolate or stylize subjects via `pinepaper_chroma_key`, `pinepaper_cutout_style`, or `pinepaper_shatter_image`.
-4. Clip reveals using `pinepaper_apply_animated_mask` or `pinepaper_apply_custom_mask`.
-5. Export composite graphics or video via `pinepaper_agent_export`.
+## Studio Workflow & Art Direction
+1. Load compositing tools via `pinepaper_set_toolkit` (`load: ["pinepaper_import_image", "pinepaper_apply_animated_mask", "pinepaper_cutout_style", "pinepaper_execute_generator", "pinepaper_capture_frames"]`).
+2. Compose a vivid procedural backdrop (`pinepaper_execute_generator`) + framing rule lines BEFORE revealing the hero image.
+3. Import media cleanly with `pinepaper_import_image`, add white-border `pinepaper_cutout_style` depth if desired, and reveal with `pinepaper_apply_animated_mask` (`iris`, `diagonalWipe`, `curtain`, `starburst`).
+4. Synchronize an editorial title + tag reveal as the mask opens past 50% width.
+5. Verify clean mask edges and mid-wipe frame aesthetics via `pinepaper_capture_frames`.

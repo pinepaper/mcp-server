@@ -1,6 +1,6 @@
 ---
 name: pinepaper-character-choreography
-description: "Articulated stick-figure and layered character choreography using gaits, poses, expressions, props, and timed action sequences."
+description: "Studio character direction using customizable original characters, design-graph rigs, expressive beats, and scenic backdrops instead of bare primitives."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Character Choreography
 
 ## When to use
-- Storyboarding articulated characters, walk/run cycles, facial expressions, and prop interactions.
+- Expressive animated mascots, hero explainers, dialogue beats, and multi-shot character acting.
 
-## Workflow
-1. Load character tools on demand via `pinepaper_set_toolkit` (`load: ["rigging"]`).
-2. Create actors with `pinepaper_stick` (`action: "figure"`) or layered character rigs.
-3. Apply gaits (`walk`, `run`, `sneak`), poses, expressions, and held props via `pinepaper_stick`.
-4. Compose multi-beat blocking with `pinepaper_choreograph` or `pinepaper_keyframe_animate`.
-5. Verify silhouette readability at key timestamps with `pinepaper_capture_frames`.
+## Studio Workflow & Art Direction
+1. Load character tools via `pinepaper_set_toolkit` (`load: ["pinepaper_original_character", "pinepaper_character", "pinepaper_choreograph", "pinepaper_styled_scene", "pinepaper_capture_frames"]`).
+2. Always set a rich scenic stage FIRST (`pinepaper_styled_scene` or atmospheric sky/ground) — never drop characters onto a flat void.
+3. Prefer `pinepaper_original_character` (`action: "describe"` -> `"create"` with look `paper-cutout`/`ink`/`charcoal` & accessories) or `pinepaper_character` (`concept: "pp:Character"` or `"pp:Pigeon"` with dialogue/blink/hop beats). Reserve `pinepaper_stick` only when stick-figure art is explicitly requested.
+4. Drive weight, squash-and-stretch, and travel arcs with `pinepaper_choreograph` (`pop`, `hop`, `bounce`, `wave`).
+5. Verify mid-action silhouettes and zero caption overlap via `pinepaper_capture_frames`.
