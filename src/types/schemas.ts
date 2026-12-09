@@ -1321,7 +1321,7 @@ export const CreateItemInputSchema = z.object({
   // Also accepted at the top level: it names which point `position` is, so it
   // is read beside position as often as inside properties, and at the top
   // level zod would otherwise strip it without a word.
-  anchor: z.string().optional().describe("Which point position names: 'center' (default), 'top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right'. Same as properties.anchor."),
+  anchor: z.string().optional().describe("Which point position names: 'center' (default), 'top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right', or 'origin' (a pathData path: its own (0,0)). Same as properties.anchor."),
   screenSpace: ScreenSpaceSchema.optional(),
   stepTiming: StepTimingSchema.optional(),
   counter: CounterSchema.optional(),

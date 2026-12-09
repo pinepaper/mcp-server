@@ -544,6 +544,18 @@ function generateBlendModeCode(itemVarName: string, blendMode: string): string {
 // CODE TEMPLATES
 // =============================================================================
 
+
+/**
+ * The first point a pathData string names (its leading moveto, absolute either way), for an anchor: 'origin' create
+ * with a position. Null when the anchor is not asked for, there is no position, or the data does not start with a move.
+ */
+export function pathOriginAnchor(itemType: string, properties: Record<string, unknown>, omitXY: boolean): { x: number; y: number } | null {
+  if (itemType !== 'path' || omitXY || typeof properties.pathData !== 'string') return null;
+  if (properties.anchor !== 'origin' && properties.origin !== 'origin') return null;
+  const m = /^\s*[Mm]\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*,?\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/.exec(properties.pathData.slice(0, 200));
+  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+}
+
 /**
  * Template for creating items with support for gradients, shadows, and blend modes
  */
@@ -764,11 +776,18 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   const anchorGiven = params.anchor ?? params.origin;
   if (anchorGiven !== undefined) {
     const normalized = String(anchorGiven).toLowerCase().replace(/[\s_]+/g, '-');
-    if (!ANCHORS.includes(normalized)) {
+    // 'origin' is the (0,0) of the pathData itself, so it means something only on a path built from pathData.
+    const originOk = normalized === 'origin' && itemType === 'path' && typeof params.pathData === 'string';
+    if (normalized === 'origin' && !originOk) {
+      return `
+// Create ${oneLine(itemType)} — refused: anchor 'origin' is for pathData
+({ success: false, error: ${JSON.stringify("anchor 'origin' places the (0,0) of the path data at the position, so it applies only to itemType 'path' with pathData. Use one of " + ACCEPTED_ANCHORS.join(', ') + ' here.')} });`.trim();
+    }
+    if (!originOk && !ANCHORS.includes(normalized)) {
       return `
 // Create ${oneLine(itemType)} — refused, rather than silently centred
 ({ success: false, error: ${JSON.stringify(
-        `anchor ${JSON.stringify(String(anchorGiven))} is not one of ${ACCEPTED_ANCHORS.join(', ')}. `
+        `anchor ${JSON.stringify(String(anchorGiven))} is not one of ${ACCEPTED_ANCHORS.join(', ')} (or 'origin' for a pathData path). `
         + 'The engine would leave x/y as the CENTRE and say so only in a console this tool cannot read, '
         + 'so the item would land half its own size away with nothing to explain it.',
       )} });`.trim();
@@ -825,6 +844,21 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   let code = `
 // Create ${oneLine(itemType)} item
 const item = app.create(${jsLiteral(itemType)}, ${jsLiteral(params, 2)});`;
+
+  // ANCHOR 'ORIGIN' ON pathData: the authored (0,0) goes at (x, y). The studio's default places the bbox centre there,
+  // which moves an asymmetric shape off its authored origin by its bbox-centre offset; a studio with the option does it
+  // itself, an older one ignores it. Checked here from the first point the data names, so both land the same.
+  const anchorOrigin = pathOriginAnchor(itemType, properties, omitXY);
+  if (anchorOrigin) {
+    code += `
+if (item) {
+  const __seg = item.firstSegment || (item.children && item.children[0] && item.children[0].firstSegment);
+  if (__seg) {
+    const __d = new paper.Point(${position.x + anchorOrigin.x}, ${position.y + anchorOrigin.y}).subtract(__seg.point);
+    if (Math.abs(__d.x) > 0.01 || Math.abs(__d.y) > 0.01) item.translate(__d);
+  }
+}`;
+  }
 
   // Add gradient support for colors
   if (color && isGradient(color)) {
@@ -7030,7 +7064,8 @@ ${itemSettersApplyJs(opSetters, '__created.itemId', '__created')}
         // caller explicitly asked for a position. Guarded on an explicit
         // op.position so absolute-coordinate geometry (the common case, which
         // passes no position) is never snapped to the injected default.
-        if ((op.position || typeof anyOp.x === 'number' || typeof anyOp.y === 'number') && isCoordinateBuilt(op.itemType, createProps)) {
+        if ((op.position || typeof anyOp.x === 'number' || typeof anyOp.y === 'number') && isCoordinateBuilt(op.itemType, createProps)
+          && !pathOriginAnchor(String(op.itemType), createProps as Record<string, unknown>, false)) {
           createCode += `
 // create() builds this item type from its own coordinates and ignores
 // params.position — apply the caller's explicit position after the fact.

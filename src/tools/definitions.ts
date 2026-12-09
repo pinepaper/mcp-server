@@ -602,6 +602,7 @@ PATH FOR CUSTOM SHAPES:
 Use itemType: "path" with either:
 - segments: Array of [x,y] points for polygons, e.g. [[100,100], [200,50], [300,100]]
 - pathData: SVG path string for curves, e.g. "M 100 100 C 150 50, 250 50, 300 100 Z"
+  With a position, pathData is placed by the CENTRE OF ITS BOUNDS at (x, y). For data authored around its own (0,0) (an SVG symbol, a star), anchor: 'origin' puts that (0,0) at (x, y) instead, so an asymmetric shape is not shifted by its bounds' offset.
 
 ADVANCED STYLING (NEW):
 All shapes support these additional properties:
@@ -718,8 +719,8 @@ thousands of authored items.
         },
         anchor: {
           type: 'string',
-          enum: ['center', 'top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right'],
-          description: "Which point of the item `position` names (default center). Same as properties.anchor — for a pixel-exact slot use 'top-left' with whole numbers.",
+          enum: ['center', 'top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right', 'origin'],
+          description: "Which point of the item `position` names (default center). Same as properties.anchor — for a pixel-exact slot use 'top-left' with whole numbers. 'origin' (a path from pathData only): the data's own (0,0).",
         },
         data: {
           type: 'object',
