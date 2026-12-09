@@ -15121,12 +15121,28 @@ ${guard}
   const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
   if (typeof app.applyTrackMatte !== 'function') { return { success: false, error: 'app.applyTrackMatte unavailable — the studio page is older than this tool, which needs a track-matte-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
-    await app.applyTrackMatte(__reg(${S(input.id)}), __reg(${S(input.matteItemId)}), ${opts});
-    return { success: true, action: 'apply_track_matte', id: ${S(input.id)}, matte: ${S(input.matteItemId)}, live: ${S(!!input.live)} };
+    const r = await app.applyTrackMatte(__reg(${S(input.id)}), __reg(${S(input.matteItemId)}), ${opts});
+    if (r && r.ok === false) return { success: false, error: r.error || 'the matte was not applied' };
+    // An image that already had a matte: the studio replaces it (replaced), or, where the uncut pixels were not kept,
+    // cuts the previous cut (stacked) — the reveal is then the intersection of both mattes, not this one.
+    return Object.assign({ success: true, action: 'apply_track_matte', id: ${S(input.id)}, matte: ${S(input.matteItemId)}, live: ${S(!!input.live)} },
+      r && r.replaced ? { replaced: r.replaced } : {},
+      r && r.stacked ? { stacked: true, warning: 'this image already had a matte and its uncut pixels were not kept, so this matte cut the previous cut: what shows is the intersection of both. Rebuild the image to matte it afresh.' } : {});
   } catch (e) {
     // The facade throws on a missing raster/matte rather than returning {ok:false}.
     return { success: false, error: e && e.message ? e.message : String(e) };
   }
+})();`.trim();
+      }
+      case 'remove_track_matte': {
+        const S = (v: unknown) => JSON.stringify(v);
+        return `
+// Track matte: take it off — the image goes back to its uncut pixels
+(async function() {
+  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  if (typeof app.removeTrackMatte !== 'function') { return { success: false, error: 'app.removeTrackMatte unavailable — the studio page is older than this action (reload it with pinepaper_refresh_page, or update a local studio). Rebuilding the image is the way to an uncut copy there.' }; }
+  const r = await app.removeTrackMatte(__reg(${S(input.id)}));
+  return r && r.ok ? { success: true, action: 'remove_track_matte', id: ${S(input.id)}, removed: r.removed } : { success: false, error: (r && r.error) || 'the matte was not removed' };
 })();`.trim();
       }
       case 'analyze_reference': {
