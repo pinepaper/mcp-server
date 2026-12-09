@@ -10739,17 +10739,59 @@ export function getLocalizedTools(i18n: I18nManager): Tool[] {
  */
 export type ToolVerbosity = 'verbose' | 'compact' | 'minimal';
 
+const MAX_COMPACT_SCHEMA_DESC = 68;
+
+function trimCompactSchemaDesc(text: string): string {
+  if (text.length <= MAX_COMPACT_SCHEMA_DESC) return text;
+  for (const sep of ['. ', ' — ', '; ']) {
+    const idx = text.indexOf(sep);
+    if (idx >= 20 && idx <= MAX_COMPACT_SCHEMA_DESC) {
+      return text.slice(0, idx + (sep === '. ' ? 1 : 0)).trim();
+    }
+  }
+  const cut = text.slice(0, MAX_COMPACT_SCHEMA_DESC - 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > 32 ? cut.slice(0, space) : cut).trim() + '…';
+}
+
+function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0): unknown {
+  if (Array.isArray(node)) return node.map((item) => compactSchemaNode(item, mode, depth));
+  if (!node || typeof node !== 'object') return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === 'description' && typeof v === 'string') {
+      if (mode === 'minimal' || depth > 4) continue;
+      out[k] = trimCompactSchemaDesc(v);
+    } else {
+      out[k] = compactSchemaNode(v, mode, depth + 1);
+    }
+  }
+  return out;
+}
+
+const verbosityToolsCache = new Map<ToolVerbosity, Tool[]>();
+
 /**
  * Get tools with the specified verbosity level.
- * Compact mode swaps in shorter descriptions for the 13 largest tools.
- * Minimal mode swaps in 1-line summaries for ALL tools (on-demand guide available).
+ * Compact mode swaps in shorter descriptions and trims oversized nested schema prose
+ * (full schema docs remain available on demand via pinepaper_tool_guide).
+ * Minimal mode swaps in 1-line summaries and strips nested property descriptions.
  */
 export function getToolsForVerbosity(verbosity: ToolVerbosity): Tool[] {
   if (verbosity === 'verbose') return PINEPAPER_TOOLS;
+  const cached = verbosityToolsCache.get(verbosity);
+  if (cached) return cached;
 
   const descMap = verbosity === 'minimal' ? MINIMAL_DESCRIPTIONS : COMPACT_DESCRIPTIONS;
-  return PINEPAPER_TOOLS.map(tool => {
+  const mode = verbosity === 'minimal' ? 'minimal' : 'compact';
+  const built = PINEPAPER_TOOLS.map((tool) => {
     const replacement = descMap[tool.name];
-    return replacement ? { ...tool, description: replacement } : tool;
+    return {
+      ...tool,
+      description: replacement ?? tool.description,
+      inputSchema: compactSchemaNode(tool.inputSchema, mode) as Tool['inputSchema'],
+    };
   }) as Tool[];
+  verbosityToolsCache.set(verbosity, built);
+  return built;
 }

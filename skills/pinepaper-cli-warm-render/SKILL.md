@@ -15,6 +15,6 @@ metadata:
 
 ## Workflow & Quality Standards
 1. Load verification helpers via `pinepaper_set_toolkit` (`load: ["review", "pinepaper_capture_frames"]`).
-2. Start daemon once (`pinepaper-mcp browser daemon start`) and keep a clean rich scene JSON: gradient backdrop generator + kinetic headline + glowing accent orbit/emitter (no sparse white-box placeholders).
+2. Start daemon once (`pinepaper-mcp browser daemon start`) and keep a compact rich scene JSON using `create_many` (shared properties + `[x,y,vx,vy]`) and `timeline` (`stagger` tweens) with gradient backdrop, kinetic headline, and glowing accent orbit/emitter.
 3. Render cleanly: `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm --encoder x265-10bit --bit-depth 10 -o out.mp4` (`x264` if ffmpeg lacks 10-bit; omit `-f` fallback for fast webm/mp4).
 4. Validate `pix_fmt`, dimensions, non-zero motion (`t=0.3s` vs `t=1.5s`), and stop daemon cleanly when done.

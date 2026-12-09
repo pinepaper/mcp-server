@@ -18,8 +18,19 @@ import {
   getToolsForVerbosity,
 } from '../../tools/definitions.js';
 
-const EXPECTED_COMPACT_COUNT = 35;
+const EXPECTED_COMPACT_COUNT = 36;
 const toolNameSet = new Set(PINEPAPER_TOOLS.map(t => t.name));
+
+function stripDescriptions(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripDescriptions);
+  if (!node || typeof node !== 'object') return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === 'description') continue;
+    out[k] = stripDescriptions(v);
+  }
+  return out;
+}
 
 describe('Compact Descriptions', () => {
   const compactKeys = Object.keys(COMPACT_DESCRIPTIONS);
@@ -112,12 +123,17 @@ describe('getToolsForVerbosity', () => {
     expect(swappedCount).toBe(EXPECTED_COMPACT_COUNT);
   });
 
-  it('compact mode preserves tool names and inputSchema', () => {
+  it('compact mode preserves tool names and structural inputSchema while trimming schema prose', () => {
     const tools = getToolsForVerbosity('compact');
+    let rawLen = 0;
+    let compactLen = 0;
     for (let i = 0; i < tools.length; i++) {
       expect(tools[i].name).toBe(PINEPAPER_TOOLS[i].name);
-      expect(tools[i].inputSchema).toEqual(PINEPAPER_TOOLS[i].inputSchema);
+      expect(stripDescriptions(tools[i].inputSchema)).toEqual(stripDescriptions(PINEPAPER_TOOLS[i].inputSchema));
+      rawLen += JSON.stringify(PINEPAPER_TOOLS[i].inputSchema).length;
+      compactLen += JSON.stringify(tools[i].inputSchema).length;
     }
+    expect(compactLen).toBeLessThan(rawLen);
   });
 
   it('compact descriptions match COMPACT_DESCRIPTIONS map', () => {
@@ -145,11 +161,11 @@ describe('getToolsForVerbosity', () => {
     }
   });
 
-  it('minimal mode preserves tool names and inputSchema', () => {
+  it('minimal mode preserves tool names and structural inputSchema', () => {
     const tools = getToolsForVerbosity('minimal');
     for (let i = 0; i < tools.length; i++) {
       expect(tools[i].name).toBe(PINEPAPER_TOOLS[i].name);
-      expect(tools[i].inputSchema).toEqual(PINEPAPER_TOOLS[i].inputSchema);
+      expect(stripDescriptions(tools[i].inputSchema)).toEqual(stripDescriptions(PINEPAPER_TOOLS[i].inputSchema));
     }
   });
 
