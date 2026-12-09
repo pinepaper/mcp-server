@@ -8056,12 +8056,12 @@ USE WHEN:
 
 SIZE IS A MULTIPLIER, NOT PIXELS — and this is the one that bites hardest.
 Every effect derives its scale from the ITEM'S OWN BOUNDS, and 'size' multiplies
-that. glow computes a radius from max(width, height) and pulses it to
-'1 + (size - 1)', so size: 30 on a modest item asks for a disc thousands of
-pixels across, gets one, and reports success. Typical values are 1.5 to 3 —
-glow's own default is 1.5. Pass a pixel count here and you will be wrong by
-about two orders of magnitude. A recent studio warns about it
-(kind: 'glow-size-unit'); an older one does not.
+that (matched to the item's aspect ratio so wide text gets a horizontal halo
+rather than a circular disc). glow computes its halo from bounds and pulses to
+'1 + (size - 1)', so size: 30 asks for an area thousands of pixels across and
+warns (kind: 'glow-size-unit'). Typical glow values are size: 1.15 to 1.5
+(default 1.25) and intensity: 0.35 to 0.6 (default 0.45). Pass a pixel count here
+and you will be wrong by about two orders of magnitude.
 
 EFFECTS (${EffectTypeSchema.options.length}: particles, then the shader auras from heatmap on):
 - sparkle: Glitter/sparkle particles (color, speed, size)
@@ -8072,7 +8072,7 @@ EFFECTS (${EffectTypeSchema.options.length}: particles, then the shader auras fr
 - snow: Falling snowflakes (color, count, speed, spread, particleLife)
 - confetti: Celebration confetti (colors, count, radius, gravity, size, spread, interval, repeat)
 - ripple: Expanding ring ripples (color, speed, maxRadius, ringCount, strokeWidth)
-- glow: Pulsing glow aura (color drives the shadow halo; speed, intensity, size; optional fill — interior tint decoupled from color; fillOpacity 0..1 multiplies intensity opacity)
+- glow: Soft radial glow halo behind an item, aspect-matched for wide items (color drives the shadow/halo; speed, intensity default 0.45, size multiplier default 1.25; optional fill — interior tint decoupled from color; fillOpacity 0..1 multiplies intensity opacity). For tight crisp neon lettering without a diffused backlight wash, set shadowColor/shadowBlur on the text item or use pinepaper_add_filter SelectiveBloom.
 - electric: Lightning bolts (color, speed, boltCount, length, flickerRate)
 - bubbles: Rising transparent bubbles (color drives the rim; count, speed, size, spread; optional fill — interior tint, default null = outlined-only; fillOpacity 0..1, default 0.25 when fill is set)
 - dust: Ambient drifting motes (color, count, speed, size, spread)
