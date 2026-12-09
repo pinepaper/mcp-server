@@ -15163,7 +15163,9 @@ ${guard}
     if (r && r.ok === false) return { success: false, error: r.error || 'the matte was not applied' };
     // An image that already had a matte: the studio replaces it (replaced), or, where the uncut pixels were not kept,
     // cuts the previous cut (stacked) — the reveal is then the intersection of both mattes, not this one.
-    return Object.assign({ success: true, action: 'apply_track_matte', id: ${S(input.id)}, matte: ${S(input.matteItemId)}, live: ${S(!!input.live)} },
+    // live and route are what the studio did, not what was asked: a text matte is cut live through its glyphs (route 'glyph').
+    return Object.assign({ success: true, action: 'apply_track_matte', id: ${S(input.id)}, matte: ${S(input.matteItemId)}, live: r && typeof r.live === 'boolean' ? r.live : ${S(!!input.live)} },
+      r && r.route ? { route: r.route } : {},
       r && r.replaced ? { replaced: r.replaced } : {},
       r && r.stacked ? { stacked: true, warning: 'this image already had a matte and its uncut pixels were not kept, so this matte cut the previous cut: what shows is the intersection of both. Rebuild the image to matte it afresh.' } : {});
   } catch (e) {

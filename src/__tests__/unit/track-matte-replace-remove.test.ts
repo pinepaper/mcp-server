@@ -21,6 +21,14 @@ describe('track matte replace and remove', () => {
     expect(older).toEqual({ success: true, action: 'apply_track_matte', id: 'img', matte: 'strip', live: false });
   });
 
+  it('reports what the studio did: a text matte is cut live through its glyphs', async () => {
+    const glyph = await run({ action: 'apply_track_matte', id: 'img', matteItemId: 'title' }, { applyTrackMatte: async () => ({ ok: true, matte: 'title', live: true, route: 'glyph', group: 'item_4' }) });
+    expect(glyph).toMatchObject({ success: true, live: true, route: 'glyph' });
+    const asked = await run({ action: 'apply_track_matte', id: 'img', matteItemId: 'strip', live: true }, { applyTrackMatte: async () => ({ ok: true }) });
+    expect(asked.live).toBe(true);
+    expect(asked.route).toBeUndefined();
+  });
+
   it('removes a matte, passes the refusal on, and needs a studio that can', async () => {
     const seen: unknown[] = [];
     expect(await run({ action: 'remove_track_matte', id: 'img' }, { removeTrackMatte: async (id: unknown) => { seen.push(id); return { ok: true, removed: 1 }; } }))
