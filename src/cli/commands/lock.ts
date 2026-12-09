@@ -14,21 +14,29 @@ import {
   verifyAssetLock,
 } from '../canonical-ir.js';
 import { emitJson, failWith, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
+import {
+  bundleSplitProject,
+  splitCanonicalProject,
+  writeSplitProject,
+} from '../project-split.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 const HELP = `PinePaper Lock & Canonicalize
 
-Extract or verify content-addressed fonts & media assets (\`assets.lock\`) and
-canonicalize \`.pp.json\` / \`.pinepaper.json\` scenes offline.
+Extract or verify content-addressed fonts & media assets (\`assets.lock\`),
+split/bundle multi-file projects for Git PR reviews, and canonicalize
+\`.pp.json\` / \`.pinepaper.json\` scenes offline.
 
 USAGE:
   pinepaper-mcp lock [file-or-dir] [options]
 
 OPTIONS:
-  -o, --output, --out <path>   Lockfile path (default: <scene-dir>/assets.lock)
+  -o, --output, --out <path>   Lockfile path (or output .pp.json with --bundle)
   --check                      Verify scene matches existing lockfile (exit 0 on match, 1 on drift)
   --canonicalize               Rewrite input scene (or --write-canonical target) as deterministic canonical IR
   --write-canonical <path>     Write canonical IR to an explicit file instead of overwriting input
+  --split <dir>                Split project into modular channels/, components/, and tracks/ files
+  --bundle <dir>               Reassemble a split project directory into Canonical Scene IR
   --strict-engine              Fail --check when engineVersion differs from lockfile
   --json                       Emit machine-readable JSON output
   -h, --help                   Show help`;
@@ -36,8 +44,8 @@ OPTIONS:
 export const lockCommand: CliCommand = {
   name: 'lock',
   category: 'Quality & Rendering',
-  summary: 'Generate or verify assets.lock and canonicalize scene.pp.json IR offline',
-  usage: 'pinepaper-mcp lock [file-or-dir] [-o assets.lock] [--check] [--canonicalize] [--json]',
+  summary: 'Generate/verify assets.lock, split/bundle projects, and canonicalize IR',
+  usage: 'pinepaper-mcp lock [file-or-dir] [-o assets.lock] [--check] [--split dir] [--bundle dir] [--json]',
   helpText: HELP,
   async run(argv) {
     const parsed = parseCommandArgs(argv, lockCommand, {
@@ -46,9 +54,43 @@ export const lockCommand: CliCommand = {
       check: { type: 'boolean' },
       canonicalize: { type: 'boolean' },
       'write-canonical': { type: 'string' },
+      split: { type: 'string' },
+      bundle: { type: 'string' },
       'strict-engine': { type: 'boolean' },
     });
     if (parsed.kind !== 'ok') return parsed.code;
+
+    const explicitLockOut = strFlag(parsed.parsed.flags, 'output') || strFlag(parsed.parsed.flags, 'out');
+    const bundleDir = strFlag(parsed.parsed.flags, 'bundle');
+    if (bundleDir) {
+      let bundled;
+      try {
+        bundled = bundleSplitProject(resolve(bundleDir));
+      } catch (e) {
+        return failWith(parsed.json, 'lock', e instanceof Error ? e.message : String(e), 1);
+      }
+      let outPath: string | null = null;
+      if (explicitLockOut) {
+        outPath = resolve(explicitLockOut);
+        mkdirSync(dirname(outPath), { recursive: true });
+        writeFileSync(outPath, bundled.canonicalJson, 'utf-8');
+      }
+      if (parsed.json) {
+        emitJson('lock', {
+          ok: true,
+          mode: 'bundle',
+          bundleDir: resolve(bundleDir),
+          fileCount: bundled.fileCount,
+          ...(outPath ? { outPath } : { canonicalJson: bundled.canonicalJson }),
+          doc: bundled.doc,
+        });
+      } else if (outPath) {
+        console.log(`Bundled ${bundled.fileCount} file(s) from ${resolve(bundleDir)} -> ${outPath}`);
+      } else {
+        console.log(bundled.canonicalJson.trimEnd());
+      }
+      return 0;
+    }
 
     let input: ResolvedSceneInput;
     try {
@@ -71,12 +113,32 @@ export const lockCommand: CliCommand = {
       return failWith(parsed.json, 'lock', `Invalid project document: ${validation.errors.join('; ')}`, 1, { validation });
     }
 
-    const explicitLockOut = strFlag(parsed.parsed.flags, 'output') || strFlag(parsed.parsed.flags, 'out');
-    const lockPath = resolve(explicitLockOut || join(input.dir, input.projectConfig?.lock || 'assets.lock'));
+    const explicitOutResolved = explicitLockOut ? resolve(explicitLockOut) : null;
+    const lockPath = resolve(explicitOutResolved || join(input.dir, input.projectConfig?.lock || 'assets.lock'));
+    const splitDir = strFlag(parsed.parsed.flags, 'split');
     const checkOnly = boolFlag(parsed.parsed.flags, 'check') === true;
     const doCanonicalize = boolFlag(parsed.parsed.flags, 'canonicalize') === true;
     const writeCanonicalPath = strFlag(parsed.parsed.flags, 'write-canonical');
     const strictEngine = boolFlag(parsed.parsed.flags, 'strict-engine') === true;
+
+    if (splitDir) {
+      const split = splitCanonicalProject(input.parsed);
+      const written = writeSplitProject(resolve(splitDir), split);
+      if (parsed.json) {
+        emitJson('lock', {
+          ok: true,
+          mode: 'split',
+          file: input.filePath,
+          splitDir: resolve(splitDir),
+          fileCount: written.length,
+          files: Object.keys(split.files).sort(),
+          manifest: split.manifest,
+        });
+      } else {
+        console.log(`Split ${input.filePath} into ${written.length} file(s) in ${resolve(splitDir)}`);
+      }
+      return 0;
+    }
 
     let canonicalTarget: string | null = null;
     if (doCanonicalize || writeCanonicalPath) {
