@@ -45,14 +45,22 @@ export function cliCapabilities(opts: Pick<RunSessionOptions, 'allowLocalFiles' 
   return { localFiles: opts.allowLocalFiles === true, code: opts.allowCode === true };
 }
 
+/** Resolve whether `withCliBrowser` should keep a warm daemon alive across invocations. */
+export function resolveCliKeepWarm(explicitKeepWarm?: boolean, isTty = Boolean(process.stdout?.isTTY)): boolean {
+  if (explicitKeepWarm !== undefined) return explicitKeepWarm;
+  const autoEnv = env('PINEPAPER_AUTO_DAEMON')?.trim().toLowerCase();
+  if (autoEnv === '1' || autoEnv === 'true' || autoEnv === 'on') return true;
+  if (autoEnv === '0' || autoEnv === 'false' || autoEnv === 'off') return false;
+  return Boolean(isTty) && !env('CI');
+}
+
 /** Run `fn` against a dedicated browser controller and guarantee teardown. */
 export async function withCliBrowser<T>(
   opts: RunSessionOptions,
   fn: (controller: PinePaperBrowserController, handlerOpts: HandlerOptions) => Promise<T>,
 ): Promise<T> {
   const studioUrl = opts.studioUrl || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
-  const autoEnv = env('PINEPAPER_AUTO_DAEMON')?.trim().toLowerCase();
-  const keepWarm = opts.keepWarm ?? (autoEnv === '1' || autoEnv === 'true');
+  const keepWarm = resolveCliKeepWarm(opts.keepWarm);
   const controller = new PinePaperBrowserController({
     studioUrl,
     headless: opts.headless ?? true,

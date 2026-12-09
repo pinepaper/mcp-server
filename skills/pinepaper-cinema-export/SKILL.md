@@ -15,7 +15,7 @@ metadata:
 - Eliminating dark-gradient banding with `RGBA16F -> yuv420p10le -> x265-10bit` BT.709.
 
 ## Studio Workflow & Art Direction
-1. Load tools via `pinepaper_set_toolkit` (`load: ["pinepaper_styled_scene", "pinepaper_camera_animate", "pinepaper_lint_scene", "pinepaper_capture_frames"]`).
+1. Load tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_styled_scene", "pinepaper_camera_animate", "pinepaper_lint_scene", "pinepaper_capture_frames"]`).
 2. Compose with depth: use `pinepaper_styled_scene` (e.g. `watercolor`, `cut`, `ink`) or dark gradient lighting + luminous typography inside `>= 80px` safe margins.
 3. Add subtle camera drift (`pinepaper_camera_animate`) or glow/keyframe motion so nothing sits static.
 4. Inspect 3-5 frames via `pinepaper_capture_frames` (`allIdentical === false`) and fix clipping with `pinepaper_lint_scene`.

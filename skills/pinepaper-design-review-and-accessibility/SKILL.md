@@ -14,7 +14,7 @@ metadata:
 - Auditing and upgrading draft scenes for contrast, visual hierarchy, craft lighting/depth, and safe-zone compliance.
 
 ## Studio Audit Workflow
-1. Load review tools via `pinepaper_set_toolkit` (`load: ["pinepaper_pro_studio", "pinepaper_accessibility_check", "pinepaper_lint_scene", "review", "history", "pinepaper_capture_frames"]`).
+1. Load review tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_pro_studio", "pinepaper_accessibility_check", "pinepaper_lint_scene", "review", "history", "pinepaper_capture_frames"]`).
 2. Score the scene first with `pinepaper_pro_studio` (`action: "audit_craft"`), then auto-apply hierarchy/depth improvements with `enrich_craft` when needed.
 3. Run `pinepaper_accessibility_check` (WCAG contrast `>= 4.5:1` / flash threshold) and `pinepaper_lint_scene` (clipping & overlaps).
 4. Fix any flagged spacing/contrast issues, animate the showcase reveal cleanly, and confirm zero regressions across frames via `pinepaper_capture_frames`.

@@ -14,7 +14,7 @@ metadata:
 - Dynamical systems (`lorenz`, `lissajous`, `harmonograph`), kinematics linkages, SVD/PDE visualizations, and LaTeX explainers.
 
 ## Studio Workflow & Art Direction
-1. Load STEM tools via `pinepaper_set_toolkit` (`load: ["pinepaper_pen_figure", "pinepaper_pro_studio", "pinepaper_equation", "pinepaper_equation_path", "pinepaper_capture_frames"]`).
+1. Load STEM tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_pen_figure", "pinepaper_pro_studio", "pinepaper_equation", "pinepaper_equation_path", "pinepaper_capture_frames"]`).
 2. Use a crisp scientific slate (`#0b1120` or warm drafting paper) with balanced 2-zone composition: active plot left/center + LaTeX callout header/sidebar (`>= 60px` margins).
 3. Prefer `pinepaper_pen_figure` (`figure: "lorenz" | "lissajous" | "harmonograph" | "hilbert"`) or `pinepaper_pro_studio` (`kinematics_chart`, `pde_panel`) for authentic live-drawn math curves.
 4. Typeset equations crisply with native `pinepaper_equation` (never plain raw caret strings like `x^2`).

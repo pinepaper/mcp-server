@@ -11,6 +11,7 @@ import {
   writeBrowserDaemon,
 } from '../../browser/browser-daemon.js';
 import { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
+import { resolveCliKeepWarm } from '../../cli/scene-runner.js';
 
 const tempDirs: string[] = [];
 const prevEnv = new Map<string, string | undefined>();
@@ -247,5 +248,26 @@ describe('browser-daemon', () => {
     } finally {
       await fallback.disconnect().catch(() => {});
     }
+  });
+
+  it('resolves CLI keepWarm from explicit flags, PINEPAPER_AUTO_DAEMON, and TTY/CI defaults', () => {
+    setEnv('PINEPAPER_AUTO_DAEMON', undefined);
+    setEnv('CI', undefined);
+    expect(resolveCliKeepWarm(true, false)).toBe(true);
+    expect(resolveCliKeepWarm(false, true)).toBe(false);
+    expect(resolveCliKeepWarm(undefined, true)).toBe(true);
+    expect(resolveCliKeepWarm(undefined, false)).toBe(false);
+
+    setEnv('CI', 'true');
+    expect(resolveCliKeepWarm(undefined, true)).toBe(false);
+
+    setEnv('PINEPAPER_AUTO_DAEMON', '1');
+    expect(resolveCliKeepWarm(undefined, false)).toBe(true);
+    expect(resolveCliKeepWarm(false, true)).toBe(false);
+
+    setEnv('PINEPAPER_AUTO_DAEMON', '0');
+    setEnv('CI', undefined);
+    expect(resolveCliKeepWarm(undefined, true)).toBe(false);
+    expect(resolveCliKeepWarm(true, true)).toBe(true);
   });
 });

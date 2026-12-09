@@ -14,7 +14,7 @@ metadata:
 - Pen-on-paper handwritten titles, organic sketch callouts, smooth geometric transformation explainers, and construction sequences.
 
 ## Studio Workflow & Art Direction
-1. Load ink/morph tools via `pinepaper_set_toolkit` (`load: ["pinepaper_pro_studio", "pinepaper_hand_drawn", "pinepaper_morph_sequence", "pinepaper_construction_sequence", "pinepaper_capture_frames"]`).
+1. Load ink/morph tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_pro_studio", "pinepaper_hand_drawn", "pinepaper_morph_sequence", "pinepaper_construction_sequence", "pinepaper_capture_frames"]`).
 2. Set a warm tactile paper backdrop (`#f6efe2` cream or `#111827` dark chalkboard) with an intentional color pair (e.g. `#1e3a8a` cobalt ink + `#c2410c` terracotta accent).
 3. Combine `pinepaper_pro_studio` (`action: "handwriting"`) or `pinepaper_hand_drawn` (`roughness`, `bowing`) with fluid `pinepaper_morph_sequence` (`camera: true`) transitions.
 4. Keep generous whitespace (`>= 25%` breathing room) and verify mid-stroke/mid-morph frames via `pinepaper_capture_frames`.

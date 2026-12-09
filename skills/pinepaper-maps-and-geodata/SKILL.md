@@ -14,7 +14,7 @@ metadata:
 - Global expansion visuals, regional choropleths, route/flight animations, and spinning 3D globe hero loops.
 
 ## Studio Workflow & Art Direction
-1. Load geo tools via `pinepaper_set_toolkit` (`load: ["map", "pinepaper_capture_frames"]`).
+1. Load geo tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["map", "pinepaper_capture_frames"]`).
 2. Load base geometry via `pinepaper_map` (`action: "load"`, `mapId: "world"`, `projection: "orthographic" | "naturalEarth"`).
 3. For 3D hero reels, enable `pinepaper_globe` (with ocean sphere) and trigger `spin` or `world_tour` across key coordinates/regions.
 4. Highlight focus countries via `pinepaper_map_regions` in an intentional accent hue against muted landmass neutrals.

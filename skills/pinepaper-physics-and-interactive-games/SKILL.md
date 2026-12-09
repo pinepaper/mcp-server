@@ -14,7 +14,7 @@ metadata:
 - Domino cascades, bouncing kinetic sculptures, ramp marbles, HUD physics cards, and arcade prototypes.
 
 ## Studio Workflow & Motion Guarantee
-1. Load physics tools via `pinepaper_set_toolkit` (`load: ["physics", "interaction", "pinepaper_play_timeline", "pinepaper_capture_frames"]`).
+1. Load physics tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["physics", "interaction", "pinepaper_play_timeline", "pinepaper_capture_frames"]`).
 2. Design an atmospheric arena first (dark blueprint gradient, floor/ramp platforms, target bumpers, clean scoreboard badge).
 3. Initialize `pinepaper_physics` (`action: "init"`, `gravity: { x: 0, y: 980 }`), add static ramps/grounds (`create_ground`, `add_body { isStatic: true }`), then colorful hero dynamic bodies with `restitution >= 0.7`.
 4. Trigger real lateral/upward motion via `apply_impulse` AND call `pinepaper_play_timeline` (`action: "play"`) so physics advances every exported frame.
