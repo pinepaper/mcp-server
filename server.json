@@ -3,7 +3,7 @@
   "name": "io.github.pinepaper/mcp-server",
   "title": "PinePaper Studio",
   "description": "Create, animate, preview, and render vector motion graphics and MP4/WebM/SVG videos with AI agents.",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "repository": {
     "url": "https://github.com/pinepaper/mcp-server",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "@pinepaper.studio/mcp-server",
-      "version": "1.7.5",
+      "version": "1.7.6",
       "transport": {
         "type": "stdio"
       }

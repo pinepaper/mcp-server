@@ -390,6 +390,9 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
   - Added offline timeline A/V sync checks (`inspectSceneAudioVideoSync`) and rendered media stream duration/drift probing via `ffprobe` (`pinepaper-mcp check --media <file> --av-tolerance <sec>`).
 - **P1 Parameterized Components (`pinepaper_component`):**
   - Extended `pinepaper_component` with typed `props`, named `variants`, `slots`, `orphanedSlots` diagnostics, and the `set_props` action (`app.setComponentProps`), synced against the PinePaper Studio engine surface.
+- **`pinepaper_component` props and variants are checked against the studio's shape:** a prop is `{ type?, default?, values?, min?, max?, bind: { componentKey, property } }` and a variant is `{ props?, overrides? }`. A prop with no `bind`, an enum without `values`, or a variant written as bare prop values is refused with the shape to use, where before the studio accepted it and changed nothing. `instantiate` and `set_props` say which props or variant the component does not declare, and on a studio without parameterized components they refuse instead of placing a plain instance.
+- **GIF exports report their frames and length:** the saved file is read back for its frame count and the sum of its frame delays, and the result says how far that is from the duration asked (GIF delays are whole hundredths of a second).
+- **`pinepaper_render_hook` documents `info.fps`:** `info` is `{ width, height, frame, fps, seed }`; it has no duration or frame total.
 - **P3 One-Way Code Export Adapters (`pinepaper-mcp export --target react|html`):**
   - Compiled canonical scenes deterministically into standalone React TSX (`src/Composition.tsx`, `src/Scene.tsx`) or HTML5/SVG + frame-seekable JS timeline (`composition.config.json`, `index.html`, `timeline.js`) bundles alongside `capability-report.json` (`--strict`, `--report-only`, and `check --capability-target`).
 

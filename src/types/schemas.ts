@@ -4090,6 +4090,10 @@ export const BrandKitInputSchema = z.object({
   .refine((v) => v.action !== 'from_url' || (!!v.url && /^https?:\/\//i.test(v.url)), { message: 'from_url requires an http(s) url', path: ['url'] });
 export type BrandKitInput = z.infer<typeof BrandKitInputSchema>;
 
+/** The studio's ComponentSystem PROP_TYPES and OVERRIDABLE. */
+export const COMPONENT_PROP_TYPES = ['string', 'number', 'boolean', 'color', 'enum'] as const;
+export const COMPONENT_OVERRIDABLE = ['content', 'fillColor', 'strokeColor', 'visible', 'opacity', 'fontSize'] as const;
+
 export const ComponentInputSchema = z.object({
   action: z.enum(['define', 'list', 'instantiate', 'set_override', 'set_props', 'sync', 'update_from_instance', 'detach']),
   itemIds: z.array(z.string()).optional(),
@@ -4102,14 +4106,42 @@ export const ComponentInputSchema = z.object({
   prop: z.string().optional(),
   value: z.unknown().optional(),
   overrides: z.record(z.string(), z.unknown()).optional(),
-  /** Parameterized component schema (define) or values (instantiate / set_props). */
+  /**
+   * define: the prop schema, { name: { type?, default?, values?, min?, max?, bind } } — bind is { componentKey, property } or a
+   * list of them, and is what makes a prop change anything. instantiate / set_props: values, { name: value }.
+   */
   props: z.record(z.string(), z.unknown()).optional(),
-  /** Variant presets (define): { [variantName]: { [propName]: value } }. */
+  /** define: { variantName: { props?: { name: value }, overrides?: { componentKey: { property: value } } } }. */
   variants: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   /** Active variant name (instantiate / set_props). */
   variant: z.string().optional(),
-  /** Slot mappings (define: slot -> componentKey; instantiate: slot -> value/patch). */
+  /** Slot mappings (define: slot -> componentKey; instantiate: slot -> text or property patch). */
   slots: z.record(z.string(), z.unknown()).optional(),
+}).superRefine((v, ctx) => {
+  // The studio accepts a prop with no bind, and a variant whose keys are not props/overrides, and then applies them to
+  // nothing while the call succeeds. Shapes are checked here so that cannot happen in silence.
+  if (v.action !== 'define') return;
+  const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  for (const [name, spec] of Object.entries(v.props ?? {})) {
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) { bad(['props', name], `prop "${name}" must be an object: { type?, default?, values?, min?, max?, bind: { componentKey, property } }`); continue; }
+    const o = spec as Record<string, unknown>;
+    const stray = ['target', 'prop', 'enum', 'key', 'property', 'componentKey'].filter((k) => k in o);
+    if (stray.length) bad(['props', name], `prop "${name}": ${stray.join(', ')} ${stray.length > 1 ? 'are' : 'is'} not read. Say where it goes with bind: { componentKey, property }${'enum' in o ? ", and an enum's choices with values: [...]" : ''}.`);
+    const type = o.type ?? 'string';
+    if (!(COMPONENT_PROP_TYPES as readonly unknown[]).includes(type)) bad(['props', name, 'type'], `prop "${name}": type is one of ${COMPONENT_PROP_TYPES.join(', ')}`);
+    if (type === 'enum' && !(Array.isArray(o.values) && o.values.length)) bad(['props', name, 'values'], `enum prop "${name}" needs values: [...]`);
+    const binds = Array.isArray(o.bind) ? o.bind : o.bind === undefined ? [] : [o.bind];
+    if (!binds.length) bad(['props', name, 'bind'], `prop "${name}" has no bind, so it would change nothing. bind: { componentKey: 'ck_1', property: 'content' } (keys come from list or instantiate parts).`);
+    binds.forEach((b, i) => {
+      const t = b as Record<string, unknown> | null;
+      if (!t || typeof t.componentKey !== 'string' || typeof t.property !== 'string') bad(['props', name, 'bind', i], `prop "${name}": each bind is { componentKey: string, property: string }`);
+      else if (!(COMPONENT_OVERRIDABLE as readonly string[]).includes(t.property)) bad(['props', name, 'bind', i], `prop "${name}": property "${t.property}" cannot be bound; one of ${COMPONENT_OVERRIDABLE.join(', ')}`);
+    });
+  }
+  for (const [name, preset] of Object.entries(v.variants ?? {})) {
+    const extra = Object.keys(preset).filter((k) => k !== 'props' && k !== 'overrides');
+    if (extra.length) bad(['variants', name], `variant "${name}": ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not read. A variant is { props?: { ${extra[0]}: … }, overrides?: { componentKey: { property: value } } }.`);
+  }
 });
 export type ComponentInput = z.infer<typeof ComponentInputSchema>;
 

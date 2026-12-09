@@ -8,7 +8,7 @@
  */
 import { ffmpegAllowed, FFMPEG_HOW_TO } from '../utils/capabilities.js';
 import { createHash } from 'node:crypto';
-import { createReadStream } from '../utils/fs.js';
+import { createReadStream, readFile } from '../utils/fs.js';
 import { resolve as resolvePath } from 'node:path';
 import { env } from '../utils/env.js';
 
@@ -41,6 +41,50 @@ export interface ExportFileReceipt {
   unreadFrames?: number;
   probe?: ProbeSummary;
   probeCheck?: ProbeCheck;
+  /** A GIF read back from its own bytes: frame count and the sum of its frame delays. */
+  gif?: GifTiming;
+}
+
+export interface GifTiming { width: number; height: number; frames: number; durationMs: number }
+
+/**
+ * Frame count and played length of a GIF, from its bytes: one image descriptor per frame, and each frame's delay from
+ * its graphic control extension (hundredths of a second). A GIF's delays are whole centiseconds, so its length can miss
+ * the request by up to a frame; the studio's export result says neither, so this is the only place they are read.
+ * Null for anything that is not a well-formed GIF.
+ */
+export function gifTiming(buf: Uint8Array): GifTiming | null {
+  if (buf.length < 13 || String.fromCharCode(buf[0], buf[1], buf[2], buf[3]) !== 'GIF8') return null;
+  const width = buf[6] | (buf[7] << 8);
+  const height = buf[8] | (buf[9] << 8);
+  let i = 13;
+  if (buf[10] & 0x80) i += 3 * (1 << ((buf[10] & 7) + 1));
+  let frames = 0;
+  let cs = 0;
+  let pendingDelay = 0;
+  const skipSubBlocks = () => { while (i < buf.length) { const n = buf[i++]; if (n === 0) return true; i += n; } return false; };
+  while (i < buf.length) {
+    const b = buf[i++];
+    if (b === 0x3b) return { width, height, frames, durationMs: cs * 10 };
+    if (b === 0x21) {
+      const label = buf[i++];
+      if (label === 0xf9 && buf[i] === 4) pendingDelay = buf[i + 2] | (buf[i + 3] << 8);
+      if (!skipSubBlocks()) return null;
+    } else if (b === 0x2c) {
+      if (i + 9 > buf.length) return null;
+      const packed = buf[i + 8];
+      i += 9;
+      if (packed & 0x80) i += 3 * (1 << ((packed & 7) + 1));
+      i += 1; // LZW minimum code size
+      if (!skipSubBlocks()) return null;
+      frames++;
+      cs += pendingDelay;
+      pendingDelay = 0;
+    } else {
+      return null;
+    }
+  }
+  return null;
 }
 
 /** Hash a written file (streamed: a long video is never held in memory twice). */
@@ -194,6 +238,10 @@ export async function verifyWithFfprobe(filePath: string, probe: ProbeSummary): 
 export async function exportFileReceipt(filePath: string, exportResult: unknown): Promise<ExportFileReceipt> {
   const { sha256, bytes } = await sha256OfFile(filePath);
   const out: ExportFileReceipt = { sha256, bytes };
+  if (/\.gif$/i.test(filePath)) {
+    const g = gifTiming(new Uint8Array(await readFile(filePath)));
+    if (g) out.gif = g;
+  }
   // What the file is: the studio's summary, checked against the file itself where ffprobe is on PATH.
   const probe = probeFromResult(exportResult);
   if (probe) {
@@ -221,6 +269,18 @@ export async function exportFileReceiptOrReason(filePath: string, exportResult: 
   } catch (e) {
     return { receiptError: (e instanceof Error && e.message) || 'no reason given' };
   }
+}
+
+/**
+ * The GIF's own frame count and length, beside what was asked. GIF delays are whole hundredths of a second, so a
+ * frame rate that does not divide 100 rounds each frame and the total can run past the request.
+ */
+export function gifLines(receipt: ExportFileReceipt | { receiptError: string }, requestedS?: number): string {
+  if ('receiptError' in receipt || !receipt.gif) return '';
+  const g = receipt.gif;
+  const asked = typeof requestedS === 'number' && requestedS > 0 ? Math.round(requestedS * 1000) : null;
+  const diff = asked === null ? 0 : g.durationMs - asked;
+  return `GIF: ${g.frames} frame${g.frames === 1 ? '' : 's'}, ${g.durationMs} ms of frame delays${asked === null ? '' : diff === 0 ? ` (as asked)` : ` (${diff > 0 ? '+' : ''}${diff} ms against the ${asked} ms asked: GIF delays are whole hundredths of a second)`}\n`;
 }
 
 /** The line a result carries when the file was saved but its receipt could not be made. */

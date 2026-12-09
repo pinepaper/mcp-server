@@ -5733,7 +5733,7 @@ Both actions return a WCAG contrast audit, so you can see failing pairs before s
     description: `Reusable components with per-instance overrides, typed props, variants, and slots — a master and its instances.
 
 ACTIONS:
-- define: Turn items into a component master. Params: itemIds[], name, props?, variants?, slots?
+- define: Turn items into a component master. Params: itemIds[], name, props?, variants?, slots?. A prop needs bind: { componentKey, property } to change anything, e.g. props: { title: { type: 'string', default: 'Starter', bind: { componentKey: 'ck_1', property: 'content' } } }, variants: { pro: { props: { title: 'Pro' } } }.
 - list: All defined components
 - instantiate: Place an instance. Params: componentId, position, overrides?, props?, variant?, slots? → { instanceId, parts: [{key, type, content?}], orphaned, orphanedSlots }. overrides is { <componentKey>: { <prop>: value } } — keys come from list (each component's parts) or from a previous instantiate.
 - set_override: Change ONE part of ONE instance without detaching it. Params: instanceId, componentKey, prop, value
@@ -5767,8 +5767,8 @@ Instances carry the master's LOOK (geometry, style, text), not its animation: in
           description: 'Override value',
         },
         overrides: { type: 'object', description: 'instantiate: { <componentKey>: { <prop>: value } } — keys are listed in parts by list and instantiate. A key the component does not have is reported in orphaned, not applied silently.' },
-        props: { type: 'object', description: 'define: prop schema map ({ name: { type, target, prop, default, enum?, min?, max? } }); instantiate / set_props: prop value map ({ name: value })' },
-        variants: { type: 'object', description: 'define: named variant presets mapping variantName -> prop values object' },
+        props: { type: 'object', description: "define: { name: { type? ('string' | 'number' | 'boolean' | 'color' | 'enum'), default?, values? (enum choices), min?, max?, bind: { componentKey, property } or a list of them } } — bind is what the prop changes; property is content | fillColor | strokeColor | visible | opacity | fontSize. instantiate / set_props: { name: value }." },
+        variants: { type: 'object', description: 'define: { variantName: { props?: { name: value }, overrides?: { componentKey: { property: value } } } }' },
         variant: { type: 'string', description: 'instantiate / set_props: active variant name defined on the component' },
         slots: { type: 'object', description: 'define: slot name -> componentKey map; instantiate: slot name -> text string or property patch' },
       },
@@ -8659,7 +8659,7 @@ A rule, layout or shape the studio does not have is refused by name with its lis
 Custom per-frame drawing that a saved scene CARRIES: SOURCE TEXT, compiled and run under the governor's loop guards with seeded Math, saved in the project document, the template and undo, and re-installed on load. (A raw function added with code is not saved — pinepaper_export_scene { full: true } names any such as unserialized.)
 
 ACTIONS:
-- register: { id, source, layer? ('above' | 'below'), deterministic? (true), seed? } — source evaluates to (ctx, t, info) => {}: ctx in canvas coordinates, t the scene time in seconds, info { width, height, frame, seed }. 'above' draws over every item, 'below' under them. deterministic reseeds Math.random from (seed, frame) each call, so a frame always draws the same.
+- register: { id, source, layer? ('above' | 'below'), deterministic? (true), seed? } — source evaluates to (ctx, t, info) => {}: ctx in canvas coordinates, t the scene time in seconds, info { width, height, frame (0-based), fps (the export's frame rate, 30 in the editor), seed }. There is no duration or totalFrames in info: pass them in source if the hook needs them. 'above' draws over every item, 'below' under them. deterministic reseeds Math.random from (seed, frame) each call, so a frame always draws the same.
 - unregister: { id }   list: the saved hooks.
 
 Reach for it when no tool draws the look (a scanline overlay, a custom texture pass). For particles, pinepaper_emitter is data rather than code.
