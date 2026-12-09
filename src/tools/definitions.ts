@@ -8066,7 +8066,7 @@ Every effect derives its scale from the ITEM'S OWN BOUNDS, and 'size' multiplies
 that (matched to the item's aspect ratio so wide text gets a horizontal halo
 rather than a circular disc). glow computes its halo from bounds and pulses to
 '1 + (size - 1)', so size: 30 asks for an area thousands of pixels across and
-warns (kind: 'glow-size-unit'). Typical glow values are size: 1.15 to 1.5
+warns (kind: 'glow-size-unit'). Typical glow values are size: 1.15 to 1.6
 (default 1.25) and intensity: 0.35 to 0.6 (default 0.45). Pass a pixel count here
 and you will be wrong by about two orders of magnitude.
 

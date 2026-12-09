@@ -1,5 +1,5 @@
 /* VENDORED from mcp-cloud/src/services/character-perform.ts.
- * sha256: 390d8c0825549441eede2aacb78dd5760b8e527097e130420d6a2b14cb4dcd59
+ * sha256: fadfd6329cb0c91dc86ca41f8f51a4f75a499d21ff7a13f07582f49598f6f4df
  * Generator: scripts/sync-character-modules.mjs
  *
  * Do NOT edit here — change it in mcp-cloud and re-run the generator, or the
@@ -414,6 +414,7 @@ export function performCharacter(input: PerformInput): { ops: Op[]; parts: strin
       if (c.kind !== "transform" || !c.part || !c.property) continue;
       if (!matching(c.part).includes(pid)) continue;
       const rest = c.rest ?? 1;
+      if (rest === 0 && !beats.some((b) => b.channel === c.name)) continue;
       if (rest !== 1) out[c.property] = rest;
     }
     return out;
