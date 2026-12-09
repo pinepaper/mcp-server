@@ -8137,7 +8137,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
     if (format === 'pdf' && app.isPlayingKeyframes && !app.isAnimationPaused) {
       try { app.pauseKeyframeTimeline(); __pausedForStill = true; } catch (_) { /* the seek below still applies */ }
     }
-    app.setPlaybackTime(__stillT);
+    // sceneAt evaluates relations (morphs_to, follows, orbits…) at the time asked; setPlaybackTime moves keyframes at
+    // once but applies relations on the NEXT frame, so a still read straight after it showed them one sample behind.
+    if (typeof app.sceneAt === 'function') app.sceneAt(__stillT); else app.setPlaybackTime(__stillT);
     if (typeof paper !== 'undefined' && paper.view && typeof paper.view.update === 'function') paper.view.update();
   }
 
@@ -9115,7 +9117,7 @@ ${(() => {
     try { app._restoreReactionJournal(); } catch (_) { /* the page is already rendered */ }
   }
   if (__stillT !== null) {
-    try { app.setPlaybackTime(__prevT); } catch (_) { /* the still is already rendered */ }
+    try { if (typeof app.sceneAt === 'function') app.sceneAt(__prevT); else app.setPlaybackTime(__prevT); } catch (_) { /* the still is already rendered */ }
     if (__pausedForStill) { try { app.resumeKeyframeTimeline(); } catch (_) { /* the still is already rendered */ } }
     if (result && result.success) { result.time = __stillT; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
   }
@@ -14442,7 +14444,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   const uniq = times.filter(function(t, i) { return t >= 0 && t <= ${duration} + 1e-6 && times.indexOf(t) === i; }).sort(function(a, b) { return a - b; }).slice(0, 60);
   const L = globalThis.__ppMcp;
   const at = function(t) {
-    if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(t);
+    // sceneAt applies relations at t; setPlaybackTime alone leaves them one frame behind (they apply on the next frame).
+    if (typeof app.sceneAt === 'function') app.sceneAt(t); else if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(t);
     if (L && L.lifetimeApp === app && typeof L.applyLifetimes === 'function') { try { L.applyLifetimes(t); } catch (_) { /* sampled as is */ } }
     if (typeof paper !== 'undefined' && paper.view && typeof paper.view.update === 'function') paper.view.update();
   };
