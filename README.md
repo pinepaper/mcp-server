@@ -381,6 +381,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 ## What's new in 1.7.7
 
 - **A track matte reports what the studio did:** `apply_track_matte` returns the `live` the studio used and, for a text matte, `route: 'glyph'`: text is cut live through its glyphs even when `live` was not asked for.
+- **A text matte can be replaced and removed:** a matte over a text matte, or a text matte over any other, replaces it, and `remove_track_matte` takes a text matte off. A text matte is one group around everything it masks, so removing it from one item takes it off every item that shares it.
 - **Glow size guidance** gives the typical range as 1.15 to 1.6.
 - **A character part is not hidden by a channel it never uses:** a transform channel that rests at 0 (an opacity or scale held for an entrance) no longer sets that part to 0 when no beat drives the channel, so the part stays visible.
 

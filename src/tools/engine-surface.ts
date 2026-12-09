@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 1109a3c8c5466d54eda53dfa9f440b33df828d03
- * sha256:    8c588a88187f35849f59302f9a368b134483ef42eae933c5d58c32fb67d0a1ff   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main f9d51227981e324035a97578d0781b00b7ca4828
+ * sha256:    5e80374bd8918f10eb0af22898c3c08420905c7e62deedefe4542c25e8f77399   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1742 names, from FxTool/js/PinePaper.js. */
+/** 1745 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -248,6 +248,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _glassUnderlay: 'method',
   _glassWorldKey: 'property',
   _glassWorldScratch: 'property',
+  _glyphMatteGroupOf: 'method',
   _glyphMatteRoute: 'method',
   _gpuFilterPipeline: 'lazy',
   _gpuLossArmed: 'property',
@@ -421,6 +422,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _registerWorldNode: 'method',
   _relationPresetCache: 'property',
   _releaseGeneratorsWithoutOutput: 'method',
+  _releaseGlyphMatte: 'method',
   _relitItems: 'property',
   _relitKeys: 'property',
   _remakeFromPlan: 'method',
@@ -555,6 +557,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _syncFlipRotationOffset: 'method',
   _syncPatterns: 'method',
   _syncRenderHooks: 'method',
+  _takeOffTrackMattes: 'method',
   _teardownStaticCache: 'method',
   _templateContainerRecord: 'method',
   _templateExact: 'property',
