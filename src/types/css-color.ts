@@ -37,17 +37,23 @@ export function isCssColor(value: string): boolean {
 
 export const COLOR_ERROR_HINT = 'Use a hex colour (#rrggbb), rgb() / hsl(), or a CSS colour name.';
 
-/** Property keys whose string value must be a colour, on create, modify and keyframes. */
+import { isGradientString } from './gradient-shorthand.js';
+
+/** Property keys whose string value must be a colour (or gradient shorthand for fill/stroke), on create, modify and keyframes. */
 export const COLOR_PROPERTY_KEYS: ReadonlySet<string> = new Set([
   'color', 'fillColor', 'strokeColor', 'shadowColor', 'backgroundColor', 'textColor', 'outlineColor', 'glowColor',
 ]);
+
+const GRADIENT_COLOR_KEYS: ReadonlySet<string> = new Set(['color', 'fillColor', 'strokeColor']);
 
 /** "<key> "<value>" is not a colour" for each colour-keyed string in a properties record that is not one. */
 export function colorProblems(props: Record<string, unknown> | undefined | null): string[] {
   if (!props || typeof props !== 'object') return [];
   const out: string[] = [];
   for (const [k, v] of Object.entries(props)) {
-    if (COLOR_PROPERTY_KEYS.has(k) && typeof v === 'string' && !isCssColor(v)) {
+    if (COLOR_PROPERTY_KEYS.has(k) && typeof v === 'string') {
+      if (isCssColor(v)) continue;
+      if (GRADIENT_COLOR_KEYS.has(k) && isGradientString(v)) continue;
       out.push(`${k} ${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}`);
     }
   }

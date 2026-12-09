@@ -124,10 +124,13 @@ export const browserCommand: CliCommand = {
         return 0;
       }
 
-      // sub === 'start': launch warm headless Chrome, pre-warm ExportEngine, write discovery file, wait until signal or idle-timeout
-      const rawIdleEnv = Number(env('PINEPAPER_WARM_IDLE_SECONDS'));
-      const idleTimeoutSec = numFlag(parsed.parsed.flags, 'idle-timeout')
-        ?? (Number.isFinite(rawIdleEnv) && rawIdleEnv > 0 ? rawIdleEnv : 0);
+      // sub === 'start': launch warm headless Chrome, pre-warm ExportEngine, write discovery file, wait until signal or idle-timeout (default 300s; 0 = never)
+      const rawIdleRaw = env('PINEPAPER_WARM_IDLE_SECONDS');
+      const rawIdleEnv = rawIdleRaw !== undefined && rawIdleRaw.trim() !== '' ? Number(rawIdleRaw) : NaN;
+      const flagIdle = numFlag(parsed.parsed.flags, 'idle-timeout');
+      const idleTimeoutSec = flagIdle !== undefined
+        ? flagIdle
+        : (Number.isFinite(rawIdleEnv) && rawIdleEnv >= 0 ? rawIdleEnv : 300);
       const controller = new PinePaperBrowserController({
         ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}),
         headless: true,

@@ -69,7 +69,7 @@ export interface BitrateCapOutcome {
   capBitsPerSecond?: number;
   before?: BitrateMeasure & { sha256?: string };
   after?: BitrateMeasure & { heldCap: boolean; overCapPercent: number };
-  encoder?: 'libx264' | 'libx265' | 'libx265-10bit';
+  encoder?: 'libx264' | 'libx265' | 'libx265-10bit' | 'hevc_videotoolbox';
   settings?: { preset: string; maxrate: number; bufsize: number; pixelFormat: 'yuv420p' | 'yuvj420p'; colorRange: 'full' | 'limited'; colorTags?: ColourTags; faststart: true; audio: 'copied' | 'none' };
   /** The delivered file as ffprobe read it (the browser's summary no longer describes it). Present only after a re-encode. */
   delivered?: DeliveredSummary;

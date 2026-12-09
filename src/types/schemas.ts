@@ -16,6 +16,7 @@ import { z } from '../utils/zod.js';
  */
 const allowStaleBuildField = z.boolean().optional().describe('Export even if the studio page is on an old build (default: refused, nothing exported).');
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
+import { isGradientString } from './gradient-shorthand.js';
 import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES } from '../tools/engine-lists.js';
 
 // =============================================================================
@@ -51,18 +52,19 @@ export type GradientStop = z.infer<typeof GradientStopSchema>;
 export const GradientSchema = z.object({
   type: z.enum(['linear', 'radial']).describe('Gradient type'),
   stops: z.array(GradientStopSchema).min(2).describe('Array of color stops (minimum 2)'),
+  angle: z.number().optional().describe('Optional CSS angle in degrees for linear gradients (0=up, 90=right, 180=down)'),
   origin: PointArraySchema.optional().describe('Gradient start point [x, y] (relative to item or absolute)'),
   destination: PointArraySchema.optional().describe('Gradient end point [x, y] (relative to item or absolute)'),
 });
 
 export type Gradient = z.infer<typeof GradientSchema>;
 
-// Color can be a simple string OR a gradient object
+// Color can be a simple string, CSS gradient shorthand string, OR a gradient object
 export const ColorSchema = z.union([
   // A string that is not a colour would be drawn black with no word; it is refused by name.
-  z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Solid color value (hex, rgb, or named color)'),
+  z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Solid color or gradient shorthand string ("linear(180deg,#a,#b)")'),
   GradientSchema,
-]).describe('Color value - either a solid color string or a gradient object');
+]).describe('Color value - solid color string, gradient shorthand, or gradient object');
 
 // Simple color schema for cases where only solid colors are allowed
 export const SolidColorSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Color value (hex, rgb, or named color)');
@@ -2893,7 +2895,7 @@ export const AgentExportInputSchema = z.object({
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
   codec: z.enum(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']).optional().describe("mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 → hevc → h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264."),
-  encoder: z.enum(['browser', 'x264', 'x265', 'x265-10bit']).optional().describe("mp4 only: 'browser' (default WebCodecs encode) | 'x264' (libx264 CRF + aq-mode=3 BT.709 via the user's FFmpeg, PINEPAPER_ALLOW_FFMPEG=1) | 'x265' (libx265 hvc1 CRF + aq-mode=3 BT.709 via the user's FFmpeg) | 'x265-10bit' (libx265 Main10 yuv420p10le for minimal gradient banding). With FFmpeg encoders, the studio renders a fast near-lossless intermediate encoded by FFmpeg for highest perceptual fidelity."),
+  encoder: z.enum(['browser', 'x264', 'x265', 'x265-10bit', 'hevc-vt-10bit']).optional().describe("mp4 only: 'browser' (default WebCodecs encode) | 'x264' (libx264 CRF + aq-mode=3 BT.709 via the user's FFmpeg, PINEPAPER_ALLOW_FFMPEG=1) | 'x265' (libx265 hvc1 CRF + aq-mode=3 BT.709 via the user's FFmpeg) | 'x265-10bit' (libx265 Main10 yuv420p10le for minimal gradient banding; pair with bitDepth: 10 for true end-to-end 10-bit float compositing) | 'hevc-vt-10bit' (Apple Silicon VideoToolbox hardware Main10 HEVC with p010le and automatic libx265 fallback off-macOS). With FFmpeg encoders, the studio renders a fast near-lossless intermediate encoded by FFmpeg for highest perceptual fidelity."),
   colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default. frameHashes / frameDigest of a colorSpace or broadcast export may be taken over the encoder's BT.709 input rather than RGB, so compare them only with exports made with the same colour settings."),
   deband: z.union([z.boolean(), z.object({
     strength: z.number().min(0).max(4).optional().describe('How strongly gradients are smoothed (default 1.5; 0 = off).'),
@@ -3055,11 +3057,12 @@ export const AgentExportInputSchema = z.object({
           });
         } else if (val.bitDepth === 10) {
           const tenBitCodec = typeof val.codec === 'string' && ['hevc10', 'h265-10bit', 'hevc-10bit'].includes(val.codec.toLowerCase());
-          if (val.encoder !== 'x265-10bit' && !(val.encoder === 'x265' && tenBitCodec) && !(val.encoder === undefined && tenBitCodec)) {
+          const tenBitEncoder = val.encoder === 'x265-10bit' || val.encoder === 'hevc-vt-10bit';
+          if (!tenBitEncoder && !(val.encoder === 'x265' && tenBitCodec) && !(val.encoder === undefined && tenBitCodec)) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['bitDepth'],
-              message: `bitDepth 10 for mp4 requires encoder: "x265-10bit" (or a 10-bit HEVC codec).`,
+              message: `bitDepth 10 for mp4 requires encoder: "x265-10bit" or "hevc-vt-10bit" (or a 10-bit HEVC codec).`,
             });
           }
         }
