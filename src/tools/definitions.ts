@@ -2463,6 +2463,7 @@ VIDEO EDITING:
 - match_cut: { fromItemId, toItemId, subject? (detect|bounds), label?, at?, settle?, fade?, consent? } — cut between two shots with the SUBJECT aligned across the cut (on-device detection; first use returns {needsConsent, cost} until consent: true).
 - apply_track_matte: { id, matteItemId, channel? (luma|alpha|red), invert?, strength?, hideMatte?, live? } — the matte item's pixels drive the target's alpha. The classic: a headline filled with footage. live: true keeps the cut tracking an ANIMATING matte (kinetic mask reveal); otherwise it bakes once, destructively (recorded in data.filterChain for round-trip).
 - stop_live_matte: { id } — stop a live matte, keep the last cut.
+- remove_track_matte: { id } — take the matte off: the image goes back to its uncut pixels (its other filters re-run) and a live matte stops. Applying a matte to an image that already has one replaces it (the result says replaced); where the uncut pixels were not kept the new matte cuts the old cut, and the result says stacked.
 
 MAKE ONE LIKE THIS — a reference video's FORMAT, never its content:
 - analyze_reference: { id, thumbnails? } — the uploaded reference clip (upload_video it first) → cuts (to the frame), shots (length, colours), pacing, beat, and card: the same facts as plain text. Read the card before planning.
@@ -2472,7 +2473,7 @@ EXAMPLE: { action: 'upload_video', url: 'https://…/clip.mp4', scale: 0.5, time
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'analyze_reference', 'remake_from_reference'], description: "Media action" },
+        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference'], description: "Media action" },
         ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'sequence: the videos and images to place, in this order (item ids, media ids or names). Default: every video and image, in their current timeline order.' },
         imageSeconds: { type: 'number', exclusiveMinimum: 0, description: 'sequence: how long each image holds, in seconds.' },
         transition: { type: 'object', properties: { type: { type: 'string', enum: ['crossfade', 'dip'] }, seconds: { type: 'number', exclusiveMinimum: 0, maximum: 10 }, color: { type: 'string' } }, description: "add_transition: { type ('crossfade' default | 'dip'), seconds, color (dip) }." },
