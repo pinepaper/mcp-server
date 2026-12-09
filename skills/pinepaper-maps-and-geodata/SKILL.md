@@ -16,6 +16,6 @@ metadata:
 ## Studio Workflow & Art Direction
 1. Load geo tools via `pinepaper_set_toolkit` (`load: ["map", "pinepaper_capture_frames"]`).
 2. Load base geometry via `pinepaper_map` (`action: "load"`, `mapId: "world"`, `projection: "orthographic" | "naturalEarth"`).
-3. For 3D hero reels, enable `pinepaper_globe` (`showOcean: true`) and trigger `spin` or `world_tour` across key coordinates/regions.
+3. For 3D hero reels, enable `pinepaper_globe` (with ocean sphere) and trigger `spin` or `world_tour` across key coordinates/regions.
 4. Highlight focus countries via `pinepaper_map_regions` in an intentional accent hue against muted landmass neutrals.
 5. Frame with an anchored corner legend/title badge (`>= 60px` margin, zero overlap over active routes) and verify motion via `pinepaper_capture_frames`.

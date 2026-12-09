@@ -17,5 +17,5 @@ metadata:
 1. Load tools via `pinepaper_set_toolkit` (`load: ["pinepaper_execute_generator", "pinepaper_emitter", "pinepaper_sound", "pinepaper_beat_cuts", "pinepaper_keyframe_animate", "pinepaper_capture_frames"]`).
 2. Build a reactive stage base FIRST via `pinepaper_execute_generator` (`drawSunburst`, `drawWaves`, or `drawGrid`) in deep indigo/obsidian tones.
 3. Layer `pinepaper_emitter` (spark/ember/radial burst) behind bold stencil/display type (`contrast >= 7:1`) and keep margins `>= 60px`.
-4. Drive rhythm with `pinepaper_sound` (`action: "load_audio"` or beat BPM pulses) + `pinepaper_beat_cuts` camera/scale hits.
+4. Drive rhythm with `pinepaper_sound` (synth sequences or BPM cues) + `pinepaper_beat_cuts` camera/scale hits.
 5. Render smoothly at 30/60 FPS (`motionBlur: "auto"`), and verify beat motion across frames via `pinepaper_capture_frames`.
