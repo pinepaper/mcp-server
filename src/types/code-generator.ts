@@ -808,7 +808,7 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   // Build the code
   let code = `
 // Create ${oneLine(itemType)} item
-const item = app.create(${jsLiteral(itemType)}, ${JSON.stringify(params, null, 2)});`;
+const item = app.create(${jsLiteral(itemType)}, ${jsLiteral(params, 2)});`;
 
   // Add gradient support for colors
   if (color && isGradient(color)) {
@@ -854,9 +854,9 @@ if (item) item.strokeColor = null;`;
   // cannot catch it). Re-applied here for every type; on a path it repeats the
   // engine's own value.
   const strokeStyle: string[] = [];
-  if (Array.isArray(properties.dashArray)) strokeStyle.push(`item.dashArray = ${JSON.stringify(properties.dashArray)};`);
-  if (typeof properties.strokeCap === 'string') strokeStyle.push(`item.strokeCap = ${JSON.stringify(properties.strokeCap)};`);
-  if (typeof properties.strokeJoin === 'string') strokeStyle.push(`item.strokeJoin = ${JSON.stringify(properties.strokeJoin)};`);
+  if (Array.isArray(properties.dashArray)) strokeStyle.push(`item.dashArray = ${jsLiteral(properties.dashArray)};`);
+  if (typeof properties.strokeCap === 'string') strokeStyle.push(`item.strokeCap = ${jsLiteral(properties.strokeCap)};`);
+  if (typeof properties.strokeJoin === 'string') strokeStyle.push(`item.strokeJoin = ${jsLiteral(properties.strokeJoin)};`);
   if (strokeStyle.length) code += `\n${strokeStyle.join('\n')}`;
 
   // Add opacity support
@@ -871,7 +871,7 @@ if (item) item.visible = ${createVisible};`;
     code += `
 const __scale = (function(it) {
   // A studio whose create() applies scale already has it: nothing to redo.
-  const __want = ${JSON.stringify(createScale)};
+  const __want = ${jsLiteral(createScale)};
   const __s0 = (it && it.scaling) || { x: 1, y: 1 };
   const __near = function(a, b) { return b === undefined || Math.abs(a - b) < 1e-6; };
   if (__near(__s0.x, __want.scaleX) && __near(__s0.y, __want.scaleY)) return { applied: true, x: __s0.x, y: __s0.y };
@@ -901,7 +901,7 @@ const __scale = (function(it) {
       && textFit.boxLeft === undefined && textFit.x === undefined && textFit.left === undefined
       ? { ...textFit, boxLeft: position.x }
       : textFit;
-    code += `\nlet __textFit = null;${emitTextFit('item', fitBox, JSON.stringify(anchorHold(properties.anchor ?? properties.origin) ?? null))}`;
+    code += `\nlet __textFit = null;${emitTextFit('item', fitBox, jsLiteral(anchorHold(properties.anchor ?? properties.origin) ?? null))}`;
   }
   const wrapWidth = textWrap?.width;
   if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin));
@@ -922,7 +922,7 @@ const __scale = (function(it) {
 
   // selectable / isDraggable / isDecorative live on item.data, not in params.
   if (dataFlags && Object.keys(dataFlags).length > 0) {
-    code += `\nif (item.data) Object.assign(item.data, ${JSON.stringify(dataFlags)});`;
+    code += `\nif (item.data) Object.assign(item.data, ${jsLiteral(dataFlags)});`;
   }
 
   // Add dynamic content support for text items
@@ -931,7 +931,7 @@ const __scale = (function(it) {
     if (contentFormat) opts.format = contentFormat;
     if (countdownTarget !== undefined) opts.countdownTarget = countdownTarget;
     if (countdownEndText) opts.countdownEndText = countdownEndText;
-    code += `\nif (app.setDynamicContent) app.setDynamicContent(item, ${jsLiteral(contentType)}, ${JSON.stringify(opts)});`;
+    code += `\nif (app.setDynamicContent) app.setDynamicContent(item, ${jsLiteral(contentType)}, ${jsLiteral(opts)});`;
   }
 
   const loadsFont = itemType === 'text' && typeof properties.fontFamily === 'string' && properties.fontFamily.trim() !== '';
@@ -957,8 +957,8 @@ const itemId = item.data.registryId;
 app.historyManager[app.historyManager.saveStateDebounced ? 'saveStateDebounced' : 'saveState']();
 
 // Return item info
-({ itemId, type: ${jsLiteral(itemType)}${outlineOnly ? `, fill: ${JSON.stringify(OUTLINE_NOTE)}` : ''}${textFit ? ', textFit: __textFit' : ''}${wrapWidth !== undefined && !textFit ? ', textWrap: __textWrap' : ''}${textDirection ? ', direction: __direction' : ''}${textTabular ? ', tabularFigures: __tabular' : ''}${textTypography.length ? ', typography: __typography' : ''}${createFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${textStrokePos ? ', strokePosition: __strokePos' : ''}${hasCreateScale ? ', scale: __scale' : ''}, position: ${reportActualPosition ? `(item.position ? { x: item.position.x, y: item.position.y } : null)` : `{ x: ${position.x}, y: ${position.y} }`}${hasLifetime ? ', lifetime: __lifetime' : ''}${loadsFont ? ', ...(__font ? { font: __font } : {})' : ''}${ignored.length + wrapIgnored.length > 0
-    ? `, ignoredProperties: ${JSON.stringify([...ignored, ...wrapIgnored])}` : ''}${warnings.length > 0 ? `, warning: ${JSON.stringify(warnings.join(' '))}` : ''} });`;
+({ itemId, type: ${jsLiteral(itemType)}${outlineOnly ? `, fill: ${jsLiteral(OUTLINE_NOTE)}` : ''}${textFit ? ', textFit: __textFit' : ''}${wrapWidth !== undefined && !textFit ? ', textWrap: __textWrap' : ''}${textDirection ? ', direction: __direction' : ''}${textTabular ? ', tabularFigures: __tabular' : ''}${textTypography.length ? ', typography: __typography' : ''}${createFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${textStrokePos ? ', strokePosition: __strokePos' : ''}${hasCreateScale ? ', scale: __scale' : ''}, position: ${reportActualPosition ? `(item.position ? { x: item.position.x, y: item.position.y } : null)` : `{ x: ${position.x}, y: ${position.y} }`}${hasLifetime ? ', lifetime: __lifetime' : ''}${loadsFont ? ', ...(__font ? { font: __font } : {})' : ''}${ignored.length + wrapIgnored.length > 0
+    ? `, ignoredProperties: ${jsLiteral([...ignored, ...wrapIgnored])}` : ''}${warnings.length > 0 ? `, warning: ${jsLiteral(warnings.join(' '))}` : ''} });`;
 
   // Loading a font is async, and it has to happen BEFORE create() measures the
   // text — so only this case becomes an async IIFE; every other create stays a
@@ -1269,7 +1269,7 @@ const __typography = (function(it, keys) {
   }
   if (unset.length) out.note = unset.join(', ') + (unset.length > 1 ? ' are' : ' is') + ' not set on the item now: a clearing value (none / normal / 0) removes it, and a value the studio cannot draw is refused by name in the engine receipt.';
   return out;
-})(${itemExpr}, ${JSON.stringify(keys)});`;
+})(${itemExpr}, ${jsLiteral(keys)});`;
 }
 
 /**
@@ -2975,7 +2975,7 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
     : '';
   const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
   const firstEaseCode = easingAt === 'departure' ? 'keyframe_last_easing_unused' : 'keyframe_first_easing_unused';
-  const easingNote = firstEase ? `, note: ${JSON.stringify(firstEase)}, warningCode: ${JSON.stringify(firstEaseCode)}` : '';
+  const easingNote = firstEase ? `, note: ${jsLiteral(firstEase)}, warningCode: ${jsLiteral(firstEaseCode)}` : '';
   // HOLD BEFORE THE FIRST KEY. The studio draws the first key's values from the start of
   // the timeline, whatever the item was created with, so a track that begins later than 0 cannot stage an entrance
   // pose unless that is said. An appended tail continues a track that already starts earlier.
@@ -2988,8 +2988,8 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   const firstKeyTail = ', not the value it was created with. To hold the created look first, add a key at time 0 with the created values, and a second one where the move should begin.';
   const firstKeyNote = firstKey && firstKey.time > 0 && !append && firstProps.length
     ? (itemExpr
-      ? `, ...((function() { const fk = ${JSON.stringify((firstKey as { properties?: object }).properties ?? {})}; const it = app.getItemById ? app.getItemById(${itemExpr}) : null; const o = it && it.data && it.data.originalKeyframeState; const cur = o ? { x: o.position && o.position.x, y: o.position && o.position.y, opacity: o.opacity, rotation: o.rotation, scale: o.scaling && o.scaling.x, scaleX: o.scaling && o.scaling.x, scaleY: o.scaling && o.scaling.y, fontSize: o.paint && o.paint.fontSize } : {}; const diff = Object.keys(fk).filter(function(k) { return !(typeof cur[k] === 'number' && typeof fk[k] === 'number' && Math.abs(cur[k] - fk[k]) < 1e-6); }); return diff.length ? { firstKeyWarning: ${JSON.stringify(firstKeyHead)} + diff.join(', ') + ${JSON.stringify(firstKeyTail)} } : {}; })())`
-      : `, firstKeyWarning: ${JSON.stringify(firstKeyHead + firstProps.join(', ') + firstKeyTail)}`)
+      ? `, ...((function() { const fk = ${jsLiteral((firstKey as { properties?: object }).properties ?? {})}; const it = app.getItemById ? app.getItemById(${itemExpr}) : null; const o = it && it.data && it.data.originalKeyframeState; const cur = o ? { x: o.position && o.position.x, y: o.position && o.position.y, opacity: o.opacity, rotation: o.rotation, scale: o.scaling && o.scaling.x, scaleX: o.scaling && o.scaling.x, scaleY: o.scaling && o.scaling.y, fontSize: o.paint && o.paint.fontSize } : {}; const diff = Object.keys(fk).filter(function(k) { return !(typeof cur[k] === 'number' && typeof fk[k] === 'number' && Math.abs(cur[k] - fk[k]) < 1e-6); }); return diff.length ? { firstKeyWarning: ${jsLiteral(firstKeyHead)} + diff.join(', ') + ${jsLiteral(firstKeyTail)} } : {}; })())`
+      : `, firstKeyWarning: ${jsLiteral(firstKeyHead + firstProps.join(', ') + firstKeyTail)}`)
     : '';
   // A WRAP IS COMPUTED ONCE: the studio does not re-break lines as a keyed size changes.
   const reflowNote = itemExpr && allProps.includes('fontSize')
@@ -3849,7 +3849,7 @@ const svgString = typeof app.exportAnimatedSVG === 'function' ? app.exportAnimat
   return `
 // Export SVG document (${Object.keys(docOpts).join(', ')})
 (async function() {
-  const opts = ${JSON.stringify(docOpts)};
+  const opts = ${jsLiteral(docOpts)};
   const __ee = app.exportEngine;
   if (__ee && typeof __ee.exportSVGDocument === 'function') {
     const out = await __ee.exportSVGDocument(opts);
@@ -4213,7 +4213,7 @@ function itemSettersPreflightJs(s: ItemSetters): string {
 /** Statements: apply each setter to idExpr, folding the verdict into resVar. */
 function itemSettersApplyJs(s: ItemSetters, idExpr: string, resVar: string): string {
   return ITEM_SETTERS.filter((d) => (s as Record<string, unknown>)[d.key] !== undefined).map((d) => {
-    const arg = JSON.stringify((s as Record<string, unknown>)[d.key]);
+    const arg = jsLiteral((s as Record<string, unknown>)[d.key]);
     return `  {
     const __sr = app.${d.fn}(${idExpr}, ${arg});
     if (!__sr || __sr.ok === false) {
@@ -4331,13 +4331,13 @@ function relationEasingGuardJs(relationType: unknown, params: unknown): string {
   const keys = Array.isArray(p.keyframes) ? p.keyframes as unknown[] : [];
   const named = [...new Set([...keys, { easing: p.easing }].map((k) => (k as { easing?: unknown } | null)?.easing).filter((e): e is string => typeof e === 'string'))];
   if (named.length === 0) return '';
-  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${JSON.stringify(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${JSON.stringify(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.'); })();\n`;
+  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${jsLiteral(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${jsLiteral(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.'); })();\n`;
 }
 
 function relationEasingCheckJs(relationType: string, params: Record<string, unknown> | undefined): string {
   if (!TABLE_EASED_RELATIONS.has(relationType) || !params) return '';
   const keys = Array.isArray(params.keyframes) ? params.keyframes as unknown[] : [];
-  return missingEasingsJs([...keys, { easing: params.easing }], `, relationType: ${JSON.stringify(relationType)}`);
+  return missingEasingsJs([...keys, { easing: params.easing }], `, relationType: ${jsLiteral(relationType)}`);
 }
 
 /**
@@ -4909,7 +4909,7 @@ export class PinePaperCodeGenerator {
     const validated = ModifyItemInputSchema.parse(input);
     const props = { ...(validated.properties as Record<string, unknown>) };
     const setters = takeItemSetters(props, { screenSpace: validated.screenSpace, stepTiming: validated.stepTiming, counter: validated.counter });
-    const idExpr = JSON.stringify(validated.itemId);
+    const idExpr = jsLiteral(validated.itemId);
     if (validated.atTime !== undefined) {
       return withItemSetters(generateAutoKeyCode(validated.itemId, props, validated.atTime, validated.easing), setters, idExpr);
     }
@@ -8972,11 +8972,11 @@ ${deterministic ? `  // DETERMINISTIC: the container timestamps are pinned eithe
   // cuts it but never to zero, so a legaliser pass is the requirement.
   if (result && result.success && __vr && __vr.luma && __vr.luma.outOfRange > 0 && result.fidelity) {
     result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'luma_out_of_range',
-      message: 'broadcast QC will reject this as delivered: ' + ((__vr.luma.outOfRangeFraction || 0) * 100).toFixed(3) + '% of decoded luma is outside 16-235 (min ' + __vr.luma.min + ', max ' + __vr.luma.max + ', broadcastHeadroom ' + (typeof __vr.headroom === 'number' ? __vr.headroom : ${JSON.stringify(broadcastHeadroom ?? 12)}) + '). ' + (function () { const __h = typeof __vr.headroom === 'number' ? __vr.headroom : ${JSON.stringify(broadcastHeadroom ?? 12)}; return __h < 40 ? 'First re-export with broadcastHeadroom ' + Math.min(40, __h + 12) + ' (above the ' + __h + ' this used; 40 is the most): each step leaves fewer samples out of range and narrows the luma range of the picture, so check the result. ' : 'broadcastHeadroom is already at its most (40). '; })() + 'Otherwise a legaliser pass is REQUIRED before delivery — clip into a NARROWER band and re-encode at high quality, because a plain 16-235 clip followed by a re-encode brings the edge overshoot back: ffmpeg -i in.mp4 -vf "lutyuv=y=clip(val\\\\,28\\\\,223):u=clip(val\\\\,16\\\\,240):v=clip(val\\\\,16\\\\,240)" -c:v libx264 -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a copy out.mp4 (measured 20-229). Verify the luma range after re-encoding.' }]);
+      message: 'broadcast QC will reject this as delivered: ' + ((__vr.luma.outOfRangeFraction || 0) * 100).toFixed(3) + '% of decoded luma is outside 16-235 (min ' + __vr.luma.min + ', max ' + __vr.luma.max + ', broadcastHeadroom ' + (typeof __vr.headroom === 'number' ? __vr.headroom : ${jsLiteral(broadcastHeadroom ?? 12)}) + '). ' + (function () { const __h = typeof __vr.headroom === 'number' ? __vr.headroom : ${jsLiteral(broadcastHeadroom ?? 12)}; return __h < 40 ? 'First re-export with broadcastHeadroom ' + Math.min(40, __h + 12) + ' (above the ' + __h + ' this used; 40 is the most): each step leaves fewer samples out of range and narrows the luma range of the picture, so check the result. ' : 'broadcastHeadroom is already at its most (40). '; })() + 'Otherwise a legaliser pass is REQUIRED before delivery — clip into a NARROWER band and re-encode at high quality, because a plain 16-235 clip followed by a re-encode brings the edge overshoot back: ffmpeg -i in.mp4 -vf "lutyuv=y=clip(val\\\\,28\\\\,223):u=clip(val\\\\,16\\\\,240):v=clip(val\\\\,16\\\\,240)" -c:v libx264 -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a copy out.mp4 (measured 20-229). Verify the luma range after re-encoding.' }]);
     if (result.fidelity.note) delete result.fidelity.note;
   }
 ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
-    const __asked = ${JSON.stringify(videoEncodeOpts)};
+    const __asked = ${jsLiteral(videoEncodeOpts)};
     const __vw = [];
     // The engine joins its warnings into one string (bitrate floor, then
     // luma), so each is raised from its own numbers, not from that text.
@@ -9048,7 +9048,7 @@ ${(() => {
     const actual = frames / fps;
     if (actual <= videoDuration + 1e-9) return '';
     const fit = Math.floor(videoDuration * fps) / fps;
-    return `  if (result && result.success && ['mp4', 'webm', 'gif', 'apng'].indexOf(format) !== -1) result.timing = ${JSON.stringify({
+    return `  if (result && result.success && ['mp4', 'webm', 'gif', 'apng'].indexOf(format) !== -1) result.timing = ${jsLiteral({
       frames, seconds: Math.round(actual * 1e6) / 1e6, requested: videoDuration,
       warning: `${frames} frames at ${Math.round(fps * 1000) / 1000} fps is ${actual.toFixed(3)} s — ${((actual - videoDuration) * 1000).toFixed(1)} ms over the ${videoDuration} s asked for. For a hard cap (e.g. a 6 s bumper) use duration ${fit.toFixed(4)} (${Math.floor(videoDuration * fps)} frames).`,
     })};\n`;
@@ -9063,7 +9063,7 @@ ${(() => {
   }
   // SCREEN-SPACE ITEMS: SVG and Lottie write geometry, not the
   // camera's frame map, so a HUD item is placed as if the camera had not moved.
-  if (result && result.success && typeof app.screenSpaceItems === 'function' && ['svg', 'lottie', 'dotlottie'].indexOf(${JSON.stringify(format)}) !== -1) {
+  if (result && result.success && typeof app.screenSpaceItems === 'function' && ['svg', 'lottie', 'dotlottie'].indexOf(${jsLiteral(format)}) !== -1) {
     try {
       const __hud = app.screenSpaceItems() || [];
       if (__hud.length) {
@@ -9073,9 +9073,9 @@ ${(() => {
     } catch (_) { /* the export stands */ }
   }
   // A SOUND PAST THE END: placed, accepted, and not in the file. The video's length decides, as it should; it is said.
-  if (result && result.success && ['mp4', 'webm'].indexOf(${JSON.stringify(format)}) !== -1 && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+  if (result && result.success && ['mp4', 'webm'].indexOf(${jsLiteral(format)}) !== -1 && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
     try {
-      const __end = (result.video && result.video.durationS) || ${JSON.stringify(duration ?? null)};
+      const __end = (result.video && result.video.durationS) || ${jsLiteral(duration ?? null)};
       const __late = __end ? app.itemRegistry.getAll().filter(function (e) { const d = (e.item || e).data; return d && d.isSoundChip && typeof d.clipStartTime === 'number' && d.clipStartTime >= __end; }) : [];
       if (__late.length) {
         result.fidelity = result.fidelity || { warnings: [] };
@@ -9107,7 +9107,7 @@ ${(() => {
       const __rl = app.getRelight();
       if (__rl && __rl.enabled) {
         result.fidelity = result.fidelity || { warnings: [] };
-        if (['png', 'jpg', 'webp', 'pdf', 'mp4', 'webm'].indexOf(${JSON.stringify(format)}) === -1) {
+        if (['png', 'jpg', 'webp', 'pdf', 'mp4', 'webm'].indexOf(${jsLiteral(format)}) === -1) {
           result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'relight_not_applied', message: 'a relight rig is set, but ' + ${jsLiteral(format)} + ' is not relit. Export png, pdf, mp4 or webm to keep the lighting.' }]);
         } else {
           result.relight = { applied: true, lights: (__rl.lights || []).length };
@@ -11224,7 +11224,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
       maxWidth !== undefined ? `maxWidth: ${maxWidth}` : '',
       maxHeight !== undefined ? `maxHeight: ${maxHeight}` : '',
       nativeSize ? 'nativeSize: true' : '',
-      loop !== undefined ? `loop: ${JSON.stringify(loop)}` : '',
+      loop !== undefined ? `loop: ${jsLiteral(loop)}` : '',
       imageStart !== undefined ? `imageStart: ${imageStart}` : '',
     ].filter(Boolean);
     const optsLiteral = optParts.length ? `{ ${optParts.join(', ')} }` : '{}';
@@ -11288,7 +11288,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
 ${smoothing ? `    // Pixel art wants 'off': Paper's Raster draws with smoothing 'low' by
     // default, which blurs every scaled-up pixel edge. Read at every draw,
     // export frames included. Set before a mask, which clones the raster.
-    if (raster && 'smoothing' in raster) raster.smoothing = ${JSON.stringify(smoothing)};\n` : ''}    // The REGISTRY id is \`data.id\`. \`data.itemId\` has never existed, so this
+    if (raster && 'smoothing' in raster) raster.smoothing = ${jsLiteral(smoothing)};\n` : ''}    // The REGISTRY id is \`data.id\`. \`data.itemId\` has never existed, so this
     // fell through to \`raster.id\` — a Paper.js NUMBER — and the handle the tool
     // returned could not be used as a relation endpoint or with modify/animate.
     // Register the raster if placeImage somehow left it unregistered, so the
@@ -11307,7 +11307,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
     // The group is what is drawn: the registry id is rebound to it (the
     // registry's own method for exactly this), and a mask that did not apply is
     // refused instead of answered with the raster's bounds.
-    const masked = app.imageTools.applyMask(raster, ${JSON.stringify(mask)});
+    const masked = app.imageTools.applyMask(raster, ${jsLiteral(mask)});
     if (!masked) {
       return { success: false, itemId: itemId, error: 'the ' + ${jsLiteral(mask)} + ' mask was not applied — the image may not be a raster yet. The unmasked image is on the canvas as ' + itemId + '.' };
     }
@@ -11317,7 +11317,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
     let __look = null;
     {
       let __ok = false;
-      const __lk = ${JSON.stringify(look)};
+      const __lk = ${jsLiteral(look)};
       // scale MULTIPLIES THE PLACED SIZE. modify sets a raster's scaling outright, which
       // threw away the fit maxWidth / maxHeight had given it: a 400x200 source with maxWidth 200 and scale 2 drew at
       // 800x400, twice the source, not twice the 200 asked for. A masked image is a group at scaling 1 already.
@@ -11325,13 +11325,13 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
       if (typeof __lk.scale === 'number') __lk.scale = __lk.scale * __fit;
       try { __ok = app.modifyItem(itemId, __lk) !== false; } catch (_) { __ok = false; }
       __look = __ok
-        ? { applied: true, opacity: placed.opacity, blendMode: placed.blendMode${scale !== undefined ? `, scale: ${JSON.stringify(scale)}` : ''}${rotation !== undefined ? ', rotation: Math.round((placed.rotation || 0) * 1000) / 1000' : ''} }
+        ? { applied: true, opacity: placed.opacity, blendMode: placed.blendMode${scale !== undefined ? `, scale: ${jsLiteral(scale)}` : ''}${rotation !== undefined ? ', rotation: Math.round((placed.rotation || 0) * 1000) / 1000' : ''} }
         : { applied: false, warning: 'the image was imported but ' + ${jsLiteral(Object.keys(look).join(', '))} + ' was not applied: set it with pinepaper_modify_item on ' + itemId + '.' };
     }
 ` : ''}${hasShadow ? `    // The shadow goes on what is DRAWN, after a mask has replaced the raster.
     let __shadow = null;
     {
-      const __want = ${JSON.stringify(shadow)};
+      const __want = ${jsLiteral(shadow)};
       let __ok = false;
       try { __ok = app.modifyItem(itemId, __want) !== false; } catch (_) { __ok = false; }
       __shadow = __ok
@@ -11341,8 +11341,8 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
 ` : ''}${name ? `    // an image had no name, so a batch patch (which addresses by
     // name) could not reach it. Set where the registry's name lookup reads it,
     // on what is drawn (the mask group when masked).
-    placed.name = ${JSON.stringify(name)};
-    if (placed.data) placed.data.name = ${JSON.stringify(name)};
+    placed.name = ${jsLiteral(name)};
+    if (placed.data) placed.data.name = ${jsLiteral(name)};
 ` : ''}    const b = placed.bounds;
     if (!b || !(b.width > 0) || !(b.height > 0)) {
       return { success: false, itemId: itemId, error: 'the image was placed with no size (' + (b ? b.width + 'x' + b.height : 'no bounds') + ') — it may not have loaded. Nothing visible was drawn.' };
@@ -11360,12 +11360,12 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         __playback.warning = 'imageStart was not applied: asked ${imageStart} s, the studio stored ' + (Number(__playback.imageStart) || 0) + ' s, so the image starts at that time. Update the studio, or set it with pinepaper_modify_item imageStart.';
       }` : ''}
     } else {
-      __playback = { applied: false, warning: ${JSON.stringify(`${loop !== undefined && imageStart !== undefined ? 'loop and imageStart were' : loop !== undefined ? 'loop was' : 'imageStart was'} not applied: this image does not animate in this studio. Animated GIF, WebP and APNG do.`)} };
+      __playback = { applied: false, warning: ${jsLiteral(`${loop !== undefined && imageStart !== undefined ? 'loop and imageStart were' : loop !== undefined ? 'loop was' : 'imageStart was'} not applied: this image does not animate in this studio. Animated GIF, WebP and APNG do.`)} };
     }` : ''}
     return {
       success: true,
       itemId: itemId,
-      message: 'Image imported and placed on canvas.',${name ? `\n      name: ${JSON.stringify(name)},` : ''}
+      message: 'Image imported and placed on canvas.',${name ? `\n      name: ${jsLiteral(name)},` : ''}
       bounds: { x: b.x, y: b.y, width: b.width, height: b.height }${mask ? `,\n      mask: ${jsLiteral(mask)}` : ''}${hasShadow ? ',\n      shadow: __shadow' : ''}${loop !== undefined || imageStart !== undefined ? `,\n      playback: __playback` : ''}${hasLook ? ',\n      look: __look' : ''},
       // Stored smaller than its source (the studio's cap): said, with the
       // way to keep every pixel. The studio reports native size where it can.
@@ -11379,10 +11379,10 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
       // A current studio records the re-encode on the entry itself (from, to, quality, reason); an older one is read
       // from the stored type against the type sent.
       ...((entry && entry.recompressed && typeof entry.recompressed === 'object')
-        ? { recompressed: entry.recompressed, recompressNote: ${JSON.stringify(RECOMPRESS_NOTE)} }
+        ? { recompressed: entry.recompressed, recompressNote: ${jsLiteral(RECOMPRESS_NOTE)} }
         : (entry && entry.type === 'image/jpeg' && typeof src === 'string' && src.slice(0, 11).toLowerCase() === 'data:image/' && src.slice(0, 13).toLowerCase() !== 'data:image/jp')
         ? { recompressed: { from: src.slice(5, src.indexOf(';') > 0 ? src.indexOf(';') : 30), to: 'image/jpeg' },
-            recompressNote: ${JSON.stringify(RECOMPRESS_NOTE)} }
+            recompressNote: ${jsLiteral(RECOMPRESS_NOTE)} }
         : {}),
       // SVG leg: an SVG that comes in here is drawn ONCE into pixels at its own size and scaled as
       // a bitmap from then on. Said when it is an SVG, with the door that keeps it a vector.
@@ -15509,7 +15509,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    * fitted onto the nearest rig in silence (a dog on the cat rig is a product call, not this function's).
    */
   generateCreateCharacter(input: CreateCharacterInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const asked = String(input.base || input.preset || input.concept || '').trim();
     const word = asked.replace(/^pp:/i, '').toLowerCase();
     const MAP: Array<[RegExp, string]> = [
@@ -18735,11 +18735,11 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
   return `
 // Auto-key ${oneLine(itemId)} at ${oneLine(atTime)}s
 (function() {
-  const item = app.getItemById(${JSON.stringify(itemId)});
-  if (!item) return { success: false, error: ${JSON.stringify(`no item "${itemId}" on the canvas — check the id with pinepaper_get_items.`)} };
+  const item = app.getItemById(${jsLiteral(itemId)});
+  if (!item) return { success: false, error: ${jsLiteral(`no item "${itemId}" on the canvas — check the id with pinepaper_get_items.`)} };
   if (typeof app.addAnimation !== 'function') return { success: false, error: 'this studio cannot write keyframes (no addAnimation).' };
   const AT = ${atTime};
-  const NEW = ${JSON.stringify(props)};
+  const NEW = ${jsLiteral(props)};
   const track = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
   const animated = track.reduce(function(a, k) { Object.keys((k && k.properties) || {}).forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []);
   // The static value of a property the track does not animate yet.
@@ -18772,15 +18772,15 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
   });
   // The key at t: the new values, plus every other animated property as it is at t.
   animated.forEach(function(p) { if (!(p in NEW) && state[p] !== undefined) put(AT, p, state[p]); });
-  Object.keys(NEW).forEach(function(p) { put(AT, p, NEW[p], ${JSON.stringify(easing ?? null)}); });
+  Object.keys(NEW).forEach(function(p) { put(AT, p, NEW[p], ${jsLiteral(easing ?? null)}); });
   const keys = Object.keys(byTime).map(function(t) { return byTime[t]; }).sort(function(a, b) { return a.time - b.time; });
   const beforeTimes = track.map(function(k) { return k.time; });
-  app.addAnimation(${JSON.stringify(itemId)}, keys, { mode: 'merge', timeUnits: 'seconds' });
+  app.addAnimation(${jsLiteral(itemId)}, keys, { mode: 'merge', timeUnits: 'seconds' });
   const after = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
   const kept = beforeTimes.every(function(t) { return after.some(function(k) { return k.time === t; }); });
   if (!kept) return { success: false, error: 'this studio replaced the track instead of merging into it (no merge mode): the earlier keys are gone. Put every key in one keyframe_animate call.', atTime: AT };
   if (app.historyManager) app.historyManager.saveState();
-  return { success: true, itemId: ${JSON.stringify(itemId)}, atTime: AT, autoKeyed: true, changes: changes, keys: after.length,
+  return { success: true, itemId: ${jsLiteral(itemId)}, atTime: AT, autoKeyed: true, changes: changes, keys: after.length,
     note: 'written as keyframes (a temporal edit), not a static change; pinepaper_query_mutations shows the series.' };
 })();`.trim();
 }
@@ -18794,9 +18794,9 @@ export function generateQueryMutationsCode(itemId: string, property?: string, ra
   return `
 // Keyframe series for ${oneLine(itemId)}${oneLine(property ? '.' + property : '')}
 (function() {
-  const item = app.getItemById(${JSON.stringify(itemId)});
-  if (!item) return { success: false, error: ${JSON.stringify(`no item "${itemId}" on the canvas.`)} };
-  const P = ${JSON.stringify(property ?? null)}, R = ${JSON.stringify(range ?? null)}, FPS = ${fps};
+  const item = app.getItemById(${jsLiteral(itemId)});
+  if (!item) return { success: false, error: ${jsLiteral(`no item "${itemId}" on the canvas.`)} };
+  const P = ${jsLiteral(property ?? null)}, R = ${jsLiteral(range ?? null)}, FPS = ${fps};
   const track = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
   const series = {};
   track.forEach(function(k) {
@@ -18806,7 +18806,7 @@ export function generateQueryMutationsCode(itemId: string, property?: string, ra
       (series[p] = series[p] || []).push({ t: k.time, frame: Math.round(k.time * FPS), value: k.properties[p], easing: k.easing || null });
     });
   });
-  return { success: true, itemId: ${JSON.stringify(itemId)}, source: 'keyframes', series: series, keys: track.length,
+  return { success: true, itemId: ${jsLiteral(itemId)}, source: 'keyframes', series: series, keys: track.length,
     note: 'the item\\'s keyframe track, read back. Who changed what and the before value per edit need the studio\\'s mutation log, which this studio does not expose yet.' };
 })();`.trim();
 }

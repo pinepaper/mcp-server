@@ -15,6 +15,8 @@
  * method.
  */
 
+import { jsLiteral } from './js-literal.js';
+
 /** The code a refusal carries, so a caller can tell "the studio is too old" from any other failure. */
 export const STUDIO_TOO_OLD_CODE = 'STUDIO_TOO_OLD';
 
@@ -55,6 +57,6 @@ export function olderStudioRefusalJs(sentence: string, missing: string, extra: R
         if (!__b) __b = null;
       }
     } catch (e) { __b = null; }
-    return Object.assign(${JSON.stringify(extra)}, { success: false, error: __b ? ${JSON.stringify(known)}.join(__b) : ${JSON.stringify(unknown)}, code: ${JSON.stringify(STUDIO_TOO_OLD_CODE)}, missing: ${JSON.stringify(missing)}, studioBuild: __b, refusal: ${JSON.stringify(head.trim())} });
+    return Object.assign(${jsLiteral(extra)}, { success: false, error: __b ? ${jsLiteral(known)}.join(__b) : ${jsLiteral(unknown)}, code: ${jsLiteral(STUDIO_TOO_OLD_CODE)}, missing: ${jsLiteral(missing)}, studioBuild: __b, refusal: ${jsLiteral(head.trim())} });
   })()`;
 }
