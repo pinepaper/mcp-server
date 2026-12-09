@@ -1,0 +1,49 @@
+{
+  "name": "pinepaper",
+  "description": "PinePaper Studio CLI & MCP Server. Create, animate, preview, and render vector motion graphics, charts, maps, character rigs, and MP4/WebM/SVG videos with AI agents.",
+  "version": "1.7.5",
+  "author": {
+    "name": "PinePaper Studio",
+    "email": "support@pinepaper.studio",
+    "url": "https://pinepaper.studio"
+  },
+  "homepage": "https://pinepaper.studio",
+  "repository": "https://github.com/pinepaper/mcp-server",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "pinepaper",
+    "ai-video",
+    "ai-video-editor",
+    "animation",
+    "motion-graphics",
+    "programmatic-video",
+    "gsap",
+    "ffmpeg",
+    "puppeteer",
+    "rendering",
+    "svg",
+    "video-editor"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "PinePaper Studio",
+    "shortDescription": "Create & render animated vector graphics and videos",
+    "longDescription": "Build vector motion graphics, animated typography, charts, choropleth maps, articulated character rigs, and audio-synced promos with PinePaper Studio's MCP Server, declarative .batch.json pipelines, warm headless Chromium CLI, and cinema-grade 10-bit HEVC exports.",
+    "developerName": "PinePaper Studio",
+    "category": "Creativity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://pinepaper.studio",
+    "defaultPrompt": [
+      "Create a 6-second 1080p kinetic typography promo and export MP4",
+      "Build an animated bar-chart race from CSV data and render 4K video",
+      "Design an interactive animated flowchart diagram with neon glow effects"
+    ],
+    "brandColor": "#0a0e1a",
+    "composerIcon": "./icon.png"
+  }
+}

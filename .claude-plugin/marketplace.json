@@ -1,0 +1,18 @@
+{
+  "name": "pinepaper",
+  "owner": {
+    "name": "PinePaper Studio",
+    "email": "support@pinepaper.studio",
+    "url": "https://pinepaper.studio"
+  },
+  "description": "PinePaper Studio open-source CLI, MCP server, and MIT-licensed Agent Skills for vector motion graphics and MP4/WebM/SVG video rendering.",
+  "plugins": [
+    {
+      "name": "pinepaper",
+      "source": "./",
+      "description": "Open-source MIT Agent Skills bundle + MCP Server + CLI for PinePaper Studio motion graphics, diagrams, maps, 3D camera stages, character rigs, and cinema-grade 10-bit video exports.",
+      "homepage": "https://pinepaper.studio",
+      "license": "MIT"
+    }
+  ]
+}

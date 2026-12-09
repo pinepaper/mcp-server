@@ -8,9 +8,10 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SERVER_VERSION } from '../../version.js';
+import { getSkillBundle, listSkillsMetadata } from '../../skills/catalog.js';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 
@@ -34,6 +35,44 @@ describe('SERVER_VERSION — single source of truth', () => {
       readFileSync(join(REPO_ROOT, 'manifest.json'), 'utf-8')
     ) as { version: string };
     expect(manifest.version).toBe(SERVER_VERSION);
+  });
+
+  it('distribution plugin and registry manifests match SERVER_VERSION', () => {
+    const manifestPaths = [
+      'server.json',
+      'plugin.json',
+      'gemini-extension.json',
+      '.claude-plugin/plugin.json',
+      '.cursor-plugin/plugin.json',
+      '.codex-plugin/plugin.json',
+    ];
+    for (const rel of manifestPaths) {
+      const parsed = JSON.parse(readFileSync(join(REPO_ROOT, rel), 'utf-8')) as {
+        version: string;
+        packages?: Array<{ version?: string }>;
+      };
+      expect(parsed.version).toBe(SERVER_VERSION);
+      if (rel === 'server.json') {
+        expect(parsed.packages?.[0]?.version).toBe(SERVER_VERSION);
+      }
+    }
+  });
+
+  it('skills-manifest.json and on-disk skills/<name>/SKILL.md match catalog.ts', () => {
+    const expectedNames = listSkillsMetadata().map((s) => s.name).sort();
+    const manifest = JSON.parse(
+      readFileSync(join(REPO_ROOT, 'skills-manifest.json'), 'utf-8')
+    ) as { source: string; license: string; skills: Record<string, { hash: string; files: number; bytes: number }> };
+    expect(manifest.source).toBe('pinepaper/mcp-server');
+    expect(manifest.license).toBe('MIT');
+    expect(Object.keys(manifest.skills).sort()).toEqual(expectedNames);
+    for (const name of expectedNames) {
+      const skillMd = join(REPO_ROOT, 'skills', name, 'SKILL.md');
+      expect(existsSync(skillMd)).toBe(true);
+      const bundle = getSkillBundle(name);
+      expect(bundle).not.toBeNull();
+      expect(readFileSync(skillMd, 'utf8')).toBe(bundle!.content);
+    }
   });
 
   it('no source file hardcodes a different version string', () => {
