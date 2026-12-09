@@ -10,8 +10,8 @@ import { listSkillsMetadata, getSkillBundle } from '../../skills/catalog.js';
 
 const approxTokens = (text: string): number => Math.ceil(text.length / 4);
 
-function wireToolBytes(profile: ToolkitProfile, verbosity: 'compact' | 'standard' | 'verbose', load: string[] = []): number {
-  const withVerbosity = getToolsForVerbosity(PINEPAPER_TOOLS, verbosity);
+function wireToolBytes(profile: ToolkitProfile, verbosity: 'verbose' | 'compact' | 'minimal', load: string[] = []): number {
+  const withVerbosity = getToolsForVerbosity(verbosity);
   const filtered = getToolsForToolkit(withVerbosity, profile, load);
   return Buffer.byteLength(JSON.stringify(filtered), 'utf8');
 }
@@ -62,5 +62,12 @@ describe('token optimization via built-in Agent Skills', () => {
     expect(approxTokens(JSON.stringify(PINEPAPER_TOOLS))).toBeGreaterThan(10_000);
     expect(fullVerboseTokens).toBeGreaterThan(10_000);
     expect(savingsTable.length).toBe(18);
+  });
+
+  it('keeps minimal+compact and minimal+minimal wire schemas tightly bounded', () => {
+    const minimalCompactBytes = wireToolBytes('minimal', 'compact');
+    const minimalMinimalBytes = wireToolBytes('minimal', 'minimal');
+    expect(minimalCompactBytes).toBeLessThan(34_000);
+    expect(minimalMinimalBytes).toBeLessThan(24_000);
   });
 });
