@@ -14,7 +14,7 @@ metadata:
 - High-volume autonomous runs and tight context budgets requiring crisp, zero-bloat motion scenes.
 
 ## Studio Workflow & Token Rules
-1. Stay on `minimal` or switch to `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` or domain tool) via `pinepaper_set_toolkit`.
+1. Stay on `minimal` or switch to `toolkit: "lane"` (`load: ["pinepaper_styled_scene", "pinepaper_capture_frames"]` or domain tool) via `pinepaper_set_toolkit`.
 2. Read `skill://<name>/SKILL.md` for exact recipes instead of expanding verbose wire descriptions.
 3. Never ship bare primitives: invoke `pinepaper_styled_scene` (e.g. `cut`, `watercolor`, `dither`) OR combine background gradient + typography + stagger in ONE `pinepaper_agent_batch_execute` call.
 4. Clear placeholder items cleanly with `pinepaper_clear_canvas`, keep margins `>= 60px`, and confirm contrast `>= 4.5:1`.
