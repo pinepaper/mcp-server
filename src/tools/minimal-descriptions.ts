@@ -276,5 +276,5 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
 
   // --- Guide & runtime config ---
   pinepaper_tool_guide: 'Get detailed guidance for any tool, category, or the full AI Agent Guide. An eight-tool agent lane for scripted builds: PINEPAPER_TOOLKIT=lane.',
-  pinepaper_set_toolkit: 'Switch toolkit (minimal default|core|full|agent|diagram|map|font|lane) or load: ["core"] / a group and/or verbosity (verbose|compact|minimal) at runtime.',
+  pinepaper_set_toolkit: 'Switch toolkit (minimal default|core|full|agent|diagram|map|font|lane) or load: ["core"] / a group and/or verbosity (compact|minimal; verbose deprecated).',
 };

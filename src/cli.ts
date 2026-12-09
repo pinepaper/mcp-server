@@ -11,7 +11,7 @@ import { createServer, ServerOptions } from './index.js';
 import { StdioServerTransport } from './mcp/index.js';
 import { exitWhenClientGone } from './utils/exit-when-client-gone.js';
 import { ExecutionMode } from './tools/handlers.js';
-import { TOOLKIT_PROFILES_LIST } from './tools/toolkits.js';
+import { TOOLKIT_PROFILES_LIST, normalizeWireVerbosity } from './tools/toolkits.js';
 import type { ToolkitProfile } from './tools/toolkits.js';
 import type { ToolVerbosity } from './tools/definitions.js';
 import { detectToolkitFromEnvironment, getToolsForToolkit, getToolsForVerbosity } from './tools/index.js';
@@ -112,8 +112,9 @@ async function main(): Promise<void> {
 
     const modeDisplay = executionMode || env('PINEPAPER_EXECUTION_MODE') || 'puppeteer';
     const toolkitDisplay = toolkit || detectToolkitFromEnvironment();
-    const verbosityDisplay = verbosity || env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact';
-    const toolCount = getToolsForToolkit(getToolsForVerbosity(verbosityDisplay as ToolVerbosity), toolkitDisplay as ToolkitProfile).length;
+    const rawVerbosity = (verbosity || env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact') as ToolVerbosity;
+    const verbosityDisplay = normalizeWireVerbosity(rawVerbosity).verbosity;
+    const toolCount = getToolsForToolkit(getToolsForVerbosity(verbosityDisplay), toolkitDisplay as ToolkitProfile).length;
 
     console.error('╔═══════════════════════════════════════════════════╗');
     console.error('║          PinePaper MCP Server v' + VERSION + '             ║');

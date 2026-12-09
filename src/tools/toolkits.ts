@@ -592,7 +592,22 @@ export function isToolkitExplicitlySet(): boolean {
 
 import type { ToolVerbosity } from './definitions.js';
 
+export type WireVerbosity = 'compact' | 'minimal';
+
 const VALID_VERBOSITIES: ToolVerbosity[] = ['verbose', 'compact', 'minimal'];
+
+/**
+ * Normalize verbosity for MCP `tools/list` wire responses.
+ * `'verbose'` wire descriptions are deprecated (bloats prompt context with no
+ * accuracy benefit on modern LLMs) and mapped to `'compact'`. Detailed docs
+ * remain available on demand via `pinepaper_tool_guide` and Skills.
+ */
+export function normalizeWireVerbosity(verbosity: ToolVerbosity): { verbosity: WireVerbosity; deprecated: boolean } {
+  if (verbosity === 'verbose') {
+    return { verbosity: 'compact', deprecated: true };
+  }
+  return { verbosity, deprecated: false };
+}
 
 /**
  * Detect tool description verbosity from environment.

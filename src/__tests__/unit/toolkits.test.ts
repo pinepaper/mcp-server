@@ -21,6 +21,7 @@ import {
   getToolsForToolkit,
   detectToolkitFromEnvironment,
   detectVerbosityFromEnvironment,
+  normalizeWireVerbosity,
   isToolkitExplicitlySet,
   isVerbosityExplicitlySet,
   getClientProfile,
@@ -295,6 +296,12 @@ describe('detectVerbosityFromEnvironment', () => {
     process.env.PINEPAPER_VERBOSITY = 'invalid';
     delete process.env.PINEPAPER_TOOL_VERBOSITY;
     expect(detectVerbosityFromEnvironment()).toBe('compact');
+  });
+
+  it('normalizeWireVerbosity deprecates verbose onto compact while keeping compact and minimal', () => {
+    expect(normalizeWireVerbosity('verbose')).toEqual({ verbosity: 'compact', deprecated: true });
+    expect(normalizeWireVerbosity('compact')).toEqual({ verbosity: 'compact', deprecated: false });
+    expect(normalizeWireVerbosity('minimal')).toEqual({ verbosity: 'minimal', deprecated: false });
   });
 });
 

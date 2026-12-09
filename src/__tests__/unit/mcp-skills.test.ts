@@ -43,10 +43,18 @@ const EXPECTED_SKILLS = [
   'pinepaper-maps-and-geodata',
   'pinepaper-brand-and-ui-design',
   'pinepaper-cli-warm-render',
+  'pinepaper-typography-and-letter-collage',
+  'pinepaper-masks-and-image-compositing',
+  'pinepaper-generative-craft-and-p5',
+  'pinepaper-physics-and-interactive-games',
+  'pinepaper-math-and-scientific-visuals',
+  'pinepaper-storyboarding-and-multi-scene',
+  'pinepaper-hand-drawn-and-morph-explainers',
+  'pinepaper-design-review-and-accessibility',
 ];
 
 describe('Skills over MCP catalog', () => {
-  it('exposes 10 Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
+  it('exposes 18 MIT-licensed Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
     const skills = listSkillsMetadata();
     expect(skills.map((s) => s.name)).toEqual(EXPECTED_SKILLS);
 
@@ -57,6 +65,7 @@ describe('Skills over MCP catalog', () => {
       expect(s.description.length).toBeGreaterThan(20);
       expect(s.compatibility).toBeDefined();
       expect(s.metadata?.version).toBe('1.0.0');
+      expect(s.metadata?.license).toBe('MIT');
 
       const bundle = getSkillBundle(s.name);
       expect(bundle).toBeDefined();
@@ -124,6 +133,25 @@ describe('Skills over MCP catalog', () => {
     const missingSkill = await rpc(7, 'skills/get', { name: 'nonexistent-skill' });
     expect(missingSkill.error?.code).toBe(-32002);
 
+    const setToolkit = await rpc(8, 'tools/call', {
+      name: 'pinepaper_set_toolkit',
+      arguments: { verbosity: 'verbose' },
+    });
+    const setText = ((setToolkit.result?.content as Array<{ text: string }>)?.[0]?.text) ?? '';
+    expect(setText).toContain('Verbosity: compact');
+    expect(setText).toContain('deprecated');
+
+    await server.close();
+  });
+
+  it('normalizes deprecated verbose server option to compact wire descriptions', async () => {
+    const server = await createServer({ browserMode: false, executionMode: 'code', verbosity: 'verbose' });
+    const { transport, rpc } = createMemoryTransport();
+    await server.connect(transport);
+    await rpc(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'v-test', version: '1.0' } });
+    const setToolkit = await rpc(2, 'tools/call', { name: 'pinepaper_set_toolkit', arguments: {} });
+    const setText = ((setToolkit.result?.content as Array<{ text: string }>)?.[0]?.text) ?? '';
+    expect(setText).toContain('Verbosity: compact');
     await server.close();
   });
 });

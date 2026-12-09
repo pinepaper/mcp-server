@@ -49,6 +49,7 @@ import {
   getToolsForToolkit,
   detectToolkitFromEnvironment,
   detectVerbosityFromEnvironment,
+  normalizeWireVerbosity,
   isToolkitExplicitlySet,
   isVerbosityExplicitlySet,
   getClientProfile,
@@ -5872,8 +5873,13 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
   const locale = options.locale || detectLocaleFromEnvironment();
   const i18n = await initI18n(locale);
 
-  // Mutable effective settings — may be upgraded by client auto-detection
-  let effectiveVerbosity: ToolVerbosity = options.verbosity || detectVerbosityFromEnvironment();
+  // Mutable effective settings — may be upgraded by client auto-detection.
+  // Wire verbosity 'verbose' is deprecated on tools/list and normalized to 'compact'.
+  const initialVerbosity = normalizeWireVerbosity(options.verbosity || detectVerbosityFromEnvironment());
+  if (initialVerbosity.deprecated) {
+    console.error('[PinePaper] verbosity="verbose" is deprecated for tools/list and mapped to "compact" (use pinepaper_tool_guide or skill://<name>/SKILL.md for detailed docs).');
+  }
+  let effectiveVerbosity: ToolVerbosity = initialVerbosity.verbosity;
   let effectiveToolkit: ToolkitProfile = options.toolkit || detectToolkitFromEnvironment();
 
   /** Compute the current filtered tools list (sub-ms, called per tools/list request). */
@@ -6117,9 +6123,16 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
           }
           for (const n of input.load) if (!loaded.has(n)) { loaded.add(n); changed = true; }
         }
-        if (input.verbosity && input.verbosity !== effectiveVerbosity) {
-          effectiveVerbosity = input.verbosity;
-          changed = true;
+        let verbosityDeprecatedNote = '';
+        if (input.verbosity) {
+          const normalized = normalizeWireVerbosity(input.verbosity);
+          if (normalized.deprecated) {
+            verbosityDeprecatedNote = '\nNote: verbosity "verbose" is deprecated for tools/list and mapped to "compact" (use pinepaper_tool_guide or skill://<name>/SKILL.md for detailed docs).';
+          }
+          if (normalized.verbosity !== effectiveVerbosity) {
+            effectiveVerbosity = normalized.verbosity;
+            changed = true;
+          }
         }
 
         const tools = getEffectiveTools();
@@ -6134,6 +6147,7 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
           content: [{
             type: 'text' as const,
             text: `Toolkit: ${effectiveToolkit}, Verbosity: ${effectiveVerbosity}, Tools: ${tools.length}${changed ? ' (updated)' : ' (no change)'}`
+              + verbosityDeprecatedNote
               + (loaded.size ? `\nLoaded: ${[...loaded].join(', ')}` : '')
               + (added.length ? `\nNow listed: ${added.join(', ')}` : '')
               + (already.length ? `\nAlready listed: ${already.join(', ')}` : ''),
@@ -6479,7 +6493,7 @@ function isValidLocale(locale: string): boolean {
 
 async function main(): Promise<void> {
   const locale = detectLocaleFromEnvironment();
-  const verbosity = detectVerbosityFromEnvironment();
+  const verbosity = normalizeWireVerbosity(detectVerbosityFromEnvironment()).verbosity;
   const toolkit = detectToolkitFromEnvironment();
   const server = await createServer({ locale, verbosity, toolkit });
   const transport = new StdioServerTransport();
