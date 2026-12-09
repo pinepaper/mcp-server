@@ -112,7 +112,15 @@
         "skill://pinepaper-diagrams-and-charts/SKILL.md",
         "skill://pinepaper-maps-and-geodata/SKILL.md",
         "skill://pinepaper-brand-and-ui-design/SKILL.md",
-        "skill://pinepaper-cli-warm-render/SKILL.md"
+        "skill://pinepaper-cli-warm-render/SKILL.md",
+        "skill://pinepaper-typography-and-letter-collage/SKILL.md",
+        "skill://pinepaper-masks-and-image-compositing/SKILL.md",
+        "skill://pinepaper-generative-craft-and-p5/SKILL.md",
+        "skill://pinepaper-physics-and-interactive-games/SKILL.md",
+        "skill://pinepaper-math-and-scientific-visuals/SKILL.md",
+        "skill://pinepaper-storyboarding-and-multi-scene/SKILL.md",
+        "skill://pinepaper-hand-drawn-and-morph-explainers/SKILL.md",
+        "skill://pinepaper-design-review-and-accessibility/SKILL.md"
       ]
     },
     "jsonrpc": "2.0",

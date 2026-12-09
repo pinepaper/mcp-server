@@ -111,7 +111,7 @@ MCP SERVER OPTIONS:
                           - full: Every tool (${countFor('full')})
                           - agent: Everything except diagnostics and register_item (${countFor('agent')})
                           - diagram | map | font | lane | edit | starter
-  --verbosity <level>     Tool description detail: verbose | compact (default) | minimal
+  --verbosity <level>     Tool description detail: compact (default) | minimal (verbose deprecated -> compact)
 
 ENVIRONMENT VARIABLES:
   PINEPAPER_TOOLKIT           Tool visibility profile (same values as --toolkit)
