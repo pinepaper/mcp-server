@@ -9,10 +9,11 @@
  */
 import { rename, unlink } from '../utils/fs.js';
 import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
+import { env } from '../utils/env.js';
 import type { BitrateCapOutcome, BitrateMeasure, ColourTags, DeliveredSummary } from './export-bitrate-cap.js';
 import { ffmpegUnavailableWhy, hasFfmpeg, runFfmpegTool, sha256OfFile } from './export-file-receipt.js';
 
-export type StudioEncoderChoice = 'browser' | 'x264' | 'x265' | 'x265-10bit';
+export type StudioEncoderChoice = 'browser' | 'x264' | 'x265' | 'x265-10bit' | 'hevc-vt-10bit';
 
 export interface StudioEncoderRequest {
   encoder?: StudioEncoderChoice;
@@ -24,7 +25,7 @@ export interface StudioEncoderRequest {
 }
 
 export type StudioEncoderOutcome = BitrateCapOutcome & {
-  studioEncoder?: 'x264' | 'x265' | 'x265-10bit';
+  studioEncoder?: 'x264' | 'x265' | 'x265-10bit' | 'hevc-vt-10bit';
   crf?: number;
   preset?: string;
 };
@@ -149,20 +150,48 @@ function toDeliveredSummary(o: ProbeFacts, wantCodec: 'h264' | 'hevc'): Delivere
 
 const TEN_BIT_CODECS = new Set(['hevc10', 'h265-10bit', 'hevc-10bit']);
 
+let vtCached: boolean | null = null;
+/** Reset cached VideoToolbox availability (for unit tests). */
+export function resetVideoToolboxCacheForTests(): void {
+  vtCached = null;
+}
+
+/** True when `encoder` targets Apple Silicon VideoToolbox hardware Main10 HEVC. */
+export function isVideoToolboxEncoder(encoder: StudioEncoderChoice | undefined): boolean {
+  return encoder === 'hevc-vt-10bit';
+}
+
+/** Probe whether local FFmpeg exposes `hevc_videotoolbox` on macOS. */
+export async function hasVideoToolboxHevc(): Promise<boolean> {
+  if (vtCached !== null) return vtCached;
+  if (process.platform !== 'darwin') {
+    vtCached = false;
+    return false;
+  }
+  const probe = await runFfmpegTool('ffmpeg', ['-hide_banner', '-encoders'], 10_000).catch(() => ({ ok: false, stdout: '', stderr: '' }));
+  vtCached = probe.ok && /\bhevc_videotoolbox\b/.test(probe.stdout);
+  return vtCached;
+}
+
+function crfToVtQuality(crf: number): number {
+  return Math.max(1, Math.min(100, Math.round(100 - crf * 1.9)));
+}
+
 /** True when FFmpeg should encode 10-bit HEVC (`yuv420p10le`, `main10`). */
 export function isTenBitX265(encoder: StudioEncoderChoice | undefined, codec?: string): boolean {
-  if (encoder === 'x265-10bit') return true;
+  if (encoder === 'x265-10bit' || encoder === 'hevc-vt-10bit') return true;
   return encoder === 'x265' && typeof codec === 'string' && TEN_BIT_CODECS.has(codec.toLowerCase());
 }
 
-/** Build the strict argument vector for `x264`, `x265`, or `x265-10bit` delivery encoding. Exposed for unit tests. */
+/** Build the strict argument vector for `x264`, `x265`, `x265-10bit`, or `hevc-vt-10bit` delivery encoding. Exposed for unit tests. */
 export function buildStudioEncoderArgs(
   inputPath: string,
   outputPath: string,
-  opts: { encoder: 'x264' | 'x265' | 'x265-10bit'; codec?: string; crf?: number; preset?: string; bitrate?: number; enforceBitrate?: boolean },
+  opts: { encoder: 'x264' | 'x265' | 'x265-10bit' | 'hevc-vt-10bit'; codec?: string; crf?: number; preset?: string; bitrate?: number; enforceBitrate?: boolean },
 ): string[] {
+  const useVt = opts.encoder === 'hevc-vt-10bit';
   const tenBit = isTenBitX265(opts.encoder, opts.codec);
-  const useX265 = opts.encoder === 'x265' || opts.encoder === 'x265-10bit';
+  const useX265 = opts.encoder === 'x265' || opts.encoder === 'x265-10bit' || useVt;
   const defaultPreset = useX265 ? 'veryfast' : 'fast';
   const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : defaultPreset;
   const defaultCrf = useX265 ? 18 : 16;
@@ -170,19 +199,28 @@ export function buildStudioEncoderArgs(
   const crf = Math.max(0, Math.min(51, rawCrf));
   const capFlags: string[] = [];
   if (opts.enforceBitrate && validCap(opts.bitrate)) {
+    if (useVt) capFlags.push('-b:v', String(opts.bitrate));
     capFlags.push('-maxrate', String(opts.bitrate), '-bufsize', String(opts.bitrate * 2));
   }
-  const codecArgs = useX265
+  const codecArgs = useVt
     ? [
-      '-c:v', 'libx265',
+      '-c:v', 'hevc_videotoolbox',
+      '-profile:v', 'main10',
       '-tag:v', 'hvc1',
-      ...(tenBit ? ['-profile:v', 'main10'] : []),
-      '-preset', preset,
-      '-crf', String(crf),
-      '-x265-params', 'aq-mode=3:log-level=error',
+      '-spatial_aq', '1',
+      ...(opts.enforceBitrate && validCap(opts.bitrate) ? [] : ['-q:v', String(crfToVtQuality(crf))]),
     ]
-    : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-x264-params', 'aq-mode=3'];
-  const pixFmt = tenBit ? 'yuv420p10le' : 'yuv420p';
+    : useX265
+      ? [
+        '-c:v', 'libx265',
+        '-tag:v', 'hvc1',
+        ...(tenBit ? ['-profile:v', 'main10'] : []),
+        '-preset', preset,
+        '-crf', String(crf),
+        '-x265-params', 'aq-mode=3:log-level=error',
+      ]
+      : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-x264-params', 'aq-mode=3'];
+  const pixFmt = useVt ? 'p010le' : tenBit ? 'yuv420p10le' : 'yuv420p';
 
   return [
     '-v', 'error',
@@ -240,14 +278,30 @@ export async function reencodeWithStudioEncoder(
     const dir = dirname(resolvePath(filePath));
     tmp = join(dir, `${basename(filePath, extname(filePath))}.${encoder}.tmp.mp4`);
 
-    const tenBit = isTenBitX265(encoder, req.codec);
-    const useX265 = encoder === 'x265' || encoder === 'x265-10bit';
+    const hwEnv = (env('PINEPAPER_HEVC_HW') || '').trim().toLowerCase();
+    const wantHwAuto = (hwEnv === '1' || hwEnv === 'true') && encoder === 'x265-10bit';
+    let effectiveEncoder: 'x264' | 'x265' | 'x265-10bit' | 'hevc-vt-10bit' = encoder;
+    let vtFallbackNote = '';
+    if (encoder === 'hevc-vt-10bit' || wantHwAuto) {
+      if (await hasVideoToolboxHevc()) {
+        effectiveEncoder = 'hevc-vt-10bit';
+      } else {
+        effectiveEncoder = 'x265-10bit';
+        if (encoder === 'hevc-vt-10bit') {
+          vtFallbackNote = ' (hevc_videotoolbox unavailable; fell back to libx265 Main10)';
+        }
+      }
+    }
+
+    const useVt = effectiveEncoder === 'hevc-vt-10bit';
+    const tenBit = isTenBitX265(effectiveEncoder, req.codec);
+    const useX265 = effectiveEncoder === 'x265' || effectiveEncoder === 'x265-10bit' || useVt;
     const defaultPreset = useX265 ? 'veryfast' : 'fast';
     const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : defaultPreset;
     const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : (useX265 ? 18 : 16);
     const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + Math.round((f.durationS ?? 0) * 5000)));
     const args = buildStudioEncoderArgs(filePath, tmp, {
-      encoder,
+      encoder: effectiveEncoder,
       codec: req.codec,
       crf,
       preset,
@@ -305,20 +359,24 @@ export async function reencodeWithStudioEncoder(
       }
       : undefined;
 
-    const encoderLabel: 'libx264' | 'libx265' | 'libx265-10bit' = tenBit ? 'libx265-10bit' : (useX265 ? 'libx265' : 'libx264');
+    const encoderLabel: 'libx264' | 'libx265' | 'libx265-10bit' | 'hevc_videotoolbox' = useVt
+      ? 'hevc_videotoolbox'
+      : tenBit ? 'libx265-10bit' : (useX265 ? 'libx265' : 'libx264');
     return {
       action: 'reencoded',
       code: 'reencoded',
-      studioEncoder: encoder,
+      studioEncoder: effectiveEncoder,
       crf,
-      preset,
+      ...(useVt ? {} : { preset }),
       ...(capBps ? { capBitsPerSecond: capBps } : {}),
       before: withBefore,
       after: afterOut,
       encoder: encoderLabel,
       delivered: toDeliveredSummary(o, expectedCodec),
       elapsedMs,
-      note: `Encoded with FFmpeg (${encoderLabel}, preset ${preset}, crf ${crf}, aq-mode=3, ${tenBit ? 'yuv420p10le ' : ''}bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
+      note: useVt
+        ? `Encoded with FFmpeg (hevc_videotoolbox HW main10, q=${crfToVtQuality(crf)}, spatial_aq=1, p010le->yuv420p10le bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`
+        : `Encoded with FFmpeg (${encoderLabel}, preset ${preset}, crf ${crf}, aq-mode=3, ${tenBit ? 'yuv420p10le ' : ''}bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''})${vtFallbackNote} -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
     };
   } catch (e) {
     if (tmp) await unlink(tmp).catch(() => undefined);
@@ -343,25 +401,46 @@ export interface RawYuv10BitEncodeRequest {
   width: number;
   height: number;
   fps: number;
+  encoder?: 'x265-10bit' | 'hevc-vt-10bit';
   crf?: number;
   preset?: string;
   bitrate?: number;
   enforceBitrate?: boolean;
 }
 
-/** Build the strict argument vector for raw `yuv420p10le` -> `libx265` Main10 (`hvc1`, BT.709) encoding. Exposed for unit tests. */
+/** Build the strict argument vector for raw `yuv420p10le` -> `libx265` Main10 or `hevc_videotoolbox` Main10 (`hvc1`, BT.709) encoding. Exposed for unit tests. */
 export function buildRawYuv10BitEncoderArgs(
   rawYuvPath: string,
   outputPath: string,
   opts: RawYuv10BitEncodeRequest,
 ): string[] {
+  const useVt = opts.encoder === 'hevc-vt-10bit';
   const preset = opts.preset && ALLOWED_PRESETS.has(opts.preset) ? opts.preset : 'veryfast';
   const rawCrf = typeof opts.crf === 'number' && Number.isFinite(opts.crf) ? Math.round(opts.crf) : 18;
   const crf = Math.max(0, Math.min(51, rawCrf));
   const capFlags: string[] = [];
   if (opts.enforceBitrate && validCap(opts.bitrate)) {
+    if (useVt) capFlags.push('-b:v', String(opts.bitrate));
     capFlags.push('-maxrate', String(opts.bitrate), '-bufsize', String(opts.bitrate * 2));
   }
+  const codecArgs = useVt
+    ? [
+      '-c:v', 'hevc_videotoolbox',
+      '-profile:v', 'main10',
+      '-tag:v', 'hvc1',
+      '-spatial_aq', '1',
+      ...(opts.enforceBitrate && validCap(opts.bitrate) ? [] : ['-q:v', String(crfToVtQuality(crf))]),
+      '-pix_fmt', 'p010le',
+    ]
+    : [
+      '-c:v', 'libx265',
+      '-profile:v', 'main10',
+      '-tag:v', 'hvc1',
+      '-preset', preset,
+      '-crf', String(crf),
+      '-x265-params', 'aq-mode=3:log-level=error',
+      '-pix_fmt', 'yuv420p10le',
+    ];
   return [
     '-v', 'error',
     '-nostdin',
@@ -375,13 +454,7 @@ export function buildRawYuv10BitEncoderArgs(
     '-color_primaries', 'bt709',
     '-color_trc', 'bt709',
     '-i', resolvePath(rawYuvPath),
-    '-c:v', 'libx265',
-    '-profile:v', 'main10',
-    '-tag:v', 'hvc1',
-    '-preset', preset,
-    '-crf', String(crf),
-    '-x265-params', 'aq-mode=3:log-level=error',
-    '-pix_fmt', 'yuv420p10le',
+    ...codecArgs,
     '-colorspace', 'bt709',
     '-color_trc', 'bt709',
     '-color_primaries', 'bt709',
@@ -400,20 +473,35 @@ export async function encodeRawYuv10BitToMp4(
   outputPath: string,
   req: RawYuv10BitEncodeRequest,
 ): Promise<StudioEncoderOutcome> {
-  const encoder = 'x265-10bit' as const;
+  const requestedEncoder = req.encoder ?? 'x265-10bit';
   if (!(await hasFfmpeg())) {
     return {
       action: 'skipped',
       code: 'ffmpeg_unavailable',
-      studioEncoder: encoder,
+      studioEncoder: requestedEncoder,
       note: `FFmpeg 10-bit encode skipped: ${(await ffmpegUnavailableWhy()) ?? 'ffmpeg is unavailable'}.`,
     };
   }
+  const hwEnv = (env('PINEPAPER_HEVC_HW') || '').trim().toLowerCase();
+  const wantHwAuto = hwEnv === '1' || hwEnv === 'true';
+  let effectiveEncoder: 'x265-10bit' | 'hevc-vt-10bit' = requestedEncoder;
+  let vtFallbackNote = '';
+  if (requestedEncoder === 'hevc-vt-10bit' || wantHwAuto) {
+    if (await hasVideoToolboxHevc()) {
+      effectiveEncoder = 'hevc-vt-10bit';
+    } else {
+      effectiveEncoder = 'x265-10bit';
+      if (requestedEncoder === 'hevc-vt-10bit') {
+        vtFallbackNote = ' (hevc_videotoolbox unavailable; fell back to libx265 Main10)';
+      }
+    }
+  }
+  const useVt = effectiveEncoder === 'hevc-vt-10bit';
   const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'veryfast';
   const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : 18;
   const estDuration = req.fps > 0 ? Math.max(1, 5) : 5;
   const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + estDuration * 5000));
-  const args = buildRawYuv10BitEncoderArgs(rawYuvPath, outputPath, req);
+  const args = buildRawYuv10BitEncoderArgs(rawYuvPath, outputPath, { ...req, encoder: effectiveEncoder });
   const started = Date.now();
   const enc = await runFfmpegTool('ffmpeg', args, timeout);
   const elapsedMs = Date.now() - started;
@@ -423,9 +511,9 @@ export async function encodeRawYuv10BitToMp4(
     return {
       action: 'kept-original',
       code: timedOut ? 'reencode_timeout' : 'reencode_failed',
-      studioEncoder: encoder,
+      studioEncoder: effectiveEncoder,
       elapsedMs,
-      note: `FFmpeg x265-10bit raw YUV encode failed (${enc.stderr.trim().split('\n').pop() || 'no reason given'}).`,
+      note: `FFmpeg ${effectiveEncoder} raw YUV encode failed (${enc.stderr.trim().split('\n').pop() || 'no reason given'}).`,
     };
   }
   const outProbe = await probeMp4(outputPath);
@@ -434,9 +522,9 @@ export async function encodeRawYuv10BitToMp4(
     return {
       action: 'kept-original',
       code: 'reencode_rejected',
-      studioEncoder: encoder,
+      studioEncoder: effectiveEncoder,
       elapsedMs,
-      note: `FFmpeg x265-10bit output was discarded (ffprobe could not read result: ${outProbe.reason}).`,
+      note: `FFmpeg ${effectiveEncoder} output was discarded (ffprobe could not read result: ${outProbe.reason}).`,
     };
   }
   const o = outProbe.facts;
@@ -445,9 +533,9 @@ export async function encodeRawYuv10BitToMp4(
     return {
       action: 'kept-original',
       code: 'reencode_rejected',
-      studioEncoder: encoder,
+      studioEncoder: effectiveEncoder,
       elapsedMs,
-      note: `FFmpeg x265-10bit output was discarded (unexpected codec ${o.videoCodec ?? 'unknown'} or empty file).`,
+      note: `FFmpeg ${effectiveEncoder} output was discarded (unexpected codec ${o.videoCodec ?? 'unknown'} or empty file).`,
     };
   }
   const after = measureBitrate(o);
@@ -463,14 +551,16 @@ export async function encodeRawYuv10BitToMp4(
   return {
     action: 'reencoded',
     code: 'reencoded',
-    studioEncoder: encoder,
+    studioEncoder: effectiveEncoder,
     crf,
-    preset,
+    ...(useVt ? {} : { preset }),
     ...(capBps ? { capBitsPerSecond: capBps } : {}),
     after: afterOut,
-    encoder: 'libx265-10bit',
+    encoder: useVt ? 'hevc_videotoolbox' : 'libx265-10bit',
     delivered: toDeliveredSummary(o, 'hevc'),
     elapsedMs,
-    note: `Encoded directly from 10-bit GPU YUV420p10le (libx265-10bit, main10, preset ${preset}, crf ${crf}, aq-mode=3, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
+    note: useVt
+      ? `Encoded directly from 10-bit GPU YUV420p10le (hevc_videotoolbox HW main10, q=${crfToVtQuality(crf)}, spatial_aq=1, p010le->yuv420p10le bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`
+      : `Encoded directly from 10-bit GPU YUV420p10le (libx265-10bit, main10, preset ${preset}, crf ${crf}, aq-mode=3, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''})${vtFallbackNote} -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
   };
 }

@@ -8,6 +8,7 @@ import {
   buildStudioEncoderArgs,
   encodeRawYuv10BitToMp4,
   reencodeWithStudioEncoder,
+  resetVideoToolboxCacheForTests,
 } from '../../tools/export-ffmpeg-encode.js';
 import { currentFfmpegRunner, setFfmpegRunner } from '../../tools/export-file-receipt.js';
 
@@ -22,6 +23,7 @@ function makeTempDir(): string {
 
 afterEach(() => {
   setFfmpegRunner(prevRunner);
+  resetVideoToolboxCacheForTests();
   while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
@@ -202,5 +204,88 @@ describe('export-ffmpeg-encode', () => {
     expect(outcome.encoder).toBe('libx265-10bit');
     expect(outcome.delivered?.pixelFormat).toBe('yuv420p10le');
     expect(outcome.delivered?.profile).toBe('Main 10');
+  });
+
+  it('supports hardware hevc-vt-10bit arguments and falls back cleanly to libx265 when unavailable', async () => {
+    expect(AgentExportInputSchema.safeParse({ format: 'mp4', encoder: 'hevc-vt-10bit', bitDepth: 10 }).success).toBe(true);
+    expect(AgentExportInputSchema.safeParse({ format: 'png', encoder: 'hevc-vt-10bit' }).success).toBe(false);
+
+    const vtStudio = buildStudioEncoderArgs('/tmp/in.mp4', '/tmp/out.mp4', { encoder: 'hevc-vt-10bit' });
+    expect(vtStudio).toContain('hevc_videotoolbox');
+    expect(vtStudio).toContain('main10');
+    expect(vtStudio).toContain('p010le');
+    expect(vtStudio).toContain('hvc1');
+    expect(vtStudio).toContain('-spatial_aq');
+    expect(vtStudio).toContain('bt709');
+    expect(vtStudio).toContain('+faststart');
+
+    const vtRaw = buildRawYuv10BitEncoderArgs('/tmp/in.yuv', '/tmp/out.mp4', {
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      encoder: 'hevc-vt-10bit',
+      bitrate: 8_000_000,
+      enforceBitrate: true,
+    });
+    expect(vtRaw).toContain('hevc_videotoolbox');
+    expect(vtRaw).toContain('p010le');
+    expect(vtRaw).toContain('8000000');
+
+    const dir = makeTempDir();
+    const raw = join(dir, 'frames.yuv');
+    const out = join(dir, 'out.mp4');
+    writeFileSync(raw, Buffer.alloc(128));
+
+    // When hevc_videotoolbox is missing in ffmpeg -encoders output, falls back to libx265 Main10.
+    resetVideoToolboxCacheForTests();
+    setFfmpegRunner(async (cmd, args) => {
+      if (cmd === 'ffmpeg' && args[0] === '-version') return { ok: true, stdout: 'ffmpeg version 9.1', stderr: '' };
+      if (cmd === 'ffmpeg' && args.includes('-encoders')) return { ok: true, stdout: ' V....D libx265\n', stderr: '' };
+      if (cmd === 'ffmpeg') {
+        writeFileSync(args[args.length - 1]!, 'fallback-x265-bytes');
+        return { ok: true, stdout: '', stderr: '' };
+      }
+      if (cmd === 'ffprobe') {
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            format: { duration: '0.1', size: '12000', bit_rate: '960000' },
+            streams: [{ codec_type: 'video', codec_name: 'hevc', profile: 'Main 10', pix_fmt: 'yuv420p10le', nb_frames: '3', r_frame_rate: '30/1' }],
+          }),
+          stderr: '',
+        };
+      }
+      return { ok: false, stdout: '', stderr: 'unexpected' };
+    });
+    const fbOutcome = await encodeRawYuv10BitToMp4(raw, out, { width: 128, height: 128, fps: 30, encoder: 'hevc-vt-10bit' });
+    expect(fbOutcome.action).toBe('reencoded');
+    expect(fbOutcome.encoder).toBe('libx265-10bit');
+
+    if (process.platform === 'darwin') {
+      resetVideoToolboxCacheForTests();
+      setFfmpegRunner(async (cmd, args) => {
+        if (cmd === 'ffmpeg' && args[0] === '-version') return { ok: true, stdout: 'ffmpeg version 9.1', stderr: '' };
+        if (cmd === 'ffmpeg' && args.includes('-encoders')) return { ok: true, stdout: ' V....D hevc_videotoolbox\n', stderr: '' };
+        if (cmd === 'ffmpeg') {
+          writeFileSync(args[args.length - 1]!, 'vt-hw-bytes');
+          return { ok: true, stdout: '', stderr: '' };
+        }
+        if (cmd === 'ffprobe') {
+          return {
+            ok: true,
+            stdout: JSON.stringify({
+              format: { duration: '0.1', size: '9000', bit_rate: '720000' },
+              streams: [{ codec_type: 'video', codec_name: 'hevc', profile: 'Main 10', pix_fmt: 'yuv420p10le', nb_frames: '3', r_frame_rate: '30/1' }],
+            }),
+            stderr: '',
+          };
+        }
+        return { ok: false, stdout: '', stderr: 'unexpected' };
+      });
+      const hwOutcome = await encodeRawYuv10BitToMp4(raw, out, { width: 128, height: 128, fps: 30, encoder: 'hevc-vt-10bit' });
+      expect(hwOutcome.action).toBe('reencoded');
+      expect(hwOutcome.encoder).toBe('hevc_videotoolbox');
+      expect(hwOutcome.studioEncoder).toBe('hevc-vt-10bit');
+    }
   });
 });

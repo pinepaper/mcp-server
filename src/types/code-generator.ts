@@ -15,6 +15,7 @@ import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-param
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
+import { parseGradientString } from './gradient-shorthand.js';
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -444,7 +445,7 @@ function generateGradientCode(
   position: { x: number; y: number },
   propertyName: 'fillColor' | 'strokeColor' = 'fillColor'
 ): string {
-  const { type, stops, origin, destination } = gradient;
+  const { type, stops, origin, destination, angle } = gradient as Gradient & { angle?: number };
   const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
 
   if (type === 'radial') {
@@ -474,15 +475,25 @@ ${itemVarName}.${propertyName} = (function() {
 })();`;
   }
 
-  // A LINEAR RAMP FITS THE ITEM, top to bottom, as the engine's own app.create does. Leaving the ends out is not enough here: this assigns straight to
+  // A LINEAR RAMP FITS THE ITEM, top to bottom (or CSS angle in degrees when provided), as the engine's own app.create does. Leaving the ends out is not enough here: this assigns straight to
   // Paper, where a gradient with no ends is zero-length. An end the caller gave is kept as given.
   const fx = position.x, fy = position.y;
-  const o = origin ? `[${origin[0]}, ${origin[1]}]`
-    : destination ? `[${destination[0]}, __gb ? __gb.y : ${fy - 50}]`
-    : `(__gb ? [__gb.x + __gb.width / 2, __gb.y] : [${fx}, ${fy - 50}])`;
-  const d = destination ? `[${destination[0]}, ${destination[1]}]`
-    : origin ? `[${origin[0]}, __gb ? __gb.y + __gb.height : ${fy + 50}]`
-    : `(__gb ? [__gb.x + __gb.width / 2, __gb.y + __gb.height] : [${fx}, ${fy + 50}])`;
+  let o: string;
+  let d: string;
+  if (!origin && !destination && typeof angle === 'number' && Number.isFinite(angle)) {
+    const rad = (angle * Math.PI) / 180;
+    const sx = Number(Math.sin(rad).toFixed(6));
+    const cy = Number((-Math.cos(rad)).toFixed(6));
+    o = `(__gb ? [__gb.x + __gb.width * (0.5 - 0.5 * ${sx}), __gb.y + __gb.height * (0.5 - 0.5 * ${cy})] : [${fx - Math.round(sx * 50)}, ${fy - Math.round(cy * 50)}])`;
+    d = `(__gb ? [__gb.x + __gb.width * (0.5 + 0.5 * ${sx}), __gb.y + __gb.height * (0.5 + 0.5 * ${cy})] : [${fx + Math.round(sx * 50)}, ${fy + Math.round(cy * 50)}])`;
+  } else {
+    o = origin ? `[${origin[0]}, ${origin[1]}]`
+      : destination ? `[${destination[0]}, __gb ? __gb.y : ${fy - 50}]`
+      : `(__gb ? [__gb.x + __gb.width / 2, __gb.y] : [${fx}, ${fy - 50}])`;
+    d = destination ? `[${destination[0]}, ${destination[1]}]`
+      : origin ? `[${origin[0]}, __gb ? __gb.y + __gb.height : ${fy + 50}]`
+      : `(__gb ? [__gb.x + __gb.width / 2, __gb.y + __gb.height] : [${fx}, ${fy + 50}])`;
+  }
   return `
 ${itemVarName}.${propertyName} = (function() {
   const __b = ${itemVarName} && ${itemVarName}.bounds;
@@ -553,10 +564,15 @@ function generateCreateItemCode(
 // Create ${oneLine(itemType)} — refused: an id later calls could not address
 ({ success: false, error: ${jsLiteral(`properties.id ${JSON.stringify(properties.id)} has a quote, backslash or line break, so later calls could not address the item. Nothing was made. Use letters, digits, spaces, - and _ (e.g. "bobs-hat").`)} });`.trim();
   }
-  // Colour objects are gradient specs: normalised, or refused by name.
+  // Colour objects and compact CSS gradient strings ("linear(180deg,#a,#b)") are gradient specs: normalised, or refused by name.
   for (const key of ['color', 'fillColor', 'strokeColor']) {
     const v = properties[key];
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (typeof v === 'string') {
+      const parsed = parseGradientString(v);
+      if (parsed) {
+        properties = { ...properties, [key]: parsed };
+      }
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
       const g = normalizeGradientSpec(v, key);
       if ('error' in g) {
         return `
@@ -1645,6 +1661,25 @@ function generateModifyItemCode(
   const modTypography = typographyRequest(restProperties);
   const modFillOpacity = restProperties.fillOpacity !== undefined;
   const modStrokePos = takeStrokePosition(restProperties, true);
+  const modGradients: Array<{ prop: 'fillColor' | 'strokeColor'; grad: Gradient }> = [];
+  for (const key of ['color', 'fillColor', 'strokeColor'] as const) {
+    const v = restProperties[key];
+    if (typeof v === 'string') {
+      const parsed = parseGradientString(v);
+      if (parsed) {
+        modGradients.push({ prop: key === 'strokeColor' ? 'strokeColor' : 'fillColor', grad: parsed as unknown as Gradient });
+        delete restProperties[key];
+        aliased.add(key);
+      }
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const g = normalizeGradientSpec(v, key);
+      if (!('error' in g)) {
+        modGradients.push({ prop: key === 'strokeColor' ? 'strokeColor' : 'fillColor', grad: g.gradient });
+        delete restProperties[key];
+        aliased.add(key);
+      }
+    }
+  }
 
   // modifyItem(id, changes), NOT select() + modify().
   //
@@ -1683,6 +1718,14 @@ if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — not
   } else {
     code += `
 if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID} }; }`;
+  }
+
+  if (modGradients.length > 0) {
+    code += `
+const _gm = app.getItemById(${ID});
+if (_gm) {
+${modGradients.map(({ prop, grad }) => generateGradientCode(grad, '_gm', { x: 0, y: 0 }, prop)).join('\n')}
+}`;
   }
 
   // Handle dynamic content type changes
