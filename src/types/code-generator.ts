@@ -4322,6 +4322,21 @@ function withChecksAhead(code: string, checks: string): string {
  * animates and camera_animates). A name that table lacks runs linear with no word. moves_along_path and group_morphs_to have their own short lists, checked
  * by their schemas, and are left alone.
  */
+/**
+ * The studio drops a prop or variant name its component does not declare (it lists them as unknownProps /
+ * unknownVariants internally, and returns neither). This names them from listComponents before the call.
+ */
+const COMPONENT_UNKNOWN_NAMES_JS = `const __componentUnknown = function(cid, propNames, variant) {
+    if (typeof app.listComponents !== 'function') return null;
+    const c = app.listComponents().find(function(d) { return d.id === cid; });
+    if (!c || !Array.isArray(c.props)) return null;
+    const out = [];
+    const up = propNames.filter(function(n) { return c.props.indexOf(n) === -1; });
+    if (up.length) out.push('props ' + up.join(', ') + ' are not declared on this component and were ignored (it declares: ' + (c.props.join(', ') || 'none') + ').');
+    if (variant !== null && Array.isArray(c.variants) && c.variants.indexOf(variant) === -1 && c.variants.indexOf(String(variant).split(':').pop()) === -1) out.push('variant "' + variant + '" is not defined on this component and was ignored (it has: ' + (c.variants.join(', ') || 'none') + ').');
+    return out.length ? out.join(' ') : null;
+  };`;
+
 const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates', 'camera_animates']);
 
 /** The same check for a batch `relation` op, whose refusal is a throw: one statement, its names in a scope of its own. */
@@ -12120,7 +12135,8 @@ ${loads}
   if (typeof app.defineComponent !== 'function') {
     return { success: false, error: 'app.defineComponent() unavailable — update PinePaper Studio.' };
   }
-  const items = ${ids}.map((id) => app.itemRegistry.get(id)?.item).filter(Boolean);
+${input.props || input.variants || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
+` : ''}  const items = ${ids}.map((id) => app.itemRegistry.get(id)?.item).filter(Boolean);
   if (!items.length) return { success: false, error: 'no live items for the given ids' };
   const r = app.defineComponent(items, ${JSON.stringify(defineOpts)});
   return { success: r.ok !== false, ...r };
@@ -12170,13 +12186,20 @@ ${loads}
 // Component: instantiate — the instance id, and the keys its overrides use
 (function() {
   if (typeof app.instantiateComponent !== 'function') return { success: false, error: 'app.instantiateComponent() unavailable — update PinePaper Studio.' };
+${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
+` : ''}  ${COMPONENT_UNKNOWN_NAMES_JS}
+  const __unknown = __componentUnknown(${JSON.stringify(input.componentId || '')}, ${JSON.stringify(input.props ? Object.keys(input.props) : [])}, ${JSON.stringify(input.variant ?? null)});
   const r = app.instantiateComponent(${JSON.stringify(input.componentId || '')}, ${JSON.stringify(instOpts)});
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the component was not placed' };
   const parts = [];
   const walk = function(n) { if (!n) return; if (n.data && n.data.componentKey) parts.push(Object.assign({ key: n.data.componentKey, type: n.className }, typeof n.content === 'string' ? { content: n.content } : {}, n.name ? { name: n.name } : {})); (n.children || []).forEach(walk); };
   walk(r.item);
+  const __warn = [];
+  if (r.orphaned && r.orphaned.length) __warn.push('overrides for ' + r.orphaned.map(function(o) { return o.key; }).join(', ') + ' matched no part of this component and were not applied. parts lists the keys it has.');
+  if (r.orphanedSlots && r.orphanedSlots.length) __warn.push('slots ' + r.orphanedSlots.join(', ') + ' are not slots of this component and were not filled.');
+  if (__unknown) __warn.push(__unknown);
   return { success: true, instanceId: r.id, itemId: r.id, parts: parts, orphaned: r.orphaned || [], orphanedSlots: r.orphanedSlots || [],
-    ...(r.orphaned && r.orphaned.length ? { warning: 'overrides for ' + r.orphaned.map(function(o) { return o.key; }).join(', ') + ' matched no part of this component and were not applied. parts lists the keys it has.' } : {}) };
+    ...(__warn.length ? { warning: __warn.join(' ') } : {}) };
 })();`.trim();
       }
       case 'set_override':
@@ -12189,7 +12212,18 @@ ${loads}
           JSON.stringify(input.props || {}),
           ...(input.variant !== undefined ? [JSON.stringify(input.variant)] : []),
         ].join(', ');
-        return this._facadeCall('setComponentProps', args, 'Component: set props');
+        return `
+// Component: set props
+(function() {
+  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'set_props needs a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio).' };
+  ${COMPONENT_UNKNOWN_NAMES_JS}
+  const __e = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(input.instanceId || '')});
+  const __cid = __e && __e.item && __e.item.data ? __e.item.data.componentId : null;
+  const __unknown = __cid ? __componentUnknown(__cid, ${JSON.stringify(input.props ? Object.keys(input.props) : [])}, ${JSON.stringify(input.variant ?? null)}) : null;
+  const r = app.setComponentProps(${args});
+  if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the props were not set' };
+  return Object.assign({ success: true }, __unknown ? { warning: __unknown } : {});
+})();`.trim();
       }
       case 'sync':
         return this._facadeCall('syncComponent', JSON.stringify(input.componentId || ''), 'Component: sync');

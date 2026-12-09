@@ -192,7 +192,7 @@ import {
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, type AudioDelivery } from './export-file-receipt.js';
 import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
@@ -5874,7 +5874,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               structuredContent: boundedStructured(cleanResult),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${lintLines(exportResult)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report);
           } catch (streamError) {
@@ -5978,6 +5978,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
+                  + gifLines(receipt, input.duration)
                   + lintLines(exportResult)
                   + `\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
               }, exportFileLink(filePath, fileSize)],
