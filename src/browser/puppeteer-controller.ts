@@ -824,6 +824,16 @@ export class PinePaperBrowserController {
       '--no-sandbox',
       '--disable-setuid-sandbox',
       `--window-size=${viewportWidth},${viewportHeight}`,
+      ...(this.config.headless
+        ? [
+          '--disable-extensions',
+          '--disable-default-apps',
+          '--disable-sync',
+          '--disable-background-networking',
+          '--disable-component-update',
+          '--no-first-run',
+        ]
+        : []),
       ...extra,
     ];
     // Strictly gated on an explicitly configured proxy. Relaxing certificate
@@ -1456,6 +1466,8 @@ export class PinePaperBrowserController {
           : null;
         if (ws && parseLoopbackWsUrl(ws) && proc?.pid) {
           const envStudioDir = env('PINEPAPER_STUDIO_DIR')?.trim();
+          const rawIdleEnv = Number(env('PINEPAPER_WARM_IDLE_SECONDS'));
+          const idleTimeoutSec = Number.isFinite(rawIdleEnv) && rawIdleEnv >= 0 ? rawIdleEnv : 300;
           const nowIso = new Date().toISOString();
           try {
             writeBrowserDaemon({
@@ -1465,6 +1477,7 @@ export class PinePaperBrowserController {
               pid: proc.pid,
               startedAt: nowIso,
               lastUsedAt: nowIso,
+              ...(idleTimeoutSec > 0 ? { idleTimeoutSec } : {}),
               headless: this.config.headless,
             });
             // Puppeteer (@puppeteer/browsers) registers a process 'exit' listener that

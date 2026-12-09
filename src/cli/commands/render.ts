@@ -37,8 +37,8 @@ OPTIONS:
   --codec <name>            MP4 codec: h264 (default), hevc, h265, hevc10, h265-10bit, hevc-10bit, av1
   --color-space <cs>        MP4 color space: bt709 or bt709-limited
   --deband                  Smooth banding across gradients during MP4/WebM export
-  --encoder <name>          MP4 encoder: browser (default), x264, x265, or x265-10bit (requires PINEPAPER_ALLOW_FFMPEG=1)
-  --bit-depth <8|10>        MP4 pipeline bit depth: 8 (default) or 10 (requires --encoder x265-10bit for true 10-bit float GPU -> yuv420p10le)
+  --encoder <name>          MP4 encoder: browser (default), x264, x265, x265-10bit, or hevc-vt-10bit (requires PINEPAPER_ALLOW_FFMPEG=1)
+  --bit-depth <8|10>        MP4 pipeline bit depth: 8 (default) or 10 (requires --encoder x265-10bit or hevc-vt-10bit)
   --warm                    Keep launched Chrome alive as a warm daemon for subsequent CLI runs (with --studio-url)
   --deterministic           Request deterministic frame timing & encode
   --audio-codec <any|aac>   Require AAC audio for MP4 (fails fast if unavailable)
@@ -167,16 +167,16 @@ export const renderCommand: CliCommand = {
     }
 
     const encoderRaw = strFlag(parsed.parsed.flags, 'encoder')?.toLowerCase();
-    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265' && encoderRaw !== 'x265-10bit') {
-      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, x265, or x265-10bit.`, 2);
+    if (encoderRaw && encoderRaw !== 'browser' && encoderRaw !== 'x264' && encoderRaw !== 'x265' && encoderRaw !== 'x265-10bit' && encoderRaw !== 'hevc-vt-10bit') {
+      return failWith(parsed.json, 'render', `Invalid --encoder "${encoderRaw}". Use browser, x264, x265, x265-10bit, or hevc-vt-10bit.`, 2);
     }
 
     const bitDepthRaw = numFlag(parsed.parsed.flags, 'bit-depth');
     if (bitDepthRaw !== undefined && bitDepthRaw !== 8 && bitDepthRaw !== 10) {
       return failWith(parsed.json, 'render', `Invalid --bit-depth "${bitDepthRaw}". Use 8 or 10.`, 2);
     }
-    if (bitDepthRaw === 10 && encoderRaw !== 'x265-10bit') {
-      return failWith(parsed.json, 'render', '--bit-depth 10 requires --encoder x265-10bit.', 2);
+    if (bitDepthRaw === 10 && encoderRaw !== 'x265-10bit' && encoderRaw !== 'hevc-vt-10bit') {
+      return failWith(parsed.json, 'render', '--bit-depth 10 requires --encoder x265-10bit or hevc-vt-10bit.', 2);
     }
 
     const codecRaw = strFlag(parsed.parsed.flags, 'codec')?.toLowerCase();
