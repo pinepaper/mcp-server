@@ -1,6 +1,6 @@
 ---
 name: pinepaper-diagrams-and-charts
-description: "Structured flowcharts, Mermaid imports, auto-layout graphs, and animated data charts with slim tool loading."
+description: "Executive diagrams & animated data storytelling: Mermaid architecture graphs, auto-layout connectors, interactive charts, and SVG/MP4 delivery."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Diagrams and Charts
 
 ## When to use
-- Architecture diagrams, flowcharts, entity pipelines, and animated bar/line/pie telemetry.
+- System architecture diagrams, Mermaid flowcharts, animated bar/line/radar comparisons, and executive KPI panels.
 
-## Workflow
-1. Load diagram and chart groups via `pinepaper_set_toolkit` (`load: ["diagram", "dataviz", "pinepaper_export_svg"]`).
-2. Import Mermaid definitions with `pinepaper_import_mermaid` or build nodes via `pinepaper_create_diagram_shape` and `pinepaper_connect_ports`.
-3. Arrange hierarchy cleanly using `pinepaper_auto_layout`.
-4. Add data plots via `pinepaper_create_chart` for metrics and time-series graphics.
-5. Render vector SVG via `pinepaper_export_svg` or animated explainer MP4 via `pinepaper_agent_export`.
+## Studio Workflow & Art Direction
+1. Load diagram/chart tools via `pinepaper_set_toolkit` (`load: ["diagram", "pinepaper_create_chart", "pinepaper_stagger", "pinepaper_export_svg", "pinepaper_capture_frames"]`).
+2. Lay down a crisp dark/light grid backdrop (`pinepaper_execute_generator` `drawGrid`) plus clear header + takeaway callout badge.
+3. Use `pinepaper_create_chart` (with palette, axis labels, and staggered bar/line growth) or `pinepaper_import_mermaid` -> `pinepaper_auto_layout`.
+4. Prevent label collision: keep node spacing `>= 48px`, font `>= 18px`, and color-code categories consistently.
+5. Run `pinepaper_capture_frames` across entrance (`0.4s`) and full reveal (`2.0s`) before exporting animated SVG or MP4.

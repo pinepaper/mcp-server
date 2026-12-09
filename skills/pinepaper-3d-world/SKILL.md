@@ -1,7 +1,7 @@
 ---
 name: pinepaper-3d-world
-description: "3D scene authoring, camera director walkthroughs, procedural meshes, extrusions, and GLB/BVH export in PinePaper World3D."
-compatibility: "PinePaper MCP >=1.7.0 (browser WebGL context required)"
+description: "Real 3D terrain worlds, atmospheric sky domes, PBR lighting, camera flythroughs, and crisp 2D HUD telemetry overlays in PinePaper World3D."
+compatibility: "PinePaper MCP >=1.7.0 (WebGL browser runtime required)"
 metadata:
   version: "1.0.0"
   author: "PinePaper Studio"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper 3D World
 
 ## When to use
-- Building 3D worlds, extruded vector logos, globe flyovers, or GLB asset pipelines.
+- Terrain flyovers (`snowMountain`, `forest`, `jungle`), architectural showcases, PBR meshes, and GLB/BVH exports.
 
-## Workflow
-1. Load 3D tools on demand via `pinepaper_set_toolkit` (`load: ["pinepaper_world3d", "pinepaper_interchange", "pinepaper_camera_director", "pinepaper_camera_animate"]`).
-2. Initialize 3D scene objects with `pinepaper_world3d` (`action: "create"`), extrude 2D paths (`action: "extrude_path"`), or bring in a model (`action: "import_gltf"`).
-3. Direct smooth multi-shot camera tours with `pinepaper_camera_director` or `pinepaper_camera_animate`.
-4. Export walkthrough video via `pinepaper_agent_export` (`framing: "camera"`, `format: "mp4"`).
-5. Export 3D interchange assets via `pinepaper_interchange` (`action: "export_glb"` or `action: "export_bvh"`).
+## Studio Workflow & Art Direction
+1. Load 3D tools via `pinepaper_set_toolkit` (`load: ["pinepaper_world3d", "pinepaper_interchange", "pinepaper_camera_director", "pinepaper_capture_frames"]`).
+2. Initialize a cohesive biome first with `pinepaper_world3d` (`action: "create"`, `spec: "snowMountain" | "forest" | "jungle"`, optional `character: true`) so sky, fog, shadows, and terrain compose together.
+3. Add architectural hero geometry (`extrude_path`, `cube_field`, `add_light`) and set PBR look via `set_env_map` + `set_post_fx`.
+4. Animate a deliberate orbit/dolly path (`set_camera`, `dolly_camera`, `pan_camera`, or `pinepaper_camera_director`).
+5. Layer a clean translucent vector title card (`>= 60px` margin) over the WebGL world and confirm `allIdentical === false` with `pinepaper_capture_frames`.

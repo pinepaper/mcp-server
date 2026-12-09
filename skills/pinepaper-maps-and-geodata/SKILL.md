@@ -1,6 +1,6 @@
 ---
 name: pinepaper-maps-and-geodata
-description: "Interactive 2D/3D maps, regional choropleths, animated flight/route paths, and globe flyovers."
+description: "Cartographic storytelling with regional choropleths, orthographic 3D spinning globes, ocean shading, flight arcs, and editorial title badges."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Maps and Geodata
 
 ## When to use
-- Geopolitical explainers, regional data maps, route arcs, and 3D Earth flyovers.
+- Global expansion visuals, regional choropleths, route/flight animations, and spinning 3D globe hero loops.
 
-## Workflow
-1. Load only map tools via `pinepaper_set_toolkit` (`load: ["map"]`).
-2. Create base maps with `pinepaper_map` or 3D globes via `pinepaper_globe`.
-3. Style countries/states with `pinepaper_map_regions` and bind metrics using `pinepaper_map_data`.
-4. Animate camera pans, highlights, or route paths via `pinepaper_map_animation`.
-5. Export high-clarity MP4 via `pinepaper_agent_export` (`format: "mp4"`, `quality: "high"`).
+## Studio Workflow & Art Direction
+1. Load geo tools via `pinepaper_set_toolkit` (`load: ["map", "pinepaper_capture_frames"]`).
+2. Load base geometry via `pinepaper_map` (`action: "load"`, `mapId: "world"`, `projection: "orthographic" | "naturalEarth"`).
+3. For 3D hero reels, enable `pinepaper_globe` (`showOcean: true`) and trigger `spin` or `world_tour` across key coordinates/regions.
+4. Highlight focus countries via `pinepaper_map_regions` in an intentional accent hue against muted landmass neutrals.
+5. Frame with an anchored corner legend/title badge (`>= 60px` margin, zero overlap over active routes) and verify motion via `pinepaper_capture_frames`.

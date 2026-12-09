@@ -3,94 +3,94 @@
   "license": "MIT",
   "skills": {
     "pinepaper-3d-world": {
-      "hash": "ee2c0f6d5208413e",
+      "hash": "87816ba6aaaa212a",
       "files": 1,
-      "bytes": 1107
+      "bytes": 1299
     },
     "pinepaper-brand-and-ui-design": {
-      "hash": "7bd18d9f384b46cb",
+      "hash": "dd1b4c2c80a72bf3",
       "files": 1,
-      "bytes": 905
+      "bytes": 1180
     },
     "pinepaper-character-choreography": {
-      "hash": "cb61365f1c58edfb",
+      "hash": "4f785d8a9868c98c",
       "files": 1,
-      "bytes": 918
+      "bytes": 1368
     },
     "pinepaper-cinema-export": {
-      "hash": "1ede1c0743e5bbdd",
+      "hash": "d9772bc6d0d9d739",
       "files": 1,
-      "bytes": 1654
+      "bytes": 1618
     },
     "pinepaper-cli-warm-render": {
-      "hash": "db686c33dd4b2a32",
+      "hash": "f2f9e2e79e352f1b",
       "files": 1,
-      "bytes": 1117
+      "bytes": 1164
     },
     "pinepaper-design-review-and-accessibility": {
-      "hash": "83f249ecd8f8e7b0",
+      "hash": "f2c1fdbb68a71ce1",
       "files": 1,
-      "bytes": 927
+      "bytes": 1167
     },
     "pinepaper-diagrams-and-charts": {
-      "hash": "ffe038f92cec1c82",
+      "hash": "841b1d6a416e0def",
       "files": 1,
-      "bytes": 949
+      "bytes": 1211
     },
     "pinepaper-edm-stage": {
-      "hash": "e3bfb329016410d4",
+      "hash": "4424d5738b7d6e9b",
       "files": 1,
-      "bytes": 1169
+      "bytes": 1273
     },
     "pinepaper-generative-craft-and-p5": {
-      "hash": "0d6535fb70a775e5",
+      "hash": "1cae8b00abb07067",
       "files": 1,
-      "bytes": 1068
+      "bytes": 1287
     },
     "pinepaper-hand-drawn-and-morph-explainers": {
-      "hash": "b6f68024b87ddc96",
+      "hash": "87a20c4f47493eb5",
       "files": 1,
-      "bytes": 1024
+      "bytes": 1234
     },
     "pinepaper-maps-and-geodata": {
-      "hash": "3343f32c82302b35",
+      "hash": "f1435c42eaff8185",
       "files": 1,
-      "bytes": 829
+      "bytes": 1130
     },
     "pinepaper-masks-and-image-compositing": {
-      "hash": "d4d3156b54558b8f",
+      "hash": "b64beca4894c5597",
       "files": 1,
-      "bytes": 1046
+      "bytes": 1223
     },
     "pinepaper-math-and-scientific-visuals": {
-      "hash": "bc7ad8ef864e089f",
+      "hash": "bcf14f77d694bbf1",
       "files": 1,
-      "bytes": 860
+      "bytes": 1296
     },
     "pinepaper-motion-graphics-batch": {
-      "hash": "563f05b96bd9fa7f",
+      "hash": "3609b3886e454a3b",
       "files": 1,
-      "bytes": 1161
+      "bytes": 1304
     },
     "pinepaper-physics-and-interactive-games": {
-      "hash": "d99fb73818a59e1a",
+      "hash": "c12d2128701fa8f2",
       "files": 1,
-      "bytes": 922
+      "bytes": 1282
     },
     "pinepaper-storyboarding-and-multi-scene": {
-      "hash": "b16145e99e62efde",
+      "hash": "dabf061cf8eb42e0",
       "files": 1,
-      "bytes": 943
+      "bytes": 1264
     },
     "pinepaper-token-efficient-lane": {
-      "hash": "697c297336543dbd",
+      "hash": "958e200319ef7672",
       "files": 1,
-      "bytes": 1134
+      "bytes": 1153
     },
     "pinepaper-typography-and-letter-collage": {
-      "hash": "09caa2a0fd52582a",
+      "hash": "437d4c1c1a59213a",
       "files": 1,
-      "bytes": 925
+      "bytes": 1247
     }
   }
 }

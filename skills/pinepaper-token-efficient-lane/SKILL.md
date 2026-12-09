@@ -1,6 +1,6 @@
 ---
 name: pinepaper-token-efficient-lane
-description: "Minimal-token scripted animation workflow cutting tools/list schema overhead by 65%-92% via slim toolkits and on-demand skills."
+description: "Ultra-compact workflow cutting tools/list overhead by up to 95.7% while still delivering studio-grade styled scenes and batch motion graphics."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -11,11 +11,11 @@ metadata:
 # PinePaper Token-Efficient Agent Lane
 
 ## When to use
-- Data animations, title cards, geometric motion graphics, and multi-shot scenes under tight context budgets.
+- High-volume autonomous runs and tight context budgets requiring crisp, zero-bloat motion scenes.
 
-## Token-Saving Rules
-1. Start on `minimal` (default) or switch to `toolkit: "lane"` (8 tools, ~90% fewer tokens than `full`) via `pinepaper_set_toolkit`.
-2. Load only needed domain groups (`load: ["diagram"]`, `load: ["map"]`, etc.) instead of `full`.
-3. Read `skill://<name>/SKILL.md` for workflow recipes rather than requesting verbose schemas for unused tools.
-4. Clear any welcome scene with `pinepaper_clear_canvas`. The person may be asked to confirm; wait for their answer.
-5. Build all shapes, text, keyframes, and relations in one `pinepaper_agent_batch_execute` call (`keyframe_animate`, `event`), then `pinepaper_lint_scene` + `pinepaper_agent_export`.
+## Studio Workflow & Token Rules
+1. Stay on `minimal` or switch to `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` or domain tool) via `pinepaper_set_toolkit`.
+2. Read `skill://<name>/SKILL.md` for exact recipes instead of expanding verbose wire descriptions.
+3. Never ship bare primitives: invoke `pinepaper_styled_scene` (e.g. `cut`, `watercolor`, `dither`) OR combine background gradient + typography + stagger in ONE `pinepaper_agent_batch_execute` call.
+4. Clear placeholder items cleanly with `pinepaper_clear_canvas`, keep margins `>= 60px`, and confirm contrast `>= 4.5:1`.
+5. Run `pinepaper_lint_scene` + `pinepaper_capture_frames` before `pinepaper_agent_export`.
