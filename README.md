@@ -378,7 +378,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Scenes saved by `projectId` (`pinepaper_export_scene { projectId }`) go to `PINEPAPER_SCENE_DIR`. With it unset they would go to `~/.pinepaper/scenes` in your home folder, so the first such save in a session asks you first, naming the full folder, with the box unticked. Yes lasts until the server stops. No, a client that cannot ask, or no answer writes nothing, and the reply says that setting `PINEPAPER_SCENE_DIR` allows saving without a prompt. With `PINEPAPER_SCENE_DIR` set nothing is asked. Reading a saved project, listing them, and the restore on `pinepaper_browser_connect` never ask. A `projectId` is used as the file name, so it must be 1 to 96 characters of letters, digits, `.`, `_` and `-` (not starting or ending with `.` or `-`); any other id is refused, never rewritten. On a disk that does not tell upper and lower case apart (macOS and Windows by default), `Hero` and `hero` would be one file, so a save under an id that differs only in case from a saved project is refused and names that project. So two ids cannot land on one file.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
-## What's new in 1.7.7
+## What's new in 1.7.6
 
 ### Token Optimization, Open MIT Skills, Hardware 10-Bit HEVC & Render Harness
 
@@ -393,8 +393,6 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
   - Added headless Chromium memory-trim flags, `/render/index.html` render harness preference, and a `300s` default idle timeout (`PINEPAPER_WARM_IDLE_SECONDS`) for warm browser daemons.
 - **Security & Component Validation:**
   - Sanitized generated code literals with `jsLiteral` for CodeQL compliance, tuned glow guidance for crisp radial falloffs, and enforced strict `pinepaper_component` prop/variant shape validation alongside GIF timing receipts.
-
-## What's new in 1.7.6
 
 ### Canonical Scene IR, CI Tooling, Component Parity & One-Way Code Exporters
 
