@@ -4,7 +4,9 @@
  */
 
 import { resolve } from 'node:path';
+import { inspectSceneAudioVideoSync, probeMediaAvSync, type MediaAvSyncResult } from '../av-sync.js';
 import { readAssetLockFile, serializeCanonicalProject, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
+import { buildCapabilityReport, type CapabilityReport, type ExportTarget } from '../export-adapters.js';
 import { confineManifestPath } from '../safe-path.js';
 import { detectBatchPropertyTypos, detectBatchRelationOptionViolations, validateBatchVocabulary } from '../../ontology/hints.js';
 import { BatchMacroError, batchPreflightView, expandBatchMacros } from '../../tools/batch-macros.js';
@@ -12,14 +14,14 @@ import { PATTERN_KINDS } from '../../tools/engine-lists.js';
 import { batchOpIgnoredPaths, CUSTOM_RELATION_NAMES, handleToolCall } from '../../tools/handlers.js';
 import { compileBatchTimelines } from '../../tools/timeline.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
-import { boolFlag, strFlag } from '../args.js';
+import { boolFlag, numFlag, strFlag } from '../args.js';
 import { findBadItemRefs } from '../batch-refs.js';
-import { emitJson, extractToolJson, formatCheckLine, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
+import { emitJson, extractToolJson, failWith, formatCheckLine, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
 import { loadSceneIntoStudio, normalizeBatchPayload, withCliBrowser } from '../scene-runner.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 export interface CheckFinding {
-  stage: 'offline' | 'validate' | 'lint';
+  stage: 'offline' | 'av-sync' | 'capability' | 'validate' | 'lint';
   /** suggestion: the studio's lint proposes a relation; nothing is wrong with the scene. */
   severity: 'error' | 'warning' | 'suggestion';
   message: string;
@@ -35,20 +37,24 @@ USAGE:
   pinepaper-mcp check [file-or-dir] [options]
 
 OPTIONS:
-  --offline             Run schema, macro, canonical IR, and lock checks without launching Chrome
-  --lock <path>         Verify pinned fonts/assets against an assets.lock file
-  --strict-canonical    Fail if a .pp.json / .pinepaper.json file has volatile keys or non-canonical ordering
-  --strict-engine       Fail when assets.lock engineVersion differs from scene engineVersion
-  --allow-code          Allow custom relations/hooks in loaded scene
-  --allow-local-files   Let the live check read local files (a saved .pinepaper.json project, image paths); off by default
-  --studio-url <url>    Override Studio URL
-  --json                Emit machine-readable JSON output
-  -h, --help            Show help`;
+  --offline                    Run schema, macro, canonical IR, A/V sync, and lock checks without launching Chrome
+  --lock <path>                Verify pinned fonts/assets against an assets.lock file
+  --strict-canonical           Fail if a .pp.json / .pinepaper.json file has volatile keys or non-canonical ordering
+  --strict-engine              Fail when assets.lock engineVersion differs from scene engineVersion
+  --media <path>               Probe a rendered MP4/WebM against timeline duration and A/V stream drift (via ffprobe)
+  --av-tolerance <sec>         A/V duration & stream drift tolerance in seconds (default: 0.1)
+  --capability-target <target> Emit target export capability diagnostics (react | html)
+  --allow-code                 Allow custom relations/hooks in loaded scene
+  --allow-local-files          Let the live check read local files (a saved .pinepaper.json project, image paths); off by default
+  --studio-url <url>           Override Studio URL
+  --json                       Emit machine-readable JSON output
+  -h, --help                   Show help`;
 
 export interface OfflineCheckOptions {
   lockPath?: string;
   strictCanonical?: boolean;
   strictEngine?: boolean;
+  avTolerance?: number;
 }
 
 export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOptions = {}): CheckFinding[] {
@@ -106,6 +112,13 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
         });
       }
     }
+    const avCheck = inspectSceneAudioVideoSync(input.parsed, { toleranceSec: opts.avTolerance });
+    for (const err of avCheck.errors) {
+      findings.push({ stage: 'av-sync', severity: 'error', path: 'animationConfig', message: err });
+    }
+    for (const warn of avCheck.warnings) {
+      findings.push({ stage: 'av-sync', severity: 'warning', path: 'animationConfig', message: warn });
+    }
     return findings;
   }
 
@@ -128,6 +141,13 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
         path: issue.path.join('.'),
         message: issue.message,
       });
+    }
+    const avCheck = inspectSceneAudioVideoSync(input.parsed, { toleranceSec: opts.avTolerance });
+    for (const err of avCheck.errors) {
+      findings.push({ stage: 'av-sync', severity: 'error', path: 'animationConfig', message: err });
+    }
+    for (const warn of avCheck.warnings) {
+      findings.push({ stage: 'av-sync', severity: 'warning', path: 'animationConfig', message: warn });
     }
     return findings;
   }
@@ -276,6 +296,9 @@ export const checkCommand: CliCommand = {
       lock: { type: 'string' },
       'strict-canonical': { type: 'boolean' },
       'strict-engine': { type: 'boolean' },
+      media: { type: 'string' },
+      'av-tolerance': { type: 'number' },
+      'capability-target': { type: 'string' },
       'allow-code': { type: 'boolean' },
       'allow-local-files': { type: 'boolean' },
       'studio-url': { type: 'string' },
@@ -286,9 +309,26 @@ export const checkCommand: CliCommand = {
     const lockPath = strFlag(parsed.parsed.flags, 'lock');
     const strictCanonical = boolFlag(parsed.parsed.flags, 'strict-canonical') === true;
     const strictEngine = boolFlag(parsed.parsed.flags, 'strict-engine') === true;
+    const mediaPath = strFlag(parsed.parsed.flags, 'media');
+    const avTolerance = numFlag(parsed.parsed.flags, 'av-tolerance');
+    const rawCapTarget = strFlag(parsed.parsed.flags, 'capability-target');
     const allowCode = boolFlag(parsed.parsed.flags, 'allow-code') === true;
     const allowLocalFiles = boolFlag(parsed.parsed.flags, 'allow-local-files') === true;
     const studioUrl = strFlag(parsed.parsed.flags, 'studio-url');
+
+    let capabilityTarget: ExportTarget | null = null;
+    if (rawCapTarget !== undefined) {
+      const normalized = rawCapTarget.trim().toLowerCase();
+      if (normalized !== 'react' && normalized !== 'html') {
+        return failWith(
+          parsed.json,
+          'check',
+          `Invalid --capability-target "${rawCapTarget}". Expected "react" or "html".`,
+          2,
+        );
+      }
+      capabilityTarget = normalized;
+    }
 
     let input: ResolvedSceneInput;
     try {
@@ -300,8 +340,46 @@ export const checkCommand: CliCommand = {
       return 1;
     }
 
-    const findings: CheckFinding[] = runOfflineChecks(input, { lockPath, strictCanonical, strictEngine });
+    const findings: CheckFinding[] = runOfflineChecks(input, { lockPath, strictCanonical, strictEngine, avTolerance });
     const offlineErrors = findings.filter((f) => f.severity === 'error');
+
+    let capabilityReport: CapabilityReport | null = null;
+    if (capabilityTarget) {
+      if (input.kind !== 'project') {
+        findings.push({
+          stage: 'capability',
+          severity: 'error',
+          message: '--capability-target requires a saved project document ("kind": "pinepaper.project").',
+        });
+      } else {
+        capabilityReport = buildCapabilityReport(input.parsed, capabilityTarget);
+        for (const entry of capabilityReport.features) {
+          if (entry.status === 'unsupported' || entry.status === 'approximated') {
+            findings.push({
+              stage: 'capability',
+              severity: 'warning',
+              path: entry.feature,
+              message: `[${entry.status}] ${entry.message}`,
+            });
+          }
+        }
+      }
+    }
+
+    let mediaAvSync: MediaAvSyncResult | null = null;
+    if (mediaPath) {
+      const sceneAv = input.kind === 'project'
+        ? inspectSceneAudioVideoSync(input.parsed, { toleranceSec: avTolerance })
+        : null;
+      const expectedDur = sceneAv?.durationSec ?? input.projectConfig?.export?.duration ?? 5;
+      mediaAvSync = await probeMediaAvSync(mediaPath, expectedDur, { toleranceSec: avTolerance });
+      for (const err of mediaAvSync.errors) {
+        findings.push({ stage: 'av-sync', severity: 'error', path: mediaPath, message: err });
+      }
+      for (const warn of mediaAvSync.warnings) {
+        findings.push({ stage: 'av-sync', severity: 'warning', path: mediaPath, message: warn });
+      }
+    }
     let liveValidate: unknown = null;
     let liveLint: unknown = null;
 
@@ -369,6 +447,8 @@ export const checkCommand: CliCommand = {
         warningCount: warnings.length,
         suggestionCount: suggestions.length,
         findings,
+        ...(capabilityReport ? { capabilityReport } : {}),
+        ...(mediaAvSync ? { mediaAvSync } : {}),
         ...(liveValidate ? { validate: liveValidate } : {}),
         ...(liveLint ? { lint: liveLint } : {}),
       });
