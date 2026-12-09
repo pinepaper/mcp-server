@@ -10740,16 +10740,17 @@ export function getLocalizedTools(i18n: I18nManager): Tool[] {
 export type ToolVerbosity = 'verbose' | 'compact' | 'minimal';
 
 const MAX_COMPACT_SCHEMA_DESC = 36;
+const COMPACT_UNIT_WORD = /\b(?:degrees?|radians?|seconds?|ms|milliseconds?|px|pixels?|percent)\b|%|\b0(?:\.0)?\s*(?:-|–|to)\s*1\b/i;
 
-function trimCompactSchemaDesc(text: string): string {
-  if (text.length <= MAX_COMPACT_SCHEMA_DESC) return text;
+function trimCompactSchemaDesc(text: string, max = MAX_COMPACT_SCHEMA_DESC): string {
+  if (text.length <= max) return text;
   for (const sep of ['. ', ' — ', '; ']) {
     const idx = text.indexOf(sep);
-    if (idx >= 16 && idx <= MAX_COMPACT_SCHEMA_DESC) {
+    if (idx >= 16 && idx <= max) {
       return text.slice(0, idx + (sep === '. ' ? 1 : 0)).trim();
     }
   }
-  const cut = text.slice(0, MAX_COMPACT_SCHEMA_DESC - 1);
+  const cut = text.slice(0, max - 1);
   const space = cut.lastIndexOf(' ');
   return (space > 20 ? cut.slice(0, space) : cut).trim() + '…';
 }
@@ -10760,8 +10761,17 @@ function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
     if (k === 'description' && typeof v === 'string') {
-      if (mode === 'minimal' || depth > 2) continue;
-      out[k] = trimCompactSchemaDesc(v);
+      if (mode === 'minimal') continue;
+      // A unit or range is the part of a description a model cannot guess: an angle in RADIANS where the rest
+      // take degrees, a duration in seconds, a 0-1 amount. Such a description is kept, whole when a cut would lose it.
+      const unit = COMPACT_UNIT_WORD.test(v);
+      if (depth > 2 && !unit) continue;
+      let trimmed = trimCompactSchemaDesc(v);
+      if (unit && !COMPACT_UNIT_WORD.test(trimmed)) {
+        const longer = trimCompactSchemaDesc(v, 72);
+        trimmed = COMPACT_UNIT_WORD.test(longer) ? longer : v;
+      }
+      out[k] = trimmed;
     } else {
       out[k] = compactSchemaNode(v, mode, depth + 1);
     }
