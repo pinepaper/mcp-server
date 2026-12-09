@@ -222,6 +222,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   'removePattern',
   'removePhysicsBody3D',
   'removeSound',
+  'removeTrackMatte',
   'removeWorld3D',
   'removeWorldConstraint',
   'removeWorldLight',
