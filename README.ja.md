@@ -1,6 +1,6 @@
-# PinePaper MCP Server
+# PinePaper MCPサーバー
 
-> Model Context Protocol を通じて AI でアニメーションベクターグラフィックスや MP4 / WebM / SVG 動画を作成
+> Model Context Protocolを介してAIでアニメーションベクトルグラフィックとMP4 / WebM / SVGビデオを作成
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
@@ -13,25 +13,25 @@
   <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
-*上のバナーは、PinePaper のツール呼び出しから直接エクスポートされたアニメーション SVG です（動画ファイルも GIF も不要）。GitHub 上で開くと実際に動く様子をご覧いただけます。*
+*上記のバナーは、PinePaperツールコールから直接エクスポートされたアニメーションSVGです。ビデオファイルはありません。GIFはありません。 GitHubで開くと、動くのを見る.*
 
-## 概要
+## プロフィール
 
-PinePaper MCP Server を使うと、AI アシスタントが MCP 経由で [PinePaper Studio](https://pinepaper.studio) 上のグラフィックスやモーション動画を作成・プレビュー・レンダリングできます。MCP ツール呼び出しに対応したあらゆる AI クライアント（Claude、GPT、Gemini、Codex、Cursor、ローカルモデルなど）で動作します。
+PinePaper MCP Server では、AI アシスタントが MCP 経由で [PinePaper Studio](https://pinepaper.studio) でグラフィックスやモーションビデオを制作、プレビュー、レンダリングすることができます。 MCPツールコール(Claude、GPT、Gemini、Codex、Cursor、ローカルモデルなど)をサポートするAIクライアントと連携します.
 
-描画、アニメーション、図表、地図、3D、物理演算、画像編集、データ可視化、エクスポートにわたる **184 個のツール** を公開しています：
+描画、アニメーション、図形、地図、3D、物理、画像編集、データ可視化、エクスポートの**184 個のツール**を公開します
 
-- **ベクター図形・タイポグラフィ・クラフト**：幾何学プリミティブ、文字コラージュ（Letter Collage）、テキスタイル織り模様、刺し子（Sashiko）ステッチ、組み紐（Knot）、ブランドキット
-- **宣言的アニメーションとタイムライン**：振る舞いの関係（`orbits`、`follows`、`morphs_to`）、キーフレーム、スタッガー演出
-- **World3D とインタラクティブシミュレーション**：PBR 環境ライティング / IBL、インスタンス化 3D グリッド、布・熱・気体ソルバー、剛体物理、GLB / BVH エクスポート
-- **数式・ダイアグラム・地理データ**：ネイティブ LaTeX 数式、Expression IR パス、Mermaid インポート、自動レイアウトのフローチャート、棒/折れ線/散布図、地域マップ、3D 地球儀
-- **レビューと配信**：自動 WCAG コントラスト / 点滅チェック、シーンのリント検証、アニメーション SVG、透過 WebM、10-bit HEVC MP4、HTML5 広告、インタラクティブウィジェット
+- **ベクトル形状、タイポグラフィ&クラフト**: 幾何学的なプリミティブ、手紙のコラージュ、織物の織り方、刺子のステッチ、ノットおよびブランドのキット
+- **決定的なアニメーションとタイムライン**: 行動関係(`orbits`、`follows`、`morphs_to`)、キーフレーム、およびstaggers
+- **World3D&インタラクティブシミュレーション**: PBRの環境の照明、インスタンス化された3D格子、布/熱/ガスの解決剤、堅いボディ物理学、GLB/BVHの輸出
+- **数学、図、地理データ**: ネイティブLaTeXの式、Expression IRパス、Mermaidインポート、自動レイアウトフローチャート、バー/ライン/スキャッターチャート、地域マップ、および3D世界
+- **レビューと配送**: 自動WCAGコントラスト/フラッシュチェック、シーンライニング、アニメーションSVG、WebMアルファ、10ビットHEVC MP4、HTML5広告、インタラクティブウィジェット
 
 ## クイックスタート
 
-**Claude Desktop：** [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) をダウンロードして開くだけで、ワンクリックでセットアップできます。
+**Claude Desktop:** [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb)をダウンロードし、ワンクリック設定で開きます.
 
-**その他の MCP クライアント**（`puppeteer-core` は既存の Chrome、Chromium、Brave、または Edge を使用するため **ブラウザのダウンロードは 0 MB** です）：
+**その他MCPクライアント**(`puppeteer-core`は、既存のChrome、Chromium、Brave、またはEdgeを使用しています。**0 MBブラウザのダウンロード**:
 
 ```json
 {
@@ -44,24 +44,24 @@ PinePaper MCP Server を使うと、AI アシスタントが MCP 経由で [Pine
 }
 ```
 
-**ヘッドレス CLI と常駐ブラウザデーモン（Warm Daemon）**（バッチ動画レンダリング向けにヘッドレス Chrome を高速再利用）：
+**ヘッドレスCLI及び暖かいデーモン** (バッチ ビデオ レンダリングのための速い再使用可能なChrome):
 
 ```bash
 npm install -g @pinepaper.studio/mcp-server puppeteer-core
 pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm -o out.mp4
 ```
 
-**組み込み MIT Agent Skills**（Claude Code、Cursor、Codex、Gemini CLI、Context7、または `npx skills add pinepaper/mcp-server`）：
+**ビルトインMITエージェントスキル**(Claude Code、Cursor、Codex、Gemini CLI、Context7、`npx skills add pinepaper/mcp-server`)
 
 ```bash
 npx skills add pinepaper/mcp-server
 ```
 
-AI に次のように指示してみてください：
+あなたのAIを尋ねてみてください
 
-> ネオン発光を伴って脈動する赤い HELLO テキストを作成して
-> 太陽と地球を作成し、地球が太陽の周りを公転するようにして
-> 10-bit HEVC で滑らかなダークグラデーションを持つ 1080p キネティックタイポグラフィのプロモ動画をレンダリングして
+> ネオン光で赤いHELLOテキストをパルスする
+> 太陽と大地を創造し、太陽を軌道に
+> 10ビットHEVCの滑らかな暗い勾配の1080pの運動タイポグラフィーのpromoをレンダリングして下さい
 
 <p align="center">
   <img src="assets/poster-sunburst.svg" width="220" alt="Sunburst poster">
@@ -69,22 +69,22 @@ AI に次のように指示してみてください：
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## 1.6.0 以降の新機能（1.7.5+ まで）
+## 1.6.0 以降の新機能（1.7.8 まで）
 
-- **オープンな MIT Agent Skills とスリムツールキット**：デフォルトの `minimal`（約 20 ツール）および `lane`（8 ツール）により `tools/list` のスキーマトークンを最大 95.7% 削減し、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドルと組み合わせて `pinepaper_set_toolkit` でオンデマンド読み込みできます。非推奨となった `verbose` ワイヤーモードは `compact` にマップされます（詳細ドキュメントは `pinepaper_tool_guide` で取得できます）。
-- **常駐ブラウザデーモンと高速 `/render/index.html` ハーネス**：CLI レンダリング（`--warm`、`browser daemon start/stop`）間で単一の常駐ヘッドレス Chrome プロセスを再利用し、シーン起動が約 6 倍高速化されました。
-- **シネマグレードエンコーダと 10-bit GPU パイプライン**：オプトインの FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）により、`--encoder x264`、`x265`、エンドツーエンドの真の 10-bit `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`、BT.709）、GPU リニアライト・モーションブラー（`motionBlur: "auto"`）、グラデーション・ディザリング、デバンディング、VP9 透過 WebM を利用できます。
-- **World3D・キャラクターリグ・LaTeX・品質レビュー**：PBR ライティング / IBL、インスタンス化キューブフィールド、`pinepaper_stick` の関節歩行サイクルと表情アニメーション、ネイティブ LaTeX（`pinepaper_equation`）、刺し子 / 織りクラフトツール、ブランドキット、UI キット、WCAG コントラスト / 点滅監査を追加しました。
-- **セキュリティとオフライン環境向けの堅牢化**：コード実行（`PINEPAPER_ALLOW_CODE`）、ローカルファイル読み取り（`PINEPAPER_ALLOW_LOCAL_FILES`）、FFmpeg はデフォルトで無効化。オフライン版 PinePaper Desktop の自動検出（`PINEPAPER_OFFLINE=1`）、分離ピン留めブラウザプロキシ、IPv6 SSRF ガード、ReDoS 耐性バリデータを導入しました。
+- **オープン MIT スキル・スリムツールキット・Cloud Pro ディスカバリー**: デフォルトの `minimal` (~20ツール) と `lane` (8ツール、`tools/list` スキーマトークンを最大 95.7% 削減) に加え、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドル、商用 Cloud Pro スキル向け `cloudCatalog` ディスカバリー (`cloud.pinepaper.studio`)、`compact` へマップされる非推奨 `verbose` モード、さらにコンパクト化されたバッチ/警告レスポンス（`firstKeyWarning` グルーピングと `operationsFile` バッチ実行）を提供します。
+- **マルチビート・キネティックモーション・CLI 信頼性・常駐デーモン**: 4ビートのキネティックタイポグラフィ構成（`duration: 0` ハードカット）、CLI バッチ操作数警告 (`batch_op_count_high`)、最早期失敗セグメントの決定論的並列エクスポート報告、移動時 `resource_link` パス書き換え、およびシーン起動を約6倍高速化する `--warm` 常駐ブラウザデーモンを搭載。
+- **シネマグレードエンコーダ&10ビットGPUパイプライン**: オプトインFFmpeg(`PINEPAPER_ALLOW_FFMPEG=1`)は、`--encoder x264`、`x265`、真のエンドツーエンド10ビット`x265-10bit --bit-depth 10`(`RGBA16F` -> `yuv420p10le`、BT.709)、GPUリニアライトモーションブラー(`motionBlur: "auto"`)、勾配ダイザーリング、デバリング、VP9アルファWebM.
+- **World3D、キャラクターリグ、LaTeX、レビュー**: PBR照明/IBL、インスタンス化されたキューブフィールド、`pinepaper_stick`アーティキュレーションされたギャイトと式、ネイティブLaTeX(`pinepaper_equation`)、sashiko/weaveクラフトツール、ブランドキット、UIキット、SIMID 1.2 / VAST 4.2 CTVエクスポート、およびWCAGコントラスト/フラッシュ監査.
+- **セキュリティ&オフライン硬化**: コード実行 (`PINEPAPER_ALLOW_CODE`), ローカルファイル読み取り (`PINEPAPER_ALLOW_LOCAL_FILES`), そして、FFmpegはデフォルトでオフ滞在します; 自動ディスカバーオフラインPinePaper Desktop (`PINEPAPER_OFFLINE=1`); ピン留めされた孤立したブラウザプロキシ, IPv6 SSRFガード, そして、ReDoS-safeバリデータ.
 
-## ローカル実行とクラウドホスト
+## ローカルまたはホスト
 
-**ローカル実行は無料・プライベートで全機能が使えます。** すべてのアニメーション、ベクター、3D、図表、動画エクスポートツールはアカウントやクレジット不要で動作します。必要なのは Node 22.13+、既存の Chrome / Edge / Brave（または `puppeteer`）、およびレンダリング実行中の約 1 GB の RAM です。`x264` / `x265-10bit` / Linux AAC 再エンコード（`PINEPAPER_ALLOW_FFMPEG=1`）を使う場合は、オプションで FFmpeg をインストールしてください。
+**ローカルの実行は無料で、プライベートで完了です。** すべてのアニメーション、ベクトル、3D、図、ビデオエクスポートツールは、アカウントやクレジットなしで実行されます。 Node 22.13+、既存のChrome/Edge/Brave (または`puppeteer`)、および~1 GBのRAMがレンダリングが動く間要求します。 `x264` / `x265-10bit` / Linux AAC再エンコーディング(`PINEPAPER_ALLOW_FFMPEG=1`)が必要な場合は、自分でFFmpegをインストールしてください.
 
-**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) は同じサーバーをクラウド上で提供** しており、ローカルインストールやブラウザ不要で HTTP 経由で利用でき、クレジット制課金（任意の `PINEPAPER_API_KEY`）、自動コード修復、サーバー側 FFmpeg エンコードを備えています。
+**[cloud.pinepaper.studio](https://cloud.pinepaper.studio)は、ローカルインストールやブラウザ、クレジットベースの課金(オプション`PINEPAPER_API_KEY`経由)、自動コードの修復、およびサーバー側のFFmpegエンコーディングでHTTP上で同じサーバーを実行します.
 
 ## 詳細情報
 
-全 184 ツールのリファレンス、ツールキットのトークンガイド、振る舞い関係カタログについては [English README](README.md) をご覧ください。エージェントのワークフローには `pinepaper://docs/agent-guide` または `skills/` を参照してください。
+全 184 ツールのリファレンス、ツールキットのトークンガイド、リレーションカタログは [English README](README.md) をご覧ください。エージェントワークフローは `pinepaper://docs/agent-guide` または `skills/` を参照してください。
 
-MIT ライセンス · [pinepaper.studio](https://pinepaper.studio)
+MIT ライセンス・[pinepaper.studio](https://pinepaper.studio)

@@ -1,6 +1,6 @@
-# PinePaper MCP Server
+# Serveur PinePaper MCP
 
-> Créez des graphiques vectoriels animés et des vidéos MP4/WebM/SVG avec l'IA via le Model Context Protocol
+> Créer des graphiques vectoriels animés et des vidéos MP4/WebM/SVG avec l'IA via le Model Context Protocol
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · **Français** · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
@@ -13,25 +13,25 @@
   <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
-*La bannière ci-dessus est un SVG animé exporté directement depuis des appels d'outils PinePaper — sans fichier vidéo et sans GIF. Ouvrez-la sur GitHub pour la voir s'animer.*
+*La bannière ci-dessus est un SVG animé exporté directement à partir des appels à outils PinePaper — pas de fichier vidéo, pas de GIF. Ouvrez-le sur GitHub et regardez-le bouger.*
 
-## Aperçu
+## Aperçu général
 
-PinePaper MCP Server permet aux assistants IA de créer, prévisualiser et exporter des graphiques et vidéos animées dans [PinePaper Studio](https://pinepaper.studio) via MCP. Fonctionne avec tout client IA prenant en charge les appels d'outils MCP (Claude, GPT, Gemini, Codex, Cursor, modèles locaux, etc.).
+PinePaper MCP Server permet aux assistants AI de créer, prévisualiser et rendre des vidéos graphiques et de mouvement dans [PinePaper Studio](https://pinepaper.studio) via MCP. Fonctionne avec tout client AI prenant en charge les appels d'outils MCP (Claude, GPT, Gemini, Codex, Cursor, modèles locaux, etc.).
 
-Expose **184 outils** couvrant le dessin, l'animation, les diagrammes, les cartes, la 3D, la physique, la retouche d'images, la visualisation de données et l'exportation :
+Expositions **184 outils** sur dessin, animation, diagrammes, cartes, 3D, physique, édition d'images, visualisation des données, et exportation:
 
-- **Formes vectorielles, typographie et motifs artisanaux** : primitives géométriques, collages de lettres, tissages textiles, points sashiko, nœuds et kits de marque
-- **Animations déclaratives et timeline** : relations comportementales (`orbits`, `follows`, `morphs_to`), images clés et décalages temporels (stagger)
-- **World3D et simulations interactives** : éclairage environnemental PBR et IBL, grilles 3D instanciées, solveurs tissu/thermique/gaz, physique des corps rigides et export GLB/BVH
-- **Mathématiques, diagrammes et géodonnées** : équations LaTeX natives, tracés Expression IR, imports Mermaid, organigrammes à mise en page automatique, graphiques barres/lignes/nuages de points, cartes régionales et globes 3D
-- **Revue et livraison** : contrôles automatisés de contraste et de flashs WCAG, linting de scène, SVG animé, WebM avec canal alpha, MP4 HEVC 10 bits, publicités HTML5 et widgets interactifs
+- **Formes vectorielles, typographie & artisanat**: primitives géométriques, collages de lettres, tissages textiles, points de sachiko, nœuds et kits de marque
+- **Animations et calendriers déclaratifs**: les relations comportementales (`orbits`, `follows`, `morphs_to`), les images clés et les étagères
+- **World3D & simulations interactives**: Éclairage d'environnement PBR, grilles 3D, résolveurs de tissu/thermique/gaz, physique du corps rigide, exportation GLB/BVH
+- **Mathématiques, diagrammes & géodonnées**: équations LaTeX natives, chemins Expression IR, importations de Mermaid, diagrammes de flux de distribution automatique, cartes à barres/lignes/scatter, cartes régionales et globes 3D
+- **Examen et livraison**: contrôles automatisés de contraste/éclair WCAG, lintage de scène, SVG animé, WebM alpha, HEVC MP4 10 bits, annonces HTML5 et widgets interactifs
 
-## Démarrage rapide
+## Démarrer rapidement
 
-**Claude Desktop :** téléchargez [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) et ouvrez-le pour une configuration en un clic.
+**Claude Desktop:** télécharger [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) et l'ouvrir pour une configuration en un clic.
 
-**Autres clients MCP** (`puppeteer-core` réutilise votre navigateur Chrome, Chromium, Brave ou Edge déjà installé — **0 Mo de téléchargement**) :
+**Autres clients MCP** (`puppeteer-core` utilise vos Chrome, Chromium, Brave ou Edge existants) :
 
 ```json
 {
@@ -44,7 +44,7 @@ Expose **184 outils** couvrant le dessin, l'animation, les diagrammes, les carte
 }
 ```
 
-**CLI headless et daemon persistant (`--warm`)** (Chrome réutilisable rapidement pour les rendus vidéo par lots) :
+**Démon CLI et chaud sans tête** (Chrome réutilisable rapidement pour les rendus vidéo par lots):
 
 ```bash
 npm install -g @pinepaper.studio/mcp-server puppeteer-core
@@ -57,11 +57,11 @@ pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm -o out.mp4
 npx skills add pinepaper/mcp-server
 ```
 
-Essayez de demander à votre IA :
+Essayez de demander à votre AI :
 
-> Crée un texte rouge HELLO pulsant avec une lueur néon
-> Crée un soleil et une terre, et fais orbiter la terre autour du soleil
-> Rends une vidéo promo de typographie cinétique 1080p avec des dégradés sombres lisses en HEVC 10 bits
+> Créer du texte HELLO rouge pulsant avec lumière néon
+> Créer un soleil et une terre, et faire de la terre orbiter le soleil
+> Rendre une promo de la typographie cinétique 1080p avec des gradients sombres lisses dans HEVC 10 bits
 
 <p align="center">
   <img src="assets/poster-sunburst.svg" width="220" alt="Sunburst poster">
@@ -69,22 +69,22 @@ Essayez de demander à votre IA :
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## Nouveautés depuis la 1.6.0 (jusqu'à 1.7.5+)
+## Quoi de neuf depuis 1.6.0 (à travers 1.7.8)
 
-- **Agent Skills MIT ouvertes et Toolkits allégés** : les profils par défaut `minimal` (~20 outils) et `lane` (8 outils) réduisent les tokens de schéma `tools/list` jusqu'à 95,7 %, associés à 18 bundles `skills/<name>/SKILL.md` sous licence MIT et au chargement à la demande via `pinepaper_set_toolkit`. Le mode de transfert `verbose` est obsolète et redirigé vers `compact` (documentation détaillée via `pinepaper_tool_guide`).
-- **Daemon navigateur persistant et moteur rapide `/render/index.html`** : réutilisez un processus Chrome headless persistant entre les rendus CLI (`--warm`, `browser daemon start/stop`) avec un démarrage de scène ~6x plus rapide.
-- **Encodeurs cinéma et pipeline GPU 10 bits** : FFmpeg optionnel (`PINEPAPER_ALLOW_FFMPEG=1`) ajoute `--encoder x264`, `x265` et le véritable mode 10 bits bout en bout `x265-10bit --bit-depth 10` (`RGBA16F` -> `yuv420p10le`, BT.709), flou de mouvement en lumière linéaire GPU (`motionBlur: "auto"`), tramage (dithering) des dégradés, anti-banding et WebM VP9 alpha.
-- **World3D, rigs de personnages, LaTeX et contrôle qualité** : éclairage PBR/IBL, champs de cubes instanciés, démarches articulées et expressions `pinepaper_stick`, LaTeX natif (`pinepaper_equation`), outils artisanaux sashiko/tissage, kits de marque, kits d'interface et audits WCAG contraste/flash.
-- **Sécurité et durcissement hors ligne** : exécution de code (`PINEPAPER_ALLOW_CODE`), lecture de fichiers locaux (`PINEPAPER_ALLOW_LOCAL_FILES`) et FFmpeg restent désactivés par défaut ; détection automatique de PinePaper Desktop hors ligne (`PINEPAPER_OFFLINE=1`) ; proxy navigateur isolé, protection SSRF IPv6 et validateurs résistants aux ReDoS.
+- **Ouvrir les compétences MIT, Slim Toolkits et Cloud Pro Discovery**: Par défaut, `minimal` (~20 outils) et `lane` (8 outils, jusqu'à 95,7% de moins de jetons `tools/list`) avec 18 faisceaux `skills/<name>/SKILL.md` sous licence MIT, la découverte `cloudCatalog` pour les compétences commerciales de Cloud Pro (`cloud.pinepaper.studio`), le mode fil `verbose` déprécié cartographié à `compact` et les réponses compactes par lots/avertissements (groupage `firstKeyWarning` et exécution par lots `operationsFile`).
+- **Motion cinétique multi-bête, fiabilité CLI et daemon chaud**: Chorégraphie de la typographie cinétique à 4 temps (`duration: 0` beats durs-cut), avertissements d'opération-compte par lots de CLI (`batch_op_count_high`), déclaration d'exportation parallèle déterministe du premier segment, réécriture du chemin d'exportation déplacé `resource_link` et un démon de navigateur persistant `--warm` (~6x boot de scène plus rapide).
+- **Encodeurs cinéma-grade et pipeline GPU 10 bits**: FFmpeg opt-in (`PINEPAPER_ALLOW_FFMPEG=1`) ajoute `--encoder x264`, `x265` et `x265-10bit --bit-depth 10` de bout en bout 10 bits (`RGBA16F` -> `yuv420p10le`, BT.709), le flou de mouvement de lumière linéaire GPU (`motionBlur: "auto"`), la dilution, le débandage des gradients et VP9 alpha WebM.
+- **World3D, Rigs de caractères, LaTeX & Revue**: Ajout d'éclairage PBR/IBL, de champs cubes en instance, d'expressions articulées `pinepaper_stick`, de LaTeX natif (`pinepaper_equation`), d'outils d'artisanat sachiko/weave, de kits de marque, de kits d'interface utilisateur, d'exportations de TVC SIMID 1.2 / VAST 4.2 et d'audits WCAG contrast/flash.
+- **Sécurité et durcissement hors ligne**: L'exécution de code (`PINEPAPER_ALLOW_CODE`), les lectures de fichier local (`PINEPAPER_ALLOW_LOCAL_FILES`) et FFmpeg restent désactivées par défaut; auto-découverte hors ligne PinePaper Desktop (`PINEPAPER_OFFLINE=1`); pilonné le proxy du navigateur isolé, les gardes SSRF IPv6 et les validateurs de sécurité ReDoS.
 
 ## Local ou hébergé
 
-**L'exécution locale est gratuite, privée et complète.** Tous les outils d'animation, vectoriels, 3D, diagrammes et export vidéo fonctionnent sans compte ni crédits. Nécessite Node 22.13+, votre navigateur Chrome/Edge/Brave existant (ou `puppeteer`) et ~1 Go de RAM pendant un rendu. Installez FFmpeg en option si vous avez besoin du réencodage `x264` / `x265-10bit` / Linux AAC (`PINEPAPER_ALLOW_FFMPEG=1`).
+**L'exécution locale est gratuite, privée et complète.** Tous les outils d'animation, vectoriels, 3D, diagrammes et d'export vidéo fonctionnent sans compte ni crédits. Nécessite Node 22.13+, votre Chrome/Edge/Brave existant (ou `puppeteer`) et ~1 Go de RAM pendant le rendu. Installez FFmpeg en option si vous avez besoin du réencodage `x264` / `x265-10bit` / Linux AAC (`PINEPAPER_ALLOW_FFMPEG=1`).
 
-**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) exécute le même serveur dans le cloud** via HTTP sans installation locale ni navigateur, avec facturation à l'usage par crédits (via `PINEPAPER_API_KEY` optionnel), réparation automatique de code et encodage FFmpeg côté serveur.
+**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) exécute le même serveur dans le cloud** sur HTTP avec zéro installation locale ou navigateur, facturation basée sur le crédit (via `PINEPAPER_API_KEY` en option), réparation de code automatique, et encodage côté serveur FFmpeg.
 
-## En savoir plus
+## Plus
 
-Consultez l'[English README](README.md) pour la référence complète des **184 outils**, le guide des tokens de toolkits et le catalogue des relations. Lisez `pinepaper://docs/agent-guide` ou `skills/` pour les workflows d'agents.
+Voir le [ReadME](README.md) pour la référence complète des 184 outils, le guide tool token et le catalogue des relations. Lire `pinepaper://docs/agent-guide` ou `skills/` pour les workflows d'agents.
 
 Licence MIT · [pinepaper.studio](https://pinepaper.studio)
