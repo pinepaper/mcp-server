@@ -74,6 +74,43 @@ function parseAngleToken(token: string): number | null {
   return null;
 }
 
+const RADIAL_EXTENTS = new Set(['closest-side', 'closest-corner', 'farthest-side', 'farthest-corner']);
+const RADIAL_POS_KEYWORDS = new Set(['left', 'right', 'top', 'bottom', 'center']);
+
+function isRadialPosToken(w: string): boolean {
+  return RADIAL_POS_KEYWORDS.has(w) || /^[+-]?(?:\d+\.?\d*|\.\d+)(?:%|px)?$/.test(w);
+}
+
+/**
+ * Validate CSS radial gradient geometry prefixes without nested quantifiers:
+ * supports shape (circle|ellipse), extent keyword, and optional "at <x> [<y>]".
+ */
+function isRadialPrefixToken(token: string): boolean {
+  const words = token.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 6) return false;
+  let i = 0;
+  let matched = false;
+  if (words[i] === 'circle' || words[i] === 'ellipse') {
+    matched = true;
+    i++;
+  }
+  if (i < words.length && RADIAL_EXTENTS.has(words[i]!)) {
+    matched = true;
+    i++;
+  }
+  if (i < words.length && words[i] === 'at') {
+    i++;
+    if (i >= words.length || !isRadialPosToken(words[i]!)) return false;
+    i++;
+    if (i < words.length) {
+      if (!isRadialPosToken(words[i]!)) return false;
+      i++;
+    }
+    matched = true;
+  }
+  return matched && i === words.length;
+}
+
 function parseStopToken(token: string): { color: string; offset: number | null } | null {
   if (!token) return null;
   // Find the last top-level space (outside rgb(...)/hsl(...)) to separate optional stop offset.
@@ -145,6 +182,8 @@ export function parseGradientString(value: string): ParsedGradientShorthand | nu
       angle = parsedAngle;
       stopStart = 1;
     }
+  } else if (type === 'radial' && parts.length >= 3 && parseStopToken(parts[0]!) === null && isRadialPrefixToken(parts[0]!)) {
+    stopStart = 1;
   }
 
   const rawStops = parts.slice(stopStart);

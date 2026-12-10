@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
+import { parseGradientString } from '../../types/gradient-shorthand.js';
 import { codeGenerator, normalizeBatchDashAliases } from '../../types/code-generator.js';
 import { handleToolCall, engineReceipts } from '../../tools/handlers.js';
 
@@ -851,5 +852,88 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
         sampleItemIds: ['item_1', 'item_2', 'item_3'],
       },
     ]);
+  });
+
+  it('parseGradientString and AgentBatchExecuteInputSchema accept radial shape/extent/position prefixes and reject bogus ones', () => {
+    expect(parseGradientString('radial(circle, #fde68a, transparent)')?.stops).toHaveLength(2);
+    expect(parseGradientString('radial-gradient(ellipse at 50% 40%, #f59e0b 0%, #111827 100%)')?.stops).toHaveLength(2);
+    expect(parseGradientString('radial(closest-side at center, rgba(255,200,120,0.4), transparent)')?.stops).toHaveLength(2);
+    expect(parseGradientString('radial(bogus, #fff, #000)')).toBeNull();
+
+    expect(
+      AgentBatchExecuteInputSchema.safeParse({
+        operations: [
+          { type: 'set_background', backgroundColor: 'radial(circle at 30% 40%, #fde68a, transparent)' },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      AgentBatchExecuteInputSchema.safeParse({
+        operations: [
+          { type: 'set_background', backgroundColor: 'radial(bogus, #fff, #000)' },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('pinepaper_agent_batch_execute preserves result.export even when out-of-bounds items append boundsWarning', async () => {
+    const fakeMp4 = Buffer.from('00000018667479706d703432', 'hex').toString('base64');
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async (code: string) => {
+        if (code.includes('agent_clear') || code.includes('clearCanvas')) {
+          return { success: true, result: { cleared: true } };
+        }
+        if (code.includes('exportVideo') || code.includes('exportForPlatform') || code.includes('quickExport')) {
+          return {
+            success: true,
+            result: {
+              success: true,
+              format: 'mp4',
+              data: fakeMp4,
+              video: { duration: 4, fps: 30, codec: 'h264', frames: { fed: 120, distinct: 120 } },
+            },
+          };
+        }
+        return {
+          success: true,
+          result: {
+            success: true,
+            itemIds: ['item_1'],
+            failedCount: 0,
+            results: [{ index: 0, success: true, result: { itemId: 'item_1', type: 'ellipse' } }],
+          },
+        };
+      },
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        clearCanvas: true,
+        operations: [
+          { type: 'set_canvas_size', width: 1280, height: 720 },
+          { type: 'create', itemType: 'ellipse', position: { x: -30, y: 240 }, properties: { width: 100, height: 40, fillColor: '#fff' } },
+        ],
+        export: { format: 'mp4', duration: 4, fps: 30, outputPath: 'oob_export_out.mp4' },
+      },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: controller as never,
+        staleBuildChecked: true,
+      } as never,
+    );
+    expect(res.isError).toBeFalsy();
+    const text = (res.content?.[0] as { text: string }).text;
+    const warnIdx = text.indexOf('\n\nWARNING:');
+    expect(warnIdx).toBeGreaterThan(0);
+    const parsed = JSON.parse(text.slice(0, warnIdx)) as {
+      result: { export?: { success: boolean; filePath?: string; format?: string } };
+    };
+    expect(parsed.result.export?.success).toBe(true);
+    expect(parsed.result.export?.format).toBe('mp4');
+    expect(parsed.result.export?.filePath?.endsWith('/oob_export_out.mp4')).toBe(true);
+    expect(text.slice(warnIdx)).toContain('positioned outside canvas bounds');
   });
 });

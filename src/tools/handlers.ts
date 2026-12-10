@@ -5782,14 +5782,6 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        // Append bounds warning if any
-        if (boundsWarning && batchResult.content && batchResult.content.length > 0) {
-          const firstContent = batchResult.content[0] as TextContent;
-          if (firstContent.type === 'text') {
-            firstContent.text += boundsWarning;
-          }
-        }
-
         // Optional single-round-trip export after batch succeeds with 0 failures
         if (input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError) {
           const first = batchResult.content?.[0];
@@ -5839,6 +5831,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   : JSON.stringify(parsedReply);
               }
             }
+          }
+        }
+
+        // Append bounds warning if any (after JSON export summary injection)
+        if (boundsWarning && batchResult.content && batchResult.content.length > 0) {
+          const firstContent = batchResult.content[0] as TextContent;
+          if (firstContent.type === 'text') {
+            firstContent.text += boundsWarning;
           }
         }
 
