@@ -386,6 +386,9 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Hardware 10-bit HEVC on NVIDIA and Linux GPUs:** the `hevc-nvenc-10bit` (NVIDIA, Linux and Windows) and `hevc-vaapi-10bit` (Linux VA-API) encodings join `hevc-vt-10bit`. Each falls back to `libx265` Main 10 where its encoder is not available, and says so. With `PINEPAPER_HEVC_HW=1`, `x265-10bit` uses whichever of them the machine has.
 - **`pinepaper-mcp render` keeps the browser warm in an interactive terminal:** a run started from a terminal leaves its browser running for the next one (it stops after the idle timeout). `--no-warm` or `PINEPAPER_AUTO_DAEMON=0` turns that off; scripts and CI are unchanged.
 - **`lane`, `edit` and `starter` toolkits load more tools on request:** `pinepaper_set_toolkit { load }` adds named tools on top of them, as it does for the other toolkits.
+- **Shorter replies:** export replies carry what a caller reads (the file, its size, the video's duration, fps, codec, colour, deband, frame counts, GIF timing, and the warnings) instead of the whole studio result, and batch replies drop the echo of what was sent. Lint warnings are grouped by code. `PINEPAPER_VERBOSE=1` returns the full result.
+- **`operationsFile` for `pinepaper_agent_batch_execute`:** the operations can be read from a JSON file (an array, or `{ operations: [...] }`, up to 10 MB) in the export folder, or in the working folder when local files are allowed, instead of being sent inline.
+- **`set_background` takes a gradient** (`"linear(...)"` / `"radial(...)"`), batch runs `camera_animates`, and a custom relation's `params` may give bare defaults (`{ amount: 0.5 }`).
 - **A character part is not hidden by a channel it never uses:** a transform channel that rests at 0 (an opacity or scale held for an entrance) no longer sets that part to 0 when no beat drives the channel, so the part stays visible.
 
 ## What's new in 1.7.6

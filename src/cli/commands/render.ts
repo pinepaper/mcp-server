@@ -3,7 +3,7 @@
  * into MP4, WebM, GIF, APNG, SVG, PNG, PDF, or standalone HTML.
  */
 
-import { copyFileSync, mkdirSync, statSync, writeFileSync } from '../../utils/fs.js';
+import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
 import { sha256OfFile } from '../../tools/export-file-receipt.js';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -335,6 +335,11 @@ export const renderCommand: CliCommand = {
         if (desiredOut && resolve(desiredOut) !== resolve(dataObj.filePath)) {
           mkdirSync(dirname(desiredOut), { recursive: true });
           copyFileSync(dataObj.filePath, desiredOut);
+          try {
+            rmSync(dataObj.filePath, { force: true });
+          } catch {
+            /* ignore temp auto-file cleanup failure */
+          }
           finalPath = desiredOut;
         }
         const st = statSync(finalPath);

@@ -9599,6 +9599,10 @@ EXAMPLE — Animated sky scene with timed reveals:
           },
           description: 'Array of operations to execute in order',
         },
+        operationsFile: {
+          type: 'string',
+          description: 'Optional path to a JSON file ({operations:[...]} or [...]) inside the export folder (or cwd/PINEPAPER_ASSET_DIRS with PINEPAPER_ALLOW_LOCAL_FILES=1). Use instead of inline operations for dense scenes emitted by a script.',
+        },
         atomic: {
           type: 'boolean',
           description: 'If true, all operations succeed or all fail (default: true)',
@@ -9612,7 +9616,6 @@ EXAMPLE — Animated sky scene with timed reveals:
           description: 'One result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every id; resultsOmitted counts them); failures and anything with a note are kept.',
         },
       },
-      required: ['operations'],
     },
   },
 
