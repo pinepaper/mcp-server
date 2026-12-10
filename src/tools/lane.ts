@@ -39,16 +39,15 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear (default), easeIn, easeOut, easeInOut, easeOutBack, easeInOutCubic, easeOutBounce, spring, hold. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd (0→1).`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files.
+export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files in minimal round-trips.
 
-WORKFLOW:
-1. pinepaper_agent_batch_execute: author the ENTIRE scene (canvas size, background, items, keyframes/timeline, filters and relations) in ONE batch call — do not split into multiple tiny batches. For dense procedural/organic scenes when shell access is available, write ./scene.batch.json into the export dir with a short script and pass {operationsFile:"scene.batch.json"} instead of hand-typing 20 KB of inline JSON args. Otherwise use create_many / keys / timeline / pattern.
-2. pinepaper_lint_scene: inspect layout warnings/relations once before exporting.
-3. pinepaper_agent_export: export the requested MP4/WebM/GIF directly in one pass — NEVER loop on format:"png" previews or run multi-export MP4 tweak loops.
-Prompt fidelity: NEVER add titles, headlines, captions, or labels unless the prompt explicitly asks for text.
-Use pinepaper_keyframe_animate to re-key one item; pinepaper_event for timed/click events (bound in batch); pinepaper_clear_canvas to reset ids to item_1.
-Use relation ops (time_expression or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for continuous math motion.
-Units: px top-left, y down; seconds; degrees; "#rrggbb" or gradient string "linear(180deg,#a,#b)". Atomic batch rolls back created items on failure; report errors cleanly. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
+WORKFLOW (1-call pipeline):
+1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops.
+2. Call pinepaper_agent_batch_execute ONCE with { clearCanvas: true, operationsFile: "scene.batch.json", export: { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" } } (batch + clear + export + 2x2 contact sheet in ONE turn; omit separate pinepaper_clear_canvas, pinepaper_lint_scene, PNG previews, or shell cp/ffmpeg calls).
+3. Visually inspect sheet.png once; run at most 1 targeted polish pass only if a real defect appears.
+Craft & Prompt fidelity: NEVER add titles/captions/labels unless explicitly asked. Left-aligned labels: set justification:"left" and anchor:"top-left". Dashboards: asymmetric bento hierarchy + strokeDashArray/strokeDashOffset draw-on curves (no solid opaque curtain rectangles hiding charts), circular arc gauges, staggered entrances.
+Use relation ops (camera_animates, time_expression, or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for smooth continuous/camera motion.
+Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
 
 interface LaneTool {
   description: string;
@@ -155,6 +154,22 @@ Tips: NEVER add unrequested titles/text; set_background takes "#rrggbb" or "line
           },
         },
         operationsFile: { type: 'string' },
+        clearCanvas: { type: 'boolean' },
+        export: {
+          type: 'object',
+          properties: {
+            format: { type: 'string' },
+            duration: { type: 'number' },
+            fps: { type: 'number' },
+            quality: { type: 'string', enum: ['draft', 'standard', 'high'] },
+            platform: { type: 'string' },
+            encoder: { type: 'string' },
+            bitDepth: { type: 'number' },
+            outputPath: { type: 'string' },
+            contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+          },
+          additionalProperties: true,
+        },
         atomic: { type: 'boolean' },
       },
     },
@@ -215,6 +230,8 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
         deterministic: { type: 'boolean' },
         allowStaleBuild: ALLOW_STALE_BUILD_PROPERTY,
         perScene: { type: 'boolean' },
+        outputPath: { type: 'string' },
+        contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
       },
       required: ['format'],
     },

@@ -5,7 +5,7 @@
 
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
-import { sha256OfFile } from '../../tools/export-file-receipt.js';
+import { createVideoContactSheet, sha256OfFile } from '../../tools/export-file-receipt.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
@@ -47,6 +47,7 @@ OPTIONS:
   --allow-local-files       Let the render read local files (a saved .pinepaper.json project, image paths); off by default
   --allow-stale-build       Export even if the studio page is on an old build (default: refused, nothing exported)
   --studio-url <url>        Override Studio URL
+  --sheet, --contact-sheet <path>  Write a 2x2 4-frame preview PNG sheet from rendered video (requires PINEPAPER_ALLOW_FFMPEG=1)
   --json                    Emit machine-readable JSON output
   -h, --help                Show help`;
 
@@ -143,6 +144,8 @@ export const renderCommand: CliCommand = {
       'allow-local-files': { type: 'boolean' },
       'allow-stale-build': { type: 'boolean' },
       'studio-url': { type: 'string' },
+      sheet: { type: 'string' },
+      'contact-sheet': { type: 'string' },
     });
     if (parsed.kind !== 'ok') return parsed.code;
 
@@ -206,6 +209,9 @@ export const renderCommand: CliCommand = {
       if (!confined.ok) return failWith(parsed.json, 'render', confined.error, 1);
       desiredOut = confined.path;
     }
+
+    const explicitSheet = strFlag(parsed.parsed.flags, 'sheet') || strFlag(parsed.parsed.flags, 'contact-sheet');
+    const desiredSheet = explicitSheet ? resolve(explicitSheet) : null;
 
     // Fail-fast Canonical IR + assets.lock verification BEFORE launching Chrome
     const lockFlag = strFlag(parsed.parsed.flags, 'lock');
@@ -299,6 +305,8 @@ export const renderCommand: CliCommand = {
             sha256,
             frameDigest: undefined as string | undefined,
             frames: undefined as number | undefined,
+            contactSheetPath: undefined as string | undefined,
+            contactSheetWarning: undefined as string | undefined,
             ...renderReceipt(extRes.data as Record<string, unknown> | null),
             loadMs: loaded.loadMs,
             exportMs: Date.now() - expStart,
@@ -348,12 +356,21 @@ export const renderCommand: CliCommand = {
         }
         const receipt = (dataObj.file ?? {}) as { sha256?: string; bytes?: number; frameDigest?: string; frames?: number };
         const sha = receipt.sha256 || (await sha256OfFile(finalPath)).sha256;
+        let contactSheetPath: string | undefined;
+        let contactSheetWarning: string | undefined;
+        if (desiredSheet && (format === 'mp4' || format === 'webm' || format === 'gif')) {
+          const sheetRes = await createVideoContactSheet(finalPath, desiredSheet, duration ?? 4);
+          if (sheetRes.ok) contactSheetPath = sheetRes.sheetPath;
+          else contactSheetWarning = sheetRes.reason;
+        }
         return {
           ok: true as const,
           outputPath: finalPath,
           format,
           bytes: st.size,
           sha256: sha,
+          ...(contactSheetPath ? { contactSheetPath } : {}),
+          ...(contactSheetWarning ? { contactSheetWarning } : {}),
           frameDigest: receipt.frameDigest,
           frames: receipt.frames,
           warning: dataObj.warning,
@@ -379,6 +396,8 @@ export const renderCommand: CliCommand = {
       }
 
       console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath}`);
+      if (result.contactSheetPath) console.log(`  Sheet:  ${result.contactSheetPath}`);
+      if (result.contactSheetWarning) console.log(`  Warn:   contactSheet skipped (${result.contactSheetWarning})`);
       if (lockVerified) console.log(`  Lock:   verified (${resolvedLockPath})`);
       for (const lw of lockWarnings) console.log(`  Warn:   ${lw}`);
       console.log(`  Size:   ${(result.bytes / 1024).toFixed(1)} KB (${result.bytes} bytes)`);

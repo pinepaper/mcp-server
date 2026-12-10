@@ -696,4 +696,71 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     const editBody = JSON.parse((editOnly.content?.[0] as { text: string }).text) as { result: { edit: { relations: unknown[] } } };
     expect(editBody.result.edit.relations).toHaveLength(12);
   });
+
+  it('resolveExportSubpath confines paths strictly inside exportDir', async () => {
+    const { resolveExportSubpath } = await import('../../utils/contact-sheet.js');
+    const okRel = resolveExportSubpath('sub/sheet.png');
+    expect(okRel.ok).toBe(true);
+    const badRel = resolveExportSubpath('../escape.mp4');
+    expect(badRel.ok).toBe(false);
+    const badAbs = resolveExportSubpath('/etc/passwd');
+    expect(badAbs.ok).toBe(false);
+  });
+
+  it('pinepaper_agent_batch_execute supports clearCanvas + export in one call', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const executedCodes: string[] = [];
+    const fakeMp4 = Buffer.from('00000018667479706d703432', 'hex').toString('base64');
+    const controller = {
+      connected: true,
+      executeCode: async (code: string) => {
+        executedCodes.push(code);
+        if (code.includes('agent_clear') || code.includes('clearCanvas')) {
+          return { success: true, result: { cleared: true } };
+        }
+        if (code.includes('exportVideo') || code.includes('exportForPlatform') || code.includes('quickExport')) {
+          return {
+            success: true,
+            result: {
+              success: true,
+              format: 'mp4',
+              data: fakeMp4,
+              video: { duration: 4, fps: 30, codec: 'h264', frames: { fed: 120, distinct: 120 } },
+            },
+          };
+        }
+        return {
+          success: true,
+          result: {
+            success: true,
+            itemIds: ['item_1'],
+            failedCount: 0,
+            results: [{ index: 0, success: true, result: { itemId: 'item_1', type: 'circle', position: { x: 100, y: 100 } } }],
+          },
+        };
+      },
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        clearCanvas: true,
+        operations: [{ type: 'create', itemType: 'circle', position: { x: 100, y: 100 }, properties: { radius: 20, fillColor: '#fff' } }],
+        export: { format: 'mp4', duration: 4, fps: 30, outputPath: 'single_call_out.mp4' },
+      },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: controller,
+        staleBuildChecked: true,
+      } as never,
+    );
+    expect(res.isError).toBeFalsy();
+    const parsed = JSON.parse((res.content?.[0] as { text: string }).text) as {
+      result: { export?: { success: boolean; filePath?: string; format?: string } };
+    };
+    expect(parsed.result.export?.success).toBe(true);
+    expect(parsed.result.export?.format).toBe('mp4');
+    expect(parsed.result.export?.filePath?.endsWith('/single_call_out.mp4')).toBe(true);
+    expect(executedCodes.length).toBeGreaterThanOrEqual(3);
+  });
 });

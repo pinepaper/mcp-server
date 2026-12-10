@@ -425,3 +425,39 @@ export async function deliverAacIfOpus(filePath: string, format: string, exportR
   }
   return { action: 'kept-opus', note: `the audio is Opus (this browser has no AAC encoder; Chromium on Linux has none). The file plays in browsers; WhatsApp and many players reject it. The server re-encodes it to AAC when it may run FFmpeg. ${why}. Or do it yourself: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.` };
 }
+
+/**
+ * Render a 2x2 contact sheet (4 evenly sampled frames scaled to 640px wide) from a video file.
+ * Runs exclusively through this module's lazy FFmpeg runner behind PINEPAPER_ALLOW_FFMPEG / mcp-ffmpeg.
+ */
+export async function createVideoContactSheet(
+  videoPath: string,
+  sheetPath: string,
+  durationSec = 4,
+): Promise<{ ok: true; sheetPath: string } | { ok: false; reason: string }> {
+  if (!(await hasFfmpeg())) {
+    return { ok: false, reason: (await ffmpegUnavailableWhy()) ?? FFMPEG_HOW_TO };
+  }
+  const { dirname } = await import('node:path');
+  const { mkdirSync } = await import('../utils/fs.js');
+  const d = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 4;
+  const times = [0.1, 0.38, 0.66, 0.9].map((f) => Math.max(0, d * f).toFixed(3));
+  const absVideo = resolvePath(videoPath);
+  const absSheet = resolvePath(sheetPath);
+  mkdirSync(dirname(absSheet), { recursive: true });
+  const r = await run('ffmpeg', [
+    '-y',
+    '-ss', times[0]!, '-i', absVideo,
+    '-ss', times[1]!, '-i', absVideo,
+    '-ss', times[2]!, '-i', absVideo,
+    '-ss', times[3]!, '-i', absVideo,
+    '-filter_complex',
+    '[0:v]scale=640:-2[a];[1:v]scale=640:-2[b];[2:v]scale=640:-2[c];[3:v]scale=640:-2[d];[a][b]hstack=inputs=2[top];[c][d]hstack=inputs=2[bot];[top][bot]vstack=inputs=2',
+    '-frames:v', '1',
+    absSheet,
+  ], 30_000);
+  if (!r.ok) {
+    return { ok: false, reason: r.stderr.trim() || 'ffmpeg contact sheet generation failed' };
+  }
+  return { ok: true, sheetPath: absSheet };
+}

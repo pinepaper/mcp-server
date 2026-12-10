@@ -192,7 +192,7 @@ import {
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
 import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
@@ -201,9 +201,10 @@ import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studio
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
-import { writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
+import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
+import { defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
-import { join, extname, resolve, isAbsolute } from 'node:path';
+import { dirname, join, extname, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -1425,6 +1426,53 @@ export async function loadBatchOperationsFile(
     };
   }
   return { error: `operationsFile "${rawPath}" must contain { "operations": [...] } or a JSON array of operations.` };
+}
+
+async function finalizeSavedExportOutputs(
+  res: CallToolResult,
+  input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
+  resolvedOutTarget: string | null,
+  resolvedSheetTarget: string | null,
+): Promise<CallToolResult> {
+  if (res.isError || !res.structuredContent || typeof res.structuredContent !== 'object') {
+    return res;
+  }
+  const sc = res.structuredContent as Record<string, unknown>;
+  let filePath = typeof sc.filePath === 'string' ? sc.filePath : null;
+  if (!filePath) return res;
+
+  let changedText = '';
+  if (resolvedOutTarget && resolve(resolvedOutTarget) !== resolve(filePath)) {
+    await mkdir(dirname(resolvedOutTarget), { recursive: true });
+    await copyFile(filePath, resolvedOutTarget);
+    await unlink(filePath).catch(() => undefined);
+    filePath = resolvedOutTarget;
+    sc.filePath = resolvedOutTarget;
+    changedText += `\nSavedTo: ${resolvedOutTarget}`;
+  }
+
+  const fmt = String(sc.format || input.format || '').toLowerCase();
+  if (input.contactSheet && (fmt === 'mp4' || fmt === 'webm' || fmt === 'gif')) {
+    const targetSheet = resolvedSheetTarget || defaultContactSheetPath(filePath);
+    const vid = sc.video as { duration?: unknown } | undefined;
+    const dur = Number(vid?.duration ?? input.duration ?? 4);
+    const sheetRes = await createVideoContactSheet(filePath, targetSheet, Number.isFinite(dur) ? dur : 4);
+    if (sheetRes.ok) {
+      sc.contactSheetPath = sheetRes.sheetPath;
+      changedText += `\nContactSheet: ${sheetRes.sheetPath}`;
+    } else {
+      sc.contactSheetNote = sheetRes.reason;
+      changedText += `\nContactSheet: skipped (${sheetRes.reason})`;
+    }
+  }
+
+  if (changedText && res.content && res.content[0] && res.content[0].type === 'text') {
+    const t = res.content[0] as TextContent;
+    t.text = resolvedOutTarget
+      ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`)}${changedText}`
+      : `${t.text}${changedText}`;
+  }
+  return res;
 }
 
 export function compactExportStructured(cleanResult: Record<string, unknown>): Record<string, unknown> {
@@ -5443,6 +5491,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
         const batchOperations = input.operations;
+        const execMode = options.executionMode ?? getExecutionMode();
+        if (input.clearCanvas === true && execMode !== 'code' && options.executeInBrowser) {
+          const clearRes = await handleToolCall('pinepaper_clear_canvas', {}, options);
+          if (clearRes.isError) return clearRes;
+        }
 
         // Ontology preflight — catch typos in itemType/relationType/
         // effectType/generatorName before generating JS, so the LLM gets a
@@ -5540,7 +5593,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        const code = codeGenerator.generateAgentBatchExecute(input);
+        const rawBatchCode = codeGenerator.generateAgentBatchExecute(input);
+        const code = input.clearCanvas === true && execMode === 'code'
+          ? `app.clearCanvas();\n${rawBatchCode}`
+          : rawBatchCode;
         const description = `Batch executed ${batchOperations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
           + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
 
@@ -5699,6 +5755,58 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const firstContent = batchResult.content[0] as TextContent;
           if (firstContent.type === 'text') {
             firstContent.text += boundsWarning;
+          }
+        }
+
+        // Optional single-round-trip export after batch succeeds with 0 failures
+        if (input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError) {
+          const first = batchResult.content?.[0];
+          let parsedReply: Record<string, unknown> | null = null;
+          let failedCount = 0;
+          if (first && first.type === 'text') {
+            try {
+              parsedReply = JSON.parse(first.text) as Record<string, unknown>;
+              const resObj = (parsedReply.result ?? parsedReply) as Record<string, unknown>;
+              failedCount = typeof resObj.failedCount === 'number' ? resObj.failedCount : 0;
+            } catch { /* non-JSON reply */ }
+          }
+          if (failedCount === 0) {
+            const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
+              ...options,
+              saveToFile: true,
+              staleBuildChecked: true,
+            });
+            const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
+              ? expRes.structuredContent
+              : undefined) as Record<string, unknown> | undefined;
+            const exportSummary = expRes.isError
+              ? {
+                success: false,
+                error: expRes.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed',
+              }
+              : {
+                success: true,
+                ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
+                ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
+                ...(sc?.format !== undefined ? { format: sc.format } : {}),
+                ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
+                ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
+                ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
+                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
+                ...(sc?.video ? { video: sc.video } : {}),
+              };
+            if (expRes.isError) batchResult.isError = true;
+            if (parsedReply) {
+              const target = (parsedReply.result && typeof parsedReply.result === 'object'
+                ? parsedReply.result
+                : parsedReply) as Record<string, unknown>;
+              target.export = exportSummary;
+              if (first && first.type === 'text') {
+                first.text = env('PINEPAPER_VERBOSE') === '1'
+                  ? JSON.stringify(parsedReply, null, 2)
+                  : JSON.stringify(parsedReply);
+              }
+            }
           }
         }
 
@@ -5884,6 +5992,23 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             + ' — or webm / apng for alpha in the browser.');
         }
         const input = AgentExportInputSchema.parse(args);
+        let resolvedOutTarget: string | null = null;
+        if (input.outputPath !== undefined) {
+          const rp = resolveExportSubpath(input.outputPath);
+          if (!rp.ok) {
+            return errorResult(ErrorCodes.VALIDATION_ERROR, rp.error, { outputPath: input.outputPath }, { toolName: 'pinepaper_agent_export' });
+          }
+          resolvedOutTarget = rp.fullPath;
+        }
+        let resolvedSheetTarget: string | null = null;
+        if (typeof input.contactSheet === 'string') {
+          const rs = resolveExportSubpath(input.contactSheet);
+          if (!rs.ok) {
+            return errorResult(ErrorCodes.VALIDATION_ERROR, rs.error, { contactSheet: input.contactSheet }, { toolName: 'pinepaper_agent_export' });
+          }
+          resolvedSheetTarget = rs.fullPath;
+        }
+        const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget);
         const bgExecMode = options.executionMode ?? getExecutionMode();
         // ONE EXPORT ON THE PAGE AT A TIME. A background job holds the studio page until its runner finishes; any
         // other export (background or not) would encode on the same page, so it is refused before anything starts.
@@ -5995,13 +6120,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const ctl = options.browserController || getBrowserController();
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected) {
-            return exportPerScene(args as Record<string, unknown>, String(input.format), {
+            const { outputPath: _o, contactSheet: _c, ...segArgs } = args as Record<string, unknown>;
+            return finalize(await exportPerScene(segArgs, String(input.format), {
               exec: (c) => ctl.executeCode(c, false, { bypassGovernor: true }),
               exportOnce: (a) => handleToolCall('pinepaper_agent_export', a, { ...options, staleBuildChecked: true }),
               exportDir: getExportDir(),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
               ffmpegConsent: () => maybeEnsureFfmpegConsent('join per-scene cached video segments cleanly'),
-            });
+            }));
           }
         }
         const explicitParallel = (args as { parallel?: unknown }).parallel;
@@ -6018,10 +6144,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (!ctl.connected) { try { await ctl.connect(); } catch { /* the plain export below reports it */ } }
           if (ctl.connected && typeof (ctl as PinePaperBrowserController).withIsolatedStudioPage === 'function') {
             const autoParallelWorkers = Math.min(3, Math.max(2, Math.floor(cpus().length / 2)));
+            const { outputPath: _o, contactSheet: _c, ...parBaseArgs } = args as Record<string, unknown>;
             const effectiveArgs = autoParallelEligible
-              ? { ...(args as Record<string, unknown>), parallel: autoParallelWorkers }
-              : (args as Record<string, unknown>);
-            return exportParallelSegments(effectiveArgs, wantFormat, {
+              ? { ...parBaseArgs, parallel: autoParallelWorkers }
+              : parBaseArgs;
+            return finalize(await exportParallelSegments(effectiveArgs, wantFormat, {
               exec: (c, takeShot = false, opts = {}) => ctl.executeCode(c, takeShot, opts),
               runWorker: (fn) => (ctl as PinePaperBrowserController).withIsolatedStudioPage(fn),
               generateSegmentCode: (segArgs) => codeGenerator.generateAgentExport(AgentExportInputSchema.parse(segArgs)),
@@ -6035,7 +6162,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               auto: autoParallelEligible,
               minWindowFrames: autoParallelEligible ? 60 : 45,
               ...(autoParallelEligible ? {} : { ffmpegConsent: () => maybeEnsureFfmpegConsent('join parallel rendered video segments') }),
-            });
+            }));
           }
         }
         let code = codeGenerator.generateAgentExport(input);
@@ -6223,13 +6350,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 file: receipt,
                 ...studioEncoderFields(studioEnc),
               };
-              return withEngineReport({
+              return finalize(withEngineReport({
                 structuredContent: boundedStructured(compactExportStructured(cleanResult)),
                 content: [{
                   type: 'text' as const,
                   text: `Export saved to file:\n\nFile: ${filePath}\nFormat: mp4 (10-bit GPU RGBA16F -> yuv420p10le -> libx265 Main10)\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n${studioEncoderLine(studioEnc)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
                 }, exportFileLink(filePath, deliveredSize)],
-              }, yuvRes.report);
+              }, yuvRes.report));
             } finally {
               if (handle) await handle.close().catch(() => undefined);
               await unlink(rawYuvPath).catch(() => undefined);
@@ -6399,13 +6526,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
             const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
-            return withEngineReport({
+            return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
-            }, exportBrowserResult.report);
+            }, exportBrowserResult.report));
           } catch (streamError) {
             // The export is still held — the message says so and names the id,
             // because the bytes are recoverable and re-exporting is not free.
@@ -6438,11 +6565,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const { sccCues: _c, ...rest } = exportResult as Record<string, unknown>;
           void _c;
           const cleanResult = { ...rest, filePath, fileSize, frameRate: '29.97 drop-frame', fidelity: { warnings } };
-          return withEngineReport({ structuredContent: boundedStructured(cleanResult), content: [{ type: 'text' as const, text: `Export saved to file:\n\nFile: ${filePath}\nFormat: scc (CEA-608, CC1, pop-on)\nSize: ${fileSize} bytes\n\nResult: ${JSON.stringify(cleanResult, null, 2)}` }, exportFileLink(filePath, fileSize)] }, exportBrowserResult.report);
+          return finalize(withEngineReport({ structuredContent: boundedStructured(cleanResult), content: [{ type: 'text' as const, text: `Export saved to file:\n\nFile: ${filePath}\nFormat: scc (CEA-608, CC1, pop-on)\nSize: ${fileSize} bytes\n\nResult: ${JSON.stringify(cleanResult, null, 2)}` }, exportFileLink(filePath, fileSize)] }, exportBrowserResult.report));
         }
         if ((format === 'html5-ad' || format === 'playable') && typeof exportResult?.adPage === 'string') {
           try {
-            return withEngineReport(await saveAdExport(exportResult as AdExportResult, input, input.platform || 'auto'), exportBrowserResult.report);
+            return finalize(withEngineReport(await saveAdExport(exportResult as AdExportResult, input, input.platform || 'auto'), exportBrowserResult.report));
           } catch (saveError) {
             return exportStepErrorResult(saveError, 'save', { format });
           }
@@ -6496,7 +6623,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             // missing tracks. It rides the SUCCESS path, which is exactly why
             // it has to be said out loud here rather than left in the JSON.
             const dropNote = (exportResult as { incomplete?: string }).incomplete;
-            return withEngineReport({
+            return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
@@ -6511,7 +6638,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + lintLines(exportResult)
                   + `\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, fileSize)],
-            }, exportBrowserResult.report);
+            }, exportBrowserResult.report));
           } catch (saveError) {
             // A failed save is a failed export, never a success with a note inside it: the step, the path and
             // the reason, and the data stripped so the error is not the size of the video.

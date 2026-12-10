@@ -9603,6 +9603,26 @@ EXAMPLE — Animated sky scene with timed reveals:
           type: 'string',
           description: 'Optional path to a JSON file ({operations:[...]} or [...]) inside the export folder (or cwd/PINEPAPER_ASSET_DIRS with PINEPAPER_ALLOW_LOCAL_FILES=1). Use instead of inline operations for dense scenes emitted by a script.',
         },
+        clearCanvas: {
+          type: 'boolean',
+          description: 'Clear canvas before executing batch operations (avoids a separate pinepaper_clear_canvas round-trip).',
+        },
+        export: {
+          type: 'object',
+          description: 'Optional immediate export options after batch succeeds (e.g. { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" }).',
+          properties: {
+            format: { type: 'string' },
+            duration: { type: 'number' },
+            fps: { type: 'number' },
+            quality: { type: 'string', enum: ['draft', 'standard', 'high'] },
+            platform: { type: 'string' },
+            encoder: { type: 'string' },
+            bitDepth: { type: 'number' },
+            outputPath: { type: 'string' },
+            contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+          },
+          additionalProperties: true,
+        },
         atomic: {
           type: 'boolean',
           description: 'If true, all operations succeed or all fail (default: true)',
@@ -9861,6 +9881,15 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
           minimum: 0.5,
           maximum: 600,
           description: 'Video duration in seconds for mp4/webm/gif (default 5). Max 600 for mp4/webm (past about a minute the file is paged back from the studio\'s export store); GIF is capped at 15 because it has no bitrate target, so size scales with frames × dimensions — use mp4/webm for longer clips. The file has ceil(duration × fps) frames — for an exact count use frames instead. Frame n shows time n / fps, so the last frame shows (frames − 1) / fps, one frame before duration, and a keyframe at exactly t = duration is never drawn (a loop does not repeat its first frame): to end ON a pose, key it one frame early or hold it and export a frame longer. Static formats ignore this. If you set play_timeline to N seconds, pass the same N here.',
+        },
+        outputPath: {
+          type: 'string',
+          minLength: 1,
+          description: 'Relative filename or subpath inside the export folder (e.g. "output.mp4"). Moves the exported file there cleanly instead of keeping an auto-timestamped filename.',
+        },
+        contactSheet: {
+          oneOf: [{ type: 'boolean' }, { type: 'string', minLength: 1 }],
+          description: 'Video exports (mp4/webm/gif): generate a 2x2 4-frame contact sheet PNG for single-read visual inspection (true -> "<stem>_sheet.png", or a relative filename like "sheet.png"; requires PINEPAPER_ALLOW_FFMPEG=1).',
         },
       },
       // Nothing is required: platform defaults to 'auto', which is the canvas's
