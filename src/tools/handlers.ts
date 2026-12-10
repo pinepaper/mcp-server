@@ -22,7 +22,7 @@ import {
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
-import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC } from '../types/code-generator.js';
+import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
@@ -1552,16 +1552,38 @@ export function engineReceipts(report: Record<string, unknown> | undefined | nul
   if (env('PINEPAPER_VERBOSE') === '1') {
     return { calls: Number(r.calls) || 0, byDoor: r.byDoor ?? {}, notes: r.notes };
   }
-  const seen = new Set<string>();
-  const deduped: unknown[] = [];
+  const groups = new Map<string, { firstNote: unknown; rest: Record<string, unknown> | null; count: number; sampleTargets: unknown[] }>();
   for (const note of r.notes) {
-    const key = typeof note === 'string' ? note : JSON.stringify(note);
-    if (!seen.has(key)) {
-      seen.add(key);
-      deduped.push(note);
+    const isPlainObj = Boolean(note) && typeof note === 'object' && !Array.isArray(note);
+    let key: string;
+    let rest: Record<string, unknown> | null = null;
+    let target: unknown;
+    if (isPlainObj) {
+      const { target: noteTarget, ...withoutTarget } = note as Record<string, unknown>;
+      rest = withoutTarget;
+      target = noteTarget;
+      key = JSON.stringify(withoutTarget);
+    } else {
+      key = typeof note === 'string' ? note : JSON.stringify(note);
+    }
+    let g = groups.get(key);
+    if (!g) {
+      g = { firstNote: note, rest, count: 0, sampleTargets: [] };
+      groups.set(key, g);
+    }
+    g.count += 1;
+    if (target !== undefined && g.sampleTargets.length < 3) {
+      g.sampleTargets.push(target);
     }
   }
-  const kept = deduped.slice(0, 8);
+  const kept = [...groups.values()].slice(0, 6).map((g) => {
+    if (g.count === 1 || !g.rest) return g.firstNote;
+    return {
+      ...g.rest,
+      repeatCount: g.count,
+      ...(g.sampleTargets.length ? { sampleTargets: g.sampleTargets } : {}),
+    };
+  });
   const omitted = r.notes.length - kept.length;
   return {
     calls: Number(r.calls) || 0,
@@ -5490,7 +5512,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (!input.operations) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
-        const batchOperations = input.operations;
+        const normalizedOps = normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>);
+        input.operations = normalizedOps as typeof input.operations;
+        const batchOperations = normalizedOps;
         const execMode = options.executionMode ?? getExecutionMode();
         if (input.clearCanvas === true && execMode !== 'code' && options.executeInBrowser) {
           const clearRes = await handleToolCall('pinepaper_clear_canvas', {}, options);
@@ -5678,6 +5702,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   const canCompact = nonEchoKeys.every((k) => {
                     if (k === 'note' || k === 'warning' || k === 'warningCode') return typeof resObj[k] === 'string';
+                    if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
                     if (k === 'font') {
                       const f = resObj.font;
@@ -5699,6 +5724,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     const fam = (resObj.font as { family?: unknown }).family;
                     if (typeof fam === 'string' && fam.length > 0) fontsLoaded.add(fam);
                   }
+                  const hasIgnoredProps = Array.isArray(resObj.ignoredProperties) && resObj.ignoredProperties.length > 0;
+                  if (hasIgnoredProps) {
+                    const msg = typeof resObj.warning === 'string'
+                      ? resObj.warning
+                      : `ignoredProperties: ${(resObj.ignoredProperties as unknown[]).join(', ')}`;
+                    pushWarning({ code: 'ignored_properties', message: msg }, resObj.itemId);
+                  }
                   if (typeof resObj.warningCode === 'string') {
                     const msg = typeof resObj.note === 'string'
                       ? resObj.note
@@ -5706,7 +5738,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     pushWarning({ code: resObj.warningCode, message: msg }, resObj.itemId);
                   } else {
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
-                    if (typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
+                    if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
                   }
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);

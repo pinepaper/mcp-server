@@ -40,6 +40,105 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
 
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+function rewriteDashAliasRecord(v: unknown): unknown {
+  if (!isPlainRecord(v)) return v;
+  const hasArr = v.strokeDashArray !== undefined && v.dashArray === undefined;
+  const hasOff = v.strokeDashOffset !== undefined && v.dashOffset === undefined;
+  if (!hasArr && !hasOff) return v;
+  const copy: Record<string, unknown> = { ...v };
+  if (hasArr) {
+    copy.dashArray = copy.strokeDashArray;
+    delete copy.strokeDashArray;
+  }
+  if (hasOff) {
+    copy.dashOffset = copy.strokeDashOffset;
+    delete copy.strokeDashOffset;
+  }
+  return copy;
+}
+
+/**
+ * Normalize CSS/SVG-style strokeDashArray/strokeDashOffset aliases into Paper.js
+ * dashArray/dashOffset across batch operations without altering explicit keys.
+ */
+export function normalizeBatchDashAliases<T extends ReadonlyArray<Record<string, unknown>>>(ops: T): T {
+  let changed = false;
+  const nextOps = ops.map((op) => {
+    if (!isPlainRecord(op)) return op;
+    const type = op.type;
+    if (type === 'create' || type === 'modify') {
+      const nextProps = rewriteDashAliasRecord(op.properties);
+      if (nextProps === op.properties) return op;
+      changed = true;
+      return { ...op, properties: nextProps };
+    }
+    if (type === 'create_many') {
+      const nextProps = rewriteDashAliasRecord(op.properties);
+      let itemsChanged = false;
+      const nextItems = Array.isArray(op.items)
+        ? op.items.map((item) => {
+            const nextItem = rewriteDashAliasRecord(item);
+            if (nextItem !== item) itemsChanged = true;
+            return nextItem;
+          })
+        : op.items;
+      if (nextProps === op.properties && !itemsChanged) return op;
+      changed = true;
+      return {
+        ...op,
+        ...(nextProps !== op.properties ? { properties: nextProps } : {}),
+        ...(itemsChanged ? { items: nextItems } : {}),
+      };
+    }
+    if (type === 'keyframe_animate') {
+      let kfChanged = false;
+      const nextKeyframes = Array.isArray(op.keyframes)
+        ? op.keyframes.map((kf) => {
+            if (!isPlainRecord(kf)) return kf;
+            const nextProps = rewriteDashAliasRecord(kf.properties);
+            if (nextProps === kf.properties) return kf;
+            kfChanged = true;
+            return { ...kf, properties: nextProps };
+          })
+        : op.keyframes;
+      const nextKeys = rewriteDashAliasRecord(op.keys);
+      if (!kfChanged && nextKeys === op.keys) return op;
+      changed = true;
+      return {
+        ...op,
+        ...(kfChanged ? { keyframes: nextKeyframes } : {}),
+        ...(nextKeys !== op.keys ? { keys: nextKeys } : {}),
+      };
+    }
+    if (type === 'timeline') {
+      let twChanged = false;
+      const nextTweens = Array.isArray(op.tweens)
+        ? op.tweens.map((tw) => {
+            if (!isPlainRecord(tw)) return tw;
+            const nextFrom = rewriteDashAliasRecord(tw.from);
+            const nextVars = rewriteDashAliasRecord(tw.vars);
+            if (nextFrom === tw.from && nextVars === tw.vars) return tw;
+            twChanged = true;
+            return {
+              ...tw,
+              ...(nextFrom !== tw.from ? { from: nextFrom } : {}),
+              ...(nextVars !== tw.vars ? { vars: nextVars } : {}),
+            };
+          })
+        : op.tweens;
+      if (!twChanged) return op;
+      changed = true;
+      return { ...op, tweens: nextTweens };
+    }
+    return op;
+  });
+  return (changed ? nextOps : ops) as T;
+}
+
 /**
  * play_pose_sequence keys with their inline angles in the engine's unit. The tool documents an inline pose as
  * { boneId: angleDeg }, as add_pose_keyframe and stitch_poses take it, and the engine's playPoseSequence reads
@@ -6844,7 +6943,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     }
     // ring / grid / orbit / stagger / patch become the batch's own ops (batch-macros.ts).
     const resolvedOps = validated.operations;
-    const operations = expandBatchMacros(resolvedOps as Array<Record<string, unknown>>) as typeof resolvedOps;
+    const expanded = expandBatchMacros(resolvedOps as Array<Record<string, unknown>>);
+    const operations = normalizeBatchDashAliases(expanded) as typeof resolvedOps;
     const isAtomic = atomic !== false;
     // Fold duplicate keyframe_animate targets so a later op can't silently
     // clobber an earlier track (app.addAnimation replaces, never merges).

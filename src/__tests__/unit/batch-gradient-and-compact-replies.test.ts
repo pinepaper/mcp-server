@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
-import { codeGenerator } from '../../types/code-generator.js';
-import { handleToolCall } from '../../tools/handlers.js';
+import { codeGenerator, normalizeBatchDashAliases } from '../../types/code-generator.js';
+import { handleToolCall, engineReceipts } from '../../tools/handlers.js';
 
 describe('set_background gradient shorthand support', () => {
   it('accepts linear and radial gradient strings on backgroundColor and color alias while still refusing invalid colors', () => {
@@ -762,5 +762,94 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(parsed.result.export?.format).toBe('mp4');
     expect(parsed.result.export?.filePath?.endsWith('/single_call_out.mp4')).toBe(true);
     expect(executedCodes.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('normalizeBatchDashAliases rewrites strokeDashArray/strokeDashOffset to dashArray/dashOffset across ops while leaving explicit keys untouched', () => {
+    const ops = [
+      { type: 'create', itemType: 'path', properties: { pathData: 'M0 0 L100 0', strokeDashArray: [100, 100], strokeDashOffset: 100 } },
+      { type: 'modify', itemId: 'p1', properties: { strokeDashOffset: 0 } },
+      { type: 'keyframe_animate', itemId: 'p1', keyframes: [{ time: 0, properties: { strokeDashOffset: 100 } }], keys: { time: [0, 1], strokeDashArray: [[10, 5], [10, 5]] } },
+      { type: 'timeline', tweens: [{ to: 'p1', from: { strokeDashOffset: 50 }, vars: { strokeDashOffset: 0 } }] },
+      { type: 'create', itemType: 'path', properties: { pathData: 'M0 0 L50 0', dashArray: [8, 4], strokeDashArray: [1, 1], dashOffset: 2, strokeDashOffset: 9 } },
+    ] as Array<Record<string, unknown>>;
+
+    const out = normalizeBatchDashAliases(ops);
+    expect((out[0].properties as Record<string, unknown>).dashArray).toEqual([100, 100]);
+    expect((out[0].properties as Record<string, unknown>).dashOffset).toBe(100);
+    expect((out[0].properties as Record<string, unknown>).strokeDashArray).toBeUndefined();
+    expect((out[1].properties as Record<string, unknown>).dashOffset).toBe(0);
+    expect(((out[2].keyframes as Array<{ properties: Record<string, unknown> }>)[0].properties).dashOffset).toBe(100);
+    expect((out[2].keys as Record<string, unknown>).dashArray).toEqual([[10, 5], [10, 5]]);
+    expect(((out[3].tweens as Array<{ from: Record<string, unknown>; vars: Record<string, unknown> }>)[0].from).dashOffset).toBe(50);
+    expect(((out[3].tweens as Array<{ from: Record<string, unknown>; vars: Record<string, unknown> }>)[0].vars).dashOffset).toBe(0);
+    // Explicit dashArray/dashOffset remain untouched
+    expect((out[4].properties as Record<string, unknown>).dashArray).toEqual([8, 4]);
+    expect((out[4].properties as Record<string, unknown>).dashOffset).toBe(2);
+  });
+
+  it('engineReceipts collapses per-target identical warnings into repeatCount + sampleTargets while keeping singletons unchanged', () => {
+    const singleNote = { door: 'create', target: { id: 'item_1' }, warnings: [{ code: 'font_weight_no_face', message: 'no 300 face' }] };
+    const single = engineReceipts({ receipts: { calls: 1, byDoor: { create: 1 }, notes: [singleNote] } });
+    expect(single).toEqual({ calls: 1, byDoor: { create: 1 }, notes: [singleNote] });
+
+    const manyNotes = Array.from({ length: 10 }, (_, idx) => ({
+      door: 'create',
+      target: { id: `item_${idx + 1}`, name: `NORDIC-${idx}` },
+      warnings: [{ code: 'font_weight_no_face', message: 'fontWeight 300 draws as 400' }],
+    }));
+    const collapsed = engineReceipts({ receipts: { calls: 10, byDoor: { create: 10 }, notes: manyNotes } });
+    expect(collapsed?.notes.length).toBe(1);
+    expect((collapsed?.notes[0] as { repeatCount: number }).repeatCount).toBe(10);
+    expect((collapsed?.notes[0] as { sampleTargets: unknown[] }).sampleTargets.length).toBe(3);
+    expect(collapsed?.notesOmitted).toBe(9);
+  });
+
+  it('pinepaper_agent_batch_execute compacts repeated ignoredProperties results into a grouped warning', async () => {
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: ['item_1', 'item_2', 'item_3'],
+          failedCount: 0,
+          results: [
+            { index: 0, success: true, result: { itemId: 'item_1', ignoredProperties: ['strokeDashArray'], warning: 'strokeDashArray is not read when creating an item.' } },
+            { index: 1, success: true, result: { itemId: 'item_2', ignoredProperties: ['strokeDashArray'], warning: 'strokeDashArray is not read when creating an item.' } },
+            { index: 2, success: true, result: { itemId: 'item_3', ignoredProperties: ['strokeDashArray'], warning: 'strokeDashArray is not read when creating an item.' } },
+          ],
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        operations: [
+          { type: 'create', itemType: 'circle', position: { x: 10, y: 10 }, properties: { radius: 5, fillColor: '#fff' } },
+          { type: 'create', itemType: 'circle', position: { x: 20, y: 20 }, properties: { radius: 5, fillColor: '#fff' } },
+          { type: 'create', itemType: 'circle', position: { x: 30, y: 30 }, properties: { radius: 5, fillColor: '#fff' } },
+        ],
+      },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller as never } as never,
+    );
+    expect(res.isError).toBeFalsy();
+    const parsed = JSON.parse((res.content?.[0] as { text: string }).text) as {
+      result: {
+        results: unknown[];
+        resultsOmitted?: number;
+        warnings?: Array<{ code?: string; message: string; count: number; sampleItemIds?: string[] }>;
+      };
+    };
+    expect(parsed.result.results).toEqual([]);
+    expect(parsed.result.resultsOmitted).toBe(3);
+    expect(parsed.result.warnings).toEqual([
+      {
+        code: 'ignored_properties',
+        message: 'strokeDashArray is not read when creating an item.',
+        count: 3,
+        sampleItemIds: ['item_1', 'item_2', 'item_3'],
+      },
+    ]);
   });
 });
