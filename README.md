@@ -389,6 +389,10 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Shorter replies:** export replies carry what a caller reads (the file, its size, the video's duration, fps, codec, colour, deband, frame counts, GIF timing, and the warnings) instead of the whole studio result, and batch replies drop the echo of what was sent. Lint warnings are grouped by code. `PINEPAPER_VERBOSE=1` returns the full result.
 - **`operationsFile` for `pinepaper_agent_batch_execute`:** the operations can be read from a JSON file (an array, or `{ operations: [...] }`, up to 10 MB) in the export folder, or in the working folder when local files are allowed, instead of being sent inline.
 - **`set_background` takes a gradient** (`"linear(...)"` / `"radial(...)"`), batch runs `camera_animates`, and a custom relation's `params` may give bare defaults (`{ amount: 0.5 }`).
+- **`fog` and `roughen` filters:** `add_filter` takes `fog` (fractal mist: `color`, `frequencyX`, `frequencyY`, `octaves`, `density`, `blur`, `seed`) and `roughen` (organic edge displacement: `scale`, `frequencyX`, `frequencyY`, `octaves`, `blur`, `seed`), on studios that register them.
+- **One batch call can clear, build and export:** `pinepaper_agent_batch_execute` takes `clearCanvas` and export options, so a scene is cleared, made and exported in one call.
+- **Export file names and contact sheets:** `outputPath` saves the export under a name of your choosing inside the export folder, and `contactSheet` writes a 2x2 sheet of four frames from a video (FFmpeg allowed). Both are written only inside the export folder as it is on disk: a symbolic link there does not carry a write outside it.
+- **Connector style** accepts `strokeColor`, `strokeWidth` and `dashArray` for `lineColor`, `lineWidth` and `lineStyle`.
 - **A character part is not hidden by a channel it never uses:** a transform channel that rests at 0 (an opacity or scale held for an entrance) no longer sets that part to 0 when no beat drives the channel, so the part stays visible.
 
 ## What's new in 1.7.6
