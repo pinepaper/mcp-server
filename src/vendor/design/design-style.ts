@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
  * Source:    mcp-cloud/src/services/content-recipes.ts (DesignStyle union only)
- * sha256:    8f041f7b2d42c476015097ee411e4ea50bdcad5c2de4171a9d41e5dd0f69aee6
+ * sha256:    5eb3a6ae9cdc30739180900fbaa2bedf954acfb1cc5e55a42ce6c6ed9b4804ca
  * Generator: scripts/sync-design-systems.mjs
  *
  * Edit the TypeScript upstream and re-run the generator. A hand edit here is
