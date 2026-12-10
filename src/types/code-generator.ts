@@ -10942,7 +10942,7 @@ ${(() => {
     const templatesStr = validated.templates ? JSON.stringify(validated.templates) : '[]';
     const wrapFnBody = (src: string, args: string): string => {
       const trimmed = src.trim();
-      if (/^(?:async\s+)?function\s*(?:\w+)?\s*\(/.test(trimmed) || /^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(trimmed)) {
+      if (/^(?:async\s+)?function(?:\s+[\w$]+)?\s*\(/.test(trimmed) || /^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(trimmed)) {
         return `return (${trimmed})(${args});`;
       }
       return src;
