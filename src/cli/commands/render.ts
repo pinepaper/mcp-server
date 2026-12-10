@@ -11,7 +11,7 @@ import { boolFlag, numFlag, strFlag } from '../args.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
 import { emitJson, extractToolJson, failWith, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
 import { confineManifestPath } from '../safe-path.js';
-import { loadSceneIntoStudio, withCliBrowser } from '../scene-runner.js';
+import { loadSceneIntoStudio, normalizeBatchPayload, withCliBrowser } from '../scene-runner.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 const SUPPORTED_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'svg', 'png', 'pdf', 'html']);
@@ -103,6 +103,25 @@ export function renderReceipt(data: Record<string, unknown> | null | undefined):
     ...(typeof video.bitExact === 'boolean' ? { bitExact: video.bitExact } : {}),
     warnings,
   };
+}
+
+export const BATCH_OP_COUNT_WARNING_THRESHOLD = 600;
+
+export function batchOpCountWarning(input: ResolvedSceneInput): { code: string; message: string } | null {
+  if (input.kind !== 'batch') return null;
+  const ops = normalizeBatchPayload(input.parsed).operations;
+  if (!Array.isArray(ops) || ops.length <= BATCH_OP_COUNT_WARNING_THRESHOLD) return null;
+  return {
+    code: 'batch_op_count_high',
+    message: `Batch contains ${ops.length} operations; pack repeated shapes into create_many, merge static strokes into compound SVG pathData, and target <= 300 ops with timeline globs for faster renders.`,
+  };
+}
+
+function withOpWarning<T extends { warnings: Array<{ code?: string; message: string }> }>(
+  receipt: T,
+  extra: { code?: string; message: string } | null,
+): T {
+  return extra ? { ...receipt, warnings: [...receipt.warnings, extra] } : receipt;
 }
 
 export function timingFor(
@@ -278,6 +297,7 @@ export const renderCommand: CliCommand = {
     const { fps, duration } = timingFor(format, { fps: numFlag(parsed.parsed.flags, 'fps'), duration: numFlag(parsed.parsed.flags, 'duration') }, cfg);
     const deterministic = boolFlag(parsed.parsed.flags, 'deterministic') ?? cfg.deterministic;
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
+    const opWarning = batchOpCountWarning(input);
 
     try {
       const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles, keepWarm }, async (_ctl, handlerOpts) => {
@@ -307,7 +327,7 @@ export const renderCommand: CliCommand = {
             frames: undefined as number | undefined,
             contactSheetPath: undefined as string | undefined,
             contactSheetWarning: undefined as string | undefined,
-            ...renderReceipt(extRes.data as Record<string, unknown> | null),
+            ...withOpWarning(renderReceipt(extRes.data as Record<string, unknown> | null), opWarning),
             loadMs: loaded.loadMs,
             exportMs: Date.now() - expStart,
           };
@@ -374,7 +394,7 @@ export const renderCommand: CliCommand = {
           frameDigest: receipt.frameDigest,
           frames: receipt.frames,
           warning: dataObj.warning,
-          ...renderReceipt(dataObj as Record<string, unknown>),
+          ...withOpWarning(renderReceipt(dataObj as Record<string, unknown>), opWarning),
           loadMs: loaded.loadMs,
           exportMs,
         };

@@ -47,11 +47,13 @@ describe('pinepaper_import_svg answers with what is drawn', () => {
 describe('linear time (not a tight clock: a loaded machine is not a regression)', () => {
   const rep = (unit: string, n: number) => unit.repeat(Math.floor(n / unit.length));
   const time = (f: (s: string) => string, s: string) => { const t0 = performance.now(); f(s); return performance.now() - t0; };
+  const minTime = (f: (s: string) => string, s: string) => Math.min(time(f, s), time(f, s));
   const units = ['<title ', '<foreignObject ', '<a ', '<!--', '<title>', '<![CDATA[', '<g/>'];
   for (const unit of units) {
     it(`${unit}: 4 MB costs at most ~3.5x of 1 MB (doubled for noise), under 2 s`, () => {
       for (const f of [stripSvgForRecord, stripSvgForEcho]) {
-        const small = Math.max(time(f, rep(unit, 1 << 20)), 20), big = time(f, rep(unit, 4 << 20));
+        f(rep(unit, 4096));
+        const small = Math.max(minTime(f, rep(unit, 1 << 20)), 20), big = minTime(f, rep(unit, 4 << 20));
         expect(big).toBeLessThan(2000);
         expect(big / small).toBeLessThan(7);
       }

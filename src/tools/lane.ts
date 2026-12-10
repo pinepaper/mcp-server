@@ -42,7 +42,7 @@ const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: nam
 export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files in minimal round-trips.
 
 WORKFLOW (1-call pipeline):
-1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops. Skip reading mcp.json or inspecting bin/.
+1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops. Skip reading mcp.json or inspecting bin/. Keep batches compact (<= 300 ops): use create_many for particles/bars/speckles and compound SVG pathData for merged strokes instead of 500+ create ops.
 2. Call pinepaper_agent_batch_execute ONCE with { clearCanvas: true, operationsFile: "scene.batch.json", export: { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" } } (batch + clear + export + 2x2 contact sheet in ONE turn; omit separate pinepaper_clear_canvas, pinepaper_lint_scene, PNG previews, or shell cp/ffmpeg calls).
 3. result.export already verifies filePath, fileSize, width, height, fps, durationS, frames, and outputMoves — do NOT run ffprobe, avmediainfo, or ls -la. Inspect sheet.png once and stop immediately if clean (max 1 targeted polish pass only for a real defect).
 Craft & Prompt fidelity: NEVER add titles/captions/labels unless explicitly asked. Left-aligned labels: set justification:"left" and anchor:"top-left". Dashboards: asymmetric bento hierarchy, circular arc gauges, staggered entrances, and native trimEnd (0→1) or dashArray/dashOffset line draw-on curves (no opaque curtain rectangles).

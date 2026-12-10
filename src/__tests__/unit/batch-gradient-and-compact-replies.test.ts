@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'bun:test';
-import { unlinkSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { parseGradientString } from '../../types/gradient-shorthand.js';
 import { codeGenerator, normalizeBatchDashAliases } from '../../types/code-generator.js';
 import { handleToolCall, engineReceipts } from '../../tools/handlers.js';
 import { compileBatchTimelines } from '../../tools/timeline.js';
+import { batchOpCountWarning, BATCH_OP_COUNT_WARNING_THRESHOLD } from '../../cli/commands/render.js';
+import { CLOUD_PRO_SKILLS_CATALOG } from '../../skills/catalog.js';
 
 describe('set_background gradient shorthand support', () => {
   it('accepts linear and radial gradient strings on backgroundColor and color alias while still refusing invalid colors', () => {
@@ -1071,5 +1074,26 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     const lockupTrack = plan!.tracks.find((t) => t.ref === 'lockup-word');
     expect(b1Track?.keyframes.some((k) => (Math.abs(k.time - 0.65) < 0.02 || Math.abs(k.time - 0.651) < 0.02) && k.properties.opacity === 0)).toBe(true);
     expect(lockupTrack?.keyframes.some((k) => Math.abs(k.time - 2.05) < 0.02 || Math.abs(k.time - 2.051) < 0.02)).toBe(true);
+  });
+
+  it('batchOpCountWarning flags batches above threshold and ignores compact batches', () => {
+    const compactOps = Array.from({ length: BATCH_OP_COUNT_WARNING_THRESHOLD }, () => ({ type: 'create', itemType: 'circle' }));
+    const bloatedOps = Array.from({ length: BATCH_OP_COUNT_WARNING_THRESHOLD + 1 }, () => ({ type: 'create', itemType: 'circle' }));
+    expect(batchOpCountWarning({ kind: 'project', filePath: 'a.pp.json', parsed: {} } as never)).toBeNull();
+    expect(batchOpCountWarning({ kind: 'batch', filePath: 'compact.batch.json', parsed: { operations: compactOps } } as never)).toBeNull();
+    const warn = batchOpCountWarning({ kind: 'batch', filePath: 'huge.batch.json', parsed: { operations: bloatedOps } } as never);
+    expect(warn?.code).toBe('batch_op_count_high');
+    expect(warn?.message).toContain(String(BATCH_OP_COUNT_WARNING_THRESHOLD + 1));
+    expect(warn?.message).toContain('create_many');
+  });
+
+  it('exports Cloud Pro Skills Catalog discovery metadata and syncs it into skills-manifest.json', () => {
+    expect(CLOUD_PRO_SKILLS_CATALOG.mcpUrl).toBe('https://cloud.pinepaper.studio/mcp');
+    expect(CLOUD_PRO_SKILLS_CATALOG.indexUrl).toBe('https://cloud.pinepaper.studio/.well-known/agent-skills/index.json');
+    expect(CLOUD_PRO_SKILLS_CATALOG.tier).toBe('pro');
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), 'skills-manifest.json'), 'utf8')) as {
+      cloudCatalog?: typeof CLOUD_PRO_SKILLS_CATALOG;
+    };
+    expect(manifest.cloudCatalog).toEqual(CLOUD_PRO_SKILLS_CATALOG);
   });
 });

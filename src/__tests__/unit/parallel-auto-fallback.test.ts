@@ -171,4 +171,50 @@ describe('automatic parallel export falls back to one page', () => {
       expect(parallel.fellBack).toBeUndefined();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it('reports the earliest failed segment deterministically even when a later segment fails faster', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-auto-order-'));
+    try {
+      let seg0Calls = 0;
+      const deps: ParallelExportDeps = {
+        exportDir: dir,
+        availableCores: 4,
+        governorTimeoutMs: 60_000,
+        auto: true,
+        exec: async (code) => stubProbeFrame(code) ?? ({
+          success: true,
+          result: { ok: true, supportsTimeRange: true, programAudio: false, world3d: false, canvasSize: { width: 3840, height: 2160 }, project: { kind: 'pinepaper-project', version: '1.0.0' } },
+        }),
+        runWorker: async (fn) => fn({
+          executeCode: async (code) => {
+            if (code.includes('loadProject')) return { success: true, result: { ok: true } };
+            const probed = stubProbeFrame(code);
+            if (probed) return probed;
+            const parsed = JSON.parse(code) as { startTime?: number };
+            if ((parsed.startTime ?? 0) === 0) {
+              seg0Calls += 1;
+              if (seg0Calls >= 2) await new Promise((r) => setTimeout(r, 15));
+              return { success: false, error: 'seg0 fail' };
+            }
+            return { success: false, error: 'seg1 fast fail' };
+          },
+        }),
+        generateSegmentCode: (segArgs) => JSON.stringify(segArgs),
+        exportOnce: async () => SINGLE_PAGE_REPLY,
+        saveRetained: async () => { throw new Error('not retained'); },
+        saveInline: async (_d, _f, _p, filePath) => { writeFileSync(filePath, 'ok'); return { filePath, fileSize: 2 }; },
+        ffmpeg: {
+          available: async () => true,
+          streams: async () => ({ ok: true, signature: '[["video","h264"]]' }),
+          concat: async () => ({ ok: true }),
+        },
+        receipt: async () => ({ sha256: 'deadbeef', bytes: 2, probeCheck: { tool: null, reason: 'mocked' } }),
+        enforceBitrateCap: async () => ({ action: 'held', code: 'held_no_reencode', note: 'within cap' }),
+      };
+      const res = await exportParallelSegments({ format: 'mp4', duration: 16, fps: 30, platform: 'auto', parallel: 3 }, 'mp4', deps);
+      const parallel = (res.structuredContent as { parallel: Record<string, unknown> }).parallel;
+      expect(parallel.fellBack).toBe(true);
+      expect(String(parallel.reason)).toContain('segment 1 of 3 failed: export script failed: seg0 fail');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

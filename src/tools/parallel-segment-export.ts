@@ -636,22 +636,25 @@ async function runParallelSegments(
   /** A window that fails is tried once more on a fresh page; a second failure fails the whole export and names the window. */
   const runWindow = async (w: ParallelWindow): Promise<WindowRun> => {
     let cause: unknown;
+    let realCause: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         return await runOnce(w, attempt);
       } catch (e) {
         cause = e;
+        if (!(e instanceof Error && e.message.startsWith('aborted:'))) realCause = e;
         if (abort.signal.aborted) break;
         await unlink(segPathOf(w.index)).catch(() => undefined);
       }
     }
+    const reported = realCause ?? cause;
     // the probing worker that could not even judge: the others are waiting on it, and the export is failing anyway
     if (w.index === 0) settle({ ok: false, reason: 'the probing worker page failed before the boundary probe could judge' });
     // the first real failure aborts the rest; later "aborted" errors are consequences, not causes
-    const consequence = cause instanceof Error && cause.message.startsWith('aborted:');
+    const consequence = reported instanceof Error && reported.message.startsWith('aborted:');
     if (!consequence) {
       // when several windows fail at once the one reported is the earliest in the film, not the one that lost a race
-      if (!firstFailure || w.index < firstFailure.index) firstFailure = { index: w.index, cause };
+      if (!firstFailure || w.index < firstFailure.index) firstFailure = { index: w.index, cause: reported };
       abort.abort();
     }
     throw cause;

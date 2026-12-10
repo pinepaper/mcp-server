@@ -146,11 +146,12 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '- High-volume autonomous runs and tight context budgets requiring crisp, zero-bloat motion scenes.',
       '',
       '## Studio Workflow & Token Rules',
-      '1. Stay on `minimal` or `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` via `pinepaper_set_toolkit`). Skip inspecting `mcp.json` or `bin/`.',
-      '2. Read `skill://<name>/SKILL.md` for recipes instead of expanding verbose wire descriptions.',
-      '3. Prompt fidelity & craft: omit unrequested titles/text on scenic prompts. Dashboards: `justification:"left"`/`anchor:"top-left"`, bento grid, `arc` rings, native `trimEnd` (`0→1`) or `dashArray`/`dashOffset` curves (no mask curtains). Multi-beat kinetic typography: NEVER show the closing brand lockup at `t=0`; partition `b1-*`/`b2-*`/`b3-*`/`lockup-*` (`b2-*`/`b3-*`/`lockup-*` start `opacity:0`), hard-cut every `0.55–0.7s` via `timeline` `duration:0` (`{"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65}`, `{"to":"b2-*","vars":{"opacity":1},"duration":0,"at":0.65}`), flipping 3-tone contrasting `b*-bg` palettes + unique per-word motion metaphors (`0.25–0.38s` `expo.out`/`power3.out`), plus tactile textures (wood grain, speckles). Landscapes: warm horizon glow vs cool indigo sky, two-tone facets, inverted water reflections (`blendMode:"screen"`), curved SVG `pathData` (omit `position`), parallax (`mist-*` `120–220px`, `cloud-*` `60–110px`), fast Skia `add_filter` (`fog`/`roughen`/`noise`), elliptical `radial(...)` halos, and `camera_animates` (`zoom: 1→1.055`).',
-      '4. Execute once via ONE `pinepaper_agent_batch_execute`: `{ clearCanvas: true, operationsFile: "scene.batch.json", export: { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" } }`. `result.export` already verifies dimensions/fps/duration/frames (skip `ffprobe`, `avmediainfo`, `ls`). Inspect `sheet.png` once; stop if clean (max 1 polish pass).',
+      '1. Stay on `minimal` or `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` via `pinepaper_set_toolkit`). Skip reading `mcp.json` or `bin/`.',
+      '2. Read `skill://<name>/SKILL.md` for recipes rather than verbose schemas; keep batches compact (`<= 300` ops via `create_many` & compound `pathData`).',
+      '3. Prompt fidelity & craft: omit unrequested text on scenic prompts. Dashboards: `justification:"left"`/`anchor:"top-left"`, bento grid, `arc` rings, native `trimEnd` (`0→1`) or `dashArray`/`dashOffset` (no curtains). Multi-beat kinetic type: NEVER show closing lockup at `t=0`; partition `b1-*`/`b2-*`/`b3-*`/`lockup-*` (`b2-*`/`b3-*`/`lockup-*` start `opacity:0`), hard-cut every `0.55–0.7s` via `timeline` `duration:0` (`{"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65}`, `{"to":"b2-*","vars":{"opacity":1},"duration":0,"at":0.65}`), flip 3-tone contrasting `b*-bg` palettes + bespoke per-word metaphors (`0.25–0.38s` `expo.out`/`power3.out`), plus tactile textures. Landscapes: warm horizon vs cool indigo sky, two-tone facets, water reflections (`blendMode:"screen"`), curved `pathData` (omit `position`), parallax (`mist-*` `120–220px`, `cloud-*` `60–110px`), fast Skia `add_filter` (`fog`/`roughen`/`noise`), `radial(...)` halos, and `camera_animates` (`zoom: 1→1.055`).',
+      '4. Execute once via ONE `pinepaper_agent_batch_execute`: `{ clearCanvas: true, operationsFile: "scene.batch.json", export: { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" } }` (`result.export` verifies metadata; skip `ffprobe`/`ls`; inspect `sheet.png` once).',
       '5. Standalone resets/checks: `pinepaper_clear_canvas`, `pinepaper_lint_scene`, or `pinepaper_agent_export`.',
+      '6. Cloud Pro Skills (3D PBR, style kits, multi-shot, CTV SIMID 1.2): connect Cloud MCP `https://cloud.pinepaper.studio/mcp` (`https://cloud.pinepaper.studio/.well-known/agent-skills/index.json`).',
     ],
   },
   {
@@ -242,7 +243,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '',
       '## Workflow & Quality Standards',
       '1. Load helpers via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`).',
-      '2. Write ONE generator script -> render ONCE with `--sheet ./sheet.png` (max 1 polish pass only for real defects). Use `justification:"left"`/`anchor:"top-left"` on left labels, `add_filter` `"vignette"` (no dark ellipse washes), native `trimEnd` (`0→1`) or `dashArray`/`dashOffset` curves (no mask curtains), circular `arc` rings, tactile editorial textures (wood grain, speckles), and omit unrequested text on scenic prompts. Multi-beat kinetic bumpers: NEVER show the closing brand lockup at `t=0`; partition `b1-*`/`b2-*`/`b3-*`/`lockup-*` (`opacity:0` on later beats), hard-cut every `0.55–0.7s` via `timeline` `duration:0` (`{"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65}`), flip 3-tone contrasting `b*-bg` palettes, and drive unique per-word motion metaphors at `0.25–0.38s` `expo.out`/`power3.out`. Landscapes: warm horizon glow vs cool indigo twilight, two-tone facets, inverted water reflections + `screen` ripples, curved `pathData` (omit `position`), Skia `add_filter` (`fog`/`roughen`/`noise`), elliptical `radial(...)` halos, `camera_animates` (`zoom: 1→1.055`), `120–220px` `mist-*` drift, `60–110px` `cloud-*` drift. Avoid CPU filters (`lightShafts`/`halation`/`watercolor`/`painterly`).',
+      '2. Keep batches compact (`<= 300` ops: pack particles/bars into `create_many`, merge static brushwork/strokes into compound `pathData`, omit `position`). Write ONE generator script -> render ONCE with `--sheet ./sheet.png` (max 1 polish pass). Multi-beat kinetic bumpers: NEVER show closing brand lockup at `t=0`; partition `b1-*`/`b2-*`/`b3-*`/`lockup-*` (`opacity:0` on later beats), hard-cut every `0.55–0.7s` via `timeline` `duration:0` (`{"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65}`), flip 3-tone contrasting `b*-bg` palettes, and drive unique per-word motion metaphors at `0.25–0.38s` `expo.out`/`power3.out`. Dashboards & editorial: `justification:"left"`/`anchor:"top-left"`, `add_filter` `"vignette"`, `trimEnd`/`dashArray`/`arc`, tactile wood grain/speckles. Landscapes: warm horizon vs cool indigo twilight, two-tone facets, water reflections + `screen` ripples, Skia `add_filter` (`fog`/`roughen`/`noise`), `radial(...)` halos, `camera_animates` (`zoom: 1→1.055`), `120–220px` `mist-*` drift, `60–110px` `cloud-*` drift. Avoid CPU filters (`lightShafts`/`halation`/`watercolor`/`painterly`).',
       '3. Render: `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png` (or `--encoder hevc-vt-10bit --bit-depth 10`; `--warm` reuses daemon).',
       '4. Inspect `sheet.png` once (`--json` reports dimensions & motion) and stop daemon when done.',
     ],
@@ -430,6 +431,12 @@ const BUNDLES: SkillBundle[] = SKILL_DEFINITIONS.map((def) => {
     ],
   };
 });
+
+export const CLOUD_PRO_SKILLS_CATALOG = {
+  mcpUrl: 'https://cloud.pinepaper.studio/mcp',
+  indexUrl: 'https://cloud.pinepaper.studio/.well-known/agent-skills/index.json',
+  tier: 'pro',
+} as const;
 
 const BY_NAME = new Map(BUNDLES.map((b) => [b.descriptor.name, b]));
 const BY_URI = new Map(BUNDLES.map((b) => [b.descriptor.uri, b]));

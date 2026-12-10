@@ -1,6 +1,11 @@
 {
   "source": "pinepaper/mcp-server",
   "license": "MIT",
+  "cloudCatalog": {
+    "mcpUrl": "https://cloud.pinepaper.studio/mcp",
+    "indexUrl": "https://cloud.pinepaper.studio/.well-known/agent-skills/index.json",
+    "tier": "pro"
+  },
   "skills": {
     "pinepaper-3d-world": {
       "hash": "40ca0b3a0e7253ad",
@@ -23,9 +28,9 @@
       "bytes": 1637
     },
     "pinepaper-cli-warm-render": {
-      "hash": "bf096d63472ee55b",
+      "hash": "c6e6d341154ee150",
       "files": 1,
-      "bytes": 2160
+      "bytes": 2061
     },
     "pinepaper-design-review-and-accessibility": {
       "hash": "17a1fe0cad2e5096",
@@ -83,9 +88,9 @@
       "bytes": 1283
     },
     "pinepaper-token-efficient-lane": {
-      "hash": "26e92c6ce4581497",
+      "hash": "a49c18cc6580b144",
       "files": 1,
-      "bytes": 2328
+      "bytes": 2401
     },
     "pinepaper-typography-and-letter-collage": {
       "hash": "481105cae9ff6d8f",
