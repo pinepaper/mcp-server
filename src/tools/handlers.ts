@@ -5686,7 +5686,32 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 const noteCounts = new Map<string, number>();
                 const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
                 const fontsLoaded = new Set<string>();
+                const timelineSummaries: Array<Record<string, unknown>> = [];
                 const kept: Array<{ success?: boolean; result?: unknown }> = [];
+                const compactKeptEntry = (entry: { success?: boolean; result?: unknown }): { entry: { success?: boolean; result?: unknown }; changed: boolean } => {
+                  try {
+                    if (JSON.stringify(entry).length <= 2000 || !entry.result || typeof entry.result !== 'object' || Array.isArray(entry.result)) {
+                      return { entry, changed: false };
+                    }
+                    const nextRes: Record<string, unknown> = { ...(entry.result as Record<string, unknown>) };
+                    let changed = false;
+                    for (const key of ['tracks', 'keyframes', 'hashes', 'items', 'segments'] as const) {
+                      if (Array.isArray(nextRes[key])) {
+                        nextRes[key] = { count: (nextRes[key] as unknown[]).length };
+                        changed = true;
+                      }
+                    }
+                    return changed ? { entry: { ...entry, result: nextRes }, changed: true } : { entry, changed: false };
+                  } catch {
+                    return { entry, changed: false };
+                  }
+                };
+                let trimmedKept = false;
+                const pushKept = (entry: { success?: boolean; result?: unknown }) => {
+                  const res = compactKeptEntry(entry);
+                  if (res.changed) trimmedKept = true;
+                  kept.push(res.entry);
+                };
                 const pushNote = (msg: string) => noteCounts.set(msg, (noteCounts.get(msg) ?? 0) + 1);
                 const pushWarning = (w: unknown, fallbackItemId?: unknown) => {
                   const wObj = w && typeof w === 'object' ? (w as Record<string, unknown>) : null;
@@ -5708,7 +5733,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 };
                 for (const e of results) {
                   if (e.success === false || !e.result || typeof e.result !== 'object') {
-                    kept.push(e);
+                    pushKept(e);
                     continue;
                   }
                   const resObj = e.result as Record<string, unknown>;
@@ -5730,15 +5755,37 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                         && Object.keys(tr as Record<string, unknown>).every((tk) => trackEcho.has(tk))
                         && ((tr as { note?: unknown }).note === undefined || typeof (tr as { note?: unknown }).note === 'string');
                     }
+                    if (k === 'timeline') {
+                      const tl = resObj.timeline;
+                      return tl && typeof tl === 'object' && !Array.isArray(tl);
+                    }
                     return false;
                   });
                   if (!canCompact) {
-                    kept.push(e);
+                    pushKept(e);
                     continue;
                   }
                   if (resObj.font && typeof resObj.font === 'object') {
                     const fam = (resObj.font as { family?: unknown }).family;
                     if (typeof fam === 'string' && fam.length > 0) fontsLoaded.add(fam);
+                  }
+                  if (resObj.timeline && typeof resObj.timeline === 'object' && !Array.isArray(resObj.timeline)) {
+                    const tl = resObj.timeline as { duration?: unknown; tracks?: unknown[]; tweens?: unknown[]; notes?: unknown[] };
+                    if (Array.isArray(tl.notes)) {
+                      for (const tn of tl.notes) {
+                        if (typeof tn === 'string' && tn.length > 0) pushNote(tn);
+                      }
+                    }
+                    const tracksArr = Array.isArray(tl.tracks) ? tl.tracks : [];
+                    const failedTracks = tracksArr.filter((t) =>
+                      t && typeof t === 'object' && ((t as Record<string, unknown>).ok === false || (t as Record<string, unknown>).success === false || Boolean((t as Record<string, unknown>).error))
+                    );
+                    timelineSummaries.push({
+                      ...(tl.duration !== undefined ? { duration: tl.duration } : {}),
+                      trackCount: tracksArr.length,
+                      tweenCount: Array.isArray(tl.tweens) ? tl.tweens.length : 0,
+                      ...(failedTracks.length > 0 ? { failedTracks: failedTracks.slice(0, 10) } : {}),
+                    });
                   }
                   const hasIgnoredProps = Array.isArray(resObj.ignoredProperties) && resObj.ignoredProperties.length > 0;
                   if (hasIgnoredProps) {
@@ -5767,7 +5814,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 }
                 const resRecord = obj.result as Record<string, unknown>;
                 let batchReplyChanged = false;
-                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0) {
+                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0 || timelineSummaries.length > 0 || trimmedKept) {
                   resRecord.results = kept;
                   resRecord.resultsOmitted = results.length - kept.length;
                   if (noteCounts.size > 0) {
@@ -5783,6 +5830,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (fontsLoaded.size > 0) {
                     resRecord.fontsLoaded = [...fontsLoaded];
+                  }
+                  if (timelineSummaries.length > 0) {
+                    resRecord.timelines = timelineSummaries;
                   }
                   batchReplyChanged = true;
                 }

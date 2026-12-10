@@ -1130,4 +1130,69 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(code).toContain('"to":1.92');
     expect(code).toContain('"tabular":true');
   });
+
+  it('compacts large timeline track arrays in non-verbose batch replies from >50KB down to <1.5KB while preserving verbose mode', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const bigTracks = Array.from({ length: 350 }, (_, i) => ({
+      ref: `dot-${i}`,
+      itemId: `item_${i + 1}`,
+      duration: 4,
+      keyframes: [
+        { time: 0, properties: { opacity: 0.2, x: 100 + i } },
+        { time: 2, properties: { opacity: 0.9, x: 140 + i } },
+        { time: 4, properties: { opacity: 0.2, x: 180 + i } },
+      ],
+    }));
+    const entries = [
+      {
+        index: 0,
+        success: true,
+        result: {
+          success: true,
+          timeline: {
+            duration: 4,
+            tracks: bigTracks,
+            tweens: [{ to: 'dot-*', vars: { opacity: 0.9 }, duration: 2 }],
+            notes: ['compiled timeline safely'],
+          },
+        },
+      },
+    ];
+    const mockController = {
+      connected: true,
+      executeCode: async () => ({ success: true, result: { success: true, itemIds: [], results: JSON.parse(JSON.stringify(entries)) } }),
+    } as never;
+
+    const sampleOps = [
+      { type: 'create', itemType: 'circle', position: { x: 100, y: 100 }, properties: { name: 'dot-0', radius: 4, color: '#ffffff' } },
+      { type: 'timeline', tweens: [{ to: 'dot-*', vars: { opacity: 0.9 }, duration: 2 }] },
+    ];
+    const compactRes = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: sampleOps },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: mockController },
+    );
+    const compactText = (compactRes.content?.[0] as { text: string }).text;
+    expect(compactText.length).toBeLessThan(1500);
+    const compactBody = JSON.parse(compactText) as {
+      result: {
+        results: unknown[];
+        resultsOmitted: number;
+        timelines: Array<{ duration: number; trackCount: number; tweenCount: number }>;
+        notes: Array<{ note: string; count: number }>;
+      };
+    };
+    expect(compactBody.result.results).toEqual([]);
+    expect(compactBody.result.resultsOmitted).toBe(1);
+    expect(compactBody.result.timelines).toEqual([{ duration: 4, trackCount: 350, tweenCount: 1 }]);
+    expect(compactBody.result.notes).toEqual([{ note: 'compiled timeline safely', count: 1 }]);
+
+    const verboseRes = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { verbose: true, operations: sampleOps },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: mockController },
+    );
+    const verboseText = (verboseRes.content?.[0] as { text: string }).text;
+    expect(verboseText.length).toBeGreaterThan(50_000);
+  });
 });
