@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'bun:test';
+import { unlinkSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { parseGradientString } from '../../types/gradient-shorthand.js';
 import { codeGenerator, normalizeBatchDashAliases } from '../../types/code-generator.js';
 import { handleToolCall, engineReceipts } from '../../tools/handlers.js';
+import { compileBatchTimelines } from '../../tools/timeline.js';
 
 describe('set_background gradient shorthand support', () => {
   it('accepts linear and radial gradient strings on backgroundColor and color alias while still refusing invalid colors', () => {
@@ -935,5 +938,138 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(parsed.result.export?.format).toBe('mp4');
     expect(parsed.result.export?.filePath?.endsWith('/oob_export_out.mp4')).toBe(true);
     expect(text.slice(warnIdx)).toContain('positioned outside canvas bounds');
+  });
+
+  it('compacts repeated firstKeyWarning entries across 50 items to < 1024 bytes', async () => {
+    const ops = Array.from({ length: 50 }, (_, i) => ({
+      type: 'keyframe_animate',
+      itemId: `b1-item-${i}`,
+      keyframes: [
+        { time: 0.65, properties: { opacity: 1 } },
+        { time: 1.0, properties: { opacity: 0 } },
+      ],
+    }));
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: [],
+          failedCount: 0,
+          results: Array.from({ length: 50 }, (_, i) => ({
+            index: i,
+            success: true,
+            result: {
+              success: true,
+              itemId: `b1-item-${i}`,
+              keyframeCount: 2,
+              replaced: true,
+              firstKeyWarning: 'first key is at time 0.65 (animated properties: opacity). Add a time 0 hold key so the property stays at its created value until then.',
+            },
+          })),
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: ops },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller as never, staleBuildChecked: true } as never,
+    );
+    expect(res.isError).toBeFalsy();
+    const rawText = (res.content?.[0] as { text: string }).text;
+    expect(rawText.length).toBeLessThan(1024);
+    const parsed = JSON.parse(rawText) as {
+      result: {
+        results: unknown[];
+        resultsOmitted?: number;
+        warnings?: Array<{ code?: string; message: string; count: number; sampleItemIds?: string[] }>;
+      };
+    };
+    expect(parsed.result.results).toEqual([]);
+    expect(parsed.result.resultsOmitted).toBe(50);
+    expect(parsed.result.warnings).toHaveLength(1);
+    expect(parsed.result.warnings?.[0]?.code).toBe('first_key_warning');
+    expect(parsed.result.warnings?.[0]?.count).toBe(50);
+    expect(parsed.result.warnings?.[0]?.sampleItemIds).toEqual(['b1-item-0', 'b1-item-1', 'b1-item-2', 'b1-item-3', 'b1-item-4']);
+  });
+
+  it('finalizeSavedExportOutputs rewrites resource_link uri and name when outputPath moves a saved export', async () => {
+    const fakeMp4 = Buffer.from('00000018667479706d703432', 'hex').toString('base64');
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          format: 'mp4',
+          data: fakeMp4,
+          video: { duration: 4, fps: 30, codec: 'h264', frames: { fed: 120, distinct: 120 } },
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_export',
+      { format: 'mp4', duration: 4, fps: 30, outputPath: 'moved_resource_link_test.mp4' },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: controller as never,
+        staleBuildChecked: true,
+      } as never,
+    );
+    expect(res.isError).toBeFalsy();
+    const sc = res.structuredContent as { filePath?: string };
+    expect(sc.filePath?.endsWith('/moved_resource_link_test.mp4')).toBe(true);
+    const link = res.content?.find((c) => c.type === 'resource_link') as { type: 'resource_link'; uri: string; name: string } | undefined;
+    expect(link).toBeDefined();
+    expect(link?.name).toBe('moved_resource_link_test.mp4');
+    expect(link?.uri).toBe(pathToFileURL(sc.filePath!).href);
+    const textBlock = (res.content?.[0] as { text: string }).text;
+    expect(textBlock).toContain(`File: ${sc.filePath}`);
+    if (sc.filePath) {
+      try { unlinkSync(sc.filePath); } catch { /* ignore cleanup */ }
+    }
+  });
+
+  it('compiles 4-beat b1-*/b2-*/b3-*/lockup-* duration:0 hard-cut kinetic timelines without errors', () => {
+    const ops: Array<Record<string, unknown>> = [
+      { type: 'set_canvas_size', width: 1280, height: 720 },
+      { type: 'create', itemType: 'rectangle', position: { x: 640, y: 360 }, properties: { width: 1280, height: 720, fillColor: '#0b1020', opacity: 1, name: 'b1-bg' } },
+      { type: 'create', itemType: 'text', position: { x: 640, y: 360 }, properties: { content: 'FIRST', fontSize: 120, color: '#f8fafc', opacity: 1, name: 'b1-word' } },
+      { type: 'create', itemType: 'rectangle', position: { x: 640, y: 360 }, properties: { width: 1280, height: 720, fillColor: '#f8fafc', opacity: 0, name: 'b2-bg' } },
+      { type: 'create', itemType: 'text', position: { x: 640, y: 360 }, properties: { content: 'SECOND', fontSize: 120, color: '#0b1020', opacity: 0, name: 'b2-word' } },
+      { type: 'create', itemType: 'rectangle', position: { x: 640, y: 360 }, properties: { width: 1280, height: 720, fillColor: '#dc2626', opacity: 0, name: 'b3-bg' } },
+      { type: 'create', itemType: 'text', position: { x: 640, y: 360 }, properties: { content: 'THIRD', fontSize: 120, color: '#ffffff', opacity: 0, name: 'b3-word' } },
+      { type: 'create', itemType: 'rectangle', position: { x: 640, y: 360 }, properties: { width: 1280, height: 720, fillColor: '#09090b', opacity: 0, name: 'lockup-bg' } },
+      { type: 'create', itemType: 'text', position: { x: 640, y: 360 }, properties: { content: 'BRAND MARK', fontSize: 84, color: '#facc15', opacity: 0, name: 'lockup-word' } },
+      {
+        type: 'timeline',
+        defaults: { ease: 'expo.out' },
+        tweens: [
+          { to: 'b1-word', from: { scale: 0.85, y: 390 }, vars: { scale: 1, y: 360 }, duration: 0.35, at: 0.0 },
+          { to: 'b1-*', vars: { opacity: 0 }, duration: 0, at: 0.65 },
+          { to: 'b2-*', vars: { opacity: 1 }, duration: 0, at: 0.65 },
+          { to: 'b2-word', from: { scale: 1.15, x: 560 }, vars: { scale: 1, x: 640 }, duration: 0.32, at: 0.65 },
+          { to: 'b2-*', vars: { opacity: 0 }, duration: 0, at: 1.35 },
+          { to: 'b3-*', vars: { opacity: 1 }, duration: 0, at: 1.35 },
+          { to: 'b3-word', from: { y: 420 }, vars: { y: 360 }, duration: 0.32, ease: 'power3.out', at: 1.35 },
+          { to: 'b3-*', vars: { opacity: 0 }, duration: 0, at: 2.05 },
+          { to: 'lockup-*', vars: { opacity: 1 }, duration: 0, at: 2.05 },
+          { to: 'lockup-word', from: { scale: 0.9 }, vars: { scale: 1 }, duration: 0.38, at: 2.05 },
+        ],
+      },
+    ];
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+    const plan = compiled.plans.get(ops.length - 1);
+    expect(plan).toBeDefined();
+    expect(plan!.tracks.length).toBeGreaterThanOrEqual(8);
+    const b1Track = plan!.tracks.find((t) => t.ref === 'b1-word');
+    const lockupTrack = plan!.tracks.find((t) => t.ref === 'lockup-word');
+    expect(b1Track?.keyframes.some((k) => (Math.abs(k.time - 0.65) < 0.02 || Math.abs(k.time - 0.651) < 0.02) && k.properties.opacity === 0)).toBe(true);
+    expect(lockupTrack?.keyframes.some((k) => Math.abs(k.time - 2.05) < 0.02 || Math.abs(k.time - 2.051) < 0.02)).toBe(true);
   });
 });

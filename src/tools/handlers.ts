@@ -1440,8 +1440,10 @@ async function finalizeSavedExportOutputs(
   const sc = res.structuredContent as Record<string, unknown>;
   let filePath = typeof sc.filePath === 'string' ? sc.filePath : null;
   if (!filePath) return res;
+  const origFilePath = filePath;
 
   let changedText = '';
+  let moved = false;
   if (resolvedOutTarget && resolve(resolvedOutTarget) !== resolve(filePath)) {
     const ok = await confineExportWrite(resolvedOutTarget);
     if (!ok.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `\nNOT MOVED: ${ok.error} The export stays at ${filePath}.` }] };
@@ -1449,6 +1451,7 @@ async function finalizeSavedExportOutputs(
     await unlink(filePath).catch(() => undefined);
     filePath = resolvedOutTarget;
     sc.filePath = resolvedOutTarget;
+    moved = true;
     changedText += `\nSavedTo: ${resolvedOutTarget}`;
   }
 
@@ -1474,6 +1477,16 @@ async function finalizeSavedExportOutputs(
     t.text = resolvedOutTarget
       ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`)}${changedText}`
       : `${t.text}${changedText}`;
+  }
+  if (moved && Array.isArray(res.content)) {
+    const origUri = exportFileLink(origFilePath).uri;
+    for (let i = 0; i < res.content.length; i++) {
+      const c = res.content[i] as { type?: string; uri?: string; size?: number };
+      if (c && c.type === 'resource_link' && c.uri === origUri) {
+        const size = typeof c.size === 'number' ? c.size : (typeof sc.fileSize === 'number' ? sc.fileSize : undefined);
+        res.content[i] = exportFileLink(filePath, size);
+      }
+    }
   }
   return res;
 }
@@ -5704,7 +5717,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'note' || k === 'warning' || k === 'warningCode') return typeof resObj[k] === 'string';
+                    if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
                     if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
                     if (k === 'font') {
@@ -5742,6 +5755,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   } else {
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
                     if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
+                  }
+                  if (typeof resObj.firstKeyWarning === 'string') {
+                    pushWarning({ code: 'first_key_warning', message: resObj.firstKeyWarning }, resObj.itemId);
                   }
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);
