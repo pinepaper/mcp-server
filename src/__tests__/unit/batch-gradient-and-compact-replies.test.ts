@@ -590,4 +590,110 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(code).toContain("app.camera.animate");
     expect(code).not.toContain("app.getItemById(\"camera\")");
   });
+
+  it('compacts warningCode/note echoes and loaded font receipts in batch replies down to <1.5KB', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const ops = Array.from({ length: 80 }, (_, i) => ({
+      type: 'create',
+      itemType: 'text',
+      position: { x: 100 + i, y: 100 },
+      properties: { content: 'X', fontSize: 20, fillColor: '#fff' },
+    }));
+    const entries = [
+      {
+        index: 0,
+        success: true,
+        result: {
+          itemId: 'item_1',
+          type: 'text',
+          position: { x: 100, y: 100 },
+          font: { family: 'Inter', available: true, loadedNow: true, via: 'google-fonts' },
+        },
+      },
+      ...Array.from({ length: 80 }, (_, i) => ({
+        index: i + 1,
+        success: true,
+        result: {
+          success: true,
+          itemId: `item_${i + 1}`,
+          duration: 4,
+          loop: false,
+          note: "easing 'easeOut' is on the first keyframe, where it has no effect by default.",
+          warningCode: 'keyframe_first_easing_unused',
+        },
+      })),
+    ];
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: ops },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({ success: true, result: { success: true, itemIds: ops.map((_, i) => `item_${i + 1}`), results: entries } }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(1500);
+    const body = JSON.parse(text) as {
+      result: { results: unknown[]; resultsOmitted: number; warnings: Array<{ code?: string; count: number }>; fontsLoaded: string[] };
+    };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(81);
+    expect(body.result.fontsLoaded).toEqual(['Inter']);
+    expect(body.result.warnings).toHaveLength(1);
+    expect(body.result.warnings[0]).toMatchObject({ code: 'keyframe_first_easing_unused', count: 80 });
+  });
+
+  it('caps large lint relations and edit.relations arrays while preserving only:"edit"', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const bigTimes = Array.from({ length: 40 }, (_, i) => i * 0.1);
+    const makeRel = (i: number) => ({
+      from: `item_${i}`,
+      name: `wave-${i}`,
+      to: null,
+      type: 'custom_wave',
+      params: { times: bigTimes, values: bigTimes, phase: i },
+    });
+    const makeEdit = (i: number) => ({
+      from: `item_${i}`,
+      relationType: 'custom_wave',
+      change: { type: 'relation', sourceId: `wave-${i}`, relationType: 'custom_wave', update: true, relationOptions: { times: bigTimes, values: bigTimes } },
+    });
+    const payload = {
+      success: true,
+      density: { itemCount: 60, edgeCount: 60 },
+      relations: Array.from({ length: 60 }, (_, i) => makeRel(i + 1)),
+      edit: {
+        groups: [],
+        relations: Array.from({ length: 60 }, (_, i) => makeEdit(i + 1)),
+      },
+    };
+    const mockOpts = {
+      executeInBrowser: true,
+      executionMode: 'puppeteer',
+      browserController: { connected: true, executeCode: async () => ({ success: true, result: structuredClone(payload) }) },
+    } as never;
+    const res = await handleToolCall('pinepaper_lint_scene', {}, mockOpts);
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(6000);
+    const body = JSON.parse(text) as { result: { relations: unknown[]; relationsOmitted: number; edit: { relations: unknown[]; relationsOmitted: number } } };
+    expect(body.result.relations).toHaveLength(10);
+    expect(body.result.relationsOmitted).toBe(50);
+    expect(body.result.edit.relations).toHaveLength(8);
+    expect(body.result.edit.relationsOmitted).toBe(52);
+
+    const editOnly = await handleToolCall('pinepaper_lint_scene', { only: 'edit' }, {
+      executeInBrowser: true,
+      executionMode: 'puppeteer',
+      browserController: {
+        connected: true,
+        executeCode: async () => ({ success: true, result: { success: true, edit: { groups: [], relations: Array.from({ length: 12 }, (_, i) => makeEdit(i + 1)) } } }),
+      },
+    } as never);
+    const editBody = JSON.parse((editOnly.content?.[0] as { text: string }).text) as { result: { edit: { relations: unknown[] } } };
+    expect(editBody.result.edit.relations).toHaveLength(12);
+  });
 });

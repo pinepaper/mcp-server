@@ -1173,9 +1173,50 @@ function compactEngineWarnings(engineWarnings: unknown[]): Array<Record<string, 
   return [...counts.values()].map(({ first, count }) => (count > 1 ? { ...first, repeatCount: count } : first));
 }
 
+function compactLargeRelationEntry(entry: unknown): { value: unknown; changed: boolean } {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return { value: entry, changed: false };
+  try {
+    if (JSON.stringify(entry).length <= 600) return { value: entry, changed: false };
+  } catch {
+    return { value: entry, changed: false };
+  }
+  let changed = false;
+  const trimArrays = (val: unknown, depth: number): unknown => {
+    if (Array.isArray(val)) {
+      if (val.length > 8) {
+        changed = true;
+        return [...val.slice(0, 3), `... (${val.length - 4} omitted)`, val[val.length - 1]];
+      }
+      return depth < 2 ? val.map((item) => trimArrays(item, depth + 1)) : val;
+    }
+    if (val && typeof val === 'object' && depth < 3) {
+      const src = val as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(src)) {
+        out[k] = trimArrays(v, depth + 1);
+      }
+      return out;
+    }
+    return val;
+  };
+  const next = { ...(entry as Record<string, unknown>) };
+  if (next.params && typeof next.params === 'object') {
+    next.params = trimArrays(next.params, 0);
+  }
+  if (next.change && typeof next.change === 'object' && !Array.isArray(next.change)) {
+    const ch = { ...(next.change as Record<string, unknown>) };
+    if (ch.relationOptions && typeof ch.relationOptions === 'object') {
+      ch.relationOptions = trimArrays(ch.relationOptions, 0);
+    }
+    next.change = ch;
+  }
+  return { value: next, changed };
+}
+
 function compactLintResult(
   result: Record<string, unknown>,
   capSuggestions: boolean,
+  isEditOnly = false,
 ): boolean {
   let changed = false;
   if (capSuggestions && Array.isArray(result.suggestions) && result.suggestions.length > 5) {
@@ -1236,10 +1277,43 @@ function compactLintResult(
       changed = true;
     }
   }
-  if (Array.isArray(result.relations) && result.relations.length > 20) {
-    result.relationsOmitted = result.relations.length - 20;
-    result.relations = result.relations.slice(0, 20);
-    changed = true;
+  if (Array.isArray(result.relations)) {
+    const rawRels = result.relations;
+    let rels = rawRels;
+    if (rels.length > 10) {
+      result.relationsOmitted = rels.length - 10;
+      rels = rels.slice(0, 10);
+      changed = true;
+    }
+    if (!isEditOnly && rels.length > 0) {
+      rels = rels.map((r) => {
+        const res = compactLargeRelationEntry(r);
+        if (res.changed) changed = true;
+        return res.value;
+      });
+    }
+    result.relations = rels;
+  }
+  if (!isEditOnly && result.edit && typeof result.edit === 'object' && !Array.isArray(result.edit)) {
+    const editObj = result.edit as Record<string, unknown>;
+    if (Array.isArray(editObj.relations)) {
+      let editRels = editObj.relations;
+      if (editRels.length > 8) {
+        editObj.relationsOmitted = editRels.length - 8;
+        editRels = editRels.slice(0, 8);
+        changed = true;
+      }
+      editObj.relations = editRels.map((r) => {
+        const res = compactLargeRelationEntry(r);
+        if (res.changed) changed = true;
+        return res.value;
+      });
+    }
+    if (Array.isArray(editObj.groups) && editObj.groups.length > 10) {
+      editObj.groupsOmitted = editObj.groups.length - 10;
+      editObj.groups = editObj.groups.slice(0, 10);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -3526,7 +3600,7 @@ async function handleToolCallInner(
           if (first && first.type === 'text') {
             try {
               const obj = JSON.parse(first.text) as { result?: Record<string, unknown> };
-              if (obj.result && compactLintResult(obj.result, input.cap === undefined)) {
+              if (obj.result && compactLintResult(obj.result, input.cap === undefined, input.only === 'edit')) {
                 lintRes.content = [{ type: 'text', text: JSON.stringify(obj) }, ...lintRes.content.slice(1)];
               }
             } catch { /* non-JSON reply (code mode or error): preserve verbatim */ }
@@ -5515,6 +5589,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 const trackEcho = new Set(['replaced', 'previousKeys', 'appended', 'count', 'keyframeCount', 'note']);
                 const noteCounts = new Map<string, number>();
                 const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
+                const fontsLoaded = new Set<string>();
                 const kept: Array<{ success?: boolean; result?: unknown }> = [];
                 const pushNote = (msg: string) => noteCounts.set(msg, (noteCounts.get(msg) ?? 0) + 1);
                 const pushWarning = (w: unknown, fallbackItemId?: unknown) => {
@@ -5546,8 +5621,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'note') return typeof resObj.note === 'string';
+                    if (k === 'note' || k === 'warning' || k === 'warningCode') return typeof resObj[k] === 'string';
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
+                    if (k === 'font') {
+                      const f = resObj.font;
+                      return f && typeof f === 'object' && !Array.isArray(f) && (f as { available?: unknown }).available !== false;
+                    }
                     if (k === 'track') {
                       const tr = resObj.track;
                       return tr && typeof tr === 'object' && !Array.isArray(tr)
@@ -5560,7 +5639,19 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     kept.push(e);
                     continue;
                   }
-                  if (typeof resObj.note === 'string') pushNote(resObj.note);
+                  if (resObj.font && typeof resObj.font === 'object') {
+                    const fam = (resObj.font as { family?: unknown }).family;
+                    if (typeof fam === 'string' && fam.length > 0) fontsLoaded.add(fam);
+                  }
+                  if (typeof resObj.warningCode === 'string') {
+                    const msg = typeof resObj.note === 'string'
+                      ? resObj.note
+                      : (typeof resObj.warning === 'string' ? resObj.warning : resObj.warningCode);
+                    pushWarning({ code: resObj.warningCode, message: msg }, resObj.itemId);
+                  } else {
+                    if (typeof resObj.note === 'string') pushNote(resObj.note);
+                    if (typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
+                  }
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);
                   if (Array.isArray(resObj.warnings)) {
@@ -5569,7 +5660,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 }
                 const resRecord = obj.result as Record<string, unknown>;
                 let batchReplyChanged = false;
-                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0) {
+                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0) {
                   resRecord.results = kept;
                   resRecord.resultsOmitted = results.length - kept.length;
                   if (noteCounts.size > 0) {
@@ -5582,6 +5673,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       count: g.count,
                       ...(g.sampleItemIds.length ? { sampleItemIds: g.sampleItemIds } : {}),
                     }));
+                  }
+                  if (fontsLoaded.size > 0) {
+                    resRecord.fontsLoaded = [...fontsLoaded];
                   }
                   batchReplyChanged = true;
                 }
