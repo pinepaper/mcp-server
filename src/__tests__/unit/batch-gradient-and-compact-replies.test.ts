@@ -1096,4 +1096,38 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     };
     expect(manifest.cloudCatalog).toEqual(CLOUD_PRO_SKILLS_CATALOG);
   });
+
+  it('generateAgentBatchExecute lifts properties.counter on text create ops and emits app.setCounter', async () => {
+    const { codeGenerator } = await import('../../types/code-generator.js');
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        {
+          type: 'create',
+          itemType: 'text',
+          position: { x: 120, y: 200 },
+          properties: {
+            content: '0.00M',
+            fontSize: 52,
+            color: '#ffffff',
+            anchor: 'top-left',
+            tabularFigures: true,
+            counter: {
+              from: 0,
+              to: 1.92,
+              decimals: 2,
+              suffix: 'M',
+              start: 0.3,
+              duration: 1.8,
+              easing: 'easeOutCubic',
+              tabular: true,
+            },
+            name: 'kpi-1',
+          },
+        },
+      ],
+    });
+    expect(code).toContain('app.setCounter');
+    expect(code).toContain('"to":1.92');
+    expect(code).toContain('"tabular":true');
+  });
 });
