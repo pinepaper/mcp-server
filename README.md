@@ -378,17 +378,14 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - Scenes saved by `projectId` (`pinepaper_export_scene { projectId }`) go to `PINEPAPER_SCENE_DIR`. With it unset they would go to `~/.pinepaper/scenes` in your home folder, so the first such save in a session asks you first, naming the full folder, with the box unticked. Yes lasts until the server stops. No, a client that cannot ask, or no answer writes nothing, and the reply says that setting `PINEPAPER_SCENE_DIR` allows saving without a prompt. With `PINEPAPER_SCENE_DIR` set nothing is asked. Reading a saved project, listing them, and the restore on `pinepaper_browser_connect` never ask. A `projectId` is used as the file name, so it must be 1 to 96 characters of letters, digits, `.`, `_` and `-` (not starting or ending with `.` or `-`); any other id is refused, never rewritten. On a disk that does not tell upper and lower case apart (macOS and Windows by default), `Hero` and `hero` would be one file, so a save under an id that differs only in case from a saved project is refused and names that project. So two ids cannot land on one file.
 - The server itself fetches the images, SVGs and media a tool call names by URL, and reads local files named by path. URLs that resolve to loopback, private, link-local or reserved addresses are refused, redirects included, and so are cloud metadata addresses. Local files are read only with `PINEPAPER_ALLOW_LOCAL_FILES=1`, and then only from the working directory, the export folder, and folders listed in `PINEPAPER_ASSET_DIRS` (the export folder is readable without the switch). `PINEPAPER_ALLOW_PRIVATE_NETWORK=1` allows local and LAN hosts. Metadata addresses stay refused even with it set.
 
-## What's new in 1.7.9
-
-- **Earliest-segment parallel export reporting:** `exportParallelSegments` preserves real worker failures across retries so the earliest failing segment in the timeline is always reported deterministically.
-- **CLI batch operation-count warnings:** `pinepaper-mcp render` warns (`batch_op_count_high`) when a `.batch.json` exceeds 600 operations, paired with compact `<= 300`-op guidance (`create_many` and compound SVG `pathData`).
-- **Cloud Pro Skills discovery:** `skills-manifest.json` (`cloudCatalog`) and the token-efficient lane skill include discovery links for commercial Cloud MCP skills (`cloud.pinepaper.studio`).
-
 ## What's new in 1.7.8
 
 - **Compacted `firstKeyWarning` batch replies:** repeated `firstKeyWarning` messages in `pinepaper_agent_batch_execute` are grouped under `warnings` (`code: 'first_key_warning'`, with `count` and up to five `sampleItemIds`) instead of repeating per-item result entries.
 - **Moved export `resource_link` rewrite:** when `outputPath` relocates a saved export inside the export folder, the returned `resource_link` URI and filename are updated to match the final path.
 - **Multi-beat kinetic typography guidance:** the `lane` instructions and MIT Agent Skills document 4-beat `timeline` `duration: 0` hard-cut choreography (`b1-*` / `b2-*` / `b3-*` / `lockup-*`) so multi-word bumpers sequence each word before cutting to the closing lockup.
+- **Earliest-segment parallel export reporting:** `exportParallelSegments` preserves real worker failures across retries so the earliest failing segment in the timeline is always reported deterministically.
+- **CLI batch operation-count warnings:** `pinepaper-mcp render` warns (`batch_op_count_high`) when a `.batch.json` exceeds 600 operations, paired with compact `<= 300`-op guidance (`create_many` and compound SVG `pathData`).
+- **Cloud Pro Skills discovery:** `skills-manifest.json` (`cloudCatalog`) and the token-efficient lane skill include discovery links for commercial Cloud MCP skills (`cloud.pinepaper.studio`).
 
 ## What's new in 1.7.7
 

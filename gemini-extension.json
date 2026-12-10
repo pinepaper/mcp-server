@@ -1,6 +1,6 @@
 {
   "name": "pinepaper",
-  "version": "1.7.9",
+  "version": "1.7.8",
   "description": "PinePaper Studio CLI & MCP Server — create, animate, preview, and render vector motion graphics and MP4/WebM/SVG videos with AI agents.",
   "mcpServers": {
     "pinepaper": {
