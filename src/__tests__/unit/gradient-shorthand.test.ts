@@ -85,5 +85,6 @@ describe('gradient-shorthand', () => {
     expect(batchJs).toContain('stops: [["#090d1f", 0], ["#1e1b4b", 0.52], ["#311035", 1]]');
     expect(batchJs).toContain('radial: false');
     expect(batchJs).toContain('radial: true');
+    expect(batchJs).toContain('_radialOrtho');
   });
 });

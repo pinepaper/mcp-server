@@ -42,9 +42,10 @@ const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: nam
 export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files.
 
 WORKFLOW:
-1. pinepaper_agent_batch_execute: ONE call for canvas size, background, items, keyframes and relations. Use create_many / keys / timeline / pattern for dense scenes.
-2. pinepaper_lint_scene: inspect layout warnings/relations before exporting.
-3. pinepaper_agent_export: render MP4/WebM/GIF/PNG/SVG (returns file path + sha256).
+1. pinepaper_agent_batch_execute: author the ENTIRE scene (canvas size, background, items, keyframes/timeline, filters and relations) in ONE batch call — do not split into multiple tiny batches. For dense procedural/organic scenes when shell access is available, write ./scene.batch.json into the export dir with a short script and pass {operationsFile:"scene.batch.json"} instead of hand-typing 20 KB of inline JSON args. Otherwise use create_many / keys / timeline / pattern.
+2. pinepaper_lint_scene: inspect layout warnings/relations once before exporting.
+3. pinepaper_agent_export: export the requested MP4/WebM/GIF directly in one pass — NEVER loop on format:"png" previews or run multi-export MP4 tweak loops.
+Prompt fidelity: NEVER add titles, headlines, captions, or labels unless the prompt explicitly asks for text.
 Use pinepaper_keyframe_animate to re-key one item; pinepaper_event for timed/click events (bound in batch); pinepaper_clear_canvas to reset ids to item_1.
 Use relation ops (time_expression or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for continuous math motion.
 Units: px top-left, y down; seconds; degrees; "#rrggbb" or gradient string "linear(180deg,#a,#b)". Atomic batch rolls back created items on failure; report errors cleanly. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
@@ -76,7 +77,7 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Execute ops in ONE call (returns itemIds). "$0", "$1", … index items created in order (create and group ops count; create_many entries increment "$N").
+    description: `Execute ops in ONE call (returns itemIds; pass operations:[...] OR operationsFile:"scene.batch.json" inside the export dir for script-generated scenes). "$0", "$1", … index items created in order (create and group ops count; create_many entries increment "$N").
 
 Ops:
 {"type":"set_canvas_size","width":1920,"height":1080}
@@ -84,6 +85,7 @@ Ops:
 {"type":"create","itemType":"text","position":{"x":200,"y":130},"properties":{"content":"SIGNAL / NOISE","fontSize":72,"color":"#ffffff","anchor":"top-left","name":"title"}}
 {"type":"create","itemType":"circle","position":{"x":300,"y":600},"properties":{"radius":40,"color":"#22d3ee","name":"dot"}}
 {"type":"create","itemType":"rectangle","position":{"x":260,"y":900},"properties":{"width":120,"height":280,"color":"#38bdf8","anchor":"bottom-left","name":"bar-1"}}
+{"type":"create","itemType":"path","properties":{"segments":[[0,580],[420,490],[860,560],[1280,500],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60,"color":"#f472b6"}]}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
 {"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.5,"stagger":0.15}]}
@@ -103,7 +105,8 @@ Rules:
 - Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" binds globs; update: true edits params.
 - Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; triggers: on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts with properties.visible: false.
 
-itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart.`,
+itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart.
+Tips: NEVER add unrequested titles/text; set_background takes "#rrggbb" or "linear(180deg,#a,#b)"/"radial(#a,#b)"; build 4+ back-to-front depth planes with darker silhouette crests dissolving downward into mist ("linear(180deg,#5a3a38 0%,rgba(210,145,95,0.22) 100%)", stepping darker far→mid→hero→foreground; never collapse distant left/right hills or wash silhouettes with flat white blobs); use itemType:"path" curved SVG pathData:"M... C... Q... Z" (strokeCap:"round", or segments+closed:true+smooth:true, omit position) for organic cliffs/ridges/gnarled pines/brushwork instead of triangles; apply fast filters with add_filter: blur/vignette/noise(intensity:8,refresh:0)/colorTint/vintage, blendMode:"screen"|"multiply"|"overlay", or elliptical radial(...) halos directly in the initial batch (no scaleY hacks or re-export loops; avoid CPU lightShafts/halation/watercolor/painterly in video exports); timeline eases take no parens (power2.out, back.out, elastic.out).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -151,9 +154,9 @@ itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, 
             required: ['type'],
           },
         },
+        operationsFile: { type: 'string' },
         atomic: { type: 'boolean' },
       },
-      required: ['operations'],
     },
   },
 
@@ -241,7 +244,7 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
   },
 
   pinepaper_register_custom_relation: {
-    description: `Requires PINEPAPER_ALLOW_CODE=1 (else use time_expression in batch). Register JS relation (computeFunction(fromPosition,toPosition,params,delta,time), applyFunction(item,target,computed,params)) and bind via relation op ("dot-*" sets index & count).`,
+    description: `Requires PINEPAPER_ALLOW_CODE=1 (else use time_expression in batch). Register JS relation (computeFunction(fromPosition,toPosition,params,delta,time), applyFunction(item,target,computed,params) — pass function body or arrow/function expression; params: {k:{type,default}} or {k:default}) and bind via relation op ("dot-*" sets index & count).`,
     inputSchema: {
       type: 'object',
       properties: {

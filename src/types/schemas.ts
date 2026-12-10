@@ -69,6 +69,9 @@ export const ColorSchema = z.union([
 // Simple color schema for cases where only solid colors are allowed
 export const SolidColorSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Color value (hex, rgb, or named color)');
 
+// Background color can be a solid color or CSS gradient shorthand ("linear(180deg, #a, #b)")
+export const BackgroundOrGradientSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Background color (hex, rgb, named color, or gradient shorthand like "linear(180deg,#a,#b)")');
+
 // =============================================================================
 // SHADOW SCHEMAS
 // =============================================================================
@@ -981,10 +984,24 @@ export const CustomRelationParamDefSchema = z.object({
   max: z.number().optional().describe('Maximum value for number type'),
 });
 
+export const CustomRelationParamEntrySchema = z.union([
+  CustomRelationParamDefSchema,
+  z.union([z.number(), z.string(), z.boolean(), z.array(z.unknown())]).transform((v) => ({
+    type: (typeof v === 'number'
+      ? 'number'
+      : typeof v === 'boolean'
+        ? 'boolean'
+        : Array.isArray(v)
+          ? 'array'
+          : 'string') as 'number' | 'string' | 'boolean' | 'array',
+    default: v,
+  })),
+]);
+
 export const RegisterCustomRelationInputSchema = z.object({
   name: z.string().describe('Unique relation type name'),
   description: z.string().optional().describe('Human-readable description'),
-  params: z.record(z.string(), CustomRelationParamDefSchema).optional().describe('Parameter schema'),
+  params: z.record(z.string(), CustomRelationParamEntrySchema).optional().describe('Parameter schema ({ name: { type, default } } or { name: defaultValue })'),
   computeFunction: z.string().describe('Compute function body (pure JS, receives ctx with fromPosition, toPosition, params, delta, time)'),
   applyFunction: z.string().describe('Apply function body (can use Paper.js, receives item, target, computed, params)'),
   templates: z.array(z.string()).optional().describe('Natural language templates for training data'),
@@ -2578,7 +2595,7 @@ export const AgentBatchOperationSchema = z.object({
   relationType: z.string().optional().describe('Relation type'),
   relationOptions: z.record(z.string(), z.unknown()).optional().describe('Relation options'),
   // Set background fields
-  backgroundColor: SolidColorSchema.optional().describe('Background color for set_background'),
+  backgroundColor: BackgroundOrGradientSchema.optional().describe('Background color or gradient shorthand for set_background'),
   color: z.string().optional().describe('Alias for backgroundColor in set_background, or color property'),
   // Execute generator fields
   generatorName: z.string().optional().describe('Generator name for execute_generator'),
@@ -2717,14 +2734,23 @@ export type ArrangeInput = z.infer<typeof ArrangeInputSchema>;
  */
 export const AgentBatchExecuteInputSchema = z.object({
   operations: z.array(AgentBatchOperationSchema.superRefine((op, ctx) => {
-    // On set_background, color is the background colour (an alias for backgroundColor) and must be one.
-    if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color)) {
+    // On set_background, color is the background colour (solid or gradient shorthand alias for backgroundColor) and must be valid.
+    if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color) && !isGradientString(op.color)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: `${JSON.stringify(op.color)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` });
     }
-  })).min(1).describe('Array of operations to execute'),
+  })).min(1).optional().describe('Array of operations to execute'),
+  operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),
   atomic: z.boolean().optional().default(true).describe('Rollback all operations on any failure'),
   verbose: z.boolean().optional().describe('Return one result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every id; resultsOmitted counts them); failures and anything with a note are kept.'),
   skipValidation: z.boolean().optional().default(false).describe('Skip the ontology preflight that catches typos in itemType/relationType/effectType/generatorName before browser execution. Use only when intentionally passing experimental vocabulary values.'),
+}).superRefine((val, ctx) => {
+  if (val.operations === undefined && val.operationsFile === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['operations'],
+      message: 'Pass either operations or operationsFile.',
+    });
+  }
 }).describe('Batch execution input');
 
 export type AgentBatchExecuteInput = z.infer<typeof AgentBatchExecuteInputSchema>;

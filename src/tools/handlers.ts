@@ -203,7 +203,7 @@ import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } 
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
 import { cpus } from 'node:os';
-import { join, extname } from 'node:path';
+import { join, extname, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -1147,11 +1147,306 @@ function withSessionNote(
 
 export const RECEIPTS_META_KEY = 'pinepaper.studio/receipts';
 
+function compactStringWarnings(warnings: unknown[]): unknown[] {
+  const seen = new Set<string>();
+  const out: unknown[] = [];
+  for (const w of warnings) {
+    const key = String(w);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(w);
+    }
+  }
+  return out;
+}
+
+function compactEngineWarnings(engineWarnings: unknown[]): Array<Record<string, unknown>> {
+  const counts = new Map<string, { first: Record<string, unknown>; count: number }>();
+  for (const raw of engineWarnings) {
+    if (!raw || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    const key = `${String(obj.code ?? obj.kind ?? '')}|${String(obj.message ?? '')}|${JSON.stringify(obj.droppedProperties ?? '')}`;
+    const existing = counts.get(key);
+    if (existing) existing.count++;
+    else counts.set(key, { first: obj, count: 1 });
+  }
+  return [...counts.values()].map(({ first, count }) => (count > 1 ? { ...first, repeatCount: count } : first));
+}
+
+function compactLintResult(
+  result: Record<string, unknown>,
+  capSuggestions: boolean,
+): boolean {
+  let changed = false;
+  if (capSuggestions && Array.isArray(result.suggestions) && result.suggestions.length > 5) {
+    result.suggestionsOmitted = result.suggestions.length - 5;
+    result.suggestions = result.suggestions.slice(0, 5);
+    changed = true;
+  }
+  if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+    const groups = new Map<string, { entry: Record<string, unknown>; count: number; itemIds: string[] }>();
+    const nonObjWarnings: unknown[] = [];
+    for (const raw of result.warnings) {
+      if (!raw || typeof raw !== 'object') {
+        nonObjWarnings.push(raw);
+        continue;
+      }
+      const w = raw as Record<string, unknown>;
+      const code = typeof w.code === 'string' && w.code.length > 0 ? w.code : '';
+      const key = code
+        ? `${code}|${String(w.severity ?? '')}`
+        : `|${String(w.severity ?? '')}|${String(w.message ?? '')}`;
+      const existing = groups.get(key);
+      const itemId = typeof w.itemId === 'string' ? w.itemId : undefined;
+      if (existing) {
+        existing.count++;
+        if (itemId && existing.itemIds.length < 5 && !existing.itemIds.includes(itemId)) {
+          existing.itemIds.push(itemId);
+        }
+      } else {
+        const clone: Record<string, unknown> = { ...w };
+        if (Array.isArray(clone.clusterMembers) && clone.clusterMembers.length > 6) {
+          clone.clusterSize = clone.clusterMembers.length;
+          clone.clusterSample = clone.clusterMembers.slice(0, 6);
+          delete clone.clusterMembers;
+        }
+        groups.set(key, {
+          entry: clone,
+          count: 1,
+          itemIds: itemId ? [itemId] : [],
+        });
+      }
+    }
+    const grouped: unknown[] = [];
+    for (const { entry, count, itemIds } of groups.values()) {
+      if (count > 1) {
+        grouped.push({ ...entry, count, ...(itemIds.length ? { sampleItemIds: itemIds } : {}) });
+      } else {
+        grouped.push(entry);
+      }
+    }
+    for (const s of nonObjWarnings) grouped.push(s);
+    if (grouped.length !== result.warnings.length || grouped.length > 10 || result.warnings.some((w) => w && typeof w === 'object' && Array.isArray((w as Record<string, unknown>).clusterMembers) && ((w as Record<string, unknown>).clusterMembers as unknown[]).length > 6)) {
+      if (grouped.length > 10) {
+        result.warningsOmitted = grouped.length - 10;
+        result.warnings = grouped.slice(0, 10);
+      } else {
+        result.warnings = grouped;
+      }
+      changed = true;
+    }
+  }
+  if (Array.isArray(result.relations) && result.relations.length > 20) {
+    result.relationsOmitted = result.relations.length - 20;
+    result.relations = result.relations.slice(0, 20);
+    changed = true;
+  }
+  return changed;
+}
+
+/** Result fields the tool docs tell a caller to read: a compact reply keeps them. */
+const DOCUMENTED_VIDEO_KEYS = ['duration', 'fps', 'codec', 'colorSpace', 'range', 'alpha', 'deband', 'achievedBitrate', 'bitExact', 'encode'] as const;
+
+function compactVideoFrames(frames: unknown): unknown {
+  if (!frames || typeof frames !== 'object') return frames;
+  const vf = frames as Record<string, unknown>;
+  return {
+    ...(vf.fed !== undefined ? { fed: vf.fed } : {}),
+    ...(vf.distinct !== undefined ? { distinct: vf.distinct } : {}),
+    ...(vf.outputMoves !== undefined ? { outputMoves: vf.outputMoves } : {}),
+  };
+}
+
+function compactExportTextSummary(cleanResult: Record<string, unknown>): string {
+  const video = cleanResult.video as Record<string, unknown> | undefined;
+  const lintWarnings = cleanResult.lintWarnings as unknown[] | undefined;
+  const summary: Record<string, unknown> = {
+    success: cleanResult.success ?? true,
+    filePath: cleanResult.filePath,
+    format: cleanResult.format,
+    fileSize: cleanResult.fileSize,
+    ...(video ? Object.fromEntries(DOCUMENTED_VIDEO_KEYS.filter((k) => video[k] !== undefined).map((k) => [k, video[k]])) : {}),
+    ...(video && video.frames !== undefined ? { frames: compactVideoFrames(video.frames) } : {}),
+    ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
+    ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
+    ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
+    ...(Array.isArray(cleanResult.warnings) && cleanResult.warnings.length ? { warnings: cleanResult.warnings } : {}),
+    ...(Array.isArray((cleanResult.fidelity as { warnings?: unknown[] } | undefined)?.warnings)
+      && ((cleanResult.fidelity as { warnings?: unknown[] }).warnings!.length > 0)
+      ? { fidelity: cleanResult.fidelity }
+      : {}),
+    ...(Array.isArray(lintWarnings) && lintWarnings.length ? { lintWarnings } : {}),
+  };
+  return JSON.stringify(summary);
+}
+
+const MAX_BATCH_OPERATIONS_FILE_BYTES = 10 * 1024 * 1024;
+
+export async function loadBatchOperationsFile(
+  rawPath: string,
+): Promise<{
+  operations: unknown[];
+  atomic?: boolean;
+  verbose?: boolean;
+  skipValidation?: boolean;
+} | { error: string }> {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) {
+    return { error: 'operationsFile must be a non-empty file path string.' };
+  }
+  const trimmed = rawPath.trim();
+  let candidate: string;
+  if (isAbsolute(trimmed)) {
+    candidate = trimmed;
+  } else if (capabilityAllowed('localFiles')) {
+    const cwdCandidate = resolve(process.cwd(), trimmed);
+    candidate = (await stat(cwdCandidate).then((s) => s.isFile()).catch(() => false))
+      ? cwdCandidate
+      : resolve(getExportDir(), trimmed);
+  } else {
+    candidate = resolve(getExportDir(), trimmed);
+  }
+
+  const confined = await confineAssetPath(candidate);
+  if ('error' in confined) return { error: confined.error };
+
+  let info;
+  try {
+    info = await stat(confined.path);
+  } catch (e) {
+    return { error: `Could not inspect operationsFile "${rawPath}": ${e instanceof Error ? e.message : 'unknown error'}` };
+  }
+  if (!info.isFile()) {
+    return { error: `operationsFile "${rawPath}" is not a regular file.` };
+  }
+  if (info.size > MAX_BATCH_OPERATIONS_FILE_BYTES) {
+    return { error: `operationsFile "${rawPath}" is ${(info.size / (1024 * 1024)).toFixed(1)} MB; max allowed is 10 MB.` };
+  }
+
+  let rawText: string;
+  try {
+    rawText = await readFile(confined.path, 'utf8');
+  } catch (e) {
+    return { error: `Could not read operationsFile "${rawPath}": ${e instanceof Error ? e.message : 'unknown error'}` };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (e) {
+    // Not the parser's message: it quotes the start of the file, and the file may not be what the caller thinks it is.
+    const pos = e instanceof Error ? /position (\d+)/.exec(e.message)?.[1] : undefined;
+    return { error: `operationsFile "${rawPath}" is not valid JSON${pos ? ` (at character ${pos})` : ''}.` };
+  }
+
+  if (Array.isArray(parsed)) {
+    return { operations: parsed };
+  }
+  if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { operations?: unknown }).operations)) {
+    const obj = parsed as { operations: unknown[]; atomic?: unknown; verbose?: unknown; skipValidation?: unknown };
+    return {
+      operations: obj.operations,
+      ...(typeof obj.atomic === 'boolean' ? { atomic: obj.atomic } : {}),
+      ...(typeof obj.verbose === 'boolean' ? { verbose: obj.verbose } : {}),
+      ...(typeof obj.skipValidation === 'boolean' ? { skipValidation: obj.skipValidation } : {}),
+    };
+  }
+  return { error: `operationsFile "${rawPath}" must contain { "operations": [...] } or a JSON array of operations.` };
+}
+
+export function compactExportStructured(cleanResult: Record<string, unknown>): Record<string, unknown> {
+  if (env('PINEPAPER_VERBOSE') === '1') return cleanResult;
+  const BLOATED_TOP_KEYS = new Set([
+    'platform', 'framing', 'retained', 'chunkBytes', 'chunks',
+    'mimeType', 'studioBuild', 'liveBuild',
+  ]);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(cleanResult)) {
+    if (!BLOATED_TOP_KEYS.has(k) && v !== undefined) out[k] = v;
+  }
+
+  if (cleanResult.fidelity && typeof cleanResult.fidelity === 'object') {
+    const fw = (cleanResult.fidelity as { warnings?: unknown[] }).warnings;
+    if (Array.isArray(fw) && fw.length > 0) {
+      out.fidelity = { warnings: fw };
+    } else {
+      delete out.fidelity;
+    }
+  }
+
+  if (cleanResult.audio && typeof cleanResult.audio === 'object') {
+    const aud = cleanResult.audio as Record<string, unknown>;
+    if (aud.silent === true) {
+      out.audio = {
+        ...(aud.codec !== undefined ? { codec: aud.codec } : {}),
+        silent: true,
+        ...(aud.mediaDurationS !== undefined ? { mediaDurationS: aud.mediaDurationS } : {}),
+        ...(aud.measuredFromOutput !== undefined ? { measuredFromOutput: aud.measuredFromOutput } : {}),
+      };
+    }
+  }
+
+  if (cleanResult.file && typeof cleanResult.file === 'object') {
+    const f = cleanResult.file as Record<string, unknown>;
+    const pc = f.probeCheck as Record<string, unknown> | undefined;
+    out.file = {
+      ...(f.sha256 !== undefined ? { sha256: f.sha256 } : {}),
+      ...(f.bytes !== undefined ? { bytes: f.bytes } : {}),
+      ...(f.frameDigest !== undefined ? { frameDigest: f.frameDigest } : {}),
+      ...(f.frames !== undefined ? { frames: f.frames } : {}),
+      ...(f.probe !== undefined ? { probe: f.probe } : {}),
+      ...(f.browserEncode !== undefined ? { browserEncode: f.browserEncode } : {}),
+      ...(f.receiptError !== undefined ? { receiptError: f.receiptError } : {}),
+      ...(f.gif !== undefined ? { gif: f.gif } : {}),
+      ...(pc && typeof pc === 'object' ? { probeCheck: pc.ok === false ? pc : { ok: pc.ok } } : {}),
+    };
+  }
+
+  if (cleanResult.video && typeof cleanResult.video === 'object') {
+    const video = cleanResult.video as Record<string, unknown>;
+    const compactVideo: Record<string, unknown> = {};
+    for (const keepKey of [...DOCUMENTED_VIDEO_KEYS, 'warning', 'warnings', 'browserEncode']) {
+      if (video[keepKey] !== undefined) compactVideo[keepKey] = video[keepKey];
+    }
+    const fh = video.frameHashes as Record<string, unknown> | undefined;
+    if (fh && typeof fh === 'object') {
+      const hashes = Array.isArray(fh.hashes) ? fh.hashes : undefined;
+      compactVideo.frameHashes = {
+        ...(fh.digest !== undefined ? { digest: fh.digest } : {}),
+        ...(fh.count !== undefined ? { count: fh.count } : {}),
+        ...(hashes && hashes.length <= 8 ? { hashes } : hashes ? { hashesOmitted: hashes.length } : {}),
+      };
+    }
+    if (video.frames !== undefined) compactVideo.frames = compactVideoFrames(video.frames);
+    out.video = compactVideo;
+  }
+
+  return out;
+}
+
 /** The engine run's receipts (report.receipts: { calls, byDoor, notes }), when any call has something to say. */
-export function engineReceipts(report: Record<string, unknown> | undefined | null): { calls: number; byDoor: Record<string, number>; notes: unknown[] } | null {
+export function engineReceipts(report: Record<string, unknown> | undefined | null): { calls: number; byDoor: Record<string, number>; notes: unknown[]; notesOmitted?: number } | null {
   const r = report && typeof report === 'object' ? (report.receipts as { calls?: number; byDoor?: Record<string, number>; notes?: unknown[] } | undefined) : undefined;
   if (!r || !Array.isArray(r.notes) || r.notes.length === 0) return null;
-  return { calls: Number(r.calls) || 0, byDoor: r.byDoor ?? {}, notes: r.notes };
+  if (env('PINEPAPER_VERBOSE') === '1') {
+    return { calls: Number(r.calls) || 0, byDoor: r.byDoor ?? {}, notes: r.notes };
+  }
+  const seen = new Set<string>();
+  const deduped: unknown[] = [];
+  for (const note of r.notes) {
+    const key = typeof note === 'string' ? note : JSON.stringify(note);
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(note);
+    }
+  }
+  const kept = deduped.slice(0, 8);
+  const omitted = r.notes.length - kept.length;
+  return {
+    calls: Number(r.calls) || 0,
+    byDoor: r.byDoor ?? {},
+    notes: kept,
+    ...(omitted > 0 ? { notesOmitted: omitted } : {}),
+  };
 }
 
 /**
@@ -1161,7 +1456,8 @@ export function engineReceipts(report: Record<string, unknown> | undefined | nul
 export function withEngineReport(result: CallToolResult, report: Record<string, unknown> | undefined | null): CallToolResult {
   if (!report || result.isError) return result;
   const receipts = engineReceipts(report);
-  const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
+  const rawEngineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
+  const engineWarnings = env('PINEPAPER_VERBOSE') === '1' ? rawEngineWarnings : compactEngineWarnings(rawEngineWarnings);
   if (!receipts && !engineWarnings.length) return result;
   const body = { ...(receipts ? { receipts } : {}), ...(engineWarnings.length ? { engineWarnings } : {}) };
   return {
@@ -1189,7 +1485,8 @@ function executedResult(
   result: unknown,
   screenshot?: string,
   description?: string,
-  report?: Record<string, unknown>
+  report?: Record<string, unknown>,
+  compactJson = false
 ): CallToolResult {
   const resultObj: Record<string, unknown> = { success: true, result };
   if (description) resultObj.description = description;
@@ -1204,13 +1501,13 @@ function executedResult(
     const warnings = Array.isArray(report.warnings) ? report.warnings : [];
     const items = report.items as { created?: number } | undefined;
     const governor: Record<string, unknown> = {};
-    if (warnings.length) governor.warnings = warnings;
+    if (warnings.length) governor.warnings = env('PINEPAPER_VERBOSE') === '1' ? warnings : compactStringWarnings(warnings);
     // The engine's STRUCTURED warnings (GeneratedCodeRunner: report.warnings
     // holds only their sentences; report.engineWarnings holds the objects —
     // {message, code, droppedProperties, itemId, …}). Forwarded whole, so an
     // agent can act on keyframe_track_replaced without parsing prose.
     const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
-    if (engineWarnings.length) governor.engineWarnings = engineWarnings;
+    if (engineWarnings.length) governor.engineWarnings = env('PINEPAPER_VERBOSE') === '1' ? engineWarnings : compactEngineWarnings(engineWarnings);
     // A call that created NOTHING is the signal that matters, so 0 is always said;
     // a routine positive count only with PINEPAPER_VERBOSE=1.
     if (items && typeof items.created === 'number' && (items.created === 0 || env('PINEPAPER_VERBOSE') === '1')) governor.itemsCreated = items.created;
@@ -1233,8 +1530,9 @@ function executedResult(
   // deliverable — 'code' execution mode — and where it is the evidence: every
   // error path passes it in `details`. PINEPAPER_ECHO_CODE=1 brings it back
   // for anyone debugging a generator.
+  const useCompact = compactJson && env('PINEPAPER_VERBOSE') !== '1';
   const content: (TextContent | ImageContent)[] = [
-    { type: 'text', text: JSON.stringify(resultObj, null, 2) },
+    { type: 'text', text: useCompact ? JSON.stringify(resultObj) : JSON.stringify(resultObj, null, 2) },
   ];
   if (env('PINEPAPER_ECHO_CODE') === '1') {
     content.push({ type: 'text', text: `Generated code:\n\`\`\`javascript\n${code}\n\`\`\`` });
@@ -2126,7 +2424,8 @@ ${code}
     }
   }
 
-  let out = withSessionNote(executedResult(code, result.result, result.screenshot, description, result.report), result);
+  const isCompactTool = toolName === 'pinepaper_agent_batch_execute' || toolName === 'pinepaper_lint_scene';
+  let out = withSessionNote(executedResult(code, result.result, result.screenshot, description, result.report, isCompactTool), result);
   if (noChangeNote) out = { ...out, content: [...(out.content ?? []), { type: 'text' as const, text: noChangeNote }] };
   if (effectMeta) out = { ...out, _meta: { ...((out._meta ?? {}) as Record<string, unknown>), [EFFECT_META_KEY]: effectMeta } };
   return withTiming(out, checkEffect ? { ...timing, effectCheckMs } : timing);
@@ -2598,8 +2897,31 @@ export async function handleToolCall(
   // and the ignored-argument check see them, and listed in the reply (batch-op-names.ts).
   let renamed: string[] = [];
   let dropped: string[] = [];
-  if (toolName === 'pinepaper_agent_batch_execute') ({ args, renamed, dropped } = normalizeBatchOperationNames(args));
-  else ({ args, dropped } = dropPrivateRelationParams(toolName, args));
+  if (toolName === 'pinepaper_agent_batch_execute') {
+    const rawArgs = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    if (rawArgs.operationsFile !== undefined) {
+      if (rawArgs.operations !== undefined) {
+        return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile, not both.', {}, { toolName });
+      }
+      if (typeof rawArgs.operationsFile !== 'string' || !rawArgs.operationsFile.trim()) {
+        return errorResult(ErrorCodes.VALIDATION_ERROR, 'operationsFile must be a non-empty file path string.', {}, { toolName });
+      }
+      const loaded = await loadBatchOperationsFile(rawArgs.operationsFile);
+      if ('error' in loaded) {
+        return errorResult(ErrorCodes.VALIDATION_ERROR, loaded.error, { operationsFile: rawArgs.operationsFile }, { toolName });
+      }
+      const { operationsFile: _omitFile, ...restArgs } = rawArgs;
+      void _omitFile;
+      args = {
+        ...(loaded.atomic !== undefined ? { atomic: loaded.atomic } : {}),
+        ...(loaded.verbose !== undefined ? { verbose: loaded.verbose } : {}),
+        ...(loaded.skipValidation !== undefined ? { skipValidation: loaded.skipValidation } : {}),
+        ...restArgs,
+        operations: loaded.operations,
+      };
+    }
+    ({ args, renamed, dropped } = normalizeBatchOperationNames(args));
+  } else ({ args, dropped } = dropPrivateRelationParams(toolName, args));
 
   // IDLE PAUSE (#45): the page is thawed before the call and the idle countdown restarts after it. A controller
   // made DURING the call (the first browser tool) has nothing to thaw; it only starts its countdown at the end.
@@ -3198,7 +3520,19 @@ async function handleToolCallInner(
       case 'pinepaper_lint_scene': {
         const input = LintSceneInputSchema.parse(args);
         const code = codeGenerator.generateLintScene(input);
-        return executeOrGenerate(code, 'Lint scene (relational density)', options, 'pinepaper_lint_scene');
+        const lintRes = await executeOrGenerate(code, 'Lint scene (relational density)', options, 'pinepaper_lint_scene');
+        if (env('PINEPAPER_VERBOSE') !== '1') {
+          const first = lintRes.content?.[0];
+          if (first && first.type === 'text') {
+            try {
+              const obj = JSON.parse(first.text) as { result?: Record<string, unknown> };
+              if (obj.result && compactLintResult(obj.result, input.cap === undefined)) {
+                lintRes.content = [{ type: 'text', text: JSON.stringify(obj) }, ...lintRes.content.slice(1)];
+              }
+            } catch { /* non-JSON reply (code mode or error): preserve verbatim */ }
+          }
+        }
+        return lintRes;
       }
 
       case 'pinepaper_media': {
@@ -5031,6 +5365,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
       case 'pinepaper_agent_batch_execute': {
         const input = AgentBatchExecuteInputSchema.parse(args);
+        if (!input.operations) {
+          return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
+        }
+        const batchOperations = input.operations;
 
         // Ontology preflight — catch typos in itemType/relationType/
         // effectType/generatorName before generating JS, so the LLM gets a
@@ -5039,7 +5377,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // doing (e.g. experimental vocabulary).
         if (!input.skipValidation) {
           // A create_many item gets the checks a create gets, reported at its own path.
-          const { ops, paths } = batchPreflightView(input.operations as ReadonlyArray<Record<string, unknown>>);
+          const { ops, paths } = batchPreflightView(batchOperations as ReadonlyArray<Record<string, unknown>>);
           // A relation registered with register_custom_relation this session is a valid relationType, as in add_relation.
           const violations = validateBatchVocabulary(ops, { relationType: CUSTOM_RELATION_NAMES });
           if (violations.length > 0) {
@@ -5129,12 +5467,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
 
         const code = codeGenerator.generateAgentBatchExecute(input);
-        const description = `Batch executed ${input.operations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
-          + (expanded.length !== input.operations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
+        const description = `Batch executed ${batchOperations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
+          + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
 
         // Check for out-of-bounds items before execution
         let boundsWarning = '';
-        const sizeOp = input.operations.find((op: any) => op.type === 'set_canvas_size');
+        const sizeOp = batchOperations.find((op: any) => op.type === 'set_canvas_size');
         if (sizeOp) {
           const cw = (sizeOp as any).width || 1920;
           const ch = (sizeOp as any).height || 1080;
@@ -5166,13 +5504,96 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               const obj = JSON.parse(first.text) as { result?: { results?: Array<{ success?: boolean; result?: unknown }> } };
               const results = obj.result && Array.isArray(obj.result.results) ? obj.result.results : null;
               if (results) {
-                const echo = new Set(['itemId', 'type', 'position']);
-                const kept = results.filter((e) => e.success === false || !e.result || typeof e.result !== 'object'
-                  || Object.keys(e.result as object).some((k) => !echo.has(k)));
-                if (kept.length < results.length) {
-                  (obj.result as Record<string, unknown>).results = kept;
-                  (obj.result as Record<string, unknown>).resultsOmitted = results.length - kept.length;
-                  batchResult.content = [{ type: 'text', text: JSON.stringify(obj, null, 2) }, ...batchResult.content.slice(1)];
+                const echo = new Set([
+                  'success', 'itemId', 'type', 'position',
+                  'modified', 'deleted', 'backgroundColor', 'width', 'height', 'preset', 'unbounded',
+                  'duration', 'loop', 'keyframeCount', 'keyframes', 'replaced', 'appended',
+                  'filter', 'filterType', 'effectType',
+                  'relationId', 'sourceId', 'targetId', 'relationType', 'patternId',
+                  'created', 'count', 'updated',
+                ]);
+                const trackEcho = new Set(['replaced', 'previousKeys', 'appended', 'count', 'keyframeCount', 'note']);
+                const noteCounts = new Map<string, number>();
+                const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
+                const kept: Array<{ success?: boolean; result?: unknown }> = [];
+                const pushNote = (msg: string) => noteCounts.set(msg, (noteCounts.get(msg) ?? 0) + 1);
+                const pushWarning = (w: unknown, fallbackItemId?: unknown) => {
+                  const wObj = w && typeof w === 'object' ? (w as Record<string, unknown>) : null;
+                  const code = typeof wObj?.code === 'string' ? wObj.code : undefined;
+                  const message = typeof w === 'string'
+                    ? w
+                    : (typeof wObj?.message === 'string' ? wObj.message : JSON.stringify(w));
+                  const groupKey = code ? `${code}|${message}` : message;
+                  const itemId = typeof wObj?.itemId === 'string' ? wObj.itemId : (typeof fallbackItemId === 'string' ? fallbackItemId : undefined);
+                  let g = warningGroups.get(groupKey);
+                  if (!g) {
+                    g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [] };
+                    warningGroups.set(groupKey, g);
+                  }
+                  g.count += 1;
+                  if (itemId && g.sampleItemIds.length < 5 && !g.sampleItemIds.includes(itemId)) {
+                    g.sampleItemIds.push(itemId);
+                  }
+                };
+                for (const e of results) {
+                  if (e.success === false || !e.result || typeof e.result !== 'object') {
+                    kept.push(e);
+                    continue;
+                  }
+                  const resObj = e.result as Record<string, unknown>;
+                  const nonEchoKeys = Object.keys(resObj).filter((k) => !echo.has(k));
+                  if (nonEchoKeys.length === 0) {
+                    continue;
+                  }
+                  const canCompact = nonEchoKeys.every((k) => {
+                    if (k === 'note') return typeof resObj.note === 'string';
+                    if (k === 'warnings') return Array.isArray(resObj.warnings);
+                    if (k === 'track') {
+                      const tr = resObj.track;
+                      return tr && typeof tr === 'object' && !Array.isArray(tr)
+                        && Object.keys(tr as Record<string, unknown>).every((tk) => trackEcho.has(tk))
+                        && ((tr as { note?: unknown }).note === undefined || typeof (tr as { note?: unknown }).note === 'string');
+                    }
+                    return false;
+                  });
+                  if (!canCompact) {
+                    kept.push(e);
+                    continue;
+                  }
+                  if (typeof resObj.note === 'string') pushNote(resObj.note);
+                  const tr = resObj.track as { note?: string } | undefined;
+                  if (tr && typeof tr.note === 'string') pushNote(tr.note);
+                  if (Array.isArray(resObj.warnings)) {
+                    for (const w of resObj.warnings) pushWarning(w, resObj.itemId);
+                  }
+                }
+                const resRecord = obj.result as Record<string, unknown>;
+                let batchReplyChanged = false;
+                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0) {
+                  resRecord.results = kept;
+                  resRecord.resultsOmitted = results.length - kept.length;
+                  if (noteCounts.size > 0) {
+                    resRecord.notes = [...noteCounts.entries()].map(([note, count]) => ({ note, count }));
+                  }
+                  if (warningGroups.size > 0) {
+                    resRecord.warnings = [...warningGroups.values()].map((g) => ({
+                      ...(g.code ? { code: g.code } : {}),
+                      message: g.message,
+                      count: g.count,
+                      ...(g.sampleItemIds.length ? { sampleItemIds: g.sampleItemIds } : {}),
+                    }));
+                  }
+                  batchReplyChanged = true;
+                }
+                if (Array.isArray(resRecord.itemIds) && resRecord.itemIds.length > 40) {
+                  const ids = resRecord.itemIds;
+                  resRecord.itemIdsCount = ids.length;
+                  resRecord.itemIdsOmitted = ids.length - 16;
+                  resRecord.itemIds = [...ids.slice(0, 12), '...', ...ids.slice(-4)];
+                  batchReplyChanged = true;
+                }
+                if (batchReplyChanged) {
+                  batchResult.content = [{ type: 'text', text: env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj) }, ...batchResult.content.slice(1)];
                 }
               }
             } catch { /* not a JSON reply (code mode, an error): as it was */ }
@@ -5709,10 +6130,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...studioEncoderFields(studioEnc),
               };
               return withEngineReport({
-                structuredContent: boundedStructured(cleanResult),
+                structuredContent: boundedStructured(compactExportStructured(cleanResult)),
                 content: [{
                   type: 'text' as const,
-                  text: `Export saved to file:\n\nFile: ${filePath}\nFormat: mp4 (10-bit GPU RGBA16F -> yuv420p10le -> libx265 Main10)\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n${studioEncoderLine(studioEnc)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                  text: `Export saved to file:\n\nFile: ${filePath}\nFormat: mp4 (10-bit GPU RGBA16F -> yuv420p10le -> libx265 Main10)\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n${studioEncoderLine(studioEnc)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
                 }, exportFileLink(filePath, deliveredSize)],
               }, yuvRes.report);
             } finally {
@@ -5885,10 +6306,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
             const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return withEngineReport({
-              structuredContent: boundedStructured(cleanResult),
+              structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report);
           } catch (streamError) {
@@ -5982,7 +6403,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             // it has to be said out loud here rather than left in the JSON.
             const dropNote = (exportResult as { incomplete?: string }).incomplete;
             return withEngineReport({
-              structuredContent: boundedStructured(cleanResult),
+              structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n`
@@ -5994,7 +6415,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
                   + gifLines(receipt, input.duration)
                   + lintLines(exportResult)
-                  + `\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
+                  + `\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, fileSize)],
             }, exportBrowserResult.report);
           } catch (saveError) {

@@ -460,18 +460,21 @@ function generateGradientCode(
     const d = destination ? `[${destination[0]}, ${destination[1]}]`
       : origin ? `(__gb ? [${origin[0]} + __gb.width / 2, ${origin[1]}] : [${origin[0]} + 50, ${origin[1]}])`
       : `(__gb ? [__gb.x + __gb.width, __gb.y + __gb.height / 2] : [${fx + 50}, ${fy}])`;
+    const orthoLine = destination
+      ? ''
+      : `\n  if (__gb && Math.abs(__gb.width - __gb.height) > 1 && ${itemVarName}.${propertyName} && typeof paper !== 'undefined' && paper.Point) {\n    const __org = ${o};\n    ${itemVarName}.${propertyName}._radialOrtho = new paper.Point(__org[0], __org[1] + __gb.height / 2);\n  }`;
     return `
-${itemVarName}.${propertyName} = (function() {
+(function() {
   const __b = ${itemVarName} && ${itemVarName}.bounds;
   const __gb = __b && isFinite(__b.x) && isFinite(__b.y) && __b.width > 0 && __b.height > 0 ? __b : null;
-  return {
+  ${itemVarName}.${propertyName} = {
     gradient: {
       stops: [${stopsCode}],
       radial: true
     },
     origin: ${o},
     destination: ${d}
-  };
+  };${orthoLine}
 })();`;
   }
 
@@ -773,9 +776,28 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   // remove, arriving silently. Checked before it is sent instead.
   const ANCHORS = ['top-left', 'top', 'top-right', 'left', 'center', 'centre', 'right', 'bottom-left', 'bottom', 'bottom-right'];
   const ACCEPTED_ANCHORS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
+  const ANCHOR_ALIASES: Record<string, string> = {
+    centre: 'center',
+    middle: 'center',
+    'center-center': 'center',
+    'middle-center': 'center',
+    'left-center': 'left',
+    'center-left': 'left',
+    'middle-left': 'left',
+    'right-center': 'right',
+    'center-right': 'right',
+    'middle-right': 'right',
+    'top-center': 'top',
+    'center-top': 'top',
+    'top-middle': 'top',
+    'bottom-center': 'bottom',
+    'center-bottom': 'bottom',
+    'bottom-middle': 'bottom',
+  };
   const anchorGiven = params.anchor ?? params.origin;
   if (anchorGiven !== undefined) {
-    const normalized = String(anchorGiven).toLowerCase().replace(/[\s_]+/g, '-');
+    const rawNorm = String(anchorGiven).toLowerCase().replace(/[\s_]+/g, '-');
+    const normalized = ANCHOR_ALIASES[rawNorm] ?? rawNorm;
     // 'origin' is the (0,0) of the pathData itself, so it means something only on a path built from pathData.
     const originOk = normalized === 'origin' && itemType === 'path' && typeof params.pathData === 'string';
     if (normalized === 'origin' && !originOk) {
@@ -6817,8 +6839,12 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   generateAgentBatchExecute(input: AgentBatchExecuteInput): string {
     const validated = AgentBatchExecuteInputSchema.parse(input);
     const { atomic } = validated;
+    if (!validated.operations || validated.operations.length === 0) {
+      throw new Error('generateAgentBatchExecute requires resolved operations');
+    }
     // ring / grid / orbit / stagger / patch become the batch's own ops (batch-macros.ts).
-    const operations = expandBatchMacros(validated.operations as Array<Record<string, unknown>>) as typeof validated.operations;
+    const resolvedOps = validated.operations;
+    const operations = expandBatchMacros(resolvedOps as Array<Record<string, unknown>>) as typeof resolvedOps;
     const isAtomic = atomic !== false;
     // Fold duplicate keyframe_animate targets so a later op can't silently
     // clobber an earlier track (app.addAnimation replaces, never merges).
@@ -7005,7 +7031,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   /**
    * Generate code for a single batch operation
    */
-  private generateBatchOperationCode(op: z.infer<typeof AgentBatchExecuteInputSchema>['operations'][0], index: number, mergePlan?: KeyframeMergePlan): string {
+  private generateBatchOperationCode(op: NonNullable<z.infer<typeof AgentBatchExecuteInputSchema>['operations']>[0], index: number, mergePlan?: KeyframeMergePlan): string {
     switch (op.type) {
       case 'create': {
         // THE SAME CREATE AS create_item, NOT A SECOND ONE.
@@ -7161,7 +7187,19 @@ app.animate(item, { animationType: ${JSON.stringify(String(op.animationType))}, 
 return { itemId: targetId, animationType: ${JSON.stringify(String(op.animationType))}${(() => { const w = animationOptionWarning(op.animationOptions); return w ? `, ignoredOptions: ${jsLiteral(unreadKeys(ANIMATION_OPTION_KEYS, op.animationOptions))}, warning: ${jsLiteral(w)}` : ''; })()} };
 `;
 
-      case 'relation':
+      case 'relation': {
+        if (String(op.relationType) === 'camera_animates') {
+          const camOpts = JSON.stringify(op.relationOptions || {});
+          const camGuard = relationEasingGuardJs(op.relationType, op.relationOptions);
+          return `
+${camGuard}const __camP = Object.assign({ loop: false, delay: 0 }, ${camOpts});
+const __camRes = app.camera && app.camera.animate
+  ? app.camera.animate(__camP.keyframes || [], __camP.duration, __camP.loop, __camP.delay, __camP)
+  : app.addRelation('camera', null, 'camera_animates', __camP);
+if (__camRes === false) return { success: false, relationType: 'camera_animates', error: 'the studio refused camera_animates' };
+return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
+`;
+        }
         const srcRef = batchRef(op.sourceId);
         const tgtRef = batchRef(op.targetId);
         const relOpts = JSON.stringify(op.relationOptions || {});
@@ -7283,6 +7321,7 @@ const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify
 ${EV_MERGE_JS('__reply')}
 return __reply;
 `;
+      }
 
       case 'delete':
         const delRef = batchRef(op.itemId);
@@ -7309,12 +7348,50 @@ return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
 `;
       }
 
-      case 'set_background':
+      case 'set_background': {
         const bgColor = op.backgroundColor || (op as any).color || (op.properties as any)?.backgroundColor || (op.properties as any)?.color || '#000000';
-        return `
-app.setBackgroundColor(${JSON.stringify(String(bgColor))});
-return { success: true, backgroundColor: ${JSON.stringify(String(bgColor))} };
+        const bgStr = String(bgColor);
+        const parsedBgGrad = parseGradientString(bgStr);
+        const clearPriorGradCode = `
+(function() {
+  if (typeof paper === 'undefined' || !paper || !paper.project) return;
+  const __layers = Array.isArray(paper.project.layers) ? paper.project.layers : (paper.project.activeLayer ? [paper.project.activeLayer] : []);
+  __layers.forEach(function(__layer) {
+    if (!__layer || !Array.isArray(__layer.children)) return;
+    __layer.children.slice().forEach(function(__c) {
+      if (__c && __c.name === '__ppBatchBgGrad') __c.remove();
+    });
+  });
+})();`;
+        if (parsedBgGrad) {
+          const baseSolid = parsedBgGrad.stops[0]?.color || '#000000';
+          const gradVar = '__bgGradRect';
+          const gradAssign = generateGradientCode(parsedBgGrad as Gradient, gradVar, { x: 0, y: 0 }, 'fillColor');
+          return `
+${clearPriorGradCode}
+app.setBackgroundColor(${JSON.stringify(baseSolid)});
+if (typeof paper !== 'undefined' && paper && paper.Path) {
+  const __bgW = (app.canvasSize && app.canvasSize.width) || (paper.view && paper.view.viewSize && paper.view.viewSize.width) || 1080;
+  const __bgH = (app.canvasSize && app.canvasSize.height) || (paper.view && paper.view.viewSize && paper.view.viewSize.height) || 1080;
+  const ${gradVar} = new paper.Path.Rectangle({
+    point: [0, 0],
+    size: [__bgW, __bgH],
+    name: '__ppBatchBgGrad',
+    data: { name: '__ppBatchBgGrad', isBackground: true }
+  });
+  ${gradAssign}
+  ${gradVar}.locked = true;
+  ${gradVar}.sendToBack();
+}
+return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
 `;
+        }
+        return `
+${clearPriorGradCode}
+app.setBackgroundColor(${JSON.stringify(bgStr)});
+return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
+`;
+      }
 
       case 'execute_generator':
         const genName = op.generatorName || 'drawSunburst';
@@ -10863,6 +10940,15 @@ ${(() => {
     const validated = RegisterCustomRelationInputSchema.parse(input);
     const paramsStr = validated.params ? JSON.stringify(validated.params) : '{}';
     const templatesStr = validated.templates ? JSON.stringify(validated.templates) : '[]';
+    const wrapFnBody = (src: string, args: string): string => {
+      const trimmed = src.trim();
+      if (/^(?:async\s+)?function\s*(?:\w+)?\s*\(/.test(trimmed) || /^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(trimmed)) {
+        return `return (${trimmed})(${args});`;
+      }
+      return src;
+    };
+    const computeBody = wrapFnBody(validated.computeFunction, 'fromPosition, toPosition, params, delta, time');
+    const applyBody = wrapFnBody(validated.applyFunction, 'item, target, computed, params');
 
     return `
 // Register custom relation: ${oneLine(validated.name)}
@@ -10873,10 +10959,10 @@ ${(() => {
       params: ${paramsStr},
       compute: (ctx) => {
         const { fromPosition, toPosition, params, delta, time } = ctx;
-        ${validated.computeFunction}
+        ${computeBody}
       },
       apply: (item, target, computed, params) => {
-        ${validated.applyFunction}
+        ${applyBody}
       },
       templates: ${templatesStr},
       continuous: ${validated.continuous !== false},

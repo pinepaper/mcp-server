@@ -1,0 +1,593 @@
+import { describe, it, expect } from 'bun:test';
+import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
+import { codeGenerator } from '../../types/code-generator.js';
+import { handleToolCall } from '../../tools/handlers.js';
+
+describe('set_background gradient shorthand support', () => {
+  it('accepts linear and radial gradient strings on backgroundColor and color alias while still refusing invalid colors', () => {
+    expect(
+      AgentBatchExecuteInputSchema.safeParse({
+        operations: [{ type: 'set_background', backgroundColor: 'linear(180deg, #090d1f, #1e1b4b 52%, #311035)' }],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      AgentBatchExecuteInputSchema.safeParse({
+        operations: [{ type: 'set_background', color: 'radial(#fde68a, #f59e0b 60%, #111827)' }],
+      }).success,
+    ).toBe(true);
+
+    const bad = AgentBatchExecuteInputSchema.safeParse({
+      operations: [{ type: 'set_background', backgroundColor: 'not-a-color' }],
+    });
+    expect(bad.success).toBe(false);
+    if (!bad.success) {
+      expect(JSON.stringify(bad.error)).toContain('is not a colour');
+    }
+  });
+
+  it('emits guarded __ppBatchBgGrad rectangle code for gradient backgrounds and clears prior gradient on solid reset', () => {
+    const gradCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'set_canvas_size', width: 1920, height: 1080 },
+        { type: 'set_background', backgroundColor: 'linear(180deg, #0b1026, #311035)' },
+      ],
+    });
+    expect(gradCode).toContain('__ppBatchBgGrad');
+    expect(gradCode).toContain("app.setBackgroundColor(\"#0b1026\")");
+    expect(gradCode).toContain('stops: [["#0b1026", 0], ["#311035", 1]]');
+
+    const solidCode = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'set_background', backgroundColor: '#111827' }],
+    });
+    expect(solidCode).toContain('__ppBatchBgGrad');
+    expect(solidCode).toContain('app.setBackgroundColor("#111827")');
+  });
+});
+
+describe('compact MCP tool replies', () => {
+  it('deduplicates repeated governor warnings, engineWarnings, and receipts.notes while serializing compact JSON', async () => {
+    const repeatedWarn = 'first keyframe easing is unused';
+    const repeatedEngineWarn = {
+      code: 'keyframe_first_easing_unused',
+      message: repeatedWarn,
+      itemId: 'item_1',
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        operations: [{ type: 'create', itemType: 'circle', position: [100, 100], properties: { radius: 20 } }],
+      },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({
+            success: true,
+            result: {
+              success: true,
+              completed: 1,
+              itemIds: ['item_1'],
+              results: [{ success: true, result: { itemId: 'item_1', type: 'circle', position: { x: 100, y: 100 } } }],
+            },
+            report: {
+              warnings: [repeatedWarn, repeatedWarn, repeatedWarn],
+              engineWarnings: [repeatedEngineWarn, { ...repeatedEngineWarn, itemId: 'item_2' }, { ...repeatedEngineWarn, itemId: 'item_3' }],
+              items: { created: 1 },
+              receipts: {
+                calls: 3,
+                byDoor: { animate: 3 },
+                notes: [
+                  { door: 'animate', note: 'same note' },
+                  { door: 'animate', note: 'same note' },
+                  { door: 'animate', note: 'same note' },
+                ],
+              },
+            },
+          }),
+        },
+      } as never,
+    );
+
+    const text = (res.content?.[0] as { text: string }).text;
+    // Compact single-line JSON (no pretty-print indentation)
+    expect(text).not.toContain('\n  ');
+    const body = JSON.parse(text) as {
+      result: { resultsOmitted?: number };
+      governor: { warnings: string[]; engineWarnings: Array<{ code: string; repeatCount?: number }> };
+      receipts: { notes: unknown[]; notesOmitted?: number };
+    };
+    expect(body.result.resultsOmitted).toBe(1);
+    expect(body.governor.warnings).toEqual([repeatedWarn]);
+    expect(body.governor.engineWarnings).toHaveLength(1);
+    expect(body.governor.engineWarnings[0]?.repeatCount).toBe(3);
+    expect(body.receipts.notes).toHaveLength(1);
+    expect(body.receipts.notesOmitted).toBe(2);
+  });
+
+  it('caps pinepaper_lint_scene suggestions to 5 by default and records suggestionsOmitted', async () => {
+    const manySuggestions = Array.from({ length: 12 }, (_, i) => ({
+      relationType: 'orbits',
+      confidence: 0.9 - i * 0.02,
+      sourceId: `item_${i + 1}`,
+      targetId: 'center',
+    }));
+    const res = await handleToolCall(
+      'pinepaper_lint_scene',
+      {},
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({
+            success: true,
+            result: {
+              success: true,
+              density: 0.5,
+              suggestions: manySuggestions,
+              relations: [],
+            },
+          }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    const body = JSON.parse(text) as { result: { suggestions: unknown[]; suggestionsOmitted?: number } };
+    expect(body.result.suggestions).toHaveLength(5);
+    expect(body.result.suggestionsOmitted).toBe(7);
+  });
+
+  it('groups repeated lint warnings with large clusterMembers down to a compact summary', async () => {
+    const members = Array.from({ length: 55 }, (_, i) => `item_${i + 1}`);
+    const warnings = members.map((id) => ({
+      code: 'ANIMATION_ON_PART_NOT_WHOLE',
+      severity: 'warning',
+      itemId: id,
+      animationType: 'keyframe',
+      clusterMembers: members,
+      message: 'Animating individual parts instead of the group container.',
+    }));
+    const res = await handleToolCall(
+      'pinepaper_lint_scene',
+      {},
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({
+            success: true,
+            result: { success: true, density: { itemCount: 55 }, suggestions: [], warnings, relations: [] },
+          }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(2000);
+    const body = JSON.parse(text) as {
+      result: { warnings: Array<{ code: string; count: number; clusterSize: number; clusterSample: string[]; sampleItemIds: string[] }> };
+    };
+    expect(body.result.warnings).toHaveLength(1);
+    expect(body.result.warnings[0]?.code).toBe('ANIMATION_ON_PART_NOT_WHOLE');
+    expect(body.result.warnings[0]?.count).toBe(55);
+    expect(body.result.warnings[0]?.clusterSize).toBe(55);
+    expect(body.result.warnings[0]?.clusterSample).toHaveLength(6);
+    expect(body.result.warnings[0]?.sampleItemIds).toHaveLength(5);
+  });
+
+  it('strips modify/keyframe/timeline routine echoes and deduplicates repeated note strings in batch replies', async () => {
+    const entries = Array.from({ length: 33 }, (_, i) => ({
+      success: true,
+      result: {
+        success: true,
+        itemId: `item_${i + 1}`,
+        modified: true,
+        duration: 4,
+        loop: false,
+        note: "easing 'easeOut' on first keyframe only applies during hold/delay",
+      },
+    }));
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        operations: [{ type: 'create', itemType: 'circle', position: [100, 100], properties: { radius: 20 } }],
+      },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({
+            success: true,
+            result: { success: true, itemIds: [], results: entries },
+          }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(600);
+    const body = JSON.parse(text) as {
+      result: { results: unknown[]; resultsOmitted: number; notes: Array<{ note: string; count: number }> };
+    };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(33);
+    expect(body.result.notes).toEqual([
+      { note: "easing 'easeOut' on first keyframe only applies during hold/delay", count: 33 },
+    ]);
+  });
+
+  it('groups lint warnings with same code even when per-item message varies', async () => {
+    const members = Array.from({ length: 90 }, (_, i) => `item_${i + 1}`);
+    const warnings = members.map((id) => ({
+      code: 'ANIMATION_ON_PART_NOT_WHOLE',
+      severity: 'warning',
+      itemId: id,
+      clusterMembers: members,
+      message: `Animation on ${id} targets part rather than container`,
+    }));
+    const res = await handleToolCall(
+      'pinepaper_lint_scene',
+      {},
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({
+            success: true,
+            result: { success: true, density: { itemCount: 90 }, suggestions: [], warnings, relations: [] },
+          }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(1000);
+    const body = JSON.parse(text) as { result: { warnings: Array<{ code: string; count: number }> } };
+    expect(body.result.warnings).toHaveLength(1);
+    expect(body.result.warnings[0]?.code).toBe('ANIMATION_ON_PART_NOT_WHOLE');
+    expect(body.result.warnings[0]?.count).toBe(90);
+  });
+
+  it('trims long frameHashes.hashes arrays in compactExportStructured while keeping digest and count', async () => {
+    const { compactExportStructured } = await import('../../tools/handlers.js');
+    const full = {
+      success: true,
+      filePath: '/tmp/out.mp4',
+      video: {
+        duration: 4,
+        fps: 30,
+        frameHashes: {
+          algorithm: 'fnv1a-32/rgba',
+          digest: 'abc123:120',
+          count: 120,
+          unread: 0,
+          hashes: Array.from({ length: 120 }, (_, i) => `h${i}`),
+        },
+      },
+    };
+    const compact = compactExportStructured(full);
+    const fh = (compact.video as { frameHashes: Record<string, unknown> }).frameHashes;
+    expect(fh.digest).toBe('abc123:120');
+    expect(fh.count).toBe(120);
+    expect(fh.hashes).toBeUndefined();
+    expect(fh.hashesOmitted).toBe(120);
+  });
+});
+
+describe('custom relation ergonomics and anchor aliases', () => {
+  it('accepts scalar param defaults and wraps function/arrow bodies in generateRegisterCustomRelation', async () => {
+    const { RegisterCustomRelationInputSchema } = await import('../../types/schemas.js');
+    const parsed = RegisterCustomRelationInputSchema.safeParse({
+      name: 'rainfall',
+      params: { speed: 800, label: 'drop' },
+      computeFunction: 'function(fromPosition, toPosition, params, delta, time) { return { y: (fromPosition.y + params.speed * time) % 1080 }; }',
+      applyFunction: '(item, target, computed) => { item.position.y = computed.y; }',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.params?.speed).toEqual({ type: 'number', default: 800 });
+      expect(parsed.data.params?.label).toEqual({ type: 'string', default: 'drop' });
+    }
+    const code = codeGenerator.generateRegisterCustomRelation({
+      name: 'rainfall',
+      params: { speed: 800 } as never,
+      computeFunction: 'function(fromPosition, toPosition, params, delta, time) { return { y: (fromPosition.y + params.speed * time) % 1080 }; }',
+      applyFunction: '(item, target, computed) => { item.position.y = computed.y; }',
+    });
+    expect(code).toContain('return (function(fromPosition, toPosition, params, delta, time)');
+    expect(code).toContain('(fromPosition, toPosition, params, delta, time);');
+    expect(code).toContain('return ((item, target, computed) =>');
+    expect(code).toContain('(item, target, computed, params);');
+  });
+
+  it('normalizes left-center and top-center anchor aliases while refusing unknown anchors', () => {
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'text', position: [100, 200], properties: { content: 'Hi', anchor: 'left-center' } },
+        { type: 'create', itemType: 'text', position: [100, 200], properties: { content: 'Top', anchor: 'top-center' } },
+      ],
+    });
+    expect(code).toContain('"anchor": "left"');
+    expect(code).toContain('"anchor": "top"');
+    expect(code).not.toContain('is not one of');
+
+    const bad = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'text', position: [100, 200], properties: { content: 'Bad', anchor: 'diagonal-foo' } },
+      ],
+    });
+    expect(bad).toContain('is not one of');
+  });
+});
+
+describe('operationsFile loading, track/warning dedup, and compactExportStructured', () => {
+  it('loads operationsFile from export dir (object or array), merges flags, and rejects traversal/dual/oversized inputs', async () => {
+    const { mkdtempSync, rmSync, writeFileSync, symlinkSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'pp-batch-file-'));
+    const outside = mkdtempSync(join(tmpdir(), 'pp-batch-out-'));
+    const prevExportDir = process.env.PINEPAPER_EXPORT_DIR;
+    const prevAllowLocal = process.env.PINEPAPER_ALLOW_LOCAL_FILES;
+    process.env.PINEPAPER_EXPORT_DIR = dir;
+    delete process.env.PINEPAPER_ALLOW_LOCAL_FILES;
+    try {
+      const { handleToolCall } = await import('../../tools/handlers.js');
+      writeFileSync(
+        join(dir, 'scene.batch.json'),
+        JSON.stringify({
+          operations: [
+            { type: 'set_canvas_size', width: 1280, height: 720 },
+            { type: 'set_background', backgroundColor: 'linear(180deg, #090d1f, #311035)' },
+            { type: 'create', itemType: 'circle', position: { x: 640, y: 360 }, properties: { radius: 80, fillColor: '#fbbf24' } },
+          ],
+          atomic: false,
+        }),
+      );
+      writeFileSync(
+        join(dir, 'arr.batch.json'),
+        JSON.stringify([
+          { type: 'set_canvas_size', width: 800, height: 600 },
+        ]),
+      );
+      writeFileSync(join(outside, 'secret.json'), JSON.stringify([{ type: 'set_background', backgroundColor: '#000' }]));
+      symlinkSync(join(outside, 'secret.json'), join(dir, 'escape.json'));
+
+      const okObj = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: 'scene.batch.json' },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(okObj.isError).toBeFalsy();
+      const objText = (okObj.content?.[0] as { text: string }).text;
+      expect(objText).toContain('Batch executed 3 operations');
+      expect(objText).not.toContain('(atomic)');
+
+      const okArr = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: 'arr.batch.json' },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(okArr.isError).toBeFalsy();
+      expect((okArr.content?.[0] as { text: string }).text).toContain('Batch executed 1 operations');
+
+      const bothRes = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: 'arr.batch.json', operations: [{ type: 'set_background', backgroundColor: '#111' }] },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(bothRes.isError).toBe(true);
+      expect((bothRes.content?.[0] as { text: string }).text).toContain('not both');
+
+      const travRes = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: '../../etc/passwd' },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(travRes.isError).toBe(true);
+      expect((travRes.content?.[0] as { text: string }).text).toMatch(/PINEPAPER_ALLOW_LOCAL_FILES|export folder|outside/i);
+
+      const symRes = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: 'escape.json' },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(symRes.isError).toBe(true);
+      expect((symRes.content?.[0] as { text: string }).text).toMatch(/PINEPAPER_ALLOW_LOCAL_FILES|export folder|outside/i);
+
+      // Oversized >10 MB check
+      writeFileSync(join(dir, 'huge.json'), ' '.repeat(10 * 1024 * 1024 + 32));
+      const hugeRes = await handleToolCall(
+        'pinepaper_agent_batch_execute',
+        { operationsFile: 'huge.json' },
+        { executeInBrowser: false, executionMode: 'code' },
+      );
+      expect(hugeRes.isError).toBe(true);
+      expect((hugeRes.content?.[0] as { text: string }).text).toContain('max allowed is 10 MB');
+    } finally {
+      if (prevExportDir === undefined) delete process.env.PINEPAPER_EXPORT_DIR;
+      else process.env.PINEPAPER_EXPORT_DIR = prevExportDir;
+      if (prevAllowLocal === undefined) delete process.env.PINEPAPER_ALLOW_LOCAL_FILES;
+      else process.env.PINEPAPER_ALLOW_LOCAL_FILES = prevAllowLocal;
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('collapses repeated track.note and per-op warnings in batch replies into compact summaries', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const entries = Array.from({ length: 30 }, (_, i) => ({
+      index: i,
+      success: true,
+      result: {
+        success: true,
+        itemId: `item_${i + 1}`,
+        duration: 4,
+        loop: false,
+        note: "easing 'easeInOut' is on the first keyframe",
+        track: { replaced: true, previousKeys: 2, note: 'replaced existing keyframe track' },
+        warnings: [{ code: 'keyframe_first_easing_unused', itemId: `item_${i + 1}`, easing: 'easeInOut', message: 'Put easing on the arrival key' }],
+      },
+    }));
+    const ops = entries.map((_, i) => ({ type: 'keyframe_animate', itemId: `item_${i + 1}`, keys: { time: [0, 1], x: [0, 100] } }));
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: ops },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({ success: true, result: { success: true, itemIds: [], results: entries } }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(800);
+    const body = JSON.parse(text) as {
+      result: {
+        results: unknown[];
+        resultsOmitted: number;
+        notes: Array<{ note: string; count: number }>;
+        warnings: Array<{ code: string; count: number; sampleItemIds: string[] }>;
+      };
+    };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(30);
+    expect(body.result.notes).toHaveLength(2);
+    expect(body.result.notes[0]?.count).toBe(30);
+    expect(body.result.warnings).toHaveLength(1);
+    expect(body.result.warnings[0]?.code).toBe('keyframe_first_easing_unused');
+    expect(body.result.warnings[0]?.count).toBe(30);
+    expect(body.result.warnings[0]?.sampleItemIds).toEqual(['item_1', 'item_2', 'item_3', 'item_4', 'item_5']);
+  });
+
+  it('compacts verbose 4.9KB export metadata down to <1KB while preserving test contracts', async () => {
+    const { compactExportStructured } = await import('../../tools/handlers.js');
+    const realistic = {
+      success: true,
+      platform: 'auto',
+      framing: 'canvas',
+      format: 'mp4',
+      retained: true,
+      exportId: 'pp-export-1.mp4',
+      mimeType: 'video/mp4',
+      size: 2065439,
+      chunkBytes: 1048576,
+      chunks: 2,
+      studioBuild: '0.6.0-beta',
+      liveBuild: '0.6.0-beta',
+      dimensions: { width: 1280, height: 720 },
+      filePath: '/tmp/out.mp4',
+      fileSize: 2065439,
+      fidelity: { available: true, warnings: [], checked: { animated: true }, note: 'this scene loses nothing to mp4' },
+      video: {
+        duration: 4,
+        fps: 30,
+        codec: 'avc1.64001f',
+        bitExact: true,
+        achievedBitrate: 4123698,
+        encode: { container: 'mp4', codec: 'avc1.64001f', width: 1280, height: 720, fps: 30, frames: 120 },
+        determinism: { blob: 'x'.repeat(2000) },
+        frameReadback: { method: 'copyTo', checked: 0 },
+        frameWait: { steps: 121 },
+        encoderRan: { codec: 'avc1.64001f' },
+        bitrateReport: { achieved: 4123698 },
+        quantizer: 30,
+        frameHashes: { algorithm: 'fnv1a-32/rgba', digest: 'abc123:120', count: 120, hashes: Array.from({ length: 120 }, (_, i) => `h${i}`) },
+        frames: { fed: 120, distinct: 120, sampled: true, changes: 119, outputMoves: true },
+      },
+      audio: {
+        codec: 'mp4a.40.2',
+        silent: true,
+        source: 'pre-built silent AAC-LC frames (no encoder)',
+        frames: 188,
+        mediaDurationS: 4.01,
+        measuredFromOutput: true,
+        outputEditList: { mediaTime: 0, segmentDuration: 4000, mediaTimescale: 48000 },
+      },
+      file: {
+        sha256: 'deadbeef',
+        bytes: 2065439,
+        frameDigest: 'abc123:120',
+        probe: { container: 'mp4', codec: 'avc1.64001f', width: 1280, height: 720 },
+        probeCheck: { tool: 'ffprobe', ok: true, file: { container: 'mov,mp4', extra: 'y'.repeat(200) } },
+      },
+      parallel: { used: false },
+      bitrateCap: { requested: false },
+    };
+    const compacted = compactExportStructured(realistic);
+    expect(JSON.stringify(compacted).length).toBeLessThan(1000);
+    expect(compacted.fidelity).toBeUndefined();
+    expect(compacted.platform).toBeUndefined();
+    expect((compacted.video as Record<string, unknown>).determinism).toBeUndefined();
+    expect((compacted.video as { frameHashes: Record<string, unknown> }).frameHashes.digest).toBe('abc123:120');
+    expect((compacted.video as { encode: Record<string, unknown> }).encode.codec).toBe('avc1.64001f');
+    expect((compacted.file as { probeCheck: Record<string, unknown> }).probeCheck).toEqual({ ok: true });
+    expect((compacted.audio as Record<string, unknown>).silent).toBe(true);
+  });
+
+  it('caps itemIds arrays larger than 40 items in non-verbose batch replies', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const manyIds = Array.from({ length: 120 }, (_, i) => `item_${i + 1}`);
+    const ops = manyIds.map((_, i) => ({
+      type: 'create',
+      itemType: 'circle',
+      position: { x: 100 + i, y: 100 },
+      properties: { radius: 4, fillColor: '#fff' },
+    }));
+    const entries = manyIds.map((id, i) => ({
+      index: i,
+      success: true,
+      result: { success: true, itemId: id, type: 'circle', position: { x: 100 + i, y: 100 } },
+    }));
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: ops },
+      {
+        executeInBrowser: true,
+        executionMode: 'puppeteer',
+        browserController: {
+          connected: true,
+          executeCode: async () => ({ success: true, result: { success: true, itemIds: manyIds, results: entries } }),
+        },
+      } as never,
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    const body = JSON.parse(text) as {
+      result: { itemIds: string[]; itemIdsCount: number; itemIdsOmitted: number; resultsOmitted: number };
+    };
+    expect(body.result.itemIdsCount).toBe(120);
+    expect(body.result.itemIdsOmitted).toBe(104);
+    expect(body.result.itemIds).toEqual([
+      ...manyIds.slice(0, 12),
+      '...',
+      ...manyIds.slice(-4),
+    ]);
+    expect(body.result.resultsOmitted).toBe(120);
+  });
+
+  it('compiles camera_animates relation in agent batch execute without item lookup', () => {
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        {
+          type: 'relation',
+          sourceId: 'camera',
+          relationType: 'camera_animates',
+          relationOptions: {
+            keyframes: [
+              { time: 0, zoom: 1, focus: [640, 360], easing: 'easeInOut' },
+              { time: 4, zoom: 1.06, focus: [660, 354] },
+            ],
+            duration: 4,
+          },
+        },
+      ],
+    });
+    expect(code).toContain("camera_animates");
+    expect(code).toContain("app.camera.animate");
+    expect(code).not.toContain("app.getItemById(\"camera\")");
+  });
+});
