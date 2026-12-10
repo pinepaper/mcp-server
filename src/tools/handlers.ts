@@ -202,9 +202,9 @@ import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
-import { defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
+import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
-import { dirname, join, extname, resolve, isAbsolute } from 'node:path';
+import { join, extname, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -1443,7 +1443,8 @@ async function finalizeSavedExportOutputs(
 
   let changedText = '';
   if (resolvedOutTarget && resolve(resolvedOutTarget) !== resolve(filePath)) {
-    await mkdir(dirname(resolvedOutTarget), { recursive: true });
+    const ok = await confineExportWrite(resolvedOutTarget);
+    if (!ok.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `\nNOT MOVED: ${ok.error} The export stays at ${filePath}.` }] };
     await copyFile(filePath, resolvedOutTarget);
     await unlink(filePath).catch(() => undefined);
     filePath = resolvedOutTarget;
@@ -1454,6 +1455,8 @@ async function finalizeSavedExportOutputs(
   const fmt = String(sc.format || input.format || '').toLowerCase();
   if (input.contactSheet && (fmt === 'mp4' || fmt === 'webm' || fmt === 'gif')) {
     const targetSheet = resolvedSheetTarget || defaultContactSheetPath(filePath);
+    const sheetOk = await confineExportWrite(targetSheet);
+    if (!sheetOk.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `${changedText}\nNO CONTACT SHEET: ${sheetOk.error}` }] };
     const vid = sc.video as { duration?: unknown } | undefined;
     const dur = Number(vid?.duration ?? input.duration ?? 4);
     const sheetRes = await createVideoContactSheet(filePath, targetSheet, Number.isFinite(dur) ? dur : 4);
