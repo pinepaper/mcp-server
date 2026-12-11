@@ -1195,4 +1195,53 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     const verboseText = (verboseRes.content?.[0] as { text: string }).text;
     expect(verboseText.length).toBeGreaterThan(50_000);
   });
+
+  it('pinepaper_agent_batch_execute collapses repeated stroke-without-fill outline notes into notes[] instead of keeping per-item results', async () => {
+    const outlineNote = 'none: a strokeColor with no fill draws an outline. Pass fillColor to fill it.';
+    const strokeOps = Array.from({ length: 25 }, (_, i) => ({
+      type: 'create',
+      itemType: 'circle',
+      position: { x: 100 + i * 10, y: 100 },
+      properties: { radius: 8, strokeColor: '#ffffff' },
+    }));
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: strokeOps.map((_, i) => `item_${i + 1}`),
+          failedCount: 0,
+          results: strokeOps.map((_, i) => ({
+            index: i,
+            success: true,
+            result: {
+              itemId: `item_${i + 1}`,
+              type: 'circle',
+              fill: outlineNote,
+              position: { x: 100 + i * 10, y: 100 },
+            },
+          })),
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: strokeOps },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller },
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(800);
+    const body = JSON.parse(text) as {
+      result: {
+        results: unknown[];
+        resultsOmitted: number;
+        notes: Array<{ note: string; count: number }>;
+      };
+    };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(25);
+    expect(body.result.notes).toEqual([{ note: outlineNote, count: 25 }]);
+  });
 });

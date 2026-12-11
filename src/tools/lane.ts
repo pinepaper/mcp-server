@@ -14,7 +14,6 @@
  * implementation, and a lane call is billed, validated and reported exactly as the same call on the full surface.
  */
 
-import { expressionGrammarText } from './expression-grammar.js';
 import { PATTERN_KINDS } from './engine-lists.js';
 import { ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
 
@@ -36,20 +35,22 @@ export const LANE_TOOL_NAMES = [
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
-const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear (default), easeIn, easeOut, easeInOut, easeOutBack, easeInOutCubic, easeOutBounce, spring, hold. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd (0→1).`;
+const KEYFRAME_RULE = `Keyframe: {"time":s,"properties":{…},"easing"?:name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files in minimal round-trips.
+export const LANE_INSTRUCTIONS: string = `PinePaper Studio lane (8 tools): build animated canvas scenes & export MP4/PNG/SVG in minimal turns.
 
-WORKFLOW (1-call pipeline):
-1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops. Skip reading mcp.json or inspecting bin/, and do NOT run ffprobe or extract frames with ffmpeg. Keep batches compact (<= 300 ops): use create_many for particles/bars/speckles and compound SVG pathData for merged strokes instead of 500+ create ops.
-2. Call pinepaper_agent_batch_execute ONCE with { clearCanvas: true, operationsFile: "scene.batch.json", export: { format: "mp4", fps: 30, duration: 4, outputPath: "output.mp4", contactSheet: "sheet.png" } } (batch + clear + export + 2x2 contact sheet in ONE turn; omit separate pinepaper_clear_canvas, pinepaper_lint_scene, PNG previews, or shell cp/ffmpeg calls). Use ONE timeline op (plus create_many velocities) for scene motion — NEVER target the same item/glob with both keyframe_animate and timeline.
-3. result.export already verifies filePath, fileSize, width, height, fps, durationS, frames, and outputMoves — do NOT run ffprobe, avmediainfo, or ls -la. Inspect sheet.png once and stop immediately if clean (max 1 targeted polish pass only for a real defect).
-Craft & Prompt fidelity: NEVER add titles/captions/labels unless explicitly asked. Left-aligned labels: set justification:"left" and anchor:"top-left". Dashboards: asymmetric bento hierarchy with native properties.counter + tabularFigures:true on KPI metrics and live badges (e.g. 0->1.92M, 0->18.4 ms, 0->312, 0%->84%), distinct micro-viz per card (two-series bars, histogram + dashed p99 line, multi-status create_many dot matrix with per-item {x,y,color}), and hero curve chart with gridlines, dashed avg reference, linear(180deg, rgba(...,0.32), transparent) area fill, x-axis timestamps, and live pill.
-Kinetic typography (multi-word/beat): NEVER show the closing lockup at t=0. Partition scenes into 4 beats (b1-*, b2-*, b3-*, lockup-*): b1-* at opacity:1 and b2-*/b3-*/lockup-* at opacity:0; hard-cut every 0.55–0.7s via timeline duration:0 ({"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65},{"to":"b2-*","vars":{"opacity":1},"duration":0,"at":0.65}), flipping a 3-tone palette (b*-bg) + unique per-word motion metaphor (0.25–0.38s expo.out/power3.out). Single editorial bumpers: 3–4x scale contrast (14–18px eyebrow vs 72–110px display), subtle 0.06–0.12 grid hairlines, translucent fluted glass reeds (create_many strips, blendMode:"screen"), coordinate footer, and create_many speckles (never 200 individual create:circle ops).
-Scenic water, wildlife & light: lakes/oceans/lagoons use sky on background + 1 itemType:"shader" ({shader:"water",shaderPalette:0|1|2,shaderIntensity:0.5-1,shaderTint:"#rrggbb",shaderSunX:0..1,behind:true}) (no opaque water-tint/150 glints) + add_filter("water_ripple",{amplitude:9,speed:2.4},namePattern:"refl-*"); split stag-body + turning stag-head; birds use path properties.flap:{speed:2,phase:0} + smooth arc/glide (NO scaleY); pulse sun/beams, cloud-*+roughen, two-tone facets, mist-*/cloud-* drift, camera_animates, fog/noise. Name items (no $N).
-Use relation ops (camera_animates, time_expression, or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for smooth motion, and pinepaper_event + pinepaper_clear_canvas only for standalone events/resets.
-Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
+WORKFLOW (single pass):
+1. Write & run gen.py -> ./scene.batch.json in ONE Bash call (<=300 ops via create_many + compound pathData). Skip reading mcp.json, bin/, ffprobe, or ffmpeg.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}} (use ONE timeline + create_many velocities; never mix keyframe_animate + timeline on one item). Read sheet.png once and stop unless defective (NO extra PNG/re-export loops).
+
+CRAFT:
+- Never add unrequested titles/captions. Left labels: justification:"left", anchor:"top-left".
+- Dashboards: bento cards + 1px specular border, counter+tabularFigures, arc/path trimEnd ring gauges on % KPIs, create_many dots, dual-series trimEnd curve (solid + dashArray:[6,6] baseline + gradient fill + endpoint pill).
+- Kinetic type: avoid wordmark-left/icon-right splits; use centered explicit x letter slots so hero dial/prism/rings sit inside O; multi-beat bumpers hide closing lockup at t=0, use b1-*/b2-*/b3-*/lockup-* + duration:0 cuts every 0.55–0.7s.
+- Scenery/wildlife: 1 itemType:"shader" ({shader:"water",shaderPalette:0|1|2,shaderSunX:0..1,behind:true}) + translucent refl-*/refl-bird-*/refl-boat-* mirrors (y=2*horizonY-y, scaleY:-0.55, opacity:0.24, synced x+flap) under add_filter("water_ripple",...,namePattern:"refl-*") (NO wavy squiggles/opaque water tint); warm lit window grids; split body+head; path birds flap:{speed:2,phase:0} (no scaleY birds); fog/noise/vignette/camera_animates.
+
+Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)". Atomic batch. Full tools: PINEPAPER_TOOLKIT=agent.`;
 
 interface LaneTool {
   description: string;
@@ -78,39 +79,29 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Execute ops in ONE call (returns itemIds; pass operations:[...] OR operationsFile:"scene.batch.json" inside the export dir for script-generated scenes). "$0", "$1", … index items created in order (create and group ops count; create_many entries increment "$N").
+    description: `Execute ops in ONE call (pass operations:[...] OR operationsFile:"scene.batch.json" + clearCanvas/export). "$0","$1",… index created items in order (create and group ops).
 
 Ops:
 {"type":"set_canvas_size","width":1920,"height":1080}
 {"type":"set_background","backgroundColor":"#0b1026"}
 {"type":"create","itemType":"text","position":{"x":200,"y":130},"properties":{"content":"SIGNAL / NOISE","fontSize":72,"color":"#ffffff","anchor":"top-left","name":"title"}}
-{"type":"create","itemType":"text","position":{"x":120,"y":200},"properties":{"content":"0.00M","fontSize":52,"color":"#ffffff","anchor":"top-left","tabularFigures":true,"counter":{"from":0,"to":1.92,"decimals":2,"suffix":"M","start":0.3,"duration":1.8,"easing":"easeOutCubic","tabular":true},"name":"kpi-1"}}
-{"type":"create","itemType":"circle","position":{"x":300,"y":600},"properties":{"radius":40,"color":"#22d3ee","name":"dot"}}
-{"type":"create","itemType":"rectangle","position":{"x":260,"y":900},"properties":{"width":120,"height":280,"color":"#38bdf8","anchor":"bottom-left","name":"bar-1"}}
-{"type":"create","itemType":"path","properties":{"segments":[[0,580],[420,490],[860,560],[1280,500],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"shaderIntensity":0.7,"width":1280,"height":280,"behind":true,"name":"water-surface"}}
+{"type":"create","itemType":"path","properties":{"segments":[[0,580],[640,510],[1280,580],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true,"name":"water-surface"}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60,"color":"#f472b6"}]}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.5,"stagger":0.15}]}
-{"type":"pattern","action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
-{"type":"relation","sourceId":"$1","targetId":"$2","relationType":"orbits","relationOptions":{"radius":260,"speed":0.1667}}
-{"type":"relation","sourceId":"camera","relationType":"camera_animates","relationOptions":{"keyframes":[{"time":0,"zoom":1,"focus":[640,360],"easing":"easeInOut"},{"time":4,"zoom":1.055,"focus":[658,354]}],"duration":4}}
-{"type":"modify","itemId":"item_3","properties":{"color":"#f472b6"}}
+{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"dot-*","from":{"scale":0},"vars":{"scale":1},"duration":0.8,"at":0.5,"stagger":0.1}]}
+{"type":"relation","sourceId":"camera","relationType":"camera_animates","relationOptions":{"keyframes":[{"time":0,"zoom":1,"focus":[640,360]},{"time":4,"zoom":1.05,"focus":[656,356]}],"duration":4}}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
-{"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
+{"type":"relation","sourceId":"$0","targetId":"item_9","relationType":"on_click_fire"}
 {"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 
 Rules:
-- position {x,y} goes at the op's top level; item props go inside properties.
-- position is the item's CENTRE (use properties.anchor "top-left" etc. for edges; bottom-anchored bars scale upward with scaleY).
+- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name items (properties.name) or set properties.id.
 - ${KEYFRAME_RULE}
-- keys: columnar track ("time":[...],"time":{"step":0.033333,"count":180}); null skips. create_many: [x,y] or [x,y,vx,vy] + duration. timeline: GSAP JSON (do not mix with keyframe_animate on same item).
-- Name items (properties.name) or set properties.id (for replay after pinepaper_clear_canvas). Stroke without color = outline. set_canvas_size first. atomic (default true) rolls back creates on error.
-- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" binds globs; update: true edits params.
-- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; triggers: on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts with properties.visible: false.
-
-itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field.
-Tips: NEVER add unrequested titles/text; set_background/fillColor take "#rrggbb", "linear(180deg,#a,#b)", or "radial(circle, #a, #b)"/"radial(ellipse at 50% 40%, #a, transparent)"; dashboards use properties.counter + tabularFigures:true on KPI numbers, multi-status create_many dot matrices, card micro-charts, and gridlines + gradient area fill under trimEnd curves; editorial uses 3–4x scale contrast + create_many fluted screen reeds/speckles (1–3 ops); landscapes use shader:"water" ({shaderPalette:0|1|2,shaderIntensity:0.5-1,shaderTint:"#rrggbb",shaderSunX:0..1,behind:true}) (no opaque water-tint/150 glints) + water_ripple({amplitude:9,speed:2.4},namePattern:"refl-*"), stag-body+head, bird path flap:{speed:2,phase:0}+arc (NO scaleY birds), pulsing sun/beams, cloud-* roughen(28,blur:2), two-tone facets, fog({color:"#f6d9ac",frequencyX:0.007,frequencyY:0.028,blur:10},namePattern:"mist-*"), roughen(10,namePattern:"ridge-*"), noise(intensity:8,refresh:0), vignette, radial(...) halos — named refs (no $N), 1 timeline (no keyframe_animate mix); bare eases (power2.out,back.out).`,
+- keys: columnar {"time":[...],"x":[...]} (null skips). Eases: linear, easeIn/Out/InOut, back.out, power2.out, expo.out. create_many: [x,y] or [x,y,vx,vy] + duration.
+- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; triggers: on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts visible:false.
+- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (t, v, PI, TAU, sin/cos/abs/floor/clamp/lerp/mod/pingpong/remap(inLo,inHi,outLo,outHi,x); no Math./random()).
+- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, shader, field.`,
     inputSchema: {
       type: 'object',
       properties: {

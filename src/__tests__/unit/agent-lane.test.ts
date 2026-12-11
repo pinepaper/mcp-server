@@ -215,4 +215,16 @@ describe('the agent lane', () => {
     // Base lane descriptions remain intact.
     expect(loaded[0]!.description).toBe(LANE_TOOLS.pinepaper_agent_batch_execute.description);
   });
+
+  it('omits unused slash prompts under lane while keeping full PROMPTS under agent', async () => {
+    const laneClient = await connect('lane');
+    const lanePrompts = await laneClient.listPrompts();
+    expect(lanePrompts.prompts).toEqual([]);
+    await laneClient.close();
+
+    const agentClient = await connect('agent');
+    const agentPrompts = await agentClient.listPrompts();
+    expect(agentPrompts.prompts.length).toBe(10);
+    await agentClient.close();
+  });
 });

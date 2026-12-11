@@ -6390,7 +6390,7 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
   // ---------------------------------------------------------------------------
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
-    return { prompts: PROMPTS };
+    return { prompts: effectiveToolkit === 'lane' || effectiveToolkit === 'edit' ? [] : PROMPTS };
   });
 
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {

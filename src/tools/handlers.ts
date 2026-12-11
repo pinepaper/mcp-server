@@ -5742,7 +5742,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
+                    if (k === 'fill' || k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
                     if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
                     if (k === 'font') {
@@ -5800,6 +5800,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       : (typeof resObj.warning === 'string' ? resObj.warning : resObj.warningCode);
                     pushWarning({ code: resObj.warningCode, message: msg }, resObj.itemId);
                   } else {
+                    if (typeof resObj.fill === 'string') pushNote(resObj.fill);
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
                     if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
                   }
