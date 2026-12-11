@@ -121,7 +121,7 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
   StickInputSchema: ['trouser', 'withHair', 'groundY', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
-  WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels', 'labelColor'],
+  WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels'],
   GlobeEnableInputSchema: ['momentum', 'showOcean'],
   TourItemInputSchema: ['dwell'],
   // The cloud's craft tools: read inside the vendored generators, which this

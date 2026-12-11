@@ -3,8 +3,7 @@
   "license": "MIT",
   "cloudCatalog": {
     "mcpUrl": "https://cloud.pinepaper.studio/mcp",
-    "indexUrl": "https://cloud.pinepaper.studio/.well-known/agent-skills/index.json",
-    "tier": "pro"
+    "indexUrl": "https://cloud.pinepaper.studio/.well-known/agent-skills/index.json"
   },
   "skills": {
     "pinepaper-3d-world": {
@@ -28,9 +27,9 @@
       "bytes": 1637
     },
     "pinepaper-cli-warm-render": {
-      "hash": "584481de64038fb6",
+      "hash": "601bd4640d4bc8b5",
       "files": 1,
-      "bytes": 2509
+      "bytes": 2477
     },
     "pinepaper-design-review-and-accessibility": {
       "hash": "17a1fe0cad2e5096",
@@ -73,9 +72,9 @@
       "bytes": 1315
     },
     "pinepaper-motion-graphics-batch": {
-      "hash": "4ac2776ee7aade13",
+      "hash": "bf72adf6207428bd",
       "files": 1,
-      "bytes": 1501
+      "bytes": 1495
     },
     "pinepaper-physics-and-interactive-games": {
       "hash": "910ba72eaa88cafc",
@@ -88,14 +87,14 @@
       "bytes": 1283
     },
     "pinepaper-token-efficient-lane": {
-      "hash": "ae1f9a7e8baf5e25",
+      "hash": "45c62777c5149156",
       "files": 1,
-      "bytes": 1202
+      "bytes": 1738
     },
     "pinepaper-typography-and-letter-collage": {
-      "hash": "786c3c487d5413b9",
+      "hash": "680e24147276c3ca",
       "files": 1,
-      "bytes": 2385
+      "bytes": 1823
     }
   }
 }

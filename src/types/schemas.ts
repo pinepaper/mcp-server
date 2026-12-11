@@ -16,7 +16,7 @@ import { z } from '../utils/zod.js';
  */
 const allowStaleBuildField = z.boolean().optional().describe('Export even if the studio page is on an old build (default: refused, nothing exported).');
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
-import { isGradientString } from './gradient-shorthand.js';
+import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
 import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES } from '../tools/engine-lists.js';
 
 // =============================================================================
@@ -49,6 +49,12 @@ export const GradientStopSchema = z.object({
 
 export type GradientStop = z.infer<typeof GradientStopSchema>;
 
+/** The refusal for a colour string: a radial shorthand whose geometry cannot be drawn says which part, by name. */
+function notAColourMessage(v: string): string {
+  const geometry = gradientStringProblem(v);
+  return geometry ? `${JSON.stringify(v)} was not drawn: ${geometry}` : `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}`;
+}
+
 export const GradientSchema = z.object({
   type: z.enum(['linear', 'radial']).describe('Gradient type'),
   stops: z.array(GradientStopSchema).min(2).describe('Array of color stops (minimum 2)'),
@@ -62,7 +68,7 @@ export type Gradient = z.infer<typeof GradientSchema>;
 // Color can be a simple string, CSS gradient shorthand string, OR a gradient object
 export const ColorSchema = z.union([
   // A string that is not a colour would be drawn black with no word; it is refused by name.
-  z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Solid color or gradient shorthand string ("linear(180deg,#a,#b)")'),
+  z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: notAColourMessage(v) }); }).describe('Solid color or gradient shorthand string ("linear(180deg,#a,#b)")'),
   GradientSchema,
 ]).describe('Color value - solid color string, gradient shorthand, or gradient object');
 
@@ -70,7 +76,7 @@ export const ColorSchema = z.union([
 export const SolidColorSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Color value (hex, rgb, or named color)');
 
 // Background color can be a solid color or CSS gradient shorthand ("linear(180deg, #a, #b)")
-export const BackgroundOrGradientSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Background color (hex, rgb, named color, or gradient shorthand like "linear(180deg,#a,#b)")');
+export const BackgroundOrGradientSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v) && !isGradientString(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: notAColourMessage(v) }); }).describe('Background color (hex, rgb, named color, or gradient shorthand like "linear(180deg,#a,#b)")');
 
 // =============================================================================
 // SHADOW SCHEMAS
@@ -2737,7 +2743,18 @@ export const AgentBatchExecuteInputSchema = z.object({
   operations: z.array(AgentBatchOperationSchema.superRefine((op, ctx) => {
     // On set_background, color is the background colour (solid or gradient shorthand alias for backgroundColor) and must be valid.
     if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color) && !isGradientString(op.color)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: `${JSON.stringify(op.color)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: notAColourMessage(op.color) });
+    }
+    // A create/modify op's radial shorthand whose geometry cannot be drawn is refused by name here: the batch path
+    // hands property strings to the studio as they are, which would draw no fill and say only "not a colour".
+    // Only the named geometry refusals; other colour strings on a batch op are not checked here (as before).
+    if ((op.type === 'create' || op.type === 'modify') && op.properties) {
+      for (const [k, v] of Object.entries(op.properties)) {
+        if ((k === 'color' || k === 'fillColor' || k === 'strokeColor') && typeof v === 'string') {
+          const problem = gradientStringProblem(v);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties', k], message: `${k} ${JSON.stringify(v)} was not drawn: ${problem}` });
+        }
+      }
     }
   })).min(1).optional().describe('Array of operations to execute'),
   operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),

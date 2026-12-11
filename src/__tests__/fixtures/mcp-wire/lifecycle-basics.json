@@ -49,7 +49,8 @@
         "pinepaper_lint_scene",
         "pinepaper_event",
         "pinepaper_clear_canvas",
-        "pinepaper_register_custom_relation"
+        "pinepaper_register_custom_relation",
+        "pinepaper_set_toolkit"
       ]
     },
     "jsonrpc": "2.0",

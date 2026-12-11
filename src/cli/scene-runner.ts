@@ -16,6 +16,8 @@ export interface RunSessionOptions {
   allowCode?: boolean;
   allowLocalFiles?: boolean;
   keepWarm?: boolean;
+  /** `--no-warm`: a fresh browser of its own, closed at the end. A warm browser already running is not used. */
+  noWarm?: boolean;
 }
 
 /** Temporarily enable capabilities only when not already enabled, restoring on exit. */
@@ -60,7 +62,8 @@ export async function withCliBrowser<T>(
   fn: (controller: PinePaperBrowserController, handlerOpts: HandlerOptions) => Promise<T>,
 ): Promise<T> {
   const studioUrl = opts.studioUrl || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
-  const keepWarm = resolveCliKeepWarm(opts.keepWarm);
+  const noWarm = opts.noWarm === true;
+  const keepWarm = !noWarm && resolveCliKeepWarm(opts.keepWarm);
   const controller = new PinePaperBrowserController({
     studioUrl,
     headless: opts.headless ?? true,
@@ -69,6 +72,7 @@ export async function withCliBrowser<T>(
     governor: env('PINEPAPER_GOVERNOR')?.trim().toLowerCase() !== 'off',
     preferRenderHarness: opts.headless !== false,
     ...(keepWarm ? { keepWarm: true } : {}),
+    ...(noWarm ? { disableDaemonAttach: true } : {}),
   });
 
   return withScopedCapabilities(

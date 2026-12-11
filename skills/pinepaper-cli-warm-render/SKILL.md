@@ -11,9 +11,9 @@ metadata:
 # PinePaper CLI Warm & 10-Bit Render
 
 ## Workflow & Batch Format
-1. Skip `--help`, `docs`, `tools show`, `bin/`, `ffmpeg`, `ffprobe` — syntax is below.
-2. 1 Bash call: write `scene.batch.json` (or `python3 gen.py`) && `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png` (`<=300` ops).
-3. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|strokeWidth|dashArray|opacity|trimEnd|reflect:{horizonY,opacity:0.28,scaleY:-0.55}`. Bare eases `back.out`, no `back.out(1.4)`. Line accepts `from/to` or `x1,y1,x2,y2`. Inspect `sheet.png` once.
+1. Helpers: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`); skip `--help`/`bin/`/`ffprobe`.
+2. 1 Bash: write `scene.batch.json` && `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png` (`<=300` ops).
+3. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|dashArray|opacity|trimEnd|reflect:{horizonY,opacity:0.28,scaleY:-0.55}`. Line: `from/to` or `x1/y1/x2/y2`; bare eases. Read `sheet.png` once.
 
 ## Op Cheat-Sheet
 ```json

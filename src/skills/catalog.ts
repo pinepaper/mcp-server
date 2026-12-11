@@ -142,12 +142,16 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
     bodyLines: [
       '# PinePaper Token-Efficient Agent Lane',
       '',
-      '## Workflow & Token Rules',
-      '1. Use `minimal` or `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` via `pinepaper_set_toolkit`). Skip reading `mcp.json`, `bin/`, or running `ffprobe`/`ffmpeg`.',
-      '2. Generate `./scene.batch.json` in ONE Bash call (`<= 300` ops via `create_many` & compound `pathData`), then execute ONCE via `pinepaper_agent_batch_execute` `{clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}}`.',
-      '3. Inspect `sheet.png` once and stop immediately if clean (craft rules live in server instructions — no duplicated schema reloads).',
-      '4. Helpers: `pinepaper_clear_canvas`, `pinepaper_lint_scene`, `pinepaper_agent_export`.',
-      '5. Cloud Pro (3D PBR, style kits, CTV SIMID 1.2): `https://cloud.pinepaper.studio/mcp` (`/.well-known/agent-skills/index.json`).',
+      '## When to use',
+      '- High-volume autonomous runs and tight context budgets requiring crisp, zero-bloat motion scenes.',
+      '',
+      '## Studio Workflow & Token Rules',
+      '1. Use `minimal` or `toolkit: "lane"` (`load: ["pinepaper_styled_scene"]` via `pinepaper_set_toolkit`). Skip reading `mcp.json`/`bin/`.',
+      '2. Read `skill://<name>/SKILL.md` over verbose schemas; keep batches `<= 300` ops (`create_many`, compound `pathData`).',
+      '3. Prompt fidelity: no unrequested scenic text. Dashboards: `kpi_card` + `chart`, or `properties.counter`+`tabularFigures:true`, dot matrix, `trimEnd` curve. Type: `wordmark` (`replaceChar`, `watch_dial`/`lens`/`rings`, `beats`) or `b1-*`/`b2-*`/`b3-*`/`lockup-*` (`properties.name`; patterns match names, not ids). Water: `shader:"water"` (`behind:true`) + `reflect:{horizonY,opacity:0.28,scaleY:-0.55}` (or `refl-*` + `water_ripple`), `flap:{speed:2,phase:0}` birds, ONE `timeline`.',
+      '4. Run ONE `pinepaper_agent_batch_execute` `{clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}}` (skip `ffprobe`/`ls`; inspect `sheet.png`).',
+      '5. Resets/checks: `pinepaper_clear_canvas`, `pinepaper_lint_scene`, `pinepaper_agent_export`.',
+      '6. PinePaper Cloud (3D PBR, style skills, CTV SIMID 1.2; renders billed per use in credits): `https://cloud.pinepaper.studio/mcp` (`/.well-known/agent-skills/index.json`).',
     ],
   },
   {
@@ -161,7 +165,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '## Studio Workflow & Art Direction',
       '1. Optional load via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator","pinepaper_keyframe_animate","pinepaper_stagger","pinepaper_camera_animate","pinepaper_apply_effect","pinepaper_capture_frames"]`).',
       '2. Anchor gradients (`drawGrid`/`drawBokeh`), `>=60px` margins, `justification:"left"`/`anchor:"top-left"`, zero unrequested text.',
-      '3. Macros: `kpi_card` (`ring`/`dots`/`bars`), `chart` (grid, gradient `fill`, `dashed`, `endpointBadge`), `wordmark` (`replaceChar`, `watch_dial`/`lens`/`rings`, `beats:[{text,bg,duration}]`). Type: multi-beat sequences or centered letter slots (`b1-*/b2-*/b3-*/lockup-*` cuts every `0.55–0.7s`).',
+      '3. Macros: `kpi_card` (`ring`/`dots`/`bars`), `chart` (grid, gradient `fill`, `dashed`, `endpointBadge`), `wordmark` (`replaceChar`, `watch_dial`/`lens`/`rings`, `beats:[{text,bg,duration}]`). Type: `properties.name` (`b1-*/b2-*/b3-*/lockup-*`; patterns match names) cuts every `0.55–0.7s`.',
       '4. Scenery: `shader:"water"` (`behind:true`) + `reflect:{horizonY,opacity:0.28,scaleY:-0.55}` on birds/boats (replaces manual mirror items); `line` `{x1,y1,x2,y2}` or `from/to`; `flap:{speed:2,phase:0}` birds; `roughen`/`fog`/`noise`/`vignette`/`camera_animates`.',
       '5. Choreograph ONE `timeline` (bare eases like `back.out`, never `back.out(1.4)`), subtle `glow` (`size:1.15–1.35`, `intensity:0.35–0.55`), inspect `sheet.png` once.',
     ],
@@ -232,9 +236,9 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '# PinePaper CLI Warm & 10-Bit Render',
       '',
       '## Workflow & Batch Format',
-      '1. Skip `--help`, `docs`, `tools show`, `bin/`, `ffmpeg`, `ffprobe` — syntax is below.',
-      '2. 1 Bash call: write `scene.batch.json` (or `python3 gen.py`) && `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png` (`<=300` ops).',
-      '3. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|strokeWidth|dashArray|opacity|trimEnd|reflect:{horizonY,opacity:0.28,scaleY:-0.55}`. Bare eases `back.out`, no `back.out(1.4)`. Line accepts `from/to` or `x1,y1,x2,y2`. Inspect `sheet.png` once.',
+      '1. Helpers: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`); skip `--help`/`bin/`/`ffprobe`.',
+      '2. 1 Bash: write `scene.batch.json` && `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png` (`<=300` ops).',
+      '3. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|dashArray|opacity|trimEnd|reflect:{horizonY,opacity:0.28,scaleY:-0.55}`. Line: `from/to` or `x1/y1/x2/y2`; bare eases. Read `sheet.png` once.',
       '',
       '## Op Cheat-Sheet',
       '```json',
@@ -267,7 +271,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '1. Load type tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["letter_collage", "pinepaper_text_effect", "pinepaper_execute_generator", "pinepaper_stagger", "pinepaper_capture_frames"]`).',
       '2. Anchor the canvas with a textural backdrop (`pinepaper_execute_generator` `drawGeometricAbstract` or `drawFluidFlow` in rich contrast against foreground ink).',
       '3. Build tactile cut-paper or poster lettering via `pinepaper_create_letter_collage` (`styles: ["newspaper", "magazine", "neon"]` or cohesive color palette).',
-      '4. For single editorial bumpers, avoid generic wordmark-left / giant-floating-icon-right splits; center individual display letters on explicit `x` slots so hero vector motifs (watch dials, lenses, geometric rings) replace or nest inside a letterform counter (such as `O`), paired with 3–4× typographic scale contrast (`14–18px` wide-tracked eyebrow over `72–110px` display), `0.06–0.12`-alpha architectural grid hairlines, `create_many` translucent `screen` fluted glass reeds + stone speckles, and `pinepaper_text_effect` + `pinepaper_stagger`. For multi-word 4s kinetic bumpers (`WORD1` -> `WORD2` -> `WORD3` -> `LOCKUP`), NEVER start with the closing brand lockup visible at `t=0`: group elements by beat prefix (`b1-*`, `b2-*`, `b3-*`, `lockup-*`, creating `b2-*`/`b3-*`/`lockup-*` at `opacity: 0`), use native `timeline` `duration: 0` hard cuts every `0.55–0.7s` (`{"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65}`, `{"to":"b2-*","vars":{"opacity":1},"duration":0,"at":0.65}`), flip a 3-tone contrasting palette (`b*-bg`), and drive a distinct visual metaphor per word (ripple rings, kinetic bars, `trimEnd` strokes, seal stamp) with snappy `0.25–0.38s` `expo.out`/`power3.out` entrances before settling on `lockup-*` around `t=2.0`.',
+      '4. For editorial bumpers, use `wordmark` (with optional `beats:[{text,subtext,bg,duration}]`) or center individual letters on explicit `x` slots so vector motifs nest inside a counter (`O`), paired with 3–4× contrast (`14–18px` eyebrow / `72–110px` display), `0.08` grid hairlines, `create_many` `screen` reeds + speckles, and `pinepaper_text_effect` + `pinepaper_stagger`. For multi-word 4s bumpers (`WORD1`->`WORD2`->`WORD3`->`LOCKUP`), hide closing lockup at `t=0`, name beats by `properties.name` (`b1-*`, `b2-*`, `b3-*`, `lockup-*`; timeline patterns match names, not ids), hard-cut (`duration:0`) every `0.55–0.7s` flipping `b*-bg`, and animate each beat (`0.25–0.38s` `expo.out`).',
       '5. Inspect kerning, alignment, and readability via `pinepaper_capture_frames`.',
     ],
   },
@@ -436,10 +440,9 @@ const BUNDLES: SkillBundle[] = SKILL_DEFINITIONS.map((def) => {
   };
 });
 
-export const CLOUD_PRO_SKILLS_CATALOG = {
+export const CLOUD_SKILLS_CATALOG = {
   mcpUrl: 'https://cloud.pinepaper.studio/mcp',
   indexUrl: 'https://cloud.pinepaper.studio/.well-known/agent-skills/index.json',
-  tier: 'pro',
 } as const;
 
 const BY_NAME = new Map(BUNDLES.map((b) => [b.descriptor.name, b]));

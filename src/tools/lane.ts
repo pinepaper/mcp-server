@@ -1,6 +1,6 @@
 /**
  * THE AGENT LANE (PINEPAPER_TOOLKIT=lane): eight tools that build, animate, pattern, export and check a scene, give it
- * timed or clicked events, and start it over, with
+ * timed or clicked events, and start it over, plus pinepaper_set_toolkit to load more tools onto it, with
  * the lessons an agent otherwise learns by failing folded into the descriptions of the tools they belong to.
  *
  * Why it exists: an agent given the default surface loads ~170 tool schemas and can still need a
@@ -15,12 +15,15 @@
  */
 
 import { PATTERN_KINDS } from './engine-lists.js';
+import { expressionGrammarText } from './expression-grammar.js';
 
 /**
  * The lane's tools. The first five are the lane as it shipped, in the order an agent uses them; O10 (mcp-server#29)
  * added the two after them, appended so nothing a lane client had moves: events (timed and clicked; their reactions
  * ride in the batch as relation ops) and clearing (start over, so a replay gets the same ids). #36 appended custom
  * relations: one definition drives many items, and a parameter edit is one call instead of a keyframe rebuild.
+ * pinepaper_set_toolkit is appended last: a client offers the model only listed tools, so without it on the list an
+ * agent on the lane could not load the tools a skill names. Its lane schema is `load` alone.
  */
 export const LANE_TOOL_NAMES = [
   'pinepaper_agent_batch_execute', // create / batch, with names
@@ -31,25 +34,26 @@ export const LANE_TOOL_NAMES = [
   'pinepaper_event',               // events: timed (at) or fired by a click / key (O10)
   'pinepaper_clear_canvas',        // start over (O10)
   'pinepaper_register_custom_relation', // a motion of your own, bound in the batch (mcp-server#36)
+  'pinepaper_set_toolkit',         // load more tools onto the lane: a skill's load list (the only way to reach them)
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
 const KEYFRAME_RULE = `Keyframe: {"time":s,"properties":{…},"easing"?:name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper Studio lane (8 tools): build animated canvas scenes & export MP4/PNG/SVG in minimal turns.
+export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (9 tools): build animated canvas scenes & export MP4/PNG/SVG in minimal turns.
 
 WORKFLOW (single pass):
 1. Write & run gen.py -> ./scene.batch.json in 1 Bash call (<=300 ops via create_many + pathData). Skip mcp.json, bin/, ffprobe, ffmpeg.
 2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}} (ONE timeline + create_many velocities; never mix keyframe_animate + timeline on one item; use bare eases like back.out, not back.out(1.4)). Read sheet.png once and stop unless defective (NO extra exports).
 
-CRAFT:
+CRAFT & MACROS:
 - Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
-- Dashboards: bento cards + 1px specular border, counter+tabularFigures, arc/path trimEnd rings on % KPIs, create_many dots, dual-series trimEnd curve (solid + dashArray:[6,6] baseline + gradient fill + pill).
-- Type: no wordmark-left/icon-right splits; center explicit x letter slots with dial/prism/rings inside O; multi-beat bumpers hide lockup at t=0, b1-*/b2-*/b3-*/lockup-* + duration:0 cuts every 0.55–0.7s.
-- Scenery: shader:"water" (behind:true) + refl-*/refl-bird-*/refl-boat-* (y=2*horizonY-y, scaleY:-0.55, opacity:0.24, synced x+flap) under water_ripple (no squiggles/opaque water tint); window grids; split body+head; birds flap:{speed:2,phase:0} (no scaleY birds); fog/noise/vignette/camera_animates.
+- Dashboards: kpi_card (ring/dots/bars) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards.
+- Type: wordmark (replaceChar, watch_dial/lens/rings, beats:[{text,bg,duration}]) or b1-*/b2-*/b3-*/lockup-* (properties.name; timeline patterns match names, not ids) + duration:0 cuts every 0.55–0.7s.
+- Scenery: shader:"water" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55} (or refl-* under water_ripple); split body+head; birds flap:{speed:2,phase:0}; line from/to or x1/y1/x2/y2; fog/noise/vignette/camera_animates.
 
-Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)". Full tools: PINEPAPER_TOOLKIT=agent.`;
+Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). MORE TOOLS: pinepaper_set_toolkit {"load":["map"]} adds a tool group or named tool at once. Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)".`;
 
 interface LaneTool {
   description: string;
@@ -97,10 +101,11 @@ Ops:
 Rules:
 - position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name (properties.name) or set properties.id.
 - ${KEYFRAME_RULE}
-- Bare eases (linear, easeIn/Out/InOut, power2.out, back.out, expo.out — NOT back.out(1.4)). keys: {"time":[...],"x":[...]}.
-- Events (item_9): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}.
-- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (t,v,PI,TAU,sin/cos/clamp/lerp/mod/pingpong/remap; no Math.).
-- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, shader, field.`,
+- keys: columnar track ("time":[...],"time":{"step":0.033333,"count":180}); null skips. create_many: [x,y] or [x,y,vx,vy] + duration. timeline: GSAP JSON (do not mix with keyframe_animate on same item).
+- Bare eases (linear, easeIn/Out/InOut, power2.out, back.out, expo.out — NOT back.out(1.4)). atomic (default true) rolls back creates on error.
+- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" binds globs; update: true edits params.
+- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts with properties.visible: false.
+- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field. Colors: "#rrggbb", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)".`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -275,6 +280,18 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
         only: { type: 'string', enum: ['edit'] },
         withSource: { type: 'boolean' },
       },
+    },
+  },
+
+  pinepaper_set_toolkit: {
+    description: `Add tools to this lane for the session; the list updates at once. load: tool groups or tools by name (a skill's SKILL.md gives its list). An unknown name refuses the whole call.
+EXAMPLE: {"load":["map","diagram"]}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        load: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['load'],
     },
   },
 };
