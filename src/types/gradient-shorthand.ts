@@ -29,8 +29,9 @@ export interface RadialCoordinate {
 /**
  * The geometry of a radial shorthand ("radial(circle at top left, ...)"): with a prefix and no shape, the shape is an
  * ellipse (as CSS); with no "at", the centre of the item's box (as CSS). With no extent it is farthest-side, NOT CSS's
- * farthest-corner: the ring then reaches the item's own edges, so "radial(circle, #a, transparent)" on a circle and
- * "radial(ellipse, ...)" on any item fade exactly at the edge, as these shorthands drew before their geometry was read.
+ * farthest-corner: the ring then reaches the item's own edges, so "radial(ellipse, ...)" on any item fades exactly at the
+ * edge, as these shorthands drew before their geometry was read. "circle" with no extent and no "at" is read as that same
+ * item-fitted ring (as it was drawn before); "circle" is a true circle only together with an extent or a position.
  */
 export interface ParsedRadialGeometry {
   shape: 'circle' | 'ellipse';
@@ -98,7 +99,7 @@ function parseAngleToken(token: string): number | null {
 
 const RADIAL_EXTENTS: ReadonlySet<string> = new Set(['closest-side', 'closest-corner', 'farthest-side', 'farthest-corner']);
 const RADIAL_POS_KEYWORDS: ReadonlySet<string> = new Set(['left', 'right', 'top', 'bottom', 'center']);
-const RADIAL_LENGTH = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:%|px)?$/;
+const RADIAL_LENGTH = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|px)?$/;
 const RADIAL_GEOMETRY_HINT =
   'A radial prefix is [circle | ellipse] [closest-side | closest-corner | farthest-side | farthest-corner] [at <x> [<y>]], with x and y as left / center / right, top / center / bottom, a percentage or pixels (e.g. "radial(circle at top left, #fde68a, #111827)").';
 
@@ -178,7 +179,12 @@ function parseRadialPrefix(token: string): { geometry: ParsedRadialGeometry } | 
     if (typeof p === 'string') return { error: `in the radial prefix "${token.trim()}", ${p} ${RADIAL_GEOMETRY_HINT}` };
     at = p;
   }
-  return { geometry: { shape: shape ?? 'ellipse', extent: extent ?? 'farthest-side', at } };
+  // "circle" with neither an extent nor "at" (the server's own "radial(circle, #a, #b)" idiom) keeps the item-fitted ring
+  // it has always drawn: honouring the word alone would make the ring a circle of the box's long side, which on any
+  // non-square item or background stops short of the short edges and leaves a hard rim. "circle" is honoured together
+  // with an extent or a position.
+  const fitted = shape === 'circle' && !extent && i >= words.length;
+  return { geometry: { shape: fitted ? 'ellipse' : shape ?? 'ellipse', extent: extent ?? 'farthest-side', at } };
 }
 
 function parseStopToken(token: string): { color: string; offset: number | null } | null {
