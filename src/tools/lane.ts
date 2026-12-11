@@ -379,11 +379,11 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","duration":2,"params":{"title":"T","xLabels":["0","9"],"yUnit":"k","series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"9"}]}}
 {"type":"wordmark","position":[104,240],"name":"w","duration":2,"params":{"eyebrow":"ED","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#f59e0b","replaceChar":"O","emblem":"lens","tagline":"CH","beats":[{"text":"B1","bg":"#1e293b","duration":0.5}]}}
 {"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","trees":{"count":20,"color":"#111"},"reflect":{"horizonY":460}}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":280},"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"shaderRayCount":9,"width":1280,"height":560}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true,"name":"w2"}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":360},"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"shaderRayCount":9,"width":1280,"height":720}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":3,"width":1280,"height":280,"behind":true,"name":"w2"}}
 {"type":"create","itemType":"path","properties":{"segments":[[-18,4],[0,-10],[18,4]],"fillColor":"#fff","flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
 {"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":120},"vars":{"x":980},"duration":3,"at":0.2}]}
-viz:ring|dots|bars|sparkline|progress;layout:editorial;emblem:watch_dial|lens|rings;ridge:+snowColor;line:x1..y2.`,
+viz:ring|dots|bars|sparkline|progress;layout:editorial;pal:0..3;emblem:watch_dial|lens|rings;ridge:+snowColor.`,
   pinepaper_lint_scene: `Read-only lint.`,
 };
 
