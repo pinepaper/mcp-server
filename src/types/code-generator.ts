@@ -554,7 +554,8 @@ function radialGeometryOf(gradient: Gradient): ParsedRadialGeometry | null {
 
 /**
  * A RADIAL SHORTHAND'S GEOMETRY, AS CSS DRAWS IT. "radial(circle at top left, ...)" puts the centre at the item's
- * top-left corner and sizes the ring by the extent (CSS's default farthest-corner when none is named), measured on the
+ * top-left corner and sizes the ring by the extent (farthest-side when none is named, so the ring reaches the item's edges as these
+ * shorthands always did; CSS's own default is farthest-corner), measured on the
  * created item's bounds (or a 100 px box at the requested position when it has none). The engine's radial gradient is
  * a centre (origin) and a point on its edge (destination); an ellipse's second radius is its _radialOrtho point.
  */
