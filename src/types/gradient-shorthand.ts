@@ -99,7 +99,7 @@ function parseAngleToken(token: string): number | null {
 
 const RADIAL_EXTENTS: ReadonlySet<string> = new Set(['closest-side', 'closest-corner', 'farthest-side', 'farthest-corner']);
 const RADIAL_POS_KEYWORDS: ReadonlySet<string> = new Set(['left', 'right', 'top', 'bottom', 'center']);
-const RADIAL_LENGTH = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|px)?$/;
+const RADIAL_LENGTH = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:%|px)?$/;
 const RADIAL_GEOMETRY_HINT =
   'A radial prefix is [circle | ellipse] [closest-side | closest-corner | farthest-side | farthest-corner] [at <x> [<y>]], with x and y as left / center / right, top / center / bottom, a percentage or pixels (e.g. "radial(circle at top left, #fde68a, #111827)").';
 
