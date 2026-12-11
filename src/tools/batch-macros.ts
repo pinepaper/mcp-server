@@ -217,14 +217,104 @@ function element(
   }
 }
 
+const SELF_ANIM_MACROS = new Set(['kpi_card', 'chart', 'wordmark']);
+
+/**
+ * Resolve `timeline` tweens that reference self-animating macro names (e.g. `k1` from `kpi_card`, `c1` from `chart`,
+ * `w1` from `wordmark`) by forwarding computed stagger/start `at` times into the macro's `params.at` and removing the
+ * synthetic wrapper target before `compileBatchTimelines` runs, preventing whole-batch rollbacks. Targets referencing a
+ * `ridge_layer` name redirect to its primary `<name>-poly` item.
+ */
+function reconcileMacroTimelines(ops: readonly Op[]): Op[] {
+  const macroOps = new Map<string, Op>();
+  const ridgeNames = new Set<string>();
+  const cloned: Op[] = ops.map((op) => ({ ...op }));
+
+  cloned.forEach((op) => {
+    const t = String(op.type ?? '');
+    const p = (op.params && typeof op.params === 'object' ? op.params : (op.properties && typeof op.properties === 'object' ? op.properties : {})) as Record<string, unknown>;
+    const nm = typeof op.name === 'string' && op.name.trim() ? op.name.trim() : (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : null);
+    if (!nm) return;
+    if (SELF_ANIM_MACROS.has(t)) macroOps.set(nm, op);
+    else if (t === 'ridge_layer') ridgeNames.add(nm);
+  });
+
+  if (macroOps.size === 0 && ridgeNames.size === 0) return ops as Op[];
+
+  const out: Op[] = [];
+  for (const op of cloned) {
+    if (op.type !== 'timeline' || !Array.isArray(op.tweens)) {
+      out.push(op);
+      continue;
+    }
+    const labels = (op.labels && typeof op.labels === 'object' ? op.labels : {}) as Record<string, unknown>;
+    const nextTweens: Array<Record<string, unknown>> = [];
+    for (const rawTw of op.tweens) {
+      if (!rawTw || typeof rawTw !== 'object') { nextTweens.push(rawTw as Record<string, unknown>); continue; }
+      const tw = { ...(rawTw as Record<string, unknown>) };
+      const rawTo = tw.to ?? tw.targets ?? tw.target;
+      if (rawTo === undefined) { nextTweens.push(tw); continue; }
+      const arr = Array.isArray(rawTo) ? rawTo : [rawTo];
+      const touchesMacro = arr.some((r) => {
+        if (typeof r !== 'string') return false;
+        const clean = r.trim().replace(/^#/, '');
+        return macroOps.has(clean) || ridgeNames.has(clean);
+      });
+      if (!touchesMacro) { nextTweens.push(tw); continue; }
+
+      let baseAt = 0.15;
+      if (typeof tw.at === 'number' && Number.isFinite(tw.at)) baseAt = tw.at;
+      else if (typeof tw.position === 'number' && Number.isFinite(tw.position)) baseAt = tw.position;
+      else if (typeof tw.at === 'string' && typeof labels[tw.at] === 'number') baseAt = labels[tw.at] as number;
+      const delay = typeof tw.delay === 'number' && Number.isFinite(tw.delay) ? tw.delay : 0;
+      const stag = typeof tw.stagger === 'number' && Number.isFinite(tw.stagger) ? tw.stagger : 0;
+
+      const keptRefs: unknown[] = [];
+      let firstKeptIdx = -1;
+      arr.forEach((r, idx) => {
+        if (typeof r !== 'string') { if (firstKeptIdx < 0) firstKeptIdx = idx; keptRefs.push(r); return; }
+        const clean = r.trim().replace(/^#/, '');
+        const mOp = macroOps.get(clean);
+        if (mOp) {
+          const curParams = (mOp.params && typeof mOp.params === 'object' ? mOp.params : {}) as Record<string, unknown>;
+          if (curParams.at === undefined) {
+            mOp.params = { ...curParams, at: round(Math.max(0, baseAt + delay + stag * idx), 3) };
+          }
+          return;
+        }
+        if (ridgeNames.has(clean)) {
+          if (firstKeptIdx < 0) firstKeptIdx = idx;
+          keptRefs.push(`${clean}-poly`);
+          return;
+        }
+        if (firstKeptIdx < 0) firstKeptIdx = idx;
+        keptRefs.push(r);
+      });
+
+      if (keptRefs.length === 0) continue;
+      delete tw.target;
+      delete tw.targets;
+      tw.to = keptRefs.length === 1 && !Array.isArray(rawTo) ? keptRefs[0] : (keptRefs.length === 1 ? keptRefs[0] : keptRefs);
+      if (firstKeptIdx > 0 && stag > 0) tw.delay = round(delay + stag * firstKeptIdx, 3);
+      nextTweens.push(tw);
+    }
+    if (nextTweens.length > 0) {
+      op.tweens = nextTweens;
+      out.push(op);
+    }
+  }
+  return out;
+}
+
 /**
  * The ops with every macro expanded. Ops that are not macros pass through
  * untouched; a malformed macro throws BatchMacroError naming the op.
  */
 export function expandBatchMacros(ops: readonly Op[]): Op[] {
+  const reconciled = reconcileMacroTimelines(ops);
   const out: Op[] = [];
   const slots = { n: 0 };
-  ops.forEach((op, index) => {
+  reconciled.forEach((op, index) => {
     const tag = `op ${index} (${String(op.type)})`;
     const props = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
     switch (op.type) {
@@ -320,19 +410,25 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           loop: false, timeOffset: 0,
         });
 
-        if (typeof p.badge === 'string' && p.badge) {
-          const bw = Math.max(76, p.badge.length * 8.5 + 18);
-          const by = valY + valSize + 12;
+        const rawBadge = p.badge ?? p.delta ?? p.change;
+        if (typeof rawBadge === 'string' && rawBadge) {
+          const bTrim = rawBadge.trim();
+          const isPos = /^[+▲↑]/.test(bTrim);
+          const isNeg = /^[-▼↓]/.test(bTrim);
+          const bAccent = String(p.badgeColor ?? (isPos ? '#10b981' : isNeg ? '#f43f5e' : accent));
+          const bFill = String(p.badgeBg ?? (isPos ? 'rgba(16,185,129,0.14)' : isNeg ? 'rgba(244,63,94,0.14)' : 'rgba(34,211,238,0.14)'));
+          const bw = Math.max(76, bTrim.length * 8.5 + 18);
+          const by = valY + valSize + 10;
           element(out, slots, tag, 'badge-bg', 'rectangle', { x: tl.x + padX, y: by }, {
             width: bw, height: 24, cornerRadius: 6, anchor: 'top-left',
-            fillColor: String(p.badgeBg ?? 'rgba(34,211,238,0.14)'),
-            strokeColor: String(p.badgeBorder ?? accent), strokeWidth: 1, opacity: 0,
+            fillColor: bFill,
+            strokeColor: String(p.badgeBorder ?? bAccent), strokeWidth: 1, opacity: 0,
           }, `${prefix}-badge-bg`, {
             keyframes: [{ time: round(at + 0.15), properties: { opacity: 0 } }, { time: round(at + 0.45), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
           element(out, slots, tag, 'badge-txt', 'text', { x: tl.x + padX + 9, y: by + 5 }, {
-            content: p.badge, fontSize: 12, fontWeight: 'bold', color: String(p.badgeColor ?? accent),
+            content: rawBadge, fontSize: 12, fontWeight: 'bold', color: bAccent,
             anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
           }, `${prefix}-badge-txt`, {
             keyframes: [{ time: round(at + 0.15), properties: { opacity: 0 } }, { time: round(at + 0.45), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
@@ -440,6 +536,79 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               loop: false, timeOffset: 0,
             });
           });
+        } else if (viz && viz.type === 'sparkline' && Array.isArray(viz.values) && viz.values.length >= 2) {
+          const vals = (viz.values as unknown[]).map((v) => num(v, 0));
+          const vMin = Math.min(...vals);
+          const vMax = Math.max(...vals);
+          const span = Math.max(1e-6, vMax - vMin);
+          const sx0 = tl.x + padX;
+          const sxW = Math.max(40, w - padX * 2);
+          const syH = Math.max(18, num(viz.height, 34));
+          const syBot = tl.y + h - padY;
+          const sCol = String(viz.color ?? accent);
+          element(out, slots, tag, 'spark-base', 'line', null, {
+            from: [round(sx0), round(syBot)], to: [round(sx0 + sxW), round(syBot)],
+            strokeColor: 'rgba(255,255,255,0.10)', strokeWidth: 1, opacity: 0,
+          }, `${prefix}-spark-base`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 } }],
+            loop: false, timeOffset: 0,
+          });
+          const rawPts = vals.map((v, si) => [
+            round(sx0 + (sxW * si) / (vals.length - 1)),
+            round(syBot - ((v - vMin) / span) * (syH - 4) - 2),
+          ]);
+          const smoothPts = catmullRomPoints(rawPts, 4);
+          element(out, slots, tag, 'spark-line', 'path', null, {
+            segments: smoothPts, closed: false, smooth: false,
+            strokeColor: sCol, strokeWidth: num(viz.strokeWidth, 2.5), strokeCap: 'round', trimEnd: 0,
+          }, `${prefix}-spark-line`, {
+            keyframes: [
+              { time: round(at + 0.1), properties: { trimEnd: 0 } },
+              { time: round(at + 0.1 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+          const lastPt = rawPts[rawPts.length - 1]!;
+          element(out, slots, tag, 'spark-dot', 'circle', { x: lastPt[0]!, y: lastPt[1]! }, {
+            radius: 4, fillColor: sCol, strokeColor: valueColor, strokeWidth: 1.5, opacity: 0,
+          }, `${prefix}-spark-dot`, {
+            keyframes: [{ time: round(at + dur * 0.85), properties: { opacity: 0 } }, { time: round(at + 0.1 + dur), properties: { opacity: 1 }, easing: 'easeOutBack' }],
+            loop: false, timeOffset: 0,
+          });
+        } else if (viz && viz.type === 'progress') {
+          const pct = viz.percent !== undefined
+            ? Math.max(0, Math.min(100, num(viz.percent, 75)))
+            : (num(viz.total, 0) > 0 ? Math.max(0, Math.min(100, (num(viz.active, 0) / num(viz.total, 1)) * 100)) : 75);
+          const px0 = tl.x + padX;
+          const pw = Math.max(40, w - padX * 2);
+          const py = tl.y + h - padY - 6;
+          const pCol = String(viz.color ?? accent);
+          const pSw = num(viz.strokeWidth, 8);
+          element(out, slots, tag, 'prog-track', 'line', null, {
+            from: [round(px0), round(py)], to: [round(px0 + pw), round(py)],
+            strokeColor: String(viz.trackColor ?? 'rgba(255,255,255,0.14)'), strokeWidth: pSw, strokeCap: 'round', opacity: 0,
+          }, `${prefix}-prog-track`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'prog-fill', 'line', null, {
+            from: [round(px0), round(py)], to: [round(px0 + Math.max(4, (pw * pct) / 100)), round(py)],
+            strokeColor: pCol, strokeWidth: pSw, strokeCap: 'round', trimEnd: 0,
+          }, `${prefix}-prog-fill`, {
+            keyframes: [
+              { time: round(at + 0.12), properties: { trimEnd: 0 } },
+              { time: round(at + 0.12 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+          if (typeof viz.label === 'string' && viz.label) {
+            element(out, slots, tag, 'prog-lbl', 'text', { x: px0, y: py - 18 }, {
+              content: viz.label, fontSize: 11, color: labelColor, anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+            }, `${prefix}-prog-lbl`, {
+              keyframes: [{ time: round(at + 0.2), properties: { opacity: 0 } }, { time: round(at + 0.55), properties: { opacity: 1 } }],
+              loop: false, timeOffset: 0,
+            });
+          }
         }
         return;
       }
@@ -616,21 +785,28 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const accentColor = String(p.accentColor ?? p.emblemColor ?? '#d97706');
         const emblemColor = String(p.emblemColor ?? color);
         const tracking = num(p.tracking, fontSize * 0.24);
+        const layout = String(p.layout ?? 'center');
         const beats = Array.isArray(p.beats) ? (p.beats as Array<Record<string, unknown>>) : [];
         let tCur = num(p.beatsStart, 0);
         const beatPadW = Math.max(1280, num(op.width ?? p.width, 1280));
         const beatPadH = Math.max(720, num(op.height ?? p.height, 720));
+        const beatCenter = layout === 'editorial' ? { x: round(beatPadW * 0.5), y: round(beatPadH * 0.5) } : center;
         beats.forEach((b, bi) => {
           if (!b || typeof b !== 'object') return;
           const durB = Math.max(0.25, num(b.duration, 0.55));
           const tEnd = round(tCur + durB, 3);
-          const winKfs = (startOpacity = 1, extraStart: Record<string, unknown> = {}, extraMid: Record<string, unknown> = {}) => {
+          const winKfs = (startOpacity = 1, extraStart: Record<string, unknown> = {}, extraMid: Record<string, unknown> = {}, holdBeat0 = false) => {
             const kfs: Array<Record<string, unknown>> = [];
             if (bi > 0 || tCur > 0) {
               kfs.push({ time: round(Math.max(0, tCur - 0.002), 3), properties: { opacity: 0, ...extraStart } });
+              kfs.push({ time: round(tCur, 3), properties: { opacity: startOpacity, ...extraStart } });
+            } else if (holdBeat0) {
+              kfs.push({ time: 0, properties: { opacity: startOpacity, ...extraStart } });
+            } else {
+              kfs.push({ time: 0, properties: { opacity: 0, ...extraStart } });
+              kfs.push({ time: round(Math.min(0.18, durB * 0.35), 3), properties: { opacity: startOpacity, ...extraMid }, easing: 'easeOutCubic' });
             }
-            kfs.push({ time: round(tCur, 3), properties: { opacity: startOpacity, ...extraStart } });
-            if (Object.keys(extraMid).length > 0) {
+            if ((bi > 0 || tCur > 0 || holdBeat0) && Object.keys(extraMid).length > 0) {
               kfs.push({ time: round(tCur + Math.min(0.22, durB * 0.45), 3), properties: { opacity: startOpacity, ...extraMid }, easing: 'easeOutCubic' });
             }
             kfs.push({ time: round(Math.max(tCur + 0.05, tEnd - 0.002), 3), properties: { opacity: startOpacity, ...extraMid } });
@@ -642,28 +818,28 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               width: beatPadW, height: beatPadH, fillColor: b.bg, strokeWidth: 0,
               opacity: bi === 0 && tCur <= 0 ? 1 : 0,
             }, `${prefix}-b${bi}-bg`, {
-              keyframes: winKfs(1),
+              keyframes: winKfs(1, {}, {}, bi === 0 && tCur <= 0),
               loop: false, timeOffset: 0,
             });
           }
           const beatText = String(b.text ?? '');
           const beatFontSize = Math.max(24, num(b.fontSize, Math.round(fontSize * 1.15)));
           if (beatText) {
-            element(out, slots, tag, `beat-txt-${bi}`, 'text', { x: center.x, y: center.y }, {
+            element(out, slots, tag, `beat-txt-${bi}`, 'text', { x: beatCenter.x, y: beatCenter.y }, {
               content: beatText, fontSize: beatFontSize, fontFamily, fontWeight: 'bold',
               color: String(b.color ?? color), justification: 'center',
-              opacity: bi === 0 && tCur <= 0 ? 1 : 0, scale: 0.94,
+              opacity: 0, scale: 0.9,
             }, `${prefix}-b${bi}-txt`, {
-              keyframes: winKfs(1, { scale: 0.94 }, { scale: 1 }),
+              keyframes: winKfs(1, { scale: 0.9, y: round(beatCenter.y + 16) }, { scale: 1, y: beatCenter.y }),
               loop: false, timeOffset: 0,
             });
           }
           if (typeof b.subtext === 'string' && b.subtext) {
-            element(out, slots, tag, `beat-sub-${bi}`, 'text', { x: center.x, y: round(center.y + beatFontSize * 0.65) }, {
+            element(out, slots, tag, `beat-sub-${bi}`, 'text', { x: beatCenter.x, y: round(beatCenter.y + beatFontSize * 0.65) }, {
               content: b.subtext, fontSize: Math.max(12, Math.round(beatFontSize * 0.16)),
               letterSpacing: num(b.subtextSpacing, 5), fontFamily,
               color: String(b.accentColor ?? accentColor), justification: 'center',
-              opacity: bi === 0 && tCur <= 0 ? 1 : 0,
+              opacity: 0,
             }, `${prefix}-b${bi}-sub`, {
               keyframes: winKfs(0.92),
               loop: false, timeOffset: 0,
@@ -673,6 +849,99 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         });
         const at = p.at !== undefined ? num(p.at, 0.2) : (beats.length > 0 ? round(tCur + 0.05) : 0.2);
         const dur = Math.max(0.4, num(op.duration ?? p.duration, 2.2));
+
+        if (layout === 'editorial') {
+          const rawEd = op.position !== undefined ? point(op.position, { x: 104, y: 240 }) : { x: 104, y: 240 };
+          const ex = rawEd.x > 380 ? 104 : Math.max(64, rawEd.x);
+          const eyBase = rawEd.x > 380 ? Math.max(170, Math.min(260, round(rawEd.y - fontSize * 1.1))) : Math.max(140, rawEd.y);
+          const rx = Math.min(1020, ex + 820);
+          const ry = round(eyBase + fontSize * 0.7);
+          const ringBaseR = Math.max(70, num(p.ringRadius, 175));
+          [1, 0.68, 0.36].forEach((frac, ri) => {
+            const rr = round(ringBaseR * frac);
+            element(out, slots, tag, `ed-ring-${ri}`, 'circle', { x: rx, y: ry }, {
+              radius: rr, fillColor: null,
+              strokeColor: ri === 1 ? accentColor : String(p.ringColor ?? 'rgba(255,255,255,0.22)'),
+              strokeWidth: ri === 1 ? 1.5 : 1, opacity: 0,
+            }, `${prefix}-ed-ring-${ri}`, {
+              keyframes: [
+                { time: round(at + ri * 0.1), properties: { opacity: 0, scale: 0.84 } },
+                { time: round(at + 0.7 + ri * 0.1), properties: { opacity: ri === 1 ? 0.55 : 0.28, scale: 1 }, easing: 'easeOutCubic' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+          });
+          element(out, slots, tag, 'ed-cross-h', 'line', null, {
+            from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
+            strokeColor: 'rgba(255,255,255,0.14)', strokeWidth: 1, trimEnd: 0,
+          }, `${prefix}-ed-cross-h`, {
+            keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'ed-cross-v', 'line', null, {
+            from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
+            strokeColor: 'rgba(255,255,255,0.14)', strokeWidth: 1, trimEnd: 0,
+          }, `${prefix}-ed-cross-v`, {
+            keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+
+          if (typeof p.eyebrow === 'string' && p.eyebrow) {
+            element(out, slots, tag, 'eyebrow', 'text', { x: ex, y: round(eyBase - Math.max(58, fontSize * 0.72)) }, {
+              content: p.eyebrow, fontSize: Math.max(12, Math.round(fontSize * 0.16)),
+              letterSpacing: num(p.eyebrowSpacing, 6), color: String(p.eyebrowColor ?? accentColor),
+              fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-eyebrow`, {
+              keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+
+          const lines = rawText.includes('\n')
+            ? rawText.split(/\n+/).map((s) => s.trim()).filter(Boolean)
+            : (rawText.trim().includes(' ') ? (() => { const parts = rawText.trim().split(/\s+/); const mid = Math.ceil(parts.length / 2); return [parts.slice(0, mid).join(' '), parts.slice(mid).join(' ')]; })() : [rawText.trim()]);
+          const lineH = round(fontSize * 1.06);
+          const edSpacing = num(p.lineTracking, Math.round(fontSize * 0.08));
+          lines.forEach((lineTxt, li) => {
+            const ly = round(eyBase + li * lineH);
+            const tLine = round(at + 0.08 + li * 0.14);
+            element(out, slots, tag, `ed-line-${li}`, 'text', { x: ex, y: ly }, {
+              content: lineTxt, fontSize, fontFamily, fontWeight: p.fontWeight ?? 'bold',
+              letterSpacing: edSpacing, color: li === 0 ? color : String(p.secondLineColor ?? accentColor),
+              anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-ed-line-${li}`, {
+              keyframes: [
+                { time: tLine, properties: { opacity: 0, y: round(ly + 24) } },
+                { time: round(tLine + 0.45), properties: { opacity: 1, y: ly }, easing: 'easeOutCubic' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+          });
+
+          const ruleY = round(eyBase + lines.length * lineH + 20);
+          const ruleW = Math.min(540, Math.max(300, Math.round(fontSize * 4.8)));
+          element(out, slots, tag, 'rule', 'line', null, {
+            from: [ex, ruleY], to: [ex + ruleW, ruleY],
+            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1.5, trimEnd: 0,
+          }, `${prefix}-rule`, {
+            keyframes: [
+              { time: round(at + 0.25), properties: { trimEnd: 0 } },
+              { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+          if (typeof p.tagline === 'string' && p.tagline) {
+            element(out, slots, tag, 'tagline', 'text', { x: ex, y: round(ruleY + 18) }, {
+              content: p.tagline, fontSize: Math.max(12, Math.round(fontSize * 0.16)),
+              letterSpacing: num(p.taglineSpacing, 4.5), color: String(p.taglineColor ?? color),
+              fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-tagline`, {
+              keyframes: [{ time: round(at + 0.35), properties: { opacity: 0 } }, { time: round(at + 0.75), properties: { opacity: 0.9 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+          return;
+        }
 
         const chars = [...rawText];
         let replaceIdx = typeof p.replaceIndex === 'number' ? Math.trunc(p.replaceIndex) : -1;
@@ -806,9 +1075,9 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const ruleY = round(center.y + fontSize * 0.62);
           element(out, slots, tag, 'rule', 'line', null, {
             from: [round(center.x - ruleW * 0.5), ruleY], to: [round(center.x + ruleW * 0.5), ruleY],
-            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1, opacity: 0,
+            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1, trimEnd: 0,
           }, `${prefix}-rule`, {
-            keyframes: [{ time: round(at + 0.3), properties: { opacity: 0 } }, { time: round(at + 0.7), properties: { opacity: 0.75 } }],
+            keyframes: [{ time: round(at + 0.25), properties: { trimEnd: 0 } }, { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
           element(out, slots, tag, 'tagline', 'text', { x: center.x, y: round(ruleY + 26) }, {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { expandBatchMacros, hasBatchMacros } from '../../tools/batch-macros.js';
+import { compileBatchTimelines } from '../../tools/timeline.js';
 import { normalizeBatchLineAliases } from '../../types/code-generator.js';
 import { CREATE_KNOWN_KEYS } from '../../tools/create-known-keys.js';
 
@@ -215,5 +216,54 @@ describe('declarative batch macros & line/reflect normalization', () => {
     expect((trees?.properties as Record<string, unknown>)?.pathData).toContain('M ');
     expect((trees?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 460, opacity: 0.28, scaleY: -0.5 });
     expect((mist?.properties as Record<string, unknown>)?.fillColor).toContain('rgba(159,180,199,');
+  });
+
+  it('bridges timeline tweens referencing kpi_card/chart/wordmark macro names without rollback', () => {
+    const ops = [
+      { type: 'kpi_card', position: [60, 120], width: 360, height: 180, name: 'k1', params: { label: 'PWR', value: 2.94, delta: '+61%', viz: { type: 'sparkline', values: [1.8, 2.2, 2.94] } } },
+      { type: 'kpi_card', position: [450, 120], width: 360, height: 180, name: 'k2', params: { label: 'INV', value: 512, viz: { type: 'progress', active: 512, total: 520, label: '98.5% avail' } } },
+      { type: 'create', itemType: 'text', position: { x: 60, y: 40 }, properties: { name: 'hdr', content: 'FLEET', opacity: 0 } },
+      { type: 'timeline', tweens: [{ to: ['k1', 'k2'], from: { opacity: 0 }, vars: { opacity: 1 }, stagger: 0.2, at: 0.1 }, { to: 'hdr', from: { opacity: 0 }, vars: { opacity: 1 }, duration: 0.4, at: 0 }] },
+    ];
+    const expanded = expandBatchMacros(ops);
+    const tl = compileBatchTimelines(expanded as ReadonlyArray<Record<string, unknown>>);
+    expect(tl.errors).toEqual([]);
+    const creates = expanded.filter((o) => o.type === 'create');
+    const k2CardKf = expanded.find((o) => o.type === 'keyframe_animate' && ((creates[Number(String(o.itemId).slice(1))] as Record<string, unknown> | undefined)?.properties as Record<string, unknown> | undefined)?.name === 'k2-card');
+    expect(k2CardKf).toBeDefined();
+    const k2Times = ((k2CardKf as Record<string, unknown>).keyframes as Array<{ time: number }>).map((k) => k.time);
+    expect(k2Times[1]).toBeCloseTo(0.65, 2);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-spark-line')).toBe(true);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k2-prog-fill')).toBe(true);
+    const k1Badge = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-badge-txt');
+    expect((k1Badge?.properties as Record<string, unknown>)?.color).toBe('#10b981');
+  });
+
+  it('expands editorial wordmark with stacked lockup, optical rings, trimEnd rule, and animated beat 0', () => {
+    const ops = [
+      {
+        type: 'wordmark',
+        position: [100, 220],
+        name: 'wm_ed',
+        params: {
+          layout: 'editorial',
+          eyebrow: 'GENEVE',
+          text: 'MAISON SOLIS',
+          fontSize: 80,
+          color: '#f8fafc',
+          accentColor: '#f59e0b',
+          tagline: 'BRONZE · PRISM',
+          beats: [{ text: 'PRISM', bg: '#0f172a', duration: 0.5 }],
+        },
+      },
+    ];
+    const expanded = expandBatchMacros(ops);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-line-0')).toBe(true);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-line-1')).toBe(true);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-ring-0')).toBe(true);
+    const b0 = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-b0-txt');
+    expect((b0?.properties as Record<string, unknown>)?.opacity).toBe(0);
+    const rule = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-rule');
+    expect((rule?.properties as Record<string, unknown>)?.trimEnd).toBe(0);
   });
 });
