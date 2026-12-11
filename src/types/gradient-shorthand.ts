@@ -27,8 +27,10 @@ export interface RadialCoordinate {
 }
 
 /**
- * The geometry of a radial shorthand ("radial(circle at top left, ...)"), as CSS reads it: with a prefix and no shape,
- * the shape is an ellipse; with no extent, farthest-corner; with no "at", the centre of the item's box.
+ * The geometry of a radial shorthand ("radial(circle at top left, ...)"): with a prefix and no shape, the shape is an
+ * ellipse (as CSS); with no "at", the centre of the item's box (as CSS). With no extent it is farthest-side, NOT CSS's
+ * farthest-corner: the ring then reaches the item's own edges, so "radial(circle, #a, transparent)" on a circle and
+ * "radial(ellipse, ...)" on any item fade exactly at the edge, as these shorthands drew before their geometry was read.
  */
 export interface ParsedRadialGeometry {
   shape: 'circle' | 'ellipse';
@@ -108,9 +110,11 @@ function radialCoordinate(w: string): RadialCoordinate | string {
   if (w === 'left' || w === 'top') return { unit: '%', value: 0 };
   if (w === 'center') return { unit: '%', value: 50 };
   if (w === 'right' || w === 'bottom') return { unit: '%', value: 100 };
-  if (w.endsWith('%')) return { unit: '%', value: Number(w.slice(0, -1)) };
-  if (w.endsWith('px')) return { unit: 'px', value: Number(w.slice(0, -2)) };
-  if (Number(w) === 0) return { unit: 'px', value: 0 };
+  const n = Number(w.endsWith('%') ? w.slice(0, -1) : w.endsWith('px') ? w.slice(0, -2) : w);
+  if (!Number.isFinite(n)) return `the position "${w}" is too large to draw.`;
+  if (w.endsWith('%')) return { unit: '%', value: n };
+  if (w.endsWith('px')) return { unit: 'px', value: n };
+  if (n === 0) return { unit: 'px', value: 0 };
   return `the position "${w}" has no unit, so it could mean pixels or a percentage: give "${w}px" or "${w}%".`;
 }
 
@@ -174,7 +178,7 @@ function parseRadialPrefix(token: string): { geometry: ParsedRadialGeometry } | 
     if (typeof p === 'string') return { error: `in the radial prefix "${token.trim()}", ${p} ${RADIAL_GEOMETRY_HINT}` };
     at = p;
   }
-  return { geometry: { shape: shape ?? 'ellipse', extent: extent ?? 'farthest-corner', at } };
+  return { geometry: { shape: shape ?? 'ellipse', extent: extent ?? 'farthest-side', at } };
 }
 
 function parseStopToken(token: string): { color: string; offset: number | null } | null {
