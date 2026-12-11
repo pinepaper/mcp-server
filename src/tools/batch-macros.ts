@@ -616,7 +616,62 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const accentColor = String(p.accentColor ?? p.emblemColor ?? '#d97706');
         const emblemColor = String(p.emblemColor ?? color);
         const tracking = num(p.tracking, fontSize * 0.24);
-        const at = num(p.at, 0.2);
+        const beats = Array.isArray(p.beats) ? (p.beats as Array<Record<string, unknown>>) : [];
+        let tCur = num(p.beatsStart, 0);
+        const beatPadW = Math.max(1280, num(op.width ?? p.width, 1280));
+        const beatPadH = Math.max(720, num(op.height ?? p.height, 720));
+        beats.forEach((b, bi) => {
+          if (!b || typeof b !== 'object') return;
+          const durB = Math.max(0.25, num(b.duration, 0.55));
+          const tEnd = round(tCur + durB, 3);
+          const winKfs = (startOpacity = 1, extraStart: Record<string, unknown> = {}, extraMid: Record<string, unknown> = {}) => {
+            const kfs: Array<Record<string, unknown>> = [];
+            if (bi > 0 || tCur > 0) {
+              kfs.push({ time: round(Math.max(0, tCur - 0.002), 3), properties: { opacity: 0, ...extraStart } });
+            }
+            kfs.push({ time: round(tCur, 3), properties: { opacity: startOpacity, ...extraStart } });
+            if (Object.keys(extraMid).length > 0) {
+              kfs.push({ time: round(tCur + Math.min(0.22, durB * 0.45), 3), properties: { opacity: startOpacity, ...extraMid }, easing: 'easeOutCubic' });
+            }
+            kfs.push({ time: round(Math.max(tCur + 0.05, tEnd - 0.002), 3), properties: { opacity: startOpacity, ...extraMid } });
+            kfs.push({ time: tEnd, properties: { opacity: 0, ...extraMid } });
+            return kfs;
+          };
+          if (typeof b.bg === 'string' && b.bg) {
+            element(out, slots, tag, `beat-bg-${bi}`, 'rectangle', { x: round(beatPadW * 0.5), y: round(beatPadH * 0.5) }, {
+              width: beatPadW, height: beatPadH, fillColor: b.bg, strokeWidth: 0,
+              opacity: bi === 0 && tCur <= 0 ? 1 : 0,
+            }, `${prefix}-b${bi}-bg`, {
+              keyframes: winKfs(1),
+              loop: false, timeOffset: 0,
+            });
+          }
+          const beatText = String(b.text ?? '');
+          const beatFontSize = Math.max(24, num(b.fontSize, Math.round(fontSize * 1.15)));
+          if (beatText) {
+            element(out, slots, tag, `beat-txt-${bi}`, 'text', { x: center.x, y: center.y }, {
+              content: beatText, fontSize: beatFontSize, fontFamily, fontWeight: 'bold',
+              color: String(b.color ?? color), justification: 'center',
+              opacity: bi === 0 && tCur <= 0 ? 1 : 0, scale: 0.94,
+            }, `${prefix}-b${bi}-txt`, {
+              keyframes: winKfs(1, { scale: 0.94 }, { scale: 1 }),
+              loop: false, timeOffset: 0,
+            });
+          }
+          if (typeof b.subtext === 'string' && b.subtext) {
+            element(out, slots, tag, `beat-sub-${bi}`, 'text', { x: center.x, y: round(center.y + beatFontSize * 0.65) }, {
+              content: b.subtext, fontSize: Math.max(12, Math.round(beatFontSize * 0.16)),
+              letterSpacing: num(b.subtextSpacing, 5), fontFamily,
+              color: String(b.accentColor ?? accentColor), justification: 'center',
+              opacity: bi === 0 && tCur <= 0 ? 1 : 0,
+            }, `${prefix}-b${bi}-sub`, {
+              keyframes: winKfs(0.92),
+              loop: false, timeOffset: 0,
+            });
+          }
+          tCur = tEnd;
+        });
+        const at = p.at !== undefined ? num(p.at, 0.2) : (beats.length > 0 ? round(tCur + 0.05) : 0.2);
         const dur = Math.max(0.4, num(op.duration ?? p.duration, 2.2));
 
         const chars = [...rawText];

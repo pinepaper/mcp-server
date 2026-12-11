@@ -129,6 +129,37 @@ describe('declarative batch macros & line/reflect normalization', () => {
     expect(expanded.some((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'wm-rings-ring-1')).toBe(true);
   });
 
+  it('expands wordmark beats with hard-cut bg/text windows and auto-shifts hero lockup start time', () => {
+    const expanded = expandBatchMacros([
+      {
+        type: 'wordmark',
+        position: [640, 360],
+        name: 'krono',
+        duration: 2.0,
+        params: {
+          text: 'KRONO',
+          fontSize: 96,
+          replaceChar: 'O',
+          emblem: 'watch_dial',
+          beats: [
+            { text: 'BRASS', subtext: '01 · ZURICH', bg: '#7c2d12', duration: 0.5 },
+            { text: 'LENS', bg: '#0f172a', duration: 0.5 },
+          ],
+        },
+      },
+    ]);
+
+    const b0Bg = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'krono-b0-bg');
+    const b1Txt = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'krono-b1-txt');
+    const b1Kf = expanded.find((o) => o.type === 'keyframe_animate' && o.itemId === '$4');
+    const heroK = expanded.find((o) => o.type === 'keyframe_animate' && o.itemId === '$5');
+    expect((b0Bg?.properties as Record<string, unknown>)?.opacity).toBe(1);
+    expect((b1Txt?.properties as Record<string, unknown>)?.opacity).toBe(0);
+    expect((b1Kf?.keyframes as Array<{ time: number }>)[0]?.time).toBe(0.498);
+    // Two 0.5s beats -> hero lockup auto-starts at 1.05s
+    expect((heroK?.keyframes as Array<{ time: number }>)[0]?.time).toBe(1.05);
+  });
+
   it('normalizes SVG line {x1,y1,x2,y2} into from/to and recognizes reflect/waterReflect keys', () => {
     const normalized = normalizeBatchLineAliases([
       { type: 'create', itemType: 'line', properties: { x1: 10, y1: 20, x2: 110, y2: 120, strokeColor: '#fff' } },

@@ -502,7 +502,19 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
   tweens.forEach((rawTween, ti) => {
     const P = `tweens[${ti}]`;
     if (!rawTween || typeof rawTween !== 'object' || Array.isArray(rawTween)) { err(P, 'a tween is an object'); return; }
-    const tw = rawTween as Record<string, unknown>;
+    const tw: Record<string, unknown> = { ...(rawTween as Record<string, unknown>) };
+    if (
+      tw.vars === undefined &&
+      tw.to !== null &&
+      typeof tw.to === 'object' &&
+      !Array.isArray(tw.to) &&
+      [tw.target, tw.targets].filter((v) => v !== undefined).length === 1
+    ) {
+      tw.vars = tw.to;
+      tw.to = tw.target ?? tw.targets;
+      delete tw.target;
+      delete tw.targets;
+    }
     const before = errors.length;
     const converted: string[] = [];
     const dropped: string[] = [];

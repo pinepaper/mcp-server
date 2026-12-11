@@ -511,6 +511,20 @@ describe('timeline: the bar chart as ONE op', () => {
     expect(AgentBatchExecuteInputSchema.safeParse({ operations: [...createOps, ...todayOps] }).success).toBe(true);
     expect(AgentBatchExecuteInputSchema.safeParse({ operations: ops }).success).toBe(true);
   });
+
+  it('normalizes GSAP fromTo shorthand { target, from, to: { ...vars } } while still refusing conflicting target + to', () => {
+    const ok = compileTimeline({
+      tweens: [{ target: 'axis', from: { opacity: 0 }, to: { opacity: 0.7 }, duration: 0.8, at: 0 }],
+    } as never);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(keysOf(track(ok.plan, 'axis'), 'opacity')).toEqual([[0, 0, 'linear'], [0.8, 0.7, 'easeOutQuad']]);
+    }
+    const conflict = compileTimeline({
+      tweens: [{ to: 'a', target: 'b', vars: { x: 1 }, duration: 0.5 }],
+    } as never);
+    expect(conflict.ok).toBe(false);
+  });
 });
 
 function round(t: number) { return Math.round(t * 1e4) / 1e4; }

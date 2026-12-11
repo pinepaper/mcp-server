@@ -265,7 +265,7 @@ describe('the agent lane', () => {
     // MCP initialize + prompts/list under direct
     const directClient = await connect('direct');
     const instr = directClient.getInstructions() ?? '';
-    expect(instr).toContain('PinePaper direct profile');
+    expect(instr).toContain('PinePaper direct:');
     const directPrompts = await directClient.listPrompts();
     expect(directPrompts.prompts).toEqual([]);
     await directClient.close();

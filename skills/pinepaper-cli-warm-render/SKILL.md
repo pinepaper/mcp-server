@@ -22,7 +22,7 @@ metadata:
   {"type":"set_background","backgroundColor":"linear(180deg,#0b132b,#1c2541)"},
   {"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k1","duration":1.4,"params":{"label":"UPTIME","value":99.4,"decimals":1,"suffix":"%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99.4}}},
   {"type":"chart","position":[60,330],"width":760,"height":320,"name":"c1","duration":1.6,"params":{"title":"Throughput","xLabels":["00h","12h"],"yUnit":"k","series":[{"name":"Live","values":[42,94],"color":"#22d3ee","fill":true,"endpointBadge":"94k"}]}},
-  {"type":"wordmark","position":[640,360],"name":"wm","duration":2.2,"params":{"text":"KRONO","fontSize":96,"color":"#f8fafc","accentColor":"#f59e0b","replaceChar":"O","emblem":"watch_dial"}},
+  {"type":"wordmark","position":[640,360],"name":"wm","duration":2.2,"params":{"text":"KRONO","fontSize":96,"color":"#f8fafc","accentColor":"#f59e0b","replaceChar":"O","emblem":"watch_dial","beats":[{"text":"BRASS","bg":"#78350f","duration":0.55}]}},
   {"type":"create","itemType":"shader","position":{"x":640,"y":560},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":320,"behind":true,"name":"water"}},
   {"type":"create","itemType":"path","properties":{"segments":[[-18,4],[0,-10],[18,4]],"smooth":true,"fillColor":"#1e293b","flap":{"speed":2,"phase":0},"reflect":{"horizonY":420,"opacity":0.28},"name":"bird"}},
   {"type":"create_many","itemType":"circle","name":"snow","properties":{"radius":2,"color":"#fff"},"items":[[120,40,-12,35]],"duration":4},
