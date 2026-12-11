@@ -139,6 +139,42 @@ export function normalizeBatchDashAliases<T extends ReadonlyArray<Record<string,
   return (changed ? nextOps : ops) as T;
 }
 
+function rewriteLineCoordsRecord(v: unknown): unknown {
+  if (!isPlainRecord(v)) return v;
+  const x1 = v.x1, y1 = v.y1, x2 = v.x2, y2 = v.y2;
+  const hasStart = typeof x1 === 'number' && typeof y1 === 'number' && Number.isFinite(x1) && Number.isFinite(y1);
+  const hasEnd = typeof x2 === 'number' && typeof y2 === 'number' && Number.isFinite(x2) && Number.isFinite(y2);
+  if (!hasStart && !hasEnd) return v;
+  const copy: Record<string, unknown> = { ...v };
+  if (hasStart && copy.from === undefined) {
+    copy.from = [x1, y1];
+    delete copy.x1;
+    delete copy.y1;
+  }
+  if (hasEnd && copy.to === undefined) {
+    copy.to = [x2, y2];
+    delete copy.x2;
+    delete copy.y2;
+  }
+  return copy;
+}
+
+/**
+ * Normalize SVG-style {x1, y1, x2, y2} line endpoints into {from: [x1, y1], to: [x2, y2]}
+ * before batch preflight and create codegen so natural SVG line coordinates succeed on first pass.
+ */
+export function normalizeBatchLineAliases<T extends ReadonlyArray<Record<string, unknown>>>(ops: T): T {
+  let changed = false;
+  const nextOps = ops.map((op) => {
+    if (!isPlainRecord(op) || op.type !== 'create' || op.itemType !== 'line') return op;
+    const nextProps = rewriteLineCoordsRecord(op.properties);
+    if (nextProps === op.properties) return op;
+    changed = true;
+    return { ...op, properties: nextProps };
+  });
+  return (changed ? nextOps : ops) as T;
+}
+
 /**
  * play_pose_sequence keys with their inline angles in the engine's unit. The tool documents an inline pose as
  * { boneId: angleDeg }, as add_pose_keyframe and stitch_poses take it, and the engine's playPoseSequence reads

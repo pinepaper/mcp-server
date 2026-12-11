@@ -22,7 +22,7 @@ import {
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
-import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases } from '../types/code-generator.js';
+import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
@@ -5600,8 +5600,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (!input.operations) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
-        const normalizedOps = normalizeBatchEasingAliases(
-          normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+        const normalizedOps = normalizeBatchLineAliases(
+          normalizeBatchEasingAliases(
+            normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+          ),
         );
         input.operations = normalizedOps as typeof input.operations;
         const batchOperations = normalizedOps;

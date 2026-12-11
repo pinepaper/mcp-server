@@ -9445,7 +9445,7 @@ EXAMPLE — Animated sky scene with timed reveals:
             properties: {
               type: {
                 type: 'string',
-                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern'],
+                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark', 'timeline', 'pattern'],
                 description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup

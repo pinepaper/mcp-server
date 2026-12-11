@@ -1,0 +1,149 @@
+import { describe, it, expect } from 'bun:test';
+import { expandBatchMacros, hasBatchMacros } from '../../tools/batch-macros.js';
+import { normalizeBatchLineAliases } from '../../types/code-generator.js';
+import { CREATE_KNOWN_KEYS } from '../../tools/create-known-keys.js';
+
+describe('declarative batch macros & line/reflect normalization', () => {
+  it('expands kpi_card with ring, dots, and bars while preserving initial visibility & fontFamily', () => {
+    const ops = [
+      {
+        type: 'kpi_card',
+        position: [60, 120],
+        width: 360,
+        height: 180,
+        name: 'k-ring',
+        duration: 1.4,
+        params: {
+          label: 'UPTIME',
+          value: 99.4,
+          decimals: 1,
+          suffix: '%',
+          badge: '+0.4%',
+          fontFamily: 'Inter',
+          viz: { type: 'ring', percent: 99.4 },
+        },
+      },
+      {
+        type: 'kpi_card',
+        position: [440, 120],
+        width: 360,
+        height: 180,
+        name: 'k-dots',
+        params: { label: 'NODES', value: 42, viz: { type: 'dots', cols: 6, rows: 2, active: 10 } },
+      },
+      {
+        type: 'kpi_card',
+        position: [820, 120],
+        width: 360,
+        height: 180,
+        name: 'k-bars',
+        params: { label: 'THROUGHPUT', value: 84, viz: { type: 'bars', values: [20, 50, 80, 100] } },
+      },
+    ];
+    expect(hasBatchMacros(ops)).toBe(true);
+    const expanded = expandBatchMacros(ops);
+
+    const ringArc = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'k-ring-ring-arc');
+    expect(ringArc?.itemType).toBe('path');
+    expect(ringArc?.position).toBeUndefined();
+    expect((expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'k-ring-val')?.properties as Record<string, unknown>)?.fontFamily).toBe('Inter');
+
+    const dots = expanded.filter((o) => o.type === 'create' && String((o.properties as Record<string, unknown>)?.name).startsWith('k-dots-dot-'));
+    expect(dots).toHaveLength(12);
+    for (const d of dots) {
+      expect((d.properties as Record<string, unknown>)?.opacity).toBe(0);
+    }
+
+    const bar3 = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'k-bars-bar-3');
+    expect((bar3?.properties as Record<string, unknown>)?.scaleY).toBe(0.02);
+    expect((bar3?.properties as Record<string, unknown>)?.opacity).toBe(0);
+    expect((bar3?.position as { y: number })?.y).toBe(280);
+  });
+
+  it('expands chart without overwriting path segments position and clamps endpointBadge above top padding', () => {
+    const expanded = expandBatchMacros([
+      {
+        type: 'chart',
+        position: [60, 330],
+        width: 760,
+        height: 320,
+        name: 'c1',
+        duration: 1.5,
+        params: {
+          title: 'Latency',
+          xLabels: ['T0', 'T1', 'T2'],
+          yUnit: 'ms',
+          fontFamily: 'Inter',
+          series: [
+            { name: 'Baseline', values: [10, 20, 30], color: '#64748b', dashed: true },
+            { name: 'Live', values: [12, 28, 30], color: '#22d3ee', fill: true, endpointBadge: '30ms' },
+          ],
+        },
+      },
+    ]);
+
+    const line0 = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'c1-line-0');
+    const area1 = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'c1-area-1');
+    const line1 = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'c1-line-1');
+    expect(line0?.position).toBeUndefined();
+    expect(area1?.position).toBeUndefined();
+    expect(line1?.position).toBeUndefined();
+    expect((line0?.properties as Record<string, unknown>)?.dashArray).toEqual([6, 6]);
+
+    // py = 330 + 56 = 386 -> pillY clamped >= 388
+    const pill1 = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'c1-pill-1');
+    expect((pill1?.position as { y: number })?.y).toBeGreaterThanOrEqual(388);
+  });
+
+  it('expands wordmark watch_dial, lens, and rings with hidden initial second-hand & hub', () => {
+    const expanded = expandBatchMacros([
+      {
+        type: 'wordmark',
+        position: [640, 360],
+        name: 'wm',
+        duration: 2.0,
+        params: { text: 'KRONO', fontSize: 96, replaceChar: 'O', emblem: 'watch_dial', eyebrow: 'STUDIO', tagline: 'SWISS' },
+      },
+      {
+        type: 'wordmark',
+        position: [640, 500],
+        name: 'wm-lens',
+        params: { text: 'OPTIC', replaceChar: 'O', emblem: 'lens' },
+      },
+      {
+        type: 'wordmark',
+        position: [640, 620],
+        name: 'wm-rings',
+        params: { text: 'ORBIT', replaceChar: 'O', emblem: 'rings' },
+      },
+    ]);
+
+    const secNeedle = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'wm-sec-needle');
+    const hub = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'wm-hub');
+    const secGroup = expanded.find((o) => o.type === 'group');
+    expect(secNeedle?.position).toBeUndefined();
+    expect((secNeedle?.properties as Record<string, unknown>)?.opacity).toBe(0);
+    expect((hub?.properties as Record<string, unknown>)?.opacity).toBe(0);
+    expect(secGroup).toBeUndefined();
+    expect(expanded.some((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'wm-lens-lens-inner')).toBe(true);
+    expect(expanded.some((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'wm-rings-ring-1')).toBe(true);
+  });
+
+  it('normalizes SVG line {x1,y1,x2,y2} into from/to and recognizes reflect/waterReflect keys', () => {
+    const normalized = normalizeBatchLineAliases([
+      { type: 'create', itemType: 'line', properties: { x1: 10, y1: 20, x2: 110, y2: 120, strokeColor: '#fff' } },
+      { type: 'create', itemType: 'line', properties: { from: [0, 0], to: [50, 50] } },
+    ]);
+    expect((normalized[0]!.properties as Record<string, unknown>)).toEqual({
+      from: [10, 20],
+      to: [110, 120],
+      strokeColor: '#fff',
+    });
+    expect((normalized[1]!.properties as Record<string, unknown>)).toEqual({
+      from: [0, 0],
+      to: [50, 50],
+    });
+    expect(CREATE_KNOWN_KEYS.has('reflect')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('waterReflect')).toBe(true);
+  });
+});

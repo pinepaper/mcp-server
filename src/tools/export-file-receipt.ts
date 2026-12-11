@@ -452,7 +452,7 @@ export async function createVideoContactSheet(
     '-ss', times[2]!, '-i', absVideo,
     '-ss', times[3]!, '-i', absVideo,
     '-filter_complex',
-    '[0:v]scale=640:-2[a];[1:v]scale=640:-2[b];[2:v]scale=640:-2[c];[3:v]scale=640:-2[d];[a][b]hstack=inputs=2[top];[c][d]hstack=inputs=2[bot];[top][bot]vstack=inputs=2',
+    '[0:v]scale=480:-2[a];[1:v]scale=480:-2[b];[2:v]scale=480:-2[c];[3:v]scale=480:-2[d];[a][b]hstack=inputs=2[top];[c][d]hstack=inputs=2[bot];[top][bot]vstack=inputs=2',
     '-frames:v', '1',
     absSheet,
   ], 30_000);

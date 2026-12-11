@@ -12,7 +12,8 @@
 import { describe, it, expect } from 'bun:test';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
-import { LANE_TOOL_NAMES, LANE_TOOLS, LANE_INSTRUCTIONS, laneContractText } from '../../tools/lane.js';
+import { LANE_TOOL_NAMES, LANE_TOOLS, LANE_INSTRUCTIONS, laneContractText, DIRECT_TOOL_NAMES, DIRECT_INSTRUCTIONS } from '../../tools/lane.js';
+import { expandBatchMacros } from '../../tools/batch-macros.js';
 import {
   AgentBatchExecuteInputSchema, AgentBatchOperationSchema, KeyframeAnimateInputSchema, PatternInputSchema,
   AgentExportInputSchema, LintSceneInputSchema, SetToolkitInputSchema, EventInputSchema,
@@ -226,5 +227,47 @@ describe('the agent lane', () => {
     const agentPrompts = await agentClient.listPrompts();
     expect(agentPrompts.prompts.length).toBe(10);
     await agentClient.close();
+  });
+
+  it('serves a slim 2-tool direct profile with subset schemas, empty prompts, 0 dangling refs, and valid macro examples', async () => {
+    const direct = getToolsForToolkit(PINEPAPER_TOOLS as never, 'direct' as never) as unknown as Array<{ name: string; description: string; inputSchema: JsonSchema }>;
+    expect(direct.map((t) => t.name)).toEqual([...DIRECT_TOOL_NAMES]);
+    expect(direct).toHaveLength(2);
+
+    // Schema subset check against full server
+    for (const tool of direct) {
+      const f = full.get(tool.name)!;
+      expect(f).toBeDefined();
+      expect(subsetProblems(tool.inputSchema, f.inputSchema as unknown as JsonSchema, tool.name)).toEqual([]);
+    }
+
+    // Budget <= 6,500 chars for instructions + tools/list
+    const contract = DIRECT_INSTRUCTIONS + JSON.stringify(direct);
+    expect(contract.length).toBeLessThanOrEqual(6500);
+
+    // Zero dangling tool references outside DIRECT_TOOL_NAMES
+    const allowed = new Set<string>(DIRECT_TOOL_NAMES);
+    const mentioned = new Set([...contract.matchAll(/\bpinepaper_[a-z_]+\b/g)].map((m) => m[0]));
+    for (const m of mentioned) expect(allowed.has(m)).toBe(true);
+
+    // Example ops in direct batch description validate & expand cleanly
+    const batchDesc = direct.find((t) => t.name === 'pinepaper_agent_batch_execute')!.description;
+    const ops = exampleLines(batchDesc);
+    expect(ops.length).toBeGreaterThanOrEqual(6);
+    for (const op of ops) {
+      expect(() => AgentBatchOperationSchema.parse(op)).not.toThrow();
+    }
+    expect(() => AgentBatchExecuteInputSchema.parse({ operations: ops })).not.toThrow();
+    expect(() => expandBatchMacros(ops)).not.toThrow();
+    expect(validateBatchVocabulary(ops)).toEqual([]);
+    expect(detectBatchPropertyTypos(ops)).toEqual([]);
+
+    // MCP initialize + prompts/list under direct
+    const directClient = await connect('direct');
+    const instr = directClient.getInstructions() ?? '';
+    expect(instr).toContain('PinePaper direct profile');
+    const directPrompts = await directClient.listPrompts();
+    expect(directPrompts.prompts).toEqual([]);
+    await directClient.close();
   });
 });

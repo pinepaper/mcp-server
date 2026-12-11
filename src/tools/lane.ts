@@ -109,7 +109,7 @@ Rules:
           items: {
             type: 'object',
             properties: {
-              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'add_filter', 'apply_effect'] },
+              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'add_filter', 'apply_effect', 'kpi_card', 'chart', 'wordmark'] },
               width: { type: 'number' },
               height: { type: 'number' },
               preset: { type: 'string' },
@@ -352,15 +352,44 @@ Units: pixels, top-left origin, y down; seconds; degrees. atomic (default true):
 
 const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_batch_execute: EDIT_BATCH_DESCRIPTION };
 
+export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene'] as const;
+
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct profile: build & export in ONE pinepaper_agent_batch_execute call (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}).
+When ops<=30, pass operations inline (skip Bash/Python). For >30 ops, write ./scene.batch.json + pass operationsFile. Inspect sheet.png once; stop unless defective.
+MACROS (supply all colors, fonts, bounds, data):
+- kpi_card: {type:"kpi_card",position:[x,y],width,height,name,duration,params:{label,value,decimals,prefix,suffix,badge,bg,border,accent,viz:{type:"ring",percent}|{type:"dots",cols,rows,active}|{type:"bars",values:[]}}}
+- chart: {type:"chart",position:[x,y],width,height,name,duration,params:{title,bg,border,xLabels,yUnit,series:[{name,values:[],color,dashed,fill,endpointBadge}]}}
+- wordmark: {type:"wordmark",position:[x,y],name,duration,params:{text,fontSize,fontFamily,color,accentColor,replaceChar,emblem:"watch_dial"|"lens"|"rings",eyebrow,tagline}}
+SCENE: properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55}, flap:{speed:2,phase:0}, shader:"water" (behind:true), line from/to or x1/y1/x2/y2. Top-left px, y down, sec, deg, bare eases (back.out, easeOutCubic).`;
+
+export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
+  pinepaper_agent_batch_execute: `Run batch ops (atomic, sequential; "$0","$1" reference prior creates/groups) and export in one call.
+{"type":"set_canvas_size","width":1280,"height":720}
+{"type":"set_background","backgroundColor":"linear(180deg,#080d1a,#0f172a)"}
+{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k1","duration":1.4,"params":{"label":"UPTIME","value":99.4,"decimals":1,"suffix":"%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99.4}}}
+{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c1","duration":1.6,"params":{"title":"Throughput","xLabels":["00h","06h","12h","18h"],"yUnit":"k","series":[{"name":"Live","values":[42,58,79,94],"color":"#22d3ee","fill":true,"endpointBadge":"94k"}]}}
+{"type":"wordmark","position":[640,360],"name":"wm","duration":2.2,"params":{"text":"KRONO","fontSize":96,"color":"#f8fafc","accentColor":"#f59e0b","replaceChar":"O","emblem":"watch_dial","tagline":"PRECISION"}}
+{"type":"create","itemType":"path","properties":{"segments":[[-18,4],[0,-10],[18,4]],"smooth":true,"fillColor":"#1e293b","flap":{"speed":2,"phase":0},"reflect":{"horizonY":420,"opacity":0.28,"scaleY":-0.55},"name":"bird"}}
+{"type":"create_many","itemType":"circle","name":"snow","properties":{"radius":2,"fillColor":"#ffffff"},"items":[[120,40,-12,35]],"duration":4}
+{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bird","vars":{"x":980},"duration":3.5,"at":0.2}]}`,
+  pinepaper_lint_scene: `Read-only lint: check bounds, clipping, density, and relations.`,
+};
+
+export const DIRECT_SCHEMAS: Partial<Record<string, Record<string, unknown>>> = {
+  pinepaper_agent_batch_execute: LANE_TOOLS.pinepaper_agent_batch_execute.inputSchema,
+  pinepaper_lint_scene: LANE_TOOLS.pinepaper_lint_scene.inputSchema,
+};
+
 export function applyLane<T extends ToolLike>(tools: T[], names: readonly string[] = LANE_TOOL_NAMES): T[] {
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const overrides = names === EDIT_TOOL_NAMES ? EDIT_DESCRIPTIONS : names === STARTER_TOOL_NAMES ? STARTER_DESCRIPTIONS : {};
+  const overrides = names === EDIT_TOOL_NAMES ? EDIT_DESCRIPTIONS : names === STARTER_TOOL_NAMES ? STARTER_DESCRIPTIONS : names === DIRECT_TOOL_NAMES ? DIRECT_DESCRIPTIONS : {};
+  const schemaOverrides = names === DIRECT_TOOL_NAMES ? DIRECT_SCHEMAS : undefined;
   const out: T[] = [];
   for (const name of names as readonly (typeof LANE_TOOL_NAMES)[number][]) {
     const tool = byName.get(name);
     if (!tool) continue;
     const description = overrides[name] || LANE_TOOLS[name].description;
-    out.push({ ...tool, description, inputSchema: LANE_TOOLS[name].inputSchema } as T);
+    out.push({ ...tool, description, inputSchema: schemaOverrides?.[name] ?? LANE_TOOLS[name].inputSchema } as T);
   }
   return out;
 }

@@ -172,13 +172,41 @@ function finitePoint(v: unknown): Pt | null {
   return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
+/** Sample a smooth Catmull-Rom curve through polyline points so filled area polygons stay flush with vertical edges. */
+function catmullRomPoints(pts: number[][], substeps = 6): number[][] {
+  if (pts.length <= 2) return pts.map((p) => [round(p[0]!), round(p[1]!)]);
+  const out: number[][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]!;
+    const p1 = pts[i]!;
+    const p2 = pts[i + 1]!;
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+    const nSteps = i === pts.length - 2 ? substeps : substeps;
+    for (let s = 0; s < nSteps; s++) {
+      const t = s / substeps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = 0.5 * ((2 * p1[0]!) + (-p0[0]! + p2[0]!) * t + (2 * p0[0]! - 5 * p1[0]! + 4 * p2[0]! - p3[0]!) * t2 + (-p0[0]! + 3 * p1[0]! - 3 * p2[0]! + p3[0]!) * t3);
+      const y = 0.5 * ((2 * p1[1]!) + (-p0[1]! + p2[1]!) * t + (2 * p0[1]! - 5 * p1[1]! + 4 * p2[1]! - p3[1]!) * t2 + (-p0[1]! + 3 * p1[1]! - 3 * p2[1]! + p3[1]!) * t3);
+      out.push([round(x), round(y)]);
+    }
+  }
+  const last = pts[pts.length - 1]!;
+  out.push([round(last[0]!), round(last[1]!)]);
+  return out;
+}
+
 /** One element: a create, and a keyframe_animate on its slot when the macro animates. */
 function element(
   out: Op[], slots: { n: number }, macro: string, label: string,
-  itemType: string, at: Pt, props: Record<string, unknown>, name: string,
+  itemType: string, at: Pt | null, props: Record<string, unknown>, name: string,
   anim: { keyframes: unknown[] | null; duration?: number; loop: boolean; timeOffset: number },
 ): void {
-  out.push({ type: 'create', itemType, position: { x: round(at.x), y: round(at.y) }, properties: { ...props, name }, _step: `${macro} ${label}` });
+  out.push({
+    type: 'create', itemType,
+    ...(at ? { position: { x: round(at.x), y: round(at.y) } } : {}),
+    properties: { ...props, name }, _step: `${macro} ${label}`,
+  });
   const slot = slots.n++;
   if (anim.keyframes) {
     out.push({
@@ -218,6 +246,524 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           element(out, slots, tag, `item ${i}`, String(op.itemType ?? 'circle'),
             { x: c.x + r * Math.cos(rad), y: c.y + r * Math.sin(rad) }, p, `${prefix}_${i}`,
             { keyframes: kfs, duration: op.duration !== undefined ? num(op.duration, 2) : (period > 0 ? period : undefined), loop: op.loop !== false, timeOffset: i * stagger });
+        }
+        return;
+      }
+      case 'kpi_card': {
+        const tl = point(op.position, { x: 60, y: 120 });
+        const w = Math.max(180, num(op.width, 360));
+        const h = Math.max(120, num(op.height, 180));
+        const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+        const prefix = String(op.name ?? p.name ?? `kpi${index}`);
+        const bg = String(p.bg ?? p.backgroundColor ?? '#0f172a');
+        const border = String(p.border ?? p.borderColor ?? 'rgba(255,255,255,0.12)');
+        const accent = String(p.accent ?? p.accentColor ?? '#22d3ee');
+        const valueColor = String(p.valueColor ?? '#f8fafc');
+        const labelColor = String(p.labelColor ?? '#94a3b8');
+        const radius = num(p.radius ?? p.cornerRadius, 14);
+        const at = num(p.at, 0.15);
+        const dur = Math.max(0.2, num(op.duration ?? p.duration, 1.4));
+
+        // 1. Bento card + top 1px specular hairline
+        element(out, slots, tag, 'card', 'rectangle', tl, {
+          width: w, height: h, cornerRadius: radius, anchor: 'top-left',
+          fillColor: bg, strokeColor: border, strokeWidth: 1, opacity: 0,
+        }, `${prefix}-card`, {
+          keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+        element(out, slots, tag, 'specular', 'rectangle', { x: tl.x + radius, y: tl.y + 1 }, {
+          width: Math.max(20, w - radius * 2), height: 1, anchor: 'top-left',
+          fillColor: String(p.specularColor ?? 'rgba(255,255,255,0.20)'), opacity: 0,
+        }, `${prefix}-spec`, {
+          keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+
+        const fontOpt = typeof p.fontFamily === 'string' && p.fontFamily ? { fontFamily: p.fontFamily } : {};
+        const padX = num(p.padX, 22);
+        const padY = num(p.padY, 20);
+        if (typeof p.label === 'string' && p.label) {
+          element(out, slots, tag, 'label', 'text', { x: tl.x + padX, y: tl.y + padY }, {
+            content: String(p.label), fontSize: num(p.labelFontSize, 13), color: labelColor,
+            anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+          }, `${prefix}-label`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        const valY = tl.y + padY + 26;
+        const valSize = num(p.valueFontSize, Math.min(46, Math.round(h * 0.24)));
+        const hasNum = typeof p.value === 'number' && Number.isFinite(p.value);
+        const dec = Math.max(0, Math.trunc(num(p.decimals, 0)));
+        const pre = typeof p.prefix === 'string' ? p.prefix : '';
+        const suf = typeof p.suffix === 'string' ? p.suffix : '';
+        const valProps: Record<string, unknown> = {
+          content: typeof p.displayText === 'string'
+            ? p.displayText
+            : hasNum
+              ? `${pre}${Number(p.value).toFixed(dec)}${suf}`
+              : String(p.value ?? ''),
+          fontSize: valSize, fontWeight: 'bold', color: valueColor,
+          anchor: 'top-left', justification: 'left', tabularFigures: true, opacity: 0, ...fontOpt,
+          ...(hasNum ? {
+            counter: {
+              from: num(p.startValue, 0), to: Number(p.value), decimals: dec,
+              ...(pre ? { prefix: pre } : {}), ...(suf ? { suffix: suf } : {}),
+              start: round(at + 0.08), duration: dur, easing: 'easeOutCubic', tabular: true,
+            },
+          } : {}),
+        };
+        element(out, slots, tag, 'value', 'text', { x: tl.x + padX, y: valY }, valProps, `${prefix}-val`, {
+          keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+
+        if (typeof p.badge === 'string' && p.badge) {
+          const bw = Math.max(76, p.badge.length * 8.5 + 18);
+          const by = valY + valSize + 12;
+          element(out, slots, tag, 'badge-bg', 'rectangle', { x: tl.x + padX, y: by }, {
+            width: bw, height: 24, cornerRadius: 6, anchor: 'top-left',
+            fillColor: String(p.badgeBg ?? 'rgba(34,211,238,0.14)'),
+            strokeColor: String(p.badgeBorder ?? accent), strokeWidth: 1, opacity: 0,
+          }, `${prefix}-badge-bg`, {
+            keyframes: [{ time: round(at + 0.15), properties: { opacity: 0 } }, { time: round(at + 0.45), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'badge-txt', 'text', { x: tl.x + padX + 9, y: by + 5 }, {
+            content: p.badge, fontSize: 12, fontWeight: 'bold', color: String(p.badgeColor ?? accent),
+            anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+          }, `${prefix}-badge-txt`, {
+            keyframes: [{ time: round(at + 0.15), properties: { opacity: 0 } }, { time: round(at + 0.45), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        const viz = (p.viz && typeof p.viz === 'object' ? p.viz : null) as Record<string, unknown> | null;
+        if (viz && viz.type === 'ring') {
+          const pct = Math.max(0, Math.min(100, num(viz.percent, hasNum ? Number(p.value) : 75)));
+          const vr = num(viz.radius, Math.min(h * 0.28, w * 0.14, 44));
+          const sw = num(viz.strokeWidth, 8);
+          const cx = tl.x + w - padX - vr - sw;
+          const cy = tl.y + h * 0.56;
+          element(out, slots, tag, 'ring-track', 'circle', { x: cx, y: cy }, {
+            radius: vr, fillColor: null, strokeColor: String(viz.trackColor ?? 'rgba(255,255,255,0.12)'), strokeWidth: sw, opacity: 0,
+          }, `${prefix}-ring-track`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          const nArc = Math.max(8, Math.ceil((Math.max(2, pct) / 100) * 32));
+          const aStart = -Math.PI / 2;
+          const aSpan = (2 * Math.PI * Math.min(99.9, Math.max(1, pct))) / 100;
+          const arcPts: number[][] = [];
+          for (let ai = 0; ai <= nArc; ai++) {
+            const th = aStart + (aSpan * ai) / nArc;
+            arcPts.push([round(cx + vr * Math.cos(th)), round(cy + vr * Math.sin(th))]);
+          }
+          element(out, slots, tag, 'ring-arc', 'path', null, {
+            segments: arcPts, closed: false, smooth: true,
+            strokeColor: String(viz.color ?? accent), strokeWidth: sw, strokeCap: 'round', trimEnd: 0,
+          }, `${prefix}-ring-arc`, {
+            keyframes: [
+              { time: round(at + 0.1), properties: { trimEnd: 0 } },
+              { time: round(at + 0.1 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+          const centerTxt = typeof viz.centerText === 'string' ? viz.centerText : `${pct}%`;
+          element(out, slots, tag, 'ring-center', 'text', { x: cx, y: cy }, {
+            content: centerTxt, fontSize: Math.max(11, Math.round(vr * 0.42)), fontWeight: 'bold', color: valueColor, justification: 'center', opacity: 0, ...fontOpt,
+          }, `${prefix}-ring-center`, {
+            keyframes: [{ time: round(at + 0.2), properties: { opacity: 0 } }, { time: round(at + 0.55), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        } else if (viz && viz.type === 'dots') {
+          const cols = Math.max(2, Math.min(20, Math.trunc(num(viz.cols, 12))));
+          const rows = Math.max(1, Math.min(10, Math.trunc(num(viz.rows, 4))));
+          const totalDots = cols * rows;
+          const active = Math.max(0, Math.min(totalDots, Math.trunc(num(viz.active, totalDots))));
+          const rDot = num(viz.dotRadius, 3.2);
+          const gx0 = tl.x + padX;
+          const gy0 = tl.y + h - padY - (rows - 1) * num(viz.gapY, 13) - rDot;
+          const gapX = num(viz.gapX, Math.min(18, (w - padX * 2) / Math.max(1, cols - 1)));
+          const gapY = num(viz.gapY, 13);
+          const dotItems: Array<Record<string, unknown>> = [];
+          for (let rr = 0; rr < rows; rr++) {
+            for (let cc = 0; cc < cols; cc++) {
+              const idx = rr * cols + cc;
+              dotItems.push({
+                x: round(gx0 + cc * gapX),
+                y: round(gy0 + rr * gapY),
+                fillColor: idx < active ? String(viz.color ?? accent) : String(viz.inactiveColor ?? 'rgba(255,255,255,0.14)'),
+              });
+            }
+          }
+          const createdDots = expandBatchMacros([{
+            type: 'create_many', itemType: 'circle', name: `${prefix}-dot`,
+            properties: { radius: rDot, strokeWidth: 0, opacity: 0 }, items: dotItems,
+          }]);
+          createdDots.forEach((dOp) => {
+            if (dOp.type === 'create') {
+              out.push(dOp);
+              const ds = slots.n++;
+              out.push({
+                type: 'keyframe_animate', itemId: `$${ds}`,
+                keyframes: [
+                  { time: round(at + 0.15), properties: { opacity: 0 } },
+                  { time: round(at + 0.5), properties: { opacity: 1 }, easing: 'easeOutCubic' },
+                ],
+                loop: false, _step: `${tag} dot`,
+              });
+            }
+          });
+        } else if (viz && viz.type === 'bars' && Array.isArray(viz.values)) {
+          const vals = (viz.values as unknown[]).map((v) => num(v, 0));
+          const maxV = Math.max(1e-6, ...vals);
+          const barGap = 6;
+          const bw = Math.max(6, Math.min(26, ((w - padX * 2) - barGap * (vals.length - 1)) / Math.max(1, vals.length)));
+          const maxH = num(viz.maxHeight, 44);
+          const bx0 = tl.x + padX;
+          const byBase = tl.y + h - padY;
+          vals.forEach((v, bi) => {
+            const bh = Math.max(4, (v / maxV) * maxH);
+            const cx = round(bx0 + bi * (bw + barGap) + bw * 0.5);
+            const cyTarget = round(byBase - bh * 0.5);
+            element(out, slots, tag, `bar-${bi}`, 'rectangle', { x: cx, y: byBase }, {
+              width: round(bw), height: round(bh), cornerRadius: 3,
+              fillColor: String(viz.color ?? accent), scaleY: 0.02, opacity: 0,
+            }, `${prefix}-bar-${bi}`, {
+              keyframes: [
+                { time: round(at + 0.12 + bi * 0.04), properties: { y: byBase, scaleY: 0.02, opacity: 1 } },
+                { time: round(at + 0.55 + bi * 0.04), properties: { y: cyTarget, scaleY: 1, opacity: 1 }, easing: 'easeOutCubic' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+          });
+        }
+        return;
+      }
+      case 'chart': {
+        const tl = point(op.position, { x: 60, y: 340 });
+        const w = Math.max(280, num(op.width, 760));
+        const h = Math.max(180, num(op.height, 320));
+        const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+        const prefix = String(op.name ?? p.name ?? `chart${index}`);
+        const bg = String(p.bg ?? p.backgroundColor ?? '#0f172a');
+        const border = String(p.border ?? p.borderColor ?? 'rgba(255,255,255,0.12)');
+        const gridColor = String(p.gridColor ?? 'rgba(255,255,255,0.08)');
+        const textColor = String(p.textColor ?? '#94a3b8');
+        const titleColor = String(p.titleColor ?? '#f8fafc');
+        const radius = num(p.radius ?? p.cornerRadius, 14);
+        const at = num(p.at, 0.25);
+        const dur = Math.max(0.3, num(op.duration ?? p.duration, 1.6));
+        const seriesList = Array.isArray(p.series) ? (p.series as Array<Record<string, unknown>>) : [];
+
+        element(out, slots, tag, 'card', 'rectangle', tl, {
+          width: w, height: h, cornerRadius: radius, anchor: 'top-left',
+          fillColor: bg, strokeColor: border, strokeWidth: 1, opacity: 0,
+        }, `${prefix}-card`, {
+          keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+        element(out, slots, tag, 'spec', 'rectangle', { x: tl.x + radius, y: tl.y + 1 }, {
+          width: Math.max(20, w - radius * 2), height: 1, anchor: 'top-left',
+          fillColor: String(p.specularColor ?? 'rgba(255,255,255,0.20)'), opacity: 0,
+        }, `${prefix}-spec`, {
+          keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+
+        const fontOpt = typeof p.fontFamily === 'string' && p.fontFamily ? { fontFamily: p.fontFamily } : {};
+        const padL = num(p.padLeft, 58), padR = num(p.padRight, 28);
+        const padT = num(p.padTop, 56), padB = num(p.padBottom, 42);
+        const px = tl.x + padL, py = tl.y + padT, pw = Math.max(80, w - padL - padR), ph = Math.max(60, h - padT - padB);
+
+        if (typeof p.title === 'string' && p.title) {
+          element(out, slots, tag, 'title', 'text', { x: tl.x + 22, y: tl.y + 18 }, {
+            content: p.title, fontSize: num(p.titleFontSize, 16), fontWeight: 'bold', color: titleColor,
+            anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+          }, `${prefix}-title`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        const allVals = seriesList.flatMap((s) => Array.isArray(s.values) ? (s.values as unknown[]).map((v) => num(v, 0)) : []);
+        const rawMin = allVals.length ? Math.min(...allVals) : 0;
+        const rawMax = allVals.length ? Math.max(...allVals) : 100;
+        const yMin = num(p.yMin, rawMin > 0 ? Math.floor(rawMin * 0.85) : rawMin);
+        const yMax = num(p.yMax, rawMax === yMin ? yMin + 10 : Math.ceil(rawMax * 1.1));
+        const spanY = Math.max(1e-6, yMax - yMin);
+        const gridN = Math.max(2, Math.min(8, Math.trunc(num(p.gridLines, 4))));
+        const yDecimals = Math.max(0, Math.trunc(num(p.yDecimals, spanY < 10 ? 1 : 0)));
+
+        for (let gi = 0; gi < gridN; gi++) {
+          const frac = gi / (gridN - 1);
+          const gy = round(py + ph * (1 - frac));
+          const yVal = yMin + spanY * frac;
+          element(out, slots, tag, `grid-${gi}`, 'line', null, {
+            from: [round(px), gy], to: [round(px + pw), gy], strokeColor: gridColor, strokeWidth: 1, opacity: 0,
+          }, `${prefix}-grid-${gi}`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.25), properties: { opacity: 1 } }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, `ylabel-${gi}`, 'text', { x: round(px - 10), y: round(gy - 6) }, {
+            content: `${yVal.toFixed(yDecimals)}${typeof p.yUnit === 'string' ? p.yUnit : ''}`,
+            fontSize: 11, color: textColor, anchor: 'top-right', justification: 'right', tabularFigures: true, opacity: 0, ...fontOpt,
+          }, `${prefix}-ylabel-${gi}`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.25), properties: { opacity: 1 } }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        if (Array.isArray(p.xLabels) && p.xLabels.length) {
+          const xl = p.xLabels as unknown[];
+          xl.forEach((lbl, xi) => {
+            const lx = xl.length === 1 ? px + pw * 0.5 : px + (pw * xi) / (xl.length - 1);
+            element(out, slots, tag, `xlabel-${xi}`, 'text', { x: round(lx), y: round(py + ph + 16) }, {
+              content: String(lbl), fontSize: 11, color: textColor, justification: 'center', opacity: 0, ...fontOpt,
+            }, `${prefix}-xlabel-${xi}`, {
+              keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.25), properties: { opacity: 1 } }],
+              loop: false, timeOffset: 0,
+            });
+          });
+        }
+
+        // Top-right series legend + curve/area emission
+        let legX = tl.x + w - 24;
+        seriesList.forEach((s, si) => {
+          const vals = Array.isArray(s.values) ? (s.values as unknown[]).map((v) => num(v, 0)) : [];
+          if (vals.length < 2) return;
+          const sCol = String(s.color ?? '#22d3ee');
+          const sAt = num(s.at, at + 0.15 + si * 0.15);
+          const sDur = Math.max(0.2, num(s.duration, dur));
+          const pts = vals.map((v, vi) => [
+            round(px + (pw * vi) / (vals.length - 1)),
+            round(py + ph * (1 - Math.max(0, Math.min(1, (v - yMin) / spanY)))),
+          ]);
+          const smoothCurve = s.smooth !== false ? catmullRomPoints(pts) : pts;
+          if (s.fill) {
+            const fillA = Math.max(0.05, Math.min(0.6, num(s.fillOpacity, 0.26)));
+            const gradFill = /^#[0-9a-f]{6}$/i.test(sCol)
+              ? `linear(180deg, rgba(${parseInt(sCol.slice(1, 3), 16)},${parseInt(sCol.slice(3, 5), 16)},${parseInt(sCol.slice(5, 7), 16)},${fillA}), rgba(${parseInt(sCol.slice(1, 3), 16)},${parseInt(sCol.slice(3, 5), 16)},${parseInt(sCol.slice(5, 7), 16)},0))`
+              : sCol;
+            const areaSegs = [...smoothCurve, [round(px + pw), round(py + ph)], [round(px), round(py + ph)]];
+            element(out, slots, tag, `area-${si}`, 'path', null, {
+              segments: areaSegs, closed: true, smooth: false, fillColor: gradFill, strokeWidth: 0, opacity: 0,
+            }, `${prefix}-area-${si}`, {
+              keyframes: [{ time: round(sAt + 0.15), properties: { opacity: 0 } }, { time: round(sAt + sDur * 0.85), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+          element(out, slots, tag, `line-${si}`, 'path', null, {
+            segments: smoothCurve, closed: false, smooth: false,
+            strokeColor: sCol, strokeWidth: num(s.strokeWidth, s.dashed ? 2 : 3.2), strokeCap: 'round',
+            ...(s.dashed ? { dashArray: Array.isArray(s.dashed) ? s.dashed : [6, 6] } : {}),
+            trimEnd: 0,
+          }, `${prefix}-line-${si}`, {
+            keyframes: [{ time: round(sAt), properties: { trimEnd: 0 } }, { time: round(sAt + sDur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          if (typeof s.name === 'string' && s.name) {
+            const lw = s.name.length * 6.8 + 18;
+            legX -= lw;
+            element(out, slots, tag, `leg-txt-${si}`, 'text', { x: round(legX + 14), y: tl.y + 20 }, {
+              content: s.name, fontSize: 11, color: sCol, anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+            }, `${prefix}-leg-${si}`, {
+              keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.3), properties: { opacity: 1 } }],
+              loop: false, timeOffset: 0,
+            });
+            legX -= 10;
+          }
+          if (s.endpointBadge) {
+            const endPt = pts[pts.length - 1]!;
+            const tPop = round(sAt + sDur);
+            element(out, slots, tag, `end-dot-${si}`, 'circle', { x: endPt[0], y: endPt[1] }, {
+              radius: 5, fillColor: sCol, strokeColor: titleColor, strokeWidth: 2, opacity: 0,
+            }, `${prefix}-dot-${si}`, {
+              keyframes: [{ time: round(tPop - 0.15), properties: { opacity: 0 } }, { time: tPop, properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              loop: false, timeOffset: 0,
+            });
+            const bTxt = String(s.endpointBadge);
+            const bw = Math.max(54, bTxt.length * 7.2 + 14);
+            const pillY = Math.max(round(py + 2), round(endPt[1] - 26));
+            element(out, slots, tag, `end-pill-${si}`, 'rectangle', { x: round(endPt[0] - bw - 8), y: pillY }, {
+              width: round(bw), height: 22, cornerRadius: 6, anchor: 'top-left',
+              fillColor: bg, strokeColor: sCol, strokeWidth: 1.5, opacity: 0,
+            }, `${prefix}-pill-${si}`, {
+              keyframes: [{ time: round(tPop - 0.1), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, `end-lbl-${si}`, 'text', { x: round(endPt[0] - bw / 2 - 8), y: pillY + 11 }, {
+              content: bTxt, fontSize: 11, fontWeight: 'bold', color: sCol, justification: 'center', opacity: 0, ...fontOpt,
+            }, `${prefix}-end-${si}`, {
+              keyframes: [{ time: round(tPop - 0.1), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+        });
+        return;
+      }
+      case 'wordmark': {
+        const center = point(op.position, { x: 640, y: 360 });
+        const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+        const rawText = String(p.text ?? 'BRAND');
+        const prefix = String(op.name ?? p.name ?? `wm${index}`);
+        const fontSize = Math.max(24, num(p.fontSize, 96));
+        const fontFamily = typeof p.fontFamily === 'string' && p.fontFamily ? p.fontFamily : 'Jost';
+        const color = String(p.color ?? '#f8fafc');
+        const accentColor = String(p.accentColor ?? p.emblemColor ?? '#d97706');
+        const emblemColor = String(p.emblemColor ?? color);
+        const tracking = num(p.tracking, fontSize * 0.24);
+        const at = num(p.at, 0.2);
+        const dur = Math.max(0.4, num(op.duration ?? p.duration, 2.2));
+
+        const chars = [...rawText];
+        let replaceIdx = typeof p.replaceIndex === 'number' ? Math.trunc(p.replaceIndex) : -1;
+        if (replaceIdx < 0 && typeof p.replaceChar === 'string' && p.replaceChar.length > 0) {
+          replaceIdx = chars.indexOf(p.replaceChar);
+        }
+        const emblem = typeof p.emblem === 'string' ? p.emblem : (replaceIdx >= 0 ? 'watch_dial' : 'none');
+        const slotWidth = (ch: string, idx: number) =>
+          ch === ' ' ? fontSize * 0.38 : idx === replaceIdx ? fontSize * 0.98 : (/[IJL1]/.test(ch) ? fontSize * 0.44 : /[MW]/.test(ch) ? fontSize * 0.88 : fontSize * 0.72);
+        const widths = chars.map((ch, idx) => slotWidth(ch, idx));
+        const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * tracking;
+        let curX = center.x - totalW * 0.5;
+
+        if (typeof p.eyebrow === 'string' && p.eyebrow) {
+          element(out, slots, tag, 'eyebrow', 'text', { x: center.x, y: round(center.y - fontSize * 0.85) }, {
+            content: p.eyebrow, fontSize: Math.max(12, Math.round(fontSize * 0.17)),
+            letterSpacing: num(p.eyebrowSpacing, 6), color: String(p.eyebrowColor ?? accentColor),
+            fontFamily, justification: 'center', opacity: 0,
+          }, `${prefix}-eyebrow`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        chars.forEach((ch, ci) => {
+          const sw = widths[ci]!;
+          const cx = round(curX + sw * 0.5);
+          curX += sw + tracking;
+          if (ch === ' ') return;
+          const tChar = round(at + ci * 0.05);
+          if (ci === replaceIdx && emblem !== 'none') {
+            const r = round(fontSize * 0.44);
+            const cy = round(center.y - fontSize * 0.04);
+            if (typeof p.faceColor === 'string' && p.faceColor) {
+              element(out, slots, tag, 'emblem-face', 'circle', { x: cx, y: cy }, {
+                radius: round(r * 0.92), fillColor: p.faceColor, strokeWidth: 0, opacity: 0,
+              }, `${prefix}-face`, {
+                keyframes: [{ time: tChar, properties: { opacity: 0 } }, { time: round(tChar + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+                loop: false, timeOffset: 0,
+              });
+            }
+            element(out, slots, tag, 'emblem-bezel', 'circle', { x: cx, y: cy }, {
+              radius: r, fillColor: null, strokeColor: emblemColor, strokeWidth: Math.max(2.5, round(fontSize * 0.045)), opacity: 0,
+            }, `${prefix}-bezel`, {
+              keyframes: [
+                { time: tChar, properties: { opacity: 0, scale: 0.7 } },
+                { time: round(tChar + 0.45), properties: { opacity: 1, scale: 1 }, easing: 'easeOutBack' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+            if (emblem === 'watch_dial') {
+              for (let ti = 0; ti < 12; ti++) {
+                const rad = (ti * 30 * Math.PI) / 180;
+                const rOut = r * 0.88;
+                const rIn = ti % 3 === 0 ? r * 0.7 : r * 0.78;
+                element(out, slots, tag, `tick-${ti}`, 'line', null, {
+                  from: [round(cx + rIn * Math.cos(rad)), round(cy + rIn * Math.sin(rad))],
+                  to: [round(cx + rOut * Math.cos(rad)), round(cy + rOut * Math.sin(rad))],
+                  strokeColor: emblemColor, strokeWidth: ti % 3 === 0 ? 2 : 1, opacity: 0,
+                }, `${prefix}-tick-${ti}`, {
+                  keyframes: [{ time: round(tChar + 0.15), properties: { opacity: 0 } }, { time: round(tChar + 0.45), properties: { opacity: 0.85 } }],
+                  loop: false, timeOffset: 0,
+                });
+              }
+              element(out, slots, tag, 'hand-hour', 'line', null, {
+                from: [cx, cy], to: [round(cx + r * 0.46), round(cy - r * 0.22)],
+                strokeColor: emblemColor, strokeWidth: 3, strokeCap: 'round', opacity: 0,
+              }, `${prefix}-hr`, {
+                keyframes: [{ time: round(tChar + 0.2), properties: { opacity: 0 } }, { time: round(tChar + 0.45), properties: { opacity: 1 } }],
+                loop: false, timeOffset: 0,
+              });
+              element(out, slots, tag, 'hand-min', 'line', null, {
+                from: [cx, cy], to: [cx, round(cy - r * 0.64)],
+                strokeColor: emblemColor, strokeWidth: 2.2, strokeCap: 'round', opacity: 0,
+              }, `${prefix}-min`, {
+                keyframes: [{ time: round(tChar + 0.2), properties: { opacity: 0 } }, { time: round(tChar + 0.45), properties: { opacity: 1 } }],
+                loop: false, timeOffset: 0,
+              });
+              element(out, slots, tag, 'hand-sec-needle', 'line', null, {
+                from: [round(cx - r * 0.62), cy], to: [round(cx + r * 0.62), cy],
+                strokeColor: accentColor, strokeWidth: 1.6, strokeCap: 'round', opacity: 0,
+              }, `${prefix}-sec-needle`, {
+                keyframes: [
+                  { time: round(tChar + 0.15), properties: { opacity: 0, rotation: -90 } },
+                  { time: round(tChar + 0.4), properties: { opacity: 1, rotation: round(-90 + (180 * 0.25) / Math.max(0.25, dur - 0.15)) }, easing: 'linear' },
+                  { time: round(tChar + dur), properties: { opacity: 1, rotation: 90 }, easing: 'linear' },
+                ],
+                loop: false, timeOffset: 0,
+              });
+              element(out, slots, tag, 'hub', 'circle', { x: cx, y: cy }, {
+                radius: 3.5, fillColor: accentColor, strokeWidth: 0, opacity: 0,
+              }, `${prefix}-hub`, {
+                keyframes: [{ time: round(tChar + 0.15), properties: { opacity: 0 } }, { time: round(tChar + 0.4), properties: { opacity: 1 } }],
+                loop: false, timeOffset: 0,
+              });
+            } else if (emblem === 'rings') {
+              [0.68, 0.42].forEach((frac, ri) => {
+                element(out, slots, tag, `ring-${ri}`, 'circle', { x: cx, y: cy }, {
+                  radius: round(r * frac), fillColor: null, strokeColor: ri === 0 ? accentColor : emblemColor, strokeWidth: 2, opacity: 0,
+                }, `${prefix}-ring-${ri}`, {
+                  keyframes: [
+                    { time: round(tChar + 0.15 + ri * 0.1), properties: { opacity: 0, scale: 0.6 } },
+                    { time: round(tChar + 0.55 + ri * 0.1), properties: { opacity: 0.9, scale: 1 }, easing: 'easeOutBack' },
+                  ],
+                  loop: false, timeOffset: 0,
+                });
+              });
+            } else if (emblem === 'lens') {
+              element(out, slots, tag, 'lens-inner', 'circle', { x: cx, y: cy }, {
+                radius: round(r * 0.62), fillColor: p.faceColor ?? 'rgba(56,189,248,0.16)', strokeColor: accentColor, strokeWidth: 2, opacity: 0,
+              }, `${prefix}-lens-inner`, {
+                keyframes: [{ time: round(tChar + 0.15), properties: { opacity: 0 } }, { time: round(tChar + 0.5), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+                loop: false, timeOffset: 0,
+              });
+            }
+          } else {
+            element(out, slots, tag, `ch-${ci}`, 'text', { x: cx, y: round(center.y + fontSize * 0.28) }, {
+              content: ch, fontSize, fontFamily, fontWeight: p.fontWeight ?? 'bold', color, justification: 'center', opacity: 0,
+            }, `${prefix}-ch-${ci}`, {
+              keyframes: [
+                { time: tChar, properties: { opacity: 0, y: round(center.y + fontSize * 0.28 + 18) } },
+                { time: round(tChar + 0.4), properties: { opacity: 1, y: round(center.y + fontSize * 0.28) }, easing: 'easeOutCubic' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+          }
+        });
+
+        if (typeof p.tagline === 'string' && p.tagline) {
+          const ruleW = Math.min(totalW * 0.9, 640);
+          const ruleY = round(center.y + fontSize * 0.62);
+          element(out, slots, tag, 'rule', 'line', null, {
+            from: [round(center.x - ruleW * 0.5), ruleY], to: [round(center.x + ruleW * 0.5), ruleY],
+            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1, opacity: 0,
+          }, `${prefix}-rule`, {
+            keyframes: [{ time: round(at + 0.3), properties: { opacity: 0 } }, { time: round(at + 0.7), properties: { opacity: 0.75 } }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'tagline', 'text', { x: center.x, y: round(ruleY + 26) }, {
+            content: p.tagline, fontSize: Math.max(12, Math.round(fontSize * 0.16)),
+            letterSpacing: num(p.taglineSpacing, 4), color: String(p.taglineColor ?? color),
+            fontFamily, justification: 'center', opacity: 0,
+          }, `${prefix}-tagline`, {
+            keyframes: [{ time: round(at + 0.35), properties: { opacity: 0 } }, { time: round(at + 0.75), properties: { opacity: 0.9 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
         }
         return;
       }
@@ -385,7 +931,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
 /** True when any op is a macro, so the handler can say the batch was expanded. */
 export function hasBatchMacros(ops: readonly Op[]): boolean {
-  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many'].includes(String(op.type)));
+  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark'].includes(String(op.type)));
 }
 
 /**
