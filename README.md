@@ -43,7 +43,7 @@ The server exposes **184 tools** across drawing, animation, diagrams, maps, typo
 
 **Local is free, private, and works offline with PinePaper Desktop.** Every local animation, vector, typography, relation, and video/SVG export tool works free of charge with no PinePaper account and no credits. The cloud-only tools (the AI media tools `pinepaper_generate`, `pinepaper_generate_estimate` and `pinepaper_generate_status`, and `pinepaper_report_bug`) are hidden from the default tool list unless you configure `PINEPAPER_API_KEY`.
 
-By default, a session starts on the slim `minimal` toolkit (a compact subset of ~20 core batch, canvas, browser, and export commands) — or set `PINEPAPER_TOOLKIT=lane` (8 commands) — to keep your prompt compact, loading domain groups on demand via `pinepaper_set_toolkit`.
+By default, a session starts on the slim `minimal` toolkit (a compact subset of ~20 core batch, canvas, browser, and export commands) — or set `PINEPAPER_TOOLKIT=lane` (8 commands, plus `pinepaper_set_toolkit` to load more) — to keep your prompt compact, loading domain groups on demand via `pinepaper_set_toolkit`.
 
 How local Studio discovery works when connecting a browser:
 1. **Explicit URL**: `PINEPAPER_STUDIO_URL` (if set)
@@ -382,6 +382,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 - **A warm browser stops itself when idle, and never under a session that uses it:** every browser the CLI leaves running (`browser daemon start`, `render --warm`, the interactive terminal's warm browser, `PINEPAPER_AUTO_DAEMON=1`) closes itself once no run or session has been attached to it for its idle timeout (`--idle-timeout`, else `PINEPAPER_WARM_IDLE_SECONDS`, default 300 s; 0 = until stopped), even when no CLI run comes after it. Before, a browser left by `render --warm` or the terminal never stopped, and `browser daemon start` counted only attaches, so it could close a session's browser while the session was still working. A session counts as use for as long as it is attached; the next run inside the timeout still reuses the warm browser. A record left by a browser that has stopped is removed by the next run.
 - **`render --no-warm` uses a browser of its own:** it no longer attaches to a warm browser that is already running, and leaves nothing running when it ends.
+- **An agent on the `lane` toolkit can load tools:** the lane now lists `pinepaper_set_toolkit` (its lane schema is `load` alone), so the `load` lists the skills give work from a session started with `PINEPAPER_TOOLKIT=lane`. Before, the lane did not list it, and a client offers its model only listed tools. The lane's `tools/list` grows by about 500 characters; no other toolkit's list changes.
 
 ## What's new in 1.7.8
 
@@ -2848,7 +2849,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 | `font` | Canvas + font + letter collage + export |
 | `minimal` | **The default from 1.7.3.** A short list: agent workflow, browser, canvas, export and the guide. Everything else loads on demand (below) |
 | `starter` | The agent lane's first five tools, for a first scene: `pinepaper_agent_batch_execute`, `pinepaper_keyframe_animate`, `pinepaper_pattern`, `pinepaper_agent_export`, `pinepaper_lint_scene` |
-| `lane` | **The agent lane**: exactly eight tools — `pinepaper_agent_batch_execute`, `pinepaper_keyframe_animate`, `pinepaper_pattern`, `pinepaper_agent_export`, `pinepaper_lint_scene`, `pinepaper_event`, `pinepaper_clear_canvas`, `pinepaper_register_custom_relation` — shown with descriptions that carry the rules an agent otherwise learns by failing (the keyframe shape, an item's words and look inside `properties`, a position being the item's centre, the export's 5 s default). The whole contract, instructions included, is ~4.3k tokens. For scripted builds of shapes, text, keyframes and relations; use `core` for characters, styled scenes, maps, diagrams and sound |
+| `lane` | **The agent lane**: exactly eight tools — `pinepaper_agent_batch_execute`, `pinepaper_keyframe_animate`, `pinepaper_pattern`, `pinepaper_agent_export`, `pinepaper_lint_scene`, `pinepaper_event`, `pinepaper_clear_canvas`, `pinepaper_register_custom_relation` — plus `pinepaper_set_toolkit`, whose lane schema is `load` alone (a tool group or tool names, such as a skill's list), shown with descriptions that carry the rules an agent otherwise learns by failing (the keyframe shape, an item's words and look inside `properties`, a position being the item's centre, the export's 5 s default). The whole contract, instructions included, is ~4.3k tokens. For scripted builds of shapes, text, keyframes and relations; for characters, styled scenes, maps, diagrams and sound, load their tools onto the lane with `pinepaper_set_toolkit { load }` or use `core` |
 
 **Verbosity tiers** (`PINEPAPER_VERBOSITY`): `verbose`, `compact` (default), `minimal`.
 

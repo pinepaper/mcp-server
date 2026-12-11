@@ -18,9 +18,9 @@ import { LANE_TOOL_NAMES, STARTER_TOOL_NAMES } from '../../tools/lane.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 
 describe('public verification harness helpers & T1/T2 alignment', () => {
-  it('aligns agent-lane-t1 tool count expectation with LANE_TOOL_NAMES (8) and STARTER_TOOL_NAMES (5)', () => {
+  it('aligns agent-lane-t1 tool count expectation with LANE_TOOL_NAMES (9) and STARTER_TOOL_NAMES (5)', () => {
     expect(expectedToolCountForToolkit('lane')).toBe(LANE_TOOL_NAMES.length);
-    expect(expectedToolCountForToolkit('lane')).toBe(8);
+    expect(expectedToolCountForToolkit('lane')).toBe(9);
     expect(expectedToolCountForToolkit('starter')).toBe(STARTER_TOOL_NAMES.length);
     expect(expectedToolCountForToolkit('starter')).toBe(5);
   });
