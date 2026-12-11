@@ -390,6 +390,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Painterly water:** the `water` shader takes `shaderHorizonColor`, `shaderMidColor`, `shaderDeepColor`, `shaderGlintColor`, and `shaderOffsetX` / `shaderSunX` to place the sun's shimmer column.
 - **Flapping paths:** a `path` created with `flap: true` (or `{ speed, amplitude, phase }`) moves its wingtips every frame, for bird silhouettes, on studios that support it.
 - **Shorter timeline replies** in batch, and lane and skill guidance for KPI counters, dashboard density, editorial hierarchy and landscape lighting. Timeline name patterns such as `b1-*` match items' `name`, not their ids.
+- **Hardware 10-bit HEVC is used only where it works:** FFmpeg lists `hevc_nvenc` and `hevc_vaapi` whether or not the machine has the GPU behind them (a stock Linux FFmpeg lists NVENC with no NVIDIA card), and exports failed or came back as the browser's 8-bit file. `hevc-nvenc-10bit`, `hevc-vaapi-10bit` and `PINEPAPER_HEVC_HW=1` now use them only after a one-frame test encode succeeds, once per process; VideoToolbox is still chosen from FFmpeg's list on macOS. A hardware encode that fails, or makes a file that is not 10-bit, is followed by `libx265` Main 10.
+- **A 10-bit export is checked, and says what it is:** ffprobe reads the encoded file, and one that is not HEVC Main 10 with a 10-bit pixel format is never delivered as 10-bit; the reply says what was delivered instead. A 10-bit file encoded from the browser's 8-bit intermediate says it carries 8-bit source precision, and that `bitDepth: 10` (`--bit-depth 10`) streams true 10-bit frames for a scene without sound.
 
 ## What's new in 1.7.7
 
