@@ -12,12 +12,11 @@ import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
-import { parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, writeBrowserDaemon } from './browser-daemon.js';
+import { isPuppeteerTempProfile, parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, warmIdleTimeoutSec, writeBrowserDaemon } from './browser-daemon.js';
 import { createPinnedBrowserProxy, type UnsafeUrlError } from '../utils/safe-fetch.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, rm } from '../utils/fs.js';
-import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
-import { tmpdir } from 'node:os';
+import { isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // =============================================================================
@@ -307,8 +306,7 @@ export function puppeteerTempProfile(spawnargs: readonly string[] | undefined): 
   const arg = (spawnargs ?? []).find((a) => a.startsWith('--user-data-dir='));
   if (!arg) return null;
   const dir = resolvePath(arg.slice('--user-data-dir='.length));
-  if (!basename(dir).startsWith('puppeteer_dev_chrome_profile-')) return null;
-  return dirname(dir) === resolvePath(tmpdir()) ? dir : null;
+  return isPuppeteerTempProfile(dir) ? dir : null;
 }
 
 /** Remove a stopped browser's throwaway profile once its process has exited (at most a second's wait). */
@@ -477,6 +475,83 @@ export function pinePaperIsReady(): boolean {
   return [w.app, w.PinePaper, w.pinepaper].some(
     (api) => !!api && typeof api.create === 'function' && !!api.itemRegistry,
   );
+}
+
+/**
+ * The page a browser left running for reuse carries so that it stops itself (daemonIdleWatchdog). It is never the
+ * studio: attaching and session recovery pass over it.
+ */
+export const DAEMON_WATCHDOG_URL = 'about:blank#pinepaper-idle-watchdog';
+const DAEMON_WATCHDOG_BINDING = '__pinepaperIdleWatchdog';
+
+export function isDaemonWatchdogUrl(url: string): boolean {
+  return url === DAEMON_WATCHDOG_URL;
+}
+
+/**
+ * Page code: the idle watchdog of a browser left running for reuse (`browser daemon start`, `render --warm`, the
+ * terminal's automatic warm browser). Its page is handed the browser's own DevTools channel and nothing else
+ * (Target.exposeDevToolsProtocol, as `window[bindingName]`), and it closes the browser (Browser.close) once no client
+ * has been attached to any page but its own for idleMs. A client is attached from the moment it connects until it
+ * disconnects or its process ends, so a session that is working, or one that is connected and waiting, is never
+ * closed under it, and the count starts again when the last one leaves. The browser stops itself: no process of
+ * ours has to be running when the time comes. Returns false when the page has no channel (nothing was started).
+ */
+export function daemonIdleWatchdog(selfTargetId: string, idleMs: number, bindingName: string): boolean {
+  type Info = { targetId: string; type: string; attached: boolean };
+  type Message = { id?: number; method?: string; params?: { targetInfo?: Info; targetId?: string }; result?: { targetInfos?: Info[] }; error?: unknown };
+  const w = window as unknown as Record<string, unknown>;
+  const channel = w[bindingName] as { send?: (json: string) => void; onmessage?: (json: string) => void } | undefined;
+  if (!channel || typeof channel.send !== 'function' || w.__pinepaperIdleWatchdogStarted) return false;
+  const post = channel.send.bind(channel);
+  w.__pinepaperIdleWatchdogStarted = true;
+  const pending = new Map<number, (message: Message) => void>();
+  const known = new Map<string, Info>();
+  let nextId = 0;
+  let lastUsed = Date.now();
+  let busy = false;
+  let closing = false;
+  const inUse = (infos: Iterable<Info>): boolean => {
+    for (const t of infos) if (t.type === 'page' && t.targetId !== selfTargetId && t.attached) return true;
+    return false;
+  };
+  // The count runs from the last moment a client was seen attached, or seen leaving.
+  const observe = (now: boolean): void => {
+    if (now || busy) lastUsed = Date.now();
+    busy = now;
+  };
+  const send = (method: string, params: Record<string, unknown> = {}): Promise<Message> => new Promise((resolve) => {
+    const id = ++nextId;
+    pending.set(id, resolve);
+    post(JSON.stringify({ id, method, params }));
+  });
+  channel.onmessage = (json: string) => {
+    let m: Message;
+    try { m = JSON.parse(json) as Message; } catch { return; }
+    if (typeof m.id === 'number') {
+      const done = pending.get(m.id);
+      pending.delete(m.id);
+      if (done) done(m);
+      return;
+    }
+    // Attach and detach events, so a client that comes and goes between two polls still restarts the count.
+    const info = m.params?.targetInfo;
+    if (info && (m.method === 'Target.targetCreated' || m.method === 'Target.targetInfoChanged')) known.set(info.targetId, info);
+    else if (m.method === 'Target.targetDestroyed' && m.params?.targetId) known.delete(m.params.targetId);
+    observe(inUse(known.values()));
+  };
+  void send('Target.setDiscoverTargets', { discover: true });
+  setInterval(() => {
+    if (closing) return;
+    void send('Target.getTargets').then((reply) => {
+      if (closing) return;
+      observe(inUse(reply.result?.targetInfos ?? []));
+      if (busy || Date.now() - lastUsed < idleMs) return;
+      closing = true;
+      void send('Browser.close').then((r) => { if (r.error) closing = false; });
+    });
+  }, Math.max(200, Math.min(1000, idleMs)));
+  return true;
 }
 
 /**
@@ -750,6 +825,72 @@ async function loadPuppeteer(): Promise<{
   );
 }
 
+/** A browser a controller launched, let go of and left running for reuse (leaveBrowserRunning). */
+export interface LeftBrowser {
+  /** The browser's process id. */
+  pid: number;
+  /** Its loopback DevTools endpoint. */
+  wsEndpoint: string;
+  /** The throwaway profile puppeteer made for it, if it made one. */
+  profileDir: string | null;
+  /**
+   * Settles once the browser process has exited (its idle watchdog closed it, it crashed, or it was stopped) and, while
+   * this process is there to see it, its throwaway profile has been removed.
+   */
+  exited: Promise<void>;
+  /** Stop it now: SIGTERM, then its whole process group after CLOSE_TIMEOUT_MS. Settles once it has exited. */
+  stop: () => Promise<void>;
+  /** Let this process exit while the browser keeps running (the CLI's warm reuse). */
+  unref: () => void;
+}
+
+function leftBrowserHandle(proc: NonNullable<ReturnType<Browser['process']>>, pid: number, wsEndpoint: string): LeftBrowser {
+  const profileDir = puppeteerTempProfile(proc.spawnargs);
+  const gone = () => (proc.exitCode ?? null) !== null || (proc.signalCode ?? null) !== null;
+  const processExit = gone() || typeof proc.once !== 'function'
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => { proc.once('exit', () => resolve()); });
+  // Puppeteer removes the profile on exit too, but does not hold this process open for it.
+  const exited = processExit.then(async () => {
+    if (profileDir) await rm(profileDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  });
+  const within = (ms: number) => new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    void exited.then(() => { clearTimeout(timer); resolve(true); });
+  });
+  return {
+    pid,
+    wsEndpoint,
+    profileDir,
+    exited,
+    stop: async () => {
+      if (gone()) return;
+      try { proc.kill('SIGTERM'); } catch { /* already gone */ }
+      if (await within(PinePaperBrowserController.CLOSE_TIMEOUT_MS)) return;
+      // Puppeteer starts the browser as the leader of its own process group on Linux and macOS: stop all of it.
+      try {
+        if (process.platform === 'win32') proc.kill('SIGKILL');
+        else process.kill(-pid, 'SIGKILL');
+      } catch {
+        try { proc.kill('SIGKILL'); } catch { /* already gone */ }
+      }
+      await within(1000);
+    },
+    unref: () => {
+      const handle = proc as unknown as {
+        unref?: () => void;
+        stdin?: { unref?: () => void } | null;
+        stdout?: { unref?: () => void } | null;
+        stderr?: { unref?: () => void } | null;
+      };
+      handle.unref?.();
+      handle.stdin?.unref?.();
+      handle.stdout?.unref?.();
+      handle.stderr?.unref?.();
+    },
+  };
+}
+
 export class PinePaperBrowserController {
   private browser: Browser | null = null;
   private page: Page | null = null;
@@ -763,6 +904,8 @@ export class PinePaperBrowserController {
   private readonly preferRenderHarness: boolean;
   private preLaunchExitListeners: Set<(...args: unknown[]) => void> | null = null;
   private attachedToDaemon = false;
+  /** The idle timeout in the record of the warm browser this controller attached to (0: none, or not found by its record). */
+  private attachedDaemonIdleSec = 0;
   private localStudioClose: (() => Promise<void>) | null = null;
   private desktopAuth: { origin: string; token: string } | null = null;
   private resolvedSource: ResolvedStudioSource['source'] | null = null;
@@ -1083,8 +1226,86 @@ export class PinePaperBrowserController {
       await this.closeBrowserSafely(this.browser);
     }
     this.attachedToDaemon = false;
+    this.attachedDaemonIdleSec = 0;
     this.browser = null;
     this.page = null;
+  }
+
+  /**
+   * Give the browser its idle watchdog: a page of its own (DAEMON_WATCHDOG_URL) running daemonIdleWatchdog, which
+   * closes the browser once no client has been attached to it for idleTimeoutSec. Throws, with that page closed
+   * again, when the browser cannot carry one.
+   */
+  private async installIdleWatchdog(idleTimeoutSec: number): Promise<void> {
+    if (!this.browser) throw new Error('no browser');
+    const page = await this.browser.newPage();
+    try {
+      await page.goto(DAEMON_WATCHDOG_URL);
+      const own = await page.createCDPSession();
+      const { targetInfo } = await own.send('Target.getTargetInfo');
+      await own.detach().catch(() => {});
+      const root = await this.browser.target().createCDPSession();
+      try {
+        await root.send('Target.exposeDevToolsProtocol', { targetId: targetInfo.targetId, bindingName: DAEMON_WATCHDOG_BINDING });
+      } finally {
+        await root.detach().catch(() => {});
+      }
+      const started = await page.evaluate(daemonIdleWatchdog, targetInfo.targetId, idleTimeoutSec * 1000, DAEMON_WATCHDOG_BINDING);
+      if (!started) throw new Error('the watchdog page was not given the browser channel');
+    } catch (e) {
+      await page.close().catch(() => {});
+      throw e;
+    }
+  }
+
+  /**
+   * Let go of the browser this controller launched and leave it running, for `browser daemon start` and the CLI's
+   * warm reuse. With idleTimeoutSec > 0 it first gets its idle watchdog, so it stops itself once no client has been
+   * attached for that long, whoever started it and whether or not this process still runs; 0 leaves it running until
+   * it is stopped. null, with nothing let go, when it cannot be left safely: no launched browser, no loopback
+   * endpoint, or a browser that cannot carry the watchdog. The local studio server, if any, stays with this
+   * controller (disconnect() closes it).
+   */
+  async leaveBrowserRunning(idleTimeoutSec: number): Promise<LeftBrowser | null> {
+    const browser = this.browser;
+    if (!browser || this.attachedToDaemon) return null;
+    const wsEndpoint = this.wsEndpoint;
+    let proc: ReturnType<Browser['process']> = null;
+    try { proc = browser.process(); } catch { proc = null; }
+    if (!wsEndpoint || !parseLoopbackWsUrl(wsEndpoint) || !proc?.pid) return null;
+    if (idleTimeoutSec > 0) {
+      try {
+        await this.installIdleWatchdog(idleTimeoutSec);
+      } catch (e) {
+        console.error(`[PinePaper] The browser cannot stop itself when idle (${e instanceof Error ? e.message : String(e)}); it is not left running.`);
+        return null;
+      }
+    }
+    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    this.frozen = false;
+    this.idleSession = null;
+    await browser.disconnect().catch(() => {});
+    this.browser = null;
+    this.page = null;
+    this.isConnected = false;
+    return leftBrowserHandle(proc, proc.pid, wsEndpoint);
+  }
+
+  /**
+   * Before letting go of a warm browser this controller attached to: one with no idle watchdog (left running by an
+   * earlier version, or its watchdog page was closed) is given one, from its record's idle timeout, so that it does
+   * not run on forever.
+   */
+  private async guardDaemonBeforeLeaving(): Promise<void> {
+    const idleSec = this.attachedDaemonIdleSec;
+    if (!this.browser || !(idleSec > 0)) return;
+    try {
+      if ((await this.browser.pages()).some((p) => isDaemonWatchdogUrl(p.url()))) return;
+      await this.installIdleWatchdog(idleSec);
+      console.error(`[PinePaper] The warm browser had no idle watchdog; it now stops itself after ${idleSec} s with no client attached.`);
+    } catch (e) {
+      console.error(`[PinePaper] Could not give the warm browser an idle watchdog: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   private async tryAttachDaemon(
@@ -1098,6 +1319,7 @@ export class PinePaperBrowserController {
     const explicitWs = env('PINEPAPER_BROWSER_WS')?.trim();
     let wsEndpoint: string | null = null;
     let compatibleUrl: string | null = null;
+    let recordIdleSec = 0;
 
     if (explicitWs) {
       const valid = parseLoopbackWsUrl(explicitWs);
@@ -1122,6 +1344,7 @@ export class PinePaperBrowserController {
         }
       }
       wsEndpoint = daemon.wsEndpoint;
+      recordIdleSec = daemon.idleTimeoutSec ?? 0;
     }
 
     let browser: Browser | null = null;
@@ -1137,6 +1360,7 @@ export class PinePaperBrowserController {
         const openPages = await browser.pages();
         for (const candidate of openPages) {
           try {
+            if (isDaemonWatchdogUrl(candidate.url())) continue;
             const ready = await candidate.evaluate(pinePaperIsReady);
             if (ready) {
               const pageUrl = candidate.url();
@@ -1158,6 +1382,7 @@ export class PinePaperBrowserController {
       for (const candidate of pages) {
         try {
           const u = candidate.url();
+          if (isDaemonWatchdogUrl(u)) continue;
           if (targetOrigin && /^https?:\/\//i.test(u) && new URL(u).origin !== targetOrigin) continue;
           if (await candidate.evaluate(pinePaperIsReady)) {
             readyPage = candidate;
@@ -1169,7 +1394,7 @@ export class PinePaperBrowserController {
       let page = readyPage;
       if (!page) {
         if (!compatibleUrl) await this.ensureStudioSource();
-        page = pages[0] ?? await browser.newPage();
+        page = pages.find((p) => !isDaemonWatchdogUrl(p.url())) ?? await browser.newPage();
         await page.setViewport({ width: viewportWidth, height: viewportHeight });
         await page.goto(this.navigationTargetUrl(agentMode), {
           waitUntil: this.config.waitUntil,
@@ -1187,6 +1412,7 @@ export class PinePaperBrowserController {
       this.browser = browser;
       this.page = page;
       this.attachedToDaemon = true;
+      this.attachedDaemonIdleSec = recordIdleSec;
       this.isConnected = true;
       this.isAgentMode = agentMode;
       await this.rememberCanvasSize();
@@ -1450,59 +1676,48 @@ export class PinePaperBrowserController {
     if (this.browser) {
       if (this.attachedToDaemon) {
         this.preLaunchExitListeners = null;
+        await this.guardDaemonBeforeLeaving();
         await this.browser.disconnect().catch(() => {});
       } else if (this.keepWarm && !this.localStudioClose) {
-        const ws = this.wsEndpoint;
-        const proc = typeof (this.browser as { process?: () => unknown }).process === 'function'
-          ? (this.browser as {
-            process: () => {
-              pid?: number;
-              unref?: () => void;
-              stdin?: { unref?: () => void };
-              stdout?: { unref?: () => void };
-              stderr?: { unref?: () => void };
-            } | null;
-          }).process()
-          : null;
-        if (ws && parseLoopbackWsUrl(ws) && proc?.pid) {
+        // Left running for the next CLI run under its idle watchdog: it stops itself once no run has been attached
+        // for PINEPAPER_WARM_IDLE_SECONDS (default 300), when no process of ours is left to stop it.
+        const exitListenersBefore = this.preLaunchExitListeners;
+        this.preLaunchExitListeners = null;
+        const idleTimeoutSec = warmIdleTimeoutSec();
+        const left = await this.leaveBrowserRunning(idleTimeoutSec);
+        if (!left) {
+          if (this.browser) await this.closeBrowserSafely(this.browser);
+        } else {
           const envStudioDir = env('PINEPAPER_STUDIO_DIR')?.trim();
-          const rawIdleEnv = Number(env('PINEPAPER_WARM_IDLE_SECONDS'));
-          const idleTimeoutSec = Number.isFinite(rawIdleEnv) && rawIdleEnv >= 0 ? rawIdleEnv : 300;
           const nowIso = new Date().toISOString();
           try {
             writeBrowserDaemon({
-              wsEndpoint: ws,
+              wsEndpoint: left.wsEndpoint,
               studioUrl: this.config.studioUrl,
               ...(envStudioDir ? { studioDir: resolvePath(envStudioDir) } : {}),
-              pid: proc.pid,
+              pid: left.pid,
               startedAt: nowIso,
               lastUsedAt: nowIso,
               ...(idleTimeoutSec > 0 ? { idleTimeoutSec } : {}),
               headless: this.config.headless,
+              // The browser is its own daemon: with its profile, a reader can tell when it has closed.
+              ...(left.profileDir ? { profileDir: left.profileDir } : {}),
             });
             // Puppeteer (@puppeteer/browsers) registers a process 'exit' listener that
             // SIGKILLs the spawned browser when the launching CLI exits. Detach any exit
             // hook added during launch so `--warm` keeps Chrome alive across CLI calls.
-            if (this.preLaunchExitListeners) {
+            if (exitListenersBefore) {
               for (const listener of process.listeners('exit') as Array<(...args: unknown[]) => void>) {
-                if (!this.preLaunchExitListeners.has(listener)) {
+                if (!exitListenersBefore.has(listener)) {
                   process.off('exit', listener as NodeJS.ExitListener);
                 }
               }
-              this.preLaunchExitListeners = null;
             }
-            proc.unref?.();
-            proc.stdin?.unref?.();
-            proc.stdout?.unref?.();
-            proc.stderr?.unref?.();
-            await this.browser.disconnect().catch(() => {});
+            left.unref();
           } catch {
-            this.preLaunchExitListeners = null;
-            await this.closeBrowserSafely(this.browser);
+            // Without its record nothing could reuse it: stop it rather than leave it running.
+            await left.stop();
           }
-        } else {
-          this.preLaunchExitListeners = null;
-          await this.closeBrowserSafely(this.browser);
         }
       } else {
         this.preLaunchExitListeners = null;
@@ -1510,6 +1725,7 @@ export class PinePaperBrowserController {
       }
     }
     this.attachedToDaemon = false;
+    this.attachedDaemonIdleSec = 0;
     if (this.localStudioClose) {
       await this.localStudioClose().catch(() => {});
       this.localStudioClose = null;
@@ -1548,14 +1764,22 @@ export class PinePaperBrowserController {
     if (!this.browser) return false;
     try {
       const pages = await this.browser.pages();
-      // Prefer a page already on the studio origin; fall back to the first one.
-      const candidate = pages.find((p) => {
+      // Prefer a page already on the studio origin; fall back to the first one. A warm browser's idle watchdog page is
+      // never the studio.
+      const usable = pages.filter((p) => {
+        try {
+          return !isDaemonWatchdogUrl(p.url());
+        } catch {
+          return false;
+        }
+      });
+      const candidate = usable.find((p) => {
         try {
           return p.url().includes('/editor');
         } catch {
           return false;
         }
-      }) || pages[0];
+      }) || usable[0];
       if (!candidate) return false;
 
       // Confirm it is actually responsive before adopting it.

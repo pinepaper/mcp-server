@@ -39,8 +39,9 @@ OPTIONS:
   --deband                  Smooth banding across gradients during MP4/WebM export
   --encoder <name>          MP4 encoder: browser (default), x264, x265, x265-10bit, hevc-vt-10bit, hevc-nvenc-10bit, or hevc-vaapi-10bit (requires PINEPAPER_ALLOW_FFMPEG=1)
   --bit-depth <8|10>        MP4 pipeline bit depth: 8 (default) or 10 (requires a 10-bit HEVC encoder)
-  --warm                    Keep launched Chrome alive as a warm daemon for subsequent CLI runs
-  --no-warm                 Disable automatic warm daemon reuse on interactive TTYs
+  --warm                    Keep launched Chrome alive as a warm daemon for subsequent CLI runs (it stops itself
+                            after PINEPAPER_WARM_IDLE_SECONDS, default 300, with no run attached)
+  --no-warm                 Use a fresh browser of its own: do not reuse a warm one, and leave none running
   --deterministic           Request deterministic frame timing & encode
   --audio-codec <any|aac>   Require AAC audio for MP4 (fails fast if unavailable)
   --allow-code              Allow custom relations/hooks in loaded scene
@@ -300,7 +301,7 @@ export const renderCommand: CliCommand = {
     const opWarning = batchOpCountWarning(input);
 
     try {
-      const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles, keepWarm }, async (_ctl, handlerOpts) => {
+      const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles, keepWarm, noWarm: noWarmFlag }, async (_ctl, handlerOpts) => {
         const loaded = await loadSceneIntoStudio(input, handlerOpts, allowCode);
         if (!loaded.ok) return { ok: false as const, error: loaded.error || 'Scene load failed', loadMs: loaded.loadMs };
 

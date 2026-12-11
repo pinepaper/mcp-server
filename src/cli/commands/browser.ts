@@ -8,6 +8,8 @@ import {
   defaultBrowserDaemonPath,
   readBrowserDaemon,
   removeBrowserDaemon,
+  removeBrowserDaemonOf,
+  warmIdleTimeoutSec,
   writeBrowserDaemon,
 } from '../../browser/browser-daemon.js';
 import { readDesktopDiscovery } from '../../browser/local-studio.js';
@@ -33,7 +35,7 @@ SUBACTIONS:
 
 OPTIONS:
   --studio-url <url>     Override Studio URL (default: PINEPAPER_STUDIO_URL or https://pinepaper.studio)
-  --idle-timeout <sec>   Auto-stop daemon start after <sec> seconds (0 = stay until SIGINT/SIGTERM)
+  --idle-timeout <sec>   Stop the daemon after <sec> seconds with no client attached (default: PINEPAPER_WARM_IDLE_SECONDS, else 300; 0 = stay until stopped)
   --json                 Emit machine-readable JSON output
   -h, --help             Show help`;
 
@@ -124,13 +126,12 @@ export const browserCommand: CliCommand = {
         return 0;
       }
 
-      // sub === 'start': launch warm headless Chrome, pre-warm ExportEngine, write discovery file, wait until signal or idle-timeout (default 300s; 0 = never)
-      const rawIdleRaw = env('PINEPAPER_WARM_IDLE_SECONDS');
-      const rawIdleEnv = rawIdleRaw !== undefined && rawIdleRaw.trim() !== '' ? Number(rawIdleRaw) : NaN;
+      // sub === 'start': launch warm headless Chrome, pre-warm ExportEngine, write discovery file, and stay until the
+      // browser stops: its idle watchdog closes it once no client has been attached for the idle timeout (default 300s;
+      // 0 = never), or a signal stops it.
       const flagIdle = numFlag(parsed.parsed.flags, 'idle-timeout');
-      const idleTimeoutSec = flagIdle !== undefined
-        ? flagIdle
-        : (Number.isFinite(rawIdleEnv) && rawIdleEnv >= 0 ? rawIdleEnv : 300);
+      const idleTimeoutSec = flagIdle !== undefined ? flagIdle : warmIdleTimeoutSec();
+      const watchdogSec = idleTimeoutSec > 0 && Number.isFinite(idleTimeoutSec) ? idleTimeoutSec : 0;
       const controller = new PinePaperBrowserController({
         ...(explicitStudioUrl ? { studioUrl: explicitStudioUrl } : {}),
         headless: true,
@@ -139,14 +140,17 @@ export const browserCommand: CliCommand = {
       const start = Date.now();
       await controller.connect();
       await controller.warmExportEngine();
-      const wsEndpoint = controller.wsEndpoint;
-      if (!wsEndpoint) {
+      // This process lets go of the browser, so it is never counted as a client of its own: only the runs and sessions
+      // that attach keep it up. The local studio server, if any, stays here until the browser has stopped.
+      const left = await controller.leaveBrowserRunning(watchdogSec);
+      if (!left) {
         await controller.disconnect().catch(() => {});
-        const msg = 'Browser connected, but exposed no DevTools WebSocket endpoint.';
+        const msg = 'The browser could not be left running: it exposed no loopback DevTools endpoint, or it cannot stop itself when idle.';
         if (parsed.json) emitJson('browser', { action: 'daemon', subaction: 'start', ok: false, error: msg });
         else console.error(`pinepaper-mcp browser daemon start: ${msg}`);
         return 1;
       }
+      const wsEndpoint = left.wsEndpoint;
       const nowIso = new Date().toISOString();
       const record = {
         wsEndpoint,
@@ -155,10 +159,22 @@ export const browserCommand: CliCommand = {
         pid: process.pid,
         startedAt: nowIso,
         lastUsedAt: nowIso,
-        ...(idleTimeoutSec > 0 && Number.isFinite(idleTimeoutSec) ? { idleTimeoutSec } : {}),
+        ...(watchdogSec > 0 ? { idleTimeoutSec: watchdogSec } : {}),
         headless: true,
       };
-      writeBrowserDaemon(record, daemonPath);
+      try {
+        writeBrowserDaemon(record, daemonPath);
+      } catch (e) {
+        await left.stop();
+        await controller.disconnect().catch(() => {});
+        const msg = `Could not write ${daemonPath}: ${e instanceof Error ? e.message : String(e)}`;
+        if (parsed.json) emitJson('browser', { action: 'daemon', subaction: 'start', ok: false, error: msg });
+        else console.error(`pinepaper-mcp browser daemon start: ${msg}`);
+        return 1;
+      }
+      // However this process ends (a signal the driver handles first exits at once), its record goes with it.
+      const removeRecord = () => removeBrowserDaemonOf(process.pid, daemonPath);
+      process.on('exit', removeRecord);
       const readyMs = Date.now() - start;
       if (parsed.json) {
         emitJson('browser', {
@@ -181,39 +197,23 @@ export const browserCommand: CliCommand = {
 
       await new Promise<void>((resolveWait) => {
         let shuttingDown = false;
-        let idleTimer: ReturnType<typeof setTimeout> | null = null;
-        const cleanup = async () => {
+        const cleanup = async (stopBrowser: boolean) => {
           if (shuttingDown) return;
           shuttingDown = true;
-          if (idleTimer) clearTimeout(idleTimer);
           process.off('SIGINT', onSignal);
           process.off('SIGTERM', onSignal);
-          removeBrowserDaemon(daemonPath);
+          if (stopBrowser) await left.stop();
+          removeRecord();
           await controller.disconnect().catch(() => {});
           resolveWait();
         };
-        const onSignal = () => { void cleanup(); };
+        const onSignal = () => { void cleanup(true); };
         process.on('SIGINT', onSignal);
         process.on('SIGTERM', onSignal);
-        if (idleTimeoutSec > 0 && Number.isFinite(idleTimeoutSec)) {
-          const idleMs = idleTimeoutSec * 1000;
-          const scheduleIdleCheck = (delayMs: number) => {
-            idleTimer = setTimeout(() => {
-              const latest = readBrowserDaemon(daemonPath);
-              const lastTs = Date.parse(latest?.lastUsedAt || latest?.startedAt || nowIso);
-              const elapsed = Number.isFinite(lastTs) ? (Date.now() - lastTs) : idleMs;
-              const remaining = idleMs - elapsed;
-              if (remaining > 500) {
-                scheduleIdleCheck(remaining);
-                return;
-              }
-              void cleanup();
-            }, delayMs);
-            (idleTimer as { unref?: () => void }).unref?.();
-          };
-          scheduleIdleCheck(idleMs);
-        }
+        // The watchdog closed it when idle, it crashed, or something stopped it: this daemon is done.
+        void left.exited.then(() => cleanup(false));
       });
+      process.off('exit', removeRecord);
       return 0;
     }
 
