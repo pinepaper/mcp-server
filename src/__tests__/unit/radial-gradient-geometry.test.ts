@@ -121,10 +121,39 @@ describe('radial gradient shorthand geometry', () => {
       const g = runRadialBlock(createCode(value), 'item', box);
       for (const [x, y] of edges(box)) expect([value, x, y, tAt(g, x, y) >= 1 - 1e-9]).toEqual([value, x, y, true]);
     }
-    // A plain ellipse prefix draws what the shorthand with no prefix draws (main's item-fitted ring).
+    // A plain ellipse prefix, and a bare "circle" (the idiom lane.ts gives models), draw what the shorthand with no
+    // prefix draws (main's item-fitted ring), on a non-square item too.
     const plain = runRadialBlock(createCode('radial(#fde68a, transparent)'), 'item', BOX);
-    const ellipse = runRadialBlock(createCode('radial(ellipse, #fde68a, transparent)'), 'item', BOX);
-    expect([ellipse.origin, ellipse.destination, ellipse._radialOrtho]).toEqual([plain.origin, plain.destination, plain._radialOrtho]);
+    for (const value of ['radial(ellipse, #fde68a, transparent)', 'radial(circle, #fde68a, transparent)']) {
+      const g = runRadialBlock(createCode(value), 'item', BOX);
+      expect([value, g.origin, g.destination, g._radialOrtho]).toEqual([value, plain.origin, plain.destination, plain._radialOrtho]);
+    }
+  });
+
+  it('the documented "radial(circle, #a, #b)" fades at every edge of a non-square item and a 16:9 background', () => {
+    const tAt = (g: AssignedGradient, px: number, py: number) => {
+      const rx = g.destination[0] - g.origin[0];
+      const ry = g._radialOrtho ? g._radialOrtho.y - g.origin[1] : rx;
+      return Math.hypot((px - g.origin[0]) / rx, (py - g.origin[1]) / ry);
+    };
+    const edges = (b: typeof BOX) => [[b.x, b.y + b.height / 2], [b.x + b.width, b.y + b.height / 2], [b.x + b.width / 2, b.y], [b.x + b.width / 2, b.y + b.height]] as const;
+    const rect = { x: 0, y: 0, width: 400, height: 200 };
+    const g = runRadialBlock(createCode('radial(circle, #fde68a, transparent)'), 'item', rect);
+    for (const [x, y] of edges(rect)) expect([x, y, tAt(g, x, y)]).toEqual([x, y, expect.closeTo(1, 9) as unknown as number]);
+
+    const bgBox = { x: 0, y: 0, width: 1920, height: 1080 };
+    const bg = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'set_background', backgroundColor: 'radial(circle, #fde68a, #111827)' }],
+    } as never);
+    const bgG = runRadialBlock(bg, '__bgGradRect', bgBox);
+    for (const [x, y] of edges(bgBox)) expect([x, y, tAt(bgG, x, y)]).toEqual([x, y, expect.closeTo(1, 9) as unknown as number]);
+  });
+
+  it('reads numbers in exponent notation as positions, and refuses one too large by name', () => {
+    expect(parseGradientString('radial(at 1e2px 2e1%, red, blue)')!.geometry!.at).toEqual({ x: { unit: 'px', value: 100 }, y: { unit: '%', value: 20 } });
+    const res = ColorSchema.safeParse('radial(at 1e999%, red, blue)');
+    expect(res.success).toBe(false);
+    expect(res.error!.issues.map((i) => i.message).join('\n')).toContain('too large to draw');
   });
 
   it('the server\'s own halo example names an extent that fades by the edge', async () => {
