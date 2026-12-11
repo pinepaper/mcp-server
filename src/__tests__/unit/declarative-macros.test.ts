@@ -300,5 +300,24 @@ describe('declarative batch macros & line/reflect normalization', () => {
     expect((b0?.properties as Record<string, unknown>)?.opacity).toBe(0);
     const rule = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-rule');
     expect((rule?.properties as Record<string, unknown>)?.trimEnd).toBe(0);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-seal')).toBe(true);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-arc')).toBe(true);
+    expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-frame-top')).toBe(true);
+
+    // Light-background dark ink theme must produce dark ink contrast rules/rings instead of white
+    const lightEd = expandBatchMacros([
+      { type: 'wordmark', position: [104, 240], name: 'wm_lt', params: { layout: 'editorial', text: 'ATELIER NORDIK', color: '#1a1815', accentColor: '#b94a2c' } },
+    ]);
+    const ltFrame = lightEd.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_lt-ed-frame-top');
+    expect(String((ltFrame?.properties as Record<string, unknown>)?.strokeColor)).toContain('18,20,26');
+
+    // ridge_layer facets must never extend vertically below adjacent valley nr[1]
+    const fBay = expandBatchMacros([
+      { type: 'ridge_layer', name: 'dol', params: { baseY: 460, peaks: [[0, 340], [320, 180], [640, 310], [960, 190], [1280, 330]], crestColor: '#2d3a54', mistColor: '#9fb4c7' } },
+    ]);
+    const facetsOp = fBay.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'dol-facets');
+    const yVals = [...String((facetsOp?.properties as Record<string, unknown>)?.pathData ?? '').matchAll(/(\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/g)].map((m) => Number(m[2]));
+    expect(yVals.length).toBeGreaterThan(0);
+    expect(Math.max(...yVals)).toBeLessThanOrEqual(330);
   });
 });
