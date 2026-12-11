@@ -213,9 +213,44 @@ describe('declarative batch macros & line/reflect normalization', () => {
     expect((poly?.properties as Record<string, unknown>)?.fillColor).toBe('linear(180deg, #2d3a54, #9fb4c7)');
     expect((poly?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 460, opacity: 0.28, scaleY: -0.5 });
     expect(snow?.position).toBeUndefined();
+    expect((snow?.properties as Record<string, unknown>)?.pathData).toContain('M ');
+    expect((snow?.properties as Record<string, unknown>)?.strokeWidth).toBe(0);
     expect((trees?.properties as Record<string, unknown>)?.pathData).toContain('M ');
     expect((trees?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 460, opacity: 0.28, scaleY: -0.5 });
     expect((mist?.properties as Record<string, unknown>)?.fillColor).toContain('rgba(159,180,199,');
+  });
+
+  it('skips ridge_layer trees over open water (yAtX >= baseY - 12) and clamps kpi_card/chart settle durations', () => {
+    const ridgeBay = expandBatchMacros([
+      {
+        type: 'ridge_layer',
+        name: 'fjord',
+        params: {
+          baseY: 460,
+          peaks: [[0, 320], [200, 220], [500, 460], [800, 460], [1080, 210], [1280, 330]],
+          crestColor: '#2d3a54',
+          mistColor: '#9fb4c7',
+          snowColor: '#f8fafc',
+          trees: { count: 24, color: '#0f172a' },
+        },
+      },
+    ]);
+    const treeOp = ridgeBay.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'fjord-trees');
+    const pathData = String((treeOp?.properties as Record<string, unknown>)?.pathData ?? '');
+    const apexMatches = [...pathData.matchAll(/M (\d+(?:\.\d+)?) /g)].map((m) => Number(m[1]));
+    expect(apexMatches.length).toBeGreaterThan(0);
+    // Open water gap from x=500..800 has zero floating trees
+    expect(apexMatches.every((x) => x < 500 || x > 800)).toBe(true);
+
+    const kpiLong = expandBatchMacros([
+      { type: 'kpi_card', position: [60, 120], name: 'k_slow', duration: 4, params: { label: 'PWR', value: 2.94 } },
+      { type: 'chart', position: [60, 330], name: 'c_slow', duration: 4, params: { title: 'T', series: [{ name: 'A', values: [1, 3] }] } },
+    ]);
+    const kVal = kpiLong.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k_slow-val');
+    expect(((kVal?.properties as Record<string, unknown>)?.counter as Record<string, unknown>)?.duration).toBeLessThanOrEqual(1.8);
+    const cLine = kpiLong.find((o) => o.type === 'keyframe_animate' && String((kpiLong.filter((c) => c.type === 'create')[Number(String(o.itemId).slice(1))]?.properties as Record<string, unknown> | undefined)?.name) === 'c_slow-line-0');
+    const cTimes = ((cLine as Record<string, unknown>).keyframes as Array<{ time: number }>).map((k) => k.time);
+    expect(Math.max(...cTimes)).toBeLessThanOrEqual(2.25);
   });
 
   it('bridges timeline tweens referencing kpi_card/chart/wordmark macro names without rollback', () => {

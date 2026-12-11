@@ -196,6 +196,32 @@ function catmullRomPoints(pts: number[][], substeps = 6): number[][] {
   return out;
 }
 
+/** Deterministic jagged fractal ridge subdivision between summit waypoints. */
+function jaggedRidgePoints(pts: number[][], seed: number, roughness: number): number[][] {
+  if (pts.length <= 1) return pts.map((p) => [round(p[0]!), round(p[1]!)]);
+  const out: number[][] = [];
+  const substeps = 4;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i]!;
+    const p1 = pts[i + 1]!;
+    out.push([round(p0[0]!), round(p0[1]!)]);
+    const dx = p1[0]! - p0[0]!;
+    const dy = p1[1]! - p0[1]!;
+    const segLen = Math.hypot(dx, dy);
+    const amp = Math.min(26, Math.max(3, segLen * roughness));
+    for (let s = 1; s < substeps; s++) {
+      const f = s / substeps;
+      const hashV = Math.sin(seed * 91.7 + i * 47.3 + s * 19.1) * 43758.5453;
+      const jitter = ((hashV - Math.floor(hashV)) - 0.5) * amp;
+      const envelope = Math.sin(f * Math.PI);
+      out.push([round(p0[0]! + dx * f), round(p0[1]! + dy * f + jitter * envelope)]);
+    }
+  }
+  const last = pts[pts.length - 1]!;
+  out.push([round(last[0]!), round(last[1]!)]);
+  return out;
+}
+
 /** One element: a create, and a keyframe_animate on its slot when the macro animates. */
 function element(
   out: Op[], slots: { n: number }, macro: string, label: string,
@@ -352,7 +378,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const labelColor = String(p.labelColor ?? '#94a3b8');
         const radius = num(p.radius ?? p.cornerRadius, 14);
         const at = num(p.at, 0.15);
-        const dur = Math.max(0.2, num(op.duration ?? p.duration, 1.4));
+        const dur = Math.min(1.8, Math.max(0.2, num(op.duration ?? p.duration, 1.3)));
 
         // 1. Bento card + top 1px specular hairline
         element(out, slots, tag, 'card', 'rectangle', tl, {
@@ -625,7 +651,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const titleColor = String(p.titleColor ?? '#f8fafc');
         const radius = num(p.radius ?? p.cornerRadius, 14);
         const at = num(p.at, 0.25);
-        const dur = Math.max(0.3, num(op.duration ?? p.duration, 1.6));
+        const dur = Math.min(1.8, Math.max(0.3, num(op.duration ?? p.duration, 1.5)));
         const seriesList = Array.isArray(p.series) ? (p.series as Array<Record<string, unknown>>) : [];
 
         element(out, slots, tag, 'card', 'rectangle', tl, {
@@ -1104,14 +1130,16 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
         const rawPeaks = Array.isArray(p.peaks) && p.peaks.length >= 2
           ? p.peaks
-          : [[0, 320], [320, 240], [640, 290], [960, 220], [1280, 310]];
+          : [[0, 320], [320, 220], [640, 290], [960, 200], [1280, 310]];
         const pts: number[][] = [];
         for (const item of rawPeaks) {
           const pt = point(item, { x: 0, y: 300 });
           pts.push([round(pt.x), round(pt.y)]);
         }
         pts.sort((a, b) => a[0]! - b[0]!);
-        const curve = catmullRomPoints(pts, 6);
+        const ridgeSeed = num(p.seed, index + 1);
+        const roughness = Math.max(0, Math.min(0.4, num(p.roughness, 0.14)));
+        const curve = p.smooth === true ? catmullRomPoints(pts, 6) : jaggedRidgePoints(pts, ridgeSeed, roughness);
         const firstX = curve[0]![0]!;
         const lastX = curve[curve.length - 1]![0]!;
 
@@ -1128,7 +1156,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           return curve[curve.length - 1]![1]!;
         };
 
-        // 1. Aerial-perspective ridge polygon
+        // 1. Aerial-perspective alpine ridge polygon
         element(out, slots, tag, 'poly', 'path', null, {
           segments: [...curve, [lastX, round(baseY)], [firstX, round(baseY)]],
           closed: true, smooth: false,
@@ -1138,20 +1166,78 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           ...(reflectSpec ? { reflect: reflectSpec } : {}),
         }, `${prefix}-poly`, { keyframes: null, loop: false, timeOffset: 0 });
 
-        // 2. Optional sunlit/snow upper-crest highlight
-        if (typeof p.snowColor === 'string' && p.snowColor) {
+        // Prominent summit indices (peaks above baseY - 28 that sit higher than immediate neighbors)
+        const summitIndices: number[] = [];
+        for (let k = 1; k < pts.length - 1; k++) {
+          const pkY = pts[k]![1]!;
+          if (pkY < baseY - 28 && pkY <= pts[k - 1]![1]! - 8 && pkY <= pts[k + 1]![1]! - 8) {
+            summitIndices.push(k);
+          }
+        }
+        if (summitIndices.length === 0 && pts.length >= 3) {
+          let bestK = -1;
+          let bestY = baseY - 28;
+          for (let k = 1; k < pts.length - 1; k++) {
+            if (pts[k]![1]! < bestY) { bestY = pts[k]![1]!; bestK = k; }
+          }
+          if (bestK > 0) summitIndices.push(bestK);
+        }
+
+        // 1b. Directional shadowed mountain facets for 3D alpine relief
+        if (summitIndices.length > 0 && p.facets !== false) {
+          const facetPaths: string[] = [];
+          for (const k of summitIndices) {
+            const pk = pts[k]!;
+            const nr = pts[k + 1]!;
+            const nl = pts[k - 1]!;
+            const midL = round(pk[0]! + (nl[0]! - pk[0]!) * 0.16);
+            const dropY = round(Math.min(baseY, Math.max(nr[1]!, pk[1]! + (baseY - pk[1]!) * 0.72)));
+            const midBase = round(pk[0]! + (nr[0]! - pk[0]!) * 0.25);
+            facetPaths.push(`M ${pk[0]} ${pk[1]} L ${nr[0]} ${nr[1]} L ${round(nr[0]!)} ${dropY} L ${midBase} ${round((pk[1]! + dropY) * 0.55)} L ${midL} ${round(pk[1]! + (nl[1]! - pk[1]!) * 0.22)} Z`);
+          }
+          element(out, slots, tag, 'facets', 'path', null, {
+            pathData: facetPaths.join(' '),
+            fillColor: String(p.shadeColor ?? 'rgba(8,12,24,0.16)'),
+            strokeWidth: 0,
+            opacity: num(p.opacity, 1),
+          }, `${prefix}-facets`, { keyframes: null, loop: false, timeOffset: 0 });
+        }
+
+        // 2. Angular jagged summit snow-cap patches (replaces flat stroke outlines)
+        if (typeof p.snowColor === 'string' && p.snowColor && summitIndices.length > 0) {
+          const snowDrop = Math.max(0.18, Math.min(0.5, num(p.snowDrop, 0.30)));
+          const snowPaths: string[] = [];
+          for (const k of summitIndices) {
+            const pk = pts[k]!;
+            const pl = pts[k - 1]!;
+            const pr = pts[k + 1]!;
+            const fracL = snowDrop * (0.9 + ((k % 2) * 0.15));
+            const fracR = snowDrop * (1.05 - ((k % 2) * 0.12));
+            const lx = round(pk[0]! + (pl[0]! - pk[0]!) * fracL);
+            const ly = round(pk[1]! + (pl[1]! - pk[1]!) * fracL);
+            const rx = round(pk[0]! + (pr[0]! - pk[0]!) * fracR);
+            const ry = round(pk[1]! + (pr[1]! - pk[1]!) * fracR);
+            const t1x = round(lx + (rx - lx) * 0.28);
+            const t1y = round(Math.max(ly, ry) - Math.max(8, (ly - pk[1]!) * 0.34));
+            const t2x = round(lx + (rx - lx) * 0.52);
+            const t2y = round(Math.min(baseY - 4, Math.max(ly, ry) + 6));
+            const t3x = round(lx + (rx - lx) * 0.76);
+            const t3y = round(Math.max(ly, ry) - Math.max(6, (ry - pk[1]!) * 0.28));
+            snowPaths.push(`M ${pk[0]} ${pk[1]} L ${lx} ${ly} L ${t1x} ${t1y} L ${t2x} ${t2y} L ${t3x} ${t3y} L ${rx} ${ry} Z`);
+          }
           element(out, slots, tag, 'snow', 'path', null, {
-            segments: curve, closed: false, smooth: false,
-            strokeColor: p.snowColor, strokeWidth: num(p.snowWidth, 2.5),
-            strokeCap: 'round', opacity: num(p.snowOpacity, 0.45),
+            pathData: snowPaths.join(' '),
+            fillColor: p.snowColor,
+            strokeWidth: 0,
+            opacity: num(p.snowOpacity, 0.88),
           }, `${prefix}-snow`, { keyframes: null, loop: false, timeOffset: 0 });
         }
 
-        // 3. Optional merged conifer skyline silhouette in 1 compound SVG pathData op
+        // 3. Land-only tiered 3-level conifer silhouettes in 1 compound SVG pathData op (zero floating water trees)
         const trees = p.trees && typeof p.trees === 'object' ? (p.trees as Record<string, unknown>) : null;
         if (trees) {
           const count = Math.max(1, Math.min(80, Math.trunc(num(trees.count, 24))));
-          const thBase = Math.max(6, num(trees.height, 22));
+          const thBase = Math.max(8, num(trees.height, 26));
           const treeColor = String(trees.color ?? crestColor);
           const seed = num(trees.seed, index + 1);
           const hash = (k: number) => {
@@ -1160,19 +1246,41 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           };
           const segs: string[] = [];
           const spanX = Math.max(40, lastX - firstX - 36);
-          for (let ti = 0; ti < count; ti++) {
-            const frac = count === 1 ? 0.5 : ti / (count - 1);
-            const tx = round(firstX + 18 + frac * spanX + (hash(ti * 3 + 1) - 0.5) * (spanX / count) * 0.6);
+          const candidates = count * 3;
+          let placed = 0;
+          for (let ci = 0; ci < candidates && placed < count; ci++) {
+            const frac = candidates === 1 ? 0.5 : ci / (candidates - 1);
+            const tx = round(firstX + 18 + frac * spanX + (hash(ci * 3 + 1) - 0.5) * (spanX / count) * 0.45);
             const ty = round(yAtX(tx));
-            const hTree = round(thBase * (0.65 + hash(ti * 3 + 2) * 0.75));
-            const wHalf = round(Math.max(2.5, hTree * (0.24 + hash(ti * 3 + 3) * 0.08)));
-            segs.push(`M ${tx} ${round(ty - hTree)} L ${round(tx + wHalf)} ${round(ty + 3)} L ${round(tx - wHalf)} ${round(ty + 3)} Z`);
+            // Strictly skip open-water shoreline segments so trees never float on the lake
+            if (ty >= baseY - 12) continue;
+            placed++;
+            const hTree = round(thBase * (0.65 + hash(ci * 3 + 2) * 0.78));
+            const wBase = round(Math.max(3.5, hTree * (0.28 + hash(ci * 3 + 3) * 0.08)));
+            const wMid = round(wBase * 0.72);
+            const wTop = round(wBase * 0.44);
+            const yBase = round(ty + 4);
+            const yT1 = round(ty - hTree);
+            const yB1 = round(ty - hTree * 0.62);
+            const yI1 = round(ty - hTree * 0.66);
+            const yB2 = round(ty - hTree * 0.30);
+            const yI2 = round(ty - hTree * 0.34);
+            segs.push(
+              `M ${tx} ${yT1} ` +
+              `L ${round(tx + wTop)} ${yB1} L ${round(tx + wTop * 0.52)} ${yI1} ` +
+              `L ${round(tx + wMid)} ${yB2} L ${round(tx + wMid * 0.58)} ${yI2} ` +
+              `L ${round(tx + wBase)} ${yBase} L ${round(tx - wBase)} ${yBase} ` +
+              `L ${round(tx - wMid * 0.58)} ${yI2} L ${round(tx - wMid)} ${yB2} ` +
+              `L ${round(tx - wTop * 0.52)} ${yI1} L ${round(tx - wTop)} ${yB1} Z`,
+            );
           }
-          element(out, slots, tag, 'trees', 'path', null, {
-            pathData: segs.join(' '),
-            fillColor: treeColor, strokeWidth: 0,
-            ...(reflectSpec ? { reflect: reflectSpec } : {}),
-          }, `${prefix}-trees`, { keyframes: null, loop: false, timeOffset: 0 });
+          if (segs.length > 0) {
+            element(out, slots, tag, 'trees', 'path', null, {
+              pathData: segs.join(' '),
+              fillColor: treeColor, strokeWidth: 0,
+              ...(reflectSpec ? { reflect: reflectSpec } : {}),
+            }, `${prefix}-trees`, { keyframes: null, loop: false, timeOffset: 0 });
+          }
         }
 
         // 4. Optional soft horizontal base mist band with optional slow drift
