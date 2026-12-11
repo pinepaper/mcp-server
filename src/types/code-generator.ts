@@ -15,7 +15,7 @@ import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-param
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
-import { parseGradientString } from './gradient-shorthand.js';
+import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -532,7 +532,74 @@ function normalizeGradientSpec(v: unknown, key: string): { gradient: Gradient } 
     ends[end] = [Number(xy[0]), Number(xy[1])];
   }
   const type = o.type === 'radial' ? 'radial' : 'linear';
-  return { gradient: { ...(o as object), ...ends, type, stops } as unknown as Gradient };
+  // geometry is the shorthand parser's own field (read by generateGradientCode); an object does not carry it.
+  const { geometry: _geometry, ...rest } = o;
+  return { gradient: { ...(rest as object), ...ends, type, stops } as unknown as Gradient };
+}
+
+const RADIAL_EXTENT_NAMES: ReadonlySet<string> = new Set(['closest-side', 'closest-corner', 'farthest-side', 'farthest-corner']);
+
+/** The parsed radial geometry, checked field by field before any of it is written into code (null when absent or malformed). */
+function radialGeometryOf(gradient: Gradient): ParsedRadialGeometry | null {
+  const g = (gradient as Gradient & { geometry?: unknown }).geometry as ParsedRadialGeometry | undefined;
+  if (!g || typeof g !== 'object') return null;
+  if (g.shape !== 'circle' && g.shape !== 'ellipse') return null;
+  if (!RADIAL_EXTENT_NAMES.has(g.extent)) return null;
+  const coordOk = (c: unknown) => !!c && typeof c === 'object'
+    && ((c as { unit?: unknown }).unit === '%' || (c as { unit?: unknown }).unit === 'px')
+    && typeof (c as { value?: unknown }).value === 'number' && Number.isFinite((c as { value: number }).value);
+  if (!g.at || !coordOk(g.at.x) || !coordOk(g.at.y)) return null;
+  return g;
+}
+
+/**
+ * A RADIAL SHORTHAND'S GEOMETRY, AS CSS DRAWS IT. "radial(circle at top left, ...)" puts the centre at the item's
+ * top-left corner and sizes the ring by the extent (CSS's default farthest-corner when none is named), measured on the
+ * created item's bounds (or a 100 px box at the requested position when it has none). The engine's radial gradient is
+ * a centre (origin) and a point on its edge (destination); an ellipse's second radius is its _radialOrtho point.
+ */
+function generateRadialGeometryCode(
+  geometry: ParsedRadialGeometry,
+  stopsCode: string,
+  itemVarName: string,
+  position: { x: number; y: number },
+  propertyName: 'fillColor' | 'strokeColor',
+): string {
+  const coord = (c: { unit: '%' | 'px'; value: number }, start: string, size: string) =>
+    c.unit === 'px' ? `${start} + ${c.value}` : `${start} + ${size} * ${c.value / 100}`;
+  const cx = coord(geometry.at.x, '__bx.x', '__bx.width');
+  const cy = coord(geometry.at.y, '__bx.y', '__bx.height');
+  const near = geometry.extent.startsWith('closest') ? 'min' : 'max';
+  const corner = geometry.extent.endsWith('corner');
+  const radii = geometry.shape === 'circle'
+    ? (corner
+      ? `const __r = Math.hypot(__sx, __sy); const __rx = __r, __ry = __r;`
+      : `const __r = Math.${near}(__sx, __sy); const __rx = __r, __ry = __r;`)
+    : (corner
+      ? `const __rx = __sx * Math.SQRT2, __ry = __sy * Math.SQRT2;`
+      : `const __rx = __sx, __ry = __sy;`);
+  const ortho = geometry.shape === 'ellipse'
+    ? `\n  if (Math.abs(__rx - __ry) > 0.5 && ${itemVarName}.${propertyName} && typeof paper !== 'undefined' && paper.Point) {\n    ${itemVarName}.${propertyName}._radialOrtho = new paper.Point(__cx, __cy + Math.max(__ry, 0.01));\n  }`
+    : '';
+  return `
+(function() {
+  const __b = ${itemVarName} && ${itemVarName}.bounds;
+  const __gb = __b && isFinite(__b.x) && isFinite(__b.y) && __b.width > 0 && __b.height > 0 ? __b : null;
+  const __bx = __gb || { x: ${position.x - 50}, y: ${position.y - 50}, width: 100, height: 100 };
+  const __cx = ${cx}, __cy = ${cy};
+  const __dl = Math.abs(__cx - __bx.x), __dr = Math.abs(__bx.x + __bx.width - __cx);
+  const __dt = Math.abs(__cy - __bx.y), __db = Math.abs(__bx.y + __bx.height - __cy);
+  const __sx = Math.${near}(__dl, __dr), __sy = Math.${near}(__dt, __db);
+  ${radii}
+  ${itemVarName}.${propertyName} = {
+    gradient: {
+      stops: [${stopsCode}],
+      radial: true
+    },
+    origin: [__cx, __cy],
+    destination: [__cx + Math.max(__rx, 0.01), __cy]
+  };${ortho}
+})();`;
 }
 
 /**
@@ -546,6 +613,9 @@ function generateGradientCode(
 ): string {
   const { type, stops, origin, destination, angle } = gradient as Gradient & { angle?: number };
   const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
+
+  const geometry = type === 'radial' && !origin && !destination ? radialGeometryOf(gradient) : null;
+  if (geometry) return generateRadialGeometryCode(geometry, stopsCode, itemVarName, position, propertyName);
 
   if (type === 'radial') {
     // A RADIAL CORE BELONGS ON THE ITEM, NOT ON THE NUMBER ASKED FOR. The
