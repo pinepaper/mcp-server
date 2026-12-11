@@ -1244,4 +1244,106 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(body.result.resultsOmitted).toBe(25);
     expect(body.result.notes).toEqual([{ note: outlineNote, count: 25 }]);
   });
+
+  it('pinepaper_agent_batch_execute compacts repeated tabularFigures and propertyGaps/gapWarning entries down to < 1 KB', async () => {
+    const ops = [
+      ...Array.from({ length: 40 }, (_, i) => ({
+        type: 'create',
+        itemType: 'text',
+        position: { x: 100, y: 50 + i * 15 },
+        properties: { content: 'LABEL', fontSize: 16, tabularFigures: true },
+      })),
+      ...Array.from({ length: 30 }, (_, i) => ({
+        type: 'keyframe_animate',
+        itemId: `$${i}`,
+        keyframes: [{ time: 0, properties: { opacity: 0, trimEnd: 0 } }, { time: 1, properties: { opacity: 1 } }],
+      })),
+    ];
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: Array.from({ length: 40 }, (_, i) => `item_${i + 1}`),
+          failedCount: 0,
+          results: [
+            ...Array.from({ length: 40 }, (_, i) => ({
+              index: i,
+              success: true,
+              result: {
+                itemId: `item_${i + 1}`,
+                type: 'text',
+                tabularFigures: {
+                  applied: true,
+                  steadyWidth: true,
+                  reason: 'no-digits',
+                  note: 'no digits yet: the layout applies when there are some',
+                  digitSpread: 9.57,
+                  width: { proportional: 122.7, tabular: 126.97 },
+                },
+                position: { x: 100, y: 50 + i * 15 },
+              },
+            })),
+            ...Array.from({ length: 30 }, (_, i) => ({
+              index: 40 + i,
+              success: true,
+              result: {
+                success: true,
+                itemId: `item_${i + 1}`,
+                duration: 1,
+                loop: false,
+                propertyGaps: [{ time: 1, missing: ['trimEnd'] }],
+                gapWarning: '1 keyframe(s) leave out a property other keys animate (trimEnd).',
+              },
+            })),
+          ],
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: ops },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller },
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(1000);
+    const body = JSON.parse(text) as {
+      result: {
+        results: unknown[];
+        resultsOmitted: number;
+        notes: Array<{ note: string; count: number }>;
+        warnings: Array<{ code?: string; message: string; count: number }>;
+      };
+    };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(70);
+    expect(body.result.notes).toEqual([{ note: 'no digits yet: the layout applies when there are some', count: 40 }]);
+    expect(body.result.warnings).toEqual([
+      expect.objectContaining({
+        code: 'property_gaps',
+        message: '1 keyframe(s) leave out a property other keys animate (trimEnd).',
+        count: 30,
+      }),
+    ]);
+  });
+
+  it('normalizeBatchEasingAliases maps GSAP easing aliases across keyframe_animate, counter, and camera_animates while keeping invalid names untouched', async () => {
+    const { normalizeBatchEasingAliases } = await import('../../tools/handlers.js');
+    const ops = [
+      { type: 'keyframe_animate', itemId: '$0', keyframes: [{ time: 0, properties: { opacity: 0 }, easing: 'power2.out' }, { time: 1, properties: { opacity: 1 }, easing: 'bogusEase' }] },
+      { type: 'keyframe_animate', itemId: '$1', keys: { time: [0, 1], x: [0, 100], easing: 'back.out' } },
+      { type: 'keyframe_animate', itemId: '$2', keys: { time: [0, 1], y: [0, 50], easing: ['none', 'power3.inOut'] } },
+      { type: 'create', itemType: 'text', position: { x: 10, y: 10 }, properties: { content: '0', counter: { from: 0, to: 10, easing: 'power2.out' } } },
+      { type: 'relation', sourceId: 'camera', relationType: 'camera_animates', relationOptions: { keyframes: [{ time: 0, zoom: 1, focus: [0, 0], easing: 'expo.inOut' }] } },
+    ] as Array<Record<string, unknown>>;
+    normalizeBatchEasingAliases(ops);
+    expect((ops[0]!.keyframes as Array<Record<string, unknown>>)[0]!.easing).toBe('easeOutCubic');
+    expect((ops[0]!.keyframes as Array<Record<string, unknown>>)[1]!.easing).toBe('bogusEase');
+    expect((ops[1]!.keys as Record<string, unknown>).easing).toBe('easeOutBack');
+    expect((ops[2]!.keys as Record<string, unknown>).easing).toEqual(['linear', 'easeInOutQuart']);
+    expect(((ops[3]!.properties as Record<string, unknown>).counter as Record<string, unknown>).easing).toBe('easeOutCubic');
+    expect((((ops[4]!.relationOptions as Record<string, unknown>).keyframes as Array<Record<string, unknown>>)[0]!).easing).toBe('easeInOutExpo');
+  });
 });

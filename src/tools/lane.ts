@@ -15,7 +15,6 @@
  */
 
 import { PATTERN_KINDS } from './engine-lists.js';
-import { ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
 
 /**
  * The lane's tools. The first five are the lane as it shipped, in the order an agent uses them; O10 (mcp-server#29)
@@ -41,16 +40,16 @@ const KEYFRAME_RULE = `Keyframe: {"time":s,"properties":{…},"easing"?:name} �
 export const LANE_INSTRUCTIONS: string = `PinePaper Studio lane (8 tools): build animated canvas scenes & export MP4/PNG/SVG in minimal turns.
 
 WORKFLOW (single pass):
-1. Write & run gen.py -> ./scene.batch.json in ONE Bash call (<=300 ops via create_many + compound pathData). Skip reading mcp.json, bin/, ffprobe, or ffmpeg.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}} (use ONE timeline + create_many velocities; never mix keyframe_animate + timeline on one item). Read sheet.png once and stop unless defective (NO extra PNG/re-export loops).
+1. Write & run gen.py -> ./scene.batch.json in 1 Bash call (<=300 ops via create_many + pathData). Skip mcp.json, bin/, ffprobe, ffmpeg.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}} (ONE timeline + create_many velocities; never mix keyframe_animate + timeline on one item; use bare eases like back.out, not back.out(1.4)). Read sheet.png once and stop unless defective (NO extra exports).
 
 CRAFT:
-- Never add unrequested titles/captions. Left labels: justification:"left", anchor:"top-left".
-- Dashboards: bento cards + 1px specular border, counter+tabularFigures, arc/path trimEnd ring gauges on % KPIs, create_many dots, dual-series trimEnd curve (solid + dashArray:[6,6] baseline + gradient fill + endpoint pill).
-- Kinetic type: avoid wordmark-left/icon-right splits; use centered explicit x letter slots so hero dial/prism/rings sit inside O; multi-beat bumpers hide closing lockup at t=0, use b1-*/b2-*/b3-*/lockup-* + duration:0 cuts every 0.55–0.7s.
-- Scenery/wildlife: 1 itemType:"shader" ({shader:"water",shaderPalette:0|1|2,shaderSunX:0..1,behind:true}) + translucent refl-*/refl-bird-*/refl-boat-* mirrors (y=2*horizonY-y, scaleY:-0.55, opacity:0.24, synced x+flap) under add_filter("water_ripple",...,namePattern:"refl-*") (NO wavy squiggles/opaque water tint); warm lit window grids; split body+head; path birds flap:{speed:2,phase:0} (no scaleY birds); fog/noise/vignette/camera_animates.
+- Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
+- Dashboards: bento cards + 1px specular border, counter+tabularFigures, arc/path trimEnd rings on % KPIs, create_many dots, dual-series trimEnd curve (solid + dashArray:[6,6] baseline + gradient fill + pill).
+- Type: no wordmark-left/icon-right splits; center explicit x letter slots with dial/prism/rings inside O; multi-beat bumpers hide lockup at t=0, b1-*/b2-*/b3-*/lockup-* + duration:0 cuts every 0.55–0.7s.
+- Scenery: shader:"water" (behind:true) + refl-*/refl-bird-*/refl-boat-* (y=2*horizonY-y, scaleY:-0.55, opacity:0.24, synced x+flap) under water_ripple (no squiggles/opaque water tint); window grids; split body+head; birds flap:{speed:2,phase:0} (no scaleY birds); fog/noise/vignette/camera_animates.
 
-Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)". Atomic batch. Full tools: PINEPAPER_TOOLKIT=agent.`;
+Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)". Full tools: PINEPAPER_TOOLKIT=agent.`;
 
 interface LaneTool {
   description: string;
@@ -79,7 +78,7 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Execute ops in ONE call (pass operations:[...] OR operationsFile:"scene.batch.json" + clearCanvas/export). "$0","$1",… index created items in order (create and group ops).
+    description: `Execute ops in ONE call (operations:[...] OR operationsFile:"scene.batch.json" + clearCanvas/export). "$0","$1",… index created items (create and group ops).
 
 Ops:
 {"type":"set_canvas_size","width":1920,"height":1080}
@@ -96,11 +95,11 @@ Ops:
 {"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name items (properties.name) or set properties.id.
+- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name (properties.name) or set properties.id.
 - ${KEYFRAME_RULE}
-- keys: columnar {"time":[...],"x":[...]} (null skips). Eases: linear, easeIn/Out/InOut, back.out, power2.out, expo.out. create_many: [x,y] or [x,y,vx,vy] + duration.
-- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; triggers: on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts visible:false.
-- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (t, v, PI, TAU, sin/cos/abs/floor/clamp/lerp/mod/pingpong/remap(inLo,inHi,outLo,outHi,x); no Math./random()).
+- Bare eases (linear, easeIn/Out/InOut, power2.out, back.out, expo.out — NOT back.out(1.4)). keys: {"time":[...],"x":[...]}.
+- Events (item_9): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}.
+- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (t,v,PI,TAU,sin/cos/clamp/lerp/mod/pingpong/remap; no Math.).
 - itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, shader, field.`,
     inputSchema: {
       type: 'object',
@@ -172,8 +171,7 @@ Rules:
   },
 
   pinepaper_keyframe_animate: {
-    description: `Animate an existing item (itemId from itemIds). Replaces track unless append: true.
-Values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Dense tracks can use keys: {"time":[0,1],"x":[100,400]}.
+    description: `Animate itemId (properties: {"time":1,"properties":{"opacity":1}} or keys).
 EXAMPLE: {"itemId":"item_2","keyframes":[{"time":1,"properties":{"x":300}},{"time":7,"properties":{"x":1620},"easing":"easeInOut"}]}`,
     inputSchema: {
       type: 'object',
@@ -188,8 +186,7 @@ EXAMPLE: {"itemId":"item_2","keyframes":[{"time":1,"properties":{"x":300}},{"tim
   },
 
   pinepaper_pattern: {
-    description: `Move named items with one stored pattern (phase_wave, stagger, ring, orbit).
-members: {"names":"bar-*"}, {"ids":[...]}, {"tag":"..."}, or id array. Actions: create, modify, remove, list, get.
+    description: `Stored motion pattern (phase_wave, stagger, ring, orbit).
 EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}`,
     inputSchema: {
       type: 'object',
@@ -211,8 +208,7 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_agent_export: {
-    description: `Render scene to file and return File path + file {sha256, bytes} + video.frames {fed, distinct}.
-Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","duration":8,"fps":30}. Still: {"format":"png","time":4}.`,
+    description: `Export scene (duration defaults to 5 s). Ex: {"format":"mp4","duration":4,"fps":30} or {"format":"png","time":2}.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -224,7 +220,7 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
         fps: { type: 'number' },
         time: { type: 'number' },
         deterministic: { type: 'boolean' },
-        allowStaleBuild: ALLOW_STALE_BUILD_PROPERTY,
+        allowStaleBuild: { type: 'boolean' },
         perScene: { type: 'boolean' },
         outputPath: { type: 'string' },
         contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
@@ -234,9 +230,8 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
   },
 
   pinepaper_event: {
-    description: `Create timed/triggered event channel (returns eventId for batch relation ops).
+    description: `Timed/triggered event channel:
 {"action":"create","name":"reveal","at":2}
-{"action":"create","name":"blink","at":[1,3,5]}
 {"action":"create","name":"tap"}
 {"action":"pulse","eventId":"item_9"}`,
     inputSchema: {
@@ -252,12 +247,12 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
   },
 
   pinepaper_clear_canvas: {
-    description: `Clear items, events, keyframes and relations (keeps canvas size); ids restart at item_1.`,
+    description: `Clear canvas (keeps size; ids restart item_1).`,
     inputSchema: { type: 'object', properties: {} },
   },
 
   pinepaper_register_custom_relation: {
-    description: `Requires PINEPAPER_ALLOW_CODE=1 (else use time_expression in batch). Register JS relation (computeFunction(fromPosition,toPosition,params,delta,time), applyFunction(item,target,computed,params) — pass function body or arrow/function expression; params: {k:{type,default}} or {k:default}) and bind via relation op ("dot-*" sets index & count).`,
+    description: `Register JS relation (needs PINEPAPER_ALLOW_CODE=1): computeFunction(from,to,params,delta,time), applyFunction(item,target,computed,params).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -272,7 +267,7 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
   },
 
   pinepaper_lint_scene: {
-    description: `Read-only scene check: returns relations, customRelations (withSource: true), edit ops (only:'edit'), clipping warnings, density and suggestions.`,
+    description: `Read-only lint: clipping, density, edit ops (only:'edit'), relations.`,
     inputSchema: {
       type: 'object',
       properties: {

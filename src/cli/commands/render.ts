@@ -299,6 +299,14 @@ export const renderCommand: CliCommand = {
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
     const opWarning = batchOpCountWarning(input);
 
+    const quietBoot = !parsed.json && boolFlag(parsed.parsed.flags, 'verbose') !== true && !process.env.PINEPAPER_DEBUG;
+    const origConsoleError = console.error;
+    if (quietBoot) {
+      console.error = (...errArgs: unknown[]) => {
+        if (typeof errArgs[0] === 'string' && errArgs[0].startsWith('[PinePaper]')) return;
+        origConsoleError.apply(console, errArgs);
+      };
+    }
     try {
       const result = await withCliBrowser({ studioUrl, headless: true, allowCode, allowLocalFiles, keepWarm }, async (_ctl, handlerOpts) => {
         const loaded = await loadSceneIntoStudio(input, handlerOpts, allowCode);
@@ -415,16 +423,11 @@ export const renderCommand: CliCommand = {
         return 0;
       }
 
-      console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath}`);
+      console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath} (${(result.bytes / 1024).toFixed(1)} KB, ${result.frames ?? '?'}f, ${result.loadMs + result.exportMs}ms)`);
       if (result.contactSheetPath) console.log(`  Sheet:  ${result.contactSheetPath}`);
       if (result.contactSheetWarning) console.log(`  Warn:   contactSheet skipped (${result.contactSheetWarning})`);
       if (lockVerified) console.log(`  Lock:   verified (${resolvedLockPath})`);
       for (const lw of lockWarnings) console.log(`  Warn:   ${lw}`);
-      console.log(`  Size:   ${(result.bytes / 1024).toFixed(1)} KB (${result.bytes} bytes)`);
-      console.log(`  SHA256: ${result.sha256}`);
-      if (result.frameDigest) console.log(`  Digest: ${result.frameDigest} (${result.frames ?? '?'} frames)`);
-      console.log(`  Time:   load ${result.loadMs} ms, export ${result.exportMs} ms`);
-      if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
       return 0;
     } catch (e) {
@@ -432,6 +435,8 @@ export const renderCommand: CliCommand = {
       if (parsed.json) emitJson('render', { ok: false, error: msg });
       else console.error(`pinepaper-mcp render: ${msg}`);
       return 1;
+    } finally {
+      console.error = origConsoleError;
     }
   },
 };

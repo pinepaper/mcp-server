@@ -11,9 +11,9 @@ metadata:
 # PinePaper CLI Warm & 10-Bit Render
 
 ## Workflow & Batch Format
-1. Skip `--help`, `docs`, `tools show`, `bin/`, `ffmpeg`, `ffprobe` — everything needed is below.
+1. Skip `--help`, `docs`, `tools show`, `bin/`, `ffmpeg`, `ffprobe` — all syntax is below.
 2. 1 Bash call: `python3 gen.py && pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png`.
-3. `<=300` ops (`anchor:"top-left"` edges). `itemType`: `text|rectangle|circle|ellipse|arc|path|line|shader`. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|strokeWidth|dashArray|opacity|scaleX|scaleY|fontFamily|trimEnd`. Filters: `water_ripple|blur|fog|roughen|noise|vignette`. Read `sheet.png` once.
+3. `<=300` ops (`anchor:"top-left"` edges; bare eases `back.out`, no `back.out(1.4)`). `itemType`: `text|rectangle|circle|ellipse|arc|path|line|shader`. Props: `pathData|segments|closed|smooth|fillColor|strokeColor|strokeWidth|dashArray|opacity|scaleX|scaleY|fontFamily|trimEnd`. Filters: `water_ripple|blur|fog|roughen|noise|vignette`. Inspect `sheet.png` once.
 
 ## Op Cheat-Sheet
 ```json

@@ -226,7 +226,7 @@ import {
   validateRelationOptionKeys,
   detectBatchRelationOptionViolations,
 } from '../ontology/hints.js';
-import { compileBatchTimelines } from './timeline.js';
+import { compileBatchTimelines, mapGsapEase } from './timeline.js';
 import { cameraHandlers } from './handlers/camera.js';
 import { fontHandlers } from './handlers/font.js';
 import { designProofHandlers } from './handlers/design-proof.js';
@@ -1629,6 +1629,57 @@ export function withEngineReport(result: CallToolResult, report: Record<string, 
 
 
 /** The delivered file's audio, in the result and its words. */
+/**
+ * Normalize GSAP-style easing aliases (e.g. `power2.out`, `back.out`, `none`) to engine
+ * names (`easeOutCubic`, `easeOutBack`, `linear`) on keyframe_animate, counter, and
+ * camera_animates ops before validation/execution. Unknown/parameterized names are left
+ * untouched so explicit validation errors remain intact.
+ */
+export function normalizeEaseAlias(val: unknown): unknown {
+  if (typeof val !== 'string') return val;
+  const mapped = mapGsapEase(val);
+  return 'engine' in mapped ? mapped.engine : val;
+}
+
+export function normalizeBatchEasingAliases(ops: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  if (!Array.isArray(ops)) return ops;
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue;
+    if (op.type === 'keyframe_animate') {
+      if (Array.isArray(op.keyframes)) {
+        for (const kf of op.keyframes) {
+          if (kf && typeof kf === 'object' && 'easing' in kf) {
+            (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
+          }
+        }
+      }
+      if (op.keys && typeof op.keys === 'object' && !Array.isArray(op.keys)) {
+        const keys = op.keys as Record<string, unknown>;
+        if (typeof keys.easing === 'string') {
+          keys.easing = normalizeEaseAlias(keys.easing);
+        } else if (Array.isArray(keys.easing)) {
+          keys.easing = keys.easing.map((e) => normalizeEaseAlias(e));
+        }
+      }
+    } else if (op.type === 'create' && op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)) {
+      const counter = (op.properties as Record<string, unknown>).counter;
+      if (counter && typeof counter === 'object' && !Array.isArray(counter) && 'easing' in counter) {
+        (counter as Record<string, unknown>).easing = normalizeEaseAlias((counter as Record<string, unknown>).easing);
+      }
+    } else if (op.type === 'relation' && op.relationType === 'camera_animates' && op.relationOptions && typeof op.relationOptions === 'object') {
+      const kfs = (op.relationOptions as Record<string, unknown>).keyframes;
+      if (Array.isArray(kfs)) {
+        for (const kf of kfs) {
+          if (kf && typeof kf === 'object' && 'easing' in kf) {
+            (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
+          }
+        }
+      }
+    }
+  }
+  return ops;
+}
+
 function audioDeliveryFields(d: AudioDelivery): Record<string, unknown> {
   if (d.action === 'transcoded') return { audioDelivered: { ...d.audio, preRemux: d.preRemux, note: 'file.sha256 is the delivered file. The studio file hash, bitExact and provenance describe the bytes before the audio was re-encoded; its frameHashes still describe the video, which was copied unchanged.' } };
   if (d.action === 'kept-opus') return { audioNote: d.note };
@@ -4242,6 +4293,24 @@ async function handleToolCallInner(
       }
 
       case 'pinepaper_keyframe_animate': {
+        // Normalize GSAP ease aliases on standalone keyframe_animate before schema/column expansion.
+        if (args && typeof args === 'object') {
+          normalizeBatchEasingAliases([{ type: 'keyframe_animate', ...(args as Record<string, unknown>) }]);
+          const rawKf = (args as Record<string, unknown>).keyframes;
+          if (Array.isArray(rawKf)) {
+            for (const kf of rawKf) {
+              if (kf && typeof kf === 'object' && 'easing' in kf) {
+                (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
+              }
+            }
+          }
+          const rawKeys = (args as Record<string, unknown>).keys;
+          if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys)) {
+            const kr = rawKeys as Record<string, unknown>;
+            if (typeof kr.easing === 'string') kr.easing = normalizeEaseAlias(kr.easing);
+            else if (Array.isArray(kr.easing)) kr.easing = kr.easing.map((e) => normalizeEaseAlias(e));
+          }
+        }
         // keys: the same keyframes by column; the rest of this path never sees them.
         try {
           args = withKeyframeDefaults(args as Record<string, unknown>, 'pinepaper_keyframe_animate');
@@ -5524,11 +5593,16 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
       }
 
       case 'pinepaper_agent_batch_execute': {
+        if (args && typeof args === 'object' && Array.isArray((args as Record<string, unknown>).operations)) {
+          normalizeBatchEasingAliases((args as Record<string, unknown>).operations as Array<Record<string, unknown>>);
+        }
         const input = AgentBatchExecuteInputSchema.parse(args);
         if (!input.operations) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
-        const normalizedOps = normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>);
+        const normalizedOps = normalizeBatchEasingAliases(
+          normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+        );
         input.operations = normalizedOps as typeof input.operations;
         const batchOperations = normalizedOps;
         const execMode = options.executionMode ?? getExecutionMode();
@@ -5742,9 +5816,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'fill' || k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
-                    if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
-                    if (k === 'warnings') return Array.isArray(resObj.warnings);
+                    if (k === 'fill' || k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning' || k === 'gapWarning') return typeof resObj[k] === 'string';
+                    if (k === 'ignoredProperties' || k === 'propertyGaps' || k === 'warnings') return Array.isArray(resObj[k]);
+                    if (k === 'tabularFigures') {
+                      const tf = resObj.tabularFigures;
+                      return tf && typeof tf === 'object' && !Array.isArray(tf) && (tf as { applied?: unknown }).applied !== false;
+                    }
                     if (k === 'font') {
                       const f = resObj.font;
                       return f && typeof f === 'object' && !Array.isArray(f) && (f as { available?: unknown }).available !== false;
@@ -5806,6 +5883,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (typeof resObj.firstKeyWarning === 'string') {
                     pushWarning({ code: 'first_key_warning', message: resObj.firstKeyWarning }, resObj.itemId);
+                  }
+                  if (typeof resObj.gapWarning === 'string') {
+                    pushWarning({ code: 'property_gaps', message: resObj.gapWarning }, resObj.itemId);
+                  } else if (Array.isArray(resObj.propertyGaps) && resObj.propertyGaps.length > 0) {
+                    pushWarning({ code: 'property_gaps', message: `${resObj.propertyGaps.length} keyframe(s) omit animated properties.` }, resObj.itemId);
+                  }
+                  if (resObj.tabularFigures && typeof resObj.tabularFigures === 'object' && !Array.isArray(resObj.tabularFigures)) {
+                    const tfNote = (resObj.tabularFigures as { note?: unknown }).note;
+                    if (typeof tfNote === 'string' && tfNote.length > 0) pushNote(tfNote);
                   }
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);
