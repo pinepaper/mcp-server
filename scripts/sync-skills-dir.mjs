@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLOUD_PRO_SKILLS_CATALOG, getSkillBundle, listSkillsMetadata } from '../src/skills/catalog.ts';
+import { CLOUD_SKILLS_CATALOG, getSkillBundle, listSkillsMetadata } from '../src/skills/catalog.ts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -48,7 +48,7 @@ function buildExpected() {
       {
         source: 'pinepaper/mcp-server',
         license: 'MIT',
-        cloudCatalog: CLOUD_PRO_SKILLS_CATALOG,
+        cloudCatalog: CLOUD_SKILLS_CATALOG,
         skills: manifestSkills,
       },
       null,
