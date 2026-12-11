@@ -37,7 +37,7 @@ export function isCssColor(value: string): boolean {
 
 export const COLOR_ERROR_HINT = 'Use a hex colour (#rrggbb), rgb() / hsl(), or a CSS colour name.';
 
-import { isGradientString } from './gradient-shorthand.js';
+import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
 
 /** Property keys whose string value must be a colour (or gradient shorthand for fill/stroke), on create, modify and keyframes. */
 export const COLOR_PROPERTY_KEYS: ReadonlySet<string> = new Set([
@@ -54,7 +54,8 @@ export function colorProblems(props: Record<string, unknown> | undefined | null)
     if (COLOR_PROPERTY_KEYS.has(k) && typeof v === 'string') {
       if (isCssColor(v)) continue;
       if (GRADIENT_COLOR_KEYS.has(k) && isGradientString(v)) continue;
-      out.push(`${k} ${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}`);
+      const geometry = GRADIENT_COLOR_KEYS.has(k) ? gradientStringProblem(v) : null;
+      out.push(geometry ? `${k} ${JSON.stringify(v)} was not drawn: ${geometry}` : `${k} ${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}`);
     }
   }
   return out;
