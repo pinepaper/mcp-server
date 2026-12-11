@@ -8,12 +8,15 @@
  *   ever accepted.
  * - Discovery files on POSIX must belong to the current UID and not be
  *   world-writable (`mode & 0o002 === 0`).
- * - Discovery files pointing to a dead PID are treated as absent.
+ * - Discovery files pointing to a dead PID, or to a browser that has closed, are treated as absent, and removed.
+ *
+ * However a warm browser was started, it stops itself once no client has been attached to it for its idle timeout
+ * (`idleTimeoutSec`): the browser carries an idle watchdog page (puppeteer-controller.ts, daemonIdleWatchdog).
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from '../utils/fs.js';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from '../utils/fs.js';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { env } from '../utils/env.js';
 
 export interface BrowserDaemonDiscovery {
@@ -25,9 +28,48 @@ export interface BrowserDaemonDiscovery {
   lastUsedAt?: string;
   idleTimeoutSec?: number;
   headless: boolean;
+  /**
+   * Set when the browser is its own daemon (`render --warm`: `pid` is the browser's): its throwaway profile. The browser
+   * holds `SingletonLock` there while it runs, and the profile is removed with the record once the browser has closed.
+   */
+  profileDir?: string;
+}
+
+/** A throwaway profile folder puppeteer made (`<tmp>/puppeteer_dev_chrome_profile-*`). No other folder is ever removed. */
+export function isPuppeteerTempProfile(dir: string): boolean {
+  const abs = resolve(dir);
+  return basename(abs).startsWith('puppeteer_dev_chrome_profile-') && dirname(abs) === resolve(tmpdir());
+}
+
+/**
+ * Whether the browser that is its own daemon still runs as `pid`. Chromium holds `SingletonLock` -> `<host>-<pid>` in its
+ * profile while it runs and removes it when it closes, so a browser that closed itself when idle is seen as gone even
+ * after its process id has been given to another program. Windows has no such link: the process id alone decides.
+ */
+function browserStillRuns(profileDir: string, pid: number): boolean {
+  if (process.platform === 'win32') return true;
+  try {
+    return readlinkSync(join(profileDir, 'SingletonLock')).endsWith(`-${pid}`);
+  } catch {
+    return false;
+  }
 }
 
 const warnedDaemonFiles = new Set<string>();
+
+/** How long a warm browser stays up with no client attached when PINEPAPER_WARM_IDLE_SECONDS is not set. */
+export const DEFAULT_WARM_IDLE_SECONDS = 300;
+
+/**
+ * PINEPAPER_WARM_IDLE_SECONDS: seconds a warm browser stays up with no client attached (0 = until it is stopped).
+ * Unset, empty or not a number: DEFAULT_WARM_IDLE_SECONDS.
+ */
+export function warmIdleTimeoutSec(): number {
+  const raw = env('PINEPAPER_WARM_IDLE_SECONDS')?.trim();
+  if (!raw) return DEFAULT_WARM_IDLE_SECONDS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_WARM_IDLE_SECONDS;
+}
 
 /** Path where `browser daemon` writes its active loopback discovery metadata. */
 export function defaultBrowserDaemonPath(): string {
@@ -75,9 +117,20 @@ function daemonFileProblem(discoveryPath: string): string | null {
   return null;
 }
 
+/** Remove a discovery file only while it still holds `text`: a daemon that wrote its record since keeps it. */
+function removeIfUnchanged(discoveryPath: string, text: string): void {
+  try {
+    if (readFileSync(discoveryPath, 'utf8') === text) rmSync(discoveryPath, { force: true });
+  } catch {
+    // Already gone, or unreadable: nothing to remove.
+  }
+}
+
 /**
  * Read and validate the warm browser daemon's discovery file.
- * Returns null if missing, untrusted, malformed, non-loopback, or if its PID is dead.
+ * Returns null if missing, untrusted, malformed, non-loopback, or if its PID is dead or its browser has closed. Such a
+ * file is removed, with the browser's throwaway profile: a warm browser that stopped itself when idle has no process
+ * left to remove them.
  */
 export function readBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): BrowserDaemonDiscovery | null {
   if (!existsSync(discoveryPath)) return null;
@@ -89,9 +142,11 @@ export function readBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): B
     }
     return null;
   }
+  let text: string;
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(readFileSync(discoveryPath, 'utf8')) as Record<string, unknown>;
+    text = readFileSync(discoveryPath, 'utf8');
+    parsed = JSON.parse(text) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -107,7 +162,14 @@ export function readBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): B
   } catch {
     return null;
   }
-  if (!isPidAlive(pid)) return null;
+  const profileDir = typeof parsed.profileDir === 'string' && parsed.profileDir.trim() ? parsed.profileDir.trim() : undefined;
+  if (!isPidAlive(pid) || (profileDir && !browserStillRuns(profileDir, pid))) {
+    removeIfUnchanged(discoveryPath, text);
+    if (profileDir && isPuppeteerTempProfile(profileDir)) {
+      try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* left for the OS to clear */ }
+    }
+    return null;
+  }
 
   const lastUsedAt = typeof parsed.lastUsedAt === 'string' && parsed.lastUsedAt.trim() ? parsed.lastUsedAt.trim() : undefined;
   const rawIdle = typeof parsed.idleTimeoutSec === 'number' && Number.isFinite(parsed.idleTimeoutSec) && parsed.idleTimeoutSec >= 0 ? parsed.idleTimeoutSec : undefined;
@@ -121,6 +183,7 @@ export function readBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()): B
     ...(lastUsedAt ? { lastUsedAt } : {}),
     ...(rawIdle !== undefined ? { idleTimeoutSec: rawIdle } : {}),
     headless: typeof parsed.headless === 'boolean' ? parsed.headless : true,
+    ...(profileDir ? { profileDir } : {}),
   };
 }
 
@@ -155,5 +218,15 @@ export function removeBrowserDaemon(discoveryPath = defaultBrowserDaemonPath()):
     rmSync(discoveryPath, { force: true });
   } catch {
     // Ignore cleanup errors
+  }
+}
+
+/** Remove the discovery file only while it names `pid`: a daemon started since keeps its own record. */
+export function removeBrowserDaemonOf(pid: number, discoveryPath = defaultBrowserDaemonPath()): void {
+  try {
+    const text = readFileSync(discoveryPath, 'utf8');
+    if ((JSON.parse(text) as { pid?: unknown } | null)?.pid === pid) removeIfUnchanged(discoveryPath, text);
+  } catch {
+    // Gone, or not a record: nothing of ours to remove.
   }
 }
