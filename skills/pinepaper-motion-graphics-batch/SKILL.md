@@ -13,6 +13,6 @@ metadata:
 ## Studio Workflow & Art Direction
 1. Optional load via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator","pinepaper_keyframe_animate","pinepaper_stagger","pinepaper_camera_animate","pinepaper_apply_effect","pinepaper_capture_frames"]`).
 2. Anchor gradients (`drawGrid`/`drawBokeh`), `>=60px` margins, `justification:"left"`/`anchor:"top-left"`, zero unrequested text.
-3. Macros: `kpi_card` (`at`/`delta`/`sparkline`/`progress`), `chart` (`fill`/`dashed`/`endpointBadge`), `wordmark` (`layout:"editorial"`|`center`, `replaceChar`, `beats`). Pair `ridge_layer` + `water` (`shaderPalette:0..3`) + `sunbeams` + sun/clouds/birds.
+3. Macros — Titles/bumpers: `wordmark` (`layout:"editorial"`|`center`, `beats`). Dashboards: `kpi_card` (`at`/`delta`/`sparkline`/`progress`)+`chart`+plain `text` hdr (not `wordmark`). Scenic: `ridge_layer`+`water`(`shaderPalette:0..3`)+`sunbeams`+large birds (`span>=600px`).
 4. Scenery: `shader:"water"` (`behind:true`), `shader:"sunbeams"` (`shaderSunX/Y`), `ridge_layer` (`peaks`/`crestColor`/`mistColor`/`trees`/`reflect`), `reflect:{horizonY,opacity:0.28,scaleY:-0.55}`, `line` `x1/y1/x2/y2`, `flap:{speed:2}` birds.
 5. Choreograph ONE `timeline` (bare eases like `back.out`, never `back.out(1.4)`), subtle `glow` (`size:1.15–1.35`, `intensity:0.35–0.55`), inspect `sheet.png` once.

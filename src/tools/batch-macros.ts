@@ -35,6 +35,17 @@ function num(v: unknown, fallback: number): number {
 
 const round = (n: number, d = 2) => Number(n.toFixed(d));
 
+function hexLuminance(raw: string): number {
+  const h3 = /^#([0-9a-f]{3})$/i.exec(raw.trim());
+  const h6 = /^#([0-9a-f]{6})$/i.exec(raw.trim());
+  const hex = h6 ? h6[1]! : h3 ? h3[1]!.split('').map((c) => c + c).join('') : null;
+  if (!hex) return 0.9;
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export class BatchMacroError extends Error {}
 
 const MAX_KEYS = 100000;
@@ -883,30 +894,77 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const rx = Math.min(1020, ex + 820);
           const ry = round(eyBase + fontSize * 0.7);
           const ringBaseR = Math.max(70, num(p.ringRadius, 175));
+          const isLightTheme = hexLuminance(color) < 0.45;
+          const hairlineSoft = String(p.ruleSubtleColor ?? (isLightTheme ? 'rgba(18,20,26,0.18)' : 'rgba(255,255,255,0.16)'));
+          const hairlineMed = String(p.ringColor ?? (isLightTheme ? 'rgba(18,20,26,0.34)' : 'rgba(255,255,255,0.28)'));
+
+          // Top & bottom architectural framing rules
+          element(out, slots, tag, 'ed-frame-top', 'line', null, {
+            from: [ex, 84], to: [1280 - ex, 84],
+            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+          }, `${prefix}-ed-frame-top`, {
+            keyframes: [{ time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'ed-frame-bot', 'line', null, {
+            from: [ex, 636], to: [1280 - ex, 636],
+            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+          }, `${prefix}-ed-frame-bot`, {
+            keyframes: [{ time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+
+          // Right kinetic focal seal + concentric rings + continuously rotating outer arc + crosshair
+          element(out, slots, tag, 'ed-seal', 'circle', { x: rx, y: ry }, {
+            radius: round(ringBaseR * 0.56), fillColor: accentColor, strokeWidth: 0, opacity: 0, scale: 0.72,
+          }, `${prefix}-ed-seal`, {
+            keyframes: [
+              { time: round(at + 0.04), properties: { opacity: 0, scale: 0.72 } },
+              { time: round(at + 0.65), properties: { opacity: isLightTheme ? 0.88 : 0.24, scale: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
           [1, 0.68, 0.36].forEach((frac, ri) => {
             const rr = round(ringBaseR * frac);
             element(out, slots, tag, `ed-ring-${ri}`, 'circle', { x: rx, y: ry }, {
               radius: rr, fillColor: null,
-              strokeColor: ri === 1 ? accentColor : String(p.ringColor ?? 'rgba(255,255,255,0.22)'),
+              strokeColor: ri === 1 ? accentColor : hairlineMed,
               strokeWidth: ri === 1 ? 1.5 : 1, opacity: 0,
             }, `${prefix}-ed-ring-${ri}`, {
               keyframes: [
                 { time: round(at + ri * 0.1), properties: { opacity: 0, scale: 0.84 } },
-                { time: round(at + 0.7 + ri * 0.1), properties: { opacity: ri === 1 ? 0.55 : 0.28, scale: 1 }, easing: 'easeOutCubic' },
+                { time: round(at + 0.7 + ri * 0.1), properties: { opacity: ri === 1 ? 0.72 : (isLightTheme ? 0.55 : 0.32), scale: 1 }, easing: 'easeOutCubic' },
               ],
               loop: false, timeOffset: 0,
             });
           });
+          const arcR = round(ringBaseR * 0.86);
+          const arcPts: number[][] = [];
+          for (let ai = 0; ai <= 18; ai++) {
+            const th = -Math.PI * 0.45 + ((Math.PI * 0.61) * ai) / 18;
+            arcPts.push([round(Math.cos(th) * arcR), round(Math.sin(th) * arcR)]);
+          }
+          element(out, slots, tag, 'ed-arc', 'path', { x: rx, y: ry }, {
+            segments: arcPts, closed: false, smooth: true,
+            strokeColor: accentColor, strokeWidth: 2.5, strokeCap: 'round', opacity: 0, rotation: 0,
+          }, `${prefix}-ed-arc`, {
+            keyframes: [
+              { time: round(at + 0.1), properties: { opacity: 0, rotation: 0 } },
+              { time: round(at + 0.5), properties: { opacity: 0.9, rotation: 24 }, easing: 'easeOutCubic' },
+              { time: round(at + dur + 1.4), properties: { opacity: 0.9, rotation: 135 }, easing: 'linear' },
+            ],
+            loop: false, timeOffset: 0,
+          });
           element(out, slots, tag, 'ed-cross-h', 'line', null, {
             from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
-            strokeColor: 'rgba(255,255,255,0.14)', strokeWidth: 1, trimEnd: 0,
+            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
           }, `${prefix}-ed-cross-h`, {
             keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
           element(out, slots, tag, 'ed-cross-v', 'line', null, {
             from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
-            strokeColor: 'rgba(255,255,255,0.14)', strokeWidth: 1, trimEnd: 0,
+            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
           }, `${prefix}-ed-cross-v`, {
             keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
@@ -928,6 +986,13 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             : (rawText.trim().includes(' ') ? (() => { const parts = rawText.trim().split(/\s+/); const mid = Math.ceil(parts.length / 2); return [parts.slice(0, mid).join(' '), parts.slice(mid).join(' ')]; })() : [rawText.trim()]);
           const lineH = round(fontSize * 1.06);
           const edSpacing = num(p.lineTracking, Math.round(fontSize * 0.08));
+          element(out, slots, tag, 'ed-bar', 'line', null, {
+            from: [ex - 22, round(eyBase + 6)], to: [ex - 22, round(eyBase + lines.length * lineH - 12)],
+            strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round', trimEnd: 0,
+          }, `${prefix}-ed-bar`, {
+            keyframes: [{ time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
           lines.forEach((lineTxt, li) => {
             const ly = round(eyBase + li * lineH);
             const tLine = round(at + 0.08 + li * 0.14);
@@ -937,8 +1002,8 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               anchor: 'top-left', justification: 'left', opacity: 0,
             }, `${prefix}-ed-line-${li}`, {
               keyframes: [
-                { time: tLine, properties: { opacity: 0, y: round(ly + 24) } },
-                { time: round(tLine + 0.45), properties: { opacity: 1, y: ly }, easing: 'easeOutCubic' },
+                { time: tLine, properties: { opacity: 0, scale: 0.94 } },
+                { time: round(tLine + 0.45), properties: { opacity: 1, scale: 1 }, easing: 'easeOutCubic' },
               ],
               loop: false, timeOffset: 0,
             });
@@ -1183,17 +1248,15 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           if (bestK > 0) summitIndices.push(bestK);
         }
 
-        // 1b. Directional shadowed mountain facets for 3D alpine relief
+        // 1b. Seamless directional shadowed mountain facets (clamped strictly to saddle nr[1], zero vertical seams)
         if (summitIndices.length > 0 && p.facets !== false) {
           const facetPaths: string[] = [];
           for (const k of summitIndices) {
             const pk = pts[k]!;
             const nr = pts[k + 1]!;
-            const nl = pts[k - 1]!;
-            const midL = round(pk[0]! + (nl[0]! - pk[0]!) * 0.16);
-            const dropY = round(Math.min(baseY, Math.max(nr[1]!, pk[1]! + (baseY - pk[1]!) * 0.72)));
-            const midBase = round(pk[0]! + (nr[0]! - pk[0]!) * 0.25);
-            facetPaths.push(`M ${pk[0]} ${pk[1]} L ${nr[0]} ${nr[1]} L ${round(nr[0]!)} ${dropY} L ${midBase} ${round((pk[1]! + dropY) * 0.55)} L ${midL} ${round(pk[1]! + (nl[1]! - pk[1]!) * 0.22)} Z`);
+            const spineX = round(pk[0]! + (nr[0]! - pk[0]!) * 0.22);
+            const spineY = round(Math.min(baseY, pk[1]! + (nr[1]! - pk[1]!) * 0.94));
+            facetPaths.push(`M ${pk[0]} ${pk[1]} L ${nr[0]} ${nr[1]} L ${spineX} ${spineY} Z`);
           }
           element(out, slots, tag, 'facets', 'path', null, {
             pathData: facetPaths.join(' '),
@@ -1296,7 +1359,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const mistW = round(Math.max(200, lastX - firstX + 120));
           const mistX = round((firstX + lastX) * 0.5);
           const mistY = round(baseY - mistHeight * 0.28);
-          const driftX = num(p.driftX, 24);
+          const driftX = num(p.driftX, 54);
           element(out, slots, tag, 'mist', 'rectangle', { x: mistX, y: mistY }, {
             width: mistW, height: round(mistHeight),
             fillColor: mistGrad, strokeWidth: 0,
