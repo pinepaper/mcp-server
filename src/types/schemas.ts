@@ -2744,6 +2744,17 @@ export const AgentBatchExecuteInputSchema = z.object({
     if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color) && !isGradientString(op.color)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: notAColourMessage(op.color) });
     }
+    // A create/modify op's radial shorthand whose geometry cannot be drawn is refused by name here: the batch path
+    // hands property strings to the studio as they are, which would draw no fill and say only "not a colour".
+    // Only the named geometry refusals; other colour strings on a batch op are not checked here (as before).
+    if ((op.type === 'create' || op.type === 'modify') && op.properties) {
+      for (const [k, v] of Object.entries(op.properties)) {
+        if ((k === 'color' || k === 'fillColor' || k === 'strokeColor') && typeof v === 'string') {
+          const problem = gradientStringProblem(v);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties', k], message: `${k} ${JSON.stringify(v)} was not drawn: ${problem}` });
+        }
+      }
+    }
   })).min(1).optional().describe('Array of operations to execute'),
   operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),
   clearCanvas: z.boolean().optional().describe('Clear the canvas before executing batch operations (resets item ids to item_1).'),
