@@ -77,7 +77,7 @@ import { PROMPTS, getPromptMessages } from './prompts/index.js';
 
 import { SERVER_VERSION_WITH_BUILD } from './version.js';
 import { env } from './utils/env.js';
-import { securityBoundaryNotice } from './utils/capabilities.js';
+import { securityBoundaryNotice, securityBoundaryNoticeCompact } from './utils/capabilities.js';
 
 /**
  * SUBSTITUTION, NOT FORMAT. This string said "NEVER generate HTML or React"
@@ -5914,7 +5914,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
     // The lane brings its own instructions: the default text names tools the lane does not list.
     // The security boundary leads every instruction set, so an agent knows which tools are behind a switch before
     // its first call (utils/capabilities.ts).
-    instructions: securityBoundaryNotice() + '\n\n' + (effectiveToolkit === 'lane' ? LANE_INSTRUCTIONS : effectiveToolkit === 'edit' ? EDIT_INSTRUCTIONS : effectiveToolkit === 'starter' ? STARTER_INSTRUCTIONS : effectiveToolkit === 'direct' ? DIRECT_INSTRUCTIONS : `You are connected to PinePaper Studio — a canvas animation engine with tools for creating animations, videos, and graphics.
+    instructions: (effectiveToolkit === 'direct' ? securityBoundaryNoticeCompact() : securityBoundaryNotice()) + '\n\n' + (effectiveToolkit === 'lane' ? LANE_INSTRUCTIONS : effectiveToolkit === 'edit' ? EDIT_INSTRUCTIONS : effectiveToolkit === 'starter' ? STARTER_INSTRUCTIONS : effectiveToolkit === 'direct' ? DIRECT_INSTRUCTIONS : `You are connected to PinePaper Studio — a canvas animation engine with tools for creating animations, videos, and graphics.
 
 CRITICAL: When the user asks to create any visual content (animation, video, graphic, poster, diagram, or design), you MUST use PinePaper tools. Do NOT create standalone HTML pages, React components, or web apps as a substitute. Do NOT use frontend design skills or CSS-only animations instead of PinePaper. PinePaper tools ARE the implementation — they run on a real browser canvas and produce real exports (Canvas 2D, SVG, JavaScript, MP4, GIF, PNG are all valid PinePaper outputs).
 

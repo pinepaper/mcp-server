@@ -243,9 +243,9 @@ describe('the agent lane', () => {
       expect(subsetProblems(tool.inputSchema, f.inputSchema as unknown as JsonSchema, tool.name)).toEqual([]);
     }
 
-    // Budget <= 6,500 chars for instructions + tools/list
+    // Ultra-slim budget <= 3,150 chars for instructions + tools/list (was ~15,400 on lane)
     const contract = DIRECT_INSTRUCTIONS + JSON.stringify(direct);
-    expect(contract.length).toBeLessThanOrEqual(6500);
+    expect(contract.length).toBeLessThanOrEqual(3150);
 
     // Zero dangling tool references outside DIRECT_TOOL_NAMES
     const allowed = new Set<string>(DIRECT_TOOL_NAMES);
@@ -255,7 +255,7 @@ describe('the agent lane', () => {
     // Example ops in direct batch description validate & expand cleanly
     const batchDesc = direct.find((t) => t.name === 'pinepaper_agent_batch_execute')!.description;
     const ops = exampleLines(batchDesc);
-    expect(ops.length).toBeGreaterThanOrEqual(6);
+    expect(ops.length).toBeGreaterThanOrEqual(8);
     for (const op of ops) {
       expect(() => AgentBatchOperationSchema.parse(op)).not.toThrow();
     }
@@ -264,10 +264,12 @@ describe('the agent lane', () => {
     expect(validateBatchVocabulary(ops)).toEqual([]);
     expect(detectBatchPropertyTypos(ops)).toEqual([]);
 
-    // MCP initialize + prompts/list under direct
+    // MCP initialize + prompts/list under direct (uses compact security boundary)
     const directClient = await connect('direct');
     const instr = directClient.getInstructions() ?? '';
+    expect(instr).toContain('SECURITY BOUNDARY (host-set):');
     expect(instr).toContain('PinePaper direct:');
+    expect(instr.length).toBeLessThanOrEqual(520);
     const directPrompts = await directClient.listPrompts();
     expect(directPrompts.prompts).toEqual([]);
     await directClient.close();

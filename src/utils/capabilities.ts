@@ -96,3 +96,9 @@ export function securityBoundaryNotice(): string {
 - Running the user's own FFmpeg is ${ffmpegAllowed() ? 'ON' : 'OFF'} (${FFMPEG_SWITCH}=1 turns it on; the user installs FFmpeg themselves, PinePaper provides none; the Claude Desktop extension runs it without the switch). It re-encodes an Opus soundtrack to AAC, joins perScene and parallel segments, holds a bitrate cap and reads a saved video back.
 When a switch is OFF, build with the other tools. If the user needs one of these, tell them which switch to set in their MCP client config (or the Claude Desktop extension's settings) and to restart the server; do not retry the call.`;
 }
+
+/** Slim one-line boundary notice for minimal-schema profiles such as `direct`. */
+export function securityBoundaryNoticeCompact(): string {
+  const onOff = (b: boolean) => (b ? 'ON' : 'OFF');
+  return `SECURITY BOUNDARY (host-set): code=${onOff(capabilityAllowed('code'))}, localFiles=${onOff(capabilityAllowed('localFiles'))}, ffmpeg=${onOff(ffmpegAllowed())}. Do not retry if OFF.`;
+}
