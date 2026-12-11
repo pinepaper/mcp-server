@@ -385,7 +385,11 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **Multi-beat kinetic typography guidance:** the `lane` instructions and MIT Agent Skills document 4-beat `timeline` `duration: 0` hard-cut choreography (`b1-*` / `b2-*` / `b3-*` / `lockup-*`) so multi-word bumpers sequence each word before cutting to the closing lockup.
 - **Earliest-segment parallel export reporting:** `exportParallelSegments` preserves real worker failures across retries so the earliest failing segment in the timeline is always reported deterministically.
 - **CLI batch operation-count warnings:** `pinepaper-mcp render` warns (`batch_op_count_high`) when a `.batch.json` exceeds 600 operations, paired with compact `<= 300`-op guidance (`create_many` and compound SVG `pathData`).
-- **Cloud Pro Skills discovery:** `skills-manifest.json` (`cloudCatalog`) and the token-efficient lane skill include discovery links for commercial Cloud MCP skills (`cloud.pinepaper.studio`).
+- **PinePaper Cloud skills discovery:** `skills-manifest.json` (`cloudCatalog`) and the token-efficient lane skill link the PinePaper Cloud MCP server and its skills index (`cloud.pinepaper.studio`); cloud renders are billed per use in credits.
+- **`water_ripple` filter:** `add_filter` takes `water_ripple`, a time-driven horizontal wave distortion for water reflections (`amplitude` 0..40, `frequency` 0.01..0.4, `speed` 0..10, `blur` 0..12, `stripHeight` 1..8), on studios that register it.
+- **Painterly water:** the `water` shader takes `shaderHorizonColor`, `shaderMidColor`, `shaderDeepColor`, `shaderGlintColor`, and `shaderOffsetX` / `shaderSunX` to place the sun's shimmer column.
+- **Flapping paths:** a `path` created with `flap: true` (or `{ speed, amplitude, phase }`) moves its wingtips every frame, for bird silhouettes, on studios that support it.
+- **Shorter timeline replies** in batch, and lane and skill guidance for KPI counters, dashboard density, editorial hierarchy and landscape lighting. Timeline name patterns such as `b1-*` match items' `name`, not their ids.
 
 ## What's new in 1.7.7
 

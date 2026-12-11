@@ -8,7 +8,7 @@ import { codeGenerator, normalizeBatchDashAliases } from '../../types/code-gener
 import { handleToolCall, engineReceipts } from '../../tools/handlers.js';
 import { compileBatchTimelines } from '../../tools/timeline.js';
 import { batchOpCountWarning, BATCH_OP_COUNT_WARNING_THRESHOLD } from '../../cli/commands/render.js';
-import { CLOUD_PRO_SKILLS_CATALOG } from '../../skills/catalog.js';
+import { CLOUD_SKILLS_CATALOG } from '../../skills/catalog.js';
 
 describe('set_background gradient shorthand support', () => {
   it('accepts linear and radial gradient strings on backgroundColor and color alias while still refusing invalid colors', () => {
@@ -1087,14 +1087,14 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(warn?.message).toContain('create_many');
   });
 
-  it('exports Cloud Pro Skills Catalog discovery metadata and syncs it into skills-manifest.json', () => {
-    expect(CLOUD_PRO_SKILLS_CATALOG.mcpUrl).toBe('https://cloud.pinepaper.studio/mcp');
-    expect(CLOUD_PRO_SKILLS_CATALOG.indexUrl).toBe('https://cloud.pinepaper.studio/.well-known/agent-skills/index.json');
-    expect(CLOUD_PRO_SKILLS_CATALOG.tier).toBe('pro');
+  it('exports the PinePaper Cloud skills discovery links and syncs them into skills-manifest.json', () => {
+    expect(CLOUD_SKILLS_CATALOG.mcpUrl).toBe('https://cloud.pinepaper.studio/mcp');
+    expect(CLOUD_SKILLS_CATALOG.indexUrl).toBe('https://cloud.pinepaper.studio/.well-known/agent-skills/index.json');
+    expect(CLOUD_SKILLS_CATALOG).not.toHaveProperty('tier');
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'skills-manifest.json'), 'utf8')) as {
-      cloudCatalog?: typeof CLOUD_PRO_SKILLS_CATALOG;
+      cloudCatalog?: typeof CLOUD_SKILLS_CATALOG;
     };
-    expect(manifest.cloudCatalog).toEqual(CLOUD_PRO_SKILLS_CATALOG);
+    expect(manifest.cloudCatalog).toEqual(CLOUD_SKILLS_CATALOG);
   });
 
   it('generateAgentBatchExecute lifts properties.counter on text create ops and emits app.setCounter', async () => {

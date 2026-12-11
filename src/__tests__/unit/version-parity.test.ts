@@ -37,6 +37,12 @@ describe('SERVER_VERSION — single source of truth', () => {
     expect(manifest.version).toBe(SERVER_VERSION);
   });
 
+  it('package-lock.json records the package version', () => {
+    const lock = JSON.parse(readFileSync(join(REPO_ROOT, 'package-lock.json'), 'utf-8'));
+    expect(lock.version).toBe(SERVER_VERSION);
+    expect(lock.packages?.['']?.version).toBe(SERVER_VERSION);
+  });
+
   it('distribution plugin and registry manifests match SERVER_VERSION', () => {
     const manifestPaths = [
       'server.json',
