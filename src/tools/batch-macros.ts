@@ -822,6 +822,116 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         }
         return;
       }
+      case 'ridge_layer': {
+        const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+        const prefix = String(op.name ?? p.name ?? `ridge${index}`);
+        const baseY = num(p.baseY, 460);
+        const crestColor = String(p.crestColor ?? '#1e293b');
+        const mistColor = String(p.mistColor ?? '#64748b');
+        const mistHeight = Math.max(0, num(p.mistHeight, 72));
+        const fogOpacity = Math.max(0, Math.min(1, num(p.fogOpacity, 0.42)));
+        const dur = Math.max(0.4, num(op.duration ?? p.duration, 4));
+        const reflectSpec = p.reflect && typeof p.reflect === 'object' ? p.reflect : (props.reflect && typeof props.reflect === 'object' ? props.reflect : undefined);
+
+        const rawPeaks = Array.isArray(p.peaks) && p.peaks.length >= 2
+          ? p.peaks
+          : [[0, 320], [320, 240], [640, 290], [960, 220], [1280, 310]];
+        const pts: number[][] = [];
+        for (const item of rawPeaks) {
+          const pt = point(item, { x: 0, y: 300 });
+          pts.push([round(pt.x), round(pt.y)]);
+        }
+        pts.sort((a, b) => a[0]! - b[0]!);
+        const curve = catmullRomPoints(pts, 6);
+        const firstX = curve[0]![0]!;
+        const lastX = curve[curve.length - 1]![0]!;
+
+        const yAtX = (x: number): number => {
+          for (let ci = 0; ci < curve.length - 1; ci++) {
+            const p0 = curve[ci]!;
+            const p1 = curve[ci + 1]!;
+            if (x >= p0[0]! && x <= p1[0]!) {
+              const span = p1[0]! - p0[0]!;
+              const f = span > 1e-6 ? (x - p0[0]!) / span : 0;
+              return p0[1]! + (p1[1]! - p0[1]!) * f;
+            }
+          }
+          return curve[curve.length - 1]![1]!;
+        };
+
+        // 1. Aerial-perspective ridge polygon
+        element(out, slots, tag, 'poly', 'path', null, {
+          segments: [...curve, [lastX, round(baseY)], [firstX, round(baseY)]],
+          closed: true, smooth: false,
+          fillColor: `linear(180deg, ${crestColor}, ${mistColor})`,
+          strokeWidth: 0,
+          opacity: num(p.opacity, 1),
+          ...(reflectSpec ? { reflect: reflectSpec } : {}),
+        }, `${prefix}-poly`, { keyframes: null, loop: false, timeOffset: 0 });
+
+        // 2. Optional sunlit/snow upper-crest highlight
+        if (typeof p.snowColor === 'string' && p.snowColor) {
+          element(out, slots, tag, 'snow', 'path', null, {
+            segments: curve, closed: false, smooth: false,
+            strokeColor: p.snowColor, strokeWidth: num(p.snowWidth, 2.5),
+            strokeCap: 'round', opacity: num(p.snowOpacity, 0.45),
+          }, `${prefix}-snow`, { keyframes: null, loop: false, timeOffset: 0 });
+        }
+
+        // 3. Optional merged conifer skyline silhouette in 1 compound SVG pathData op
+        const trees = p.trees && typeof p.trees === 'object' ? (p.trees as Record<string, unknown>) : null;
+        if (trees) {
+          const count = Math.max(1, Math.min(80, Math.trunc(num(trees.count, 24))));
+          const thBase = Math.max(6, num(trees.height, 22));
+          const treeColor = String(trees.color ?? crestColor);
+          const seed = num(trees.seed, index + 1);
+          const hash = (k: number) => {
+            const s = Math.sin(seed * 127.1 + k * 311.7) * 43758.5453;
+            return s - Math.floor(s);
+          };
+          const segs: string[] = [];
+          const spanX = Math.max(40, lastX - firstX - 36);
+          for (let ti = 0; ti < count; ti++) {
+            const frac = count === 1 ? 0.5 : ti / (count - 1);
+            const tx = round(firstX + 18 + frac * spanX + (hash(ti * 3 + 1) - 0.5) * (spanX / count) * 0.6);
+            const ty = round(yAtX(tx));
+            const hTree = round(thBase * (0.65 + hash(ti * 3 + 2) * 0.75));
+            const wHalf = round(Math.max(2.5, hTree * (0.24 + hash(ti * 3 + 3) * 0.08)));
+            segs.push(`M ${tx} ${round(ty - hTree)} L ${round(tx + wHalf)} ${round(ty + 3)} L ${round(tx - wHalf)} ${round(ty + 3)} Z`);
+          }
+          element(out, slots, tag, 'trees', 'path', null, {
+            pathData: segs.join(' '),
+            fillColor: treeColor, strokeWidth: 0,
+            ...(reflectSpec ? { reflect: reflectSpec } : {}),
+          }, `${prefix}-trees`, { keyframes: null, loop: false, timeOffset: 0 });
+        }
+
+        // 4. Optional soft horizontal base mist band with optional slow drift
+        if (fogOpacity > 0 && mistHeight > 0) {
+          const mHex3 = /^#([0-9a-f]{3})$/i.exec(mistColor.trim());
+          const mHex6 = /^#([0-9a-f]{6})$/i.exec(mistColor.trim());
+          let mistGrad = `linear(180deg, rgba(255,255,255,0), ${mistColor}, rgba(255,255,255,0))`;
+          if (mHex3 || mHex6) {
+            const hx = mHex6 ? mHex6[1]! : mHex3![1]!.split('').map((c) => c + c).join('');
+            const r = parseInt(hx.slice(0, 2), 16), g = parseInt(hx.slice(2, 4), 16), b = parseInt(hx.slice(4, 6), 16);
+            mistGrad = `linear(180deg, rgba(${r},${g},${b},0), rgba(${r},${g},${b},${fogOpacity}), rgba(${r},${g},${b},0))`;
+          }
+          const mistW = round(Math.max(200, lastX - firstX + 120));
+          const mistX = round((firstX + lastX) * 0.5);
+          const mistY = round(baseY - mistHeight * 0.28);
+          const driftX = num(p.driftX, 24);
+          element(out, slots, tag, 'mist', 'rectangle', { x: mistX, y: mistY }, {
+            width: mistW, height: round(mistHeight),
+            fillColor: mistGrad, strokeWidth: 0,
+          }, `${prefix}-mist`, {
+            keyframes: Math.abs(driftX) > 0.1
+              ? [{ time: 0, properties: { x: mistX } }, { time: round(dur), properties: { x: round(mistX + driftX) }, easing: 'linear' }]
+              : null,
+            loop: false, timeOffset: 0,
+          });
+        }
+        return;
+      }
       case 'grid': {
         const rows = Math.trunc(num(op.rows, 1));
         const cols = Math.trunc(num(op.cols, 1));
@@ -986,7 +1096,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
 /** True when any op is a macro, so the handler can say the batch was expanded. */
 export function hasBatchMacros(ops: readonly Op[]): boolean {
-  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark'].includes(String(op.type)));
+  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark', 'ridge_layer'].includes(String(op.type)));
 }
 
 /**

@@ -2569,7 +2569,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'apply_mask', 'apply_effect', 'add_filter',
   'play_timeline',
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
-  'kpi_card', 'chart', 'wordmark',
+  'kpi_card', 'chart', 'wordmark', 'ridge_layer',
   'timeline', 'pattern',
 ]).describe('Type of batch operation');
 

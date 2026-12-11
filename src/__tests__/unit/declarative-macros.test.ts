@@ -176,5 +176,44 @@ describe('declarative batch macros & line/reflect normalization', () => {
     });
     expect(CREATE_KNOWN_KEYS.has('reflect')).toBe(true);
     expect(CREATE_KNOWN_KEYS.has('waterReflect')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('shaderSunY')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('shaderRayCount')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('shaderRayColor')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('shaderCoreColor')).toBe(true);
+    expect(CREATE_KNOWN_KEYS.has('shaderSpread')).toBe(true);
+  });
+
+  it('expands ridge_layer with aerial gradient, snow rim, compound trees pathData, mist drift, and reflect', () => {
+    const ops = [
+      {
+        type: 'ridge_layer',
+        name: 'ridge-mid',
+        duration: 4,
+        params: {
+          baseY: 460,
+          peaks: [[0, 340], [380, 240], [820, 275], [1280, 330]],
+          crestColor: '#2d3a54',
+          mistColor: '#9fb4c7',
+          snowColor: '#e2e8f0',
+          trees: { count: 18, color: '#1a2335', height: 22 },
+          reflect: { horizonY: 460, opacity: 0.28, scaleY: -0.5 },
+          driftX: 30,
+        },
+      },
+    ];
+    expect(hasBatchMacros(ops)).toBe(true);
+    const expanded = expandBatchMacros(ops);
+    const poly = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'ridge-mid-poly');
+    const snow = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'ridge-mid-snow');
+    const trees = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'ridge-mid-trees');
+    const mist = expanded.find((o) => o.type === 'create' && (o.properties as Record<string, unknown>)?.name === 'ridge-mid-mist');
+
+    expect(poly?.position).toBeUndefined();
+    expect((poly?.properties as Record<string, unknown>)?.fillColor).toBe('linear(180deg, #2d3a54, #9fb4c7)');
+    expect((poly?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 460, opacity: 0.28, scaleY: -0.5 });
+    expect(snow?.position).toBeUndefined();
+    expect((trees?.properties as Record<string, unknown>)?.pathData).toContain('M ');
+    expect((trees?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 460, opacity: 0.28, scaleY: -0.5 });
+    expect((mist?.properties as Record<string, unknown>)?.fillColor).toContain('rgba(159,180,199,');
   });
 });
