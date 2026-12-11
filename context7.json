@@ -17,7 +17,7 @@
   ],
   "rules": [
     "Install PinePaper's MIT agent skills before authoring scenes (`npx skills add pinepaper/mcp-server`, or read `skill://<name>/SKILL.md` over MCP).",
-    "Use `minimal` + `compact` toolkit mode (default, 20 tools) or `lane` scripted mode (8 tools), and load specialized tools on demand with `pinepaper_set_toolkit` instead of requesting verbose schemas upfront.",
+    "Use `minimal` + `compact` toolkit mode (default, 20 tools) or `lane` scripted mode (8 tools plus `pinepaper_set_toolkit`), and load specialized tools on demand with `pinepaper_set_toolkit` instead of requesting verbose schemas upfront.",
     "For batch CLI rendering or multi-clip pipelines, prefer declarative `.batch.json` scenes with `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm -o out.mp4` to reuse a persistent headless Chrome daemon.",
     "Run pre-flight checks (`pinepaper_lint_scene` and multi-timestamp `pinepaper_capture_frames`) before final video exports to confirm layout bounds and animation motion.",
     "For dark-gradient masters without banding, export with `--encoder x265-10bit --bit-depth 10 --color-space bt709`."

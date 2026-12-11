@@ -1,6 +1,6 @@
 /**
  * THE AGENT LANE (PINEPAPER_TOOLKIT=lane): eight tools that build, animate, pattern, export and check a scene, give it
- * timed or clicked events, and start it over, with
+ * timed or clicked events, and start it over, plus pinepaper_set_toolkit to load more tools onto it, with
  * the lessons an agent otherwise learns by failing folded into the descriptions of the tools they belong to.
  *
  * Why it exists: an agent given the default surface loads ~170 tool schemas and can still need a
@@ -23,6 +23,8 @@ import { ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
  * added the two after them, appended so nothing a lane client had moves: events (timed and clicked; their reactions
  * ride in the batch as relation ops) and clearing (start over, so a replay gets the same ids). #36 appended custom
  * relations: one definition drives many items, and a parameter edit is one call instead of a keyframe rebuild.
+ * pinepaper_set_toolkit is appended last: a client offers the model only listed tools, so without it on the list an
+ * agent on the lane could not load the tools a skill names. Its lane schema is `load` alone.
  */
 export const LANE_TOOL_NAMES = [
   'pinepaper_agent_batch_execute', // create / batch, with names
@@ -33,13 +35,14 @@ export const LANE_TOOL_NAMES = [
   'pinepaper_event',               // events: timed (at) or fired by a click / key (O10)
   'pinepaper_clear_canvas',        // start over (O10)
   'pinepaper_register_custom_relation', // a motion of your own, bound in the batch (mcp-server#36)
+  'pinepaper_set_toolkit',         // load more tools onto the lane: a skill's load list (the only way to reach them)
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
 const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear (default), easeIn, easeOut, easeInOut, easeOutBack, easeInOutCubic, easeOutBounce, spring, hold. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd (0→1).`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files in minimal round-trips.
+export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (9 tools): build animated scenes on a live canvas and export files in minimal round-trips.
 
 WORKFLOW (1-call pipeline):
 1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops. Skip reading mcp.json or inspecting bin/.
@@ -48,7 +51,7 @@ WORKFLOW (1-call pipeline):
 Craft & Prompt fidelity: NEVER add titles/captions/labels unless explicitly asked. Left-aligned labels: set justification:"left" and anchor:"top-left". Dashboards: asymmetric bento hierarchy, circular arc gauges, staggered entrances, and native trimEnd (0→1) or dashArray/dashOffset line draw-on curves (no solid opaque curtain rectangles hiding charts).
 Scenic motion, Color-Temperature Counterpoint & tactile craft: pair generous parallax drift (mist-* 120–220px, cloud-* 60–110px, active rain/snow/birds/waves) with camera_animates (zoom 1→1.055, subtle focus pan). Anchor dusk/twilight/dawn horizons with a warm post-sunset / coral-amber / rose-gold glow contrasting cool indigo skies and multi-hue luminous ribbons; give terrain/architecture two-tone lit vs shadow directional facets, and reflect BOTH silhouettes and warm+cool sky glow inverted on calm water with fine horizontal ripple streaks (blendMode:"screen"). Prefer elliptical radial(...) halos over stacking many blur filters at 1080p. For editorial/architectural kinetic typography, layer tactile surface textures (fine parallel wood-grain strokes, create_many stone/terrazzo speckles, architectural shadow planes) with staggered letter/rule choreography.
 Use relation ops (camera_animates, time_expression, or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for smooth motion, and pinepaper_event + pinepaper_clear_canvas only for standalone events/resets.
-Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
+Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. MORE TOOLS (characters, maps, diagrams, audio, a skill's list): pinepaper_set_toolkit {"load":["map"]} adds a tool group or a tool by name to this lane at once.`;
 
 interface LaneTool {
   description: string;
@@ -286,6 +289,18 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
         only: { type: 'string', enum: ['edit'] },
         withSource: { type: 'boolean' },
       },
+    },
+  },
+
+  pinepaper_set_toolkit: {
+    description: `Add tools to this lane for the session; the list updates at once. load: tool groups or tools by name (a skill's SKILL.md gives its list). An unknown name refuses the whole call.
+EXAMPLE: {"load":["map","diagram"]}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        load: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['load'],
     },
   },
 };
