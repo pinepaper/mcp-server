@@ -374,16 +374,16 @@ export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_li
 export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: 1-call pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). <=30 ops inline; >30 ops: write scene.batch.json+operationsFile. Check sheet.png.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
-  pinepaper_agent_batch_execute: `Ops (set colors/fonts); canvas: set_canvas_size{width,height}, set_background{backgroundColor}:
-{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","duration":1.4,"params":{"label":"KPI","value":99.4,"decimals":1,"suffix":"%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99.4}}}
-{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","duration":1.6,"params":{"title":"T","xLabels":["0h","12h"],"yUnit":"k","series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"94"}]}}
-{"type":"wordmark","position":[640,360],"name":"w","duration":2.2,"params":{"eyebrow":"ED","text":"KRONO","fontSize":96,"color":"#fff","accentColor":"#f59e0b","replaceChar":"O","emblem":"watch_dial","tagline":"CH","beats":[{"text":"B1","bg":"#78350f","duration":0.5}]}}
-{"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#94a3b8","trees":{"count":24,"color":"#0f172a"},"reflect":{"horizonY":460}}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":280},"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"shaderRayCount":10,"width":1280,"height":560,"name":"s"}}
+  pinepaper_agent_batch_execute: `Ops:set_canvas_size{width,height},set_background{backgroundColor}:
+{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","duration":1,"params":{"label":"KPI","at":0.1,"value":99.4,"decimals":1,"suffix":"%","delta":"+9%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99.4}}}
+{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","duration":2,"params":{"title":"T","xLabels":["0","9"],"yUnit":"k","series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"9"}]}}
+{"type":"wordmark","position":[104,240],"name":"w","duration":2,"params":{"eyebrow":"ED","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#f59e0b","replaceChar":"O","emblem":"lens","tagline":"CH","beats":[{"text":"B1","bg":"#1e293b","duration":0.5}]}}
+{"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","trees":{"count":20,"color":"#111"},"reflect":{"horizonY":460}}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":280},"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"shaderRayCount":9,"width":1280,"height":560}}
 {"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true,"name":"w2"}}
 {"type":"create","itemType":"path","properties":{"segments":[[-18,4],[0,-10],[18,4]],"fillColor":"#fff","flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":120},"vars":{"x":980},"duration":3.5,"at":0.2}]}
-viz:ring|dots|bars;emblem:watch_dial|lens|rings;ridge:+snowColor/fogOpacity;line:x1..y2.`,
+{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":120},"vars":{"x":980},"duration":3,"at":0.2}]}
+viz:ring|dots|bars|sparkline|progress;layout:editorial;emblem:watch_dial|lens|rings;ridge:+snowColor;line:x1..y2.`,
   pinepaper_lint_scene: `Read-only lint.`,
 };
 
