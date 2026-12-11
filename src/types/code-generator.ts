@@ -758,6 +758,9 @@ function generateCreateItemCode(
   const textTabular = itemType === 'text' && wantsTabular(createProps) === true;
   const textTypography = itemType === 'text' ? typographyRequest(createProps) : [];
   const createFillOpacity = createProps.fillOpacity !== undefined;
+  const createFlap = createProps.flap !== undefined ? createProps.flap : createProps.wingFlap;
+  delete createProps.flap;
+  delete createProps.wingFlap;
   const textStrokePos = itemType === 'text' ? takeStrokePosition(createProps, false) : null;
   const params: Record<string, unknown> = {
     ...(omitXY ? {} : { x: position.x, y: position.y }),
@@ -1094,6 +1097,10 @@ const __scale = (function(it) {
   // selectable / isDraggable / isDecorative live on item.data, not in params.
   if (dataFlags && Object.keys(dataFlags).length > 0) {
     code += `\nif (item.data) Object.assign(item.data, ${jsLiteral(dataFlags)});`;
+  }
+  if (createFlap !== undefined && createFlap !== false && createFlap !== null) {
+    const normalizedFlap = createFlap === true ? {} : createFlap;
+    code += `\nif (item && item.data) item.data.wingFlap = ${jsLiteral(normalizedFlap)};`;
   }
 
   // Add dynamic content support for text items

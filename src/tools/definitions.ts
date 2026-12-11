@@ -701,8 +701,10 @@ SHADER (itemType 'shader') — a lit surface, drawn per pixel:
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
 - shaderPalette: 0 day | 1 low sun | 2 night
+- shaderSpeed: optional time multiplier; shaderTint: "#rrggbb"; shaderHorizonColor / shaderMidColor / shaderDeepColor / shaderGlintColor (water colors); shaderOffsetX (-1..1) or shaderSunX (0..1) aligns the sun shimmer column; shaderStyle: "swell" for legacy pixel swell
 - behind: true draws it UNDER the vector art, which is what scenery needs —
   a sea the boats float ON rather than a sheen laid over them. Default false.
+- PATH flapping (itemType 'path'): pass flap: true | { speed?, amplitude?, phase? } on open/closed bird silhouettes to articulate wingtips smoothly per frame (never animate scaleY on birds, which collapses or flips them upside down).
 
 FIELD (itemType 'field') — one expression, many marks. The generative form:
 a whole surface as a function of the sample index and the clock, rather than
