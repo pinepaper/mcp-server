@@ -30,6 +30,11 @@ export type StudioEncoderOutcome = BitrateCapOutcome & {
   studioEncoder?: 'x264' | 'x265' | TenBitDeliveryEncoder;
   crf?: number;
   preset?: string;
+  /**
+   * A 10-bit request only: bits per sample of the delivered file and of the picture the encoder read (the browser's
+   * intermediate MP4, or 10 for raw 10-bit frames), from ffprobe. `delivered` is null when no file was delivered.
+   */
+  bitDepth?: { asked: 10; delivered: number | null; source: number | null };
 };
 
 interface ProbeFacts {
@@ -152,11 +157,15 @@ function toDeliveredSummary(o: ProbeFacts, wantCodec: 'h264' | 'hevc'): Delivere
 
 const TEN_BIT_CODECS = new Set(['hevc10', 'h265-10bit', 'hevc-10bit']);
 const VAAPI_DEVICE_PATH = '/dev/dri/renderD128';
+/** How long the one-frame test encode of a hardware encoder may take before the encoder is taken as unusable. */
+const HW_TRIAL_TIMEOUT_MS = 15_000;
 
 let hwProbeCached: { platform: string; encodersOut: string } | null = null;
+let hwTrialCache = new Map<string, Promise<HardwareStatus>>();
 /** Reset cached VideoToolbox / hardware HEVC availability (for unit tests). */
 export function resetHardwareHevcCacheForTests(): void {
   hwProbeCached = null;
+  hwTrialCache = new Map();
 }
 
 /** @deprecated Use `resetHardwareHevcCacheForTests` instead. */
@@ -182,16 +191,77 @@ async function readFfmpegEncodersList(): Promise<string> {
   return encodersOut;
 }
 
-/** Probe whether a specific hardware HEVC encoder is supported by the host + FFmpeg. */
-export async function isHardwareEncoderAvailable(encoder: HardwareHevcEncoderChoice): Promise<boolean> {
+/** Whether a hardware encoder can be used here; `why` is set when FFmpeg lists it but it could not encode a test frame. */
+type HardwareStatus = { ok: true } | { ok: false; why?: string };
+
+/**
+ * The first line of FFmpeg's error output, which names the cause ("Cannot load libcuda.so.1", "Unknown encoder
+ * 'libx265'"); the last line is usually a consequence ("Nothing was written into output file"). The pointer address in
+ * a `[hevc_nvenc @ 0x...]` prefix is dropped.
+ */
+function ffmpegReason(stderr: string): string {
+  const line = stderr.split('\n').map((l) => l.trim()).find((l) => l !== '');
+  return line ? line.replace(/ @ 0x[0-9a-f]+\]/i, ']') : 'no reason given';
+}
+
+/**
+ * The one-frame test encode that decides whether a listed NVENC or VA-API encoder works on this machine: the codec
+ * settings of a real encode (Main 10 from 10-bit input), one black frame made by FFmpeg's own `color` source, written
+ * to the null muxer. No file is read or written. Exposed for unit tests.
+ */
+export function buildHardwareTrialArgs(encoder: 'hevc-nvenc-10bit' | 'hevc-vaapi-10bit'): string[] {
+  const hw = buildHardwareCodecVector(encoder, 18, false, undefined);
+  // VA-API converts and uploads in a filter (`-vf format=p010,hwupload`): here that chain follows the source in one graph.
+  const vf = hw.codecArgs.indexOf('-vf');
+  const chain = vf >= 0 ? `,${hw.codecArgs[vf + 1]}` : '';
+  const codecArgs = vf >= 0 ? [...hw.codecArgs.slice(0, vf), ...hw.codecArgs.slice(vf + 2)] : hw.codecArgs;
+  return [
+    '-v', 'error',
+    '-nostdin',
+    ...hw.preInputArgs,
+    '-filter_complex', `color=c=black:s=256x256:r=30${chain}`,
+    '-frames:v', '1',
+    ...codecArgs,
+    ...hw.pixFmtArgs,
+    '-f', 'null',
+    '-',
+  ];
+}
+
+/** Run the one-frame test encode once per process and encoder (concurrent callers share the run). */
+function hardwareTrial(encoder: 'hevc-nvenc-10bit' | 'hevc-vaapi-10bit'): Promise<HardwareStatus> {
+  const key = `${process.platform}|${encoder}`;
+  let trial = hwTrialCache.get(key);
+  if (!trial) {
+    trial = runFfmpegTool('ffmpeg', buildHardwareTrialArgs(encoder), HW_TRIAL_TIMEOUT_MS)
+      .then((r): HardwareStatus => (r.ok ? { ok: true } : { ok: false, why: `a one-frame test encode failed: ${ffmpegReason(r.stderr)}` }))
+      .catch((e: unknown): HardwareStatus => ({ ok: false, why: `a one-frame test encode failed: ${e instanceof Error ? e.message : String(e)}` }));
+    hwTrialCache.set(key, trial);
+  }
+  return trial;
+}
+
+/**
+ * Whether a hardware HEVC encoder can be used here. FFmpeg lists `hevc_nvenc` and `hevc_vaapi` whenever it was built
+ * with them, whether or not the machine has the GPU or driver behind them, so a listed NVENC or VA-API encoder is
+ * chosen only after it encodes a test frame here. VideoToolbox is taken from the list on macOS.
+ */
+async function hardwareEncoderStatus(encoder: HardwareHevcEncoderChoice): Promise<HardwareStatus> {
   const encodersOut = await readFfmpegEncodersList();
   if (encoder === 'hevc-vt-10bit') {
-    return process.platform === 'darwin' && /\bhevc_videotoolbox\b/.test(encodersOut);
+    return process.platform === 'darwin' && /\bhevc_videotoolbox\b/.test(encodersOut) ? { ok: true } : { ok: false };
   }
   if (encoder === 'hevc-nvenc-10bit') {
-    return (process.platform === 'linux' || process.platform === 'win32') && /\bhevc_nvenc\b/.test(encodersOut);
+    if (!((process.platform === 'linux' || process.platform === 'win32') && /\bhevc_nvenc\b/.test(encodersOut))) return { ok: false };
+    return hardwareTrial(encoder);
   }
-  return process.platform === 'linux' && /\bhevc_vaapi\b/.test(encodersOut) && existsSync(VAAPI_DEVICE_PATH);
+  if (!(process.platform === 'linux' && /\bhevc_vaapi\b/.test(encodersOut) && existsSync(VAAPI_DEVICE_PATH))) return { ok: false };
+  return hardwareTrial(encoder);
+}
+
+/** Whether a hardware HEVC encoder can be used here: listed by FFmpeg on its platform and, for NVENC and VA-API, able to encode a test frame on this machine. */
+export async function isHardwareEncoderAvailable(encoder: HardwareHevcEncoderChoice): Promise<boolean> {
+  return (await hardwareEncoderStatus(encoder)).ok;
 }
 
 /** Probe the best hardware Main10 HEVC encoder for the current platform, or `null` to fall back to `libx265`. */
@@ -222,6 +292,38 @@ function crfToVtQuality(crf: number): number {
 export function isTenBitX265(encoder: StudioEncoderChoice | undefined, codec?: string): boolean {
   if (encoder === 'x265-10bit' || isHardwareHevcEncoder(encoder)) return true;
   return encoder === 'x265' && typeof codec === 'string' && TEN_BIT_CODECS.has(codec.toLowerCase());
+}
+
+/** Bits per sample of an FFmpeg pixel format (`yuv420p` 8, `yuv420p10le` and `p010le` 10), or null when there is none. */
+function pixelFormatBitDepth(pixFmt: string | null): number | null {
+  if (!pixFmt) return null;
+  const semiPlanar = /^p[0-4](\d\d)(?:le|be)?$/.exec(pixFmt);
+  if (semiPlanar) return Number(semiPlanar[1]);
+  const deep = /(\d+)(?:le|be)$/.exec(pixFmt);
+  const n = deep ? Number(deep[1]) : 8;
+  return n >= 9 && n <= 16 ? n : 8;
+}
+
+const CODEC_NAMES: Record<string, string> = { h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9' };
+
+/** A video stream in plain words, from ffprobe: "8-bit H.264 (High, yuv420p)". */
+function describeVideo(v: ProbeFacts): string {
+  const depth = pixelFormatBitDepth(v.pixFmt);
+  const codec = v.videoCodec ? (CODEC_NAMES[v.videoCodec] ?? v.videoCodec) : 'video of an unknown codec';
+  const detail = [v.profile, v.pixFmt].filter(Boolean).join(', ');
+  return `${depth !== null ? `${depth}-bit ` : ''}${codec}${detail ? ` (${detail})` : ''}`;
+}
+
+/** Why a file asked to be 10-bit HEVC is not one (null when it is): its codec, profile and pixel format, from ffprobe. */
+function notTenBit(o: ProbeFacts): string | null {
+  const depth = pixelFormatBitDepth(o.pixFmt);
+  const tenBitProfile = o.profile === null || /\b10\b|rext/i.test(o.profile);
+  return o.videoCodec === 'hevc' && depth !== null && depth >= 10 && tenBitProfile ? null : `the file is ${describeVideo(o)}, not 10-bit Main 10`;
+}
+
+/** The sentence a 10-bit file made from an 8-bit picture carries: what it holds, and how to get true 10-bit. */
+function eightBitSourceNote(source: ProbeFacts): string {
+  return ` The source was the browser's ${describeVideo(source)} intermediate, so this Main 10 file carries ${pixelFormatBitDepth(source.pixFmt)}-bit source precision. For true 10-bit, export with bitDepth: 10 (CLI: --bit-depth 10), which streams 10-bit frames from the studio for a scene without sound.`;
 }
 
 const HW_FFMPEG_NAME: Record<HardwareHevcEncoderChoice, 'hevc_videotoolbox' | 'hevc_nvenc' | 'hevc_vaapi'> = {
@@ -341,9 +443,40 @@ export function buildStudioEncoderArgs(
   ];
 }
 
+type DeliveryEncoder = 'x264' | 'x265' | TenBitDeliveryEncoder;
+
+/** One FFmpeg encode, with its output read back and checked: the file, or why it was not kept (its output removed). */
+type EncodeAttempt =
+  | { ok: true; facts: ProbeFacts; elapsedMs: number }
+  | { ok: false; code: 'reencode_failed' | 'reencode_timeout' | 'reencode_rejected'; text: string; elapsedMs: number };
+
+/**
+ * Encode with `choice`. A hardware encoder that fails here, or makes a file that is not 10-bit, is followed by one more
+ * encode with libx265 Main 10 (where this FFmpeg has no libx265, that encode fails and says so).
+ */
+async function encodeWithSoftwareFallback<C extends DeliveryEncoder>(
+  choice: C,
+  attempt: (c: C | 'x265-10bit') => Promise<EncodeAttempt>,
+): Promise<{ result: EncodeAttempt; used: C | 'x265-10bit'; elapsedMs: number; hardwareFailure?: string }> {
+  const first = await attempt(choice);
+  if (first.ok || !isHardwareHevcEncoder(choice)) return { result: first, used: choice, elapsedMs: first.elapsedMs };
+  const second = await attempt('x265-10bit');
+  return { result: second, used: 'x265-10bit', elapsedMs: first.elapsedMs + second.elapsedMs, hardwareFailure: first.text };
+}
+
+/** For a 10-bit request that kept the browser's file: what that file is, said plainly. */
+function keptFileNote(v: ProbeFacts): string {
+  const depth = pixelFormatBitDepth(v.pixFmt);
+  return depth !== null && depth >= 10 ? ` That file is ${describeVideo(v)}.` : ` NOT 10-BIT: that file is ${describeVideo(v)}.`;
+}
+
 /**
  * Re-encode a saved MP4 with `libx264` or `libx265` via the user's FFmpeg when requested.
  * Returns `null` when `encoder` is omitted or `'browser'`.
+ *
+ * A 10-bit request is delivered as 10-bit only when ffprobe reads the encoded file as HEVC with a Main 10 profile and a
+ * 10-bit pixel format. A hardware encoder that fails, or makes anything else, is followed by libx265 Main 10; when no
+ * 10-bit file can be made, the browser's file stays and the note says what it is.
  */
 export async function reencodeWithStudioEncoder(
   filePath: string,
@@ -352,6 +485,7 @@ export async function reencodeWithStudioEncoder(
 ): Promise<StudioEncoderOutcome | null> {
   if (!req.encoder || req.encoder === 'browser') return null;
   const encoder = req.encoder;
+  const tenBit = isTenBitX265(encoder, req.codec);
   const skipped = (code: BitrateCapOutcome['code'], note: string): StudioEncoderOutcome => ({
     action: 'skipped',
     code,
@@ -362,6 +496,7 @@ export async function reencodeWithStudioEncoder(
     return skipped('format_unsupported', `encoder "${encoder}" supports MP4 only (got ${format})`);
   }
   let tmp: string | null = null;
+  let intermediate: ProbeFacts | null = null;
   try {
     if (!(await hasFfmpeg())) {
       return skipped('ffmpeg_unavailable', (await ffmpegUnavailableWhy()) ?? 'ffmpeg is unavailable');
@@ -371,82 +506,95 @@ export async function reencodeWithStudioEncoder(
       return skipped('file_unreadable', `ffprobe could not read the intermediate MP4 (${beforeProbe.reason})`);
     }
     const f = beforeProbe.facts;
+    intermediate = f;
     const before = measureBitrate(f);
     const sha = await sha256OfFile(filePath);
     const withBefore = before ? { ...before, sha256: sha.sha256 } : undefined;
     const dir = dirname(resolvePath(filePath));
-    tmp = join(dir, `${basename(filePath, extname(filePath))}.${encoder}.tmp.mp4`);
+    const work = join(dir, `${basename(filePath, extname(filePath))}.${encoder}.tmp.mp4`);
+    tmp = work;
 
     const hwEnv = (env('PINEPAPER_HEVC_HW') || '').trim().toLowerCase();
     const wantHwAuto = (hwEnv === '1' || hwEnv === 'true') && encoder === 'x265-10bit';
-    let effectiveEncoder: 'x264' | 'x265' | TenBitDeliveryEncoder = encoder;
+    let effectiveEncoder: DeliveryEncoder = encoder;
     let hwFallbackNote = '';
     if (isHardwareHevcEncoder(encoder)) {
-      if (await isHardwareEncoderAvailable(encoder)) {
+      const hw = await hardwareEncoderStatus(encoder);
+      if (hw.ok) {
         effectiveEncoder = encoder;
       } else {
         effectiveEncoder = 'x265-10bit';
-        hwFallbackNote = ` (${HW_FFMPEG_NAME[encoder]} unavailable; fell back to libx265 Main10)`;
+        hwFallbackNote = ` (${HW_FFMPEG_NAME[encoder]} unavailable${hw.why ? `: ${hw.why}` : ''}; fell back to libx265 Main10)`;
       }
     } else if (wantHwAuto) {
       effectiveEncoder = (await probeHardwareHevcEncoder()) ?? 'x265-10bit';
     }
 
-    const isHw = isHardwareHevcEncoder(effectiveEncoder);
-    const tenBit = isTenBitX265(effectiveEncoder, req.codec);
-    const useX265 = effectiveEncoder === 'x265' || effectiveEncoder === 'x265-10bit' || isHw;
+    // A hardware encoder and its libx265 fallback share these: both are HEVC, with the same CRF and preset defaults.
+    const useX265 = effectiveEncoder === 'x265' || effectiveEncoder === 'x265-10bit' || isHardwareHevcEncoder(effectiveEncoder);
     const defaultPreset = useX265 ? 'veryfast' : 'fast';
     const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : defaultPreset;
     const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : (useX265 ? 18 : 16);
     const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + Math.round((f.durationS ?? 0) * 5000)));
-    const args = buildStudioEncoderArgs(filePath, tmp, {
-      encoder: effectiveEncoder,
-      codec: req.codec,
-      crf,
-      preset,
-      bitrate: req.bitrate,
-      enforceBitrate: req.enforceBitrate,
-    });
-    const started = Date.now();
-    const enc = await runFfmpegTool('ffmpeg', args, timeout);
-    const elapsedMs = Date.now() - started;
-    if (!enc.ok) {
-      await unlink(tmp).catch(() => undefined);
-      const timedOut = elapsedMs >= timeout * 0.98;
+    const expectedCodec = useX265 ? 'hevc' : 'h264';
+
+    const attempt = async (choice: DeliveryEncoder): Promise<EncodeAttempt> => {
+      const args = buildStudioEncoderArgs(filePath, work, {
+        encoder: choice,
+        codec: req.codec,
+        crf,
+        preset,
+        bitrate: req.bitrate,
+        enforceBitrate: req.enforceBitrate,
+      });
+      const started = Date.now();
+      const enc = await runFfmpegTool('ffmpeg', args, timeout);
+      const elapsedMs = Date.now() - started;
+      if (!enc.ok) {
+        await unlink(work).catch(() => undefined);
+        return { ok: false, code: elapsedMs >= timeout * 0.98 ? 'reencode_timeout' : 'reencode_failed', text: `FFmpeg ${choice} encode failed (${ffmpegReason(enc.stderr)})`, elapsedMs };
+      }
+      const discard = async (why: string): Promise<EncodeAttempt> => {
+        await unlink(work).catch(() => undefined);
+        return { ok: false, code: 'reencode_rejected', text: `FFmpeg ${choice} output was discarded (${why})`, elapsedMs };
+      };
+      const outProbe = await probeMp4(work);
+      if (!outProbe.ok) return discard(`ffprobe could not read result: ${outProbe.reason}`);
+      const o = outProbe.facts;
+      if (o.videoCodec !== expectedCodec) return discard(`video codec was ${o.videoCodec ?? 'unknown'}, expected ${expectedCodec}`);
+      if (f.width && o.width && o.width !== f.width) return discard(`width ${o.width} != ${f.width}`);
+      if (f.height && o.height && o.height !== f.height) return discard(`height ${o.height} != ${f.height}`);
+      if (f.frames !== null && o.frames !== null && o.frames !== f.frames) return discard(`frame count ${o.frames} != ${f.frames}`);
+      if (o.bytes <= 0) return discard('empty output file');
+      const notTen = tenBit ? notTenBit(o) : null;
+      if (notTen) return discard(notTen);
+      return { ok: true, facts: o, elapsedMs };
+    };
+
+    const run = await encodeWithSoftwareFallback<DeliveryEncoder>(effectiveEncoder, attempt);
+    const elapsedMs = run.elapsedMs;
+    if (run.hardwareFailure) hwFallbackNote = ` (${run.hardwareFailure}; fell back to libx265 Main10)`;
+    const sourceDepth = pixelFormatBitDepth(f.pixFmt);
+    if (!run.result.ok) {
+      const failed = run.result;
+      tmp = null;
       return {
         action: 'kept-original',
-        code: timedOut ? 'reencode_timeout' : 'reencode_failed',
+        code: failed.code,
         studioEncoder: encoder,
         before: withBefore,
         elapsedMs,
-        note: `FFmpeg ${encoder} encode failed (${enc.stderr.trim().split('\n').pop() || 'no reason given'}). Delivered the browser's intermediate MP4 unchanged.`,
+        ...(tenBit ? { bitDepth: { asked: 10 as const, delivered: sourceDepth, source: sourceDepth } } : {}),
+        note: `${run.hardwareFailure ? `${run.hardwareFailure}; ${failed.text}` : `${failed.text}${hwFallbackNote}`}. Delivered the browser's intermediate MP4 unchanged.${tenBit ? keptFileNote(f) : ''}`,
       };
     }
+    effectiveEncoder = run.used;
+    const o = run.result.facts;
 
-    const outProbe = await probeMp4(tmp);
-    const expectedCodec = useX265 ? 'hevc' : 'h264';
-    const reject = async (why: string): Promise<StudioEncoderOutcome> => {
-      if (tmp) await unlink(tmp).catch(() => undefined);
-      return {
-        action: 'kept-original',
-        code: 'reencode_rejected',
-        studioEncoder: encoder,
-        before: withBefore,
-        elapsedMs,
-        note: `FFmpeg ${encoder} output was discarded (${why}). Delivered the browser's intermediate MP4 unchanged.`,
-      };
-    };
-    if (!outProbe.ok) return reject(`ffprobe could not read result: ${outProbe.reason}`);
-    const o = outProbe.facts;
-    if (o.videoCodec !== expectedCodec) return reject(`video codec was ${o.videoCodec ?? 'unknown'}, expected ${expectedCodec}`);
-    if (f.width && o.width && o.width !== f.width) return reject(`width ${o.width} != ${f.width}`);
-    if (f.height && o.height && o.height !== f.height) return reject(`height ${o.height} != ${f.height}`);
-    if (f.frames !== null && o.frames !== null && o.frames !== f.frames) return reject(`frame count ${o.frames} != ${f.frames}`);
-    if (o.bytes <= 0) return reject('empty output file');
-
-    await rename(tmp, filePath);
+    await rename(work, filePath);
     tmp = null;
 
+    const isHw = isHardwareHevcEncoder(effectiveEncoder);
     const after = measureBitrate(o);
     const mbps = (bps: number) => `${(bps / 1e6).toFixed(bps < 1e7 ? 2 : 1)} Mbps`;
     const capBps = req.enforceBitrate && validCap(req.bitrate) ? req.bitrate : undefined;
@@ -461,6 +609,8 @@ export async function reencodeWithStudioEncoder(
     const encoderLabel: 'libx264' | 'libx265' | 'libx265-10bit' | 'hevc_videotoolbox' | 'hevc_nvenc' | 'hevc_vaapi' = isHw
       ? HW_FFMPEG_NAME[effectiveEncoder as HardwareHevcEncoderChoice]
       : tenBit ? 'libx265-10bit' : (useX265 ? 'libx265' : 'libx264');
+    // A Main 10 file encoded from the browser's 8-bit intermediate holds 8-bit picture detail: said, with the way to 10-bit.
+    const sourceNote = tenBit && sourceDepth !== null && sourceDepth < 10 ? eightBitSourceNote(f) : '';
     return {
       action: 'reencoded',
       code: 'reencoded',
@@ -472,10 +622,12 @@ export async function reencodeWithStudioEncoder(
       after: afterOut,
       encoder: encoderLabel,
       delivered: toDeliveredSummary(o, expectedCodec),
+      ...(tenBit ? { bitDepth: { asked: 10 as const, delivered: pixelFormatBitDepth(o.pixFmt), source: sourceDepth } } : {}),
       elapsedMs,
-      note: isHw
+      note: (isHw
         ? `Encoded with FFmpeg (${encoderLabel} HW main10, q=${effectiveEncoder === 'hevc-vt-10bit' ? crfToVtQuality(crf) : crf}, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`
-        : `Encoded with FFmpeg (${encoderLabel}, preset ${preset}, crf ${crf}, aq-mode=3, ${tenBit ? 'yuv420p10le ' : ''}bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''})${hwFallbackNote} -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`,
+        : `Encoded with FFmpeg (${encoderLabel}, preset ${preset}, crf ${crf}, aq-mode=3, ${tenBit ? 'yuv420p10le ' : ''}bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''})${hwFallbackNote} -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`)
+        + sourceNote,
     };
   } catch (e) {
     if (tmp) await unlink(tmp).catch(() => undefined);
@@ -483,7 +635,7 @@ export async function reencodeWithStudioEncoder(
       action: 'kept-original',
       code: 'reencode_failed',
       studioEncoder: encoder,
-      note: `FFmpeg ${encoder} encode threw (${e instanceof Error ? e.message : String(e)}). Delivered the browser's intermediate MP4 unchanged.`,
+      note: `FFmpeg ${encoder} encode threw (${e instanceof Error ? e.message : String(e)}). Delivered the browser's intermediate MP4 unchanged.${tenBit && intermediate ? keptFileNote(intermediate) : ''}`,
     };
   }
 }
@@ -585,6 +737,9 @@ export function buildRawYuv10BitEncoderArgs(
 
 /**
  * Encode a streamed raw `yuv420p10le` file directly into a Main10 HEVC MP4 without an 8-bit intermediate.
+ *
+ * The file is kept only when ffprobe reads it as 10-bit HEVC (Main 10, a 10-bit pixel format). A hardware encoder that
+ * fails, or makes anything else, is followed by libx265 Main 10; when no 10-bit file can be made, nothing is kept.
  */
 export async function encodeRawYuv10BitToMp4(
   rawYuvPath: string,
@@ -605,57 +760,59 @@ export async function encodeRawYuv10BitToMp4(
   let effectiveEncoder: TenBitDeliveryEncoder = requestedEncoder;
   let hwFallbackNote = '';
   if (isHardwareHevcEncoder(requestedEncoder)) {
-    if (await isHardwareEncoderAvailable(requestedEncoder)) {
+    const hw = await hardwareEncoderStatus(requestedEncoder);
+    if (hw.ok) {
       effectiveEncoder = requestedEncoder;
     } else {
       effectiveEncoder = 'x265-10bit';
-      hwFallbackNote = ` (${HW_FFMPEG_NAME[requestedEncoder]} unavailable; fell back to libx265 Main10)`;
+      hwFallbackNote = ` (${HW_FFMPEG_NAME[requestedEncoder]} unavailable${hw.why ? `: ${hw.why}` : ''}; fell back to libx265 Main10)`;
     }
   } else if (wantHwAuto) {
     effectiveEncoder = (await probeHardwareHevcEncoder()) ?? 'x265-10bit';
   }
-  const isHw = isHardwareHevcEncoder(effectiveEncoder);
   const preset = req.preset && ALLOWED_PRESETS.has(req.preset) ? req.preset : 'veryfast';
   const crf = typeof req.crf === 'number' && Number.isFinite(req.crf) ? Math.max(0, Math.min(51, Math.round(req.crf))) : 18;
   const estDuration = req.fps > 0 ? Math.max(1, 5) : 5;
   const timeout = Math.min(MAX_ENCODE_TIMEOUT_MS, Math.max(MIN_ENCODE_TIMEOUT_MS, MIN_ENCODE_TIMEOUT_MS + estDuration * 5000));
-  const args = buildRawYuv10BitEncoderArgs(rawYuvPath, outputPath, { ...req, encoder: effectiveEncoder });
-  const started = Date.now();
-  const enc = await runFfmpegTool('ffmpeg', args, timeout);
-  const elapsedMs = Date.now() - started;
-  if (!enc.ok) {
-    await unlink(outputPath).catch(() => undefined);
-    const timedOut = elapsedMs >= timeout * 0.98;
+
+  const attempt = async (choice: TenBitDeliveryEncoder): Promise<EncodeAttempt> => {
+    const args = buildRawYuv10BitEncoderArgs(rawYuvPath, outputPath, { ...req, encoder: choice });
+    const started = Date.now();
+    const enc = await runFfmpegTool('ffmpeg', args, timeout);
+    const elapsedMs = Date.now() - started;
+    if (!enc.ok) {
+      await unlink(outputPath).catch(() => undefined);
+      return { ok: false, code: elapsedMs >= timeout * 0.98 ? 'reencode_timeout' : 'reencode_failed', text: `FFmpeg ${choice} raw YUV encode failed (${ffmpegReason(enc.stderr)})`, elapsedMs };
+    }
+    const discard = async (why: string): Promise<EncodeAttempt> => {
+      await unlink(outputPath).catch(() => undefined);
+      return { ok: false, code: 'reencode_rejected', text: `FFmpeg ${choice} output was discarded (${why})`, elapsedMs };
+    };
+    const outProbe = await probeMp4(outputPath);
+    if (!outProbe.ok) return discard(`ffprobe could not read result: ${outProbe.reason}`);
+    const o = outProbe.facts;
+    if (o.videoCodec !== 'hevc' || o.bytes <= 0) return discard(`unexpected codec ${o.videoCodec ?? 'unknown'} or empty file`);
+    const notTen = notTenBit(o);
+    if (notTen) return discard(notTen);
+    return { ok: true, facts: o, elapsedMs };
+  };
+
+  const run = await encodeWithSoftwareFallback<TenBitDeliveryEncoder>(effectiveEncoder, attempt);
+  const elapsedMs = run.elapsedMs;
+  if (run.hardwareFailure) hwFallbackNote = ` (${run.hardwareFailure}; fell back to libx265 Main10)`;
+  if (!run.result.ok) {
     return {
       action: 'kept-original',
-      code: timedOut ? 'reencode_timeout' : 'reencode_failed',
-      studioEncoder: effectiveEncoder,
+      code: run.result.code,
+      studioEncoder: run.used,
       elapsedMs,
-      note: `FFmpeg ${effectiveEncoder} raw YUV encode failed (${enc.stderr.trim().split('\n').pop() || 'no reason given'}).`,
+      bitDepth: { asked: 10, delivered: null, source: 10 },
+      note: `${run.hardwareFailure ? `${run.hardwareFailure}; ${run.result.text}` : `${run.result.text}${hwFallbackNote}`}.`,
     };
   }
-  const outProbe = await probeMp4(outputPath);
-  if (!outProbe.ok) {
-    await unlink(outputPath).catch(() => undefined);
-    return {
-      action: 'kept-original',
-      code: 'reencode_rejected',
-      studioEncoder: effectiveEncoder,
-      elapsedMs,
-      note: `FFmpeg ${effectiveEncoder} output was discarded (ffprobe could not read result: ${outProbe.reason}).`,
-    };
-  }
-  const o = outProbe.facts;
-  if (o.videoCodec !== 'hevc' || o.bytes <= 0) {
-    await unlink(outputPath).catch(() => undefined);
-    return {
-      action: 'kept-original',
-      code: 'reencode_rejected',
-      studioEncoder: effectiveEncoder,
-      elapsedMs,
-      note: `FFmpeg ${effectiveEncoder} output was discarded (unexpected codec ${o.videoCodec ?? 'unknown'} or empty file).`,
-    };
-  }
+  effectiveEncoder = run.used;
+  const o = run.result.facts;
+  const isHw = isHardwareHevcEncoder(effectiveEncoder);
   const after = measureBitrate(o);
   const mbps = (bps: number) => `${(bps / 1e6).toFixed(bps < 1e7 ? 2 : 1)} Mbps`;
   const capBps = req.enforceBitrate && validCap(req.bitrate) ? req.bitrate : undefined;
@@ -677,6 +834,7 @@ export async function encodeRawYuv10BitToMp4(
     after: afterOut,
     encoder: hwName,
     delivered: toDeliveredSummary(o, 'hevc'),
+    bitDepth: { asked: 10, delivered: pixelFormatBitDepth(o.pixFmt), source: 10 },
     elapsedMs,
     note: isHw
       ? `Encoded directly from 10-bit GPU YUV420p10le (${hwName} HW main10, q=${effectiveEncoder === 'hevc-vt-10bit' ? crfToVtQuality(crf) : crf}, bt709/tv${capBps ? `, maxrate ${mbps(capBps)}` : ''}) -> ${(o.bytes / 1e6).toFixed(2)} MB${after ? ` (${mbps(after.bitsPerSecond)})` : ''} in ${(elapsedMs / 1000).toFixed(2)} s.`
