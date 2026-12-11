@@ -1,6 +1,6 @@
 /**
  * THE AGENT LANE (PINEPAPER_TOOLKIT=lane): eight tools that build, animate, pattern, export and check a scene, give it
- * timed or clicked events, and start it over, with
+ * timed or clicked events, and start it over, plus pinepaper_set_toolkit to load more tools onto it, with
  * the lessons an agent otherwise learns by failing folded into the descriptions of the tools they belong to.
  *
  * Why it exists: an agent given the default surface loads ~170 tool schemas and can still need a
@@ -23,6 +23,8 @@ import { ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
  * added the two after them, appended so nothing a lane client had moves: events (timed and clicked; their reactions
  * ride in the batch as relation ops) and clearing (start over, so a replay gets the same ids). #36 appended custom
  * relations: one definition drives many items, and a parameter edit is one call instead of a keyframe rebuild.
+ * pinepaper_set_toolkit is appended last: a client offers the model only listed tools, so without it on the list an
+ * agent on the lane could not load the tools a skill names. Its lane schema is `load` alone.
  */
 export const LANE_TOOL_NAMES = [
   'pinepaper_agent_batch_execute', // create / batch, with names
@@ -33,13 +35,14 @@ export const LANE_TOOL_NAMES = [
   'pinepaper_event',               // events: timed (at) or fired by a click / key (O10)
   'pinepaper_clear_canvas',        // start over (O10)
   'pinepaper_register_custom_relation', // a motion of your own, bound in the batch (mcp-server#36)
+  'pinepaper_set_toolkit',         // load more tools onto the lane: a skill's load list (the only way to reach them)
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
 const KEYFRAME_RULE = `Keyframe: {"time": s, "properties": {…}, "easing"?: name} — values go INSIDE properties: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear (default), easeIn, easeOut, easeInOut, easeOutBack, easeInOutCubic, easeOutBounce, spring, hold. Keyable: x, y, opacity, scale, scaleX, scaleY, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimEnd (0→1).`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (8 tools): build animated scenes on a live canvas and export files in minimal round-trips.
+export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (9 tools): build animated scenes on a live canvas and export files in minimal round-trips.
 
 WORKFLOW (1-call pipeline):
 1. Write a short generator script -> ./scene.batch.json in the export dir, OR compose inline ops. Skip reading mcp.json or inspecting bin/, and do NOT run ffprobe or extract frames with ffmpeg. Keep batches compact (<= 300 ops): use create_many for particles/bars/speckles and compound SVG pathData for merged strokes instead of 500+ create ops.
@@ -49,7 +52,7 @@ Craft & Prompt fidelity: NEVER add titles/captions/labels unless explicitly aske
 Kinetic typography (multi-word/beat): NEVER show the closing lockup at t=0. Partition scenes into 4 beats by properties.name (b1-*, b2-*, b3-*, lockup-*; a timeline pattern matches names, not ids): b1-* at opacity:1 and b2-*/b3-*/lockup-* at opacity:0; hard-cut every 0.55–0.7s via timeline duration:0 ({"to":"b1-*","vars":{"opacity":0},"duration":0,"at":0.65},{"to":"b2-*","vars":{"opacity":1},"duration":0,"at":0.65}), flipping a 3-tone palette (b*-bg) + unique per-word motion metaphor (0.25–0.38s expo.out/power3.out). Single editorial bumpers: 3–4x scale contrast (14–18px eyebrow vs 72–110px display), subtle 0.06–0.12 grid hairlines, translucent fluted glass reeds (create_many strips, blendMode:"screen"), coordinate footer, and create_many speckles (never 200 individual create:circle ops).
 Scenic water, wildlife & light: lakes/oceans/lagoons use sky on background + 1 itemType:"shader" ({shader:"water",shaderPalette:0|1|2,shaderIntensity:0.5-1,shaderTint:"#rrggbb",shaderSunX:0..1,behind:true}) (no opaque water-tint/150 glints) + add_filter("water_ripple",{amplitude:9,speed:2.4},namePattern:"refl-*"); split stag-body + turning stag-head; birds use path properties.flap:{speed:2,phase:0} + smooth arc/glide (NO scaleY); pulse sun/beams, cloud-*+roughen, two-tone facets, mist-*/cloud-* drift, camera_animates, fog/noise. Name items (no $N).
 Use relation ops (camera_animates, time_expression, or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for smooth motion, and pinepaper_event + pinepaper_clear_canvas only for standalone events/resets.
-Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. For characters/maps/diagrams/audio: PINEPAPER_TOOLKIT=agent.`;
+Units: px top-left, y down; seconds; degrees; "#rrggbb" or "linear(180deg,#a,#b)". Atomic batch rolls back on failure. MORE TOOLS (characters, maps, diagrams, audio, a skill's list): pinepaper_set_toolkit {"load":["map"]} adds a tool group or a tool by name to this lane at once.`;
 
 interface LaneTool {
   description: string;
@@ -289,6 +292,18 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
         only: { type: 'string', enum: ['edit'] },
         withSource: { type: 'boolean' },
       },
+    },
+  },
+
+  pinepaper_set_toolkit: {
+    description: `Add tools to this lane for the session; the list updates at once. load: tool groups or tools by name (a skill's SKILL.md gives its list). An unknown name refuses the whole call.
+EXAMPLE: {"load":["map","diagram"]}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        load: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['load'],
     },
   },
 };

@@ -53,7 +53,7 @@ Flags:
 - `--json`: Emit machine-readable JSON to stdout.
 
 ### `agent-lane-t1.ts`
-Verifies `T1` (`1920x1080`, 30fps, 8.0s, `#0b1026` background, `top-left` title `"SIGNAL / NOISE"`, moving cyan circle) against `PINEPAPER_TOOLKIT=lane` (8 tools) or `--toolkit starter` (5 tools).
+Verifies `T1` (`1920x1080`, 30fps, 8.0s, `#0b1026` background, `top-left` title `"SIGNAL / NOISE"`, moving cyan circle) against `PINEPAPER_TOOLKIT=lane` (9 tools: eight plus `pinepaper_set_toolkit`) or `--toolkit starter` (5 tools).
 
 ```bash
 bun scripts/acceptance/agent-lane-t1.ts --scripted --studio-dist ../FxTool/dist

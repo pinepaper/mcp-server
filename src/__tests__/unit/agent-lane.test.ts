@@ -22,6 +22,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../../index.js';
 import { securityBoundaryNotice } from '../../utils/capabilities.js';
+import { listSkillsMetadata, getSkillBundle } from '../../skills/catalog.js';
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 
 async function connect(toolkit: string): Promise<Client> {
   const server = await createServer({ browserMode: false, executionMode: 'code', toolkit } as never);
@@ -73,7 +75,7 @@ function inlineExample(text: string): Record<string, unknown> {
 describe('the agent lane', () => {
   it('lists exactly the lane tools, in lane order', () => {
     expect(lane.map((t) => t.name)).toEqual([...LANE_TOOL_NAMES]);
-    expect(lane.length).toBe(8);
+    expect(lane.length).toBe(9);
   });
 
   // The lane can start over and has events, and keeps its five core tools.
@@ -208,11 +210,74 @@ describe('the agent lane', () => {
     const compact = getToolsForVerbosity('compact') as never;
     const loaded = getToolsForToolkit(compact, 'lane', ['pinepaper_styled_scene', 'pinepaper_capture_frames']) as Array<{ name: string; description: string }>;
     const names = loaded.map((t) => t.name);
-    expect(names.slice(0, 8)).toEqual([...LANE_TOOL_NAMES]);
+    expect(names.slice(0, LANE_TOOL_NAMES.length)).toEqual([...LANE_TOOL_NAMES]);
     expect(names).toContain('pinepaper_styled_scene');
     expect(names).toContain('pinepaper_capture_frames');
-    expect(loaded.length).toBe(10);
+    expect(loaded.length).toBe(LANE_TOOL_NAMES.length + 2);
     // Base lane descriptions remain intact.
     expect(loaded[0]!.description).toBe(LANE_TOOLS.pinepaper_agent_batch_execute.description);
+  });
+});
+
+// A client offers its model only the tools a tools/list names. Every skill tells an agent to load its tools with
+// pinepaper_set_toolkit, so a lane session must list that tool, and what it loads must then be on the list.
+describe('loading tools from the lane', () => {
+  /** The load list each skill gives, as the agent reads it in SKILL.md. */
+  const skillLoads = listSkillsMetadata().flatMap((d) => {
+    const m = /`load: (\[[^\]]*\])`/.exec(getSkillBundle(d.name)!.content);
+    return m ? [{ skill: d.name, load: JSON.parse(m[1]) as string[] }] : [];
+  });
+
+  it('a lane session lists pinepaper_set_toolkit, with load in its schema', async () => {
+    const client = await connect('lane');
+    const { tools } = await client.listTools();
+    const st = tools.find((t) => t.name === 'pinepaper_set_toolkit');
+    expect(st).toBeDefined();
+    expect(Object.keys((st!.inputSchema as JsonSchema).properties ?? {})).toEqual(['load']);
+    const example = inlineExample(st!.description!);
+    expect(SetToolkitInputSchema.safeParse(example).success).toBe(true);
+    await client.close();
+  });
+
+  it('every skill gives a load list, and each one, sent from a lane session, puts its tools on the lane\'s list', async () => {
+    expect(skillLoads.length).toBe(listSkillsMetadata().length);
+    for (const { skill, load } of skillLoads) {
+      const client = await connect('lane');
+      let listChanged = 0;
+      client.setNotificationHandler(ToolListChangedNotificationSchema, async () => { listChanged++; });
+      const before = (await client.listTools()).tools.map((t) => t.name);
+      // Only a listed tool can be called by a model that reads the list.
+      expect(before, skill).toContain('pinepaper_set_toolkit');
+      const r = await client.callTool({ name: 'pinepaper_set_toolkit', arguments: { load } });
+      expect(r.isError, `${skill}: ${JSON.stringify(r.content).slice(0, 300)}`).toBeFalsy();
+      const after = (await client.listTools()).tools.map((t) => t.name);
+      // The lane stays first and whole; every named tool (or each tool of a named group) is now listed.
+      expect(after.slice(0, LANE_TOOL_NAMES.length), skill).toEqual([...LANE_TOOL_NAMES]);
+      const expected = getToolsForToolkit(PINEPAPER_TOOLS as never, 'lane' as never, load).map((t) => t.name);
+      expect(after, skill).toEqual(expected);
+      for (const n of load.filter((x) => x.startsWith('pinepaper_') && !before.includes(x))) expect(after, `${skill}: ${n}`).toContain(n);
+      expect(after.length, skill).toBeGreaterThan(before.length);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(listChanged, skill).toBeGreaterThanOrEqual(1);
+      await client.close();
+    }
+  }, 60000);
+
+  it('a skill\'s call as written (toolkit "lane" with its load list) keeps the lane and loads the tools', async () => {
+    const client = await connect('lane');
+    const r = await client.callTool({ name: 'pinepaper_set_toolkit', arguments: { toolkit: 'lane', load: ['map', 'pinepaper_capture_frames'] } });
+    expect(r.isError).toBeFalsy();
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.slice(0, LANE_TOOL_NAMES.length)).toEqual([...LANE_TOOL_NAMES]);
+    expect(names).toContain('pinepaper_capture_frames');
+    expect(names.some((n) => n.includes('map'))).toBe(true);
+    await client.close();
+  });
+
+  it('the starter and edit profiles still do not list it', () => {
+    for (const p of ['starter', 'edit'] as const) {
+      const names = getToolsForToolkit(PINEPAPER_TOOLS as never, p as never).map((t) => (t as { name: string }).name);
+      expect(names).not.toContain('pinepaper_set_toolkit');
+    }
   });
 });
