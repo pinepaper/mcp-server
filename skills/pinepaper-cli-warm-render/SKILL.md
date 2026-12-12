@@ -13,7 +13,7 @@ metadata:
 ## Workflow & Batch Format
 1. Helpers: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`); skip `--help`/`bin/`.
 2. 1 Bash: write `scene.batch.json` && `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png`. Edit tool to polish.
-3. KPI/Flow:no `wordmark`;Scene:no text/`wordmark`. `timeline` `x`/`y`=offsets(`0`=rest). Shader items: `water`/`liquid_metal`/`heatmap`/`gem_smoke`/`room` (pal:0..2).
+3. KPI/Flow:no `wordmark`;Scene:no text/`wordmark`. `timeline` `x`/`y`=offsets(`0`=rest). Shader: `water` (pal:0..2).
 
 ## Op Cheat-Sheet
 ```json

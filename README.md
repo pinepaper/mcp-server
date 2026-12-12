@@ -406,6 +406,11 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 - **A moved export is named by its new path throughout:** with `outputPath`, every mention of the file in the reply names where it is, the `Result` JSON included. `basename` and `filename` on an export are answered with a pointer to `outputPath`.
 - **GIF frame counts say what they count:** a GIF merges repeated frames into longer delays, so the reply says both: "44 frames in the file (150 rendered; 106 repeats merged into longer delays)". The JSON field for the rendered count is `renderedFrames`.
 - **`render` prints the file's SHA256 and the studio build** again, with whether the file repeats byte for byte.
+- **Sizes that draw nothing are refused:** a negative `radius`, `width`, `height`, `strokeWidth`, `fontSize` or similar size, and a zero `radius`, `width` or `height` where the studio would draw its default size instead, are refused with the reason on `create_item`, `modify_item`, `batch_create`, `batch_modify` and batch ops. Before, they were accepted with `success: true`. Keyframe values are not checked, so `scaleX: -1` still mirrors an item.
+- **Every easing is checked, and a refusal lists the valid ones:** `modify_item`'s `atTime` easing and a `moves_along_path` relation's easing are checked like every keyframe easing, and the refusal names the easings it takes. GSAP names such as `power2.out` are accepted in every batch op that takes keyframes or an easing.
+- **A batch reply lists every item it made:** `pinepaper_agent_batch_execute` returns `createdIds`, every item the batch made in op order, generator-made items included, beside `itemIds`, which lists only the `$N` slots. `execute_generator` returns `createdIds` too.
+- **A generator keeps your page colour:** when a page has its own background colour, or the generator is given a region, and no `bgColor` is passed, the generator draws without its own opaque backdrop, and the reply says so (`bgColorDefaulted`). Pass `bgColor` to draw one.
+- **A batch `create` applies `animationType` and inline `keyframes`,** as `create_item` does. Before, a batch create dropped both.
 
 ## What's new in 1.7.7
 
@@ -2624,7 +2629,7 @@ The requested animation type was discarded on every call. **This fix also needs 
 **New tool: `pinepaper_design_system`** — the design vocabulary as data, and eighteen styles that build a scene. Two different things, kept apart because they are not the same claim:
 
 - A **design system** is a real, licensed, versioned product — Material Design 3, IBM Carbon, Polaris, Fluent 2, Spectrum, Primer, USWDS, GOV.UK and more. Twenty-one of them, as W3C DTCG tokens. `list_easings` returns every motion curve across all of them as a named easing with its licence — and with `pinepaper:authored` on the three we had to fill in, so a vendor's published curve and one of ours are never mistaken for each other.
-- An **aesthetic style** is a look: Bauhaus, Art Deco, Swiss, De Stijl, vaporwave, risograph, brutalist, Memphis, claymorphism, op art, pixel art. Forty-two named, eighteen of which `compose` a titled scene. `draw: false` returns the scene and the ops as data and draws nothing — read the composition before committing to it, the way `pinepaper_story`'s `distill` works.
+- An **aesthetic style** is a look: Bauhaus, Art Deco, Swiss, De Stijl, vaporwave, risograph, brutalist, Memphis, claymorphism, op art, pixel art. Forty-four named, eighteen of which `compose` a titled scene. `draw: false` returns the scene and the ops as data and draws nothing — read the composition before committing to it, the way `pinepaper_story`'s `distill` works.
 
 This runs in the server, not the browser: a design decision does not need the canvas to be open. A partial composition reports as a failure naming the elements that did not create, rather than as a success with half a poster.
 

@@ -117,7 +117,9 @@ describe('background exports & progress polling (Item #5)', () => {
       { action: 'result', exportId: startPayload.exportId },
       { executeInBrowser: true, browserController: mockController as never },
     );
-    expect((finalRes.content[0] as { text: string }).text).toContain('<svg');
+    // An SVG is saved to a file like every other format; the result names it.
+    expect((finalRes.content[0] as { text: string }).text).toContain('Format: svg');
+    expect((finalRes.content[0] as { text: string }).text).toMatch(/File: .*\.svg/);
   });
 });
 
