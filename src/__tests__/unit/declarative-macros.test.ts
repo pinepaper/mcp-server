@@ -344,4 +344,78 @@ describe('declarative batch macros & line/reflect normalization', () => {
     expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-frame-top')).toBe(false);
     expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-b0-txt')).toBe(false);
   });
+
+  it('expands flow_diagram with cards, arrowheads, packet pulse, and reconciles with timeline & wordmark guard', () => {
+    const ops = [
+      {
+        type: 'flow_diagram',
+        position: [60, 120],
+        width: 1160,
+        height: 480,
+        name: 'fd',
+        params: {
+          eyebrow: 'ARCHITECTURE',
+          title: 'ZERO-TRUST PIPELINE',
+          nodes: [
+            { label: 'EDGE WAF', sub: 'TLS Filter', color: '#22d3ee' },
+            { label: 'JWT AUTH', sub: 'RS256 Verify', color: '#38bdf8' },
+            { label: 'RATE LIMIT', sub: 'Token Bucket', color: '#a78bfa' },
+            { label: 'ORIGIN PODS', sub: 'gRPC Mesh', color: '#34d399' },
+          ],
+        },
+      },
+      { type: 'wordmark', position: [640, 100], name: 'wm_f', params: { layout: 'editorial', text: 'FLOW', beats: [{ text: 'X', duration: 0.4 }] } },
+      { type: 'timeline', tweens: [{ to: 'fd', from: { opacity: 0 }, vars: { opacity: 1 }, at: 0.2 }] },
+    ];
+    expect(hasBatchMacros(ops)).toBe(true);
+    const expanded = expandBatchMacros(ops);
+    const creates = expanded.filter((o) => o.type === 'create');
+    const nameOf = (o: Record<string, unknown>) => String((o.properties as Record<string, unknown> | undefined)?.name ?? '');
+
+    expect(creates.some((o) => nameOf(o) === 'fd-grid')).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      expect(creates.some((o) => nameOf(o) === `fd-card-${i}`)).toBe(true);
+      expect(creates.some((o) => nameOf(o) === `fd-hl-${i}`)).toBe(true);
+    }
+    for (let i = 0; i < 3; i++) {
+      expect(creates.some((o) => nameOf(o) === `fd-conn-${i}`)).toBe(true);
+      const arr = creates.find((o) => nameOf(o) === `fd-arr-${i}`);
+      expect(String((arr?.properties as Record<string, unknown>)?.pathData)).toContain(' Z');
+    }
+    expect(creates.some((o) => nameOf(o) === 'fd-pulse')).toBe(true);
+    // wordmark collapses alongside flow_diagram without stamping rings/beats
+    expect(creates.some((o) => nameOf(o) === 'wm_f-ed-seal')).toBe(false);
+    expect(creates.some((o) => nameOf(o) === 'wm_f-b0-txt')).toBe(false);
+    expect(compileBatchTimelines(expanded as ReadonlyArray<Record<string, unknown>>).errors).toEqual([]);
+  });
+
+  it('expands ridge_layer reed biome and articulated flamingo fauna with water reflections and glide motion', () => {
+    const expanded = expandBatchMacros([
+      {
+        type: 'ridge_layer',
+        name: 'sal',
+        params: {
+          baseY: 470,
+          peaks: [[0, 340], [320, 220], [640, 468], [960, 210], [1280, 330]],
+          crestColor: '#3b2434',
+          mistColor: '#f59e8b',
+          biome: 'reed',
+          fauna: { type: 'flamingo', count: 3 },
+          reflect: { horizonY: 470, opacity: 0.28, scaleY: -0.55 },
+        },
+      },
+    ]);
+    const creates = expanded.filter((o) => o.type === 'create');
+    const trees = creates.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'sal-trees');
+    expect(String((trees?.properties as Record<string, unknown>)?.pathData)).toContain(' Q ');
+    for (let fi = 0; fi < 3; fi++) {
+      const body = creates.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === `sal-fauna-${fi}-body`);
+      const wing = creates.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === `sal-fauna-${fi}-wing`);
+      expect(body).toBeDefined();
+      expect(wing).toBeDefined();
+      expect((wing?.properties as Record<string, unknown>)?.flap).toBeDefined();
+      expect((wing?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 470, opacity: 0.28, scaleY: -0.55 });
+    }
+    expect(expanded.filter((o) => o.type === 'keyframe_animate').length).toBeGreaterThanOrEqual(6);
+  });
 });

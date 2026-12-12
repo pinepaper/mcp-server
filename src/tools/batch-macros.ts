@@ -254,7 +254,7 @@ function element(
   }
 }
 
-const SELF_ANIM_MACROS = new Set(['kpi_card', 'chart', 'wordmark']);
+const SELF_ANIM_MACROS = new Set(['kpi_card', 'chart', 'wordmark', 'flow_diagram']);
 
 /**
  * Resolve `timeline` tweens that reference self-animating macro names (e.g. `k1` from `kpi_card`, `c1` from `chart`,
@@ -349,7 +349,7 @@ function reconcileMacroTimelines(ops: readonly Op[]): Op[] {
  */
 export function expandBatchMacros(ops: readonly Op[]): Op[] {
   const reconciled = reconcileMacroTimelines(ops);
-  const hasDashboard = reconciled.some((o) => o.type === 'kpi_card' || o.type === 'chart');
+  const hasDashboard = reconciled.some((o) => o.type === 'kpi_card' || o.type === 'chart' || o.type === 'flow_diagram');
   const hasLandscape = reconciled.some((o) => o.type === 'ridge_layer');
   const out: Op[] = [];
   const slots = { n: 0 };
@@ -1335,12 +1335,16 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           }, `${prefix}-snow`, { keyframes: null, loop: false, timeOffset: 0 });
         }
 
-        // 3. Land-only tiered 3-level conifer silhouettes in 1 compound SVG pathData op (zero floating water trees)
-        const trees = p.trees && typeof p.trees === 'object' ? (p.trees as Record<string, unknown>) : null;
+        // 3. Biome vegetation silhouette layer in 1 compound SVG pathData op (conifer, reed/marsh/saltflat, or cypress)
+        const treesRaw = p.trees && typeof p.trees === 'object' ? (p.trees as Record<string, unknown>) : null;
+        const biome = String(treesRaw?.biome ?? p.biome ?? 'conifer').toLowerCase();
+        const isReedBiome = ['reed', 'marsh', 'saltflat', 'grass'].includes(biome);
+        const isCypressBiome = ['cypress', 'mediterranean'].includes(biome);
+        const trees = treesRaw ?? (isReedBiome || isCypressBiome ? { count: isReedBiome ? 18 : 20 } : null);
         if (trees) {
-          const count = Math.max(1, Math.min(80, Math.trunc(num(trees.count, 24))));
-          const thBase = Math.max(8, num(trees.height, 26));
-          const treeColor = String(trees.color ?? crestColor);
+          const count = Math.max(1, Math.min(80, Math.trunc(num(trees.count, isReedBiome ? 18 : 24))));
+          const thBase = Math.max(8, num(trees.height, isReedBiome ? 24 : 26));
+          const treeColor = String(trees.color ?? (isReedBiome ? '#3d4c37' : crestColor));
           const seed = num(trees.seed, index + 1);
           const hash = (k: number) => {
             const s = Math.sin(seed * 127.1 + k * 311.7) * 43758.5453;
@@ -1350,31 +1354,66 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const spanX = Math.max(40, lastX - firstX - 36);
           const candidates = count * 3;
           let placed = 0;
-          for (let ci = 0; ci < candidates && placed < count; ci++) {
-            const frac = candidates === 1 ? 0.5 : ci / (candidates - 1);
-            const tx = round(firstX + 18 + frac * spanX + (hash(ci * 3 + 1) - 0.5) * (spanX / count) * 0.45);
-            const ty = round(yAtX(tx));
-            // Strictly skip open-water shoreline segments so trees never float on the lake
-            if (ty >= baseY - 12) continue;
-            placed++;
-            const hTree = round(thBase * (0.65 + hash(ci * 3 + 2) * 0.78));
-            const wBase = round(Math.max(3.5, hTree * (0.28 + hash(ci * 3 + 3) * 0.08)));
-            const wMid = round(wBase * 0.72);
-            const wTop = round(wBase * 0.44);
-            const yBase = round(ty + 4);
-            const yT1 = round(ty - hTree);
-            const yB1 = round(ty - hTree * 0.62);
-            const yI1 = round(ty - hTree * 0.66);
-            const yB2 = round(ty - hTree * 0.30);
-            const yI2 = round(ty - hTree * 0.34);
-            segs.push(
-              `M ${tx} ${yT1} ` +
-              `L ${round(tx + wTop)} ${yB1} L ${round(tx + wTop * 0.52)} ${yI1} ` +
-              `L ${round(tx + wMid)} ${yB2} L ${round(tx + wMid * 0.58)} ${yI2} ` +
-              `L ${round(tx + wBase)} ${yBase} L ${round(tx - wBase)} ${yBase} ` +
-              `L ${round(tx - wMid * 0.58)} ${yI2} L ${round(tx - wMid)} ${yB2} ` +
-              `L ${round(tx - wTop * 0.52)} ${yI1} L ${round(tx - wTop)} ${yB1} Z`,
-            );
+
+          if (isReedBiome) {
+            for (let ci = 0; ci < candidates && placed < count; ci++) {
+              const frac = candidates === 1 ? 0.5 : ci / (candidates - 1);
+              const tx = round(firstX + 18 + frac * spanX + (hash(ci * 3 + 1) - 0.5) * (spanX / count) * 0.45);
+              const ty = round(yAtX(tx));
+              const edgeBand = tx < firstX + spanX * 0.26 || tx > lastX - spanX * 0.26;
+              if (ty < baseY - 40 && !edgeBand) continue;
+              placed++;
+              const by = round(ty >= baseY - 40 ? Math.min(baseY + 8, ty + 3) : baseY - 1 + hash(ci * 5 + 4) * 10);
+              const tuftH = round(thBase * (0.72 + hash(ci * 3 + 2) * 0.65));
+              for (let bi = -2; bi <= 2; bi++) {
+                const bx = round(tx + bi * 3.2);
+                const sway = round(bi * 4.5 + (hash(ci * 7 + bi + 10) - 0.5) * 6);
+                const hBlade = round(tuftH * (1 - Math.abs(bi) * 0.14));
+                const wB = 1.6;
+                const cx = round(bx + sway * 0.45);
+                const cy = round(by - hBlade * 0.55);
+                const tipX = round(bx + sway);
+                const tipY = round(by - hBlade);
+                segs.push(`M ${bx} ${by} Q ${cx} ${cy} ${tipX} ${tipY} Q ${round(cx + wB)} ${cy} ${round(bx + wB)} ${by} Z`);
+              }
+            }
+          } else {
+            for (let ci = 0; ci < candidates && placed < count; ci++) {
+              const frac = candidates === 1 ? 0.5 : ci / (candidates - 1);
+              const tx = round(firstX + 18 + frac * spanX + (hash(ci * 3 + 1) - 0.5) * (spanX / count) * 0.45);
+              const ty = round(yAtX(tx));
+              // Strictly skip open-water shoreline segments so trees never float on the lake
+              if (ty >= baseY - 12) continue;
+              placed++;
+              if (isCypressBiome) {
+                const hTree = round(thBase * 1.35 * (0.68 + hash(ci * 3 + 2) * 0.68));
+                const wBase = round(Math.max(2.6, hTree * 0.13));
+                const wMid = round(wBase * 1.45);
+                const yBase = round(ty + 4);
+                const yTop = round(ty - hTree);
+                const yMid = round(ty - hTree * 0.45);
+                segs.push(`M ${tx} ${yTop} Q ${round(tx + wMid)} ${yMid} ${round(tx + wBase)} ${yBase} L ${round(tx - wBase)} ${yBase} Q ${round(tx - wMid)} ${yMid} ${tx} ${yTop} Z`);
+              } else {
+                const hTree = round(thBase * (0.65 + hash(ci * 3 + 2) * 0.78));
+                const wBase = round(Math.max(3.5, hTree * (0.28 + hash(ci * 3 + 3) * 0.08)));
+                const wMid = round(wBase * 0.72);
+                const wTop = round(wBase * 0.44);
+                const yBase = round(ty + 4);
+                const yT1 = round(ty - hTree);
+                const yB1 = round(ty - hTree * 0.62);
+                const yI1 = round(ty - hTree * 0.66);
+                const yB2 = round(ty - hTree * 0.30);
+                const yI2 = round(ty - hTree * 0.34);
+                segs.push(
+                  `M ${tx} ${yT1} ` +
+                  `L ${round(tx + wTop)} ${yB1} L ${round(tx + wTop * 0.52)} ${yI1} ` +
+                  `L ${round(tx + wMid)} ${yB2} L ${round(tx + wMid * 0.58)} ${yI2} ` +
+                  `L ${round(tx + wBase)} ${yBase} L ${round(tx - wBase)} ${yBase} ` +
+                  `L ${round(tx - wMid * 0.58)} ${yI2} L ${round(tx - wMid)} ${yB2} ` +
+                  `L ${round(tx - wTop * 0.52)} ${yI1} L ${round(tx - wTop)} ${yB1} Z`,
+                );
+              }
+            }
           }
           if (segs.length > 0) {
             element(out, slots, tag, 'trees', 'path', null, {
@@ -1407,6 +1446,324 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               ? [{ time: 0, properties: { x: mistX } }, { time: round(dur), properties: { x: round(mistX + driftX) }, easing: 'linear' }]
               : null,
             loop: false, timeOffset: 0,
+          });
+        }
+
+        // 5. Optional gliding fauna silhouettes (flamingo, egret, condor, bird) with synchronized wings + water reflection
+        const faunaSpec = p.fauna === true ? {} : (p.fauna && typeof p.fauna === 'object' ? (p.fauna as Record<string, unknown>) : null);
+        if (faunaSpec) {
+          const fType = String(faunaSpec.type ?? 'bird').toLowerCase();
+          const fCount = Math.max(1, Math.min(12, Math.trunc(num(faunaSpec.count, 4))));
+          const fDir = String(faunaSpec.direction ?? 'right').toLowerCase() === 'left' ? -1 : 1;
+          const defaultColor = fType === 'flamingo' ? '#fb7185' : fType === 'egret' ? '#f8fafc' : '#1e293b';
+          const fColor = String(faunaSpec.color ?? defaultColor);
+          const yMin = num(faunaSpec.yMin, baseY - 210);
+          const yMax = num(faunaSpec.yMax, baseY - 68);
+          const fReflect = faunaSpec.reflect && typeof faunaSpec.reflect === 'object'
+            ? faunaSpec.reflect
+            : (faunaSpec.horizonY !== undefined
+              ? { horizonY: num(faunaSpec.horizonY, baseY), opacity: 0.28, scaleY: -0.55 }
+              : reflectSpec);
+          const fSeed = num(faunaSpec.seed, index + 17);
+          const fHash = (k: number) => {
+            const s = Math.sin(fSeed * 91.3 + k * 217.9) * 43758.5453;
+            return s - Math.floor(s);
+          };
+          const travelSpan = num(faunaSpec.speed, 95) * dur;
+          for (let fi = 0; fi < fCount; fi++) {
+            const depthFrac = fCount === 1 ? 0.65 : fi / (fCount - 1);
+            const sc = round(0.84 + depthFrac * 0.42, 3);
+            const sx = round((firstX + 160 + (lastX - firstX - 320) * (0.12 + 0.56 * fHash(fi * 4 + 1))) - (fDir > 0 ? travelSpan * 0.28 : -travelSpan * 0.28));
+            const sy = round(yMin + (yMax - yMin) * (0.15 + 0.72 * fHash(fi * 4 + 2)));
+            const ex = round(sx + fDir * travelSpan * (0.78 + depthFrac * 0.35));
+            const midY = round(sy - (6 + fHash(fi * 4 + 3) * 10));
+            const ey = round(sy + (fHash(fi * 4 + 4) - 0.5) * 18);
+            const glideKfs = (dyOff = 0) => [
+              { time: 0, properties: { x: sx, y: round(sy + dyOff) }, easing: 'linear' },
+              { time: round(dur * 0.5, 3), properties: { x: round((sx + ex) * 0.5), y: round(midY + dyOff) }, easing: 'easeInOutSine' },
+              { time: round(dur, 3), properties: { x: ex, y: round(ey + dyOff) }, easing: 'easeInOutSine' },
+            ];
+
+            if (fType === 'flamingo' || fType === 'egret') {
+              const neckExtend = fType === 'flamingo' ? 28 : 22;
+              const legTrail = fType === 'flamingo' ? 28 : 20;
+              const d = fDir;
+              const neckTipX = round(d * neckExtend * sc);
+              const beakX = round(d * (neckExtend + 4) * sc);
+              const tailLegX = round(-d * legTrail * sc);
+              const beakDrop = fType === 'flamingo' ? round(2.8 * sc) : 0;
+              // Symmetric x-extent around 0 so paper bbox center coincides cleanly with (sx, sy)
+              const bodyD =
+                `M ${tailLegX} ${round(2 * sc)} L ${round(-d * 10 * sc)} ${round(1.5 * sc)} ` +
+                `Q ${0} ${round(5.5 * sc)} ${round(d * 11 * sc)} ${round(-1 * sc)} ` +
+                `L ${neckTipX} ${round(-4 * sc)} Q ${beakX} ${round(-3.5 * sc)} ${beakX} ${beakDrop} ` +
+                `L ${round(d * (neckExtend - 1.5) * sc)} ${round(-1 * sc)} L ${round(d * 10 * sc)} ${round(-4.5 * sc)} ` +
+                `Q ${0} ${round(-5.5 * sc)} ${round(-d * 11 * sc)} ${round(-2 * sc)} ` +
+                `L ${tailLegX} ${round(0.4 * sc)} Z`;
+              element(out, slots, tag, `fauna-${fi}-body`, 'path', { x: sx, y: sy }, {
+                pathData: bodyD, fillColor: fColor, strokeWidth: 0,
+                ...(fReflect ? { reflect: fReflect } : {}),
+              }, `${prefix}-fauna-${fi}-body`, {
+                keyframes: glideKfs(0), loop: false, timeOffset: 0,
+              });
+              const wOff = round(-5 * sc);
+              // Swept profile wing (longer trailing primary feathers + subtle leading stroke)
+              element(out, slots, tag, `fauna-${fi}-wing`, 'path', { x: sx, y: round(sy + wOff) }, {
+                segments: [
+                  [round(sx - d * 19 * sc), round(sy + wOff - 7 * sc)],
+                  [round(sx - d * 9 * sc), round(sy + wOff - 12 * sc)],
+                  [sx, round(sy + wOff)],
+                  [round(sx + d * 8 * sc), round(sy + wOff - 7 * sc)],
+                  [round(sx + d * 15 * sc), round(sy + wOff - 2 * sc)],
+                ],
+                closed: false, smooth: true,
+                strokeColor: fColor, strokeWidth: round(Math.max(2.6, 3.8 * sc), 2), strokeCap: 'round',
+                flap: { speed: round(2.1 + (fi % 3) * 0.25, 2), amplitude: 0.72, phase: round(fi * 1.15, 2) },
+                ...(fReflect ? { reflect: fReflect } : {}),
+              }, `${prefix}-fauna-${fi}-wing`, {
+                keyframes: glideKfs(wOff), loop: false, timeOffset: 0,
+              });
+            } else {
+              const span = fType === 'condor' ? 28 * sc : 20 * sc;
+              element(out, slots, tag, `fauna-${fi}`, 'path', { x: sx, y: sy }, {
+                segments: [
+                  [round(sx - span), round(sy + 4 * sc)],
+                  [round(sx - span * 0.45), round(sy - 9 * sc)],
+                  [sx, round(sy - 1 * sc)],
+                  [round(sx + span * 0.45), round(sy - 9 * sc)],
+                  [round(sx + span), round(sy + 4 * sc)],
+                ],
+                closed: false, smooth: true,
+                strokeColor: fColor, strokeWidth: round(Math.max(2.2, 3.4 * sc), 2), strokeCap: 'round',
+                flap: { speed: round((fType === 'condor' ? 1.45 : 2.2) + (fi % 3) * 0.2, 2), amplitude: 0.75, phase: round(fi * 1.25, 2) },
+                ...(fReflect ? { reflect: fReflect } : {}),
+              }, `${prefix}-fauna-${fi}`, {
+                keyframes: glideKfs(0), loop: false, timeOffset: 0,
+              });
+            }
+          }
+        }
+        return;
+      }
+      case 'flow_diagram': {
+        const pos = point(op.position, { x: 60, y: 120 });
+        const w = Math.max(320, num(op.width, 1160));
+        const h = Math.max(200, num(op.height, 480));
+        const prefix = String(op.name ?? `flow${index}`);
+        const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+        const rawNodes = Array.isArray(p.nodes) ? p.nodes : [];
+        if (rawNodes.length < 2 || rawNodes.length > 6) {
+          throw new BatchMacroError(`${tag}: flow_diagram requires 2 to 6 nodes (got ${rawNodes.length}).`);
+        }
+        const nodes = rawNodes.map((n, ni) => {
+          if (typeof n === 'string') return { label: n, sub: '', color: undefined as string | undefined };
+          if (n && typeof n === 'object') {
+            const obj = n as Record<string, unknown>;
+            return {
+              label: String(obj.label ?? obj.title ?? obj.name ?? `STAGE ${ni + 1}`),
+              sub: String(obj.sub ?? obj.sublabel ?? obj.subtitle ?? ''),
+              color: typeof obj.color === 'string' && obj.color ? obj.color : undefined,
+            };
+          }
+          return { label: `STAGE ${ni + 1}`, sub: '', color: undefined as string | undefined };
+        });
+
+        const bg = String(p.bg ?? '#0f172a');
+        const color = String(p.color ?? '#f8fafc');
+        const accent = String(p.accent ?? '#22d3ee');
+        const fontFamily = String(p.fontFamily ?? 'Inter, sans-serif');
+        const useGrid = p.grid !== false;
+        const useDashed = p.dashed !== false;
+        const usePulse = p.pulse !== false;
+        const at = Math.max(0, num(p.at, 0.1));
+        const dur = Math.max(1.2, num(op.duration ?? p.duration, 3.4));
+        const hasHdr = Boolean((typeof p.eyebrow === 'string' && p.eyebrow) || (typeof p.title === 'string' && p.title));
+
+        if (useGrid) {
+          const gridSegs: string[] = [];
+          const step = 48;
+          for (let gx = round(pos.x); gx <= round(pos.x + w); gx += step) {
+            gridSegs.push(`M ${gx} ${round(pos.y)} L ${gx} ${round(pos.y + h)}`);
+          }
+          for (let gy = round(pos.y); gy <= round(pos.y + h); gy += step) {
+            gridSegs.push(`M ${round(pos.x)} ${gy} L ${round(pos.x + w)} ${gy}`);
+          }
+          element(out, slots, tag, 'grid', 'path', null, {
+            pathData: gridSegs.join(' '), strokeColor: accent, strokeWidth: 1, fillColor: null, opacity: 0.08,
+          }, `${prefix}-grid`, { keyframes: null, loop: false, timeOffset: 0 });
+        }
+
+        if (typeof p.eyebrow === 'string' && p.eyebrow) {
+          element(out, slots, tag, 'eyebrow', 'text', { x: round(pos.x + 12), y: round(pos.y + 12) }, {
+            content: p.eyebrow, fontSize: 13, fontWeight: 'bold', letterSpacing: 2.5,
+            color: accent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-eyebrow`, {
+            keyframes: [{ time: round(at), properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+        if (typeof p.title === 'string' && p.title) {
+          element(out, slots, tag, 'title', 'text', { x: round(pos.x + 12), y: round(pos.y + (p.eyebrow ? 34 : 14)) }, {
+            content: p.title, fontSize: 28, fontWeight: 'bold',
+            color, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-title`, {
+            keyframes: [{ time: round(at + 0.08), properties: { opacity: 0 } }, { time: round(at + 0.45), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        const nCount = nodes.length;
+        const padSide = 12;
+        const gap = Math.max(44, Math.min(72, round(w * 0.055)));
+        const cardW = round((w - gap * (nCount - 1) - padSide * 2) / nCount);
+        const cardH = round(Math.min(186, Math.max(132, h * 0.42)));
+        const hdrH = hasHdr ? 92 : 24;
+        const rowCy = round(pos.y + hdrH + (h - hdrH) * 0.46);
+        const trackY = round(rowCy + cardH * 0.30);
+        const tNode = (ni: number) => round(at + 0.12 + ni * 0.28, 3);
+        const tPulseStart = round(tNode(nCount - 1) + 0.25, 3);
+        const tPulseEnd = round(Math.max(tPulseStart + 1.1, at + dur), 3);
+        const pulseStep = (tPulseEnd - tPulseStart) / Math.max(1, nCount - 1);
+        const centersX: number[] = [];
+
+        nodes.forEach((node, ni) => {
+          const cx = round(pos.x + padSide + cardW * 0.5 + ni * (cardW + gap));
+          centersX.push(cx);
+          const nc = node.color ?? accent;
+          const tIn = tNode(ni);
+          const tSettle = round(tIn + 0.38, 3);
+          const tArrive = round(tPulseStart + pulseStep * ni, 3);
+
+          element(out, slots, tag, `card-${ni}`, 'rectangle', { x: cx, y: rowCy }, {
+            width: cardW, height: cardH, cornerRadius: 14,
+            fillColor: bg, strokeColor: nc, strokeWidth: 1.5, opacity: 0, scale: 0.92,
+          }, `${prefix}-card-${ni}`, {
+            keyframes: [
+              { time: tIn, properties: { opacity: 0, scale: 0.92 } },
+              { time: tSettle, properties: { opacity: 0.96, scale: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+
+          element(out, slots, tag, `bar-${ni}`, 'rectangle', { x: cx, y: round(rowCy - cardH * 0.5 + 1.5) }, {
+            width: Math.max(24, cardW - 32), height: 3, cornerRadius: 2,
+            fillColor: nc, strokeWidth: 0, opacity: 0,
+          }, `${prefix}-bar-${ni}`, {
+            keyframes: [
+              { time: tIn, properties: { opacity: 0 } },
+              { time: tSettle, properties: { opacity: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+
+          element(out, slots, tag, `num-${ni}`, 'text', { x: round(cx - cardW * 0.5 + 16), y: round(rowCy - cardH * 0.5 + 16) }, {
+            content: `0${ni + 1}`, fontSize: 13, fontWeight: 'bold',
+            color: nc, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-num-${ni}`, {
+            keyframes: [{ time: tIn, properties: { opacity: 0 } }, { time: tSettle, properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+
+          element(out, slots, tag, `dot-${ni}`, 'circle', { x: round(cx + cardW * 0.5 - 20), y: round(rowCy - cardH * 0.5 + 23) }, {
+            radius: 4, fillColor: nc, strokeWidth: 0, opacity: 0,
+          }, `${prefix}-dot-${ni}`, {
+            keyframes: [{ time: tIn, properties: { opacity: 0 } }, { time: tSettle, properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+
+          element(out, slots, tag, `lbl-${ni}`, 'text', { x: cx, y: round(rowCy - (node.sub ? 22 : 12)) }, {
+            content: node.label, fontSize: cardW < 210 ? 18 : 21, fontWeight: 'bold',
+            color, fontFamily, justification: 'center', opacity: 0,
+          }, `${prefix}-lbl-${ni}`, {
+            keyframes: [{ time: round(tIn + 0.06, 3), properties: { opacity: 0 } }, { time: round(tSettle + 0.06, 3), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+
+          if (node.sub) {
+            element(out, slots, tag, `sub-${ni}`, 'text', { x: cx, y: round(rowCy + 8) }, {
+              content: node.sub, fontSize: 13, color: '#94a3b8', fontFamily, justification: 'center', opacity: 0,
+            }, `${prefix}-sub-${ni}`, {
+              keyframes: [{ time: round(tIn + 0.1, 3), properties: { opacity: 0 } }, { time: round(tSettle + 0.1, 3), properties: { opacity: 0.92 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+
+          const hlStart = round(Math.max(0.05, tArrive - 0.14), 3);
+          const hlHold = round(tArrive + Math.min(0.45, Math.max(0.18, pulseStep * 0.72)), 3);
+          element(out, slots, tag, `hl-${ni}`, 'rectangle', { x: cx, y: rowCy }, {
+            width: cardW + 8, height: cardH + 8, cornerRadius: 17,
+            fillColor: null, strokeColor: nc, strokeWidth: 3, opacity: 0,
+          }, `${prefix}-hl-${ni}`, {
+            keyframes: [
+              { time: hlStart, properties: { opacity: 0 } },
+              { time: tArrive, properties: { opacity: 0.95 }, easing: 'easeOutCubic' },
+              { time: hlHold, properties: { opacity: 0.25 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+        });
+
+        for (let ni = 0; ni < nCount - 1; ni++) {
+          const nc = nodes[ni]!.color ?? accent;
+          const xStart = round(centersX[ni]! + cardW * 0.5 + 4);
+          const xEnd = round(centersX[ni + 1]! - cardW * 0.5 - 14);
+          const tConn = round(tNode(ni) + 0.28, 3);
+
+          element(out, slots, tag, `conn-${ni}`, 'line', null, {
+            from: [xStart, trackY], to: [xEnd, trackY],
+            strokeColor: nc, strokeWidth: 2.5, ...(useDashed ? { dashArray: [8, 6] } : {}), trimEnd: 0,
+          }, `${prefix}-conn-${ni}`, {
+            keyframes: [
+              { time: tConn, properties: { trimEnd: 0 } },
+              { time: round(tConn + 0.34, 3), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+
+          const tipX = round(xEnd + 11);
+          const baseArrX = round(xEnd - 2);
+          element(out, slots, tag, `arr-${ni}`, 'path', null, {
+            pathData: `M ${tipX} ${trackY} L ${baseArrX} ${round(trackY - 7)} L ${baseArrX} ${round(trackY + 7)} Z`,
+            fillColor: nc, strokeWidth: 0, opacity: 0,
+          }, `${prefix}-arr-${ni}`, {
+            keyframes: [
+              { time: round(tConn + 0.24, 3), properties: { opacity: 0 } },
+              { time: round(tConn + 0.38, 3), properties: { opacity: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+        }
+
+        if (usePulse) {
+          const x0 = centersX[0]!;
+          const makePulseKfs = (maxOp: number) => {
+            const kfs: Array<{ time: number; properties: Record<string, unknown>; easing?: string }> = [
+              { time: round(Math.max(0.05, tPulseStart - 0.14), 3), properties: { x: x0, y: trackY, opacity: 0 } },
+              { time: tPulseStart, properties: { x: x0, y: trackY, opacity: maxOp }, easing: 'easeOutCubic' },
+            ];
+            for (let ni = 1; ni < nCount; ni++) {
+              kfs.push({
+                time: round(tPulseStart + pulseStep * ni, 3),
+                properties: { x: centersX[ni]!, y: trackY, opacity: maxOp },
+                easing: 'easeInOutSine',
+              });
+            }
+            kfs.push({
+              time: round(tPulseEnd + 0.15, 3),
+              properties: { x: centersX[nCount - 1]!, y: trackY, opacity: round(maxOp * 0.85, 3) },
+              easing: 'easeOutCubic',
+            });
+            return kfs;
+          };
+          element(out, slots, tag, 'pulse-glow', 'circle', { x: x0, y: trackY }, {
+            radius: 13, fillColor: accent, strokeWidth: 0, opacity: 0,
+          }, `${prefix}-pulse-glow`, {
+            keyframes: makePulseKfs(0.38), loop: false, timeOffset: 0,
+          });
+          element(out, slots, tag, 'pulse', 'circle', { x: x0, y: trackY }, {
+            radius: 5.5, fillColor: '#ffffff', strokeColor: accent, strokeWidth: 2, opacity: 0,
+          }, `${prefix}-pulse`, {
+            keyframes: makePulseKfs(1), loop: false, timeOffset: 0,
           });
         }
         return;
@@ -1575,7 +1932,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
 /** True when any op is a macro, so the handler can say the batch was expanded. */
 export function hasBatchMacros(ops: readonly Op[]): boolean {
-  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark', 'ridge_layer'].includes(String(op.type)));
+  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram'].includes(String(op.type)));
 }
 
 /**
