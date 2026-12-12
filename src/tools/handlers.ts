@@ -1644,40 +1644,53 @@ export function normalizeEaseAlias(val: unknown): unknown {
   return 'engine' in mapped ? mapped.engine : val;
 }
 
+/** A keyframe list's per-key easings, and a keys-by-column header's easing, normalized in place. */
+function normalizeTrackEasings(holder: Record<string, unknown>): void {
+  if (Array.isArray(holder.keyframes)) {
+    for (const kf of holder.keyframes) {
+      if (kf && typeof kf === 'object' && 'easing' in kf) {
+        (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
+      }
+    }
+  }
+  if (holder.keys && typeof holder.keys === 'object' && !Array.isArray(holder.keys)) {
+    const keys = holder.keys as Record<string, unknown>;
+    if (typeof keys.easing === 'string') keys.easing = normalizeEaseAlias(keys.easing);
+    else if (Array.isArray(keys.easing)) keys.easing = keys.easing.map((e) => normalizeEaseAlias(e));
+  }
+}
+
+/**
+ * GSAP aliases on every batch door that takes a keyframe easing: any op's keyframes / keys (keyframe_animate, a
+ * create with inline keyframes, ring / grid / orbit / stagger / patch), the op-level default easing of
+ * keyframe_animate and create_many, create_many's per-item keyframes, keys and easing, a create's counter, and
+ * camera_animates keys. Relation params other than camera_animates are left alone: moves_along_path has a
+ * vocabulary of its own (sine, pingpong). timeline maps its own `ease`.
+ */
 export function normalizeBatchEasingAliases(ops: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
   if (!Array.isArray(ops)) return ops;
   for (const op of ops) {
     if (!op || typeof op !== 'object') continue;
-    if (op.type === 'keyframe_animate') {
-      if (Array.isArray(op.keyframes)) {
-        for (const kf of op.keyframes) {
-          if (kf && typeof kf === 'object' && 'easing' in kf) {
-            (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
-          }
-        }
+    if (op.type === 'timeline') continue;
+    normalizeTrackEasings(op);
+    if ((op.type === 'keyframe_animate' || op.type === 'create_many') && 'easing' in op) {
+      op.easing = normalizeEaseAlias(op.easing);
+    }
+    if (op.type === 'create_many' && Array.isArray(op.items)) {
+      for (const item of op.items) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        normalizeTrackEasings(item as Record<string, unknown>);
+        if ('easing' in item) (item as Record<string, unknown>).easing = normalizeEaseAlias((item as Record<string, unknown>).easing);
       }
-      if (op.keys && typeof op.keys === 'object' && !Array.isArray(op.keys)) {
-        const keys = op.keys as Record<string, unknown>;
-        if (typeof keys.easing === 'string') {
-          keys.easing = normalizeEaseAlias(keys.easing);
-        } else if (Array.isArray(keys.easing)) {
-          keys.easing = keys.easing.map((e) => normalizeEaseAlias(e));
-        }
-      }
-    } else if (op.type === 'create' && op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)) {
+    }
+    if (op.type === 'create' && op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)) {
       const counter = (op.properties as Record<string, unknown>).counter;
       if (counter && typeof counter === 'object' && !Array.isArray(counter) && 'easing' in counter) {
         (counter as Record<string, unknown>).easing = normalizeEaseAlias((counter as Record<string, unknown>).easing);
       }
-    } else if (op.type === 'relation' && op.relationType === 'camera_animates' && op.relationOptions && typeof op.relationOptions === 'object') {
-      const kfs = (op.relationOptions as Record<string, unknown>).keyframes;
-      if (Array.isArray(kfs)) {
-        for (const kf of kfs) {
-          if (kf && typeof kf === 'object' && 'easing' in kf) {
-            (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
-          }
-        }
-      }
+    }
+    if (op.type === 'relation' && op.relationType === 'camera_animates' && op.relationOptions && typeof op.relationOptions === 'object') {
+      normalizeTrackEasings(op.relationOptions as Record<string, unknown>);
     }
   }
   return ops;
@@ -3213,6 +3226,8 @@ async function handleToolCallInner(
       case 'pinepaper_create_item': {
         // Track validation phase
         tracker.startTimer(`${baseTimerId}_validation`);
+        // Inline keyframes take the GSAP aliases keyframe_animate takes.
+        if (args && typeof args === 'object') normalizeBatchEasingAliases([args as Record<string, unknown>]);
         const input = CreateItemInputSchema.parse(args);
         const validationDuration = tracker.endTimer(`${baseTimerId}_validation`);
         tracker.recordMetric({
@@ -3250,6 +3265,10 @@ async function handleToolCallInner(
       }
 
       case 'pinepaper_modify_item': {
+        // atTime's easing takes the GSAP aliases keyframe_animate takes.
+        if (args && typeof args === 'object' && 'easing' in (args as Record<string, unknown>)) {
+          (args as Record<string, unknown>).easing = normalizeEaseAlias((args as Record<string, unknown>).easing);
+        }
         const input = ModifyItemInputSchema.parse(args);
 
         // Guard: reject animation properties — they don't work via modify
@@ -4285,6 +4304,8 @@ async function handleToolCallInner(
         // Normalize GSAP ease aliases on standalone keyframe_animate before schema/column expansion.
         if (args && typeof args === 'object') {
           normalizeBatchEasingAliases([{ type: 'keyframe_animate', ...(args as Record<string, unknown>) }]);
+          // The op above is a copy: its keyframes and keys are shared, its own easing is not.
+          if ('easing' in (args as Record<string, unknown>)) (args as Record<string, unknown>).easing = normalizeEaseAlias((args as Record<string, unknown>).easing);
           const rawKf = (args as Record<string, unknown>).keyframes;
           if (Array.isArray(rawKf)) {
             for (const kf of rawKf) {
@@ -5911,6 +5932,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (timelineSummaries.length > 0) {
                     resRecord.timelines = timelineSummaries;
+                  }
+                  batchReplyChanged = true;
+                }
+                // createdIds is said only when it holds more than itemIds (a generator's items): otherwise it repeats it.
+                if (Array.isArray(resRecord.createdIds)) {
+                  const made = resRecord.createdIds as unknown[];
+                  const slots = Array.isArray(resRecord.itemIds) ? resRecord.itemIds as unknown[] : [];
+                  if (made.length === slots.length && made.every((id, i) => id === slots[i])) {
+                    delete resRecord.createdIds;
+                  } else if (made.length > 40) {
+                    resRecord.createdIdsCount = made.length;
+                    resRecord.createdIds = [...made.slice(0, 12), '...', ...made.slice(-4)];
                   }
                   batchReplyChanged = true;
                 }

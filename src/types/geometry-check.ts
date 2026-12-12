@@ -1,0 +1,62 @@
+/**
+ * SIZES THE STUDIO CANNOT DRAW AS ASKED.
+ *
+ * The studio takes a negative size without complaint and draws something
+ * else: a circle of radius -40 is drawn at radius 40, a star with negative
+ * radii comes out flipped, and a negative strokeWidth is coerced to 1 on create
+ * (and stored as given on a modify). A zero size is worse, because it is falsy:
+ * the shape is drawn at its DEFAULT size (a circle of radius 0 is 80 px wide, a
+ * rectangle of width 0 is 120 px wide, text at fontSize 0 is 48 px). Every one
+ * of those calls reported success.
+ *
+ * So these are refused by name before anything runs, on every door that takes
+ * item properties: create_item, modify_item, batch_create, batch_modify and the
+ * create / modify ops of agent_batch_execute.
+ *
+ * Keyframe values are NOT checked here: a key may legitimately take a width of
+ * 0 (a collapse) or a negative scale (a flip).
+ */
+
+/** Sizes that are never negative. strokeWidth 0 and cornerRadius 0 are legal (no stroke, square corners). */
+const NON_NEGATIVE_KEYS = [
+  'radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius',
+  'width', 'height', 'size', 'strokeWidth', 'fontSize',
+] as const;
+
+/**
+ * On create, a zero here is replaced by the shape's default size, measured on
+ * the studio. A rectangle's `radius` is its corner radius, so 0 is legal there.
+ */
+const ZERO_BECOMES_DEFAULT: Readonly<Record<string, readonly string[]>> = {
+  circle: ['radius'],
+  polygon: ['radius'],
+  triangle: ['radius'],
+  star: ['radius1'],
+  rectangle: ['width', 'height'],
+  ellipse: ['width', 'height'],
+  text: ['fontSize'],
+};
+
+/**
+ * The problems with a properties record's sizes, as sentences.
+ * `itemType` is given on create (it decides which zeros are refused); a modify passes undefined.
+ */
+export function geometryProblems(props: Record<string, unknown> | undefined | null, itemType?: string): string[] {
+  if (!props || typeof props !== 'object' || Array.isArray(props)) return [];
+  const out: string[] = [];
+  for (const k of NON_NEGATIVE_KEYS) {
+    const v = props[k];
+    if (typeof v === 'number' && v < 0) {
+      out.push(`${k} ${v} is negative, and a size cannot be: the studio would draw something other than what was asked (its absolute value, a flipped shape, or a default). Pass a positive ${k}; nothing was run.`);
+    }
+  }
+  const zeroKeys = itemType ? ZERO_BECOMES_DEFAULT[itemType] : undefined;
+  if (zeroKeys) {
+    for (const k of zeroKeys) {
+      if (props[k] === 0) {
+        out.push(`${k} 0 on a ${itemType} is drawn at the default size, not as nothing. Pass a positive ${k} (or opacity: 0 / visible: false to hide it); nothing was run.`);
+      }
+    }
+  }
+  return out;
+}
