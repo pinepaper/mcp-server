@@ -305,7 +305,7 @@ export const renderCommand: CliCommand = {
     const origConsoleError = console.error;
     if (quietBoot) {
       console.error = (...errArgs: unknown[]) => {
-        if (typeof errArgs[0] === 'string' && errArgs[0].startsWith('[PinePaper]')) return;
+        if (typeof errArgs[0] === 'string' && (errArgs[0].startsWith('[PinePaper]') || errArgs[0].startsWith('[AgentSession]'))) return;
         origConsoleError.apply(console, errArgs);
       };
     }
@@ -425,7 +425,7 @@ export const renderCommand: CliCommand = {
         return 0;
       }
 
-      console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath} (${(result.bytes / 1024).toFixed(1)} KB, ${result.frames ?? '?'}f, ${result.loadMs + result.exportMs}ms)`);
+      console.log(`Rendered ${format.toUpperCase()}: ${result.outputPath} (${(result.bytes / 1024).toFixed(1)} KB${result.frames ? `, ${result.frames} frames` : ''}, ${result.loadMs + result.exportMs} ms)`);
       if (result.contactSheetPath) console.log(`  Sheet:  ${result.contactSheetPath}`);
       if (result.contactSheetWarning) console.log(`  Warn:   contactSheet skipped (${result.contactSheetWarning})`);
       if (lockVerified) console.log(`  Lock:   verified (${resolvedLockPath})`);

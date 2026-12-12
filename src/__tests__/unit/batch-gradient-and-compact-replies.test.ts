@@ -1245,6 +1245,29 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(body.result.notes).toEqual([{ note: outlineNote, count: 25 }]);
   });
 
+  it('pinepaper_agent_batch_execute keeps a counter whose width is not known steady in full', async () => {
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: ['item_1'],
+          failedCount: 0,
+          results: [{ index: 0, success: true, result: { itemId: 'item_1', type: 'text', tabularFigures: { applied: 'unverified', steadyWidth: false, digitSpread: 4.2 }, position: { x: 1, y: 1 } } }],
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: [{ type: 'create', itemType: 'text', position: { x: 1, y: 1 }, properties: { content: '12', tabularFigures: true } }] },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller },
+    );
+    const body = JSON.parse((res.content?.[0] as { text: string }).text) as { result: { results: Array<{ result: { tabularFigures?: { steadyWidth?: boolean } } }> } };
+    expect(body.result.results[0]!.result.tabularFigures!.steadyWidth).toBe(false);
+  });
+
   it('pinepaper_agent_batch_execute compacts repeated tabularFigures and propertyGaps/gapWarning entries down to < 1 KB', async () => {
     const ops = [
       ...Array.from({ length: 40 }, (_, i) => ({

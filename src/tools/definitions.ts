@@ -9450,8 +9450,8 @@ EXAMPLE — Animated sky scene with timed reveals:
                 description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup
-              width: { type: 'number', description: 'Canvas width for set_canvas_size (100-16384)' },
-              height: { type: 'number', description: 'Canvas height for set_canvas_size (100-16384)' },
+              width: { type: 'number', description: 'set_canvas_size: canvas width (100-16384). kpi_card, chart, flow_diagram: the box width' },
+              height: { type: 'number', description: 'set_canvas_size: canvas height (100-16384). kpi_card, chart, flow_diagram: the box height' },
               preset: { type: 'string', description: 'Canvas preset for set_canvas_size' },
               backgroundColor: { type: 'string', description: 'For set_background: hex color' },
               color: { type: 'string', description: 'For set_background: same as backgroundColor. For create: same as fillColor.' },
@@ -9581,7 +9581,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                   },
                 ],
               },
-              params: { type: 'object', description: 'For pattern: kind-specific parameters' },
+              params: { type: 'object', description: 'For pattern: kind-specific parameters. Macros: kpi_card { label, value, decimals, prefix, suffix, delta, at, bg, accent, viz: { type: ring | dots | bars | sparkline | progress } }; chart { title, xLabels, yUnit, series: [{ name, values, color, dashed, fill, endpointBadge }] }; wordmark { text, fontSize, color, accentColor, layout, eyebrow, tagline, emblem, replaceChar, beats }; flow_diagram { title, nodes: [{ label, sub, color }] } (2 to 6 nodes); ridge_layer { baseY, peaks, crestColor, mistColor, snowColor, biome, fauna, trees, reflect }' },
               window: {
                 type: ['object', 'null'],
                 properties: {

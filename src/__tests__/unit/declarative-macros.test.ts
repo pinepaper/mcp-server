@@ -452,3 +452,40 @@ describe('macro input limits', () => {
     expect(texts.some((t) => t.startsWith('94') && t.endsWith('k'))).toBe(true);
   });
 });
+
+describe('a wordmark beside dashboard cards', () => {
+  const kpi = { type: 'kpi_card', position: [60, 60], name: 'k', params: { value: 1 } };
+  it('becomes the top-band header when it has no position', () => {
+    const ops = expandBatchMacros([kpi, { type: 'wordmark', name: 'w', params: { text: 'ORBIT' } }] as never);
+    expect(ops.some((o) => String((o as { _step?: unknown })._step).endsWith('dash-title'))).toBe(true);
+  });
+  it('draws where it was placed when the position is below the header band', () => {
+    const ops = expandBatchMacros([kpi, { type: 'wordmark', position: [1050, 360], name: 'w', params: { text: 'ORBIT' } }] as never);
+    expect(ops.some((o) => String((o as { _step?: unknown })._step).endsWith('dash-title'))).toBe(false);
+  });
+});
+
+describe('a timeline refusal after macros expand', () => {
+  it('says the paths count expanded operations and names the macro an operation came from', async () => {
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const res = await handleToolCall('pinepaper_agent_batch_execute', {
+      operations: [
+        { type: 'kpi_card', name: 'k', params: { value: 3 } },
+        { type: 'timeline', tweens: [{ target: '$2', to: { opacity: 0.5 } }] },
+      ],
+    }, { executionMode: 'code' } as never);
+    expect(res.isError).toBe(true);
+    const text = (res.content[0] as { text: string }).text;
+    expect(text).toContain('Paths count the');
+    expect(text).toContain('"from"');
+  });
+});
+
+describe('create_many lines', () => {
+  it('take endpoints without a position, as a single create does', () => {
+    const [op] = expandBatchMacros([{ type: 'create_many', itemType: 'line', properties: { strokeColor: '#fff' }, items: [{ x1: 0, y1: 0, x2: 100, y2: 50 }] }] as never);
+    expect(op).toMatchObject({ type: 'create', itemType: 'line', properties: { x1: 0, x2: 100 } });
+    expect((op as { position?: unknown }).position).toBeUndefined();
+    expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', items: [{ x1: 0 }] }] as never)).toThrow();
+  });
+});

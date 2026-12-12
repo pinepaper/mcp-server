@@ -2642,8 +2642,8 @@ export const AgentBatchOperationSchema = z.object({
   generatorParams: z.record(z.string(), z.unknown()).optional().describe('Generator parameters'),
   generatorRegion: GeneratorRegionSchema.optional().describe('Optional sub-region {x, y, width, height} for execute_generator'),
   // Set canvas size fields
-  width: z.number().min(100).max(16384).optional().describe('Canvas width for set_canvas_size (100-16384)'),
-  height: z.number().min(100).max(16384).optional().describe('Canvas height for set_canvas_size (100-16384)'),
+  width: z.number().min(100).max(16384).optional().describe('set_canvas_size: canvas width (100-16384). kpi_card, chart, flow_diagram: the box width'),
+  height: z.number().min(100).max(16384).optional().describe('set_canvas_size: canvas height (100-16384). kpi_card, chart, flow_diagram: the box height'),
   preset: z.string().optional().describe('Canvas preset for set_canvas_size (e.g. instagram, youtube)'),
   // Keyframe animate fields
   keyframes: z.array(z.object({
@@ -2695,7 +2695,7 @@ export const AgentBatchOperationSchema = z.object({
   id: z.string().optional().describe('pattern: pattern identifier'),
   kind: z.enum(PATTERN_KINDS).optional().describe('pattern: phase_wave | stagger | ring | orbit'),
   members: z.lazy(() => PatternMembersSchema).optional().describe('pattern: member ids, names/glob, or tag'),
-  params: z.record(z.string(), z.unknown()).optional().describe('pattern: kind-specific parameters'),
+  params: z.record(z.string(), z.unknown()).optional().describe('pattern: kind-specific parameters. Macros: kpi_card { label, value, decimals, prefix, suffix, delta, at, bg, accent, viz: { type: ring | dots | bars | sparkline | progress } }; chart { title, xLabels, yUnit, series: [{ name, values, color, dashed, fill, endpointBadge }] }; wordmark { text, fontSize, color, accentColor, layout, eyebrow, tagline, emblem, replaceChar, beats }; flow_diagram { title, nodes: [{ label, sub, color }] } (2 to 6 nodes); ridge_layer { baseY, peaks, crestColor, mistColor, snowColor, biome, fauna, trees, reflect }'),
   window: z.object({
     from: z.number().optional(),
     to: z.number().optional(),

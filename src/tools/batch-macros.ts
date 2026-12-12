@@ -847,7 +847,9 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const emblemColor = String(p.emblemColor ?? color);
         const tracking = num(p.tracking, fontSize * 0.24);
         const layout = String(p.layout ?? 'center');
-        if (hasDashboard) {
+        // Beside dashboard cards a wordmark becomes a compact header in the top band, unless the caller placed it
+        // below that band: a position is honoured, so the title never lands on a card the caller laid out.
+        if (hasDashboard && (op.position === undefined || center.y <= 160)) {
           const hx = 60;
           const hy = op.position !== undefined && center.y <= 70 ? Math.min(48, Math.max(24, center.y)) : 32;
           const hasEye = typeof p.eyebrow === 'string' && Boolean(p.eyebrow);
@@ -1876,14 +1878,17 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           // An option with nothing to apply to is refused, as any other key this op does not read.
           if (parts.unread?.length) throw new BatchMacroError(`${tag}: items[${i}] has ${parts.unread.join(', ')} and no motion: ${parts.unread.length > 1 ? 'they time' : 'it times'} vx / vy, keys or keyframes on the same item.`);
           const at = finitePoint(parts.position);
-          if (!at) throw new BatchMacroError(`${tag}: items[${i}] has no position: give [x, y], [x, y, vx, vy], x and y, or position.`);
+          // A still line placed by its endpoints (x1/y1/x2/y2 or from/to) needs no position, as on a single create.
+          const lineByEnds = parts.itemType === 'line' && !parts.motion
+            && (['x1', 'y1', 'x2', 'y2'].every((k) => typeof parts.properties[k] === 'number') || (parts.properties.from !== undefined && parts.properties.to !== undefined));
+          if (!at && !lineByEnds) throw new BatchMacroError(`${tag}: items[${i}] has no position: give [x, y], [x, y, vx, vy], x and y, or position.`);
           if (typeof parts.itemType !== 'string' || !parts.itemType) throw new BatchMacroError(`${tag}: items[${i}] has no type: give itemType on the op or on the item.`);
           const named = parts.properties.name === undefined && op.name !== undefined ? { ...parts.properties, name: `${String(op.name)}-${i}` } : parts.properties;
           const slot = slots.n++;
-          out.push({ type: 'create', itemType: parts.itemType, position: at, properties: named, _step: `${tag} items[${i}]` });
+          out.push({ type: 'create', itemType: parts.itemType, ...(at ? { position: at } : {}), properties: named, _step: `${tag} items[${i}]` });
 
           const m = parts.motion;
-          if (!m) return;
+          if (!m || !at) return; // a line placed by its endpoints has no motion (checked above)
           moving++;
           if (m.loop !== undefined && typeof m.loop !== 'boolean') throw new BatchMacroError(`${tag}: items[${i}] loop must be true or false.`);
           if (m.easing !== undefined && typeof m.easing !== 'string') throw new BatchMacroError(`${tag}: items[${i}] easing must be an easing name.`);

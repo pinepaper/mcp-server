@@ -5713,8 +5713,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (tl.errors.length > 0) {
             return errorResult(
               ErrorCodes.VALIDATION_ERROR,
-              `The timeline was refused (${tl.errors.length} problem${tl.errors.length > 1 ? 's' : ''}); nothing was run. Fix ${tl.errors.length > 1 ? 'each' : 'it'} and send the batch again.`,
-              tl.errors.map((e) => ({ path: e.path, reason: e.message })),
+              `The timeline was refused (${tl.errors.length} problem${tl.errors.length > 1 ? 's' : ''}); nothing was run. Fix ${tl.errors.length > 1 ? 'each' : 'it'} and send the batch again.`
+                + (expanded.length !== batchOperations.length ? ` Paths count the ${expanded.length} operations after macros expand (${batchOperations.length} were sent); an operation a macro made names it in "from".` : ''),
+              tl.errors.map((e) => {
+                // A macro's items are timed by the macro itself; a path into them names the op that made them.
+                const m = /^operations\[(\d+)\]/.exec(e.path);
+                const step = m ? (expanded[Number(m[1])] as { _step?: unknown } | undefined)?._step : undefined;
+                return { path: e.path, reason: e.message, ...(typeof step === 'string' ? { from: step } : {}) };
+              }),
             );
           }
         }
@@ -5724,7 +5730,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           ? `app.clearCanvas();\n${rawBatchCode}`
           : rawBatchCode;
         const description = `Batch executed ${batchOperations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
-          + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
+          + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding macros such as ring, grid, create_many, kpi_card and chart)` : '');
 
         // Check for out-of-bounds items before execution
         let boundsWarning = '';
@@ -5832,7 +5838,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     if (k === 'ignoredProperties' || k === 'propertyGaps' || k === 'warnings') return Array.isArray(resObj[k]);
                     if (k === 'tabularFigures') {
                       const tf = resObj.tabularFigures;
-                      return tf && typeof tf === 'object' && !Array.isArray(tf) && (tf as { applied?: unknown }).applied !== false;
+                      // Only a counter whose width is known steady folds into the notes; an unverified or unsteady one keeps its
+                      // whole result, so the agent sees which item and why.
+                      return tf && typeof tf === 'object' && !Array.isArray(tf) && (tf as { steadyWidth?: unknown }).steadyWidth === true;
                     }
                     if (k === 'font') {
                       const f = resObj.font;
