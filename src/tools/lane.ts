@@ -371,19 +371,19 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: 1-call pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). <=30 ops inline; >30 ops: write scene.batch.json+operationsFile. Check sheet.png.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: 1 call pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). <=30 ops inline; >30 ops: scene.batch.json+operationsFile. Check sheet.png.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Ops:set_canvas_size{width,height},set_background{backgroundColor}:
-{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","duration":1,"params":{"label":"KPI","at":0.1,"value":99.4,"decimals":1,"suffix":"%","delta":"+9%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99.4}}}
-{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","duration":2,"params":{"title":"T","xLabels":["0","9"],"yUnit":"k","series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"9"}]}}
-{"type":"wordmark","position":[104,240],"name":"w","duration":2,"params":{"eyebrow":"ED","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#f59e0b","replaceChar":"O","emblem":"lens","tagline":"CH","beats":[{"text":"B1","bg":"#1e293b","duration":0.5}]}}
-{"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","trees":{"count":20,"color":"#111"},"reflect":{"horizonY":460}}}
-{"type":"create","itemType":"shader","position":[640,360],"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"shaderRayCount":9,"width":1280,"height":720}}
-{"type":"create","itemType":"shader","position":[640,580],"properties":{"shader":"water","shaderPalette":3,"width":1280,"height":280,"behind":true,"name":"w2"}}
-{"type":"create","itemType":"path","properties":{"segments":[[-26,6],[0,-12],[26,6]],"fillColor":"#fff","flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":120},"vars":{"x":1020},"duration":3,"at":0.2}]}
-viz:ring|dots|bars|sparkline|progress;titles:wordmark(editorial);kpi:text hdr;pal:0..3.`,
+{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","params":{"label":"KPI","at":0.1,"value":99.4,"delta":"+9%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99}}}
+{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","params":{"title":"T","xLabels":["0","9"],"series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"9"}]}}
+{"type":"wordmark","position":[104,240],"name":"w","params":{"eyebrow":"E","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#f59e0b","replaceChar":"O","emblem":"lens","tagline":"C","beats":[{"text":"B","bg":"#111","duration":0.5}]}}
+{"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","snowColor":"#f8fafc","trees":{"count":20},"reflect":{"horizonY":460}}}
+{"type":"create","itemType":"shader","position":[640,360],"properties":{"shader":"sunbeams","shaderSunX":0.5,"shaderSunY":0.35,"width":1280,"height":720}}
+{"type":"create","itemType":"shader","position":[640,580],"properties":{"shader":"water","shaderPalette":3,"width":1280,"height":280,"behind":true}}
+{"type":"create","itemType":"path","position":[140,210],"properties":{"segments":[[-28,6],[-12,-10],[0,-2],[12,-10],[28,6]],"strokeColor":"#111","strokeWidth":4,"smooth":true,"flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
+{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":0},"vars":{"x":900},"duration":3,"at":0.2}]}
+viz:ring|dots|bars|sparkline|progress;pal:0..3;KPI:no wordmark/sunbeams;Title:wordmark(editorial,eyebrow,tagline);Scene:no text/wordmark;timeline x/y=offsets(0=rest).`,
   pinepaper_lint_scene: `Read-only lint.`,
 };
 

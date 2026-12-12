@@ -319,5 +319,29 @@ describe('declarative batch macros & line/reflect normalization', () => {
     const yVals = [...String((facetsOp?.properties as Record<string, unknown>)?.pathData ?? '').matchAll(/(\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/g)].map((m) => Number(m[2]));
     expect(yVals.length).toBeGreaterThan(0);
     expect(Math.max(...yVals)).toBeLessThanOrEqual(330);
+
+    // wordmark alongside kpi_card/chart must collapse to compact top-left dashboard header with zero optical rings/beats
+    const dashGuarded = expandBatchMacros([
+      { type: 'wordmark', position: [640, 120], name: 'wm_d', params: { layout: 'editorial', eyebrow: 'TELEMETRY', text: 'OCEAN GLIDER', fontSize: 64, tagline: 'SUBSEA', beats: [{ text: 'X', bg: '#000', duration: 0.4 }] } },
+      { type: 'kpi_card', position: [60, 140], width: 360, height: 160, name: 'k1', params: { label: 'A', value: 10 } },
+    ]);
+    expect(dashGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_d-ed-seal')).toBe(false);
+    expect(dashGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_d-ed-ring-0')).toBe(false);
+    expect(dashGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_d-ed-frame-top')).toBe(false);
+    expect(dashGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_d-ed-bar')).toBe(false);
+    const dashTitle = dashGuarded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_d-title');
+    expect(Number((dashTitle?.properties as Record<string, unknown>)?.fontSize)).toBeLessThanOrEqual(32);
+
+    // wordmark alongside ridge_layer must omit optical seal/rings/arcs/crosshairs/framing rules and beat cards
+    const scenicGuarded = expandBatchMacros([
+      { type: 'ridge_layer', name: 'r1', params: { baseY: 460, peaks: [[0, 340], [640, 220], [1280, 330]], crestColor: '#1e293b', mistColor: '#94a3b8' } },
+      { type: 'wordmark', position: [104, 120], name: 'wm_s', params: { layout: 'editorial', text: 'PATAGONIA', beats: [{ text: 'X', bg: '#000', duration: 0.4 }] } },
+    ]);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-seal')).toBe(false);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-ring-0')).toBe(false);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-arc')).toBe(false);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-cross-h')).toBe(false);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-ed-frame-top')).toBe(false);
+    expect(scenicGuarded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_s-b0-txt')).toBe(false);
   });
 });
