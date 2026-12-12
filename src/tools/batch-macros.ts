@@ -507,6 +507,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: String(viz.color ?? accent), strokeWidth: sw, strokeCap: 'round',
           }, `${prefix}-ring-arc`, {
             keyframes: [
+              { time: 0, properties: { trimEnd: 0 } },
               { time: round(at + 0.1), properties: { trimEnd: 0 } },
               { time: round(at + 0.1 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
             ],
@@ -610,6 +611,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: sCol, strokeWidth: num(viz.strokeWidth, 2.5), strokeCap: 'round',
           }, `${prefix}-spark-line`, {
             keyframes: [
+              { time: 0, properties: { trimEnd: 0 } },
               { time: round(at + 0.1), properties: { trimEnd: 0 } },
               { time: round(at + 0.1 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
             ],
@@ -643,6 +645,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: pCol, strokeWidth: pSw, strokeCap: 'round',
           }, `${prefix}-prog-fill`, {
             keyframes: [
+              { time: 0, properties: { trimEnd: 0 } },
               { time: round(at + 0.12), properties: { trimEnd: 0 } },
               { time: round(at + 0.12 + dur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
             ],
@@ -783,7 +786,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: sCol, strokeWidth: num(s.strokeWidth, s.dashed ? 2 : 3.2), strokeCap: 'round',
             ...(s.dashed ? { dashArray: Array.isArray(s.dashed) ? s.dashed : [6, 6] } : {}),
           }, `${prefix}-line-${si}`, {
-            keyframes: [{ time: round(sAt), properties: { trimEnd: 0 } }, { time: round(sAt + sDur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(sAt), properties: { trimEnd: 0 } }, { time: round(sAt + sDur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
           if (typeof s.name === 'string' && s.name) {
@@ -958,14 +961,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               from: [ex, 84], to: [1280 - ex, 84],
               strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-frame-top`, {
-              keyframes: [{ time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
             element(out, slots, tag, 'ed-frame-bot', 'line', null, {
               from: [ex, 636], to: [1280 - ex, 636],
               strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-frame-bot`, {
-              keyframes: [{ time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
 
@@ -1014,14 +1017,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
               strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-cross-h`, {
-              keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
             element(out, slots, tag, 'ed-cross-v', 'line', null, {
               from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
               strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-cross-v`, {
-              keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
           }
@@ -1047,7 +1050,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               from: [ex - 22, round(eyBase + 6)], to: [ex - 22, round(eyBase + lines.length * lineH - 12)],
               strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round',
             }, `${prefix}-ed-bar`, {
-              keyframes: [{ time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
           }
@@ -1074,6 +1077,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1.5,
           }, `${prefix}-rule`, {
             keyframes: [
+              { time: 0, properties: { trimEnd: 0 } },
               { time: round(at + 0.25), properties: { trimEnd: 0 } },
               { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
             ],
@@ -1226,7 +1230,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             from: [round(center.x - ruleW * 0.5), ruleY], to: [round(center.x + ruleW * 0.5), ruleY],
             strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1,
           }, `${prefix}-rule`, {
-            keyframes: [{ time: round(at + 0.25), properties: { trimEnd: 0 } }, { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+            keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(at + 0.25), properties: { trimEnd: 0 } }, { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
           element(out, slots, tag, 'tagline', 'text', { x: center.x, y: round(ruleY + 26) }, {
@@ -1733,6 +1737,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             strokeColor: nc, strokeWidth: 2.5, ...(useDashed ? { dashArray: [8, 6] } : {}),
           }, `${prefix}-conn-${ni}`, {
             keyframes: [
+              { time: 0, properties: { trimEnd: 0 } },
               { time: tConn, properties: { trimEnd: 0 } },
               { time: round(tConn + 0.34, 3), properties: { trimEnd: 1 }, easing: 'easeOutCubic' },
             ],
