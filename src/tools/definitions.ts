@@ -697,7 +697,7 @@ The result's lifetime field says whether it was applied, and persists: true
 when it is saved with the scene; without that, re-time a reopened scene.
 
 SHADER (itemType 'shader') — a lit surface, drawn per pixel:
-- shader: 'water' (open sea, lit swell) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'room' (ray-marched room). Any other name is refused. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item (pinepaper_apply_effect), not shader items.
+- shader: 'water' (open sea, lit swell) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'room' (ray-marched room). Any other name is refused. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects applied to an item (apply_effect), not shader items.
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
 - shaderPalette: 0 day | 1 low sun | 2 night
