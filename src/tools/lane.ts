@@ -51,7 +51,7 @@ CRAFT & MACROS:
 - Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
 - Dashboards: kpi_card (metrics/dashboards ONLY, never product/social cards) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards. Flows: flow_diagram (nodes:[{label,sub?,color?}], arrows, pulse).
 - Type: wordmark (replaceChar, watch_dial/lens/rings, beats:[{text,bg,duration}]) or b1-*/b2-*/b3-*/lockup-* (properties.name; timeline patterns match names, not ids) + duration:0 cuts every 0.55–0.7s.
-- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55} (paths/groups, at create); line from/to or x1/y1/x2/y2.
+- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:0.55} (paths, groups, images, shapes; create or modify_item; false removes); line from/to or x1/y1/x2/y2.
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). MORE TOOLS: pinepaper_set_toolkit {"load":["map"]} adds a tool group or named tool at once. Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)".`;
 

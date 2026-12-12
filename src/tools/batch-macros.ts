@@ -1500,7 +1500,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const fReflect = faunaSpec.reflect && typeof faunaSpec.reflect === 'object'
             ? faunaSpec.reflect
             : (faunaSpec.horizonY !== undefined
-              ? { horizonY: num(faunaSpec.horizonY, baseY), opacity: 0.28, scaleY: -0.55 }
+              ? { horizonY: num(faunaSpec.horizonY, baseY), opacity: 0.28, scaleY: 0.55 }
               : reflectSpec);
           const fSeed = num(faunaSpec.seed, index + 17);
           const fHash = (k: number) => {
