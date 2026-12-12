@@ -18,6 +18,12 @@ type Op = Record<string, unknown>;
 type Pt = { x: number; y: number };
 
 const MAX_ELEMENTS = 200;
+/** Sizes past which a dashboard or title macro would expand into thousands of ops; refused, naming the limit. */
+const MACRO_MAX_POINTS = 200;
+const MACRO_MAX_SERIES = 8;
+const MACRO_MAX_LABELS = 60;
+const MACRO_MAX_TEXT = 60;
+const MACRO_MAX_BEATS = 12;
 
 function point(v: unknown, fallback: Pt): Pt {
   if (Array.isArray(v) && v.length >= 2) return { x: Number(v[0]), y: Number(v[1]) };
@@ -498,7 +504,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           }
           element(out, slots, tag, 'ring-arc', 'path', null, {
             segments: arcPts, closed: false, smooth: true,
-            strokeColor: String(viz.color ?? accent), strokeWidth: sw, strokeCap: 'round', trimEnd: 0,
+            strokeColor: String(viz.color ?? accent), strokeWidth: sw, strokeCap: 'round',
           }, `${prefix}-ring-arc`, {
             keyframes: [
               { time: round(at + 0.1), properties: { trimEnd: 0 } },
@@ -553,6 +559,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             }
           });
         } else if (viz && viz.type === 'bars' && Array.isArray(viz.values)) {
+          if (viz.values.length > MACRO_MAX_POINTS) throw new BatchMacroError(`${tag}: viz.values has ${viz.values.length} bars; a kpi_card takes up to ${MACRO_MAX_POINTS}.`);
           const vals = (viz.values as unknown[]).map((v) => num(v, 0));
           const maxV = Math.max(1e-6, ...vals);
           const barGap = 6;
@@ -576,6 +583,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             });
           });
         } else if (viz && viz.type === 'sparkline' && Array.isArray(viz.values) && viz.values.length >= 2) {
+          if (viz.values.length > MACRO_MAX_POINTS) throw new BatchMacroError(`${tag}: viz.values has ${viz.values.length} points; a sparkline takes up to ${MACRO_MAX_POINTS}.`);
           const vals = (viz.values as unknown[]).map((v) => num(v, 0));
           const vMin = Math.min(...vals);
           const vMax = Math.max(...vals);
@@ -599,7 +607,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const smoothPts = catmullRomPoints(rawPts, 4);
           element(out, slots, tag, 'spark-line', 'path', null, {
             segments: smoothPts, closed: false, smooth: false,
-            strokeColor: sCol, strokeWidth: num(viz.strokeWidth, 2.5), strokeCap: 'round', trimEnd: 0,
+            strokeColor: sCol, strokeWidth: num(viz.strokeWidth, 2.5), strokeCap: 'round',
           }, `${prefix}-spark-line`, {
             keyframes: [
               { time: round(at + 0.1), properties: { trimEnd: 0 } },
@@ -632,7 +640,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           });
           element(out, slots, tag, 'prog-fill', 'line', null, {
             from: [round(px0), round(py)], to: [round(px0 + Math.max(4, (pw * pct) / 100)), round(py)],
-            strokeColor: pCol, strokeWidth: pSw, strokeCap: 'round', trimEnd: 0,
+            strokeColor: pCol, strokeWidth: pSw, strokeCap: 'round',
           }, `${prefix}-prog-fill`, {
             keyframes: [
               { time: round(at + 0.12), properties: { trimEnd: 0 } },
@@ -666,6 +674,12 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const at = num(p.at, 0.25);
         const dur = Math.min(1.8, Math.max(0.3, num(op.duration ?? p.duration, 1.5)));
         const seriesList = Array.isArray(p.series) ? (p.series as Array<Record<string, unknown>>) : [];
+        if (seriesList.length > MACRO_MAX_SERIES) throw new BatchMacroError(`${tag}: ${seriesList.length} series; a chart takes up to ${MACRO_MAX_SERIES}.`);
+        seriesList.forEach((s, si) => {
+          if (!s || typeof s !== 'object' || Array.isArray(s)) throw new BatchMacroError(`${tag}: series[${si}] is ${s === null ? 'null' : typeof s}; each series is an object such as { name, values: [..], color }.`);
+          if (Array.isArray(s.values) && s.values.length > MACRO_MAX_POINTS) throw new BatchMacroError(`${tag}: series[${si}].values has ${s.values.length} points; a chart takes up to ${MACRO_MAX_POINTS} per series.`);
+        });
+        if (Array.isArray(p.xLabels) && p.xLabels.length > MACRO_MAX_LABELS) throw new BatchMacroError(`${tag}: ${p.xLabels.length} xLabels; a chart takes up to ${MACRO_MAX_LABELS}.`);
 
         element(out, slots, tag, 'card', 'rectangle', tl, {
           width: w, height: h, cornerRadius: radius, anchor: 'top-left',
@@ -768,7 +782,6 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             segments: smoothCurve, closed: false, smooth: false,
             strokeColor: sCol, strokeWidth: num(s.strokeWidth, s.dashed ? 2 : 3.2), strokeCap: 'round',
             ...(s.dashed ? { dashArray: Array.isArray(s.dashed) ? s.dashed : [6, 6] } : {}),
-            trimEnd: 0,
           }, `${prefix}-line-${si}`, {
             keyframes: [{ time: round(sAt), properties: { trimEnd: 0 } }, { time: round(sAt + sDur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
@@ -793,7 +806,11 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               keyframes: [{ time: round(tPop - 0.15), properties: { opacity: 0 } }, { time: tPop, properties: { opacity: 1 }, easing: 'easeOutBack' }],
               loop: false, timeOffset: 0,
             });
-            const bTxt = String(s.endpointBadge);
+            // endpointBadge: true labels the last value as the y axis does; a string or number is shown as given.
+            const lastVal = vals.length ? vals[vals.length - 1]! : 0;
+            const bTxt = s.endpointBadge === true
+              ? `${lastVal.toFixed(yDecimals)}${typeof p.yUnit === 'string' ? p.yUnit : ''}`
+              : String(s.endpointBadge);
             const bw = Math.max(54, bTxt.length * 7.2 + 14);
             const pillY = Math.max(round(py + 2), round(endPt[1] - 26));
             element(out, slots, tag, `end-pill-${si}`, 'rectangle', { x: round(endPt[0] - bw - 8), y: pillY }, {
@@ -817,6 +834,8 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const center = point(op.position, { x: 640, y: 360 });
         const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
         const rawText = String(p.text ?? 'BRAND');
+        if (rawText.length > MACRO_MAX_TEXT) throw new BatchMacroError(`${tag}: text is ${rawText.length} characters; a wordmark takes up to ${MACRO_MAX_TEXT} (use a text item for longer copy).`);
+        if (Array.isArray(p.beats) && p.beats.length > MACRO_MAX_BEATS) throw new BatchMacroError(`${tag}: ${p.beats.length} beats; a wordmark takes up to ${MACRO_MAX_BEATS}.`);
         const prefix = String(op.name ?? p.name ?? `wm${index}`);
         const fontSize = Math.max(24, num(p.fontSize, 96));
         const fontFamily = typeof p.fontFamily === 'string' && p.fontFamily ? p.fontFamily : 'Jost';
@@ -937,14 +956,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           if (!hasLandscape) {
             element(out, slots, tag, 'ed-frame-top', 'line', null, {
               from: [ex, 84], to: [1280 - ex, 84],
-              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+              strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-frame-top`, {
               keyframes: [{ time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
             element(out, slots, tag, 'ed-frame-bot', 'line', null, {
               from: [ex, 636], to: [1280 - ex, 636],
-              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+              strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-frame-bot`, {
               keyframes: [{ time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
@@ -993,14 +1012,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             });
             element(out, slots, tag, 'ed-cross-h', 'line', null, {
               from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
-              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+              strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-cross-h`, {
               keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
             });
             element(out, slots, tag, 'ed-cross-v', 'line', null, {
               from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
-              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+              strokeColor: hairlineSoft, strokeWidth: 1,
             }, `${prefix}-ed-cross-v`, {
               keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
@@ -1026,7 +1045,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           if (!hasLandscape) {
             element(out, slots, tag, 'ed-bar', 'line', null, {
               from: [ex - 22, round(eyBase + 6)], to: [ex - 22, round(eyBase + lines.length * lineH - 12)],
-              strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round', trimEnd: 0,
+              strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round',
             }, `${prefix}-ed-bar`, {
               keyframes: [{ time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
               loop: false, timeOffset: 0,
@@ -1052,7 +1071,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const ruleW = Math.min(540, Math.max(300, Math.round(fontSize * 4.8)));
           element(out, slots, tag, 'rule', 'line', null, {
             from: [ex, ruleY], to: [ex + ruleW, ruleY],
-            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1.5, trimEnd: 0,
+            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1.5,
           }, `${prefix}-rule`, {
             keyframes: [
               { time: round(at + 0.25), properties: { trimEnd: 0 } },
@@ -1205,7 +1224,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const ruleY = round(center.y + fontSize * 0.62);
           element(out, slots, tag, 'rule', 'line', null, {
             from: [round(center.x - ruleW * 0.5), ruleY], to: [round(center.x + ruleW * 0.5), ruleY],
-            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1, trimEnd: 0,
+            strokeColor: String(p.ruleColor ?? accentColor), strokeWidth: 1,
           }, `${prefix}-rule`, {
             keyframes: [{ time: round(at + 0.25), properties: { trimEnd: 0 } }, { time: round(at + 0.72), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
@@ -1711,7 +1730,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
           element(out, slots, tag, `conn-${ni}`, 'line', null, {
             from: [xStart, trackY], to: [xEnd, trackY],
-            strokeColor: nc, strokeWidth: 2.5, ...(useDashed ? { dashArray: [8, 6] } : {}), trimEnd: 0,
+            strokeColor: nc, strokeWidth: 2.5, ...(useDashed ? { dashArray: [8, 6] } : {}),
           }, `${prefix}-conn-${ni}`, {
             keyframes: [
               { time: tConn, properties: { trimEnd: 0 } },

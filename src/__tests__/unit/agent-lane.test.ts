@@ -243,7 +243,7 @@ describe('the agent lane', () => {
       expect(subsetProblems(tool.inputSchema, f.inputSchema as unknown as JsonSchema, tool.name)).toEqual([]);
     }
 
-    // Ultra-slim budget <= 3,150 chars for instructions + tools/list (was ~15,400 on lane)
+    // The direct toolkit stays within 3,150 characters of instructions + tools/list.
     const contract = DIRECT_INSTRUCTIONS + JSON.stringify(direct);
     expect(contract.length).toBeLessThanOrEqual(3150);
 

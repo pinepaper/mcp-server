@@ -51,7 +51,7 @@ CRAFT & MACROS:
 - Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
 - Dashboards: kpi_card (ring/dots/bars) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards. Flows: flow_diagram (nodes:[{label,sub?,color?}], arrows, pulse).
 - Type: wordmark (replaceChar, watch_dial/lens/rings, beats:[{text,bg,duration}]) or b1-*/b2-*/b3-*/lockup-* (properties.name; timeline patterns match names, not ids) + duration:0 cuts every 0.55–0.7s.
-- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water"|"wave_field"|"sunbeams" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55}; line from/to or x1/y1/x2/y2.
+- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55} (paths/groups, at create; on studios that support it); line from/to or x1/y1/x2/y2.
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). MORE TOOLS: pinepaper_set_toolkit {"load":["map"]} adds a tool group or named tool at once. Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)".`;
 
@@ -380,10 +380,10 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"flow_diagram","position":[60,120],"width":1160,"height":480,"name":"f","params":{"title":"T","nodes":[{"label":"A","sub":"S"},{"label":"B"}]}}
 {"type":"wordmark","position":[104,240],"name":"w","params":{"eyebrow":"E","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#fa0","replaceChar":"O","emblem":"lens","tagline":"C","beats":[{"text":"B","duration":0.5}]}}
 {"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","snowColor":"#fff","biome":"reed","fauna":{"type":"flamingo","count":3},"reflect":{"horizonY":460}}}
-{"type":"create","itemType":"shader","position":[640,360],"properties":{"shader":"wave_field","shaderPalette":0,"width":1280,"height":720}}
+{"type":"create","itemType":"shader","position":[640,580],"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true}}
 {"type":"create","itemType":"path","position":[140,210],"properties":{"segments":[[-24,6],[-10,-9],[0,-2],[10,-9],[24,6]],"strokeColor":"#111","strokeWidth":4,"smooth":true,"flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
 {"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":0},"vars":{"x":900},"duration":3,"at":0.2}]}
-viz:ring|dots|bars|sparkline|progress;biome:conifer|reed|cypress;fauna:flamingo|egret|condor;shader:water|sunbeams|wave_field(pal:0..3);KPI/Flow:no wordmark;Scene:no text;timeline x/y=offsets.`,
+viz:ring|dots|bars|sparkline|progress;biome:conifer|reed|cypress;fauna:flamingo|egret|condor;shader:water|liquid_metal|heatmap|gem_smoke|room(pal:0..2);KPI/Flow:no wordmark;Scene:no text;timeline x/y=offsets.`,
   pinepaper_lint_scene: `Read-only lint.`,
 };
 

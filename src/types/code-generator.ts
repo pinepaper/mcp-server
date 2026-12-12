@@ -17,6 +17,9 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
+/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
+export const SHADER_ITEM_NAMES: readonly string[] = ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room'];
+
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
 const RELATIONS_READBACK_CAP = 200;
@@ -953,6 +956,14 @@ function generateCreateItemCode(
   // it still shows a readable, addressable plate rather than a hole, which is
   // why this does not call create('shader').
   if (itemType === 'shader' || itemType === 'field') {
+    // The studio draws a shader item only for the names in its shader table; any other name leaves an empty plate
+    // and says nothing over MCP, so it is refused here, naming the ones it draws.
+    if (itemType === 'shader') {
+      const shaderName = params.shader;
+      if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
+        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
+      }
+    }
     const plate: Record<string, unknown> = {
       x: position.x,
       y: position.y,

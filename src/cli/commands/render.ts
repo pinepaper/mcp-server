@@ -430,6 +430,8 @@ export const renderCommand: CliCommand = {
       if (result.contactSheetWarning) console.log(`  Warn:   contactSheet skipped (${result.contactSheetWarning})`);
       if (lockVerified) console.log(`  Lock:   verified (${resolvedLockPath})`);
       for (const lw of lockWarnings) console.log(`  Warn:   ${lw}`);
+      console.log(`  SHA256: ${result.sha256}`);
+      if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
       return 0;
     } catch (e) {

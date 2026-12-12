@@ -177,11 +177,6 @@ describe('declarative batch macros & line/reflect normalization', () => {
     });
     expect(CREATE_KNOWN_KEYS.has('reflect')).toBe(true);
     expect(CREATE_KNOWN_KEYS.has('waterReflect')).toBe(true);
-    expect(CREATE_KNOWN_KEYS.has('shaderSunY')).toBe(true);
-    expect(CREATE_KNOWN_KEYS.has('shaderRayCount')).toBe(true);
-    expect(CREATE_KNOWN_KEYS.has('shaderRayColor')).toBe(true);
-    expect(CREATE_KNOWN_KEYS.has('shaderCoreColor')).toBe(true);
-    expect(CREATE_KNOWN_KEYS.has('shaderSpread')).toBe(true);
   });
 
   it('expands ridge_layer with aerial gradient, snow rim, compound trees pathData, mist drift, and reflect', () => {
@@ -299,7 +294,12 @@ describe('declarative batch macros & line/reflect normalization', () => {
     const b0 = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-b0-txt');
     expect((b0?.properties as Record<string, unknown>)?.opacity).toBe(0);
     const rule = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-rule');
-    expect((rule?.properties as Record<string, unknown>)?.trimEnd).toBe(0);
+    // The rule draws on from its first key; trimEnd is not set on create, where the studio does not read it.
+    expect((rule?.properties as Record<string, unknown>)?.trimEnd).toBeUndefined();
+    const ruleIdx = expanded.indexOf(rule!);
+    const ruleKeys = expanded[ruleIdx + 1] as { type: string; keyframes: Array<{ properties: Record<string, unknown> }> };
+    expect(ruleKeys.type).toBe('keyframe_animate');
+    expect(ruleKeys.keyframes[0]!.properties.trimEnd).toBe(0);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-seal')).toBe(true);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-arc')).toBe(true);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'wm_ed-ed-frame-top')).toBe(true);
@@ -417,5 +417,38 @@ describe('declarative batch macros & line/reflect normalization', () => {
       expect((wing?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 470, opacity: 0.28, scaleY: -0.55 });
     }
     expect(expanded.filter((o) => o.type === 'keyframe_animate').length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('shader items', () => {
+  it('refuse a name the studio does not draw, and name the ones it does', async () => {
+    const { codeGenerator, SHADER_ITEM_NAMES } = await import('../../types/code-generator.js');
+    const code = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'sunbeams' } } as never);
+    expect(code).toContain('success: false');
+    expect(code).toContain('sunbeams');
+    expect(code).toContain('is not one the studio draws');
+    for (const n of ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room']) expect(SHADER_ITEM_NAMES).toContain(n);
+    const ok = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'water' } } as never);
+    expect(ok).toContain("app.create('rectangle'");
+  });
+});
+
+describe('macro input limits', () => {
+  const chart = (params: Record<string, unknown>) => expandBatchMacros([{ type: 'chart', name: 'c', params } as never]);
+  it('refuses a series that is not an object, by its index, instead of throwing a TypeError', () => {
+    expect(() => chart({ series: [null] })).toThrow('series[0] is null');
+    expect(() => chart({ series: [{ values: [1, 2] }, 3] })).toThrow('series[1] is number');
+  });
+  it('refuses inputs that would expand into thousands of ops, naming the limit', () => {
+    expect(() => chart({ series: [{ values: Array.from({ length: 201 }, () => 1) }] })).toThrow('up to 200 per series');
+    expect(() => chart({ xLabels: Array.from({ length: 61 }, (_, i) => String(i)), series: [{ values: [1, 2] }] })).toThrow('up to 60');
+    expect(() => expandBatchMacros([{ type: 'wordmark', params: { text: 'x'.repeat(61) } } as never])).toThrow('up to 60');
+    expect(() => expandBatchMacros([{ type: 'kpi_card', params: { value: 1, viz: { type: 'bars', values: Array.from({ length: 201 }, () => 1) } } } as never])).toThrow('up to 200');
+  });
+  it('labels endpointBadge: true with the last value, not the word true', () => {
+    const ops = chart({ yUnit: 'k', series: [{ values: [42, 94], endpointBadge: true }] });
+    const texts = ops.filter((o) => (o as { itemType?: string }).itemType === 'text').map((o) => String((o.properties as Record<string, unknown>).content));
+    expect(texts).not.toContain('true');
+    expect(texts.some((t) => t.startsWith('94') && t.endsWith('k'))).toBe(true);
   });
 });

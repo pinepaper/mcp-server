@@ -447,7 +447,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
   edit: [],
   // The lane's first five tools (STARTER_TOOL_NAMES), served as the lane is, for a first scene.
   starter: [],
-  // Ultra-slim 2-tool direct surface (DIRECT_TOOL_NAMES) eliminating schema overhead on declarative batches.
+  // Two tools (DIRECT_TOOL_NAMES): one batch call that builds and exports, and the lint.
   direct: [],
 };
 
