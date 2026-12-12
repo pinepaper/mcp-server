@@ -349,6 +349,8 @@ function reconcileMacroTimelines(ops: readonly Op[]): Op[] {
  */
 export function expandBatchMacros(ops: readonly Op[]): Op[] {
   const reconciled = reconcileMacroTimelines(ops);
+  const hasDashboard = reconciled.some((o) => o.type === 'kpi_card' || o.type === 'chart');
+  const hasLandscape = reconciled.some((o) => o.type === 'ridge_layer');
   const out: Op[] = [];
   const slots = { n: 0 };
   reconciled.forEach((op, index) => {
@@ -823,12 +825,45 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const emblemColor = String(p.emblemColor ?? color);
         const tracking = num(p.tracking, fontSize * 0.24);
         const layout = String(p.layout ?? 'center');
+        if (hasDashboard) {
+          const hx = 60;
+          const hy = op.position !== undefined && center.y <= 70 ? Math.min(48, Math.max(24, center.y)) : 32;
+          const hasEye = typeof p.eyebrow === 'string' && Boolean(p.eyebrow);
+          if (hasEye) {
+            element(out, slots, tag, 'eyebrow', 'text', { x: hx, y: hy }, {
+              content: String(p.eyebrow), fontSize: 12, letterSpacing: 3, fontFamily, color: accentColor,
+              anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-eyebrow`, {
+              keyframes: [{ time: 0.05, properties: { opacity: 0 } }, { time: 0.35, properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+          const titleY = hasEye ? round(hy + 18) : hy;
+          const titleSize = Math.min(fontSize, 32);
+          element(out, slots, tag, 'dash-title', 'text', { x: hx, y: titleY }, {
+            content: rawText.replace(/\s+/g, ' ').trim(), fontSize: titleSize, fontFamily, fontWeight: p.fontWeight ?? 'bold',
+            color, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-title`, {
+            keyframes: [{ time: 0.08, properties: { opacity: 0 } }, { time: 0.4, properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+            loop: false, timeOffset: 0,
+          });
+          if (typeof p.tagline === 'string' && p.tagline) {
+            element(out, slots, tag, 'tagline', 'text', { x: hx, y: round(titleY + titleSize + 8) }, {
+              content: p.tagline, fontSize: 13, fontFamily, color: String(p.taglineColor ?? color),
+              anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-tagline`, {
+              keyframes: [{ time: 0.14, properties: { opacity: 0 } }, { time: 0.45, properties: { opacity: 0.78 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
+          return;
+        }
         const beats = Array.isArray(p.beats) ? (p.beats as Array<Record<string, unknown>>) : [];
         let tCur = num(p.beatsStart, 0);
         const beatPadW = Math.max(1280, num(op.width ?? p.width, 1280));
         const beatPadH = Math.max(720, num(op.height ?? p.height, 720));
         const beatCenter = layout === 'editorial' ? { x: round(beatPadW * 0.5), y: round(beatPadH * 0.5) } : center;
-        beats.forEach((b, bi) => {
+        if (!hasLandscape) beats.forEach((b, bi) => {
           if (!b || typeof b !== 'object') return;
           const durB = Math.max(0.25, num(b.duration, 0.55));
           const tEnd = round(tCur + durB, 3);
@@ -898,77 +933,79 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const hairlineSoft = String(p.ruleSubtleColor ?? (isLightTheme ? 'rgba(18,20,26,0.18)' : 'rgba(255,255,255,0.16)'));
           const hairlineMed = String(p.ringColor ?? (isLightTheme ? 'rgba(18,20,26,0.34)' : 'rgba(255,255,255,0.28)'));
 
-          // Top & bottom architectural framing rules
-          element(out, slots, tag, 'ed-frame-top', 'line', null, {
-            from: [ex, 84], to: [1280 - ex, 84],
-            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
-          }, `${prefix}-ed-frame-top`, {
-            keyframes: [{ time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
-            loop: false, timeOffset: 0,
-          });
-          element(out, slots, tag, 'ed-frame-bot', 'line', null, {
-            from: [ex, 636], to: [1280 - ex, 636],
-            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
-          }, `${prefix}-ed-frame-bot`, {
-            keyframes: [{ time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
-            loop: false, timeOffset: 0,
-          });
+          // Top & bottom architectural framing rules + right optical seal (title-only; skipped over scenic landscapes)
+          if (!hasLandscape) {
+            element(out, slots, tag, 'ed-frame-top', 'line', null, {
+              from: [ex, 84], to: [1280 - ex, 84],
+              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+            }, `${prefix}-ed-frame-top`, {
+              keyframes: [{ time: 0.04, properties: { trimEnd: 0 } }, { time: 0.55, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, 'ed-frame-bot', 'line', null, {
+              from: [ex, 636], to: [1280 - ex, 636],
+              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+            }, `${prefix}-ed-frame-bot`, {
+              keyframes: [{ time: 0.08, properties: { trimEnd: 0 } }, { time: 0.6, properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
 
-          // Right kinetic focal seal + concentric rings + continuously rotating outer arc + crosshair
-          element(out, slots, tag, 'ed-seal', 'circle', { x: rx, y: ry }, {
-            radius: round(ringBaseR * 0.56), fillColor: accentColor, strokeWidth: 0, opacity: 0, scale: 0.72,
-          }, `${prefix}-ed-seal`, {
-            keyframes: [
-              { time: round(at + 0.04), properties: { opacity: 0, scale: 0.72 } },
-              { time: round(at + 0.65), properties: { opacity: isLightTheme ? 0.88 : 0.24, scale: 1 }, easing: 'easeOutCubic' },
-            ],
-            loop: false, timeOffset: 0,
-          });
-          [1, 0.68, 0.36].forEach((frac, ri) => {
-            const rr = round(ringBaseR * frac);
-            element(out, slots, tag, `ed-ring-${ri}`, 'circle', { x: rx, y: ry }, {
-              radius: rr, fillColor: null,
-              strokeColor: ri === 1 ? accentColor : hairlineMed,
-              strokeWidth: ri === 1 ? 1.5 : 1, opacity: 0,
-            }, `${prefix}-ed-ring-${ri}`, {
+            // Right kinetic focal seal + concentric rings + continuously rotating outer arc + crosshair
+            element(out, slots, tag, 'ed-seal', 'circle', { x: rx, y: ry }, {
+              radius: round(ringBaseR * 0.56), fillColor: accentColor, strokeWidth: 0, opacity: 0, scale: 0.72,
+            }, `${prefix}-ed-seal`, {
               keyframes: [
-                { time: round(at + ri * 0.1), properties: { opacity: 0, scale: 0.84 } },
-                { time: round(at + 0.7 + ri * 0.1), properties: { opacity: ri === 1 ? 0.72 : (isLightTheme ? 0.55 : 0.32), scale: 1 }, easing: 'easeOutCubic' },
+                { time: round(at + 0.04), properties: { opacity: 0, scale: 0.72 } },
+                { time: round(at + 0.65), properties: { opacity: isLightTheme ? 0.88 : 0.24, scale: 1 }, easing: 'easeOutCubic' },
               ],
               loop: false, timeOffset: 0,
             });
-          });
-          const arcR = round(ringBaseR * 0.86);
-          const arcPts: number[][] = [];
-          for (let ai = 0; ai <= 18; ai++) {
-            const th = -Math.PI * 0.45 + ((Math.PI * 0.61) * ai) / 18;
-            arcPts.push([round(Math.cos(th) * arcR), round(Math.sin(th) * arcR)]);
+            [1, 0.68, 0.36].forEach((frac, ri) => {
+              const rr = round(ringBaseR * frac);
+              element(out, slots, tag, `ed-ring-${ri}`, 'circle', { x: rx, y: ry }, {
+                radius: rr, fillColor: null,
+                strokeColor: ri === 1 ? accentColor : hairlineMed,
+                strokeWidth: ri === 1 ? 1.5 : 1, opacity: 0,
+              }, `${prefix}-ed-ring-${ri}`, {
+                keyframes: [
+                  { time: round(at + ri * 0.1), properties: { opacity: 0, scale: 0.84 } },
+                  { time: round(at + 0.7 + ri * 0.1), properties: { opacity: ri === 1 ? 0.72 : (isLightTheme ? 0.55 : 0.32), scale: 1 }, easing: 'easeOutCubic' },
+                ],
+                loop: false, timeOffset: 0,
+              });
+            });
+            const arcR = round(ringBaseR * 0.86);
+            const arcPts: number[][] = [];
+            for (let ai = 0; ai <= 18; ai++) {
+              const th = -Math.PI * 0.45 + ((Math.PI * 0.61) * ai) / 18;
+              arcPts.push([round(Math.cos(th) * arcR), round(Math.sin(th) * arcR)]);
+            }
+            element(out, slots, tag, 'ed-arc', 'path', { x: rx, y: ry }, {
+              segments: arcPts, closed: false, smooth: true,
+              strokeColor: accentColor, strokeWidth: 2.5, strokeCap: 'round', opacity: 0, rotation: 0,
+            }, `${prefix}-ed-arc`, {
+              keyframes: [
+                { time: round(at + 0.1), properties: { opacity: 0, rotation: 0 } },
+                { time: round(at + 0.5), properties: { opacity: 0.9, rotation: 24 }, easing: 'easeOutCubic' },
+                { time: round(at + dur + 1.4), properties: { opacity: 0.9, rotation: 135 }, easing: 'linear' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, 'ed-cross-h', 'line', null, {
+              from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
+              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+            }, `${prefix}-ed-cross-h`, {
+              keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, 'ed-cross-v', 'line', null, {
+              from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
+              strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
+            }, `${prefix}-ed-cross-v`, {
+              keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
           }
-          element(out, slots, tag, 'ed-arc', 'path', { x: rx, y: ry }, {
-            segments: arcPts, closed: false, smooth: true,
-            strokeColor: accentColor, strokeWidth: 2.5, strokeCap: 'round', opacity: 0, rotation: 0,
-          }, `${prefix}-ed-arc`, {
-            keyframes: [
-              { time: round(at + 0.1), properties: { opacity: 0, rotation: 0 } },
-              { time: round(at + 0.5), properties: { opacity: 0.9, rotation: 24 }, easing: 'easeOutCubic' },
-              { time: round(at + dur + 1.4), properties: { opacity: 0.9, rotation: 135 }, easing: 'linear' },
-            ],
-            loop: false, timeOffset: 0,
-          });
-          element(out, slots, tag, 'ed-cross-h', 'line', null, {
-            from: [round(rx - ringBaseR * 1.15), ry], to: [round(rx + ringBaseR * 1.15), ry],
-            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
-          }, `${prefix}-ed-cross-h`, {
-            keyframes: [{ time: round(at + 0.15), properties: { trimEnd: 0 } }, { time: round(at + 0.75), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
-            loop: false, timeOffset: 0,
-          });
-          element(out, slots, tag, 'ed-cross-v', 'line', null, {
-            from: [rx, round(ry - ringBaseR * 1.15)], to: [rx, round(ry + ringBaseR * 1.15)],
-            strokeColor: hairlineSoft, strokeWidth: 1, trimEnd: 0,
-          }, `${prefix}-ed-cross-v`, {
-            keyframes: [{ time: round(at + 0.2), properties: { trimEnd: 0 } }, { time: round(at + 0.8), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
-            loop: false, timeOffset: 0,
-          });
 
           if (typeof p.eyebrow === 'string' && p.eyebrow) {
             element(out, slots, tag, 'eyebrow', 'text', { x: ex, y: round(eyBase - Math.max(58, fontSize * 0.72)) }, {
@@ -986,13 +1023,15 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             : (rawText.trim().includes(' ') ? (() => { const parts = rawText.trim().split(/\s+/); const mid = Math.ceil(parts.length / 2); return [parts.slice(0, mid).join(' '), parts.slice(mid).join(' ')]; })() : [rawText.trim()]);
           const lineH = round(fontSize * 1.06);
           const edSpacing = num(p.lineTracking, Math.round(fontSize * 0.08));
-          element(out, slots, tag, 'ed-bar', 'line', null, {
-            from: [ex - 22, round(eyBase + 6)], to: [ex - 22, round(eyBase + lines.length * lineH - 12)],
-            strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round', trimEnd: 0,
-          }, `${prefix}-ed-bar`, {
-            keyframes: [{ time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
-            loop: false, timeOffset: 0,
-          });
+          if (!hasLandscape) {
+            element(out, slots, tag, 'ed-bar', 'line', null, {
+              from: [ex - 22, round(eyBase + 6)], to: [ex - 22, round(eyBase + lines.length * lineH - 12)],
+              strokeColor: accentColor, strokeWidth: 3, strokeCap: 'round', trimEnd: 0,
+            }, `${prefix}-ed-bar`, {
+              keyframes: [{ time: round(at + 0.05), properties: { trimEnd: 0 } }, { time: round(at + 0.5), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
+              loop: false, timeOffset: 0,
+            });
+          }
           lines.forEach((lineTxt, li) => {
             const ly = round(eyBase + li * lineH);
             const tLine = round(at + 0.08 + li * 0.14);
