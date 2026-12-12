@@ -1,5 +1,5 @@
 /* VENDORED from mcp-cloud/src/services/character-perform.ts.
- * sha256: fadfd6329cb0c91dc86ca41f8f51a4f75a499d21ff7a13f07582f49598f6f4df
+ * sha256: 2cfc60895eefcdb4505a8de6acd7ef6641ab2c9e8e8a53f2572f86ca567d23fb
  * Generator: scripts/sync-character-modules.mjs
  *
  * Do NOT edit here — change it in mcp-cloud and re-run the generator, or the
@@ -414,7 +414,12 @@ export function performCharacter(input: PerformInput): { ops: Op[]; parts: strin
       if (c.kind !== "transform" || !c.part || !c.property) continue;
       if (!matching(c.part).includes(pid)) continue;
       const rest = c.rest ?? 1;
-      if (rest === 0 && !beats.some((b) => b.channel === c.name)) continue;
+      // A rest of 0 hides the part. For a GESTURE that goes out and comes back
+      // (it declares a release: a lid over an eye) that IS the idle state, beat
+      // or no beat. For an ENTRANCE that declares no release (bars growing from
+      // the baseline, #1157) the part is the content: with no beat to reveal it
+      // it is shown as drawn, not left collapsed.
+      if (rest === 0 && c.releaseMs === undefined && !beats.some((b) => b.channel === c.name)) continue;
       if (rest !== 1) out[c.property] = rest;
     }
     return out;

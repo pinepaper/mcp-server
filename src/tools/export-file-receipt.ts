@@ -275,12 +275,16 @@ export async function exportFileReceiptOrReason(filePath: string, exportResult: 
  * The GIF's own frame count and length, beside what was asked. GIF delays are whole hundredths of a second, so a
  * frame rate that does not divide 100 rounds each frame and the total can run past the request.
  */
-export function gifLines(receipt: ExportFileReceipt | { receiptError: string }, requestedS?: number): string {
+export function gifLines(receipt: ExportFileReceipt | { receiptError: string }, requestedS?: number, renderedFrames?: unknown): string {
   if ('receiptError' in receipt || !receipt.gif) return '';
   const g = receipt.gif;
+  // The studio merges a frame that repeats the one before into a longer delay, so the file can hold fewer images
+  // than were rendered; both are said, so neither reads as a contradiction of the other.
+  const rendered = typeof renderedFrames === 'number' && renderedFrames > g.frames ? renderedFrames : null;
+  const merged = rendered === null ? '' : ` in the file (${rendered} rendered; ${rendered - g.frames} repeat${rendered - g.frames === 1 ? '' : 's'} merged into longer delays)`;
   const asked = typeof requestedS === 'number' && requestedS > 0 ? Math.round(requestedS * 1000) : null;
   const diff = asked === null ? 0 : g.durationMs - asked;
-  return `GIF: ${g.frames} frame${g.frames === 1 ? '' : 's'}, ${g.durationMs} ms of frame delays${asked === null ? '' : diff === 0 ? ` (as asked)` : ` (${diff > 0 ? '+' : ''}${diff} ms against the ${asked} ms asked: GIF delays are whole hundredths of a second)`}\n`;
+  return `GIF: ${g.frames} frame${g.frames === 1 ? '' : 's'}${merged}, ${g.durationMs} ms of frame delays${asked === null ? '' : diff === 0 ? ` (as asked)` : ` (${diff > 0 ? '+' : ''}${diff} ms against the ${asked} ms asked: GIF delays are whole hundredths of a second)`}\n`;
 }
 
 /** The line a result carries when the file was saved but its receipt could not be made. */

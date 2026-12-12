@@ -329,7 +329,7 @@ export function markAudioDelivered(exportResult: unknown): void {
   if (Array.isArray(r.warnings)) r.warnings = r.warnings.filter(keep);
   if (r.fidelity && Array.isArray(r.fidelity.warnings)) r.fidelity.warnings = r.fidelity.warnings.filter(keep);
 }
-export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp']);
+export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp', 'svg']);
 // Set against the CALLER's tool-result limit, not the bridge's: a result of a
 // few hundred thousand characters crosses the bridge but is rejected by the
 // client reading it, so the agent could not read its own verification step. A
@@ -1341,7 +1341,9 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     format: cleanResult.format,
     fileSize: cleanResult.fileSize,
     ...(video ? Object.fromEntries(DOCUMENTED_VIDEO_KEYS.filter((k) => video[k] !== undefined).map((k) => [k, video[k]])) : {}),
-    ...(video && video.frames !== undefined ? { frames: compactVideoFrames(video.frames) } : {}),
+    // A GIF merges repeated frames into longer delays, so the frames rendered are not the frames in the file;
+    // the file's count is the gif.frames below, and this one is named for what it is.
+    ...(video && video.frames !== undefined ? { [cleanResult.format === 'gif' ? 'renderedFrames' : 'frames']: compactVideoFrames(video.frames) } : {}),
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
@@ -1475,7 +1477,8 @@ async function finalizeSavedExportOutputs(
   if (changedText && res.content && res.content[0] && res.content[0].type === 'text') {
     const t = res.content[0] as TextContent;
     t.text = resolvedOutTarget
-      ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`)}${changedText}`
+      // Every mention of the old path moves, the Result JSON's included: the file there no longer exists.
+      ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`).split(origFilePath).join(filePath)}${changedText}`
       : `${t.text}${changedText}`;
   }
   if (moved && Array.isArray(res.content)) {
@@ -1554,7 +1557,7 @@ export function compactExportStructured(cleanResult: Record<string, unknown>): R
         ...(hashes && hashes.length <= 8 ? { hashes } : hashes ? { hashesOmitted: hashes.length } : {}),
       };
     }
-    if (video.frames !== undefined) compactVideo.frames = compactVideoFrames(video.frames);
+    if (video.frames !== undefined) compactVideo[cleanResult.format === 'gif' ? 'renderedFrames' : 'frames'] = compactVideoFrames(video.frames);
     out.video = compactVideo;
   }
 
@@ -2408,43 +2411,27 @@ The code is ready to use. Each subsequent tool call will also generate code you 
         metadata: { browserConnected: false, autoConnectFailed: true, fallbackToCode: true },
       });
 
-      // FALLBACK: Return code for manual paste instead of failing
+      // The browser did not start.
       const errorMessage = connectError instanceof Error ? connectError.message : 'Unknown error';
       console.error(`[PinePaper] Browser connection failed: ${errorMessage}. Falling back to code-only mode.`);
 
+      // An error, not a success: nothing ran, and an agent reading isError:false would build on a canvas that is
+      // empty. The code stays in the reply so a person can still paste it into the studio by hand.
       return {
+        isError: true,
         content: [
           {
             type: 'text',
-            text: `⚠️ **Browser Connection Failed** - Falling back to code mode
+            text: `Not run: ${toolName} did nothing, because the browser could not start (${errorMessage}). The canvas is unchanged and no file was written.
 
-**Error:** ${errorMessage}
+Fix the browser and call ${toolName} again: install Google Chrome, or set PINEPAPER_CHROME_PATH to a Chrome, Chromium, Edge or Brave binary. For code you paste yourself, set PINEPAPER_EXECUTION_MODE=code.
 
-**Don't worry!** You can still use PinePaper by copying the code below and pasting it into the PinePaper Code Console.
-
-## How to use the code manually:
-
-1. Open **PinePaper Studio**: https://pinepaper.studio/editor?agent=1&mode=agent
-2. Click the **Code Console** button (</> icon) in the toolbar
-3. Paste the code below into the console
-4. Click **Run** to execute
-
----
-
-## Generated Code for: ${toolName}
+To run this one call by hand instead, open https://pinepaper.studio/editor?agent=1&mode=agent, open the Code Console (the </> button), and paste:
 
 \`\`\`javascript
 ${code}
 \`\`\`
-
----
-
-**${description}**
-
-💡 **Tip:** If browser connection keeps failing, check:
-- Is Chrome/Chromium installed?
-- Are there firewall restrictions?
-- Try setting \`headless: false\` in browser_connect to see the browser window`,
+`,
           },
         ],
       };
@@ -2902,6 +2889,8 @@ const IGNORED_ARGUMENT_HINTS: Readonly<Record<string, Readonly<Record<string, st
   pinepaper_modify_item: Object.fromEntries(['width', 'height', 'radius', 'color', 'fillColor', 'strokeColor', 'strokeWidth', 'content', 'fontSize', 'fontFamily', 'opacity', 'rotation', 'x', 'y', 'scale']
     .map((k) => [k, 'Changes go INSIDE properties: {…}; only itemId, properties and data are top-level.'])),
   pinepaper_agent_export: {
+    basename: 'The file name is outputPath (for example outputPath: "logo.svg"), relative to the export folder; without it the file is named pinepaper_auto_<time>.',
+    filename: 'The file name is outputPath (for example outputPath: "logo.svg"), relative to the export folder.',
     loop: 'There is no loop switch on export: a loop is seamless when the animation is keyed to the SAME state at t = 0 and at t = duration (the export stops one frame before duration, so no frame is doubled at the wrap). GIF exports already loop forever.',
     seamless: 'A seamless loop is keyed, not a switch: key the animation to the SAME state at t = 0 and at t = duration and export exactly that duration (the export stops one frame before duration, so nothing is doubled at the wrap). A GIF\'s play count is the loop parameter.',
   },
@@ -6720,7 +6709,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report));
           } catch (streamError) {
@@ -6824,7 +6813,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
-                  + gifLines(receipt, input.duration)
+                  + gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)
                   + lintLines(exportResult)
                   + `\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, fileSize)],

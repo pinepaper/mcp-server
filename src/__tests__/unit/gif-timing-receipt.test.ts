@@ -40,3 +40,11 @@ describe('GIF timing from the file', () => {
     expect(gifLines({ receiptError: 'no' }, 0.5)).toBe('');
   });
 });
+
+describe('GIF frame counts', () => {
+  it('says the file count and the rendered count together when repeats were merged', () => {
+    const r = { sha256: 'x', bytes: 1, gif: { width: 4, height: 3, frames: 44, durationMs: 5000 } };
+    expect(gifLines(r, 5, 150)).toBe('GIF: 44 frames in the file (150 rendered; 106 repeats merged into longer delays), 5000 ms of frame delays (as asked)\n');
+    expect(gifLines(r, 5, 44)).toBe('GIF: 44 frames, 5000 ms of frame delays (as asked)\n');
+  });
+});
