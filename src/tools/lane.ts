@@ -49,9 +49,9 @@ WORKFLOW (single pass):
 
 CRAFT & MACROS:
 - Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
-- Dashboards: kpi_card (ring/dots/bars) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards. Flows: flow_diagram (nodes:[{label,sub?,color?}], arrows, pulse).
+- Dashboards: kpi_card (metrics/dashboards ONLY, never product/social cards) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards. Flows: flow_diagram (nodes:[{label,sub?,color?}], arrows, pulse).
 - Type: wordmark (replaceChar, watch_dial/lens/rings, beats:[{text,bg,duration}]) or b1-*/b2-*/b3-*/lockup-* (properties.name; timeline patterns match names, not ids) + duration:0 cuts every 0.55–0.7s.
-- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55} (paths/groups, at create); line from/to or x1/y1/x2/y2.
+- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water"|"sunbeams" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:-0.55}; shader:"wave_field" ONLY for ambient/sonar wave scenes (never behind characters/products/scenery); line from/to or x1/y1/x2/y2.
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). MORE TOOLS: pinepaper_set_toolkit {"load":["map"]} adds a tool group or named tool at once. Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)".`;
 
@@ -371,19 +371,19 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: 1 call pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). <=30 inline; >30: scene.batch.json+operationsFile. Check sheet.png 1x.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: 1x pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). <=30 inline; >30: scene.batch.json+operationsFile. Check sheet.png.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Ops:set_canvas_size{width,height},set_background{backgroundColor}:
-{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","params":{"label":"K","at":0.1,"value":99.4,"delta":"+9%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99}}}
-{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","params":{"title":"T","xLabels":["0","9"],"series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"endpointBadge":"9"}]}}
+{"type":"kpi_card","position":[60,120],"width":360,"height":180,"name":"k","params":{"label":"K","at":0.1,"value":99.4,"unit":"%","delta":"+9%","bg":"#0f172a","accent":"#22d3ee","viz":{"type":"ring","percent":99}}}
+{"type":"chart","position":[60,330],"width":760,"height":320,"name":"c","params":{"title":"T","xLabels":["0","9"],"series":[{"name":"A","values":[4,9],"color":"#22d3ee","fill":true,"peakBadge":"9"}]}}
 {"type":"flow_diagram","position":[60,120],"width":1160,"height":480,"name":"f","params":{"title":"T","nodes":[{"label":"A","sub":"S"},{"label":"B"}]}}
-{"type":"wordmark","position":[104,240],"name":"w","params":{"eyebrow":"E","text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#fa0","replaceChar":"O","emblem":"lens","tagline":"C","beats":[{"text":"B","duration":0.5}]}}
+{"type":"wordmark","position":[104,240],"name":"w","params":{"text":"VERO","layout":"editorial","fontSize":84,"color":"#fff","accentColor":"#fa0","replaceChar":"O","emblem":"lens","tagline":"C","beats":[{"text":"B"}]}}
 {"type":"ridge_layer","name":"r","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#1e293b","mistColor":"#64748b","snowColor":"#fff","biome":"reed","fauna":{"type":"flamingo","count":3},"reflect":{"horizonY":460}}}
 {"type":"create","itemType":"shader","position":[640,580],"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true}}
 {"type":"create","itemType":"path","position":[140,210],"properties":{"segments":[[-24,6],[-10,-9],[0,-2],[10,-9],[24,6]],"strokeColor":"#111","strokeWidth":4,"smooth":true,"flap":{"speed":2},"reflect":{"horizonY":460},"name":"b"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"b","from":{"x":0},"vars":{"x":900},"duration":3,"at":0.2}]}
-viz:ring|dots|bars|sparkline|progress;biome:conifer|reed|cypress;fauna:flamingo|egret|condor;shader:water(pal:0..2);KPI/Flow:no wordmark;Scene:no text;timeline x/y=offsets.`,
+{"type":"timeline","tweens":[{"to":"b","from":{"x":0},"vars":{"x":900},"duration":3,"at":0.2}]}
+viz:ring|dots|bars|sparkline|progress;biome:conifer|reed|cypress;fauna:flamingo|egret|condor;shader:water|sunbeams|wave_field(ambient-only,pal:0..4|shaderColors);kpi_card:metrics-only(hdr+unit,no wordmark);Scene:roofs+lit windows,no text;timeline x/y=offsets.`,
   pinepaper_lint_scene: `Read-only lint.`,
 };
 

@@ -10,6 +10,7 @@ import { buildCapabilityReport, type CapabilityReport, type ExportTarget } from 
 import { confineManifestPath } from '../safe-path.js';
 import { detectBatchPropertyTypos, detectBatchRelationOptionViolations, validateBatchVocabulary } from '../../ontology/hints.js';
 import { BatchMacroError, batchPreflightView, expandBatchMacros } from '../../tools/batch-macros.js';
+import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
 import { PATTERN_KINDS } from '../../tools/engine-lists.js';
 import { batchOpIgnoredPaths, CUSTOM_RELATION_NAMES, handleToolCall } from '../../tools/handlers.js';
 import { compileBatchTimelines } from '../../tools/timeline.js';
@@ -131,7 +132,7 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
     });
   }
 
-  const payload = normalizeBatchPayload(input.parsed);
+  const payload = normalizeBatchOperationNames(normalizeBatchPayload(input.parsed)).args;
   const parsedBatch = AgentBatchExecuteInputSchema.safeParse(payload);
   if (!parsedBatch.success) {
     for (const issue of parsedBatch.error.issues) {

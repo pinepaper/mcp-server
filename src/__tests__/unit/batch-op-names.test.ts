@@ -76,6 +76,25 @@ describe('standalone names are read on batch ops', () => {
     expect(normalizeBatchOperationNames(clean)).toEqual({ args: clean, renamed: [], dropped: [] });
   });
 
+  it('normalizes rect / rounded_rect / roundedRect itemType aliases to rectangle on create and create_many', () => {
+    const r = norm([
+      { type: 'create', itemType: 'rect', properties: { width: 10, height: 10 } },
+      { type: 'create_many', itemType: 'roundedRect', items: [[10, 10]] },
+      { type: 'ring', itemType: 'rounded_rect', count: 3 },
+      { type: 'create', itemType: 'hexagon' },
+    ]);
+    const [a, b, c, d] = ops(r);
+    expect(a.itemType).toBe('rectangle');
+    expect(b.itemType).toBe('rectangle');
+    expect(c.itemType).toBe('rectangle');
+    expect(d.itemType).toBe('hexagon');
+    expect(r.renamed).toEqual([
+      'operations[0].itemType "rect" → "rectangle"',
+      'operations[1].itemType "roundedRect" → "rectangle"',
+      'operations[2].itemType "rounded_rect" → "rectangle"',
+    ]);
+  });
+
   // An op copied from an older lint reply carried a snapshot of the studio's registry, and an update op writes what it is
   // given into the live relation: the snapshot then replaced the live registry for good, because the engine only fills an
   // empty slot. A rule that resolves items through it (the collection family) was left reading a dead object.

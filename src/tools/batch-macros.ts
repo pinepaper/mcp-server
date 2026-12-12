@@ -431,9 +431,12 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const valY = tl.y + padY + 26;
         const valSize = num(p.valueFontSize, Math.min(46, Math.round(h * 0.24)));
         const hasNum = typeof p.value === 'number' && Number.isFinite(p.value);
-        const dec = Math.max(0, Math.trunc(num(p.decimals, 0)));
+        const inferredDec = hasNum && String(p.value).includes('.') ? Math.min(3, String(p.value).split('.')[1]!.length) : 0;
+        const dec = Math.max(0, Math.trunc(num(p.decimals, inferredDec)));
         const pre = typeof p.prefix === 'string' ? p.prefix : '';
-        const suf = typeof p.suffix === 'string' ? p.suffix : '';
+        const rawUnit = typeof p.unit === 'string' ? p.unit.trim() : '';
+        const autoUnit = rawUnit ? (/^[A-Za-z]/.test(rawUnit) ? ` ${rawUnit}` : rawUnit) : '';
+        const suf = typeof p.suffix === 'string' ? p.suffix : autoUnit;
         const valProps: Record<string, unknown> = {
           content: typeof p.displayText === 'string'
             ? p.displayText
@@ -800,33 +803,43 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             });
             legX -= 10;
           }
-          if (s.endpointBadge) {
-            const endPt = pts[pts.length - 1]!;
-            const tPop = round(sAt + sDur);
-            element(out, slots, tag, `end-dot-${si}`, 'circle', { x: endPt[0], y: endPt[1] }, {
+          const badgeSpec = s.peakBadge ?? s.endpointBadge;
+          if (badgeSpec) {
+            const maxVal = Math.max(...vals);
+            const minVal = Math.min(...vals);
+            const endVal = vals[vals.length - 1]!;
+            const badgeNum = Number.parseFloat(String(badgeSpec).replace(/,/g, ''));
+            const looksLikePeak = Boolean(s.peakBadge) || (Number.isFinite(badgeNum) && maxVal > minVal && Math.abs(badgeNum - maxVal) <= Math.max(0.5, maxVal * 0.025) && endVal < maxVal * 0.65);
+            const targetIdx = looksLikePeak ? vals.indexOf(maxVal) : pts.length - 1;
+            const anchorPt = pts[targetIdx]!;
+            const tPop = looksLikePeak ? round(sAt + sDur * Math.max(0.25, targetIdx / Math.max(1, vals.length - 1))) : round(sAt + sDur);
+            element(out, slots, tag, `end-dot-${si}`, 'circle', { x: anchorPt[0], y: anchorPt[1] }, {
               radius: 5, fillColor: sCol, strokeColor: titleColor, strokeWidth: 2, opacity: 0,
             }, `${prefix}-dot-${si}`, {
-              keyframes: [{ time: round(tPop - 0.15), properties: { opacity: 0 } }, { time: tPop, properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              keyframes: [{ time: round(Math.max(0.05, tPop - 0.15)), properties: { opacity: 0 } }, { time: tPop, properties: { opacity: 1 }, easing: 'easeOutBack' }],
               loop: false, timeOffset: 0,
             });
-            // endpointBadge: true labels the last value as the y axis does; a string or number is shown as given.
-            const lastVal = vals.length ? vals[vals.length - 1]! : 0;
-            const bTxt = s.endpointBadge === true
-              ? `${lastVal.toFixed(yDecimals)}${typeof p.yUnit === 'string' ? p.yUnit : ''}`
-              : String(s.endpointBadge);
+            // endpointBadge/peakBadge: true labels the anchored value as the y axis does; a string or number is shown as given.
+            const anchorVal = vals.length ? vals[targetIdx]! : 0;
+            const bTxt = badgeSpec === true
+              ? `${anchorVal.toFixed(yDecimals)}${typeof p.yUnit === 'string' ? p.yUnit : ''}`
+              : String(badgeSpec);
             const bw = Math.max(54, bTxt.length * 7.2 + 14);
-            const pillY = Math.max(round(py + 2), round(endPt[1] - 26));
-            element(out, slots, tag, `end-pill-${si}`, 'rectangle', { x: round(endPt[0] - bw - 8), y: pillY }, {
+            const pillY = Math.max(round(py + 2), round(anchorPt[1] - 28));
+            const pillX = looksLikePeak
+              ? Math.max(round(px + 4), Math.min(round(px + pw - bw - 4), round(anchorPt[0] - bw / 2)))
+              : round(anchorPt[0] - bw - 8);
+            element(out, slots, tag, `end-pill-${si}`, 'rectangle', { x: pillX, y: pillY }, {
               width: round(bw), height: 22, cornerRadius: 6, anchor: 'top-left',
               fillColor: bg, strokeColor: sCol, strokeWidth: 1.5, opacity: 0,
             }, `${prefix}-pill-${si}`, {
-              keyframes: [{ time: round(tPop - 0.1), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              keyframes: [{ time: round(Math.max(0.05, tPop - 0.1)), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
               loop: false, timeOffset: 0,
             });
-            element(out, slots, tag, `end-lbl-${si}`, 'text', { x: round(endPt[0] - bw / 2 - 8), y: pillY + 11 }, {
+            element(out, slots, tag, `end-lbl-${si}`, 'text', { x: round(pillX + bw / 2), y: pillY + 11 }, {
               content: bTxt, fontSize: 11, fontWeight: 'bold', color: sCol, justification: 'center', opacity: 0, ...fontOpt,
             }, `${prefix}-end-${si}`, {
-              keyframes: [{ time: round(tPop - 0.1), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
+              keyframes: [{ time: round(Math.max(0.05, tPop - 0.1)), properties: { opacity: 0 } }, { time: round(tPop + 0.15), properties: { opacity: 1 }, easing: 'easeOutBack' }],
               loop: false, timeOffset: 0,
             });
           }

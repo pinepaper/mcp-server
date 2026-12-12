@@ -23,6 +23,8 @@ export const CREATE_KNOWN_KEYS: ReadonlySet<string> = new Set([
   'fillOpacity',
   // Text wrap keys: applied through app.wrapText after create, on text only (textOnly reports them elsewhere).
   'maxWidth', 'wrapWidth', 'wordWrap',
-  // Engine-native horizon water reflection pass (FxTool SceneDrawables.js).
+  // Engine-native horizon water reflection pass (FxTool SceneDrawables.js) & volumetric sunbeams / wave_field shader keys.
   'reflect', 'waterReflect',
+  'shaderSunY', 'shaderRayCount', 'shaderRayColor', 'shaderCoreColor', 'shaderSpread',
+  'shaderColors', 'shaderColor', 'shaderAccentColor', 'shaderHighlightColor',
 ]);

@@ -418,6 +418,41 @@ describe('declarative batch macros & line/reflect normalization', () => {
     }
     expect(expanded.filter((o) => o.type === 'keyframe_animate').length).toBeGreaterThanOrEqual(6);
   });
+
+  it('infers decimals and unit suffix on kpi_card and anchors bell-curve peakBadge on chart peak', () => {
+    const expanded = expandBatchMacros([
+      {
+        type: 'kpi_card',
+        position: [60, 100],
+        name: 'solar',
+        params: { label: 'Solar Output', value: 84.6, unit: 'MW', delta: '+22%' },
+      },
+      {
+        type: 'chart',
+        position: [60, 320],
+        width: 1160,
+        height: 360,
+        name: 'grid',
+        params: {
+          title: 'Generation vs Demand',
+          xLabels: ['6a', '12p', '8p'],
+          series: [{ name: 'Generation', values: [4, 84.6, 5], color: '#f59e0b', fill: true, endpointBadge: '84.6 MW' }],
+        },
+      },
+    ]);
+    const valOp = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'solar-val');
+    const valProps = (valOp?.properties ?? {}) as Record<string, any>;
+    expect(valProps.content).toBe('84.6 MW');
+    expect(valProps.counter?.decimals).toBe(1);
+    expect(valProps.counter?.suffix).toBe(' MW');
+
+    // Generation curve peaks at middle index 1 (84.6) while end index drops to 5 -> dot anchors above middle, not right edge
+    const dotOp = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'grid-dot-0');
+    const dotPos = dotOp?.position as { x: number; y: number } | undefined;
+    expect(dotPos).toBeDefined();
+    expect(dotPos!.x).toBeLessThan(900);
+    expect(dotPos!.y).toBeLessThan(460);
+  });
 });
 
 describe('shader items', () => {
