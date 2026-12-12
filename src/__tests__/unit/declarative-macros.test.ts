@@ -488,4 +488,8 @@ describe('create_many lines', () => {
     expect((op as { position?: unknown }).position).toBeUndefined();
     expect(() => expandBatchMacros([{ type: 'create_many', itemType: 'circle', items: [{ x1: 0 }] }] as never)).toThrow();
   });
+  it('are normalised to from / to before the preflight reads them', () => {
+    const [op] = normalizeBatchLineAliases([{ type: 'create_many', itemType: 'line', items: [{ x1: 0, y1: 0, x2: 100, y2: 50 }] }]);
+    expect((op as { items: unknown[] }).items[0]).toEqual({ from: [0, 0], to: [100, 50] });
+  });
 });

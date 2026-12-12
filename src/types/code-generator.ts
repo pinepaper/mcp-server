@@ -169,6 +169,21 @@ function rewriteLineCoordsRecord(v: unknown): unknown {
 export function normalizeBatchLineAliases<T extends ReadonlyArray<Record<string, unknown>>>(ops: T): T {
   let changed = false;
   const nextOps = ops.map((op) => {
+    // create_many: the shared properties and each object item of a line, as a single create's properties.
+    if (isPlainRecord(op) && op.type === 'create_many' && Array.isArray(op.items)) {
+      const opIsLine = op.itemType === 'line';
+      const nextProps = opIsLine ? rewriteLineCoordsRecord(op.properties) : op.properties;
+      let itemsChanged = false;
+      const nextItems = op.items.map((it) => {
+        if (!isPlainRecord(it) || !(opIsLine || it.itemType === 'line')) return it;
+        const r = rewriteLineCoordsRecord(it);
+        if (r !== it) itemsChanged = true;
+        return r;
+      });
+      if (nextProps === op.properties && !itemsChanged) return op;
+      changed = true;
+      return { ...op, properties: nextProps, items: nextItems };
+    }
     if (!isPlainRecord(op) || op.type !== 'create' || op.itemType !== 'line') return op;
     const nextProps = rewriteLineCoordsRecord(op.properties);
     if (nextProps === op.properties) return op;
