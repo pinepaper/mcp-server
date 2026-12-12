@@ -401,7 +401,7 @@ describe('declarative batch macros & line/reflect normalization', () => {
           mistColor: '#f59e8b',
           biome: 'reed',
           fauna: { type: 'flamingo', count: 3 },
-          reflect: { horizonY: 470, opacity: 0.28, scaleY: -0.55 },
+          reflect: { horizonY: 470, opacity: 0.28, scaleY: 0.55 },
         },
       },
     ]);
@@ -414,7 +414,7 @@ describe('declarative batch macros & line/reflect normalization', () => {
       expect(body).toBeDefined();
       expect(wing).toBeDefined();
       expect((wing?.properties as Record<string, unknown>)?.flap).toBeDefined();
-      expect((wing?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 470, opacity: 0.28, scaleY: -0.55 });
+      expect((wing?.properties as Record<string, unknown>)?.reflect).toEqual({ horizonY: 470, opacity: 0.28, scaleY: 0.55 });
     }
     expect(expanded.filter((o) => o.type === 'keyframe_animate').length).toBeGreaterThanOrEqual(6);
   });
