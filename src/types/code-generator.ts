@@ -3647,9 +3647,33 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
       return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
     }
   }
-  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});${shaped ? `
+  // A GENERATOR'S OWN BACKDROP OVER THE CALLER'S PAGE. Most of the studio's generators declare a bgColor whose
+  // DEFAULT (set by the engine, FxTool's GeneratorRegistry) is an opaque dark colour, filled as a rectangle under the
+  // drawing. Over a background the caller chose, that rectangle covers it (the whole page, or a dark box the size of
+  // a region). So when the caller gave no bgColor, and either a region is given or the page has a colour of its own,
+  // the backdrop is left out (bgColor 'none') and the result says so. An explicit bgColor is always kept.
+  let __bgDefaulted = false;
+  if (__gp && __gp.bgColor === undefined && app.generatorRegistry && app.generatorRegistry.get) {
+    const __gdb = app.generatorRegistry.get(${jsLiteral(generatorName)});
+    if (__gdb && __gdb.params && __gdb.params.bgColor) {
+      let __page = '';
+      try { __page = String((app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '').trim().toLowerCase(); } catch (_) { __page = ''; }
+      const __pageOwn = !!__page && __page !== 'transparent' && __page !== 'none'
+        && ['#fff', '#ffffff', 'white', 'rgb(255, 255, 255)'].indexOf(__page) === -1;
+      if (${region ? 'true' : 'false'} || __pageOwn) { __gp.bgColor = 'none'; __bgDefaulted = true; }
+    }
+  }
+  // WHAT THE GENERATOR MADE, by id: the registry before and after. A batch's itemIds are its $N slots (create and
+  // group ops only), so these go in createdIds.
+  const __gIds = function () {
+    const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+    return (all || []).map(function (e) { return e && (e.itemId || e.id || (e.item && e.item.data && e.item.data.registryId)); }).filter(Boolean);
+  };
+  const __gBefore = __gIds();
+  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});
+  const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
-  return { success: true, generator: ${jsLiteral(generatorName)}, ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
+  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
 /**
@@ -4629,7 +4653,7 @@ export function missingEasingsJs(keyframes: ReadonlyArray<unknown>, extra = ''):
   return `  let __live = null;
   try { const __p = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (__p && Array.isArray(__p.easings) && __p.easings.length) __live = __p.easings; } catch (e) { __live = null; }
   const __missing = __live ? ${JSON.stringify(named)}.filter(function(n) { return __live.indexOf(n) === -1; }) : [];
-  if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.', missingEasings: __missing }; }`;
+  if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. It has: ' + __live.join(', ') + '.', missingEasings: __missing, availableEasings: __live }; }`;
 }
 
 /** Run `checks` (statements that may return a refusal) ahead of an emitted snippet, keeping it as synchronous as it was. */
@@ -4669,7 +4693,7 @@ function relationEasingGuardJs(relationType: unknown, params: unknown): string {
   const keys = Array.isArray(p.keyframes) ? p.keyframes as unknown[] : [];
   const named = [...new Set([...keys, { easing: p.easing }].map((k) => (k as { easing?: unknown } | null)?.easing).filter((e): e is string => typeof e === 'string'))];
   if (named.length === 0) return '';
-  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${jsLiteral(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${jsLiteral(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.'); })();\n`;
+  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${jsLiteral(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${jsLiteral(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. It has: ' + l.join(', ') + '.'); })();\n`;
 }
 
 function relationEasingCheckJs(relationType: string, params: Record<string, unknown> | undefined): string {
@@ -7098,6 +7122,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // batch has made: picking it would silently shift every $N in a batch that
   // also creates.
   const itemIds = [];
+  // EVERY ITEM THE BATCH MADE, in op order: the creates and groups that hold $N slots, AND what a generator drew
+  // (its result's createdIds). itemIds stays the $N slot table: adding a generator's items there would shift every
+  // later $N.
+  const createdIds = [];
   const __createdPatterns = [];
   const __prevBatchIds = ((typeof window !== 'undefined' && window.__pinepaper_batch_item_ids) || []).slice();
   const __ref = function (n) {
@@ -7170,7 +7198,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
-        if (claims && result && result.itemId) itemIds.push(result.itemId);
+        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId); }
+        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); }
       }
     } catch (opError) {
       const r = _why(opError, 'operation ' + index + ' (' + type + ') threw with no message');
@@ -7227,7 +7256,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (typeof window !== 'undefined' && itemIds.length) {
       window.__pinepaper_batch_item_ids = itemIds;
     }
-    return { success, itemIds, results: _strip(results), operationCount: ${operations.length},
+    return { success, itemIds, createdIds, results: _strip(results), operationCount: ${operations.length},
       failedCount: _failed.length,
       ...(_failed.length ? Object.assign(_adviceOnce(_failed.map((r) => 'op ' + r.index + ': ' + r.error).join('; ')), { failures: _failures() }) : {}),
       canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) };
@@ -7243,7 +7272,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const _cs = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 };
     const __fails = _failures();
     const __reason = _why(e, 'the batch failed with no message');
-    return Object.assign({ success: false, itemIds, results: _strip(results), operationCount: ${operations.length},
+    return Object.assign({ success: false, itemIds, createdIds, results: _strip(results), operationCount: ${operations.length},
       failures: __fails.length ? __fails : [{ step: 'batch', itemId: null, reason: __reason }],
       canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) }, _adviceOnce(__reason));
   }
@@ -7290,6 +7319,11 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
             opProps[k] = v;
           }
         }
+        // INLINE ANIMATION, AS create_item TAKES IT. animationType and keyframes are batch-wide field names (animate and
+        // keyframe_animate read them), so the merge above leaves them out, and a create op dropped them without a
+        // word: the item was made and never moved. create_item hands them to the same emitter in its properties.
+        if (op.animationType !== undefined && opProps.animationType === undefined) opProps.animationType = op.animationType;
+        if (op.keyframes !== undefined && opProps.keyframes === undefined) opProps.keyframes = op.keyframes;
         if (opProps.content === undefined && opProps.text !== undefined) {
           opProps.content = opProps.text;
         }
@@ -19175,7 +19209,7 @@ return {
  * No duration is passed: addAnimation starts timeline playback when given one.
  * The result names each property's previous value and what was written.
  */
-export function generateAutoKeyCode(itemId: string, props: Record<string, unknown>, atTime: number, easing?: string): string {
+export function generateAutoKeyCode(itemId: string, props: Record<string, unknown>, atTime: number, easing?: string | readonly number[]): string {
   return `
 // Auto-key ${oneLine(itemId)} at ${oneLine(atTime)}s
 (function() {

@@ -9374,7 +9374,7 @@ CANVAS SETUP:
     PineMath: drawFunctionPlot (y=f(x) plots), drawParametricCurve (x(t),y(t)), drawSimulation (pendulum, Lorenz, spring-mass), drawSpectrumAnalyzer (FFT), draw3DSurface (torus, sphere, Klein bottle)
 
 ITEMS:
-  create — {itemType, position: {x,y} or [x,y], properties}
+  create — {itemType, position: {x,y} or [x,y], properties, animationType?, keyframes?} — animationType (a loop preset, or 'keyframe' with keyframes) is applied at creation, as create_item does. Sizes (radius, width, height, strokeWidth, fontSize) must be positive; a negative one, or a zero radius / width / height that the studio would draw at its default size, is refused.
     itemType: text, circle, rectangle, star, triangle, polygon, ellipse, path, line, arc, pentagon, hexagon, diamond, arrow, heart
     Properties per type:
       text: {content, fontSize, fontFamily, color, fontWeight}
@@ -9415,6 +9415,7 @@ COMPACT FORMS (they run as the long forms do, and cost a third as much to send o
   keys on keyframe_animate — {"time":[0,1,2],"x":[100,400,700],"y":[300,null,500],"easing":"easeOut"} in place of keyframes: one list per property, each as long as time; a null means that key does not set that property; easing is a name or a list with one per key. Evenly spaced keys: "time":{"step":0.033333,"count":180}.
 
 VARIABLE REFERENCES: "$0", "$1" etc. reference the items this batch makes, in op order: create and group ops each take the next number (a ring / grid / orbit / create_many that makes items takes one per item); no other op does. [create, create, group, …] makes the group "$2". Place the ops that make an item before any op that references it.
+REPLY IDS: itemIds is that $N table (result itemIds[N] is "$N"), so it leaves out what an execute_generator op drew. When a generator made items, the reply adds createdIds: every item the batch made, in op order, generator items included. [create, create, execute_generator, create] → itemIds [a, b, d], createdIds [a, b, g…, d].
 
 ANIMATION NOTES:
 - keyframe_animate position accepts [x, y] or { x, y } (normalized). fillColor/strokeColor accept rgba() for alpha. The create "opacity" and "blendMode" props are applied to the item.
@@ -9635,7 +9636,7 @@ EXAMPLE — Animated sky scene with timed reveals:
         },
         verbose: {
           type: 'boolean',
-          description: 'One result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every id; resultsOmitted counts them); failures and anything with a note are kept.',
+          description: 'One result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.',
         },
       },
     },

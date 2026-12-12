@@ -973,7 +973,7 @@ export function emitTimelineOpBody(plan: TimelinePlan, refExpr: (target: string)
 let __ppLive = null;
 try { const __p = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (__p && Array.isArray(__p.easings) && __p.easings.length) __ppLive = __p.easings; } catch (e) { __ppLive = null; }
 const __ppMissing = __ppLive ? ${J(named)}.filter(function (n) { return __ppLive.indexOf(n) === -1; }) : [];
-if (__ppMissing.length) return { success: false, error: 'timeline: this studio has no easing named ' + __ppMissing.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.', missingEasings: __ppMissing };` : '';
+if (__ppMissing.length) return { success: false, error: 'timeline: this studio has no easing named ' + __ppMissing.join(', ') + '; nothing was written. It has: ' + __ppLive.join(', ') + '.', missingEasings: __ppMissing, availableEasings: __ppLive };` : '';
   return `
 if (typeof app.addAnimation !== 'function') return { success: false, error: 'timeline: app.addAnimation unavailable in this studio' };${easingCheck}
 const __ppNum = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : undefined; };
