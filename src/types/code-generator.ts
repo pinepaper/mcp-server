@@ -8502,7 +8502,7 @@ if (!_target) {
 }
 const _kfItem = _target.item || _target;
 const _prevKeys = (_kfItem.data && Array.isArray(_kfItem.data.keyframes)) ? _kfItem.data.keyframes.length : 0;
-const _kfFlipRot = ${kfHasRotation ? `(function() {
+const _kfFlipRot = ${kfHasRotation ? `(() => {
   try {
     if (app._preservesFlipRotation === true) return null;
     if (!_kfItem || !_kfItem.scaling || !(_kfItem.scaling.x * _kfItem.scaling.y < 0)) return null;
@@ -8891,14 +8891,16 @@ const __slerpGeo = (a, b, steps) => {
 const __rawRoutes = Array.isArray(__gp.routes)
   ? __gp.routes
   : (__gp.hubs === undefined ? (__defaultRoutesMap[__region] || []) : []);
+const __routePalette = [__accent, '#fbbf24', '#f472b6', '#a78bfa', '#34d399'];
+const __rStride = Math.min(0.42, 1.4 / Math.max(1, __rawRoutes.length));
 __rawRoutes.forEach((r, ri) => {
   const fromHub = __hubMap.get(String(r && r.from || ''));
   const toHub = __hubMap.get(String(r && r.to || ''));
   const fLl = fromHub ? [fromHub.lon, fromHub.lat] : (Array.isArray(r && r.fromCoords) ? r.fromCoords : null);
   const tLl = toHub ? [toHub.lon, toHub.lat] : (Array.isArray(r && r.toCoords) ? r.toCoords : null);
   if (!fLl || !tLl) return;
-  const rCol = String((r && r.color) || (fromHub && fromHub.color) || __accent);
-  const rW = Number.isFinite(Number(r && r.width)) ? Number(r.width) : 3.0;
+  const rCol = String((r && r.color) || __routePalette[ri % __routePalette.length] || (fromHub && fromHub.color) || __accent);
+  const rW = Number.isFinite(Number(r && r.width)) ? Number(r.width) : 3.2;
   const waypoints = [fLl, ...(Array.isArray(r && r.waypoints) ? r.waypoints : []), tLl];
   let pts = [];
   const legSteps = waypoints.length > 2 ? 16 : 36;
@@ -8908,52 +8910,56 @@ __rawRoutes.forEach((r, ri) => {
   }
   if (pts.length < 2) return;
 
-  const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.22 + ri * 0.35)) * 1000) / 1000;
-  const tEnd = Math.round(Math.min(__gmDur - 0.15, tR + 1.1) * 1000) / 1000;
+  const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.2 + ri * __rStride)) * 1000) / 1000;
+  const tEnd = Math.round(Math.min(Math.max(tR + 0.5, __gmDur - 0.15), tR + 1.25) * 1000) / 1000;
   const mkDrawKfs = (opTarget) => [
     { time: 0, properties: { trimEnd: 0, opacity: 0 } },
     { time: tR, properties: { trimEnd: 0, opacity: opTarget } },
     { time: tEnd, properties: { trimEnd: 1, opacity: opTarget }, easing: 'easeInOutSine' },
   ];
   __addItem('path', {
-    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW * 2.8,
-    strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ag-' + ri,
-  }, mkDrawKfs(0.24));
+    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW * 3.0,
+    strokeCap: 'round', blendMode: 'screen', opacity: 0, name: __gmPrefix + '-ag-' + ri,
+  }, mkDrawKfs(0.28));
   __addItem('path', {
     segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW,
     strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ac-' + ri,
   }, mkDrawKfs(0.98));
 
-  // Traveling telemetry pulse along the great-circle path
+  // Traveling telemetry pulse + outer halo along the great-circle path through end of clip
   if (r && r.pulse !== false) {
-    const pStart = Math.round(Math.min(__gmDur - 0.4, tR + 0.12) * 1000) / 1000;
-    const pDur = Math.min(1.6, Math.max(0.65, __gmDur - pStart - 0.05));
+    const pStart = Math.round(Math.min(__gmDur - 0.5, tR + 0.14) * 1000) / 1000;
+    const pDur = Math.min(1.55, Math.max(0.65, (__gmDur - pStart - 0.1) * 0.48));
     const pSteps = 14;
     const pKfs = [{ time: 0, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } }];
     if (pStart > 0.01) pKfs.push({ time: pStart, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
     for (let si = 0; si <= pSteps; si++) {
       const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
       const t = Math.round((pStart + 0.02 + (si / pSteps) * pDur) * 1000) / 1000;
-      const op = si === pSteps ? 0.1 : 1;
+      const op = si === pSteps ? 0.15 : 1;
       if (t > pKfs[pKfs.length - 1].time + 0.004) {
         pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
       }
     }
-    const pStart2 = Math.round((pStart + pDur + 0.25) * 1000) / 1000;
-    if (pStart2 + 0.55 < __gmDur) {
-      const pDur2 = __gmDur - pStart2 - 0.04;
+    const pStart2 = Math.round((pStart + pDur + 0.12) * 1000) / 1000;
+    if (pStart2 + 0.4 < Math.max(__gmDur, 3.85)) {
+      const pDur2 = Math.max(__gmDur, 3.85) - pStart2 - 0.04;
       pKfs.push({ time: pStart2, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
       for (let si = 0; si <= pSteps; si++) {
         const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
         const t = Math.round((pStart2 + 0.02 + (si / pSteps) * pDur2) * 1000) / 1000;
-        const op = si === pSteps ? 0.1 : 1;
+        const op = si === pSteps ? 0.15 : 1;
         if (t > pKfs[pKfs.length - 1].time + 0.004) {
           pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
         }
       }
     }
     __addItem('circle', {
-      x: pts[0][0], y: pts[0][1], radius: 4.5, fillColor: '#ffffff', strokeColor: rCol, strokeWidth: 2,
+      x: pts[0][0], y: pts[0][1], radius: 11, fillColor: rCol, blendMode: 'screen',
+      strokeWidth: 0, opacity: 0, name: __gmPrefix + '-pkth-' + ri,
+    }, pKfs.map((k) => ({ ...k, properties: { ...k.properties, opacity: (k.properties.opacity || 0) * 0.42 } })));
+    __addItem('circle', {
+      x: pts[0][0], y: pts[0][1], radius: 5.5, fillColor: '#ffffff', strokeColor: rCol, strokeWidth: 2.5,
       opacity: 0, name: __gmPrefix + '-pkt-' + ri,
     }, pKfs);
   }
@@ -8980,16 +8986,17 @@ __hubMap.forEach((h) => {
   const hi = __hiIdx++;
   const tH = Math.round((__gmAt + 0.1 + hi * 0.22) * 1000) / 1000;
   const pEnd = Math.round(Math.min(__gmDur - 0.05, tH + 1.05) * 1000) / 1000;
+  const pHorizon = Math.max(__gmDur, 3.85);
   const pulseKfs = [
     { time: 0, properties: { opacity: 0, scale: 0.4 } },
     { time: tH, properties: { opacity: 0.85, scale: 0.5 } },
-    { time: pEnd, properties: { opacity: 0, scale: 2.1 }, easing: 'easeOutCubic' },
+    { time: pEnd, properties: { opacity: 0, scale: 2.2 }, easing: 'easeOutCubic' },
   ];
-  if (pEnd + 0.35 < __gmDur) {
-    const p2Start = Math.round((pEnd + 0.15) * 1000) / 1000;
+  if (pEnd + 0.35 < pHorizon) {
+    const p2Start = Math.round((pEnd + 0.12) * 1000) / 1000;
     pulseKfs.push(
-      { time: p2Start, properties: { opacity: 0.8, scale: 0.5 } },
-      { time: Math.round(__gmDur * 1000) / 1000, properties: { opacity: 0, scale: 2.0 }, easing: 'easeOutCubic' },
+      { time: p2Start, properties: { opacity: 0.85, scale: 0.5 } },
+      { time: Math.round(pHorizon * 1000) / 1000, properties: { opacity: 0, scale: 2.2 }, easing: 'easeOutCubic' },
     );
   }
   __addItem('circle', {
@@ -9011,10 +9018,10 @@ __hubMap.forEach((h) => {
       ? Math.max(48, Math.min(__cW - 48, Math.round(hx + 14)))
       : Math.max(48, Math.min(__cW - 48, Math.round(hx)));
   const ly = side === 'top'
-    ? Math.max(24, Math.min(__cH - 28, Math.round(hy - 26)))
+    ? Math.max(32, Math.min(__cH - 36, Math.round(hy - 26)))
     : side === 'bottom'
-      ? Math.max(24, Math.min(__cH - 28, Math.round(hy + 14)))
-      : Math.max(24, Math.min(__cH - 28, Math.round(hy - 9)));
+      ? Math.max(32, Math.min(__cH - 36, Math.round(hy + 14)))
+      : Math.max(32, Math.min(__cH - 36, Math.round(hy - 9)));
   const hj = side === 'left' ? 'right' : (side === 'right' ? 'left' : 'center');
   const ha = side === 'left' ? 'top-right' : (side === 'right' ? 'top-left' : 'center');
   const fadeKfs = [
