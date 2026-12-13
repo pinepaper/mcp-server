@@ -447,7 +447,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
   edit: [],
   // The lane's first five tools (STARTER_TOOL_NAMES), served as the lane is, for a first scene.
   starter: [],
-  // Two tools (DIRECT_TOOL_NAMES): one batch call that builds and exports, and the lint.
+  // Three tools (DIRECT_TOOL_NAMES): batch create+export, lint, and on-demand toolkit loader.
   direct: [],
 };
 

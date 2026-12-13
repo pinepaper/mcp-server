@@ -87,4 +87,20 @@ describe('gradient-shorthand', () => {
     expect(batchJs).toContain('radial: true');
     expect(batchJs).toContain('_radialOrtho');
   });
+
+  it('accepts percentage and keyword radial positions without "at" for weaker-model compatibility', () => {
+    const g1 = parseGradientString('radial(50% 45%, #1e2a38, #0f1720)');
+    expect(g1?.type).toBe('radial');
+    expect(g1?.geometry?.at).toEqual({ x: { unit: '%', value: 50 }, y: { unit: '%', value: 45 } });
+
+    const g2 = parseGradientString('radial(circle 50% 45%, #fde68a, transparent)');
+    expect(g2?.geometry).toEqual({
+      shape: 'circle',
+      extent: 'farthest-side',
+      at: { x: { unit: '%', value: 50 }, y: { unit: '%', value: 45 } },
+    });
+
+    const g3 = parseGradientString('radial(top left, #fde68a, #111827)');
+    expect(g3?.geometry?.at).toEqual({ x: { unit: '%', value: 0 }, y: { unit: '%', value: 0 } });
+  });
 });

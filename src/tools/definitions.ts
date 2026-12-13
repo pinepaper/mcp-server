@@ -700,8 +700,8 @@ SHADER (itemType 'shader') — a lit surface, drawn per pixel:
 - shader: 'water' (open sea, lit swell) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'room' (ray-marched room). Any other name is refused. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects applied to an item (apply_effect), not shader items.
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
-- shaderPalette: 0 day | 1 low sun | 2 night
-- shaderSpeed: optional time multiplier; shaderTint: "#rrggbb"; shaderHorizonColor / shaderMidColor / shaderDeepColor / shaderGlintColor (water colors); shaderOffsetX (-1..1) or shaderSunX (0..1) aligns the sun shimmer column; shaderStyle: "swell" for legacy pixel swell
+- shaderPalette: 0 day | 1 sunset | 2 night | 3 glacial | 4 golden-sunrise fjord
+- shaderSpeed: optional time multiplier (0 holds the shader still); shaderTint: "#rrggbb"; shaderHorizonColor / shaderMidColor / shaderDeepColor / shaderGlintColor (water colors); shaderOffsetX (-1..1) or shaderSunX (0..1) aligns the sun shimmer column; shaderStyle: "swell" for legacy pixel swell
 - behind: true draws it UNDER the vector art, which is what scenery needs —
   a sea the boats float ON rather than a sheen laid over them. Default false.
 - PATH flapping (itemType 'path'): pass flap: true | { speed?, amplitude?, phase? } on open/closed bird silhouettes to articulate wingtips smoothly per frame (never animate scaleY on birds, which collapses or flips them upside down).
@@ -3768,7 +3768,7 @@ RELATION TYPES:
 - parallax: Move relative by depth (params: depth, origin)
 - bounds_to: Stay within bounds (params: padding, bounce)
 - anchored_in_world: Pin the item to a 3D world position so it tracks the world camera.
-- spring_follow: Follow with spring dynamics rather than smoothing — it can overshoot and settle. stiffness (0-1) sets how quick the spring is; damping is a damping ratio (1 = critical: at 1 or above it settles without overshooting, below 1 it overshoots more the lower it goes); a heavier mass is slower. Older studio builds differ: some let a heavy mass overshoot even at damping 1 or above, and some ignore mass: check the motion if it matters.
+- spring_follow: Follow target with spring dynamics rather than smoothing — it can overshoot and settle. Params: stiffness (0-1), damping (damping ratio; >=1 settles without overshoot, <1 overshoots), mass, keepOffset (default true), maxDisplacement, followPosition (default true), followRotation (default false — rotational lag/overshoot in deg), rotationOffset, angularStiffness, angularDamping, waveAmp (deg micro-flutter), waveFreq (Hz), wavePhase (rad). Older studio builds may ignore rotational follow-through params.
 - repels: Move away from the target inside a radius and ease back when it leaves (params: force, maxDistance, minDistance, returnSpeed). Crowd avoidance, and reacting to a cursor without being dragged by it.
 - wiggle: Continuous procedural noise on the item. Richer than a sine: it does not repeat visibly. params: amplitude, frequency, octaves, seed; property is one of ${WIGGLE_PROPERTIES.join(', ')} (position is the default; x and y wiggle one axis and leave the other alone). A studio refuses any other property, and an older one stores it and moves nothing. dimensions 2 (default) moves x and y, 1 moves x only.
 - syncs_with: Run the source's animation on the TARGET's timeline (params: offset, speedRatio) — they share a clock and stay in step even when the target's timing changes, which merely starting together does not give you.
@@ -9446,12 +9446,12 @@ EXAMPLE — Animated sky scene with timed reveals:
             properties: {
               type: {
                 type: 'string',
-                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram', 'timeline', 'pattern'],
-                description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
+                enum: [...AgentBatchOperationTypeSchema.options],
+                description: 'Operation type. timeline compiles GSAP tweens to keyframes; pattern declares phase_wave/stagger/ring/orbit; ring/grid/create_many emit multiple items; patch modifies by name.',
               },
               // Canvas setup
-              width: { type: 'number', description: 'set_canvas_size: canvas width (100-16384). kpi_card, chart, flow_diagram: the box width' },
-              height: { type: 'number', description: 'set_canvas_size: canvas height (100-16384). kpi_card, chart, flow_diagram: the box height' },
+              width: { type: 'number', description: 'Box width (set_canvas_size: 100-16384)' },
+              height: { type: 'number', description: 'Box height (set_canvas_size: 100-16384)' },
               preset: { type: 'string', description: 'Canvas preset for set_canvas_size' },
               backgroundColor: { type: 'string', description: 'For set_background: hex color' },
               color: { type: 'string', description: 'For set_background: same as backgroundColor. For create: same as fillColor.' },
@@ -9479,6 +9479,21 @@ EXAMPLE — Animated sky scene with timed reveals:
               // Group (combine composite-object parts into one entity)
               itemIds: { type: 'array', items: { type: 'string' }, description: 'For group: item IDs or $N refs to combine into one entity (the parts of a composite object).' },
               groupName: { type: 'string', description: 'For group: optional group name (e.g. "car").' },
+              pivot: {
+                oneOf: [
+                  { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                  { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+                ],
+                description: 'For group: optional pivot [x, y] or {x, y}.',
+              },
+              clipRect: {
+                oneOf: [
+                  { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4 },
+                  { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } } },
+                ],
+                description: 'For group: optional clipRect [x, y, width, height].',
+              },
+              clipRadius: { type: 'number', description: 'For group: optional clipRect corner radius.' },
               // Loop animation
               animationType: {
                 type: 'string',
@@ -9581,7 +9596,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                   },
                 ],
               },
-              params: { type: 'object', description: 'For pattern: kind-specific parameters. Macros: kpi_card { label, value, decimals, prefix, suffix, delta, at, bg, accent, viz: { type: ring | dots | bars | sparkline | progress } }; chart { title, xLabels, yUnit, series: [{ name, values, color, dashed, fill, endpointBadge }] }; wordmark { text, fontSize, color, accentColor, layout, eyebrow, tagline, emblem, replaceChar, beats }; flow_diagram { title, nodes: [{ label, sub, color }] } (2 to 6 nodes); ridge_layer { baseY, peaks, crestColor, mistColor, snowColor, biome, fauna, trees, reflect }' },
+              params: { type: 'object', description: 'Macro & pattern parameters. Macros (kpi_card, chart, cards, slides, panels, plots, diagrams, maps): position is the TOP-LEFT of the macro\'s width x height box, not its centre; omit it for the default layout. character_rig: position is the character\'s centre; gear_mechanism with no width: the gear\'s centre. Macros: kpi_card, chart, wordmark, flow_diagram, ridge_layer, parametric_plot, hud_meter, ui_transition, hardware_panel, step_cards, compare_slide, spotlight_card, emblem_reveal, lower_third, quote_card, icon_morph, geo_map, route_map, sequence_diagram, gear_mechanism, character_rig.' },
               window: {
                 type: ['object', 'null'],
                 properties: {

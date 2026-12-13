@@ -6,6 +6,8 @@
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
 import { createVideoContactSheet, sha256OfFile } from '../../tools/export-file-receipt.js';
+import { expandBatchMacros } from '../../tools/batch-macros.js';
+import { auditBatchDesignDepth } from '../../tools/craft-audit.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { env } from '../../utils/env.js';
@@ -300,6 +302,16 @@ export const renderCommand: CliCommand = {
     const deterministic = boolFlag(parsed.parsed.flags, 'deterministic') ?? cfg.deterministic;
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
     const opWarning = batchOpCountWarning(input);
+    let craftHints: string[] = [];
+    if (input.kind === 'batch') {
+      try {
+        const rawOps = normalizeBatchPayload(input.parsed).operations as Array<Record<string, unknown>>;
+        const expandedOps = expandBatchMacros(rawOps);
+        craftHints = auditBatchDesignDepth(expandedOps as ReadonlyArray<Record<string, unknown>>, duration ?? 4);
+      } catch {
+        craftHints = [];
+      }
+    }
 
     const quietBoot = !parsed.json && boolFlag(parsed.parsed.flags, 'verbose') !== true && !env('PINEPAPER_VERBOSE');
     const origConsoleError = console.error;
@@ -420,6 +432,7 @@ export const renderCommand: CliCommand = {
         emitJson('render', {
           source: input.filePath,
           ...(lockVerified ? { lockVerified: true, lockPath: resolvedLockPath, ...(lockWarnings.length ? { lockWarnings } : {}) } : {}),
+          ...(craftHints.length ? { craftHints } : {}),
           ...result,
         });
         return 0;
@@ -433,6 +446,7 @@ export const renderCommand: CliCommand = {
       console.log(`  SHA256: ${result.sha256}`);
       if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
+      for (const ch of craftHints) console.log(`  Craft:  ${ch}`);
       return 0;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
