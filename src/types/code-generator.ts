@@ -1011,7 +1011,14 @@ function generateCreateItemCode(
       if (sb === undefined) sb = 16;
       if (so === undefined) so = [0, 6];
     } else if (typeof sh === 'string' && sh.trim()) {
-      const m = /^\s*(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?(?:\s+(-?[\d.]+)(?:px)?)?\s+(.+?)\s*$/.exec(sh.trim());
+      // Tokens, not one regex: `x y [blur] colour`, where the colour may hold spaces (rgba(0, 0, 0, .5)). A single
+      // pattern with optional groups between whitespace runs backtracks badly on long runs of spaces.
+      const toks = sh.trim().slice(0, 200).split(/\s+/);
+      const isLen = (t: string | undefined) => typeof t === 'string' && /^-?[\d.]+(?:px)?$/.test(t);
+      const nLen = isLen(toks[0]) && isLen(toks[1]) ? (isLen(toks[2]) && toks.length > 3 ? 3 : 2) : 0;
+      const m = nLen && toks.length > nLen
+        ? [sh, toks[0], toks[1], nLen === 3 ? toks[2] : undefined, toks.slice(nLen).join(' ')].map((t, i) => (i > 0 && i < 4 && t !== undefined ? t.replace(/px$/, '') : t))
+        : null;
       if (m) {
         if (so === undefined) so = [Number(m[1]) || 0, Number(m[2]) || 0];
         if (sb === undefined && m[3] !== undefined) sb = Number(m[3]) || 0;
@@ -1531,20 +1538,20 @@ export function emitEnsureFont(family: string, fontWeight?: unknown, fontStyle?:
 let __font = null;
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
-  const __needWeightCheck = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+  const __needWeightCheck = ${needWeight ? 'true' : 'false'} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
   if ((__v0 && __v0.available === false) || __needWeightCheck) {
     if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
     try { if (typeof document !== 'undefined' && document.fonts) { await document.fonts.load(${jsLiteral(needWeight ? loadSpec : `16px ${primary}`)}); } } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
-    const __stillNeedsWeight = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+    const __stillNeedsWeight = ${needWeight ? 'true' : 'false'} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
     // Not in the studio's own sheets (or heavy weight missing):
     // the page's CSP allows fonts.googleapis.com stylesheets and
     // fonts.gstatic.com files, so ask Google Fonts for the family (and full weight axis) directly.
     if ((!(__v1 && __v1.available === true) || __stillNeedsWeight) && typeof document !== 'undefined' && document.head) {
       __via = 'google-fonts';
       await new Promise(function(res) {
-        const id = (${JSON.stringify(needWeight)} ? 'pp-gf-w-' : 'pp-gf-') + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
+        const id = (${needWeight ? 'true' : 'false'} ? 'pp-gf-w-' : 'pp-gf-') + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
         if (document.getElementById(id)) return res();
         const l = document.createElement('link');
         l.id = id; l.rel = 'stylesheet';
@@ -1554,30 +1561,30 @@ if (typeof app.checkFont === 'function') {
         const __done = function() { if (!__settled) { __settled = true; res(); } };
         l.onload = __done;
         l.onerror = function() {
-          if (${JSON.stringify(needWeight)} && !l._ppTriedBare) {
+          if (${needWeight ? 'true' : 'false'} && !l._ppTriedBare) {
             l._ppTriedBare = true;
             l.href = __bareHref;
             return;
           }
           __done();
         };
-        l.href = ${JSON.stringify(needWeight)} ? __wghtHref : __bareHref;
+        l.href = ${needWeight ? 'true' : 'false'} ? __wghtHref : __bareHref;
         setTimeout(__done, 5000);
         document.head.appendChild(l);
       });
       try {
         if (document.fonts) {
           await document.fonts.load(${jsLiteral(loadSpec)});
-          if (${JSON.stringify(needWeight)}) await document.fonts.load('16px ' + ${jsLiteral(JSON.stringify(primary))});
+          if (${needWeight ? 'true' : 'false'}) await document.fonts.load('16px ' + ${jsLiteral(JSON.stringify(primary))});
         }
       } catch (_) { /* reported below */ }
       __v1 = app.checkFont(${jsLiteral(family)});
     }
     if (!(__v0 && __v0.available === false) && __v1 && __v1.available === true) {
-      __font = { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via };
+      __font = { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${normWeight ? 'true' : 'false'} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via };
     } else if (__v0 && __v0.available === false) {
       __font = (__v1 && __v1.available === true)
-        ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via }
+        ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${normWeight ? 'true' : 'false'} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via }
         : { family: ${jsLiteral(primary)}, available: false,
             warning: ${jsLiteral(primary)} + ' could not be loaded, so this text is drawn in a fallback face. '
               + ((__v1 && __v1.reason) || '') + ' font list_available names the families this studio can load.' };
