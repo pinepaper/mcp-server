@@ -27,6 +27,4 @@ export const CREATE_KNOWN_KEYS: ReadonlySet<string> = new Set([
   'shadow', 'shadowOffsetX', 'shadowOffsetY',
   // Engine-native horizon water reflection pass (FxTool SceneDrawables.js) & volumetric sunbeams / wave_field shader keys.
   'reflect', 'waterReflect',
-  'shaderSunY', 'shaderRayCount', 'shaderRayColor', 'shaderCoreColor', 'shaderSpread',
-  'shaderColors', 'shaderColor', 'shaderAccentColor', 'shaderHighlightColor',
 ]);

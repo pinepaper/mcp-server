@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 4d11a455086ee3d0abbdddcf4e6587bb19c644cd
- * sha256:    73699e044b47acfc5a7c0670fa9d4f7eb7fec13489e24d29adaaf09827548a78   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main f7acad5e919448c50eb64767ba5cfd2fa2cb9169
+ * sha256:    02d0259f06211e89a9abad13216d3766d75299b31b1d28259bf1dd2ec78cfa63   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1752 names, from FxTool/js/PinePaper.js. */
+/** 1753 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -463,6 +463,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _resolveImageSlot: 'method',
   _resolveItem: 'method',
   _resolveMapImage: 'method',
+  _resolvePartOfRoot: 'method',
   _resolveRaster: 'method',
   _resolveRelationEndpoint: 'method',
   _resolveShatterTarget: 'method',
