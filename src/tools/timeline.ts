@@ -37,6 +37,7 @@ import { ENGINE_EASING_NAMES } from './engine-lists.js';
 export interface TimelineCreateInfo {
   name?: string;
   anchor?: string;
+  initialOpacity?: number;
 }
 
 /** A value the studio fills in when the track is written: the item's rest value of `$rest`, plus offsets. */
@@ -190,9 +191,11 @@ const PROPS: Record<string, { engine: string; kind: Kind; note?: string }> = {
   radius: { engine: 'radius', kind: 'number' },
   fontSize: { engine: 'fontSize', kind: 'number' },
   drawSVG: { engine: 'trimEnd', kind: 'draw', note: 'drawSVG → trimStart/trimEnd (the engine\'s draw-on, 0..1 of the path)' },
+  drawProgress: { engine: 'trimEnd', kind: 'number', note: 'drawProgress → trimEnd (0..1 path draw-on)' },
   trimEnd: { engine: 'trimEnd', kind: 'number' },
   trimStart: { engine: 'trimStart', kind: 'number' },
   strokeDashoffset: { engine: 'dashOffset', kind: 'number', note: 'strokeDashoffset → dashOffset (px along the dash pattern; drawSVG is the length-free draw-on)' },
+  dashOffset: { engine: 'dashOffset', kind: 'number' },
   strokeDasharray: { engine: 'dashArray', kind: 'dash', note: 'strokeDasharray → dashArray' },
 };
 
@@ -782,7 +785,15 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
       if (prev) {
         const prevEnd = prev.t0 + segLength(prev);
         if (s.t0 + 1e-9 < prevEnd) {
-          return { ok: false, errors: [{ path: `tweens[${s.tween}]`, message: `on "${refByTarget.get(target)}", ${s.prop} is tweened by tween ${prev.tween} until ${round(prevEnd)} s and by tween ${s.tween} from ${s.t0} s; two tweens on one property cannot overlap (GSAP would let the later one fight the earlier). Start it at ">" or later.` }] };
+          const overlap = prevEnd - s.t0;
+          if (overlap <= 0.005) {
+            s.t0 = prevEnd;
+            if (s.repeat === 0 && s.dur > overlap) {
+              s.dur = Math.max(0, s.dur - overlap);
+            }
+          } else {
+            return { ok: false, errors: [{ path: `tweens[${s.tween}]`, message: `on "${refByTarget.get(target)}", ${s.prop} is tweened by tween ${prev.tween} until ${round(prevEnd)} s and by tween ${s.tween} from ${s.t0} s; two tweens on one property cannot overlap (GSAP would let the later one fight the earlier). Start it at ">" or later.` }] };
+          }
         }
       }
       let a: Val, b: Val;
@@ -844,7 +855,27 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
   // ---- items: merge their channels into one track each
   const tracks: CompiledTrack[] = [];
   for (const [target] of segsByTarget) {
-    const chans = [...channelKeys.entries()].filter(([k]) => k.startsWith(`${target}\u0000`)).map(([k, keys]) => [k.split('\u0000')[1], keys] as const);
+    const rawChans = [...channelKeys.entries()].filter(([k]) => k.startsWith(`${target}\u0000`)).map(([k, keys]) => [k.split('\u0000')[1], keys] as const);
+    const slotMatch = /^\$(\d+)$/.exec(target);
+    const createdInfo = slotMatch ? ctx.creates[Number(slotMatch[1])] : undefined;
+    const chans = rawChans.map(([prop, keys0]) => {
+      // An item explicitly created hidden (opacity: 0) with a delayed opacity cue (> 0) must stay at 0 until just before its cue,
+      // because Paper.js clamps t < firstKey.time to firstKey.value.
+      if (prop === 'opacity' && createdInfo?.initialOpacity === 0 && keys0.length > 0 && keys0[0].time > EPS) {
+        const firstVal = keys0[0].value;
+        if (firstVal.k === 'abs' && typeof firstVal.v === 'number' && firstVal.v > 0) {
+          const holdTime = round(keys0[0].time - EPS);
+          const prefix: Array<{ time: number; value: Val; ease: string | null }> = [
+            { time: 0, value: { k: 'abs', v: 0 }, ease: null },
+          ];
+          if (holdTime > 0) {
+            prefix.push({ time: holdTime, value: { k: 'abs', v: 0 }, ease: null });
+          }
+          return [prop, [...prefix, ...keys0]] as const;
+        }
+      }
+      return [prop, keys0] as const;
+    });
     const firstAt = Math.min(...chans.map(([, keys]) => keys[0].time));
     const byTime = new Map<number, { props: Record<string, KeyValue>; ease: string | null }>();
     for (const [prop, keys0] of chans) {
@@ -904,7 +935,8 @@ export function batchCreatesBefore(operations: ReadonlyArray<Record<string, unkn
     const p = (op.properties || {}) as Record<string, unknown>;
     const name = typeof p.name === 'string' ? p.name : typeof op.name === 'string' ? (op.name as string) : undefined;
     const anchor = p.anchor ?? p.origin ?? op.anchor;
-    out.push({ name, anchor: typeof anchor === 'string' ? anchor.toLowerCase().replace(/[\s_]+/g, '-') : undefined });
+    const initialOpacity = typeof p.opacity === 'number' && Number.isFinite(p.opacity) ? p.opacity : undefined;
+    out.push({ name, anchor: typeof anchor === 'string' ? anchor.toLowerCase().replace(/[\s_]+/g, '-') : undefined, initialOpacity });
   }
   return out;
 }

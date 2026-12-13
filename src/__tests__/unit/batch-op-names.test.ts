@@ -182,4 +182,28 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(json.droppedArguments).toBeUndefined();
     expect(json.ignoredArguments).toBeUndefined();
   });
+
+  it('hoists add_filter filterType from params.type / op.name / op.filter, folds top-level params, and refuses missing filterType instead of blurring silently', async () => {
+    const r = norm([
+      { type: 'add_filter', params: { type: 'bloom', intensity: 0.22, radius: 12 } },
+      { type: 'add_filter', name: 'vignette', strength: 0.35 },
+      { type: 'add_filter', filter: 'glow', radius: 10 },
+    ]);
+    const [a, b, c] = ops(r);
+    expect(a.filterType).toBe('bloom');
+    expect(a.params).toEqual({ amount: 0.22, radius: 12 });
+    expect(b.filterType).toBe('vignette');
+    expect(b.params).toEqual({ amount: 0.35 });
+    expect(c.filterType).toBe('glow');
+    expect(c.params).toEqual({ radius: 10 });
+    expect(batchOpIgnoredPaths(r.args)).toEqual([]);
+
+    const { PinePaperCodeGenerator } = await import('../../types/code-generator.js');
+    const gen = new PinePaperCodeGenerator();
+    const missingCode = gen.generateAgentBatchExecute({
+      operations: [{ type: 'add_filter', params: { amount: 0.2 } } as never],
+    });
+    expect(missingCode).not.toContain(`addFilter("blur"`);
+    expect(missingCode).toContain('add_filter requires filterType');
+  });
 });

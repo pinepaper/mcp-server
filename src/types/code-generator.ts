@@ -8,7 +8,7 @@
 import { compileChoreography } from '../tools/choreograph.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
-import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
+import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES, SHADER_ITEM_NAMES as ENGINE_SHADER_NAMES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -17,8 +17,15 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
-/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
-export const SHADER_ITEM_NAMES: readonly string[] = ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room'];
+/**
+ * Shaders in the studio's table that a shader item does not draw: the studio marks them canvas-only (its
+ * shader path returns nothing for them) and the cloud renderer has no port of them yet. Lift a name here
+ * only once both draw it, or the item renders blank and the reply still says it was created.
+ */
+export const SHADERS_NOT_DRAWN: readonly string[] = ['sunbeams', 'wave_field'];
+
+/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included, less SHADERS_NOT_DRAWN. */
+export const SHADER_ITEM_NAMES: readonly string[] = ENGINE_SHADER_NAMES.filter((n) => !SHADERS_NOT_DRAWN.includes(n));
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -176,9 +183,11 @@ export function normalizeBatchLineAliases<T extends ReadonlyArray<Record<string,
       let itemsChanged = false;
       const nextItems = op.items.map((it) => {
         if (!isPlainRecord(it) || !(opIsLine || it.itemType === 'line')) return it;
-        const r = rewriteLineCoordsRecord(it);
-        if (r !== it) itemsChanged = true;
-        return r;
+        const r = rewriteLineCoordsRecord(it) as Record<string, unknown>;
+        const rProps = isPlainRecord(r.properties) ? rewriteLineCoordsRecord(r.properties) : r.properties;
+        const out = rProps !== r.properties ? { ...r, properties: rProps } : r;
+        if (out !== it) itemsChanged = true;
+        return out;
       });
       if (nextProps === op.properties && !itemsChanged) return op;
       changed = true;
@@ -191,6 +200,129 @@ export function normalizeBatchLineAliases<T extends ReadonlyArray<Record<string,
     return { ...op, properties: nextProps };
   });
   return (changed ? nextOps : ops) as T;
+}
+
+const FIXED_CURVE_EASE_RE = /^(back|elastic)(\.(?:in|out|inout|easein|easeout|easeinout))?\s*\([^)]*\)$/i;
+
+function stripFixedCurveEase(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  const m = FIXED_CURVE_EASE_RE.exec(trimmed);
+  return m ? `${m[1]}${m[2] ?? ''}` : value;
+}
+
+/**
+ * Normalize batch `timeline` operations before validation and compilation:
+ * 1) Strip fixed-curve parameters from `back.*(...)` and `elastic.*(...)` eases (preserving `steps(...)`/unknown).
+ * 2) Merge multiple `timeline` ops with equal playback flags (`loop`, `timeOffset`) into the last matching slot,
+ *    folding each op's `defaults` (`duration`, `ease`, `stagger`) onto tweens that omit them.
+ */
+export function normalizeBatchTimelineOps<T extends ReadonlyArray<Record<string, unknown>>>(ops: T): T {
+  let changed = false;
+
+  // Step 1: normalize fixed-curve parameterized eases inside timeline defaults and tweens.
+  const easeNormalized = ops.map((op) => {
+    if (!isPlainRecord(op) || op.type !== 'timeline') return op;
+    let opChanged = false;
+    let nextDefaults = op.defaults;
+    if (isPlainRecord(op.defaults) && 'ease' in op.defaults) {
+      const stripped = stripFixedCurveEase(op.defaults.ease);
+      if (stripped !== op.defaults.ease) {
+        nextDefaults = { ...op.defaults, ease: stripped };
+        opChanged = true;
+      }
+    }
+    let nextTweens = op.tweens;
+    if (Array.isArray(op.tweens)) {
+      let twChanged = false;
+      const mapped = op.tweens.map((tw) => {
+        if (!isPlainRecord(tw) || !('ease' in tw)) return tw;
+        const stripped = stripFixedCurveEase(tw.ease);
+        if (stripped === tw.ease) return tw;
+        twChanged = true;
+        return { ...tw, ease: stripped };
+      });
+      if (twChanged) {
+        nextTweens = mapped;
+        opChanged = true;
+      }
+    }
+    if (!opChanged) return op;
+    changed = true;
+    return {
+      ...op,
+      ...(nextDefaults !== op.defaults ? { defaults: nextDefaults } : {}),
+      ...(nextTweens !== op.tweens ? { tweens: nextTweens } : {}),
+    };
+  });
+
+  // Step 2: group timeline ops by (loop, timeOffset) so compatible multi-timeline batches merge into one.
+  const groups = new Map<string, number[]>();
+  easeNormalized.forEach((op, idx) => {
+    if (!isPlainRecord(op) || op.type !== 'timeline' || !Array.isArray(op.tweens)) return;
+    const loop = op.loop === true;
+    const timeOffset = typeof op.timeOffset === 'number' && Number.isFinite(op.timeOffset) ? op.timeOffset : 0;
+    const key = `${loop ? 1 : 0}|${timeOffset}`;
+    const list = groups.get(key) ?? [];
+    list.push(idx);
+    groups.set(key, list);
+  });
+
+  const dropIndices = new Set<number>();
+  const replacements = new Map<number, Record<string, unknown>>();
+
+  for (const indices of groups.values()) {
+    if (indices.length < 2) continue;
+    changed = true;
+    const lastIdx = indices[indices.length - 1]!;
+    const mergedTweens: unknown[] = [];
+    let maxDuration: number | undefined;
+
+    for (const idx of indices) {
+      if (idx !== lastIdx) dropIndices.add(idx);
+      const op = easeNormalized[idx]!;
+      const defs = isPlainRecord(op.defaults) ? op.defaults : null;
+      const tweens = Array.isArray(op.tweens) ? op.tweens : [];
+      if (typeof op.duration === 'number' && Number.isFinite(op.duration)) {
+        maxDuration = maxDuration === undefined ? op.duration : Math.max(maxDuration, op.duration);
+      }
+      tweens.forEach((rawTw, twIdx) => {
+        if (!isPlainRecord(rawTw)) {
+          mergedTweens.push(rawTw);
+          return;
+        }
+        const tw: Record<string, unknown> = { ...rawTw };
+        if (defs) {
+          if (tw.duration === undefined && defs.duration !== undefined) tw.duration = defs.duration;
+          if (tw.ease === undefined && defs.ease !== undefined) tw.ease = defs.ease;
+          if (tw.stagger === undefined && defs.stagger !== undefined) tw.stagger = defs.stagger;
+        }
+        // Each merged timeline previously started its own cursor at t=0.
+        if (twIdx === 0 && tw.at === undefined) tw.at = 0;
+        mergedTweens.push(tw);
+      });
+    }
+
+    const tail = easeNormalized[lastIdx]!;
+    const mergedOp: Record<string, unknown> = {
+      ...tail,
+      tweens: mergedTweens,
+    };
+    delete mergedOp.defaults;
+    if (maxDuration !== undefined) mergedOp.duration = maxDuration;
+    replacements.set(lastIdx, mergedOp);
+  }
+
+  if (!dropIndices.size && !replacements.size) {
+    return (changed ? easeNormalized : ops) as T;
+  }
+
+  const out: Record<string, unknown>[] = [];
+  easeNormalized.forEach((op, idx) => {
+    if (dropIndices.has(idx)) return;
+    out.push(replacements.get(idx) ?? op);
+  });
+  return out as unknown as T;
 }
 
 /**
@@ -743,7 +875,7 @@ function generateShadowCode(
   itemVarName: string,
   shadowColor?: string,
   shadowBlur?: number,
-  shadowOffset?: [number, number]
+  shadowOffset?: [number, number] | { x?: number; y?: number }
 ): string {
   const lines: string[] = [];
 
@@ -754,7 +886,9 @@ function generateShadowCode(
     lines.push(`${itemVarName}.shadowBlur = ${shadowBlur};`);
   }
   if (shadowOffset) {
-    lines.push(`${itemVarName}.shadowOffset = new paper.Point(${shadowOffset[0]}, ${shadowOffset[1]});`);
+    const sx = Array.isArray(shadowOffset) ? shadowOffset[0] : (shadowOffset.x ?? 0);
+    const sy = Array.isArray(shadowOffset) ? shadowOffset[1] : (shadowOffset.y ?? 0);
+    lines.push(`${itemVarName}.shadowOffset = new paper.Point(${sx}, ${sy});`);
   }
 
   return lines.join('\n');
@@ -773,14 +907,34 @@ function generateBlendModeCode(itemVarName: string, blendMode: string): string {
 
 
 /**
- * The first point a pathData string names (its leading moveto, absolute either way), for an anchor: 'origin' create
- * with a position. Null when the anchor is not asked for, there is no position, or the data does not start with a move.
+ * The first point a pathData string or segments array names, for an anchor: 'origin' create
+ * with a position. Null when the anchor is not asked for, there is no position, or no starting point is found.
  */
 export function pathOriginAnchor(itemType: string, properties: Record<string, unknown>, omitXY: boolean): { x: number; y: number } | null {
-  if (itemType !== 'path' || omitXY || typeof properties.pathData !== 'string') return null;
+  if (itemType !== 'path' || omitXY) return null;
   if (properties.anchor !== 'origin' && properties.origin !== 'origin') return null;
-  const m = /^\s*[Mm]\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*,?\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/.exec(properties.pathData.slice(0, 200));
-  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+  if (typeof properties.pathData === 'string') {
+    const m = /^\s*[Mm]\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*,?\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/.exec(properties.pathData.slice(0, 200));
+    return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+  }
+  if (Array.isArray(properties.segments) && properties.segments.length > 0) {
+    const s0 = properties.segments[0];
+    if (Array.isArray(s0) && s0.length >= 2 && Number.isFinite(Number(s0[0])) && Number.isFinite(Number(s0[1]))) {
+      return { x: Number(s0[0]), y: Number(s0[1]) };
+    }
+    if (s0 && typeof s0 === 'object') {
+      const p0 = (s0 as { point?: unknown; x?: unknown; y?: unknown }).point ?? s0;
+      if (Array.isArray(p0) && p0.length >= 2 && Number.isFinite(Number(p0[0])) && Number.isFinite(Number(p0[1]))) {
+        return { x: Number(p0[0]), y: Number(p0[1]) };
+      }
+      const x = (p0 as { x?: unknown }).x;
+      const y = (p0 as { y?: unknown }).y;
+      if (Number.isFinite(Number(x)) && Number.isFinite(Number(y))) {
+        return { x: Number(x), y: Number(y) };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -834,6 +988,44 @@ function generateCreateItemCode(
       const { [alignKey]: alignValue, ...rest } = properties;
       properties = { ...rest, justification: cssAlignToJustification(alignValue) };
     }
+  }
+
+  // Shorthand `shadow` support: { color?, blur?, offset?: [dx, dy], x?, y? } or CSS-like "dx dy blur color"
+  if (properties.shadow !== undefined) {
+    const sh = properties.shadow;
+    let sc = properties.shadowColor;
+    let sb = properties.shadowBlur;
+    let so = properties.shadowOffset;
+    if (sh && typeof sh === 'object' && !Array.isArray(sh)) {
+      const obj = sh as Record<string, unknown>;
+      if (sc === undefined && typeof obj.color === 'string') sc = obj.color;
+      if (sb === undefined && typeof obj.blur === 'number' && Number.isFinite(obj.blur)) sb = obj.blur;
+      if (so === undefined) {
+        if (Array.isArray(obj.offset) && obj.offset.length >= 2) {
+          so = [Number(obj.offset[0]) || 0, Number(obj.offset[1]) || 0];
+        } else if (typeof obj.x === 'number' || typeof obj.y === 'number') {
+          so = [typeof obj.x === 'number' ? obj.x : 0, typeof obj.y === 'number' ? obj.y : 0];
+        }
+      }
+      if (sc === undefined) sc = 'rgba(0,0,0,0.45)';
+      if (sb === undefined) sb = 16;
+      if (so === undefined) so = [0, 6];
+    } else if (typeof sh === 'string' && sh.trim()) {
+      const m = /^\s*(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?(?:\s+(-?[\d.]+)(?:px)?)?\s+(.+?)\s*$/.exec(sh.trim());
+      if (m) {
+        if (so === undefined) so = [Number(m[1]) || 0, Number(m[2]) || 0];
+        if (sb === undefined && m[3] !== undefined) sb = Number(m[3]) || 0;
+        if (sc === undefined) sc = m[4];
+      }
+    }
+    const { shadow: _shadowDropped, ...restProps } = properties;
+    void _shadowDropped;
+    properties = {
+      ...restProps,
+      ...(sc !== undefined ? { shadowColor: sc } : {}),
+      ...(sb !== undefined ? { shadowBlur: sb } : {}),
+      ...(so !== undefined ? { shadowOffset: so } : {}),
+    };
   }
 
   // Extract special properties that need separate handling
@@ -975,7 +1167,7 @@ function generateCreateItemCode(
     // and says nothing over MCP, so it is refused here, naming the ones it draws.
     if (itemType === 'shader') {
       const shaderName = params.shader;
-      if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
+      if (typeof shaderName !== 'string' || !(SHADER_ITEM_NAMES as readonly string[]).includes(shaderName)) {
         return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
@@ -1033,12 +1225,12 @@ if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.
   if (anchorGiven !== undefined) {
     const rawNorm = String(anchorGiven).toLowerCase().replace(/[\s_]+/g, '-');
     const normalized = ANCHOR_ALIASES[rawNorm] ?? rawNorm;
-    // 'origin' is the (0,0) of the pathData itself, so it means something only on a path built from pathData.
-    const originOk = normalized === 'origin' && itemType === 'path' && typeof params.pathData === 'string';
+    // 'origin' is the (0,0) of the pathData or segments array itself.
+    const originOk = normalized === 'origin' && itemType === 'path' && (typeof params.pathData === 'string' || Array.isArray(params.segments));
     if (normalized === 'origin' && !originOk) {
       return `
-// Create ${oneLine(itemType)} — refused: anchor 'origin' is for pathData
-({ success: false, error: ${JSON.stringify("anchor 'origin' places the (0,0) of the path data at the position, so it applies only to itemType 'path' with pathData. Use one of " + ACCEPTED_ANCHORS.join(', ') + ' here.')} });`.trim();
+// Create ${oneLine(itemType)} — refused: anchor 'origin' is for pathData/segments
+({ success: false, error: ${JSON.stringify("anchor 'origin' places the (0,0) of the path data/segments at the position, so it applies only to itemType 'path' with pathData or segments. Use one of " + ACCEPTED_ANCHORS.join(', ') + ' here.')} });`.trim();
     }
     if (!originOk && !ANCHORS.includes(normalized)) {
       return `
@@ -1282,7 +1474,7 @@ app.historyManager[app.historyManager.saveStateDebounced ? 'saveStateDebounced' 
     const body = open >= 0 && trimmed.endsWith('});') && open + 9 <= trimmed.length - 3
       ? `${trimmed.slice(0, open)}return { itemId${trimmed.slice(open + 9, -3)} };`
       : trimmed;
-    return `(async function() {${emitEnsureFont(properties.fontFamily as string)}\n${body}\n})();`;
+    return `(async function() {${emitEnsureFont(properties.fontFamily as string, properties.fontWeight, properties.fontStyle)}\n${body}\n})();`;
   }
 
   return code.trim();
@@ -1324,39 +1516,72 @@ const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
  * then ask again. `__font` is set only when the first answer was "missing",
  * so an available font adds nothing to the result. Needs an async context.
  */
-export function emitEnsureFont(family: string): string {
+export function emitEnsureFont(family: string, fontWeight?: unknown, fontStyle?: unknown): string {
   const primary = family.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+  const rawWeight = typeof fontWeight === 'number' && Number.isFinite(fontWeight)
+    ? String(Math.round(fontWeight))
+    : (typeof fontWeight === 'string' ? fontWeight.trim().toLowerCase() : '');
+  const normWeight = rawWeight === 'bold' ? '700'
+    : (/^\d{3}$/.test(rawWeight) ? rawWeight : '');
+  const isItalic = fontStyle === 'italic' || fontStyle === 'oblique';
+  const loadSpec = `${isItalic ? 'italic ' : ''}${normWeight ? `${normWeight} ` : ''}16px ${JSON.stringify(primary)}`;
+  const needWeight = (normWeight !== '' && normWeight !== '400') || isItalic;
+  const encodedPrimary = encodeURIComponent(primary).replace(/%20/g, '+');
   return `
 let __font = null;
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
-  if (__v0 && __v0.available === false) {
+  const __needWeightCheck = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+  if ((__v0 && __v0.available === false) || __needWeightCheck) {
     if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
-    try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load('16px ' + ${jsLiteral(jsLiteral(primary))}); } catch (_) { /* reported below */ }
+    try { if (typeof document !== 'undefined' && document.fonts) { await document.fonts.load(${jsLiteral(needWeight ? loadSpec : `16px ${primary}`)}); } } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
-    // Not in the studio's own sheets (Monoton, a common neon face, is not):
+    const __stillNeedsWeight = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+    // Not in the studio's own sheets (or heavy weight missing):
     // the page's CSP allows fonts.googleapis.com stylesheets and
-    // fonts.gstatic.com files, so ask Google Fonts for the family directly.
-    if (!(__v1 && __v1.available === true) && typeof document !== 'undefined' && document.head) {
+    // fonts.gstatic.com files, so ask Google Fonts for the family (and full weight axis) directly.
+    if ((!(__v1 && __v1.available === true) || __stillNeedsWeight) && typeof document !== 'undefined' && document.head) {
       __via = 'google-fonts';
       await new Promise(function(res) {
-        const id = 'pp-gf-' + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
+        const id = (${JSON.stringify(needWeight)} ? 'pp-gf-w-' : 'pp-gf-') + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
         if (document.getElementById(id)) return res();
         const l = document.createElement('link');
         l.id = id; l.rel = 'stylesheet';
-        l.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(${jsLiteral(primary)}).replace(/%20/g, '+') + '&display=swap';
-        l.onload = res; l.onerror = res; setTimeout(res, 5000);
+        const __bareHref = 'https://fonts.googleapis.com/css2?family=' + ${jsLiteral(encodedPrimary)} + '&display=swap';
+        const __wghtHref = 'https://fonts.googleapis.com/css2?family=' + ${jsLiteral(encodedPrimary)} + ':wght@300;400;500;600;700;800;900&display=swap';
+        let __settled = false;
+        const __done = function() { if (!__settled) { __settled = true; res(); } };
+        l.onload = __done;
+        l.onerror = function() {
+          if (${JSON.stringify(needWeight)} && !l._ppTriedBare) {
+            l._ppTriedBare = true;
+            l.href = __bareHref;
+            return;
+          }
+          __done();
+        };
+        l.href = ${JSON.stringify(needWeight)} ? __wghtHref : __bareHref;
+        setTimeout(__done, 5000);
         document.head.appendChild(l);
       });
-      try { if (document.fonts) await document.fonts.load('16px ' + ${jsLiteral(jsLiteral(primary))}); } catch (_) { /* reported below */ }
+      try {
+        if (document.fonts) {
+          await document.fonts.load(${jsLiteral(loadSpec)});
+          if (${JSON.stringify(needWeight)}) await document.fonts.load('16px ' + ${jsLiteral(JSON.stringify(primary))});
+        }
+      } catch (_) { /* reported below */ }
       __v1 = app.checkFont(${jsLiteral(family)});
     }
-    __font = (__v1 && __v1.available === true)
-      ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, via: __via }
-      : { family: ${jsLiteral(primary)}, available: false,
-          warning: ${jsLiteral(primary)} + ' could not be loaded, so this text is drawn in a fallback face. '
-            + ((__v1 && __v1.reason) || '') + ' font list_available names the families this studio can load.' };
+    if (!(__v0 && __v0.available === false) && __v1 && __v1.available === true) {
+      __font = { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via };
+    } else if (__v0 && __v0.available === false) {
+      __font = (__v1 && __v1.available === true)
+        ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via }
+        : { family: ${jsLiteral(primary)}, available: false,
+            warning: ${jsLiteral(primary)} + ' could not be loaded, so this text is drawn in a fallback face. '
+              + ((__v1 && __v1.reason) || '') + ' font list_available names the families this studio can load.' };
+    }
   }
 }`;
 }
@@ -2205,7 +2430,7 @@ return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number'
   // through to an unconditional success. Async only when a font must load
   // before modifyItem re-measures the text.
   if (modFont) {
-    return `(async function() {${emitEnsureFont(properties.fontFamily as string)}\n${code.trim()}\n})();`;
+    return `(async function() {${emitEnsureFont(properties.fontFamily as string, properties.fontWeight, properties.fontStyle)}\n${code.trim()}\n})();`;
   }
   return `(function() {\n${code.trim()}\n})();`;
 }
@@ -7301,6 +7526,22 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
    * Generate code for a single batch operation
    */
   private generateBatchOperationCode(op: NonNullable<z.infer<typeof AgentBatchExecuteInputSchema>['operations']>[0], index: number, mergePlan?: KeyframeMergePlan): string {
+    const clearPriorGradCode = `
+(function() {
+  if (typeof paper === 'undefined' || !paper || !paper.project) return;
+  const __layers = Array.isArray(paper.project.layers) ? paper.project.layers : (paper.project.activeLayer ? [paper.project.activeLayer] : []);
+  __layers.forEach(function(__layer) {
+    if (!__layer || !Array.isArray(__layer.children)) return;
+    __layer.children.slice().forEach(function(__c) {
+      if (__c && __c.name === '__ppBatchBgGrad') __c.remove();
+    });
+  });
+  if (app && app.textItemGroup && Array.isArray(app.textItemGroup.children)) {
+    app.textItemGroup.children.slice().forEach(function(__c) {
+      if (__c && __c.name === '__ppBatchBgGrad') __c.remove();
+    });
+  }
+})();`;
     switch (op.type) {
       case 'create': {
         // THE SAME CREATE AS create_item, NOT A SECOND ONE.
@@ -7325,7 +7566,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
           'itemId', 'itemIds', 'groupName', 'animationType', 'animationOptions',
           'sourceId', 'targetId', 'relationType', 'relationOptions',
           'backgroundColor', 'generatorName', 'generatorParams', 'generatorRegion',
-          'width', 'height', 'preset', 'keyframes', 'duration', 'loop',
+          'preset', 'keyframes', 'duration', 'loop',
           'maskPreset', 'maskType', 'maskOptions', 'effectType', 'effectParams',
           'action', 'time', 'append', '_step'
         ]);
@@ -7615,9 +7856,23 @@ return { itemId: targetId, deleted: true };
         );
         const idsArrayExpr = `[${refs.join(', ')}]`;
         const nameExpr = op.groupName !== undefined ? JSON.stringify(op.groupName) : 'undefined';
+        const rawPivot = (op as { pivot?: unknown }).pivot;
+        const pivotPair: [number, number] | null = Array.isArray(rawPivot) && rawPivot.length >= 2 && Number.isFinite(Number(rawPivot[0])) && Number.isFinite(Number(rawPivot[1]))
+          ? [Number(rawPivot[0]), Number(rawPivot[1])]
+          : (rawPivot && typeof rawPivot === 'object' && !Array.isArray(rawPivot) && Number.isFinite(Number((rawPivot as any).x)) && Number.isFinite(Number((rawPivot as any).y))
+            ? [Number((rawPivot as any).x), Number((rawPivot as any).y)]
+            : null);
+        const rawClip = (op as { clipRect?: unknown }).clipRect;
+        const clipQuad: [number, number, number, number] | null = Array.isArray(rawClip) && rawClip.length >= 4
+          ? [Number(rawClip[0]) || 0, Number(rawClip[1]) || 0, Number(rawClip[2]) || 0, Number(rawClip[3]) || 0]
+          : (rawClip && typeof rawClip === 'object' && !Array.isArray(rawClip)
+            ? [Number((rawClip as any).x) || 0, Number((rawClip as any).y) || 0, Number((rawClip as any).width) || 0, Number((rawClip as any).height) || 0]
+            : null);
+        const rawClipR = Number((op as { clipRadius?: unknown }).clipRadius);
+        const clipR = Number.isFinite(rawClipR) && rawClipR > 0 ? rawClipR : 0;
         // Returns { groupId, itemId }: the group takes the next $N slot, as a create does.
         return `
-return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
+return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, pivotPair ? JSON.stringify(pivotPair) : 'undefined', clipQuad ? JSON.stringify(clipQuad) : 'undefined', String(clipR))}
 })();
 `;
       }
@@ -7626,23 +7881,46 @@ return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
         const bgColor = op.backgroundColor || (op as any).color || (op.properties as any)?.backgroundColor || (op.properties as any)?.color || '#000000';
         const bgStr = String(bgColor);
         const parsedBgGrad = parseGradientString(bgStr);
-        const clearPriorGradCode = `
-(function() {
-  if (typeof paper === 'undefined' || !paper || !paper.project) return;
-  const __layers = Array.isArray(paper.project.layers) ? paper.project.layers : (paper.project.activeLayer ? [paper.project.activeLayer] : []);
-  __layers.forEach(function(__layer) {
-    if (!__layer || !Array.isArray(__layer.children)) return;
-    __layer.children.slice().forEach(function(__c) {
-      if (__c && __c.name === '__ppBatchBgGrad') __c.remove();
-    });
-  });
-})();`;
+        const w3TopCss = parsedBgGrad ? (parsedBgGrad.stops[0]?.color || '#000000') : bgStr;
+        const w3BotCss = parsedBgGrad ? (parsedBgGrad.stops[parsedBgGrad.stops.length - 1]?.color || w3TopCss) : bgStr;
+        const world3dBgGuardCode = `
+${clearPriorGradCode}
+if (typeof app !== 'undefined' && app && app._world3d) {
+  if (typeof app.setBackgroundColor === 'function') app.setBackgroundColor('transparent');
+  const __cssToRgb01 = function(c) {
+    const s = String(c || '').trim();
+    let m = /^#([0-9a-f]{3})$/i.exec(s);
+    if (m) return [parseInt(m[1][0]+m[1][0],16)/255, parseInt(m[1][1]+m[1][1],16)/255, parseInt(m[1][2]+m[1][2],16)/255];
+    m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s);
+    if (m) return [parseInt(m[1].slice(0,2),16)/255, parseInt(m[1].slice(2,4),16)/255, parseInt(m[1].slice(4,6),16)/255];
+    m = /^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)/i.exec(s);
+    if (m) return [Math.min(1, Number(m[1])/255), Math.min(1, Number(m[2])/255), Math.min(1, Number(m[3])/255)];
+    return null;
+  };
+  const __topRgb = __cssToRgb01(${JSON.stringify(w3TopCss)});
+  const __botRgb = __cssToRgb01(${JSON.stringify(w3BotCss)}) || __topRgb;
+  if (__topRgb && app._world3d.spec && app._world3d.spec.env) {
+    app._world3d.spec.env.zenith = __topRgb;
+    app._world3d.spec.env.horizon = __botRgb;
+    app._world3d.spec.env.fogColor = __botRgb;
+  }
+  if (__topRgb && Array.isArray(app._world3d.lights)) {
+    for (let __li = 0; __li < app._world3d.lights.length; __li++) {
+      const __lt = app._world3d.lights[__li];
+      if (__lt && __lt.type === 'hemisphere') {
+        __lt.skyColor = __topRgb.slice();
+        __lt.groundColor = __botRgb.slice();
+      }
+    }
+  }
+  return { success: true, backgroundColor: ${JSON.stringify(bgStr)}, appliedToWorld3D: true };
+}`;
         if (parsedBgGrad) {
           const baseSolid = parsedBgGrad.stops[0]?.color || '#000000';
           const gradVar = '__bgGradRect';
           const gradAssign = generateGradientCode(parsedBgGrad as Gradient, gradVar, { x: 0, y: 0 }, 'fillColor');
           return `
-${clearPriorGradCode}
+${world3dBgGuardCode}
 app.setBackgroundColor(${JSON.stringify(baseSolid)});
 if (typeof paper !== 'undefined' && paper && paper.Path) {
   const __bgW = (app.canvasSize && app.canvasSize.width) || (paper.view && paper.view.viewSize && paper.view.viewSize.width) || 1080;
@@ -7651,7 +7929,8 @@ if (typeof paper !== 'undefined' && paper && paper.Path) {
     point: [0, 0],
     size: [__bgW, __bgH],
     name: '__ppBatchBgGrad',
-    data: { name: '__ppBatchBgGrad', isBackground: true }
+    data: { name: '__ppBatchBgGrad', isBackground: true },
+    ...(app && app.textItemGroup ? { parent: app.textItemGroup } : {})
   });
   ${gradAssign}
   ${gradVar}.locked = true;
@@ -7661,7 +7940,7 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
 `;
         }
         return `
-${clearPriorGradCode}
+${world3dBgGuardCode}
 app.setBackgroundColor(${JSON.stringify(bgStr)});
 return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
 `;
@@ -7672,6 +7951,447 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const genParams = JSON.stringify(aliasGeneratorParams(genName, (op.generatorParams || {}) as Record<string, unknown>));
         return `${emitGeneratorRun(genName, genParams, op.generatorRegion as GeneratorRegion | undefined)}
 `;
+
+      case 'mechanism_3d': {
+        const mp = (op.params && typeof op.params === 'object' ? op.params : {}) as Record<string, unknown>;
+        const mPreset = String(op.preset ?? mp.preset ?? 'open_differential');
+        const mTheme = String(op.theme ?? mp.theme ?? 'blueprint_cyan');
+        const mTitle = String(op.title ?? mp.title ?? (mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
+        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
+        const mPhase = String(op.phase ?? mp.phase ?? '① STRAIGHT LINE');
+        const mDur = Math.max(1.5, Number(op.duration ?? mp.duration ?? 4.0));
+        const mTs = Math.max(0.2, Math.min(mDur - 0.8, Number(op.turnStart ?? mp.turnStart ?? mDur * 0.40)));
+        const mTe = Math.max(mTs + 0.25, Math.min(mDur - 0.3, Number(op.turnEnd ?? mp.turnEnd ?? mTs + 0.70)));
+        const mShowCallouts = (op.showCallouts ?? mp.showCallouts) !== false;
+        const mShowReadouts = (op.showReadouts ?? mp.showReadouts) !== false;
+        const mCam = (op.camera ?? mp.camera ?? {}) as Record<string, unknown>;
+        const mParts = op.parts ?? mp.parts ?? null;
+        const mDrivers = op.drivers ?? mp.drivers ?? null;
+        return `
+// Parametric 3D Mechanism (${oneLine(mPreset)})
+// @engine-methods setBackgroundColor createWorld3D addWorldMechanicalMesh addWorldGroup setWorldKinematicDriver worldToCanvas create addAnimation
+${clearPriorGradCode}
+if (typeof app.setBackgroundColor === 'function') app.setBackgroundColor('transparent');
+if (!(typeof app.createWorld3D === 'function') || !(typeof app.addWorldMechanicalMesh === 'function') || !(typeof app.addWorldGroup === 'function') || !(typeof app.setWorldKinematicDriver === 'function')) {
+  return { success: false, error: 'mechanism_3d needs a studio with 3D mechanical parts (app.addWorldMechanicalMesh), and this one has none; nothing was drawn.' };
+}
+await app.createWorld3D('studio', { character: false });
+const _w3 = app._world3d;
+if (!_w3) return { success: false, error: 'World3D failed to initialize' };
+const _theme = ${jsLiteral(mTheme)};
+const _isLightBp = _theme === 'blueprint' || _theme === 'drafting_paper';
+const _isStudio = _theme === 'studio';
+if (typeof _w3.enableBlueprintMode === 'function' && !_isStudio) {
+  _w3.enableBlueprintMode({
+    preset: _theme,
+    autoCreases: false,
+    inkOutline: _isLightBp
+      ? { shadingMix: 0.70, edgeStrength: 0.65, depthThreshold: 0.08, normalThreshold: 0.50 }
+      : { shadingMix: 0.92, edgeStrength: 0.42, depthThreshold: 0.09, normalThreshold: 0.52, inkColor: '#7dd3fc' },
+  });
+}
+if (typeof _w3.clearEnvMap === 'function' && !_isStudio) {
+  try { _w3.clearEnvMap(); } catch (_) {}
+}
+if (_w3.spec && _w3.spec.env) {
+  _w3.spec.env.floorReflection = 0;
+  _w3.spec.env.studioFloor = false;
+  _w3.spec.env.envBackdrop = false;
+  _w3.spec.env.haze = 0;
+  if (!_isLightBp && !_isStudio) {
+    _w3.spec.env.zenith = [0.028, 0.082, 0.175];
+    _w3.spec.env.horizon = [0.036, 0.102, 0.215];
+    _w3.spec.env.fogColor = [0.032, 0.092, 0.195];
+    _w3.spec.env.sunColor = [1.55, 1.65, 1.80];
+    _w3.spec.env.ambient = [0.10, 0.16, 0.26];
+  } else if (_isLightBp) {
+    _w3.spec.env.zenith = [0.957, 0.945, 0.918];
+    _w3.spec.env.horizon = [0.945, 0.929, 0.898];
+    _w3.spec.env.fogColor = [0.95, 0.935, 0.905];
+  }
+}
+if (Array.isArray(_w3.lights) && !_isStudio) {
+  for (let _li = 0; _li < _w3.lights.length; _li++) {
+    const _lt = _w3.lights[_li];
+    if (!_lt) continue;
+    if (_lt.type === 'hemisphere') {
+      _lt.skyColor = _isLightBp ? [0.957, 0.945, 0.918] : [0.028, 0.082, 0.175];
+      _lt.groundColor = _isLightBp ? [0.945, 0.929, 0.898] : [0.036, 0.102, 0.215];
+    } else if (!_isLightBp) {
+      if (_lt.id === 'scene_key') _lt.intensity = 20;
+      else if (_lt.id === 'scene_fill') _lt.intensity = 3.0;
+      else if (_lt.id === 'scene_rim') _lt.intensity = 11;
+    }
+  }
+}
+if (_w3.renderer && _w3.renderer.terrainMesh && !_isStudio) {
+  _w3.renderer.terrainMesh.indexCount = 0;
+}
+const _camCfg = ${JSON.stringify(mCam)};
+const _camEye = Array.isArray(_camCfg.eye) && _camCfg.eye.length === 3 ? _camCfg.eye : [2.35, 2.55, 7.55];
+const _camLook = Array.isArray(_camCfg.lookAt) && _camCfg.lookAt.length === 3 ? _camCfg.lookAt : [0.95, 1.70, 0.0];
+const _camFov = Number(_camCfg.fov || 31);
+_w3.setCamera({
+  mode: 'fixed',
+  eye: { x: _camEye[0], y: _camEye[1], z: _camEye[2] },
+  lookAt: { x: _camLook[0], y: _camLook[1], z: _camLook[2] },
+  fov: _camFov,
+});
+_w3.camera.eye = _camEye.slice();
+_w3.camera.target = _camLook.slice();
+_w3.camera.fov = _camFov;
+
+const _ink = _isLightBp ? '#1e3a5f' : (_isStudio ? '#93c5fd' : '#7dd3fc');
+const _cy = 1.85;
+const _preset = ${jsLiteral(mPreset)};
+const _ts = ${mTs};
+const _te = ${mTe};
+const _dur = ${mDur};
+const _partsAdded = [];
+const _customParts = ${JSON.stringify(mParts)};
+const _customDrivers = ${JSON.stringify(mDrivers)};
+
+if (Array.isArray(_customParts) && _customParts.length) {
+  for (let _pi = 0; _pi < _customParts.length; _pi++) {
+    const _cp = _customParts[_pi] || {};
+    const _k = _cp.kind || 'bevel_gear';
+    const _r = app.addWorldMechanicalMesh(_k, { inkColor: _ink, ..._cp });
+    if (_r && _r.ok) _partsAdded.push(_r.id);
+  }
+  if (_customDrivers && typeof _customDrivers === 'object') {
+    for (const [_dk, _dv] of Object.entries(_customDrivers)) {
+      app.setWorldKinematicDriver(_dk, _dv);
+    }
+  }
+} else if (_preset === 'bevel_drive') {
+  // Exact 36T:12T conjugate bevel pair (m = 0.085, cone angles 71.5651 deg / 18.4349 deg, common apex at x = -1.08)
+  const drvR1 = 1.53;
+  const drvR2 = 0.51;
+  const drvL = 1.61276;
+  const drvF = 0.38706;
+  const drvMid1 = 0.4488;
+  const drvMid2 = 1.3464;
+  const drvAx = -1.08;
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'ring_gear', teeth: 36, pitchRadius: drvR1, pitchConeDist: drvL, coneFaceWidth: drvF,
+    coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0,
+    x: drvAx + drvMid1, y: _cy, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'output_shaft', radius: 0.18, length: 2.6, axis: 'x', collarRadius: 0.3, collarWidth: 0.16,
+    x: 0.55, y: _cy, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
+  });
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'pinion_gear', teeth: 12, pitchRadius: drvR2, pitchConeDist: drvL, coneFaceWidth: drvF,
+    coneAngleDeg: 18.4349, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'z', bevelSign: -1, phaseOffset: Math.PI / 12,
+    x: 0, y: 0, z: 0, diffuse: [0.38, 0.24, 0.08], emissive: [0.06, 0.03, 0.01], metalness: 0.55, roughness: 0.32, inkColor: '#fbbf24', creaseAngleDeg: 36, creaseWidth: 1.0,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'input_shaft', radius: 0.14, length: 1.35, axis: 'z', collarRadius: 0.24, collarWidth: 0.14,
+    x: 0, y: 0, z: 0.68, diffuse: [0.30, 0.20, 0.06], inkColor: '#fbbf24', creaseWidth: 0.9,
+  });
+  app.addWorldGroup({ id: 'out_grp', position: [0, 0, 0], children: ['ring_gear', 'output_shaft'] });
+  app.addWorldGroup({ id: 'in_grp', position: [drvAx, _cy, drvMid2], children: ['pinion_gear', 'input_shaft'] });
+  app.setWorldKinematicDriver('out_grp', { rx: '1.8 * t' });
+  app.setWorldKinematicDriver('in_grp', { rz: '-5.4 * t' });
+  _partsAdded.push('ring_gear', 'output_shaft', 'pinion_gear', 'input_shaft');
+} else {
+  // Open Differential solved via exact orthogonal bevel pitch-cone equations (m = 0.085):
+  // - Internal 16T side gears (57.9946 deg) : 10T spider pinions (32.0054 deg), common apex (0, _cy, 0)
+  // - External 36T crown ring (71.5651 deg) : 12T drive pinion (18.4349 deg), common apex (-1.39, _cy, 0)
+  const intR1 = 0.68;
+  const intR2 = 0.425;
+  const intL = 0.80189;
+  const intF = 0.27264;
+  const intMid1 = 0.3527;
+  const intMid2 = 0.5644;
+  const extR1 = 1.53;
+  const extR2 = 0.51;
+  const extL = 1.61276;
+  const extF = 0.38706;
+  const extMid1 = 0.4488;
+  const extMid2 = 1.3464;
+  const extAx = -1.39;
+
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'ring_gear', teeth: 36, pitchRadius: extR1, pitchConeDist: extL, coneFaceWidth: extF,
+    coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0, boreRadius: 0.36, hubRadius: 0.62, hubHeight: 0.06,
+    x: extAx + extMid1, y: 0, z: 0, diffuse: [0.11, 0.27, 0.52], emissive: [0.003, 0.008, 0.016], metalness: 0.50, roughness: 0.30, inkColor: '#93c5fd', creaseAngleDeg: 38, creaseWidth: 0.95,
+  });
+  app.addWorldMechanicalMesh('carrier_cage', {
+    id: 'carrier_cage', radius: 1.06, width: 1.54, wallThickness: 0.085, strapHalfArc: 0.085, armCount: 2, boreRadius: 0.26,
+    x: -0.04, y: 0, z: 0, diffuse: [0.09, 0.20, 0.38], emissive: [0.003, 0.007, 0.014], metalness: 0.52, roughness: 0.34, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'spider_pin', radius: 0.085, length: 2.04, axis: 'y',
+    x: 0, y: 0, z: 0, diffuse: [0.28, 0.38, 0.50], emissive: [0.003, 0.006, 0.010], metalness: 0.55, roughness: 0.32, inkColor: '#94a3b8', creaseAngleDeg: 45, creaseWidth: 0.75,
+  });
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'spider_top', teeth: 10, pitchRadius: intR2, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 32.0054, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: -1, phaseOffset: 0, boreRadius: 0.085, hubRadius: 0.22, hubHeight: 0.11,
+    x: 0, y: intMid2, z: 0, diffuse: [0.82, 0.44, 0.07], emissive: [0.008, 0.004, 0.001], metalness: 0.42, roughness: 0.34, inkColor: '#fed7aa', creaseAngleDeg: 34, creaseWidth: 1.05,
+  });
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'spider_bot', teeth: 10, pitchRadius: intR2, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 32.0054, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: 1, phaseOffset: 0, boreRadius: 0.085, hubRadius: 0.22, hubHeight: 0.11,
+    x: 0, y: -intMid2, z: 0, diffuse: [0.82, 0.44, 0.07], emissive: [0.008, 0.004, 0.001], metalness: 0.42, roughness: 0.34, inkColor: '#fed7aa', creaseAngleDeg: 34, creaseWidth: 1.05,
+  });
+  app.addWorldGroup({
+    id: 'carrier_grp',
+    position: [0, _cy, 0],
+    children: ['ring_gear', 'carrier_cage', 'spider_pin', 'spider_top', 'spider_bot'],
+  });
+
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'pinion_gear', teeth: 12, pitchRadius: extR2, pitchConeDist: extL, coneFaceWidth: extF,
+    coneAngleDeg: 18.4349, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: 1, phaseOffset: Math.PI / 12, boreRadius: 0.14, hubRadius: 0.26, hubHeight: 0.14,
+    x: 0, y: 0, z: 0, diffuse: [0.64, 0.48, 0.16], emissive: [0.006, 0.004, 0.001], metalness: 0.52, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 1.0,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'input_shaft', radius: 0.14, length: 1.05, axis: 'y', collarRadius: 0.24, collarWidth: 0.14, collarOffset: -0.18,
+    x: 0, y: -0.66, z: 0, diffuse: [0.46, 0.35, 0.12], emissive: [0.004, 0.003, 0.001], metalness: 0.55, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 0.9,
+  });
+  app.addWorldMechanicalMesh('torque_arc', {
+    id: 'arc_pinion', radius: 0.36, tubeRadius: 0.04, startAngle: 0.2, sweepAngle: 4.1, axis: 'y',
+    x: 0, y: -0.84, z: 0, diffuse: [0.96, 0.68, 0.16], emissive: [0.42, 0.22, 0.02], inkColor: '#fef3c7', creases: false,
+  });
+  app.addWorldGroup({
+    id: 'pinion_grp',
+    position: [extAx, _cy - extMid2, 0],
+    children: ['pinion_gear', 'input_shaft', 'arc_pinion'],
+  });
+
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'side_left', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: 1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
+    x: -intMid1, y: 0, z: 0, diffuse: [0.08, 0.36, 0.58], emissive: [0.004, 0.012, 0.018], metalness: 0.46, roughness: 0.32, inkColor: '#7dd3fc', creaseAngleDeg: 36, creaseWidth: 1.0,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'axle_left', radius: 0.16, length: 2.38, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: -0.45,
+    x: -1.58, y: 0, z: 0, diffuse: [0.06, 0.28, 0.52], emissive: [0.003, 0.010, 0.016], metalness: 0.50, roughness: 0.34, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 0.9,
+  });
+  app.addWorldMechanicalMesh('torque_arc', {
+    id: 'arc_left', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 3.7, axis: 'x',
+    x: -2.28, y: 0, z: 0, diffuse: [0.96, 0.44, 0.24], emissive: [0.22, 0.07, 0.03], inkColor: '#fef3c7', creases: false,
+  });
+  app.addWorldGroup({
+    id: 'left_axle_grp',
+    position: [0, _cy, 0],
+    children: ['side_left', 'axle_left', 'arc_left'],
+  });
+
+  app.addWorldMechanicalMesh('bevel_gear', {
+    id: 'side_right', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
+    x: intMid1, y: 0, z: 0, diffuse: [0.06, 0.42, 0.46], emissive: [0.004, 0.014, 0.016], metalness: 0.46, roughness: 0.32, inkColor: '#5eead4', creaseAngleDeg: 36, creaseWidth: 1.0,
+  });
+  app.addWorldMechanicalMesh('shaft', {
+    id: 'axle_right', radius: 0.16, length: 2.18, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: 0.35,
+    x: 1.48, y: 0, z: 0, diffuse: [0.05, 0.34, 0.36], emissive: [0.003, 0.012, 0.014], metalness: 0.50, roughness: 0.34, inkColor: '#2dd4bf', creaseAngleDeg: 36, creaseWidth: 0.9,
+  });
+  app.addWorldMechanicalMesh('torque_arc', {
+    id: 'arc_right', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 4.2, axis: 'x',
+    x: 2.08, y: 0, z: 0, diffuse: [0.96, 0.44, 0.24], emissive: [0.22, 0.07, 0.03], inkColor: '#fef3c7', creases: false,
+  });
+  app.addWorldGroup({
+    id: 'right_axle_grp',
+    position: [0, _cy, 0],
+    children: ['side_right', 'axle_right', 'arc_right'],
+  });
+
+  // Zero-slip kinematic coupling (omega1 * r1 == omega2 * r2):
+  // - ring_gear (+1.8 rx at -Y -> -Z tangent) matches pinion_gear (+5.4 ry at +X -> -Z tangent)
+  // - left/right relative delta (-1.0/+1.0 rx at +Y) matches spider_top (-1.6 ry) and spider_bot (+1.6 ry)
+  _w3.setKinematicDriver('carrier_grp', { rx: '1.8 * t' });
+  _w3.setKinematicDriver('pinion_grp', { ry: '5.4 * t' });
+  _w3.setKinematicDriver('left_axle_grp', { rx: '1.8 * t - 1.0 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('right_axle_grp', { rx: '1.8 * t + 1.0 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('spider_top', { ry: '-1.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('spider_bot', { ry: '1.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _partsAdded.push('ring_gear', 'carrier_cage', 'spider_pin', 'spider_top', 'spider_bot', 'pinion_gear', 'input_shaft', 'side_left', 'axle_left', 'side_right', 'axle_right');
+}
+
+const _regCreate = function(type, props) {
+  const it = app.create(type, props);
+  const id = (it && it.data && (it.data.registryId || it.data.id)) || null;
+  return id;
+};
+const _w = (app.canvasSize && app.canvasSize.width) || 1280;
+const _h = (app.canvasSize && app.canvasSize.height) || 720;
+const _txtMain = _isLightBp ? '#0f172a' : '#f8fafc';
+const _txtSub = _isLightBp ? '#334155' : '#7dd3fc';
+const _cardBg = _isLightBp ? 'rgba(255,255,255,0.88)' : 'rgba(6,18,38,0.88)';
+const _cardBorder = _isLightBp ? 'rgba(30,58,95,0.45)' : 'rgba(56,189,248,0.45)';
+const _ff = 'Inter, sans-serif';
+
+// Subtle stroke-only 64px blueprint drafting grid (keeps World3D completely unobscured)
+const _gridColor = _isLightBp ? 'rgba(30,58,95,0.08)' : 'rgba(103,232,249,0.06)';
+for (let _gx = 64; _gx < _w; _gx += 64) {
+  _regCreate('path', { segments: [[_gx, 18], [_gx, _h - 18]], closed: false, strokeColor: _gridColor, strokeWidth: 0.8, fillColor: null });
+}
+for (let _gy = 64; _gy < _h; _gy += 64) {
+  _regCreate('path', { segments: [[18, _gy], [_w - 18, _gy]], closed: false, strokeColor: _gridColor, strokeWidth: 0.8, fillColor: null });
+}
+
+// Framing border & top-left title block
+_regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36, fillColor: null, strokeColor: _isLightBp ? 'rgba(30,58,95,0.28)' : 'rgba(103,232,249,0.22)', strokeWidth: 1.2 });
+_regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+_regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+
+const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCanvas === 'function')
+  ? function(pt3) {
+      return typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
+    }
+  : null;
+
+if (${mShowReadouts} && _preset === 'open_differential') {
+  // Bold projected τL / τR axle torque annotations below each curved amber torque arrow
+  if (_proj) {
+    const _tauSpecs = [
+      { sym: 'τL', sub: 'LEFT AXLE', world: [-2.28, _cy - 0.72, 0] },
+      { sym: 'τR', sub: 'RIGHT AXLE', world: [2.08, _cy - 0.72, 0] },
+    ];
+    for (let _ti = 0; _ti < _tauSpecs.length; _ti++) {
+      const _tb = _tauSpecs[_ti];
+      const _tp = _proj(_tb.world);
+      if (!_tp || !Number.isFinite(_tp.x) || !Number.isFinite(_tp.y)) continue;
+      const _tx = Math.max(70, Math.min(_w - 450, _tp.x));
+      const _ty = Math.max(160, Math.min(_h - 80, _tp.y));
+      _regCreate('text', { content: _tb.sym, x: _tx, y: _ty, fontSize: 24, fontWeight: 'bold', color: '#fb923c', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: '= τring / 2', x: _tx, y: _ty + 19, fontSize: 12.5, fontWeight: 'bold', color: '#fde68a', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: _tb.sub, x: _tx, y: _ty + 36, fontSize: 10.5, fontWeight: 'bold', color: '#bae6fd', fontFamily: _ff, anchor: 'center', justification: 'center' });
+    }
+  }
+
+  // Right-hand Technical Engineering Panel (Free Body + Torque Balance + Axle Speeds + Phase Status)
+  const _px = _w - 210;
+  _regCreate('rectangle', { x: _px, y: _h / 2, width: 348, height: _h - 72, cornerRadius: 10, fillColor: _cardBg, strokeColor: _cardBorder, strokeWidth: 1.4 });
+
+  // 1. Spider Pinion Free Body Diagram
+  _regCreate('text', { content: 'SPIDER PINION FREE BODY', x: _px, y: 54, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  _regCreate('text', { content: 'the pinion acts as an equal-arm lever', x: _px, y: 74, fontSize: 11, fontWeight: 'normal', color: '#93c5fd', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+
+  const _fbY = 142;
+  _regCreate('path', { segments: [[_px - 80, _fbY], [_px + 80, _fbY]], closed: false, strokeColor: '#e0f2fe', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px, _fbY - 34], [_px, _fbY + 34]], closed: false, strokeColor: '#94a3b8', strokeWidth: 2.0, fillColor: null });
+  _regCreate('path', { segments: [[_px - 6, _fbY + 26], [_px, _fbY + 36], [_px + 6, _fbY + 26]], closed: false, strokeColor: '#fbbf24', strokeWidth: 2.0, fillColor: null });
+  _regCreate('circle', { x: _px, y: _fbY, radius: 10, fillColor: 'rgba(251,146,60,0.28)', strokeColor: '#fb923c', strokeWidth: 1.8 });
+  // Upward equal force arrows FL & FR
+  _regCreate('path', { segments: [[_px - 74, _fbY + 4], [_px - 74, _fbY - 32]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px - 80, _fbY - 23], [_px - 74, _fbY - 33], [_px - 68, _fbY - 23]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.0, fillColor: null });
+  _regCreate('path', { segments: [[_px + 74, _fbY + 4], [_px + 74, _fbY - 32]], closed: false, strokeColor: '#2dd4bf', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px + 68, _fbY - 23], [_px + 74, _fbY - 33], [_px + 80, _fbY - 23]], closed: false, strokeColor: '#2dd4bf', strokeWidth: 2.0, fillColor: null });
+  _regCreate('text', { content: 'FL', x: _px - 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'FR', x: _px + 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#2dd4bf', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'r', x: _px - 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'r', x: _px + 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: '2F (carrier)', x: _px + 42, y: _fbY + 32, fontSize: 10.5, fontWeight: '600', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'ΣM(pin) = 0  ·  FL·r = FR·r', x: _px, y: 204, fontSize: 12, fontWeight: 'bold', color: '#e0f2fe', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('path', { segments: [[_px - 150, 232], [_px + 150, 232]], closed: false, strokeColor: 'rgba(56,189,248,0.22)', strokeWidth: 1, fillColor: null });
+
+  // 2. Torque Balance Section
+  _regCreate('text', { content: 'TORQUE BALANCE', x: _px, y: 244, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 290, width: 304, height: 46, cornerRadius: 8, fillColor: 'rgba(15,35,66,0.72)', strokeColor: '#fb923c', strokeWidth: 1.5 });
+  _regCreate('text', { content: 'τL = τR = τring / 2', x: _px, y: 290, fontSize: 20, fontWeight: 'bold', color: '#fb923c', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  // Two steady equal torque bars (always 50% / 50%)
+  _regCreate('text', { content: 'τL', x: _px - 134, y: 342, fontSize: 12.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 342, width: 196, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _px - 49, y: 342, width: 98, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
+  _regCreate('text', { content: '50%', x: _px + 130, y: 342, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  _regCreate('text', { content: 'τR', x: _px - 134, y: 374, fontSize: 12.5, fontWeight: 'bold', color: '#2dd4bf', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 374, width: 196, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _px - 49, y: 374, width: 98, height: 11, cornerRadius: 5, fillColor: '#2dd4bf', strokeWidth: 0 });
+  _regCreate('text', { content: '50%', x: _px + 130, y: 374, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('path', { segments: [[_px - 150, 404], [_px + 150, 404]], closed: false, strokeColor: 'rgba(56,189,248,0.22)', strokeWidth: 1, fillColor: null });
+
+  // 3. Axle Speeds Section (normalized to ωC = 1.00)
+  _regCreate('text', { content: 'AXLE SPEEDS', x: _px, y: 416, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  const _spdX0 = _px - 104;
+  const _trkCx = _spdX0 + 81;
+
+  _regCreate('text', { content: 'ωL', x: _px - 134, y: 452, fontSize: 12.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 452, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  const _barL = _regCreate('rectangle', { x: _spdX0 + 48, y: 452, width: 96, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
+  if (_barL) app.addAnimation(_barL, [{ time: 0, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _ts, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _te, properties: { scaleX: 0.44, x: _spdX0 + 21.12 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 0.44, x: _spdX0 + 21.12 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  const _numL1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 452, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _numL2 = _regCreate('text', { content: '0.44', x: _px + 126, y: 452, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  if (_numL1) app.addAnimation(_numL1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  if (_numL2) app.addAnimation(_numL2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+
+  _regCreate('text', { content: 'ωC', x: _px - 134, y: 482, fontSize: 12.5, fontWeight: 'bold', color: '#60a5fa', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 482, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _spdX0 + 48, y: 482, width: 96, height: 11, cornerRadius: 5, fillColor: '#60a5fa', strokeWidth: 0 });
+  _regCreate('text', { content: '1.00', x: _px + 126, y: 482, fontSize: 11.5, fontWeight: 'bold', color: '#60a5fa', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  _regCreate('text', { content: 'ωR', x: _px - 134, y: 512, fontSize: 12.5, fontWeight: 'bold', color: '#4ade80', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 512, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  const _barR = _regCreate('rectangle', { x: _spdX0 + 48, y: 512, width: 96, height: 11, cornerRadius: 5, fillColor: '#34d399', strokeWidth: 0 });
+  if (_barR) app.addAnimation(_barR, [{ time: 0, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _ts, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _te, properties: { scaleX: 1.56, x: _spdX0 + 74.88 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 1.56, x: _spdX0 + 74.88 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  const _numR1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _numR2 = _regCreate('text', { content: '1.56', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  if (_numR1) app.addAnimation(_numR1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  if (_numR2) app.addAnimation(_numR2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+
+  _regCreate('text', { content: 'ωL + ωR = 2·ωC', x: _px, y: 544, fontSize: 14, fontWeight: 'bold', color: '#e0f2fe', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  // 4. Animated Phase Status Card
+  _regCreate('rectangle', { x: _px, y: 622, width: 304, height: 74, cornerRadius: 8, fillColor: 'rgba(12,32,62,0.82)', strokeColor: _cardBorder, strokeWidth: 1.3 });
+  const _p1t = _regCreate('text', { content: ${jsLiteral(mPhase)}, x: _px, y: 608, fontSize: 14, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _p1s = _regCreate('text', { content: 'spiders orbit, no self-spin (ωL = ωR)', x: _px, y: 634, fontSize: 11, fontWeight: '600', color: '#bae6fd', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _p2t = _regCreate('text', { content: '② LEFT TURN', x: _px, y: 608, fontSize: 14, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  const _p2s = _regCreate('text', { content: 'speeds split, torques stay equal (τL = τR)', x: _px, y: 634, fontSize: 11, fontWeight: '600', color: '#bbf7d0', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  for (const _el1 of [_p1t, _p1s]) {
+    if (_el1) app.addAnimation(_el1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  }
+  for (const _el2 of [_p2t, _p2s]) {
+    if (_el2) app.addAnimation(_el2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  }
+}
+
+if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
+  const _callouts = [
+    { label: 'RING GEAR (36T)', world: [-0.9412, _cy + 1.48, 0], box: [125, 138], color: '#60a5fa' },
+    { label: 'CARRIER YOKE', world: [-0.04, _cy + 1.06, 0], box: [510, 96], color: '#38bdf8' },
+    { label: 'SPIDER PINIONS ×2', world: [0.0, _cy + 0.5644, 0], box: [735, 148], color: '#fb923c' },
+    { label: 'L SIDE GEAR (16T)', world: [-0.3527, _cy - 0.56, 0], box: [135, 565], color: '#38bdf8' },
+    { label: 'DRIVE PINION (12T)', world: [-1.39, _cy - 1.3464, 0], box: [450, 645], color: '#fbbf24' },
+    { label: 'R SIDE GEAR (16T)', world: [0.3527, _cy - 0.56, 0], box: [715, 585], color: '#2dd4bf' },
+  ];
+  for (let _ci = 0; _ci < _callouts.length; _ci++) {
+    const _c = _callouts[_ci];
+    const _pt = _proj(_c.world);
+    if (!_pt || !Number.isFinite(_pt.x) || !Number.isFinite(_pt.y)) continue;
+    const _bx = _c.box[0];
+    const _by = _c.box[1];
+    const _edgeY = _by < _h / 2 ? _by + 12 : _by - 12;
+    _regCreate('path', {
+      segments: [[_bx, _edgeY], [_pt.x, _pt.y]],
+      closed: false,
+      strokeColor: _c.color,
+      strokeWidth: 1.3,
+      dashArray: [4, 3],
+      fillColor: null,
+      opacity: 0.85,
+    });
+    _regCreate('circle', { x: _pt.x, y: _pt.y, radius: 3.5, fillColor: _c.color, strokeColor: '#061226', strokeWidth: 1 });
+    _regCreate('rectangle', { x: _bx, y: _by, width: 146, height: 24, cornerRadius: 5, fillColor: 'rgba(6,18,38,0.82)', strokeColor: _c.color, strokeWidth: 1.1 });
+    _regCreate('text', { content: _c.label, x: _bx, y: _by, fontSize: 10.5, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'center', justification: 'center' });
+  }
+}
+
+return { success: true, preset: _preset, theme: _theme, duration: _dur, partCount: _partsAdded.length, parts: _partsAdded };
+`;
+      }
 
       case 'set_canvas_size': {
         const w = op.width || 1080;
@@ -7765,7 +8485,7 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
     const turn = ((rot % 360) + 360) % 360;
     return Math.abs(turn - 180) < 1 ? Math.round(rot * 1000) / 1000 : null;
   } catch (_) { return null; }
-})()` : 'null'};
+})();` : 'null;'}
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}
 app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
@@ -7813,8 +8533,17 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
       }
 
       case 'add_filter': {
-        const ft = op.filterType || 'blur';
-        const fp = JSON.stringify(op.params || {});
+        const pObjRaw = op.params && typeof op.params === 'object' ? { ...(op.params as Record<string, unknown>) } : {};
+        const opAny = op as unknown as Record<string, unknown>;
+        const rawFt = op.filterType ?? opAny.filter ?? opAny.name ?? pObjRaw.filterType ?? pObjRaw.type ?? pObjRaw.filter;
+        if (typeof rawFt !== 'string' || !rawFt.trim()) {
+          return `return { success: false, error: 'add_filter requires filterType (e.g. "bloom", "vignette", "glow", "blur") — refused to default to full-canvas blur.' };`;
+        }
+        const ft = rawFt.trim();
+        delete pObjRaw.filterType;
+        delete pObjRaw.type;
+        delete pObjRaw.filter;
+        const fp = JSON.stringify(pObjRaw);
         const hasLayer = op.layer !== undefined;
         const hasItem = op.itemId !== undefined;
         const hasItems = Array.isArray(op.itemIds) && op.itemIds.length > 0;
@@ -7867,6 +8596,437 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
           params: op.params,
           window: op.window,
         });
+      }
+
+      case 'geo_map': {
+        const gmPrefix = String(op.name ?? `gmap${index}`);
+        const gmParams = ((op.params && typeof op.params === 'object')
+          ? op.params
+          : (op.properties && typeof op.properties === 'object' ? op.properties : op)) as Record<string, unknown>;
+        const gmDur = typeof op.duration === 'number' && Number.isFinite(op.duration) && op.duration > 0
+          ? op.duration
+          : (typeof gmParams.duration === 'number' && Number.isFinite(gmParams.duration) && gmParams.duration > 0 ? gmParams.duration : 3.6);
+        // The studio's map fits to a named feature (fitBounds: "France") or to the whole map; it has no way
+        // to frame a lon/lat box, and a box there throws. So the regions are the ones it can frame.
+        const GEO_MAP_REGIONS = ['world', 'pacific', 'usa', 'globe'];
+        const gmRegion = gmParams.region === undefined ? 'world' : String(gmParams.region);
+        if (!GEO_MAP_REGIONS.includes(gmRegion)) {
+          return `return { success: false, error: ${jsLiteral(`geo_map region ${JSON.stringify(gmRegion)} is not one it draws; region takes ${GEO_MAP_REGIONS.map((r) => JSON.stringify(r)).join(' | ')}. To frame one country, pass fitBounds with its name, such as "France".`)} };`;
+        }
+        if (gmParams.fitBounds !== undefined && typeof gmParams.fitBounds !== 'string') {
+          return `return { success: false, error: ${jsLiteral('geo_map fitBounds takes the name of a country or region on the map, such as "France"; the studio cannot frame a lon/lat box.')} };`;
+        }
+        return `
+// Native D3 Natural Earth geographic map + great-circle routes
+if (typeof app.ensureHeavyLoaded === 'function') {
+  await app.ensureHeavyLoaded('MapSystem');
+}
+if (!app.mapSystem) {
+  return { success: false, error: 'MapSystem not available in this studio build' };
+}
+const __gp = ${JSON.stringify(gmParams)};
+const __gmPrefix = ${JSON.stringify(gmPrefix)};
+const __gmDur = ${gmDur};
+const __gmAt = Math.max(0, Number.isFinite(Number(__gp.at)) ? Number(__gp.at) : 0.08);
+const __region = ${JSON.stringify(gmRegion)};
+const __presets = {
+  world:   { mapId: 'world', projection: 'naturalEarth' },
+  pacific: { mapId: 'world', projection: 'naturalEarth', rotate: [-180, 0] },
+  usa:     { mapId: 'usa',   projection: 'albersUsa' },
+  globe:   { mapId: 'world', projection: 'orthographic', showOcean: true },
+};
+const __preset = __presets[__region];
+// A country fit zooms in, so it reads the detailed world map unless the caller names a map.
+const __mapId = String(__gp.mapId || (typeof __gp.fitBounds === 'string' && __preset.mapId === 'world' ? 'worldHighRes' : __preset.mapId));
+const __proj = String(__gp.projection || __preset.projection || 'naturalEarth');
+const __styles = {
+  fill: String(__gp.landColor || __gp.fillColor || '#1e293b'),
+  stroke: String(__gp.strokeColor || 'rgba(148,163,184,0.38)'),
+  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : 1.0,
+};
+if (__gp.basemapFill) __styles.basemapFill = String(__gp.basemapFill);
+const __loadOpts = {
+  projection: __proj,
+  style: String(__gp.style || 'dark'),
+  styles: __styles,
+  interactive: false,
+  selectable: false,
+  showOcean: __gp.showOcean !== undefined ? !!__gp.showOcean : (!!__preset.showOcean || !!__gp.oceanColor),
+  showGraticule: __gp.showGraticule !== undefined ? __gp.showGraticule : true,
+  padding: Number.isFinite(Number(__gp.padding)) ? Number(__gp.padding) : 0.02,
+  quality: String(__gp.quality || 'standard'),
+};
+if (__gp.oceanColor) __loadOpts.oceanColor = String(__gp.oceanColor);
+if (typeof __gp.fitBounds === 'string') __loadOpts.fitBounds = __gp.fitBounds;
+if (__gp.center) __loadOpts.center = __gp.center;
+if (__gp.scale) __loadOpts.scale = __gp.scale;
+if (__gp.rotate) __loadOpts.rotate = __gp.rotate;
+else if (__preset.rotate && !__gp.center) __loadOpts.rotate = __preset.rotate;
+
+const __mapRes = await app.mapSystem.loadMap(__mapId, __loadOpts);
+// A fitBounds name the map does not have leaves the projection unfitted, drawn at an arbitrary size and place.
+if (typeof __gp.fitBounds === 'string') {
+  const __names = app.mapSystem.regionNameMappings;
+  const __fb = __gp.fitBounds;
+  if (__names && typeof __names.has === 'function' && !__names.has(__fb) && !__names.has(__fb.toLowerCase())) {
+    try { app.mapSystem.clearMap(); } catch (_) { /* the refusal below still stands */ }
+    return { success: false, error: 'geo_map fitBounds ' + JSON.stringify(__fb) + ' is not a country or region on the ' + __mapId + ' map, so nothing was drawn.' };
+  }
+}
+if (app.mapSystem.mapGroup && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
+  app.mapSystem.mapGroup.bringToFront();
+}
+const __created = [];
+const __regId = (it) => (it && it.data && (it.data.registryId || it.data.id)) || null;
+// The map itself is an item too: list it, so a later op or the reply can name it.
+const __mapItemId = __regId(app.mapSystem.mapGroup) || (__mapRes && __mapRes.mapId) || null;
+if (__mapItemId) __created.push(__mapItemId);
+const __addItem = (type, props, kfs, animOpts) => {
+  const it = app.create(type, props);
+  if (!it) return null;
+  if (props && props.fillColor === null) it.fillColor = null;
+  if (props && typeof props.opacity === 'number') it.opacity = props.opacity;
+  if (it.bringToFront) it.bringToFront();
+  const id = __regId(it);
+  if (id) {
+    __created.push(id);
+    if (Array.isArray(kfs) && kfs.length && typeof app.addAnimation === 'function') {
+      app.addAnimation(id, kfs, animOpts || { duration: __gmDur, loop: false, timeUnits: 'seconds' });
+    }
+  }
+  return id;
+};
+
+if (__gp.highlightRegions) {
+  const __defaultHi = String(__gp.highlightColor || __gp.accent || '#0ea5e9');
+  const __hiList = Array.isArray(__gp.highlightRegions) ? __gp.highlightRegions : [__gp.highlightRegions];
+  const __plainIds = [];
+  for (const __h of __hiList) {
+    if (typeof __h === 'string' || typeof __h === 'number') {
+      __plainIds.push(__h);
+    } else if (__h && typeof __h === 'object') {
+      const __ids = Array.isArray(__h.ids) ? __h.ids : (__h.id !== undefined ? [__h.id] : (__h.region !== undefined ? [__h.region] : []));
+      if (__ids.length) {
+        try {
+          app.mapSystem.highlightRegions(__ids, {
+            fill: String(__h.color || __h.fillColor || __h.fill || __defaultHi),
+            stroke: String(__h.strokeColor || __h.stroke || '#38bdf8'),
+            strokeWidth: Number.isFinite(Number(__h.strokeWidth)) ? Number(__h.strokeWidth) : 1.2,
+          });
+        } catch (_) {}
+      }
+    }
+  }
+  if (__plainIds.length) {
+    try {
+      app.mapSystem.highlightRegions(__plainIds, {
+        fill: __defaultHi,
+        stroke: String(__gp.highlightStroke || '#38bdf8'),
+        strokeWidth: 1.2,
+      });
+    } catch (_) {}
+  }
+}
+
+const __cs = app.getCanvasSize ? app.getCanvasSize() : { width: 1280, height: 720 };
+const __cW = __cs.width || 1280;
+const __cH = __cs.height || 720;
+const __accent = String(__gp.accent || '#22d3ee');
+const __fontFamily = String(__gp.fontFamily || 'Inter, sans-serif');
+
+if (typeof __gp.title === 'string' && __gp.title) {
+  __addItem('text', {
+    x: 48, y: 36, content: __gp.title, fontSize: 28, fontWeight: 'bold', letterSpacing: 1.5,
+    color: '#f8fafc', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    opacity: 0, name: __gmPrefix + '-title',
+  }, [
+    { time: 0, properties: { opacity: 0 } },
+    { time: __gmAt, properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, __gmAt + 0.35), properties: { opacity: 1 }, easing: 'easeOut' },
+  ]);
+}
+if (typeof __gp.subtitle === 'string' && __gp.subtitle) {
+  __addItem('text', {
+    x: 48, y: 70, content: __gp.subtitle, fontSize: 13,
+    color: '#94a3b8', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    opacity: 0, name: __gmPrefix + '-sub',
+  }, [
+    { time: 0, properties: { opacity: 0 } },
+    { time: __gmAt + 0.06, properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, __gmAt + 0.41), properties: { opacity: 1 }, easing: 'easeOut' },
+  ]);
+}
+
+const __defaultHubsMap = {
+  north_atlantic: [
+    { id: 'NYC', label: 'NYC', lon: -74.006, lat: 40.713, color: __accent },
+    { id: 'DUBLIN', label: 'DUBLIN', lon: -6.260, lat: 53.350, color: '#fbbf24' },
+    { id: 'LISBON', label: 'LISBON', lon: -9.139, lat: 38.722, color: '#f472b6' },
+  ],
+  world: [
+    { id: 'NYC', label: 'NYC', lon: -74.006, lat: 40.713, color: __accent },
+    { id: 'LON', label: 'LONDON', lon: -0.128, lat: 51.507, color: '#fbbf24' },
+    { id: 'TYO', label: 'TOKYO', lon: 139.692, lat: 35.690, color: '#f472b6' },
+  ],
+  pacific: [
+    { id: 'TYO', label: 'TOKYO', lon: 139.692, lat: 35.690, color: __accent },
+    { id: 'SFO', label: 'SF', lon: -122.419, lat: 37.775, color: '#fbbf24' },
+    { id: 'SYD', label: 'SYDNEY', lon: 151.209, lat: -33.869, color: '#f472b6' },
+  ],
+  europe: [
+    { id: 'LON', label: 'LONDON', lon: -0.128, lat: 51.507, color: __accent },
+    { id: 'FRA', label: 'FRANKFURT', lon: 8.682, lat: 50.111, color: '#fbbf24' },
+    { id: 'MAD', label: 'MADRID', lon: -3.704, lat: 40.417, color: '#f472b6' },
+  ],
+  americas: [
+    { id: 'NYC', label: 'NYC', lon: -74.006, lat: 40.713, color: __accent },
+    { id: 'MIA', label: 'MIAMI', lon: -80.192, lat: 25.762, color: '#fbbf24' },
+    { id: 'GRU', label: 'SAO PAULO', lon: -46.633, lat: -23.551, color: '#f472b6' },
+  ],
+  asia_pacific: [
+    { id: 'SIN', label: 'SINGAPORE', lon: 103.820, lat: 1.352, color: __accent },
+    { id: 'TYO', label: 'TOKYO', lon: 139.692, lat: 35.690, color: '#fbbf24' },
+    { id: 'SYD', label: 'SYDNEY', lon: 151.209, lat: -33.869, color: '#f472b6' },
+  ],
+  usa: [
+    { id: 'SFO', label: 'SF', lon: -122.419, lat: 37.775, color: __accent },
+    { id: 'ORD', label: 'CHICAGO', lon: -87.630, lat: 41.878, color: '#fbbf24' },
+    { id: 'NYC', label: 'NYC', lon: -74.006, lat: 40.713, color: '#f472b6' },
+  ],
+};
+const __defaultRoutesMap = {
+  north_atlantic: [
+    { from: 'NYC', to: 'DUBLIN', color: __accent },
+    { from: 'NYC', to: 'LISBON', color: '#fbbf24' },
+    { from: 'DUBLIN', to: 'LISBON', color: '#f472b6' },
+  ],
+};
+const __rawHubs = Array.isArray(__gp.hubs) ? __gp.hubs : (__defaultHubsMap[__region] || __defaultHubsMap.world);
+const __hubMap = new Map();
+const __projPt = (lon, lat) => {
+  try {
+    const xy = app.mapSystem.geoToCanvas([lon, lat]);
+    if (!xy || !isFinite(xy[0]) || !isFinite(xy[1])) return null;
+    if (app.mapSystem.isOnNearHemisphere && !app.mapSystem.isOnNearHemisphere([lon, lat])) return null;
+    return [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
+  } catch (_) { return null; }
+};
+__rawHubs.forEach((h, hi) => {
+  const id = String((h && (h.id ?? h.label)) || ('H' + (hi + 1)));
+  const coords = Array.isArray(h && h.coords) ? h.coords : null;
+  const lon = Number(h && (h.lon ?? h.lng ?? (coords ? coords[0] : NaN)));
+  const lat = Number(h && (h.lat ?? (coords ? coords[1] : NaN)));
+  if (!isFinite(lon) || !isFinite(lat)) return;
+  const xy = __projPt(lon, lat);
+  __hubMap.set(id, {
+    id,
+    label: String((h && h.label) || id),
+    sub: (h && typeof h.sub === 'string') ? h.sub : null,
+    labelAlign: (h && h.labelAlign) ? String(h.labelAlign) : null,
+    lon, lat, xy,
+    color: String((h && h.color) || __accent),
+  });
+});
+
+// Spherical great-circle interpolation (slerp) between [lon1,lat1] and [lon2,lat2]
+const __slerpGeo = (a, b, steps) => {
+  const R = Math.PI / 180;
+  const toVec = (ll) => {
+    const lo = ll[0] * R, la = ll[1] * R, cla = Math.cos(la);
+    return [cla * Math.cos(lo), cla * Math.sin(lo), Math.sin(la)];
+  };
+  const v0 = toVec(a), v1 = toVec(b);
+  const dot = Math.max(-1, Math.min(1, v0[0] * v1[0] + v0[1] * v1[1] + v0[2] * v1[2]));
+  const omega = Math.acos(dot);
+  const sinO = Math.sin(omega);
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    let x, y, z;
+    if (omega < 1e-4) {
+      x = v0[0] + (v1[0] - v0[0]) * t;
+      y = v0[1] + (v1[1] - v0[1]) * t;
+      z = v0[2] + (v1[2] - v0[2]) * t;
+    } else {
+      const k0 = Math.sin((1 - t) * omega) / sinO;
+      const k1 = Math.sin(t * omega) / sinO;
+      x = k0 * v0[0] + k1 * v1[0];
+      y = k0 * v0[1] + k1 * v1[1];
+      z = k0 * v0[2] + k1 * v1[2];
+    }
+    const xy = __projPt(Math.atan2(y, x) / R, Math.atan2(z, Math.hypot(x, y)) / R);
+    if (xy) {
+      if (pts.length && Math.abs(xy[0] - pts[pts.length - 1][0]) > __cW * 0.55) continue;
+      pts.push(xy);
+    }
+  }
+  return pts;
+};
+
+const __rawRoutes = Array.isArray(__gp.routes)
+  ? __gp.routes
+  : (__gp.hubs === undefined ? (__defaultRoutesMap[__region] || []) : []);
+__rawRoutes.forEach((r, ri) => {
+  const fromHub = __hubMap.get(String(r && r.from || ''));
+  const toHub = __hubMap.get(String(r && r.to || ''));
+  const fLl = fromHub ? [fromHub.lon, fromHub.lat] : (Array.isArray(r && r.fromCoords) ? r.fromCoords : null);
+  const tLl = toHub ? [toHub.lon, toHub.lat] : (Array.isArray(r && r.toCoords) ? r.toCoords : null);
+  if (!fLl || !tLl) return;
+  const rCol = String((r && r.color) || (fromHub && fromHub.color) || __accent);
+  const rW = Number.isFinite(Number(r && r.width)) ? Number(r.width) : 3.0;
+  const waypoints = [fLl, ...(Array.isArray(r && r.waypoints) ? r.waypoints : []), tLl];
+  let pts = [];
+  const legSteps = waypoints.length > 2 ? 16 : 36;
+  for (let wi = 0; wi < waypoints.length - 1; wi++) {
+    const segPts = __slerpGeo(waypoints[wi], waypoints[wi + 1], legSteps);
+    pts = pts.concat(wi === 0 ? segPts : segPts.slice(1));
+  }
+  if (pts.length < 2) return;
+
+  const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.22 + ri * 0.35)) * 1000) / 1000;
+  const tEnd = Math.round(Math.min(__gmDur - 0.15, tR + 1.1) * 1000) / 1000;
+  const mkDrawKfs = (opTarget) => [
+    { time: 0, properties: { trimEnd: 0, opacity: 0 } },
+    { time: tR, properties: { trimEnd: 0, opacity: opTarget } },
+    { time: tEnd, properties: { trimEnd: 1, opacity: opTarget }, easing: 'easeInOutSine' },
+  ];
+  __addItem('path', {
+    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW * 2.8,
+    strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ag-' + ri,
+  }, mkDrawKfs(0.24));
+  __addItem('path', {
+    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW,
+    strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ac-' + ri,
+  }, mkDrawKfs(0.98));
+
+  // Traveling telemetry pulse along the great-circle path
+  if (r && r.pulse !== false) {
+    const pStart = Math.round(Math.min(__gmDur - 0.4, tR + 0.12) * 1000) / 1000;
+    const pDur = Math.min(1.6, Math.max(0.65, __gmDur - pStart - 0.05));
+    const pSteps = 14;
+    const pKfs = [{ time: 0, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } }];
+    if (pStart > 0.01) pKfs.push({ time: pStart, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
+    for (let si = 0; si <= pSteps; si++) {
+      const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
+      const t = Math.round((pStart + 0.02 + (si / pSteps) * pDur) * 1000) / 1000;
+      const op = si === pSteps ? 0.1 : 1;
+      if (t > pKfs[pKfs.length - 1].time + 0.004) {
+        pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
+      }
+    }
+    const pStart2 = Math.round((pStart + pDur + 0.25) * 1000) / 1000;
+    if (pStart2 + 0.55 < __gmDur) {
+      const pDur2 = __gmDur - pStart2 - 0.04;
+      pKfs.push({ time: pStart2, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
+      for (let si = 0; si <= pSteps; si++) {
+        const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
+        const t = Math.round((pStart2 + 0.02 + (si / pSteps) * pDur2) * 1000) / 1000;
+        const op = si === pSteps ? 0.1 : 1;
+        if (t > pKfs[pKfs.length - 1].time + 0.004) {
+          pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
+        }
+      }
+    }
+    __addItem('circle', {
+      x: pts[0][0], y: pts[0][1], radius: 4.5, fillColor: '#ffffff', strokeColor: rCol, strokeWidth: 2,
+      opacity: 0, name: __gmPrefix + '-pkt-' + ri,
+    }, pKfs);
+  }
+
+  if (r && typeof r.label === 'string' && r.label) {
+    const mid = pts[Math.floor(pts.length / 2)];
+    const lTime = Math.round(Math.min(__gmDur - 0.1, tEnd - 0.25) * 1000) / 1000;
+    __addItem('text', {
+      x: mid[0], y: Math.max(24, mid[1] - 14), content: r.label,
+      fontSize: 12, fontWeight: 'bold', color: rCol, fontFamily: __fontFamily,
+      anchor: 'center', justification: 'center', opacity: 0, name: __gmPrefix + '-rlbl-' + ri,
+    }, [
+      { time: 0, properties: { opacity: 0 } },
+      { time: Math.max(0.05, lTime - 0.18), properties: { opacity: 0 } },
+      { time: lTime, properties: { opacity: 0.95 }, easing: 'easeOut' },
+    ]);
+  }
+});
+
+let __hiIdx = 0;
+__hubMap.forEach((h) => {
+  if (!h.xy) return;
+  const [hx, hy] = h.xy;
+  const hi = __hiIdx++;
+  const tH = Math.round((__gmAt + 0.1 + hi * 0.22) * 1000) / 1000;
+  const pEnd = Math.round(Math.min(__gmDur - 0.05, tH + 1.05) * 1000) / 1000;
+  const pulseKfs = [
+    { time: 0, properties: { opacity: 0, scale: 0.4 } },
+    { time: tH, properties: { opacity: 0.85, scale: 0.5 } },
+    { time: pEnd, properties: { opacity: 0, scale: 2.1 }, easing: 'easeOutCubic' },
+  ];
+  if (pEnd + 0.35 < __gmDur) {
+    const p2Start = Math.round((pEnd + 0.15) * 1000) / 1000;
+    pulseKfs.push(
+      { time: p2Start, properties: { opacity: 0.8, scale: 0.5 } },
+      { time: Math.round(__gmDur * 1000) / 1000, properties: { opacity: 0, scale: 2.0 }, easing: 'easeOutCubic' },
+    );
+  }
+  __addItem('circle', {
+    x: hx, y: hy, radius: 15, fillColor: null, strokeColor: h.color, strokeWidth: 2,
+    opacity: 0, scale: 0.4, name: __gmPrefix + '-hp-' + hi,
+  }, pulseKfs);
+  __addItem('circle', {
+    x: hx, y: hy, radius: 5.5, fillColor: '#ffffff', strokeColor: h.color, strokeWidth: 3,
+    opacity: 0, name: __gmPrefix + '-hd-' + hi,
+  }, [
+    { time: 0, properties: { opacity: 0 } },
+    { time: tH, properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, tH + 0.25), properties: { opacity: 1 }, easing: 'easeOut' },
+  ]);
+  const side = (h && h.labelAlign) ? String(h.labelAlign) : (hx < __cW * 0.42 ? 'left' : 'right');
+  const lx = side === 'left'
+    ? Math.max(48, Math.min(__cW - 48, Math.round(hx - 14)))
+    : side === 'right'
+      ? Math.max(48, Math.min(__cW - 48, Math.round(hx + 14)))
+      : Math.max(48, Math.min(__cW - 48, Math.round(hx)));
+  const ly = side === 'top'
+    ? Math.max(24, Math.min(__cH - 28, Math.round(hy - 26)))
+    : side === 'bottom'
+      ? Math.max(24, Math.min(__cH - 28, Math.round(hy + 14)))
+      : Math.max(24, Math.min(__cH - 28, Math.round(hy - 9)));
+  const hj = side === 'left' ? 'right' : (side === 'right' ? 'left' : 'center');
+  const ha = side === 'left' ? 'top-right' : (side === 'right' ? 'top-left' : 'center');
+  const fadeKfs = [
+    { time: 0, properties: { opacity: 0 } },
+    { time: Math.min(__gmDur - 0.1, tH + 0.06), properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, tH + 0.3), properties: { opacity: 1 }, easing: 'easeOut' },
+  ];
+  __addItem('text', {
+    x: lx, y: ly, content: h.label, fontSize: 14, fontWeight: 'bold', letterSpacing: 1.1,
+    color: '#f8fafc', fontFamily: __fontFamily,
+    shadowColor: '#020617', shadowBlur: 6,
+    anchor: ha, justification: hj,
+    opacity: 0, name: __gmPrefix + '-hl-' + hi,
+  }, fadeKfs);
+  if (h.sub) {
+    __addItem('text', {
+      x: lx, y: ly + 17, content: h.sub, fontSize: 11,
+      color: '#cbd5e1', fontFamily: __fontFamily,
+      shadowColor: '#020617', shadowBlur: 5,
+      anchor: ha, justification: hj,
+      opacity: 0, name: __gmPrefix + '-hs-' + hi,
+    }, fadeKfs);
+  }
+});
+
+  return {
+    success: true,
+    mapId: (__mapRes && __mapRes.mapId) || __mapId,
+    projection: __proj,
+    regions: (__mapRes && __mapRes.geoData && Array.isArray(__mapRes.geoData.features) && __mapRes.geoData.features.length)
+      || (__mapRes && __mapRes.regions && (__mapRes.regions.size || __mapRes.regions.length))
+      || 0,
+    hubCount: __hiIdx,
+    routeCount: __rawRoutes.length,
+    createdIds: __created,
+  };
+`;
       }
 
       default:
@@ -14686,15 +15846,66 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    * evaluating to an array of id strings; nameExpr is a JS string expression or 'undefined'.
    * Shared by the standalone pinepaper_group tool and the batch "group" operation.
    */
-  private groupCodeBody(idsArrayExpr: string, nameExpr: string): string {
+  private groupCodeBody(
+    idsArrayExpr: string,
+    nameExpr: string,
+    pivotExpr = 'undefined',
+    clipRectExpr = 'undefined',
+    clipRadiusExpr = '0',
+  ): string {
     return `
-  if (!app.groupManager) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
+  const __hasPaperGroup = typeof paper !== 'undefined' && paper && typeof paper.Group === 'function';
+  if (!app.groupManager && !__hasPaperGroup) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const ids = (${idsArrayExpr}).filter(function(x) { return x != null; });
   const items = ids.map(function(id) { return app.getItemById(id); }).filter(Boolean);
   if (!items.length) return { success: false, error: 'No valid items to group (check the ids / $N refs)' };
-  const group = app.groupManager.createGroup(${nameExpr});
-  if (!group) return { success: false, error: 'Failed to create group' };
-  app.groupManager.addItemsToGroup(items, group);
+  let group = null;
+  if (app.groupManager) {
+    group = app.groupManager.createGroup(${nameExpr});
+    if (!group) return { success: false, error: 'Failed to create group' };
+    app.groupManager.addItemsToGroup(items, group);
+  } else {
+    const __gName = ${nameExpr} || ('Group ' + Date.now());
+    const __parent = (app && (app.textItemGroup || app.textLayer)) || (paper.project && paper.project.activeLayer) || undefined;
+    group = new paper.Group({ name: __gName, ...(__parent ? { parent: __parent } : {}) });
+    group.data = group.data || {};
+    group.data.isUserGroup = true;
+    group.data.groupId = 'group_' + Date.now();
+    group.data.groupName = __gName;
+    group.data.name = __gName;
+    if (app.itemRegistry && typeof app.itemRegistry.register === 'function') {
+      app.itemRegistry.register(group, 'group', { groupName: __gName }, 'user');
+    }
+    items.forEach(function(item) {
+      if (!item || item.parent === group) return;
+      const __globalPos = item.position && typeof item.position.clone === 'function' ? item.position.clone() : null;
+      group.addChild(item);
+      item.data = item.data || {};
+      item.data.isGroupChild = true;
+      item.data.parentGroupId = group.data.groupId;
+      if (__globalPos) item.position = __globalPos;
+    });
+  }
+  const __pivot = ${pivotExpr};
+  if (Array.isArray(__pivot) && __pivot.length >= 2 && typeof paper !== 'undefined' && paper && paper.Point) {
+    if (typeof group.applyMatrix === 'boolean') group.applyMatrix = false;
+    group.pivot = new paper.Point(__pivot[0], __pivot[1]);
+    group.data = group.data || {};
+    group.data._pivot = [__pivot[0], __pivot[1]];
+  }
+  const __clipRect = ${clipRectExpr};
+  const __clipRadius = Number(${clipRadiusExpr}) || 0;
+  if (Array.isArray(__clipRect) && __clipRect.length >= 4 && __clipRect[2] > 0 && __clipRect[3] > 0 && typeof paper !== 'undefined' && paper && paper.Path && paper.Rectangle) {
+    const __clip = new paper.Path.Rectangle({
+      rectangle: new paper.Rectangle(__clipRect[0], __clipRect[1], __clipRect[2], __clipRect[3]),
+      ...(__clipRadius > 0 ? { radius: __clipRadius } : {}),
+    });
+    __clip.clipMask = true;
+    group.insertChild(0, __clip);
+    group.clipped = true;
+    group.data = group.data || {};
+    group.data.clipRect = [__clipRect[0], __clipRect[1], __clipRect[2], __clipRect[3]];
+  }
   if (app.historyManager) app.historyManager.saveState();
   const groupId = (group.data && (group.data.registryId || group.data.groupId)) || null;
   // itemId too: every other create answers itemId, and a

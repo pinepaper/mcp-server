@@ -1369,4 +1369,27 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(((ops[3]!.properties as Record<string, unknown>).counter as Record<string, unknown>).easing).toBe('easeOutCubic');
     expect((((ops[4]!.relationOptions as Record<string, unknown>).keyframes as Array<Record<string, unknown>>)[0]!).easing).toBe('easeInOutExpo');
   });
+
+  it('normalizeBatchOperationNames translates camelCase op type aliases (setCanvasSize, setBackground, createMany) before validation', async () => {
+    const { normalizeBatchOperationNames } = await import('../../tools/batch-op-names.js');
+    const { normalized, args, renamed } = (() => {
+      const res = normalizeBatchOperationNames({
+        operations: [
+          { type: 'setCanvasSize', width: 1280, height: 720 },
+          { type: 'setBackground', backgroundColor: '#0f172a' },
+          { type: 'createMany', itemType: 'circle', items: [[100, 100]] },
+        ],
+      });
+      return { ...res, normalized: res.args.operations as Array<Record<string, unknown>> };
+    })();
+    expect(normalized[0]!.type).toBe('set_canvas_size');
+    expect(normalized[1]!.type).toBe('set_background');
+    expect(normalized[2]!.type).toBe('create_many');
+    expect(renamed).toEqual([
+      'operations[0].type "setCanvasSize" → "set_canvas_size"',
+      'operations[1].type "setBackground" → "set_background"',
+      'operations[2].type "createMany" → "create_many"',
+    ]);
+    void args;
+  });
 });

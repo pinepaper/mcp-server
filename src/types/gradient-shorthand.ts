@@ -153,11 +153,15 @@ function radialPosition(pos: string[]): { x: RadialCoordinate; y: RadialCoordina
  * every part can be drawn, or the reason when the token is geometry this shorthand cannot draw: it is refused by
  * name, never dropped.
  */
+const RADIAL_PCT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%$/;
+
 function parseRadialPrefix(token: string): { geometry: ParsedRadialGeometry } | { error: string } | null {
   const words = token.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > 8 || !words.every(isRadialGeometryWord)) return null;
+  const hasAtKeyword = words.includes('at');
   let shape: 'circle' | 'ellipse' | undefined;
   let extent: RadialExtent | undefined;
+  let implicitPosWords: string[] | null = null;
   let i = 0;
   for (; i < words.length && words[i] !== 'at'; i++) {
     const w = words[i]!;
@@ -167,15 +171,22 @@ function parseRadialPrefix(token: string): { geometry: ParsedRadialGeometry } | 
     } else if (RADIAL_EXTENTS.has(w)) {
       if (extent) return { error: `the radial prefix "${token.trim()}" names its size twice. ${RADIAL_GEOMETRY_HINT}` };
       extent = w as RadialExtent;
-    } else if (RADIAL_LENGTH.test(w)) {
-      return { error: `the radial prefix "${token.trim()}" gives an explicit size ("${w}"), which this shorthand cannot draw; use closest-side, closest-corner, farthest-side or farthest-corner, or a gradient object with origin and destination. ${RADIAL_GEOMETRY_HINT}` };
     } else {
+      const rem = !hasAtKeyword ? words.slice(i) : null;
+      if (rem && rem.length >= 1 && rem.length <= 2 && rem.every((rw) => RADIAL_PCT.test(rw) || RADIAL_POS_KEYWORDS.has(rw))) {
+        implicitPosWords = rem;
+        break;
+      }
+      if (RADIAL_LENGTH.test(w)) {
+        return { error: `the radial prefix "${token.trim()}" gives an explicit size ("${w}"), which this shorthand cannot draw; use closest-side, closest-corner, farthest-side or farthest-corner, or a gradient object with origin and destination. ${RADIAL_GEOMETRY_HINT}` };
+      }
       return { error: `the radial prefix "${token.trim()}" has the position "${w}" without "at" before it. ${RADIAL_GEOMETRY_HINT}` };
     }
   }
   let at: { x: RadialCoordinate; y: RadialCoordinate } = { x: { unit: '%', value: 50 }, y: { unit: '%', value: 50 } };
-  if (i < words.length) {
-    const p = radialPosition(words.slice(i + 1));
+  const posWords = implicitPosWords ?? (i < words.length ? words.slice(i + 1) : null);
+  if (posWords) {
+    const p = radialPosition(posWords);
     if (typeof p === 'string') return { error: `in the radial prefix "${token.trim()}", ${p} ${RADIAL_GEOMETRY_HINT}` };
     at = p;
   }
@@ -183,7 +194,7 @@ function parseRadialPrefix(token: string): { geometry: ParsedRadialGeometry } | 
   // it has always drawn: honouring the word alone would make the ring a circle of the box's long side, which on any
   // non-square item or background stops short of the short edges and leaves a hard rim. "circle" is honoured together
   // with an extent or a position.
-  const fitted = shape === 'circle' && !extent && i >= words.length;
+  const fitted = shape === 'circle' && !extent && !posWords;
   return { geometry: { shape: fitted ? 'ellipse' : shape ?? 'ellipse', extent: extent ?? 'farthest-side', at } };
 }
 
