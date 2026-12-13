@@ -1679,6 +1679,12 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(js).toContain("'= τring / 2'");
     expect(js).toContain("'0.44'");
     expect(js).toContain("'1.56'");
+    expect(js).toContain('LEFT AXLE · 50%');
+    expect(js).toContain('RIGHT AXLE · 50%');
+    expect(js).toContain('DRIVE PINION');
+    expect(js).toContain('RING + CARRIER');
+    expect(js).toContain('SPIDERS ×2');
+    expect(js).toContain('#f472b6');
 
     const jsWithBg = codeGenerator.generateAgentBatchExecute({
       operations: [

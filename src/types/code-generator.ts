@@ -8161,12 +8161,12 @@ if (Array.isArray(_customParts) && _customParts.length) {
     x: 0, y: 0, z: 0, diffuse: [0.64, 0.48, 0.16], emissive: [0.006, 0.004, 0.001], metalness: 0.52, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'input_shaft', radius: 0.14, length: 1.05, axis: 'y', collarRadius: 0.24, collarWidth: 0.14, collarOffset: -0.18,
-    x: 0, y: -0.66, z: 0, diffuse: [0.46, 0.35, 0.12], emissive: [0.004, 0.003, 0.001], metalness: 0.55, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 0.9,
+    id: 'input_shaft', radius: 0.14, length: 0.84, axis: 'y', collarRadius: 0.24, collarWidth: 0.14, collarOffset: -0.14,
+    x: 0, y: -0.56, z: 0, diffuse: [0.46, 0.35, 0.12], emissive: [0.004, 0.003, 0.001], metalness: 0.55, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
     id: 'arc_pinion', radius: 0.36, tubeRadius: 0.04, startAngle: 0.2, sweepAngle: 4.1, axis: 'y',
-    x: 0, y: -0.84, z: 0, diffuse: [0.96, 0.68, 0.16], emissive: [0.42, 0.22, 0.02], inkColor: '#fef3c7', creases: false,
+    x: 0, y: -0.70, z: 0, diffuse: [0.96, 0.68, 0.16], emissive: [0.42, 0.22, 0.02], inkColor: '#fef3c7', creases: false,
   });
   app.addWorldGroup({
     id: 'pinion_grp',
@@ -8178,11 +8178,11 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'side_left', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
     coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
     axis: 'x', bevelSign: 1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
-    x: -intMid1, y: 0, z: 0, diffuse: [0.08, 0.36, 0.58], emissive: [0.004, 0.012, 0.018], metalness: 0.46, roughness: 0.32, inkColor: '#7dd3fc', creaseAngleDeg: 36, creaseWidth: 1.0,
+    x: -intMid1, y: 0, z: 0, diffuse: [0.06, 0.44, 0.56], emissive: [0.004, 0.014, 0.018], metalness: 0.46, roughness: 0.32, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
     id: 'axle_left', radius: 0.16, length: 2.38, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: -0.45,
-    x: -1.58, y: 0, z: 0, diffuse: [0.06, 0.28, 0.52], emissive: [0.003, 0.010, 0.016], metalness: 0.50, roughness: 0.34, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 0.9,
+    x: -1.58, y: 0, z: 0, diffuse: [0.05, 0.36, 0.48], emissive: [0.003, 0.010, 0.016], metalness: 0.50, roughness: 0.34, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
     id: 'arc_left', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 3.7, axis: 'x',
@@ -8198,11 +8198,11 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'side_right', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
     coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
     axis: 'x', bevelSign: -1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
-    x: intMid1, y: 0, z: 0, diffuse: [0.06, 0.42, 0.46], emissive: [0.004, 0.014, 0.016], metalness: 0.46, roughness: 0.32, inkColor: '#5eead4', creaseAngleDeg: 36, creaseWidth: 1.0,
+    x: intMid1, y: 0, z: 0, diffuse: [0.56, 0.14, 0.36], emissive: [0.016, 0.004, 0.010], metalness: 0.46, roughness: 0.32, inkColor: '#f472b6', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
     id: 'axle_right', radius: 0.16, length: 2.18, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: 0.35,
-    x: 1.48, y: 0, z: 0, diffuse: [0.05, 0.34, 0.36], emissive: [0.003, 0.012, 0.014], metalness: 0.50, roughness: 0.34, inkColor: '#2dd4bf', creaseAngleDeg: 36, creaseWidth: 0.9,
+    x: 1.48, y: 0, z: 0, diffuse: [0.46, 0.11, 0.30], emissive: [0.012, 0.003, 0.008], metalness: 0.50, roughness: 0.34, inkColor: '#f472b6', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
     id: 'arc_right', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 4.2, axis: 'x',
@@ -8260,22 +8260,40 @@ const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCa
   : null;
 
 if (${mShowReadouts} && _preset === 'open_differential') {
-  // Bold projected τL / τR axle torque annotations below each curved amber torque arrow
+  // Bold boxed τL / τR axle torque cards below each curved torque arrow (zero underscores)
   if (_proj) {
     const _tauSpecs = [
-      { sym: 'τL', sub: 'LEFT AXLE', world: [-2.28, _cy - 0.72, 0] },
-      { sym: 'τR', sub: 'RIGHT AXLE', world: [2.08, _cy - 0.72, 0] },
+      { sym: 'τL', sub: 'LEFT AXLE · 50%', color: '#38bdf8', world: [-2.28, _cy - 0.72, 0] },
+      { sym: 'τR', sub: 'RIGHT AXLE · 50%', color: '#f472b6', world: [2.08, _cy - 0.72, 0] },
     ];
     for (let _ti = 0; _ti < _tauSpecs.length; _ti++) {
       const _tb = _tauSpecs[_ti];
       const _tp = _proj(_tb.world);
       if (!_tp || !Number.isFinite(_tp.x) || !Number.isFinite(_tp.y)) continue;
-      const _tx = Math.max(70, Math.min(_w - 450, _tp.x));
-      const _ty = Math.max(160, Math.min(_h - 80, _tp.y));
-      _regCreate('text', { content: _tb.sym, x: _tx, y: _ty, fontSize: 24, fontWeight: 'bold', color: '#fb923c', fontFamily: _ff, anchor: 'center', justification: 'center' });
-      _regCreate('text', { content: '= τring / 2', x: _tx, y: _ty + 19, fontSize: 12.5, fontWeight: 'bold', color: '#fde68a', fontFamily: _ff, anchor: 'center', justification: 'center' });
-      _regCreate('text', { content: _tb.sub, x: _tx, y: _ty + 36, fontSize: 10.5, fontWeight: 'bold', color: '#bae6fd', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      const _tx = Math.max(84, Math.min(_w - 460, _tp.x));
+      const _ty = Math.max(170, Math.min(_h - 155, _tp.y));
+      _regCreate('rectangle', { x: _tx, y: _ty + 17, width: 122, height: 68, cornerRadius: 8, fillColor: 'rgba(6,18,38,0.92)', strokeColor: _tb.color, strokeWidth: 1.6 });
+      _regCreate('text', { content: _tb.sym, x: _tx, y: _ty - 1, fontSize: 22, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: '= τring / 2', x: _tx, y: _ty + 19, fontSize: 12, fontWeight: 'bold', color: '#fde68a', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: _tb.sub, x: _tx, y: _ty + 36, fontSize: 9.5, fontWeight: 'bold', color: _tb.color, fontFamily: _ff, anchor: 'center', justification: 'center' });
     }
+  }
+
+  // Bottom 5-node kinematic power-flow chain strip (clear of bottom pinion & right sidebar)
+  const _flowNodes = [
+    { label: 'DRIVE PINION', x: 392, w: 92, color: '#fde68a', text: '#fef3c7', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'RING + CARRIER', x: 504, w: 100, color: '#60a5fa', text: '#dbeafe', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'SPIDERS ×2', x: 614, w: 86, color: '#fb923c', text: '#fed7aa', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'SIDE GEARS', x: 716, w: 84, color: '#38bdf8', text: '#e0f2fe', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'τL = τR', x: 822, w: 94, color: '#fb923c', text: '#fbbf24', fill: 'rgba(251,146,60,0.18)' },
+  ];
+  for (let _fi = 0; _fi < _flowNodes.length; _fi++) {
+    const _fn = _flowNodes[_fi];
+    _regCreate('rectangle', { x: _fn.x, y: 668, width: _fn.w, height: 24, cornerRadius: 5, fillColor: _fn.fill, strokeColor: _fn.color, strokeWidth: 1.2 });
+    _regCreate('text', { content: _fn.label, x: _fn.x, y: 668, fontSize: 9.5, fontWeight: 'bold', color: _fn.text, fontFamily: _ff, anchor: 'center', justification: 'center' });
+  }
+  for (const _ax of [446, 562, 665, 766]) {
+    _regCreate('text', { content: '→', x: _ax, y: 668, fontSize: 13, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
   }
 
   // Right-hand Technical Engineering Panel (Free Body + Torque Balance + Axle Speeds + Phase Status)
@@ -8294,10 +8312,10 @@ if (${mShowReadouts} && _preset === 'open_differential') {
   // Upward equal force arrows FL & FR
   _regCreate('path', { segments: [[_px - 74, _fbY + 4], [_px - 74, _fbY - 32]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.2, fillColor: null });
   _regCreate('path', { segments: [[_px - 80, _fbY - 23], [_px - 74, _fbY - 33], [_px - 68, _fbY - 23]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.0, fillColor: null });
-  _regCreate('path', { segments: [[_px + 74, _fbY + 4], [_px + 74, _fbY - 32]], closed: false, strokeColor: '#2dd4bf', strokeWidth: 2.2, fillColor: null });
-  _regCreate('path', { segments: [[_px + 68, _fbY - 23], [_px + 74, _fbY - 33], [_px + 80, _fbY - 23]], closed: false, strokeColor: '#2dd4bf', strokeWidth: 2.0, fillColor: null });
+  _regCreate('path', { segments: [[_px + 74, _fbY + 4], [_px + 74, _fbY - 32]], closed: false, strokeColor: '#f472b6', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px + 68, _fbY - 23], [_px + 74, _fbY - 33], [_px + 80, _fbY - 23]], closed: false, strokeColor: '#f472b6', strokeWidth: 2.0, fillColor: null });
   _regCreate('text', { content: 'FL', x: _px - 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
-  _regCreate('text', { content: 'FR', x: _px + 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#2dd4bf', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'FR', x: _px + 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('text', { content: 'r', x: _px - 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('text', { content: 'r', x: _px + 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('text', { content: '2F (carrier)', x: _px + 42, y: _fbY + 32, fontSize: 10.5, fontWeight: '600', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
@@ -8315,9 +8333,9 @@ if (${mShowReadouts} && _preset === 'open_differential') {
   _regCreate('rectangle', { x: _px - 49, y: 342, width: 98, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
   _regCreate('text', { content: '50%', x: _px + 130, y: 342, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
 
-  _regCreate('text', { content: 'τR', x: _px - 134, y: 374, fontSize: 12.5, fontWeight: 'bold', color: '#2dd4bf', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'τR', x: _px - 134, y: 374, fontSize: 12.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('rectangle', { x: _px, y: 374, width: 196, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
-  _regCreate('rectangle', { x: _px - 49, y: 374, width: 98, height: 11, cornerRadius: 5, fillColor: '#2dd4bf', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _px - 49, y: 374, width: 98, height: 11, cornerRadius: 5, fillColor: '#f472b6', strokeWidth: 0 });
   _regCreate('text', { content: '50%', x: _px + 130, y: 374, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('path', { segments: [[_px - 150, 404], [_px + 150, 404]], closed: false, strokeColor: 'rgba(56,189,248,0.22)', strokeWidth: 1, fillColor: null });
 
@@ -8340,12 +8358,12 @@ if (${mShowReadouts} && _preset === 'open_differential') {
   _regCreate('rectangle', { x: _spdX0 + 48, y: 482, width: 96, height: 11, cornerRadius: 5, fillColor: '#60a5fa', strokeWidth: 0 });
   _regCreate('text', { content: '1.00', x: _px + 126, y: 482, fontSize: 11.5, fontWeight: 'bold', color: '#60a5fa', fontFamily: _ff, anchor: 'center', justification: 'center' });
 
-  _regCreate('text', { content: 'ωR', x: _px - 134, y: 512, fontSize: 12.5, fontWeight: 'bold', color: '#4ade80', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'ωR', x: _px - 134, y: 512, fontSize: 12.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
   _regCreate('rectangle', { x: _trkCx, y: 512, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
-  const _barR = _regCreate('rectangle', { x: _spdX0 + 48, y: 512, width: 96, height: 11, cornerRadius: 5, fillColor: '#34d399', strokeWidth: 0 });
+  const _barR = _regCreate('rectangle', { x: _spdX0 + 48, y: 512, width: 96, height: 11, cornerRadius: 5, fillColor: '#f472b6', strokeWidth: 0 });
   if (_barR) app.addAnimation(_barR, [{ time: 0, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _ts, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _te, properties: { scaleX: 1.56, x: _spdX0 + 74.88 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 1.56, x: _spdX0 + 74.88 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
-  const _numR1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center' });
-  const _numR2 = _regCreate('text', { content: '1.56', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  const _numR1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _numR2 = _regCreate('text', { content: '1.56', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
   if (_numR1) app.addAnimation(_numR1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
   if (_numR2) app.addAnimation(_numR2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
 
@@ -8371,8 +8389,8 @@ if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
     { label: 'CARRIER YOKE', world: [-0.04, _cy + 1.06, 0], box: [510, 96], color: '#38bdf8' },
     { label: 'SPIDER PINIONS ×2', world: [0.0, _cy + 0.5644, 0], box: [735, 148], color: '#fb923c' },
     { label: 'L SIDE GEAR (16T)', world: [-0.3527, _cy - 0.56, 0], box: [135, 565], color: '#38bdf8' },
-    { label: 'DRIVE PINION (12T)', world: [-1.39, _cy - 1.3464, 0], box: [450, 645], color: '#fbbf24' },
-    { label: 'R SIDE GEAR (16T)', world: [0.3527, _cy - 0.56, 0], box: [715, 585], color: '#2dd4bf' },
+    { label: 'DRIVE PINION (12T)', world: [-1.39, _cy - 1.3464, 0], box: [435, 608], color: '#fbbf24' },
+    { label: 'R SIDE GEAR (16T)', world: [0.3527, _cy - 0.56, 0], box: [730, 588], color: '#f472b6' },
   ];
   for (let _ci = 0; _ci < _callouts.length; _ci++) {
     const _c = _callouts[_ci];
