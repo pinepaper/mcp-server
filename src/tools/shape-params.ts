@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main e749a6536c078062529c5c74927a247d7c43ffbc
+ * Source: FxTool origin/main 73c928ad31b7e4323ae70a2b1f55c6f971752cb3
  *   js/PinePaper.js + 5 shape modules
- * sha256: c805a0400f33d2ff
+ * sha256: d47d7c275332b368
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so

@@ -47,6 +47,25 @@ export const ITEM_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze
   roundedRect: 'rectangle',
 });
 
+export const OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  setCanvasSize: 'set_canvas_size',
+  resize_canvas: 'set_canvas_size',
+  resizeCanvas: 'set_canvas_size',
+  canvas_size: 'set_canvas_size',
+  setBackground: 'set_background',
+  background: 'set_background',
+  createMany: 'create_many',
+  keyframeAnimate: 'keyframe_animate',
+  addRelation: 'relation',
+  add_relation: 'relation',
+  executeGenerator: 'execute_generator',
+  applyEffect: 'apply_effect',
+  applyMask: 'apply_mask',
+  addFilter: 'add_filter',
+  playTimeline: 'play_timeline',
+  createItem: 'create',
+});
+
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
@@ -54,8 +73,26 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   const operations = (args.operations as unknown[]).map((raw, i) => {
     if (!isObj(raw)) return raw;
     const op: Op = { ...raw };
-    const type = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
+    if (typeof op.type === 'string') {
+      const mappedType = OP_TYPE_ALIASES[op.type];
+      if (mappedType) {
+        const origType = op.type;
+        op.type = mappedType;
+        renamed.push(`${at}.type "${origType}" → "${mappedType}"`);
+      }
+    }
+    const type = typeof op.type === 'string' ? op.type : 'create';
+    for (const nk of ['width', 'height', 'duration'] as const) {
+      const v = op[nk];
+      if (typeof v === 'string' && v.trim() !== '') {
+        const parsed = Number(v);
+        if (Number.isFinite(parsed)) {
+          op[nk] = parsed;
+          renamed.push(`${at}.${nk} string → number`);
+        }
+      }
+    }
     const move = (from: string, to: string) => {
       if (op[from] === undefined || op[to] !== undefined) return;
       op[to] = op[from];
@@ -116,6 +153,56 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         changed = true;
       }
       if (changed) op.properties = props;
+    }
+
+    if (type === 'add_filter') {
+      if (op.filterType === undefined) {
+        if (typeof op.filter === 'string' && op.filter.trim()) {
+          op.filterType = op.filter.trim();
+          delete op.filter;
+          renamed.push(`${at}.filter → filterType`);
+        } else if (typeof op.name === 'string' && op.name.trim()) {
+          op.filterType = op.name.trim();
+          delete op.name;
+          renamed.push(`${at}.name → filterType`);
+        } else if (isObj(op.params)) {
+          for (const k of ['filterType', 'type', 'filter'] as const) {
+            const v = op.params[k];
+            if (typeof v === 'string' && v.trim()) {
+              const rest = { ...op.params };
+              delete rest[k];
+              op.params = rest;
+              op.filterType = v.trim();
+              renamed.push(`${at}.params.${k} → filterType`);
+              break;
+            }
+          }
+        }
+      }
+      const fParams: Record<string, unknown> = isObj(op.params) ? { ...op.params } : {};
+      let fParamsChanged = false;
+      for (const k of ['amount', 'radius', 'intensity', 'strength', 'threshold', 'softness', 'color', 'quality', 'blur'] as const) {
+        if (op[k] !== undefined && fParams[k] === undefined) {
+          fParams[k] = op[k];
+          delete op[k];
+          renamed.push(`${at}.${k} → params.${k}`);
+          fParamsChanged = true;
+        }
+      }
+      if (typeof op.filterType === 'string' && ['bloom', 'vignette'].includes(op.filterType.toLowerCase()) && fParams.amount === undefined) {
+        if (fParams.intensity !== undefined) {
+          fParams.amount = fParams.intensity;
+          delete fParams.intensity;
+          renamed.push(`${at}.params.intensity → params.amount`);
+          fParamsChanged = true;
+        } else if (fParams.strength !== undefined) {
+          fParams.amount = fParams.strength;
+          delete fParams.strength;
+          renamed.push(`${at}.params.strength → params.amount`);
+          fParamsChanged = true;
+        }
+      }
+      if (fParamsChanged) op.params = fParams;
     }
     return op;
   });

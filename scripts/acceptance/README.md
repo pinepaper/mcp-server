@@ -33,7 +33,7 @@ Unified public verification entrypoint.
 
 - **Offline checks (`--offline`)**:
   1. **Zero-leakage gate**: Verifies `package.json` and tracked repository files pass `scripts/check-internal-leaks.mjs`.
-  2. **Slim `minimal` MCP default**: Confirms `DEFAULT_TOOLKIT === 'minimal'` and MCP `initialize` + `tools/list` without `PINEPAPER_TOOLKIT` returns the slim `minimal` toolset.
+  2. **Slim `direct` MCP default**: Confirms `DEFAULT_TOOLKIT === 'direct'` and MCP `initialize` + `tools/list` without `PINEPAPER_TOOLKIT` returns the 3-tool `direct` toolset.
   3. **`lane` contract size**: Confirms `PINEPAPER_TOOLKIT=lane` exposes 8 tools (`LANE_TOOL_NAMES`), `tools/list <= 21,500 B`, and instructions + schemas `<= 10,000 tok`.
   4. **`T2` & `N1–N4` budgets + codegen**: Confirms the 36-item `T2` batch (`1920x1080`, 30fps, 8.0s) is `<= 3,500 B` (`<= 875 tok`) and incremental edits `N1–N4` are each `< 150 tok` (`C_total`) and compile cleanly.
   5. **9-way `anchor` parity**: Confirms all 9 anchors (`top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, plus `centre`) compile and invalid anchors fail listing all 9.
@@ -90,7 +90,7 @@ bun scripts/acceptance/serve-studio.ts ../FxTool/dist 8091
 | Check | Target |
 |---|---|
 | Public repo leakage gate | `0` internal leak hits (`node scripts/check-internal-leaks.mjs`) |
-| `minimal` default toolkit | `DEFAULT_TOOLKIT === 'minimal'` |
+| `direct` default toolkit | `DEFAULT_TOOLKIT === 'direct'` |
 | `lane` `tools/list` size | `<= 21,500 B` (`8` tools) |
 | `lane` contract size | `<= 10,000 tok` (`bytes / 4`) |
 | `T2` batch source size | `<= 3,500 B` (`<= 875 tok`) |

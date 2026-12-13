@@ -15,6 +15,7 @@ import { PATTERN_KINDS } from '../../tools/engine-lists.js';
 import { batchOpIgnoredPaths, CUSTOM_RELATION_NAMES, handleToolCall } from '../../tools/handlers.js';
 import { compileBatchTimelines } from '../../tools/timeline.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
+import { normalizeBatchTimelineOps } from '../../types/code-generator.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { findBadItemRefs } from '../batch-refs.js';
 import { emitJson, extractToolJson, failWith, formatCheckLine, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
@@ -207,7 +208,8 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
   }
 
   try {
-    const expanded = expandBatchMacros(parsedBatch.data.operations as Array<Record<string, unknown>>);
+    const normalizedOps = normalizeBatchTimelineOps(parsedBatch.data.operations as Array<Record<string, unknown>>);
+    const expanded = expandBatchMacros(normalizedOps);
     if (expanded.some((op) => op.type === 'timeline')) {
       const tl = compileBatchTimelines(expanded);
       for (const e of tl.errors) {

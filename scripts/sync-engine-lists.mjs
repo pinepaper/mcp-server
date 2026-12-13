@@ -114,6 +114,7 @@ const PRESETS_REL = 'js/canvasPresets.js';
 const COLLAGE_REL = 'js/core/CollagePatterns.js';
 const THREAD_REL = 'js/core/ThreadPainting.js';
 const SHAPES_REL = 'js/shapes/index.js';
+const RENDER_SURFACES_REL = 'js/core/RenderSurfaces.js';
 
 /** The body of a method or function `head(...) {`, brace-matched; null when it cannot be found. */
 function blockAfter(src, head) {
@@ -310,6 +311,33 @@ function lineageKinds(src) {
   const kinds = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   if (kinds.length === 0) throw new Error(`sync-engine-lists: LINEAGE_KINDS is empty in ${PROVENANCE_REL}`);
   return kinds;
+}
+
+function shaderNames(src) {
+  const block = blockAfter(src, /const SHADERS\s*=\s*\{/);
+  if (!block) throw new Error(`sync-engine-lists: SHADERS not found in ${RENDER_SURFACES_REL}`);
+  const inner = block.slice(block.indexOf('{') + 1, block.lastIndexOf('}'));
+  const entries = [];
+  let depth = 0;
+  let token = '';
+  for (const ch of inner) {
+    if (ch === '{' || ch === '(' || ch === '[') { depth++; token += ch; }
+    else if (ch === '}' || ch === ')' || ch === ']') { depth--; token += ch; }
+    else if (ch === ',' && depth === 0) {
+      if (token.trim()) entries.push(token.trim());
+      token = '';
+    } else {
+      token += ch;
+    }
+  }
+  if (token.trim()) entries.push(token.trim());
+  const names = entries.map((e) => {
+    const colon = e.indexOf(':');
+    const head = (colon >= 0 ? e.slice(0, colon) : e).trim().replace(/^['"]|['"]$/g, '');
+    return head;
+  }).filter((k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k));
+  if (names.length < 5) throw new Error(`sync-engine-lists: only ${names.length} shaders found in ${RENDER_SURFACES_REL}`);
+  return names;
 }
 
 function patternKinds(src) {
@@ -562,6 +590,9 @@ async function generate() {
   if (!soundSrc) throw new Error(`sync-engine-lists: cannot read ${SOUNDS_REL}`);
   const sounds = soundCatalogue();
   const design = await designLists();
+  const renderSurfacesSrc = readCommitted(RENDER_SURFACES_REL);
+  if (!renderSurfacesSrc) throw new Error(`sync-engine-lists: cannot read ${RENDER_SURFACES_REL}`);
+  const shaders = shaderNames(renderSurfacesSrc);
   if (_tmpRoot.dir) rmSync(_tmpRoot.dir, { recursive: true, force: true });
   const designDigest = digest([PRESETS_REL, COLLAGE_REL, THREAD_REL, SHAPES_REL].map((r) => readCommitted(r) || '').join('\n'));
 
@@ -587,8 +618,14 @@ async function generate() {
  *   ${AURA_REL}  sha256: ${digest(auraSrc)}
  *   ${GENERATORS_REL}  sha256: ${digest(genSrc)}
  *   ${SOUNDS_REL}  sha256: ${digest(soundSrc)}
+ *   ${RENDER_SURFACES_REL}  sha256: ${digest(renderSurfacesSrc)}
  *   ${PRESETS_REL} + ${COLLAGE_REL} + ${THREAD_REL} + js/shapes/*  sha256: ${designDigest}
  */
+
+/** ${shaders.length} shaders RenderSurfaces.js draws (SHADERS table keys, aliases included). */
+export const SHADER_ITEM_NAMES = [
+${list(shaders)}
+] as const;
 
 /** ${design.presets.length} canvas presets: the keys of canvasPresets.js's presets table, what setCanvasSize looks up. */
 export const ENGINE_CANVAS_PRESETS = [

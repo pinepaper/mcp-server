@@ -17,7 +17,7 @@ export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'fo
 export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter', 'direct'];
 
 /** The profile a session starts on when nothing chooses one. */
-export const DEFAULT_TOOLKIT: ToolkitProfile = 'minimal';
+export const DEFAULT_TOOLKIT: ToolkitProfile = 'direct';
 
 /**
  * Cloud-only tools that require a PinePaper Cloud API key (`PINEPAPER_API_KEY`).
@@ -447,7 +447,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
   edit: [],
   // The lane's first five tools (STARTER_TOOL_NAMES), served as the lane is, for a first scene.
   starter: [],
-  // Two tools (DIRECT_TOOL_NAMES): one batch call that builds and exports, and the lint.
+  // Three tools (DIRECT_TOOL_NAMES): batch create+export, lint, and on-demand toolkit loader.
   direct: [],
 };
 

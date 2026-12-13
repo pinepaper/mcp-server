@@ -231,10 +231,10 @@ describe('the agent lane', () => {
     await agentClient.close();
   });
 
-  it('serves a slim 2-tool direct profile with subset schemas, empty prompts, 0 dangling refs, and valid macro examples', async () => {
+  it('serves a slim 3-tool direct profile with subset schemas, empty prompts, 0 dangling refs, and valid macro examples', async () => {
     const direct = getToolsForToolkit(PINEPAPER_TOOLS as never, 'direct' as never) as unknown as Array<{ name: string; description: string; inputSchema: JsonSchema }>;
     expect(direct.map((t) => t.name)).toEqual([...DIRECT_TOOL_NAMES]);
-    expect(direct).toHaveLength(2);
+    expect(direct).toHaveLength(3);
 
     // Schema subset check against full server
     for (const tool of direct) {
@@ -243,9 +243,9 @@ describe('the agent lane', () => {
       expect(subsetProblems(tool.inputSchema, f.inputSchema as unknown as JsonSchema, tool.name)).toEqual([]);
     }
 
-    // The direct toolkit stays within 3,150 characters of instructions + tools/list.
+    // The direct toolkit stays within 6,200 characters of instructions + tools/list (< 1,550 tokens vs ~8,210 on minimal).
     const contract = DIRECT_INSTRUCTIONS + JSON.stringify(direct);
-    expect(contract.length).toBeLessThanOrEqual(3150);
+    expect(contract.length).toBeLessThanOrEqual(6200);
 
     // Zero dangling tool references outside DIRECT_TOOL_NAMES
     const allowed = new Set<string>(DIRECT_TOOL_NAMES);
@@ -269,9 +269,14 @@ describe('the agent lane', () => {
     const instr = directClient.getInstructions() ?? '';
     expect(instr).toContain('SECURITY BOUNDARY (host-set):');
     expect(instr).toContain('PinePaper direct:');
-    expect(instr.length).toBeLessThanOrEqual(520);
+    expect(instr.length).toBeLessThanOrEqual(900);
     const directPrompts = await directClient.listPrompts();
     expect(directPrompts.prompts).toEqual([]);
+    const { tools: beforeLoad } = await directClient.listTools();
+    expect(beforeLoad.map((t) => t.name)).toEqual([...DIRECT_TOOL_NAMES]);
+    await directClient.callTool({ name: 'pinepaper_set_toolkit', arguments: { load: ['pinepaper_agent_export'] } });
+    const { tools: afterLoad } = await directClient.listTools();
+    expect(afterLoad.map((t) => t.name)).toContain('pinepaper_agent_export');
     await directClient.close();
   });
 });

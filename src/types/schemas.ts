@@ -2603,6 +2603,8 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'play_timeline',
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
   'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
+  'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
+  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d',
   'timeline', 'pattern',
 ]).describe('Type of batch operation');
 
@@ -2624,6 +2626,9 @@ export const AgentBatchOperationSchema = z.object({
   // Group operation fields
   itemIds: z.array(z.string()).optional().describe('Item IDs or $N references to combine for a "group" operation (the parts of a composite object).'),
   groupName: z.string().optional().describe('Optional name for the group created by a "group" operation (e.g. "car").'),
+  pivot: z.union([z.tuple([z.number(), z.number()]), z.object({ x: z.number(), y: z.number() })]).optional().describe('Optional hinge/rotation pivot point [x, y] or {x, y} for a "group" operation.'),
+  clipRect: z.union([z.tuple([z.number(), z.number(), z.number(), z.number()]), z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })]).optional().describe('Optional rectangular clipping window [x, y, width, height] or {x, y, width, height} for a "group" operation.'),
+  clipRadius: z.number().min(0).optional().describe('Optional corner radius for clipRect on a "group" operation.'),
   // Animate operation fields
   animationType: z.string().optional().describe('Animation type for animate operations'),
   animationOptions: z.record(z.string(), z.unknown()).optional().describe('Animation options'),
@@ -2642,8 +2647,8 @@ export const AgentBatchOperationSchema = z.object({
   generatorParams: z.record(z.string(), z.unknown()).optional().describe('Generator parameters'),
   generatorRegion: GeneratorRegionSchema.optional().describe('Optional sub-region {x, y, width, height} for execute_generator'),
   // Set canvas size fields
-  width: z.number().min(100).max(16384).optional().describe('set_canvas_size: canvas width (100-16384). kpi_card, chart, flow_diagram: the box width'),
-  height: z.number().min(100).max(16384).optional().describe('set_canvas_size: canvas height (100-16384). kpi_card, chart, flow_diagram: the box height'),
+  width: z.number().min(1).max(16384).optional().describe('Box width (set_canvas_size: 100-16384)'),
+  height: z.number().min(1).max(16384).optional().describe('Box height (set_canvas_size: 100-16384)'),
   preset: z.string().optional().describe('Canvas preset for set_canvas_size (e.g. instagram, youtube)'),
   // Keyframe animate fields
   keyframes: z.array(z.object({
@@ -2683,6 +2688,18 @@ export const AgentBatchOperationSchema = z.object({
   startAngle: z.number().optional().describe('ring: degrees of the first item, clockwise from 3 o\'clock (default -90, the top)'),
   orient: z.boolean().optional().describe('ring: turn each item to face out from the centre'),
   period: z.number().optional().describe('ring: seconds for the stagger to travel once round (stagger = period / count)'),
+  // 3D mechanism builder (mechanism_3d)
+  title: z.string().optional().describe('mechanism_3d: technical headline'),
+  subtitle: z.string().optional().describe('mechanism_3d: technical specification subtitle'),
+  theme: z.string().optional().describe('mechanism_3d: visual theme (blueprint_cyan | blueprint | drafting_paper | studio)'),
+  phase: z.string().optional().describe('mechanism_3d: initial phase label'),
+  turnStart: z.number().optional().describe('mechanism_3d: seconds when differential turn begins (default 1.6)'),
+  turnEnd: z.number().optional().describe('mechanism_3d: seconds when differential turn completes (default 2.3)'),
+  camera: z.record(z.string(), z.unknown()).optional().describe('mechanism_3d: camera override { eye, lookAt, fov }'),
+  showCallouts: z.boolean().optional().describe('mechanism_3d: draw projected 2D leader callouts (default true)'),
+  showReadouts: z.boolean().optional().describe('mechanism_3d: draw animated kinematic telemetry bars/readouts (default true)'),
+  parts: z.array(z.record(z.string(), z.unknown())).optional().describe('mechanism_3d: custom mechanical parts array'),
+  drivers: z.record(z.string(), z.unknown()).optional().describe('mechanism_3d: custom kinematic drivers map { nodeId: { rx, ry, rz, ... } }'),
   stagger: z.number().optional().describe('ring, grid, stagger: seconds between one item\'s keyframes and the next'),
   rows: z.number().int().min(1).optional().describe('grid: rows'),
   cols: z.number().int().min(1).optional().describe('grid: columns'),
@@ -2695,14 +2712,23 @@ export const AgentBatchOperationSchema = z.object({
   id: z.string().optional().describe('pattern: pattern identifier'),
   kind: z.enum(PATTERN_KINDS).optional().describe('pattern: phase_wave | stagger | ring | orbit'),
   members: z.lazy(() => PatternMembersSchema).optional().describe('pattern: member ids, names/glob, or tag'),
-  params: z.record(z.string(), z.unknown()).optional().describe('pattern: kind-specific parameters. Macros: kpi_card { label, value, decimals, prefix, suffix, delta, at, bg, accent, viz: { type: ring | dots | bars | sparkline | progress } }; chart { title, xLabels, yUnit, series: [{ name, values, color, dashed, fill, endpointBadge }] }; wordmark { text, fontSize, color, accentColor, layout, eyebrow, tagline, emblem, replaceChar, beats }; flow_diagram { title, nodes: [{ label, sub, color }] } (2 to 6 nodes); ridge_layer { baseY, peaks, crestColor, mistColor, snowColor, biome, fauna, trees, reflect }'),
+  params: z.record(z.string(), z.unknown()).optional().describe('pattern: kind-specific parameters. Macros: kpi_card { label, value, decimals, prefix, suffix, delta, at, bg, accent, viz: { type: ring | dots | bars | sparkline | progress } }; chart { title, xLabels, yUnit, series: [{ name, values, color, dashed, fill, endpointBadge }] }; wordmark { text, fontSize, color, accentColor, layout, eyebrow, tagline, emblem, replaceChar, beats }; flow_diagram { title, nodes: [{ label, sub, color }] } (2 to 6 nodes); ridge_layer { baseY, peaks, crestColor, mistColor, snowColor, biome, fauna, trees, reflect }; parametric_plot { title, subtitle, preset: damped_oscillator | lissajous | spiral | sine_wave, points, damping, omega, turns, tracer, coupled: { type, label, showEquilibrium } }; hud_meter { label, valueLabel, headline, badge, fromPercent, percent, burst: { count, shape, ring, at } }; ui_transition { mode, fromCard, toCard, switchAt }; hardware_panel { title, subtitle, finish, display, knobs, pads, callouts }'),
   window: z.object({
     from: z.number().optional(),
     to: z.number().optional(),
     startTime: z.number().optional(),
     endTime: z.number().optional(),
   }).nullable().optional().describe('pattern: active time window in seconds'),
-}).passthrough().describe('Single batch operation');
+}).passthrough().superRefine((op, ctx) => {
+  if (op.type === 'set_canvas_size') {
+    if (op.width !== undefined && op.width < 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Too small: canvas width must be >= 100' });
+    }
+    if (op.height !== undefined && op.height < 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['height'], message: 'Too small: canvas height must be >= 100' });
+    }
+  }
+}).describe('Single batch operation');
 
 export type AgentBatchOperation = z.infer<typeof AgentBatchOperationSchema>;
 
@@ -2774,6 +2800,14 @@ export type ArrangeInput = z.infer<typeof ArrangeInputSchema>;
  */
 export const AgentBatchExecuteInputSchema = z.object({
   operations: z.array(AgentBatchOperationSchema.superRefine((op, ctx) => {
+    if (op.type === 'set_canvas_size') {
+      if (typeof op.width === 'number' && op.width < 100) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'set_canvas_size width must be >= 100' });
+      }
+      if (typeof op.height === 'number' && op.height < 100) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['height'], message: 'set_canvas_size height must be >= 100' });
+      }
+    }
     // On set_background, color is the background colour (solid or gradient shorthand alias for backgroundColor) and must be valid.
     if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color) && !isGradientString(op.color)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: notAColourMessage(op.color) });

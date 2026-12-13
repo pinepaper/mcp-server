@@ -48,7 +48,7 @@ describe('batch op keys', () => {
   it('BATCH_OP_READS is exactly what each op type\'s code reads', () => {
     const sw = gen.indexOf('switch (op.type)', gen.indexOf('generateBatchOperationCode('));
     const end = gen.indexOf('\n      default:', sw);
-    const cases = [...gen.slice(sw, end).matchAll(/\n      case '([a-z_]+)':/g)].map((m) => ({ name: m[1], at: sw + (m.index ?? 0) }));
+    const cases = [...gen.slice(sw, end).matchAll(/\n      case '([a-z0-9_]+)':/g)].map((m) => ({ name: m[1], at: sw + (m.index ?? 0) }));
     const OP_READ = /\b(?:op|anyOp|o)\.([a-zA-Z_]+)|\(op as [^)]*\)\.([a-zA-Z_]+)/g;
     for (const [type, listed] of Object.entries(BATCH_OP_READS)) {
       const i = cases.findIndex((c) => c.name === type);

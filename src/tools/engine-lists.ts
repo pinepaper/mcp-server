@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main e749a6536c078062529c5c74927a247d7c43ffbc
+ * Source: FxTool origin/main 73c928ad31b7e4323ae70a2b1f55c6f971752cb3
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -16,12 +16,26 @@
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
  *   js/RelationRegistry.js  sha256: dea477ed81ff9357
  *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: fd820f5b2206c4cd
+ *   js/PinePaper.js  sha256: 47a35ed5dece82a6
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
  *   js/GeneratorRegistry.js  sha256: 123d9b046a8355cd
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
+ *   js/core/RenderSurfaces.js  sha256: 2f90379a784e5ff0
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
  */
+
+/** 9 shaders RenderSurfaces.js draws (SHADERS table keys, aliases included). */
+export const SHADER_ITEM_NAMES = [
+  'liquid_metal',
+  'heatmap',
+  'gem_smoke',
+  'water',
+  'sunbeams',
+  'wave_field',
+  'raymarched_room',
+  'room',
+  'ray_marched_room',
+] as const;
 
 /** 53 canvas presets: the keys of canvasPresets.js's presets table, what setCanvasSize looks up. */
 export const ENGINE_CANVAS_PRESETS = [

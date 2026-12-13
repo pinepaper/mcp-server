@@ -4,7 +4,7 @@
  * Self-contained public verification CLI for external agents and CI:
  *   - `--offline` (fast, zero Chrome/ffmpeg):
  *       1. Zero internal-leakage gate (`node scripts/check-internal-leaks.mjs`; optional `--partner-fxtool <dir>`)
- *       2. Slim `minimal` MCP toolkit default (`DEFAULT_TOOLKIT === 'minimal'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
+ *       2. Slim `direct` MCP toolkit default (`DEFAULT_TOOLKIT === 'direct'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
  *       3. `PINEPAPER_TOOLKIT=lane` contract size (`tools/list <= 21,500 B`, contract text `<= 10,000 tok`, 8 tools)
  *       4. `T2` (`<= 3,500 B` / `<= 875 tok`) and `N1–N4` (`< 150 tok` C_total) byte/token + codegen compilation
  *       5. 9-way `anchor` parity (`top-left`, `top`, `top-right`, `left`, `center`, `centre`, `right`, `bottom-left`, `bottom`, `bottom-right` accepted; invalid rejected listing all 9)
@@ -29,7 +29,7 @@ import { runCliCommand } from '../../src/cli/index.js';
 import { createServer } from '../../src/index.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../src/tools/definitions.js';
 import { handleToolCall } from '../../src/tools/handlers.js';
-import { LANE_INSTRUCTIONS, LANE_TOOL_NAMES, laneContractText } from '../../src/tools/lane.js';
+import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, laneContractText } from '../../src/tools/lane.js';
 import { DEFAULT_TOOLKIT, detectVerbosityFromEnvironment, getToolsForToolkit } from '../../src/tools/toolkits.js';
 import { codeGenerator } from '../../src/types/code-generator.js';
 import { CreateItemInputSchema } from '../../src/types/schemas.js';
@@ -124,22 +124,22 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
     const listed = await client.listTools();
     await client.close();
 
-    const expectedDefault = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'minimal');
+    const expectedDefault = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'direct');
     const listedNames = listed.tools.map((t) => t.name);
     const expectedNames = expectedDefault.map((t) => t.name);
     const ok =
-      DEFAULT_TOOLKIT === 'minimal' &&
+      DEFAULT_TOOLKIT === 'direct' &&
       listedNames.length === expectedNames.length &&
       listedNames.every((n, idx) => n === expectedNames[idx]) &&
-      listedNames.length > LANE_TOOL_NAMES.length &&
-      client.getInstructions() !== LANE_INSTRUCTIONS;
+      listedNames.length === DIRECT_TOOL_NAMES.length &&
+      client.getInstructions()!.includes(DIRECT_INSTRUCTIONS);
     record(
-      'slim minimal MCP default',
+      'slim direct MCP default',
       ok,
       `DEFAULT_TOOLKIT=${DEFAULT_TOOLKIT}, tools/list=${listed.tools.length} (expected ${expectedDefault.length}, lane=${LANE_TOOL_NAMES.length})`,
     );
   } catch (e) {
-    record('slim minimal MCP default', false, e instanceof Error ? e.message : String(e));
+    record('slim direct MCP default', false, e instanceof Error ? e.message : String(e));
   } finally {
     if (prevToolkit !== undefined) process.env.PINEPAPER_TOOLKIT = prevToolkit;
     else delete process.env.PINEPAPER_TOOLKIT;

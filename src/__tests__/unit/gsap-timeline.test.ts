@@ -246,6 +246,25 @@ describe('timeline: properties', () => {
     const e = refused({ tweens: [{ to: 'a', vars: { x: 1 }, duration: 2 }, { to: 'a', vars: { x: 5 }, duration: 1, at: 1 }] });
     expect(e[0].message).toContain('cannot overlap');
   });
+  it('auto-clamps sub-5ms floating-point rounding overlaps without cumulative drift', () => {
+    const p1 = plan({
+      tweens: [
+        { to: 'a', from: { x: 0 }, vars: { x: 10 }, duration: 0.0834, at: 0, ease: 'none' },
+        { to: 'a', vars: { x: 20 }, duration: 0.0833, at: 0.0833, ease: 'none' },
+      ],
+    });
+    const keys1 = keysOf(track(p1, 'a'), 'x');
+    expect(keys1.map(([t]) => t)).toEqual([0, 0.0834, 0.1666]);
+
+    const p2 = plan({
+      tweens: [
+        { to: 'a', from: { x: 0 }, vars: { x: 10 }, duration: 0.502, at: 0, ease: 'none' },
+        { to: 'a', vars: { x: 20 }, duration: 0.5, at: 0.5, ease: 'none' },
+      ],
+    });
+    const keys2 = keysOf(track(p2, 'a'), 'x');
+    expect(keys2.map(([t]) => t)).toEqual([0, 0.502, 1]);
+  });
   it('two properties arriving at one time on different eases are kept apart by 1 ms, and that is said', () => {
     const p = plan({ tweens: [{ to: 'a', vars: { x: 10 }, duration: 1, ease: 'none' }, { to: 'a', vars: { opacity: 0 }, duration: 0.5, at: 0.5, ease: 'expo.in' }] });
     const t = track(p, 'a');
@@ -524,6 +543,62 @@ describe('timeline: the bar chart as ONE op', () => {
       tweens: [{ to: 'a', target: 'b', vars: { x: 1 }, duration: 0.5 }],
     } as never);
     expect(conflict.ok).toBe(false);
+  });
+
+  it('holds opacity at 0 from t=0 until just before a delayed cue when created with opacity: 0, without altering default-visible items', () => {
+    const ops = [
+      { type: 'create', itemType: 'circle', position: [640, 380], properties: { radius: 60, opacity: 0, name: 'ripple' } },
+      { type: 'create', itemType: 'circle', position: [640, 380], properties: { radius: 30, name: 'visible_dot' } },
+      {
+        type: 'timeline',
+        tweens: [
+          { to: 'ripple', from: { opacity: 0.9, scale: 0.8 }, vars: { opacity: 0, scale: 5 }, duration: 1.2, at: 2.5 },
+          { to: 'visible_dot', from: { opacity: 0.9 }, vars: { opacity: 0 }, duration: 1.0, at: 2.0 },
+        ],
+      },
+    ];
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+    const p = compiled.plans.get(2)!;
+    expect(keysOf(track(p, 'ripple'), 'opacity')).toEqual([
+      [0, 0, 'linear'],
+      [2.499, 0, 'linear'],
+      [2.5, 0.9, 'linear'],
+      [3.7, 0, 'easeOutQuad'],
+    ]);
+    // Item without opacity: 0 keeps immediateRender behavior on delayed from-tween
+    expect(keysOf(track(p, 'visible_dot'), 'opacity')).toEqual([
+      [2, 0.9, 'linear'],
+      [3, 0, 'easeOutQuad'],
+    ]);
+  });
+
+  it('maps drawProgress alias to trimEnd cleanly', () => {
+    const ops = [
+      { type: 'create', itemType: 'path', properties: { segments: [[100, 200], [400, 200]], strokeColor: '#38bdf8', strokeWidth: 4, trimEnd: 0, name: 'ln' } },
+      { type: 'timeline', tweens: [{ to: 'ln', vars: { drawProgress: 1 }, duration: 1.2, at: 0.2 }] },
+    ];
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+    const p = compiled.plans.get(1)!;
+    expect(keysOf(track(p, 'ln'), 'trimEnd')).toEqual([
+      [0.2, { $rest: 'trimEnd' }, 'linear'],
+      [1.4, 1, 'easeOutQuad'],
+    ]);
+  });
+
+  it('maps dashOffset alias cleanly in timeline properties', () => {
+    const ops = [
+      { type: 'create', itemType: 'line', properties: { from: [100, 200], to: [400, 200], strokeColor: '#38bdf8', strokeWidth: 4, dashArray: [12, 8], name: 'dl' } },
+      { type: 'timeline', tweens: [{ to: 'dl', from: { dashOffset: 0 }, vars: { dashOffset: -40 }, duration: 1.5, at: 0 }] },
+    ];
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+    const p = compiled.plans.get(1)!;
+    expect(keysOf(track(p, 'dl'), 'dashOffset')).toEqual([
+      [0, 0, 'linear'],
+      [1.5, -40, 'easeOutQuad'],
+    ]);
   });
 });
 

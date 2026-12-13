@@ -22,8 +22,9 @@ import {
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
-import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
+import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases, normalizeBatchTimelineOps } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
+import { auditBatchDesignDepth } from './craft-audit.js';
 import {
   CreateItemInputSchema,
   ModifyItemInputSchema,
@@ -2986,7 +2987,7 @@ export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   animate: ['animationOptions', 'animationType', 'itemId'],
   relation: ['relationOptions', 'relationType', 'sourceId', 'targetId', 'update'],
   delete: ['itemId'],
-  group: ['groupName', 'itemIds'],
+  group: ['clipRadius', 'clipRect', 'groupName', 'itemIds', 'pivot'],
   set_background: ['backgroundColor', 'color', 'properties'],
   execute_generator: ['generatorName', 'generatorParams', 'generatorRegion'],
   set_canvas_size: ['height', 'preset', 'width'],
@@ -2994,6 +2995,7 @@ export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   apply_effect: ['effectParams', 'effectType', 'itemId'],
   add_filter: ['filterType', 'itemId', 'itemIds', 'layer', 'namePattern', 'params'],
   pattern: ['action', 'id', 'kind', 'members', 'params', 'window'],
+  mechanism_3d: ['camera', 'drivers', 'duration', 'params', 'parts', 'phase', 'preset', 'showCallouts', 'showReadouts', 'subtitle', 'theme', 'title', 'turnEnd', 'turnStart'],
 };
 /** Hints for the slips that land on a key another op type reads. */
 const BATCH_OP_HINTS: Readonly<Record<string, string>> = {
@@ -3113,7 +3115,8 @@ export async function handleToolCall(
   if (toolName === 'pinepaper_agent_batch_execute') {
     const rawArgs = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
     if (rawArgs.operationsFile !== undefined) {
-      if (rawArgs.operations !== undefined) {
+      const emptyOps = Array.isArray(rawArgs.operations) && rawArgs.operations.length === 0;
+      if (rawArgs.operations !== undefined && !emptyOps) {
         return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile, not both.', {}, { toolName });
       }
       if (typeof rawArgs.operationsFile !== 'string' || !rawArgs.operationsFile.trim()) {
@@ -5610,9 +5613,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         if (!input.operations) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
-        const normalizedOps = normalizeBatchLineAliases(
-          normalizeBatchEasingAliases(
-            normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+        const normalizedOps = normalizeBatchTimelineOps(
+          normalizeBatchLineAliases(
+            normalizeBatchEasingAliases(
+              normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+            ),
           ),
         );
         input.operations = normalizedOps as typeof input.operations;
@@ -5842,6 +5847,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       // whole result, so the agent sees which item and why.
                       return tf && typeof tf === 'object' && !Array.isArray(tf) && (tf as { steadyWidth?: unknown }).steadyWidth === true;
                     }
+                    if (k === 'counter' || k === 'counterText') {
+                      const tf = resObj.tabularFigures;
+                      return !tf || (typeof tf === 'object' && !Array.isArray(tf) && (tf as { steadyWidth?: unknown }).steadyWidth === true);
+                    }
                     if (k === 'font') {
                       const f = resObj.font;
                       return f && typeof f === 'object' && !Array.isArray(f) && (f as { available?: unknown }).available !== false;
@@ -6007,12 +6016,19 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
                 ...(sc?.video ? { video: sc.video } : {}),
               };
+            const craftHints = auditBatchDesignDepth(
+              expanded as ReadonlyArray<Record<string, unknown>>,
+              Number((input.export as Record<string, unknown>)?.duration ?? 4),
+            );
             if (expRes.isError) batchResult.isError = true;
             if (parsedReply) {
               const target = (parsedReply.result && typeof parsedReply.result === 'object'
                 ? parsedReply.result
                 : parsedReply) as Record<string, unknown>;
               target.export = exportSummary;
+              if (craftHints.length > 0) {
+                target.craftHints = craftHints;
+              }
               if (first && first.type === 'text') {
                 first.text = env('PINEPAPER_VERBOSE') === '1'
                   ? JSON.stringify(parsedReply, null, 2)

@@ -53,8 +53,8 @@ describe('every tool a profile points at, that profile lists', () => {
 
   // Closed by construction (getToolsForToolkit follows references), and checked here so
   // the construction is proved rather than assumed — at every verbosity, since descriptions differ by verbosity.
-  it('DEFAULT_TOOLKIT is minimal and well under core and agent; core has no dangling reference at any verbosity', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+  it('DEFAULT_TOOLKIT is direct and well under core and agent; core has no dangling reference at any verbosity', () => {
+    expect(DEFAULT_TOOLKIT).toBe('direct');
     for (const v of ['minimal', 'compact', 'verbose'] as const) {
       const tools = getToolsForVerbosity(v);
       const listed = getToolsForToolkit(tools, 'core');
