@@ -1306,13 +1306,22 @@ function expandHardwarePanel(
   const padsCfg = p.pads === false
     ? null
     : (typeof p.pads === 'number' && Number.isFinite(p.pads)
-      ? ({ rows: p.pads > 8 ? 2 : 1, cols: p.pads > 8 ? Math.ceil(p.pads / 2) : Math.max(1, Math.round(p.pads)) } as Record<string, unknown>)
+      ? ((() => {
+          const pn = Math.max(1, Math.round(p.pads));
+          if (pn >= 48) return { rows: 4, cols: Math.min(16, Math.ceil(pn / 4)) };
+          if (pn >= 24) return { rows: 4, cols: Math.ceil(pn / 4) };
+          if (pn > 8) return { rows: 2, cols: Math.ceil(pn / 2) };
+          return { rows: 1, cols: pn };
+        })() as Record<string, unknown>)
       : ((p.pads && typeof p.pads === 'object' ? p.pads : {}) as Record<string, unknown>));
   const padRows = padsCfg ? Math.max(1, Math.round(num(padsCfg.rows, 2))) : 0;
   const padCols = padsCfg ? Math.max(1, Math.round(num(padsCfg.cols, 8))) : 0;
   if (padRows * padCols > 64) {
     throw new BatchMacroError(`${tag}: hardware_panel pad grid (${padRows}×${padCols}) exceeds limit of 64 pads.`);
   }
+  const jackCount = (p.jacks === false || p.jacks === 0)
+    ? 0
+    : Math.min(8, Math.max(0, Math.round(num(p.jacks, padRows * padCols >= 16 ? 6 : 4))));
 
   const rawCallouts = p.callouts === undefined
     ? [{ label: 'DUAL VCO', target: 'knob', index: 0, side: 'top' }, { label: 'ANALOG FILTER', target: 'knob', index: Math.max(0, knobCount - 2), side: 'top' }]
@@ -1329,7 +1338,7 @@ function expandHardwarePanel(
   const headerH = hasHeader ? 64 : 0;
   const callTopH = hasTopCallouts ? 64 : 16;
   const topReserve = headerH + callTopH;
-  const chH = Math.min(230, Math.max(165, round(h - topReserve - 20)));
+  const chH = Math.min(padRows >= 3 ? 330 : 240, Math.max(170, round(h - topReserve - 20)));
   const chCy = round(pos.y + topReserve + chH * 0.5);
   const chTop = round(chCy - chH * 0.5);
   const chLeft = round(cx - w * 0.5);
@@ -1389,12 +1398,18 @@ function expandHardwarePanel(
     }, `${prefix}-scr-${si}`, { keyframes: fadeInKfs(at + 0.05, 0.3, 0.9), loop: false, timeOffset: 0 });
   });
 
-  // Top control row: OLED screen + rotary knobs
-  const ctrlY = round(chTop + chH * 0.28);
+  // Top control row: OLED screen + rotary knobs + 3.5mm CV/Gate jack bay
+  const ctrlFrac = padRows >= 3 ? 0.24 : 0.28;
+  const ctrlY = round(chTop + chH * ctrlFrac);
   const dispCfg = p.display !== false ? ((p.display && typeof p.display === 'object' ? p.display : {}) as Record<string, unknown>) : null;
-  const dispW = dispCfg ? Math.min(220, Math.round(w * 0.24)) : 0;
-  const dispH = Math.min(76, Math.round(chH * 0.32));
-  const dispCx = round(chLeft + 36 + dispW * 0.5);
+  const dispW = dispCfg ? Math.min(228, Math.round(w * 0.25)) : 0;
+  const dispH = Math.min(82, Math.max(66, Math.round(chH * 0.29)));
+  const dispCx = round(chLeft + 34 + dispW * 0.5);
+  const dispMode = dispCfg
+    ? String(dispCfg.mode ?? (dispCfg.type === 'spectrum'
+      ? 'bars'
+      : ((padRows * padCols >= 16 || /sequencer|drum|eurorack|gate|cv/i.test(`${String(p.title ?? '')} ${String(p.subtitle ?? '')}`)) ? 'gate_cv' : 'bars')))
+    : 'bars';
   if (dispCfg) {
     const dispCol = String(dispCfg.color ?? accent);
     const bars = Math.max(6, Math.min(20, Math.round(num(dispCfg.bars, 14))));
@@ -1407,38 +1422,98 @@ function expandHardwarePanel(
     element(out, slots, tag, 'oled-tally', 'circle', { x: oledLeft + 13, y: oledTop + 12 }, {
       radius: 3.5, fillColor: '#ef4444', strokeWidth: 0, opacity: 0,
     }, `${prefix}-tally`, {
-      keyframes: livingPulseKfs(at + 0.2, at + dur, 0.55, 1, 0.9, 1.35), loop: false, timeOffset: 0,
+      keyframes: livingPulseKfs(at + 0.2, Math.max(at + dur, 3.8), 0.55, 1, 0.9, 1.35), loop: false, timeOffset: 0,
     });
-    element(out, slots, tag, 'oled-hdr', 'text', { x: oledLeft + 23, y: oledTop + 7 }, {
-      content: String(dispCfg.label ?? 'PGM 1 · LIVE'), fontSize: 10, fontWeight: 'bold', letterSpacing: 1,
+    element(out, slots, tag, 'oled-hdr', 'text', { x: oledLeft + 23, y: oledTop + 6 }, {
+      content: String(dispCfg.label ?? (dispMode === 'gate_cv' ? '124 BPM · GATE/CV' : 'PGM 1 · LIVE')),
+      fontSize: 11, fontWeight: 'bold', letterSpacing: 1,
       color: '#e2e8f0', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
     }, `${prefix}-ohdr`, { keyframes: fadeInKfs(at + 0.14, 0.25, 0.95), loop: false, timeOffset: 0 });
 
-    const bPad = 12;
-    const step = (dispW - bPad * 2) / bars;
-    const bw = Math.max(3, round(step * 0.58));
-    const oledBottom = round(ctrlY + dispH * 0.5 - 7);
-    for (let bi = 0; bi < bars; bi++) {
-      const bx = round(dispCx - dispW * 0.5 + bPad + step * (bi + 0.5));
-      const baseH = Math.max(8, Math.round((dispH - 28) * (0.35 + 0.55 * Math.abs(Math.sin(bi * 0.72 + 0.4)))));
-      const kfs = [
-        { time: 0, properties: { opacity: 0, scaleY: 0.4 } },
-        { time: round(at + 0.15, 3), properties: { opacity: 1, scaleY: 1 }, easing: 'easeOutCubic' },
-        { time: round(at + dur * 0.34, 3), properties: { opacity: 1, scaleY: round(0.45 + 0.55 * ((bi % 3) / 2), 2) }, easing: 'easeInOutSine' },
-        { time: round(at + dur * 0.66, 3), properties: { opacity: 1, scaleY: 1.15 }, easing: 'easeInOutSine' },
-        { time: round(at + dur, 3), properties: { opacity: 1, scaleY: round(0.55 + 0.45 * (((bi + 1) % 3) / 2), 2) }, easing: 'easeInOutSine' },
-      ];
-      element(out, slots, tag, `bar-${bi}`, 'rectangle', { x: bx, y: round(oledBottom - baseH * 0.5) }, {
-        width: bw, height: baseH, cornerRadius: 2, fillColor: dispCol, strokeWidth: 0, opacity: 0,
-      }, `${prefix}-ob-${bi}`, { keyframes: kfs, loop: false, timeOffset: 0 });
+    if (dispMode === 'gate_cv') {
+      const gx0 = round(oledLeft + 12);
+      const gw = round(dispW - 24);
+      const gateHiY = round(oledTop + 26);
+      const gateLoY = round(oledTop + 42);
+      const gateStep = gw / 8;
+      const gateDParts: string[] = [];
+      for (let gi = 0; gi < 8; gi++) {
+        const sx0 = round(gx0 + gi * gateStep);
+        const sxOn = round(sx0 + gateStep * (gi % 2 === 0 ? 0.58 : 0.36));
+        const sx1 = round(gx0 + (gi + 1) * gateStep);
+        gateDParts.push(`${gi === 0 ? 'M' : 'L'} ${sx0} ${gateLoY} L ${sx0} ${gateHiY} L ${sxOn} ${gateHiY} L ${sxOn} ${gateLoY} L ${sx1} ${gateLoY}`);
+      }
+      element(out, slots, tag, 'oled-gate', 'path', null, {
+        pathData: gateDParts.join(' '), fillColor: null, strokeColor: dispCol, strokeWidth: 2, strokeJoin: 'round', opacity: 0,
+      }, `${prefix}-ogate`, {
+        keyframes: [
+          { time: 0, properties: { opacity: 0, trimEnd: 0 } },
+          { time: round(at + 0.15, 3), properties: { opacity: 1, trimEnd: 0 } },
+          { time: round(at + 0.75, 3), properties: { opacity: 1, trimEnd: 1 }, easing: 'easeOutCubic' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+      const cvMidY = round(oledTop + dispH - 17);
+      const cvPts: number[][] = [];
+      for (let ci = 0; ci <= 12; ci++) {
+        const f = ci / 12;
+        cvPts.push([round(gx0 + gw * f), round(cvMidY - Math.sin(f * Math.PI * 3.5 + 0.4) * 9)]);
+      }
+      element(out, slots, tag, 'oled-cv', 'path', null, {
+        segments: cvPts, closed: false, smooth: true, strokeColor: '#38bdf8', strokeWidth: 1.8, opacity: 0,
+      }, `${prefix}-ocv`, {
+        keyframes: [
+          { time: 0, properties: { opacity: 0, trimEnd: 0 } },
+          { time: round(at + 0.2, 3), properties: { opacity: 0.95, trimEnd: 0 } },
+          { time: round(at + 0.85, 3), properties: { opacity: 0.95, trimEnd: 1 }, easing: 'easeOutCubic' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+      // Sweeping OLED vertical playhead cursor across the trace
+      element(out, slots, tag, 'oled-sweep', 'line', null, {
+        from: [0, round(-(dispH - 28) * 0.5)], to: [0, round((dispH - 28) * 0.5)],
+        strokeColor: '#f8fafc', strokeWidth: 1.4, opacity: 0,
+      }, `${prefix}-osweep`, {
+        keyframes: [
+          { time: 0, properties: { x: gx0, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0 } },
+          { time: round(at + 0.25, 3), properties: { x: gx0, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0.85 } },
+          { time: 1.95, properties: { x: gx0 + gw, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0.85 }, easing: 'linear' },
+          { time: 2.0, properties: { x: gx0, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0.15 } },
+          { time: 2.05, properties: { x: gx0, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0.85 } },
+          { time: 3.8, properties: { x: gx0 + gw, y: round(oledTop + 22 + (dispH - 28) * 0.5), opacity: 0.85 }, easing: 'linear' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+    } else {
+      const bPad = 12;
+      const step = (dispW - bPad * 2) / bars;
+      const bw = Math.max(3, round(step * 0.58));
+      const oledBottom = round(ctrlY + dispH * 0.5 - 7);
+      for (let bi = 0; bi < bars; bi++) {
+        const bx = round(dispCx - dispW * 0.5 + bPad + step * (bi + 0.5));
+        const baseH = Math.max(8, Math.round((dispH - 28) * (0.35 + 0.55 * Math.abs(Math.sin(bi * 0.72 + 0.4)))));
+        const kfs = [
+          { time: 0, properties: { opacity: 0, scaleY: 0.4 } },
+          { time: round(at + 0.15, 3), properties: { opacity: 1, scaleY: 1 }, easing: 'easeOutCubic' },
+          { time: round(at + dur * 0.34, 3), properties: { opacity: 1, scaleY: round(0.45 + 0.55 * ((bi % 3) / 2), 2) }, easing: 'easeInOutSine' },
+          { time: round(at + dur * 0.66, 3), properties: { opacity: 1, scaleY: 1.15 }, easing: 'easeInOutSine' },
+          { time: round(Math.max(at + dur, 3.8), 3), properties: { opacity: 1, scaleY: round(0.55 + 0.45 * (((bi + 1) % 3) / 2), 2) }, easing: 'easeInOutSine' },
+        ];
+        element(out, slots, tag, `bar-${bi}`, 'rectangle', { x: bx, y: round(oledBottom - baseH * 0.5) }, {
+          width: bw, height: baseH, cornerRadius: 2, fillColor: dispCol, strokeWidth: 0, opacity: 0,
+        }, `${prefix}-ob-${bi}`, { keyframes: kfs, loop: false, timeOffset: 0 });
+      }
     }
   }
 
-  // Calibrated rotary knobs with 270 deg tick arcs
-  const knobStartX = dispCfg ? round(dispCx + dispW * 0.5 + 48) : round(chLeft + 68);
-  const knobSpan = Math.max(120, round(chLeft + w - 48 - knobStartX));
+  // Calibrated rotary knobs with 270 deg tick arcs + right-edge 3.5mm CV/Gate jack bay
+  const jackCols = jackCount > 0 ? Math.ceil(jackCount / 2) : 0;
+  const jackStripW = jackCount > 0 ? jackCols * 30 + 26 : 0;
+  const knobStartX = dispCfg ? round(dispCx + dispW * 0.5 + 44) : round(chLeft + 68);
+  const knobEndX = round(chLeft + w - 58 - jackStripW);
+  const knobSpan = Math.max(110, round(knobEndX - knobStartX));
   const knobStep = knobCount > 1 ? knobSpan / (knobCount - 1) : 0;
-  const knobR = Math.min(24, Math.max(13, Math.round((knobStep || 90) * 0.27)));
+  const knobR = Math.min(23, Math.max(13, Math.round((knobStep || 90) * 0.27)));
   const knobPts: Pt[] = [];
   const arcPath = (cxA: number, cyA: number, radA: number, aStart: number, aEnd: number, segs = 16) => {
     const pts: string[] = [];
@@ -1495,50 +1570,117 @@ function expandHardwarePanel(
     });
   }
 
-  // Pad grid with top LED bars and crisp macro/bank labels (preserve exact ${prefix}-pad-r-c names!)
+  // 3.5mm CV / Gate patchbay jacks
+  if (jackCount > 0) {
+    const jBayW = jackCols * 30 + 18;
+    const jBayH = Math.min(dispH + 8, 78);
+    const jBayCx = round(chLeft + w - 26 - jBayW * 0.5);
+    element(out, slots, tag, 'jack-bay', 'rectangle', { x: jBayCx, y: ctrlY }, {
+      width: jBayW, height: jBayH, cornerRadius: 6, fillColor: '#0f172a', strokeColor: '#475569', strokeWidth: 1.2, opacity: 0,
+    }, `${prefix}-jbay`, { keyframes: fadeInKfs(at + 0.1, 0.28, 0.94), loop: false, timeOffset: 0 });
+    element(out, slots, tag, 'jack-lbl', 'text', { x: jBayCx, y: round(ctrlY - jBayH * 0.5 + 7) }, {
+      content: 'CV / GATE', fontSize: 11, fontWeight: 'bold', letterSpacing: 1, color: '#94a3b8', fontFamily, justification: 'center', opacity: 0,
+    }, `${prefix}-jlbl`, { keyframes: fadeInKfs(at + 0.12, 0.25, 0.9), loop: false, timeOffset: 0 });
+    for (let ji = 0; ji < jackCount; ji++) {
+      const jr = Math.floor(ji / jackCols);
+      const jc = ji % jackCols;
+      const jx = round(jBayCx - ((jackCols - 1) * 30) * 0.5 + jc * 30);
+      const jy = round(ctrlY + 7 + (jr === 0 ? -12 : 13));
+      element(out, slots, tag, `jack-nut-${ji}`, 'circle', { x: jx, y: jy }, {
+        radius: 8, fillColor: '#cbd5e1', strokeColor: '#475569', strokeWidth: 1.5, opacity: 0,
+      }, `${prefix}-jn-${ji}`, { keyframes: fadeInKfs(at + 0.12 + ji * 0.02, 0.25, 1), loop: false, timeOffset: 0 });
+      element(out, slots, tag, `jack-hole-${ji}`, 'circle', { x: jx, y: jy }, {
+        radius: 4.2, fillColor: '#020617', strokeColor: '#64748b', strokeWidth: 1, opacity: 0,
+      }, `${prefix}-jh-${ji}`, { keyframes: fadeInKfs(at + 0.12 + ji * 0.02, 0.25, 1), loop: false, timeOffset: 0 });
+    }
+  }
+
+  // Pad grid with top LED bars and sweeping sequencer playhead (preserve exact ${prefix}-pad-r-c names!)
   const padCenters: Pt[] = [];
   if (padsCfg && padRows > 0 && padCols > 0) {
-    const padColsPalette = Array.isArray(padsCfg.colors) && padsCfg.colors.length
+    const customPalette = Array.isArray(padsCfg.colors) && padsCfg.colors.length
       ? padsCfg.colors.map(String)
-      : ['#431407', '#7c2d12', '#9a3412', '#c2410c', '#ea580c', '#f97316', '#fb923c', '#fdba74'];
+      : null;
     const customLabels = Array.isArray(padsCfg.labels) ? padsCfg.labels.map(String) : null;
-    const pTop = round(chTop + chH * 0.54);
-    const pBot = round(chTop + chH - 20);
-    const availW = w - 80;
+    const isDenseGrid = padRows * padCols >= 32;
+    const pTop = round(chTop + chH * (padRows >= 3 ? 0.44 : 0.54));
+    const pBot = round(chTop + chH - 18);
+    const availW = w - 72;
     const availH = Math.max(48, pBot - pTop);
-    const gapX = 12;
-    const gapY = 10;
+    const gapX = isDenseGrid ? 5 : 12;
+    const gapY = isDenseGrid ? 5 : 10;
     const pw = round((availW - gapX * (padCols - 1)) / padCols);
-    const ph = Math.min(44, round((availH - gapY * (padRows - 1)) / padRows));
+    const ph = Math.min(isDenseGrid ? 38 : 44, round((availH - gapY * (padRows - 1)) / padRows));
+    const gridLeft = round(chLeft + 36);
+    const seqEnd = Math.max(at + dur, 3.8);
+    const stepColors = [accent, '#38bdf8', '#fbbf24', '#34d399'];
     for (let r = 0; r < padRows; r++) {
       for (let c = 0; c < padCols; c++) {
-        const px = round(chLeft + 40 + pw * 0.5 + c * (pw + gapX));
+        const px = round(gridLeft + pw * 0.5 + c * (pw + gapX));
         const py = round(pTop + ph * 0.5 + r * (ph + gapY));
         padCenters.push({ x: px, y: py });
-        const fill = padColsPalette[(c + r * 2) % padColsPalette.length]!;
-        const tWave = round(at + 0.3 + c * 0.14 + r * 0.08, 3);
+        const isActiveStep = (c % 4 === 0) || ((r * 3 + c) % 5 === 0);
+        const stepAccent = customPalette ? customPalette[(c + r * 2) % customPalette.length]! : stepColors[r % stepColors.length]!;
+        const padFill = customPalette
+          ? stepAccent
+          : (isActiveStep ? '#293548' : '#161e2e');
+        const padStroke = isActiveStep ? stepAccent : '#334155';
         const padIdx = r * padCols + c + 1;
+        const cFrac = padCols > 1 ? c / (padCols - 1) : 0;
+        const tPulsePeak = round(Math.max(at + 0.22, Math.min(seqEnd - 0.35, at + 0.35 + cFrac * (seqEnd - at - 0.7))), 3);
+        const tPulseMid = round(tPulsePeak + 0.16, 3);
+        const tPulseEnd = round(Math.max(tPulseMid + 0.16, seqEnd), 3);
         element(out, slots, tag, `pad-${r}-${c}`, 'rectangle', { x: px, y: py }, {
-          width: pw, height: ph, cornerRadius: 6, fillColor: fill, strokeColor: '#1e293b', strokeWidth: 2, opacity: 0,
+          width: pw, height: ph, cornerRadius: isDenseGrid ? 4 : 6,
+          fillColor: padFill, strokeColor: padStroke, strokeWidth: isActiveStep ? 1.8 : 1.2, opacity: 0,
         }, `${prefix}-pad-${r}-${c}`, {
           keyframes: [
             { time: 0, properties: { opacity: 0, scale: 0.94 } },
-            { time: round(at + 0.12, 3), properties: { opacity: 0.88, scale: 1 }, easing: 'easeOutCubic' },
-            { time: round(tWave + 0.15, 3), properties: { opacity: 1, scale: 1.05 }, easing: 'easeOutCubic' },
-            { time: round(tWave + 0.55, 3), properties: { opacity: 0.92, scale: 1 }, easing: 'easeOutCubic' },
-            { time: round(at + dur, 3), properties: { opacity: (c + r) % 2 === 0 ? 1 : 0.86, scale: 1 }, easing: 'easeInOutSine' },
+            { time: round(at + 0.14, 3), properties: { opacity: isActiveStep ? 0.95 : 0.82, scale: 1 }, easing: 'easeOutCubic' },
+            { time: tPulsePeak, properties: { opacity: 1, scale: 1.07 }, easing: 'easeOutCubic' },
+            { time: tPulseMid, properties: { opacity: isActiveStep ? 0.95 : 0.84, scale: 1 }, easing: 'easeOutCubic' },
+            { time: tPulseEnd, properties: { opacity: isActiveStep ? 0.96 : 0.84, scale: 1 }, easing: 'linear' },
           ],
           loop: false, timeOffset: 0,
         });
-        element(out, slots, tag, `pled-${r}-${c}`, 'rectangle', { x: px, y: round(py - ph * 0.5 + 4) }, {
-          width: Math.max(12, pw - 14), height: 2.5, cornerRadius: 1, fillColor: accent, strokeWidth: 0, opacity: 0,
-        }, `${prefix}-pled-${r}-${c}`, { keyframes: fadeInKfs(at + 0.18 + c * 0.04, 0.25, 0.85), loop: false, timeOffset: 0 });
-        element(out, slots, tag, `plbl-${r}-${c}`, 'text', { x: px, y: round(py + 2) }, {
-          content: customLabels?.[padIdx - 1] ?? `M${padIdx}`, fontSize: 10, fontWeight: 'bold',
-          color: '#f8fafc', fontFamily, justification: 'center', opacity: 0,
-        }, `${prefix}-plbl-${r}-${c}`, { keyframes: fadeInKfs(at + 0.16, 0.25, 0.9), loop: false, timeOffset: 0 });
+        element(out, slots, tag, `pled-${r}-${c}`, 'rectangle', { x: px, y: round(py - ph * 0.5 + 3.5) }, {
+          width: Math.max(8, pw - (isDenseGrid ? 10 : 14)), height: isDenseGrid ? 3 : 2.5,
+          cornerRadius: 1, fillColor: isActiveStep ? stepAccent : '#475569', strokeWidth: 0, opacity: 0,
+        }, `${prefix}-pled-${r}-${c}`, {
+          keyframes: [
+            { time: 0, properties: { opacity: 0 } },
+            { time: round(at + 0.18, 3), properties: { opacity: isActiveStep ? 0.92 : 0.45 }, easing: 'easeOutCubic' },
+            { time: tPulsePeak, properties: { opacity: 1 }, easing: 'linear' },
+            { time: tPulseEnd, properties: { opacity: isActiveStep ? 0.88 : 0.45 }, easing: 'linear' },
+          ],
+          loop: false, timeOffset: 0,
+        });
+        if (!isDenseGrid || customLabels) {
+          element(out, slots, tag, `plbl-${r}-${c}`, 'text', { x: px, y: round(py + 2) }, {
+            content: customLabels?.[padIdx - 1] ?? `M${padIdx}`, fontSize: isDenseGrid ? 8 : 10, fontWeight: 'bold',
+            color: '#f8fafc', fontFamily, justification: 'center', opacity: 0,
+          }, `${prefix}-plbl-${r}-${c}`, { keyframes: fadeInKfs(at + 0.16, 0.25, 0.9), loop: false, timeOffset: 0 });
+        }
       }
     }
+    // Live sweeping step-sequencer playhead highlight across columns
+    const seqH = round(padRows * ph + (padRows - 1) * gapY + 8);
+    const seqCy = round(pTop + (seqH - 8) * 0.5);
+    const xStart = round(gridLeft + pw * 0.5);
+    const xEnd = round(gridLeft + pw * 0.5 + (padCols - 1) * (pw + gapX));
+    element(out, slots, tag, 'seq-playhead', 'rectangle', { x: xStart, y: seqCy }, {
+      width: Math.max(10, pw + 4), height: seqH, cornerRadius: 5,
+      fillColor: accent, blendMode: 'screen', strokeColor: '#f8fafc', strokeWidth: 1.5, opacity: 0,
+    }, `${prefix}-seqcur`, {
+      keyframes: [
+        { time: 0, properties: { x: xStart, opacity: 0 } },
+        { time: round(at + 0.25, 3), properties: { x: xStart, opacity: 0.24 }, easing: 'easeOutCubic' },
+        { time: round(seqEnd * 0.54, 3), properties: { x: xEnd, opacity: 0.28 }, easing: 'linear' },
+        { time: round(seqEnd * 0.56, 3), properties: { x: xStart, opacity: 0.24 }, easing: 'linear' },
+        { time: round(seqEnd, 3), properties: { x: xEnd, opacity: 0.26 }, easing: 'linear' },
+      ],
+      loop: false, timeOffset: 0,
+    });
   }
 
   // Elbow L-bracket callout tags with target halo
@@ -1855,11 +1997,11 @@ function expandStepCards(
       });
     }
     element(out, slots, tag, 'title', 'text', { x: tx, y: round(bodyTop) }, {
-      content: p.title, fontSize: isSpot ? spotFontSize : 30, fontWeight: '800', color: '#f8fafc', fontFamily,
+      content: p.title, fontSize: layout === 'compare' ? 38 : (isSpot ? spotFontSize : 30), fontWeight: '800', color: '#f8fafc', fontFamily,
       anchor: isSpot ? 'center' : 'top-left',
       justification: isSpot ? 'center' : 'left', opacity: 0,
     }, `${prefix}-ttl`, { keyframes: fadeInKfs(at, 0.3, 1), loop: false, timeOffset: 0 });
-    bodyTop += isSpot ? 48 : 38;
+    bodyTop += layout === 'compare' ? 46 : (isSpot ? 48 : 38);
     if (layout === 'compare') {
       element(out, slots, tag, 'title-rule', 'line', null, {
         from: [pos.x, round(bodyTop)], to: [round(pos.x + w), round(bodyTop)],
@@ -1888,7 +2030,7 @@ function expandStepCards(
   const calloutText = typeof p.callout === 'string' && p.callout
     ? p.callout
     : (typeof p.cta === 'string' && p.cta ? p.cta : null);
-  const calloutReserve = calloutText ? 64 : 8;
+  const calloutReserve = calloutText ? (layout === 'compare' ? 86 : 64) : 8;
   const contentTop = round(bodyTop + 12);
   const contentH = Math.max(180, round(pos.y + h - contentTop - calloutReserve));
   const n = rawSteps.length;
@@ -2007,10 +2149,11 @@ function expandStepCards(
       }, `${prefix}-cht-${si}`, { keyframes: chipKfs, loop: false, timeOffset: 0 });
     });
   } else if (layout === 'compare') {
-    const colGap = 28;
+    const colGap = 32;
     const cols = Math.min(2, n);
     const colW = round((w - colGap * (cols - 1)) / cols);
     const colCy = round(contentTop + contentH * 0.5);
+    const cmpEnd = Math.max(at + dur, 3.8);
     rawSteps.slice(0, 2).forEach((rawS, ci) => {
       const s = (rawS && typeof rawS === 'object' ? rawS : { title: String(rawS) }) as Record<string, unknown>;
       const colLeft = round(pos.x + ci * (colW + colGap));
@@ -2018,16 +2161,25 @@ function expandStepCards(
       const isAfter = ci === 1;
       const colAccent = String(s.accent ?? (isAfter ? secondary : '#f87171'));
       const tCol = round(at + 0.12 + ci * 0.32, 3);
+      if (isAfter) {
+        element(out, slots, tag, 'col-glow', 'circle', { x: colCx, y: colCy }, {
+          radius: round(Math.max(colW, contentH) * 0.45), fillColor: `radial(circle, ${colAccent}, transparent)`,
+          blendMode: 'screen', strokeWidth: 0, opacity: 0,
+        }, `${prefix}-cglow`, { keyframes: livingPulseKfs(tCol + 0.2, cmpEnd, 0.12, 0.22, 0.96, 1.04), loop: false, timeOffset: 0 });
+      }
       element(out, slots, tag, `col-${ci}`, 'rectangle', { x: colCx, y: colCy }, {
         width: colW, height: contentH, cornerRadius: 18,
-        fillColor: isAfter ? cardBg : 'rgba(15,23,42,0.72)', strokeColor: colAccent, strokeWidth: isAfter ? 2 : 1.2, opacity: 0,
+        fillColor: isAfter ? depthCardFill(cardBg) : 'rgba(15,23,42,0.78)', strokeColor: colAccent, strokeWidth: isAfter ? 2 : 1.2, opacity: 0, ...ELEVATION_SHADOW,
       }, `${prefix}-c-${ci}`, { keyframes: fadeInKfs(tCol, 0.35, 0.96), loop: false, timeOffset: 0 });
+      element(out, slots, tag, `col-bar-${ci}`, 'rectangle', { x: colCx, y: round(contentTop + 2) }, {
+        width: Math.max(40, colW - 36), height: 4, cornerRadius: 2, fillColor: colAccent, strokeWidth: 0, opacity: 0,
+      }, `${prefix}-cbar-${ci}`, { keyframes: fadeInKfs(tCol + 0.05, 0.28, 0.95), loop: false, timeOffset: 0 });
       element(out, slots, tag, `col-ttl-${ci}`, 'text', { x: round(colLeft + 24), y: round(contentTop + 22) }, {
-        content: String(s.title ?? `Column ${ci + 1}`), fontSize: 21, fontWeight: 'bold', color: colAccent,
+        content: String(s.title ?? `Column ${ci + 1}`), fontSize: 22, fontWeight: '800', color: colAccent,
         fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
       }, `${prefix}-ct-${ci}`, { keyframes: fadeInKfs(tCol + 0.08, 0.3, 1), loop: false, timeOffset: 0 });
 
-      const divY = round(contentTop + 62);
+      const divY = round(contentTop + 60);
       element(out, slots, tag, `col-div-${ci}`, 'line', null, {
         from: [round(colLeft + 24), divY], to: [round(colLeft + colW - 24), divY], strokeColor: colAccent, strokeWidth: 2, opacity: 0.6,
       }, `${prefix}-cd-${ci}`, {
@@ -2040,26 +2192,135 @@ function expandStepCards(
       });
 
       const bullets = extractStepBullets(s);
-      const rowSpan = Math.max(40, contentH - 96);
-      const rowStep = Math.min(60, round(rowSpan / Math.max(1, bullets.length)));
+      const showMiniViz = contentH >= 290 && bullets.length <= 4;
+      const vizReserve = showMiniViz ? 124 : 0;
+      const rowSpan = Math.max(40, contentH - 96 - vizReserve);
+      const rowStep = Math.min(54, round(rowSpan / Math.max(1, bullets.length)));
       bullets.forEach((b, bi) => {
-        const ry = round(contentTop + 88 + bi * rowStep);
-        const tb = round(tCol + 0.25 + bi * 0.16, 3);
+        const ry = round(contentTop + 82 + bi * rowStep);
+        const tb = round(tCol + 0.22 + bi * 0.14, 3);
         element(out, slots, tag, `dot-${ci}-${bi}`, 'circle', { x: round(colLeft + 32), y: round(ry + 10) }, {
           radius: 5, fillColor: colAccent, strokeWidth: 0, opacity: 0,
         }, `${prefix}-d-${ci}-${bi}`, { keyframes: fadeInKfs(tb, 0.24, 1), loop: false, timeOffset: 0 });
         element(out, slots, tag, `row-${ci}-${bi}`, 'text', { x: round(colLeft + 48), y: ry }, {
-          content: b, fontSize: 18, color: isAfter ? '#f8fafc' : '#cbd5e1', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          content: b, fontSize: 17, color: isAfter ? '#f8fafc' : '#cbd5e1',
+          maxWidth: Math.max(120, colW - 72), fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
         }, `${prefix}-r-${ci}-${bi}`, { keyframes: fadeInKfs(tb, 0.28, 1), loop: false, timeOffset: 0 });
         if (bi < bullets.length - 1) {
-          const lineY = round(ry + Math.min(38, rowStep * 0.62));
+          const lineY = round(ry + Math.min(34, rowStep * 0.64));
           element(out, slots, tag, `row-hr-${ci}-${bi}`, 'line', null, {
             from: [round(colLeft + 24), lineY], to: [round(colLeft + colW - 24), lineY],
             strokeColor: 'rgba(148,163,184,0.16)', strokeWidth: 1, opacity: 0,
           }, `${prefix}-hr-${ci}-${bi}`, { keyframes: fadeInKfs(tb + 0.04, 0.22, 1), loop: false, timeOffset: 0 });
         }
       });
+
+      if (showMiniViz) {
+        const vx = round(colLeft + 24);
+        const vw = round(colW - 48);
+        const vh = 94;
+        const vy = round(contentTop + contentH - vh - 20);
+        const vCx = round(vx + vw * 0.5);
+        const vCy = round(vy + vh * 0.5);
+        const tViz = round(tCol + 0.35, 3);
+        element(out, slots, tag, `mviz-box-${ci}`, 'rectangle', { x: vCx, y: vCy }, {
+          width: vw, height: vh, cornerRadius: 10, fillColor: 'rgba(2,6,23,0.68)',
+          strokeColor: isAfter ? colAccent : 'rgba(148,163,184,0.24)', strokeWidth: 1.2, opacity: 0,
+        }, `${prefix}-mv-${ci}`, { keyframes: fadeInKfs(tViz, 0.3, 0.96), loop: false, timeOffset: 0 });
+
+        const colTxt = `${String(s.title ?? '')} ${bullets.join(' ')} ${String(p.title ?? '')}`;
+        const hasValues = Array.isArray(s.values) && s.values.length >= 2;
+        const wantsCurve = hasValues || isAfter || /graph|telemetry|live|forecast|trend|curve|ai/i.test(colTxt);
+        const wantsSheet = !hasValues && !isAfter && /spreadsheet|static|manual|table|legacy|snapshot|excel|csv/i.test(colTxt);
+        if (wantsSheet) {
+          // Clean muted legacy spreadsheet wireframe
+          const rows = 4;
+          const colsG = 4;
+          for (let rr = 0; rr <= rows; rr++) {
+            const gy = round(vy + 22 + ((vh - 34) * rr) / rows);
+            element(out, slots, tag, `mgrid-h-${ci}-${rr}`, 'line', null, {
+              from: [vx + 16, gy], to: [vx + vw - 16, gy],
+              strokeColor: rr === 1 ? 'rgba(248,113,113,0.38)' : 'rgba(148,163,184,0.22)', strokeWidth: 1, opacity: 0,
+            }, `${prefix}-mgh-${ci}-${rr}`, { keyframes: fadeInKfs(tViz + 0.08 + rr * 0.04, 0.25, 0.9), loop: false, timeOffset: 0 });
+          }
+          for (let cc = 0; cc <= colsG; cc++) {
+            const gx = round(vx + 16 + ((vw - 32) * cc) / colsG);
+            element(out, slots, tag, `mgrid-v-${ci}-${cc}`, 'line', null, {
+              from: [gx, vy + 22], to: [gx, vy + vh - 12],
+              strokeColor: 'rgba(148,163,184,0.18)', strokeWidth: 1, opacity: 0,
+            }, `${prefix}-mgv-${ci}-${cc}`, { keyframes: fadeInKfs(tViz + 0.08 + cc * 0.04, 0.25, 0.85), loop: false, timeOffset: 0 });
+          }
+          element(out, slots, tag, `mgrid-lbl-${ci}`, 'text', { x: vx + 18, y: vy + 5 }, {
+            content: 'STATIC SNAPSHOT · STALE', fontSize: 11, fontWeight: 'bold', letterSpacing: 1, color: '#94a3b8',
+            fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-mgl-${ci}`, { keyframes: fadeInKfs(tViz + 0.15, 0.25, 0.8), loop: false, timeOffset: 0 });
+        } else if (wantsCurve) {
+          const rawV = hasValues ? (s.values as unknown[]).map((v) => num(v, 0)) : [22, 34, 29, 48, 44, 68, 86, 94];
+          const minV = Math.min(...rawV);
+          const maxV = Math.max(minV + 1, ...rawV);
+          const cPts = rawV.map((v, vi) => [
+            round(vx + 18 + ((vw - 36) * vi) / Math.max(1, rawV.length - 1)),
+            round(vy + vh - 14 - ((vh - 38) * (v - minV)) / (maxV - minV)),
+          ]);
+          const smoothMini = catmullRomPoints(cPts, 4);
+          const tDraw0 = round(tViz + 0.1, 3);
+          const tDraw1 = round(Math.max(tDraw0 + 0.7, Math.min(cmpEnd - 0.6, tDraw0 + 1.5)), 3);
+          element(out, slots, tag, `mcurve-lbl-${ci}`, 'text', { x: vx + 16, y: vy + 5 }, {
+            content: isAfter ? 'LIVE TELEMETRY STREAM' : 'BASELINE SIGNAL', fontSize: 11, fontWeight: 'bold', letterSpacing: 1,
+            color: colAccent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+          }, `${prefix}-mcl-${ci}`, { keyframes: fadeInKfs(tViz + 0.08, 0.25, 0.95), loop: false, timeOffset: 0 });
+          element(out, slots, tag, `mcurve-${ci}`, 'path', null, {
+            segments: smoothMini, closed: false, smooth: false, strokeColor: colAccent, strokeWidth: 2.6, strokeCap: 'round', opacity: 0,
+          }, `${prefix}-mc-${ci}`, {
+            keyframes: [
+              { time: 0, properties: { opacity: 0, trimEnd: 0 } },
+              { time: tDraw0, properties: { opacity: 1, trimEnd: 0 } },
+              { time: tDraw1, properties: { opacity: 1, trimEnd: 1 }, easing: 'easeOutCubic' },
+            ],
+            loop: false, timeOffset: 0,
+          });
+          if (smoothMini.length >= 2) {
+            const mp0 = smoothMini[0]!;
+            const mKfs: Array<{ time: number; properties: Record<string, unknown>; easing?: string }> = [
+              { time: 0, properties: { x: mp0[0]!, y: mp0[1]!, opacity: 0 } },
+              { time: tDraw0, properties: { x: mp0[0]!, y: mp0[1]!, opacity: 0 } },
+            ];
+            for (let mi = 0; mi <= 6; mi++) {
+              const frac = mi / 6;
+              const u = 1 - Math.pow(1 - frac, 3);
+              const idx = Math.min(smoothMini.length - 1, Math.round(u * (smoothMini.length - 1)));
+              const pt = smoothMini[idx]!;
+              const tt = round(tDraw0 + Math.max(0.02, frac * (tDraw1 - tDraw0)), 3);
+              if (tt > mKfs[mKfs.length - 1]!.time + 0.004) mKfs.push({ time: tt, properties: { x: pt[0]!, y: pt[1]!, opacity: 1 }, easing: 'linear' });
+            }
+            const midScan = smoothMini[Math.max(1, Math.floor(smoothMini.length * 0.65))]!;
+            const endScan = smoothMini[smoothMini.length - 1]!;
+            if (cmpEnd > tDraw1 + 0.3) {
+              mKfs.push({ time: round((tDraw1 + cmpEnd) * 0.5, 3), properties: { x: midScan[0]!, y: midScan[1]!, opacity: 1 }, easing: 'easeInOutSine' });
+              mKfs.push({ time: round(cmpEnd, 3), properties: { x: endScan[0]!, y: endScan[1]!, opacity: 1 }, easing: 'easeInOutSine' });
+            }
+            element(out, slots, tag, `mhalo-${ci}`, 'circle', { x: mp0[0]!, y: mp0[1]! }, {
+              radius: 10, fillColor: colAccent, blendMode: 'screen', strokeWidth: 0, opacity: 0,
+            }, `${prefix}-mh-${ci}`, {
+              keyframes: mKfs.map((k, ki) => ({ ...k, properties: { ...k.properties, opacity: Number(k.properties.opacity) * (ki % 2 === 0 ? 0.35 : 0.55) } })),
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, `mdot-${ci}`, 'circle', { x: mp0[0]!, y: mp0[1]! }, {
+              radius: 4, fillColor: '#ffffff', strokeColor: colAccent, strokeWidth: 2, opacity: 0,
+            }, `${prefix}-md-${ci}`, { keyframes: mKfs, loop: false, timeOffset: 0 });
+          }
+        }
+      }
     });
+    if (cols === 2) {
+      const tArr = round(at + 0.45, 3);
+      element(out, slots, tag, 'cmp-badge-bg', 'circle', { x: cx, y: colCy }, {
+        radius: 18, fillColor: '#0f172a', strokeColor: secondary, strokeWidth: 2, opacity: 0, ...ELEVATION_SHADOW,
+      }, `${prefix}-carr-bg`, { keyframes: fadeInKfs(tArr, 0.28, 1), loop: false, timeOffset: 0 });
+      element(out, slots, tag, 'cmp-badge-txt', 'text', { x: cx, y: colCy }, {
+        content: '→', fontSize: 18, fontWeight: '800', color: secondary, fontFamily, justification: 'center', opacity: 0,
+      }, `${prefix}-carr-t`, { keyframes: fadeInKfs(tArr, 0.28, 1), loop: false, timeOffset: 0 });
+    }
   } else {
     const gap = Math.min(28, Math.max(14, round(w * 0.025)));
     const cardW = round((w - gap * (n - 1)) / n);
@@ -2258,8 +2519,10 @@ function expandStepCards(
   }
 
   if (calloutText) {
-    const cw = Math.min(w - 80, Math.max(200, calloutText.length * 13 + 52));
-    const cyCall = clampSafeY(pos.y + h - 32, 21, 720, 25);
+    const isCompare = layout === 'compare';
+    const cw = Math.min(w - 80, Math.max(220, calloutText.length * (isCompare ? 14 : 13) + 56));
+    const pillH = isCompare ? 48 : 42;
+    const cyCall = clampSafeY(pos.y + h - (isCompare ? 30 : 32), Math.ceil(pillH * 0.5), 720, 25);
     const tCall = round(at + Math.min(1.25, Math.max(0.5, dur * 0.35)), 3);
     const tSettle = round(Math.min(1.85, tCall + 0.36), 3);
     const tHoldEnd = round(Math.max(tSettle + 0.4, at + dur), 3);
@@ -2270,11 +2533,18 @@ function expandStepCards(
       { time: round((tSettle + tHoldEnd) * 0.5, 3), properties: { opacity: 1, scale: 1.04 }, easing: 'easeInOutSine' },
       { time: tHoldEnd, properties: { opacity: 1, scale: 1 }, easing: 'easeInOutSine' },
     ];
+    if (isCompare) {
+      element(out, slots, tag, 'callout-halo', 'rectangle', { x: cx, y: cyCall }, {
+        width: cw + 24, height: pillH + 14, cornerRadius: (pillH + 14) / 2, fillColor: secondary, blendMode: 'screen', strokeWidth: 0, opacity: 0,
+      }, `${prefix}-cal-halo`, {
+        keyframes: livingPulseKfs(tCall, tHoldEnd, 0.18, 0.34, 0.96, 1.06), loop: false, timeOffset: 0,
+      });
+    }
     element(out, slots, tag, 'callout-bg', 'rectangle', { x: cx, y: cyCall }, {
-      width: cw, height: 42, cornerRadius: 21, fillColor: secondary, strokeWidth: 0, opacity: 0, ...ELEVATION_SHADOW,
+      width: cw, height: pillH, cornerRadius: pillH / 2, fillColor: secondary, strokeWidth: 0, opacity: 0, ...ELEVATION_SHADOW,
     }, `${prefix}-cal`, { keyframes: cKfs, loop: false, timeOffset: 0 });
     element(out, slots, tag, 'callout-txt', 'text', { x: cx, y: cyCall }, {
-      content: calloutText, fontSize: 16, fontWeight: '800', color: '#0b1120', fontFamily, justification: 'center', opacity: 0,
+      content: calloutText, fontSize: isCompare ? 19 : 16, fontWeight: '800', letterSpacing: isCompare ? 1 : 0, color: '#0b1120', fontFamily, justification: 'center', opacity: 0,
     }, `${prefix}-calt`, { keyframes: cKfs, loop: false, timeOffset: 0 });
   }
 }
@@ -4089,7 +4359,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const labelColor = String(p.labelColor ?? '#94a3b8');
         const radius = num(p.radius ?? p.cornerRadius, 14);
         const at = num(p.at, 0.15);
-        const dur = Math.min(1.8, Math.max(0.2, num(op.duration ?? p.duration, 1.3)));
+        const dur = Math.min(1.8, Math.max(0.2, num(op.duration ?? p.duration, 1.5)));
 
         // 1. Bento card + ambient glow + top 1px specular hairline
         element(out, slots, tag, 'card', 'rectangle', tl, {
@@ -4104,13 +4374,35 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           radius: round(Math.min(w, h) * 0.42), fillColor: `radial(circle, ${accent}, transparent)`,
           blendMode: 'screen', strokeWidth: 0, opacity: 0,
         }, `${prefix}-glow`, {
-          keyframes: livingPulseKfs(at + 0.15, 3.6, 0.14, 0.24, 0.96, 1.06), loop: false, timeOffset: 0,
+          keyframes: livingPulseKfs(at + 0.15, 3.8, 0.16, 0.30, 0.94, 1.09), loop: false, timeOffset: 0,
         });
         element(out, slots, tag, 'specular', 'rectangle', { x: tl.x + radius, y: tl.y + 1 }, {
           width: Math.max(20, w - radius * 2), height: 1, anchor: 'top-left',
           fillColor: String(p.specularColor ?? 'rgba(255,255,255,0.20)'), opacity: 0,
         }, `${prefix}-spec`, {
           keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: round(at + 0.35), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+          loop: false, timeOffset: 0,
+        });
+        // Bottom 2.5px live accent rail (keeps card visually alive past counter settle through 3.8s)
+        const railW = Math.max(24, w - 44);
+        const railY = round(tl.y + h - 7);
+        element(out, slots, tag, 'rail-bg', 'line', null, {
+          from: [round(tl.x + 22), railY], to: [round(tl.x + 22 + railW), railY],
+          strokeColor: 'rgba(255,255,255,0.08)', strokeWidth: 2.5, strokeCap: 'round', opacity: 0,
+        }, `${prefix}-rail-bg`, {
+          keyframes: fadeInKfs(at + 0.05, 0.25, 1), loop: false, timeOffset: 0,
+        });
+        element(out, slots, tag, 'rail', 'line', null, {
+          from: [round(tl.x + 22), railY], to: [round(tl.x + 22 + railW), railY],
+          strokeColor: accent, strokeWidth: 2.5, strokeCap: 'round', opacity: 0,
+        }, `${prefix}-rail`, {
+          keyframes: [
+            { time: 0, properties: { opacity: 0, trimEnd: 0 } },
+            { time: round(at + 0.15, 3), properties: { opacity: 0.85, trimEnd: 0 } },
+            { time: round(at + dur, 3), properties: { opacity: 0.92, trimEnd: 0.72 }, easing: 'easeOutCubic' },
+            { time: round(Math.max(at + dur + 0.5, 2.75), 3), properties: { opacity: 1, trimEnd: 0.96 }, easing: 'easeInOutSine' },
+            { time: 3.8, properties: { opacity: 0.78, trimEnd: 0.84 }, easing: 'easeInOutSine' },
+          ],
           loop: false, timeOffset: 0,
         });
 
@@ -4134,7 +4426,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const dec = Math.max(0, Math.trunc(num(p.decimals, inferredDec)));
         const pre = typeof p.prefix === 'string' ? p.prefix : '';
         const rawUnit = typeof p.unit === 'string' ? p.unit.trim() : '';
-        const autoUnit = rawUnit ? (/^[A-Za-z]/.test(rawUnit) ? ` ${rawUnit}` : rawUnit) : '';
+        const autoUnit = rawUnit ? (/^[A-Za-zμµ°]/.test(rawUnit) ? ` ${rawUnit}` : rawUnit) : '';
         const suf = typeof p.suffix === 'string' ? p.suffix : autoUnit;
         const valProps: Record<string, unknown> = {
           content: typeof p.displayText === 'string'
@@ -4277,7 +4569,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const maxV = Math.max(1e-6, ...vals);
           const barGap = 6;
           const bw = Math.max(6, Math.min(26, ((w - padX * 2) - barGap * (vals.length - 1)) / Math.max(1, vals.length)));
-          const maxH = num(viz.maxHeight, 44);
+          const maxH = Math.min(num(viz.maxHeight, 44), rawBadge ? 28 : 44);
           const bx0 = tl.x + padX;
           const byBase = tl.y + h - padY;
           vals.forEach((v, bi) => {
@@ -4393,7 +4685,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const titleColor = String(p.titleColor ?? '#f8fafc');
         const radius = num(p.radius ?? p.cornerRadius, 14);
         const at = num(p.at, 0.25);
-        const dur = Math.min(1.8, Math.max(0.3, num(op.duration ?? p.duration, 1.5)));
+        const dur = Math.min(1.8, Math.max(0.3, num(op.duration ?? p.duration, 1.7)));
         const seriesList = Array.isArray(p.series) ? (p.series as Array<Record<string, unknown>>) : [];
         if (seriesList.length > MACRO_MAX_SERIES) throw new BatchMacroError(`${tag}: ${seriesList.length} series; a chart takes up to ${MACRO_MAX_SERIES}.`);
         seriesList.forEach((s, si) => {
@@ -4499,10 +4791,21 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               ? `linear(180deg, rgba(${parseInt(sCol.slice(1, 3), 16)},${parseInt(sCol.slice(3, 5), 16)},${parseInt(sCol.slice(5, 7), 16)},${fillA}), rgba(${parseInt(sCol.slice(1, 3), 16)},${parseInt(sCol.slice(3, 5), 16)},${parseInt(sCol.slice(5, 7), 16)},0))`
               : sCol;
             const areaSegs = [...smoothCurve, [round(px + pw), round(py + ph)], [round(px), round(py + ph)]];
+            const tArea0 = round(sAt + sDur * 0.28, 3);
+            const tArea1 = round(sAt + sDur, 3);
+            const areaKfs = [
+              { time: 0, properties: { opacity: 0 } },
+              { time: tArea0, properties: { opacity: 0 } },
+              { time: tArea1, properties: { opacity: 0.96 }, easing: 'easeOutCubic' },
+              ...(tArea1 + 0.5 < 3.8 ? [
+                { time: round((tArea1 + 3.8) * 0.5, 3), properties: { opacity: 0.84 }, easing: 'easeInOutSine' },
+                { time: 3.8, properties: { opacity: 0.98 }, easing: 'easeInOutSine' },
+              ] : []),
+            ];
             element(out, slots, tag, `area-${si}`, 'path', null, {
               segments: areaSegs, closed: true, smooth: false, fillColor: gradFill, strokeWidth: 0, opacity: 0,
             }, `${prefix}-area-${si}`, {
-              keyframes: [{ time: round(sAt + 0.15), properties: { opacity: 0 } }, { time: round(sAt + sDur * 0.85), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
+              keyframes: areaKfs,
               loop: false, timeOffset: 0,
             });
           }
@@ -4514,6 +4817,76 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             keyframes: [{ time: 0, properties: { trimEnd: 0 } }, { time: round(sAt), properties: { trimEnd: 0 } }, { time: round(sAt + sDur), properties: { trimEnd: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
           });
+          // Live animated tracer head, glow halo, and vertical dashed scanline (sustained through 3.8s)
+          if (si === 0 && p.tracer !== false && smoothCurve.length >= 2) {
+            const p0 = smoothCurve[0]!;
+            const traceKfs: Array<{ time: number; properties: Record<string, unknown>; easing?: string }> = [
+              { time: 0, properties: { x: p0[0]!, y: p0[1]!, opacity: 0 } },
+            ];
+            if (round(sAt, 3) > 0.01) {
+              traceKfs.push({ time: round(sAt, 3), properties: { x: p0[0]!, y: p0[1]!, opacity: 0 } });
+            }
+            const tSamples = 10;
+            for (let ti = 0; ti <= tSamples; ti++) {
+              const frac = ti / tSamples;
+              const u = 1 - Math.pow(1 - frac, 3); // match easeOutCubic progression of trimEnd
+              const idx = Math.min(smoothCurve.length - 1, Math.round(u * (smoothCurve.length - 1)));
+              const pt = smoothCurve[idx]!;
+              const tt = round(sAt + Math.max(0.02, frac * sDur), 3);
+              if (tt > traceKfs[traceKfs.length - 1]!.time + 0.004) {
+                traceKfs.push({ time: tt, properties: { x: pt[0]!, y: pt[1]!, opacity: 1 }, easing: 'linear' });
+              }
+            }
+            const tDone = traceKfs[traceKfs.length - 1]!.time;
+            if (tDone + 0.3 < 3.8) {
+              // Sample waypoints directly along smoothCurve (tail -> peak -> tail) so the tracer stays locked onto the line
+              const maxVal0 = Math.max(...vals);
+              const peakCurveIdx = Math.min(smoothCurve.length - 1, Math.max(Math.floor(smoothCurve.length * 0.45), Math.round((vals.indexOf(maxVal0) / Math.max(1, vals.length - 1)) * (smoothCurve.length - 1))));
+              const tailIdx = smoothCurve.length - 1;
+              const scanSteps = 6;
+              const scanSpan = 3.8 - tDone;
+              for (let si2 = 1; si2 <= scanSteps; si2++) {
+                const f2 = si2 / scanSteps;
+                const curvePos = f2 <= 0.5
+                  ? tailIdx + (peakCurveIdx - tailIdx) * (f2 * 2)
+                  : peakCurveIdx + (tailIdx - peakCurveIdx) * ((f2 - 0.5) * 2);
+                const cIdx = Math.max(0, Math.min(tailIdx, Math.round(curvePos)));
+                const sPt = smoothCurve[cIdx]!;
+                const tt = round(tDone + f2 * scanSpan, 3);
+                if (tt > traceKfs[traceKfs.length - 1]!.time + 0.004) {
+                  traceKfs.push({ time: tt, properties: { x: sPt[0]!, y: sPt[1]!, opacity: 1 }, easing: 'linear' });
+                }
+              }
+            }
+            element(out, slots, tag, `scan-${si}`, 'line', null, {
+              from: [0, round(-ph * 0.45)], to: [0, round(ph * 0.45)],
+              strokeColor: sCol, strokeWidth: 1.2, dashArray: [4, 4], opacity: 0,
+            }, `${prefix}-scan-${si}`, {
+              keyframes: traceKfs.map((k, ki) => ({
+                time: k.time,
+                properties: {
+                  x: k.properties.x,
+                  y: round(py + ph * 0.5),
+                  opacity: ki <= 1 ? 0 : 0.42,
+                },
+                ...(k.easing ? { easing: k.easing } : {}),
+              })),
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, `thalo-${si}`, 'circle', { x: p0[0]!, y: p0[1]! }, {
+              radius: 13, fillColor: sCol, blendMode: 'screen', strokeWidth: 0, opacity: 0,
+            }, `${prefix}-thalo-${si}`, {
+              keyframes: traceKfs.map((k, ki) => ({
+                time: k.time,
+                properties: { x: k.properties.x, y: k.properties.y, opacity: Number(k.properties.opacity) * (ki % 2 === 0 ? 0.35 : 0.52) },
+                ...(k.easing ? { easing: k.easing } : {}),
+              })),
+              loop: false, timeOffset: 0,
+            });
+            element(out, slots, tag, `trace-${si}`, 'circle', { x: p0[0]!, y: p0[1]! }, {
+              radius: 4.8, fillColor: '#ffffff', strokeColor: sCol, strokeWidth: 2.5, opacity: 0,
+            }, `${prefix}-trace-${si}`, { keyframes: traceKfs, loop: false, timeOffset: 0 });
+          }
           if (typeof s.name === 'string' && s.name) {
             const lw = s.name.length * 6.8 + 18;
             legX -= lw;
@@ -4553,10 +4926,8 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               ? `${anchorVal.toFixed(yDecimals)}${typeof p.yUnit === 'string' ? p.yUnit : ''}`
               : String(badgeSpec);
             const bw = Math.max(54, bTxt.length * 7.2 + 14);
-            const pillY = Math.max(round(py + 2), round(anchorPt[1] - 28));
-            const pillX = looksLikePeak
-              ? Math.max(round(px + 4), Math.min(round(px + pw - bw - 4), round(anchorPt[0] - bw / 2)))
-              : round(anchorPt[0] - bw - 8);
+            const pillY = Math.max(round(py + 4), Math.min(round(py + ph - 26), round(anchorPt[1] - 28)));
+            const pillX = Math.max(round(px + 4), Math.min(round(px + pw - bw - 4), looksLikePeak ? round(anchorPt[0] - bw / 2) : round(anchorPt[0] - bw - 8)));
             element(out, slots, tag, `end-pill-${si}`, 'rectangle', { x: pillX, y: pillY }, {
               width: round(bw), height: 22, cornerRadius: 6, anchor: 'top-left',
               fillColor: bg, strokeColor: sCol, strokeWidth: 1.5, opacity: 0,

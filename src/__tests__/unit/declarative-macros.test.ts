@@ -1616,15 +1616,32 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(js).toContain('turnRamp');
     expect(js).toContain('__ppBatchBgGrad');
     expect(js).toContain("setBackgroundColor('transparent')");
-    expect(js).toContain('shadingMix: 0.88');
-    expect(js).toContain('[0.98, 0.34, 0.54]');
+    expect(js).toContain('shadingMix: 0.92');
+    expect(js).toContain('SPIDER PINION FREE BODY');
+    expect(js).toContain('τL = τR = τring / 2');
+    expect(js).toContain('ωL + ωR = 2·ωC');
     expect(js).toContain('creases: false');
     expect(js).toContain("sym: 'τL'");
     expect(js).toContain("sym: 'τR'");
-    expect(js).toContain('τL = ½ τin');
-    expect(js).toContain('τR = ½ τin');
     expect(js).not.toContain('τ_L');
     expect(js).not.toContain('τ_R');
+    expect(js).toContain('coneAngleDeg: 57.9946');
+    expect(js).toContain('coneAngleDeg: 32.0054');
+    expect(js).toContain('coneAngleDeg: 71.5651');
+    expect(js).toContain('coneAngleDeg: 18.4349');
+    expect(js).toContain('phaseOffset: Math.PI / 12');
+    expect(js).toContain("pinion_grp', { ry: '5.4 * t'");
+    expect(js).toContain("spider_top', { ry: '-1.6 * turnRamp");
+    expect(js).toContain("spider_bot', { ry: '1.6 * turnRamp");
+    expect(js).toContain("'= τring / 2'");
+    expect(js).toContain("'0.44'");
+    expect(js).toContain("'1.56'");
+    expect(js).toContain('LEFT AXLE · 50%');
+    expect(js).toContain('RIGHT AXLE · 50%');
+    expect(js).toContain('DRIVE PINION');
+    expect(js).toContain('RING + CARRIER');
+    expect(js).toContain('SPIDERS ×2');
+    expect(js).toContain('#f472b6');
 
     const jsWithBg = codeGenerator.generateAgentBatchExecute({
       operations: [
@@ -1640,5 +1657,73 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     const jsBevel = codeGenerator.generateAgentBatchExecute({ operations: [bevelOp] } as never);
     expect(jsBevel).toContain('ring_gear');
     expect(jsBevel).toContain('pinion_gear');
+  });
+
+  it('upgrades geo_map fallback, chart/kpi sustained motion, 64-pad hardware_panel, and compare_slide visuals', () => {
+    const geoJs = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        {
+          type: 'geo_map',
+          name: 'pac',
+          params: {
+            region: 'trans-pacific',
+            hubs: [
+              { id: 'TYO', lon: 139.7, lat: 35.7 },
+              { id: 'SYD', lon: 151.2, lat: -33.9 },
+            ],
+            routes: [{ from: 'TYO', to: 'SYD' }],
+          },
+        },
+      ],
+    } as never);
+    expect(geoJs).toContain("trans_pacific: 'pacific'");
+    expect(geoJs).toContain("worldHighRes");
+    expect(geoJs).toContain('"-pkth-"'.replace(/"/g, "'"));
+    expect(geoJs).toContain('"pac"');
+
+    const dashOps = expandBatchMacros([
+      { type: 'kpi_card', name: 'k1', position: [60, 120], params: { label: 'PPFD', value: 860 } },
+      { type: 'chart', name: 'ch1', position: [60, 330], params: { title: '24H PPFD', series: [{ values: [120, 480, 640, 310], peakBadge: 'PEAK 640' }] } },
+    ] as never);
+    expect(dashOps.some((o) => (o.properties as any)?.name === 'k1-rail')).toBe(true);
+    expect(dashOps.some((o) => (o.properties as any)?.name === 'ch1-trace-0')).toBe(true);
+    expect(dashOps.some((o) => (o.properties as any)?.name === 'ch1-scan-0')).toBe(true);
+
+    const hwOps = expandBatchMacros([
+      {
+        type: 'hardware_panel',
+        name: 'eu',
+        width: 960,
+        height: 480,
+        params: { title: 'EURORACK SEQUENCER', finish: 'slate', knobs: 6, pads: 64 },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(hwOps)).toEqual([]);
+    expect(hwOps.some((o) => (o.properties as any)?.name === 'eu-pad-3-15')).toBe(true);
+    expect(hwOps.some((o) => (o.properties as any)?.name === 'eu-ogate')).toBe(true);
+    expect(hwOps.some((o) => (o.properties as any)?.name === 'eu-jn-5')).toBe(true);
+    expect(hwOps.some((o) => (o.properties as any)?.name === 'eu-seqcur')).toBe(true);
+
+    const cmpOps = expandBatchMacros([
+      {
+        type: 'compare_slide',
+        name: 'cmp',
+        width: 1120,
+        height: 580,
+        params: {
+          title: 'SUPPLY CHAIN DEMAND PLANNING',
+          callout: '+19% MARGIN LIFT',
+          columns: [
+            { title: 'BEFORE', bullets: ['Monthly spreadsheets', 'Manual overrides'] },
+            { title: 'AFTER', bullets: ['Live telemetry graph', 'Automated reorders'] },
+          ],
+        },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(cmpOps)).toEqual([]);
+    expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-mgh-0-0')).toBe(true);
+    expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-mc-1')).toBe(true);
+    expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-carr-bg')).toBe(true);
+    expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-cal-halo')).toBe(true);
   });
 });

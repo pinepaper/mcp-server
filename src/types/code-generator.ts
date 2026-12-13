@@ -7950,8 +7950,8 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const mPreset = String(op.preset ?? mp.preset ?? 'open_differential');
         const mTheme = String(op.theme ?? mp.theme ?? 'blueprint_cyan');
         const mTitle = String(op.title ?? mp.title ?? (mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
-        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '40T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
-        const mPhase = String(op.phase ?? mp.phase ?? 'PHASE 1: STRAIGHT AHEAD (ωL = ωR)');
+        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
+        const mPhase = String(op.phase ?? mp.phase ?? '① STRAIGHT LINE');
         const mDur = Math.max(1.5, Number(op.duration ?? mp.duration ?? 4.0));
         const mTs = Math.max(0.2, Math.min(mDur - 0.8, Number(op.turnStart ?? mp.turnStart ?? mDur * 0.40)));
         const mTe = Math.max(mTs + 0.25, Math.min(mDur - 0.3, Number(op.turnEnd ?? mp.turnEnd ?? mTs + 0.70)));
@@ -7979,8 +7979,8 @@ if (typeof _w3.enableBlueprintMode === 'function' && !_isStudio) {
     preset: _theme,
     autoCreases: false,
     inkOutline: _isLightBp
-      ? { shadingMix: 0.72, edgeStrength: 0.68, depthThreshold: 0.075, normalThreshold: 0.48 }
-      : { shadingMix: 0.88, edgeStrength: 0.46, depthThreshold: 0.085, normalThreshold: 0.56, inkColor: '#7dd3fc' },
+      ? { shadingMix: 0.70, edgeStrength: 0.65, depthThreshold: 0.08, normalThreshold: 0.50 }
+      : { shadingMix: 0.92, edgeStrength: 0.42, depthThreshold: 0.09, normalThreshold: 0.52, inkColor: '#7dd3fc' },
   });
 }
 if (typeof _w3.clearEnvMap === 'function' && !_isStudio) {
@@ -7992,11 +7992,11 @@ if (_w3.spec && _w3.spec.env) {
   _w3.spec.env.envBackdrop = false;
   _w3.spec.env.haze = 0;
   if (!_isLightBp && !_isStudio) {
-    _w3.spec.env.zenith = [0.038, 0.115, 0.245];
-    _w3.spec.env.horizon = [0.042, 0.125, 0.265];
-    _w3.spec.env.fogColor = [0.040, 0.120, 0.255];
-    _w3.spec.env.sunColor = [1.45, 1.50, 1.60];
-    _w3.spec.env.ambient = [0.46, 0.54, 0.66];
+    _w3.spec.env.zenith = [0.028, 0.082, 0.175];
+    _w3.spec.env.horizon = [0.036, 0.102, 0.215];
+    _w3.spec.env.fogColor = [0.032, 0.092, 0.195];
+    _w3.spec.env.sunColor = [1.55, 1.65, 1.80];
+    _w3.spec.env.ambient = [0.10, 0.16, 0.26];
   } else if (_isLightBp) {
     _w3.spec.env.zenith = [0.957, 0.945, 0.918];
     _w3.spec.env.horizon = [0.945, 0.929, 0.898];
@@ -8006,9 +8006,14 @@ if (_w3.spec && _w3.spec.env) {
 if (Array.isArray(_w3.lights) && !_isStudio) {
   for (let _li = 0; _li < _w3.lights.length; _li++) {
     const _lt = _w3.lights[_li];
-    if (_lt && _lt.type === 'hemisphere') {
-      _lt.skyColor = _isLightBp ? [0.957, 0.945, 0.918] : [0.038, 0.115, 0.245];
-      _lt.groundColor = _isLightBp ? [0.945, 0.929, 0.898] : [0.042, 0.125, 0.265];
+    if (!_lt) continue;
+    if (_lt.type === 'hemisphere') {
+      _lt.skyColor = _isLightBp ? [0.957, 0.945, 0.918] : [0.028, 0.082, 0.175];
+      _lt.groundColor = _isLightBp ? [0.945, 0.929, 0.898] : [0.036, 0.102, 0.215];
+    } else if (!_isLightBp) {
+      if (_lt.id === 'scene_key') _lt.intensity = 20;
+      else if (_lt.id === 'scene_fill') _lt.intensity = 3.0;
+      else if (_lt.id === 'scene_rim') _lt.intensity = 11;
     }
   }
 }
@@ -8016,9 +8021,9 @@ if (_w3.renderer && _w3.renderer.terrainMesh && !_isStudio) {
   _w3.renderer.terrainMesh.indexCount = 0;
 }
 const _camCfg = ${JSON.stringify(mCam)};
-const _camEye = Array.isArray(_camCfg.eye) && _camCfg.eye.length === 3 ? _camCfg.eye : [4.45, 3.45, 6.15];
-const _camLook = Array.isArray(_camCfg.lookAt) && _camCfg.lookAt.length === 3 ? _camCfg.lookAt : [-0.15, 1.92, 0.15];
-const _camFov = Number(_camCfg.fov || 33);
+const _camEye = Array.isArray(_camCfg.eye) && _camCfg.eye.length === 3 ? _camCfg.eye : [2.35, 2.55, 7.55];
+const _camLook = Array.isArray(_camCfg.lookAt) && _camCfg.lookAt.length === 3 ? _camCfg.lookAt : [0.95, 1.70, 0.0];
+const _camFov = Number(_camCfg.fov || 31);
 _w3.setCamera({
   mode: 'fixed',
   eye: { x: _camEye[0], y: _camEye[1], z: _camEye[2] },
@@ -8052,49 +8057,82 @@ if (Array.isArray(_customParts) && _customParts.length) {
     }
   }
 } else if (_preset === 'bevel_drive') {
+  // Exact 36T:12T conjugate bevel pair (m = 0.085, cone angles 71.5651 deg / 18.4349 deg, common apex at x = -1.08)
+  const drvR1 = 1.53;
+  const drvR2 = 0.51;
+  const drvL = 1.61276;
+  const drvF = 0.38706;
+  const drvMid1 = 0.4488;
+  const drvMid2 = 1.3464;
+  const drvAx = -1.08;
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'ring_gear', teeth: 36, pitchRadius: 1.42, faceWidth: 0.34, coneAngleDeg: 60, axis: 'x', bevelSign: -1,
-    x: -0.45, y: _cy, z: 0, diffuse: [0.16, 0.44, 0.78], metalness: 0.55, roughness: 0.28, inkColor: _ink, creaseAngleDeg: 44, creaseWidth: 0.85,
+    id: 'ring_gear', teeth: 36, pitchRadius: drvR1, pitchConeDist: drvL, coneFaceWidth: drvF,
+    coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0,
+    x: drvAx + drvMid1, y: _cy, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
   });
   app.addWorldMechanicalMesh('shaft', {
     id: 'output_shaft', radius: 0.18, length: 2.6, axis: 'x', collarRadius: 0.3, collarWidth: 0.16,
-    x: 0.35, y: _cy, z: 0, diffuse: [0.28, 0.48, 0.70], inkColor: _ink, creaseWidth: 0.75,
+    x: 0.55, y: _cy, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
   });
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'pinion_gear', teeth: 12, pitchRadius: 0.48, faceWidth: 0.34, coneAngleDeg: 30, axis: 'z', bevelSign: -1,
-    x: -0.78, y: _cy, z: 1.40, diffuse: [0.95, 0.64, 0.16], emissive: [0.08, 0.04, 0.01], metalness: 0.55, roughness: 0.28, inkColor: '#fde68a', creaseAngleDeg: 38, creaseWidth: 0.95,
+    id: 'pinion_gear', teeth: 12, pitchRadius: drvR2, pitchConeDist: drvL, coneFaceWidth: drvF,
+    coneAngleDeg: 18.4349, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'z', bevelSign: -1, phaseOffset: Math.PI / 12,
+    x: 0, y: 0, z: 0, diffuse: [0.38, 0.24, 0.08], emissive: [0.06, 0.03, 0.01], metalness: 0.55, roughness: 0.32, inkColor: '#fbbf24', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'input_shaft', radius: 0.14, length: 1.45, axis: 'z', collarRadius: 0.24, collarWidth: 0.14,
-    x: -0.78, y: _cy, z: 2.08, diffuse: [0.85, 0.56, 0.14], inkColor: '#fde68a', creaseWidth: 0.8,
+    id: 'input_shaft', radius: 0.14, length: 1.35, axis: 'z', collarRadius: 0.24, collarWidth: 0.14,
+    x: 0, y: 0, z: 0.68, diffuse: [0.30, 0.20, 0.06], inkColor: '#fbbf24', creaseWidth: 0.9,
   });
   app.addWorldGroup({ id: 'out_grp', position: [0, 0, 0], children: ['ring_gear', 'output_shaft'] });
-  app.addWorldGroup({ id: 'in_grp', position: [-0.78, _cy, 1.40], children: [] });
-  app.setWorldKinematicDriver('out_grp', { rx: '1.2 * t' });
-  app.setWorldKinematicDriver('pinion_gear', { rz: '-3.6 * t' });
-  app.setWorldKinematicDriver('input_shaft', { rz: '-3.6 * t' });
+  app.addWorldGroup({ id: 'in_grp', position: [drvAx, _cy, drvMid2], children: ['pinion_gear', 'input_shaft'] });
+  app.setWorldKinematicDriver('out_grp', { rx: '1.8 * t' });
+  app.setWorldKinematicDriver('in_grp', { rz: '-5.4 * t' });
   _partsAdded.push('ring_gear', 'output_shaft', 'pinion_gear', 'input_shaft');
 } else {
-  // Open Differential (40T Ring, 12T Input Pinion, 16T Left/Right Side Gears, 10T Top/Bottom Spider Gears)
+  // Open Differential solved via exact orthogonal bevel pitch-cone equations (m = 0.085):
+  // - Internal 16T side gears (57.9946 deg) : 10T spider pinions (32.0054 deg), common apex (0, _cy, 0)
+  // - External 36T crown ring (71.5651 deg) : 12T drive pinion (18.4349 deg), common apex (-1.39, _cy, 0)
+  const intR1 = 0.68;
+  const intR2 = 0.425;
+  const intL = 0.80189;
+  const intF = 0.27264;
+  const intMid1 = 0.3527;
+  const intMid2 = 0.5644;
+  const extR1 = 1.53;
+  const extR2 = 0.51;
+  const extL = 1.61276;
+  const extF = 0.38706;
+  const extMid1 = 0.4488;
+  const extMid2 = 1.3464;
+  const extAx = -1.39;
+
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'ring_gear', teeth: 40, pitchRadius: 1.48, faceWidth: 0.34, coneAngleDeg: 58, axis: 'x', bevelSign: -1,
-    x: -0.84, y: 0, z: 0, diffuse: [0.18, 0.48, 0.86], emissive: [0.02, 0.06, 0.14], metalness: 0.42, roughness: 0.30, inkColor: _ink, creaseAngleDeg: 52, creaseWidth: 0.65,
+    id: 'ring_gear', teeth: 36, pitchRadius: extR1, pitchConeDist: extL, coneFaceWidth: extF,
+    coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0, boreRadius: 0.36, hubRadius: 0.62, hubHeight: 0.06,
+    x: extAx + extMid1, y: 0, z: 0, diffuse: [0.11, 0.27, 0.52], emissive: [0.003, 0.008, 0.016], metalness: 0.50, roughness: 0.30, inkColor: '#93c5fd', creaseAngleDeg: 38, creaseWidth: 0.95,
   });
   app.addWorldMechanicalMesh('carrier_cage', {
-    id: 'carrier_cage', radius: 1.24, width: 1.66, wallThickness: 0.095, strapHalfArc: 0.11, armCount: 2, boreRadius: 0.26,
-    x: 0, y: 0, z: 0, diffuse: [0.14, 0.28, 0.48], metalness: 0.40, roughness: 0.38, inkColor: '#38bdf8', creaseAngleDeg: 48, creaseWidth: 0.65,
+    id: 'carrier_cage', radius: 1.06, width: 1.54, wallThickness: 0.085, strapHalfArc: 0.085, armCount: 2, boreRadius: 0.26,
+    x: -0.04, y: 0, z: 0, diffuse: [0.09, 0.20, 0.38], emissive: [0.003, 0.007, 0.014], metalness: 0.52, roughness: 0.34, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'spider_pin', radius: 0.08, length: 2.24, axis: 'y',
-    x: 0, y: 0, z: 0, diffuse: [0.76, 0.82, 0.90], metalness: 0.55, roughness: 0.28, creases: false,
+    id: 'spider_pin', radius: 0.085, length: 2.04, axis: 'y',
+    x: 0, y: 0, z: 0, diffuse: [0.28, 0.38, 0.50], emissive: [0.003, 0.006, 0.010], metalness: 0.55, roughness: 0.32, inkColor: '#94a3b8', creaseAngleDeg: 45, creaseWidth: 0.75,
   });
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'spider_top', teeth: 10, pitchRadius: 0.40, faceWidth: 0.24, coneAngleDeg: 45, axis: 'y', bevelSign: -1,
-    x: 0, y: 0.56, z: 0, diffuse: [0.98, 0.34, 0.54], emissive: [0.22, 0.05, 0.10], metalness: 0.35, roughness: 0.28, creases: false,
+    id: 'spider_top', teeth: 10, pitchRadius: intR2, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 32.0054, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: -1, phaseOffset: 0, boreRadius: 0.085, hubRadius: 0.22, hubHeight: 0.11,
+    x: 0, y: intMid2, z: 0, diffuse: [0.82, 0.44, 0.07], emissive: [0.008, 0.004, 0.001], metalness: 0.42, roughness: 0.34, inkColor: '#fed7aa', creaseAngleDeg: 34, creaseWidth: 1.05,
   });
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'spider_bot', teeth: 10, pitchRadius: 0.40, faceWidth: 0.24, coneAngleDeg: 45, axis: 'y', bevelSign: 1,
-    x: 0, y: -0.56, z: 0, diffuse: [0.98, 0.34, 0.54], emissive: [0.22, 0.05, 0.10], metalness: 0.35, roughness: 0.28, creases: false,
+    id: 'spider_bot', teeth: 10, pitchRadius: intR2, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 32.0054, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: 1, phaseOffset: 0, boreRadius: 0.085, hubRadius: 0.22, hubHeight: 0.11,
+    x: 0, y: -intMid2, z: 0, diffuse: [0.82, 0.44, 0.07], emissive: [0.008, 0.004, 0.001], metalness: 0.42, roughness: 0.34, inkColor: '#fed7aa', creaseAngleDeg: 34, creaseWidth: 1.05,
   });
   app.addWorldGroup({
     id: 'carrier_grp',
@@ -8103,34 +8141,38 @@ if (Array.isArray(_customParts) && _customParts.length) {
   });
 
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'pinion_gear', teeth: 12, pitchRadius: 0.46, faceWidth: 0.34, coneAngleDeg: 32, axis: 'z', bevelSign: -1,
-    x: 0, y: 0, z: 0, diffuse: [0.98, 0.68, 0.16], emissive: [0.16, 0.09, 0.01], metalness: 0.38, roughness: 0.28, creases: false,
+    id: 'pinion_gear', teeth: 12, pitchRadius: extR2, pitchConeDist: extL, coneFaceWidth: extF,
+    coneAngleDeg: 18.4349, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'y', bevelSign: 1, phaseOffset: Math.PI / 12, boreRadius: 0.14, hubRadius: 0.26, hubHeight: 0.14,
+    x: 0, y: 0, z: 0, diffuse: [0.64, 0.48, 0.16], emissive: [0.006, 0.004, 0.001], metalness: 0.52, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'input_shaft', radius: 0.14, length: 1.45, axis: 'z', collarRadius: 0.24, collarWidth: 0.14, collarOffset: 0.35,
-    x: 0, y: 0, z: 0.70, diffuse: [0.90, 0.60, 0.14], emissive: [0.10, 0.05, 0.01], metalness: 0.45, roughness: 0.28, creases: false,
+    id: 'input_shaft', radius: 0.14, length: 0.84, axis: 'y', collarRadius: 0.24, collarWidth: 0.14, collarOffset: -0.14,
+    x: 0, y: -0.56, z: 0, diffuse: [0.46, 0.35, 0.12], emissive: [0.004, 0.003, 0.001], metalness: 0.55, roughness: 0.32, inkColor: '#fde68a', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
-    id: 'arc_pinion', radius: 0.38, tubeRadius: 0.04, startAngle: 0.2, sweepAngle: 4.1, axis: 'z',
-    x: 0, y: 0, z: 1.25, diffuse: [0.98, 0.72, 0.20], emissive: [0.36, 0.20, 0.03], inkColor: '#fef3c7', creases: false,
+    id: 'arc_pinion', radius: 0.36, tubeRadius: 0.04, startAngle: 0.2, sweepAngle: 4.1, axis: 'y',
+    x: 0, y: -0.70, z: 0, diffuse: [0.96, 0.68, 0.16], emissive: [0.42, 0.22, 0.02], inkColor: '#fef3c7', creases: false,
   });
   app.addWorldGroup({
     id: 'pinion_grp',
-    position: [-1.14, _cy, 1.42],
+    position: [extAx, _cy - extMid2, 0],
     children: ['pinion_gear', 'input_shaft', 'arc_pinion'],
   });
 
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'side_left', teeth: 16, pitchRadius: 0.58, faceWidth: 0.28, coneAngleDeg: 45, axis: 'x', bevelSign: 1,
-    x: -0.56, y: 0, z: 0, diffuse: [0.14, 0.74, 0.98], emissive: [0.04, 0.16, 0.24], metalness: 0.36, roughness: 0.28, creases: false,
+    id: 'side_left', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: 1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
+    x: -intMid1, y: 0, z: 0, diffuse: [0.06, 0.44, 0.56], emissive: [0.004, 0.014, 0.018], metalness: 0.46, roughness: 0.32, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'axle_left', radius: 0.165, length: 1.90, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: -0.35,
-    x: -1.62, y: 0, z: 0, diffuse: [0.16, 0.68, 0.94], emissive: [0.03, 0.13, 0.20], metalness: 0.42, roughness: 0.30, creases: false,
+    id: 'axle_left', radius: 0.16, length: 2.38, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: -0.45,
+    x: -1.58, y: 0, z: 0, diffuse: [0.05, 0.36, 0.48], emissive: [0.003, 0.010, 0.016], metalness: 0.50, roughness: 0.34, inkColor: '#38bdf8', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
-    id: 'arc_left', radius: 0.44, tubeRadius: 0.04, startAngle: 0.3, sweepAngle: 3.6, axis: 'x',
-    x: -2.25, y: 0, z: 0, diffuse: [0.22, 0.78, 0.98], emissive: [0.08, 0.28, 0.42], inkColor: '#e0f2fe', creases: false,
+    id: 'arc_left', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 3.7, axis: 'x',
+    x: -2.28, y: 0, z: 0, diffuse: [0.96, 0.44, 0.24], emissive: [0.22, 0.07, 0.03], inkColor: '#fef3c7', creases: false,
   });
   app.addWorldGroup({
     id: 'left_axle_grp',
@@ -8139,16 +8181,18 @@ if (Array.isArray(_customParts) && _customParts.length) {
   });
 
   app.addWorldMechanicalMesh('bevel_gear', {
-    id: 'side_right', teeth: 16, pitchRadius: 0.58, faceWidth: 0.28, coneAngleDeg: 45, axis: 'x', bevelSign: -1,
-    x: 0.56, y: 0, z: 0, diffuse: [0.14, 0.86, 0.54], emissive: [0.03, 0.18, 0.10], metalness: 0.36, roughness: 0.28, creases: false,
+    id: 'side_right', teeth: 16, pitchRadius: intR1, pitchConeDist: intL, coneFaceWidth: intF,
+    coneAngleDeg: 57.9946, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
+    axis: 'x', bevelSign: -1, phaseOffset: 0, boreRadius: 0.16, hubRadius: 0.32, hubHeight: 0.085,
+    x: intMid1, y: 0, z: 0, diffuse: [0.56, 0.14, 0.36], emissive: [0.016, 0.004, 0.010], metalness: 0.46, roughness: 0.32, inkColor: '#f472b6', creaseAngleDeg: 36, creaseWidth: 1.0,
   });
   app.addWorldMechanicalMesh('shaft', {
-    id: 'axle_right', radius: 0.165, length: 1.90, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: 0.35,
-    x: 1.62, y: 0, z: 0, diffuse: [0.16, 0.78, 0.52], emissive: [0.02, 0.14, 0.08], metalness: 0.42, roughness: 0.30, creases: false,
+    id: 'axle_right', radius: 0.16, length: 2.18, axis: 'x', collarRadius: 0.26, collarWidth: 0.15, collarOffset: 0.35,
+    x: 1.48, y: 0, z: 0, diffuse: [0.46, 0.11, 0.30], emissive: [0.012, 0.003, 0.008], metalness: 0.50, roughness: 0.34, inkColor: '#f472b6', creaseAngleDeg: 36, creaseWidth: 0.9,
   });
   app.addWorldMechanicalMesh('torque_arc', {
-    id: 'arc_right', radius: 0.44, tubeRadius: 0.04, startAngle: 0.3, sweepAngle: 4.3, axis: 'x',
-    x: 2.25, y: 0, z: 0, diffuse: [0.20, 0.88, 0.58], emissive: [0.05, 0.30, 0.16], inkColor: '#dcfce7', creases: false,
+    id: 'arc_right', radius: 0.42, tubeRadius: 0.045, startAngle: 0.3, sweepAngle: 4.2, axis: 'x',
+    x: 2.08, y: 0, z: 0, diffuse: [0.96, 0.44, 0.24], emissive: [0.22, 0.07, 0.03], inkColor: '#fef3c7', creases: false,
   });
   app.addWorldGroup({
     id: 'right_axle_grp',
@@ -8156,12 +8200,15 @@ if (Array.isArray(_customParts) && _customParts.length) {
     children: ['side_right', 'axle_right', 'arc_right'],
   });
 
-  _w3.setKinematicDriver('carrier_grp', { rx: '1.2 * t' });
-  _w3.setKinematicDriver('pinion_grp', { rz: '-4.0 * t' });
-  _w3.setKinematicDriver('left_axle_grp', { rx: '1.2 * t - 0.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
-  _w3.setKinematicDriver('right_axle_grp', { rx: '1.2 * t + 0.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
-  _w3.setKinematicDriver('spider_top', { ry: '0.96 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
-  _w3.setKinematicDriver('spider_bot', { ry: '-0.96 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  // Zero-slip kinematic coupling (omega1 * r1 == omega2 * r2):
+  // - ring_gear (+1.8 rx at -Y -> -Z tangent) matches pinion_gear (+5.4 ry at +X -> -Z tangent)
+  // - left/right relative delta (-1.0/+1.0 rx at +Y) matches spider_top (-1.6 ry) and spider_bot (+1.6 ry)
+  _w3.setKinematicDriver('carrier_grp', { rx: '1.8 * t' });
+  _w3.setKinematicDriver('pinion_grp', { ry: '5.4 * t' });
+  _w3.setKinematicDriver('left_axle_grp', { rx: '1.8 * t - 1.0 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('right_axle_grp', { rx: '1.8 * t + 1.0 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('spider_top', { ry: '-1.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
+  _w3.setKinematicDriver('spider_bot', { ry: '1.6 * turnRamp(t, ' + _ts + ', ' + _te + ')' });
   _partsAdded.push('ring_gear', 'carrier_cage', 'spider_pin', 'spider_top', 'spider_bot', 'pinion_gear', 'input_shaft', 'side_left', 'axle_left', 'side_right', 'axle_right');
 }
 
@@ -8173,24 +8220,24 @@ const _regCreate = function(type, props) {
 const _w = (app.canvasSize && app.canvasSize.width) || 1280;
 const _h = (app.canvasSize && app.canvasSize.height) || 720;
 const _txtMain = _isLightBp ? '#0f172a' : '#f8fafc';
-const _txtSub = _isLightBp ? '#334155' : '#93c5fd';
-const _cardBg = _isLightBp ? 'rgba(255,255,255,0.88)' : 'rgba(10,24,48,0.86)';
-const _cardBorder = _isLightBp ? 'rgba(30,58,95,0.45)' : 'rgba(103,232,249,0.45)';
+const _txtSub = _isLightBp ? '#334155' : '#7dd3fc';
+const _cardBg = _isLightBp ? 'rgba(255,255,255,0.88)' : 'rgba(6,18,38,0.88)';
+const _cardBorder = _isLightBp ? 'rgba(30,58,95,0.45)' : 'rgba(56,189,248,0.45)';
 const _ff = 'Inter, sans-serif';
 
-// Subtle stroke-only blueprint drafting grid (keeps World3D completely unobscured)
-const _gridColor = _isLightBp ? 'rgba(30,58,95,0.08)' : 'rgba(103,232,249,0.07)';
-for (let _gx = 80; _gx < _w; _gx += 80) {
+// Subtle stroke-only 64px blueprint drafting grid (keeps World3D completely unobscured)
+const _gridColor = _isLightBp ? 'rgba(30,58,95,0.08)' : 'rgba(103,232,249,0.06)';
+for (let _gx = 64; _gx < _w; _gx += 64) {
   _regCreate('path', { segments: [[_gx, 18], [_gx, _h - 18]], closed: false, strokeColor: _gridColor, strokeWidth: 0.8, fillColor: null });
 }
-for (let _gy = 80; _gy < _h; _gy += 80) {
+for (let _gy = 64; _gy < _h; _gy += 64) {
   _regCreate('path', { segments: [[18, _gy], [_w - 18, _gy]], closed: false, strokeColor: _gridColor, strokeWidth: 0.8, fillColor: null });
 }
 
-// Framing border & header title block
-_regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36, fillColor: null, strokeColor: _isLightBp ? 'rgba(30,58,95,0.28)' : 'rgba(103,232,249,0.24)', strokeWidth: 1.2 });
-_regCreate('text', { content: ${jsLiteral(mTitle)}, x: 38, y: 36, fontSize: 22, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-_regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 38, y: 66, fontSize: 13, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+// Framing border & top-left title block
+_regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36, fillColor: null, strokeColor: _isLightBp ? 'rgba(30,58,95,0.28)' : 'rgba(103,232,249,0.22)', strokeWidth: 1.2 });
+_regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+_regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
 
 const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCanvas === 'function')
   ? function(pt3) {
@@ -8199,69 +8246,137 @@ const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCa
   : null;
 
 if (${mShowReadouts} && _preset === 'open_differential') {
-  // Animated phase badge switching smoothly from STRAIGHT AHEAD to LEFT TURN
-  _regCreate('rectangle', { x: _w - 200, y: 54, width: 320, height: 38, cornerRadius: 8, fillColor: _cardBg, strokeColor: _cardBorder, strokeWidth: 1.4 });
-  const _p1 = _regCreate('text', { content: ${jsLiteral(mPhase)}, x: _w - 200, y: 54, fontSize: 13, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
-  const _p2 = _regCreate('text', { content: 'PHASE 2: LEFT TURN (ωR > ωL · SPIDERS ACTIVE)', x: _w - 200, y: 54, fontSize: 12.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
-  if (_p1) app.addAnimation(_p1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
-  if (_p2) app.addAnimation(_p2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
-
-  // Prominent projected τL / τR axle torque badges above each output axle rotation arrow
+  // Bold boxed τL / τR axle torque cards below each curved torque arrow (zero underscores)
   if (_proj) {
     const _tauSpecs = [
-      { sym: 'τL', sub: '= ½ τin', world: [-2.95, _cy + 0.68, 0], color: '#38bdf8', subColor: '#bae6fd' },
-      { sym: 'τR', sub: '= ½ τin', world: [2.25, _cy + 0.85, 0], color: '#34d399', subColor: '#bbf7d0' },
+      { sym: 'τL', sub: 'LEFT AXLE · 50%', color: '#38bdf8', world: [-2.28, _cy - 0.72, 0] },
+      { sym: 'τR', sub: 'RIGHT AXLE · 50%', color: '#f472b6', world: [2.08, _cy - 0.72, 0] },
     ];
     for (let _ti = 0; _ti < _tauSpecs.length; _ti++) {
       const _tb = _tauSpecs[_ti];
       const _tp = _proj(_tb.world);
       if (!_tp || !Number.isFinite(_tp.x) || !Number.isFinite(_tp.y)) continue;
-      const _tx = Math.max(285, Math.min(_w - 285, _tp.x));
-      const _ty = Math.max(125, Math.min(_h - 145, _tp.y));
-      _regCreate('rectangle', { x: _tx, y: _ty, width: 118, height: 42, cornerRadius: 8, fillColor: _cardBg, strokeColor: _tb.color, strokeWidth: 1.5 });
-      _regCreate('text', { content: _tb.sym, x: _tx - 32, y: _ty, fontSize: 20, fontWeight: 'bold', color: _tb.color, fontFamily: _ff, anchor: 'center', justification: 'center' });
-      _regCreate('text', { content: _tb.sub, x: _tx + 18, y: _ty, fontSize: 12.5, fontWeight: 'bold', color: _tb.subColor, fontFamily: _ff, anchor: 'center', justification: 'center' });
+      const _tx = Math.max(84, Math.min(_w - 460, _tp.x));
+      const _ty = Math.max(170, Math.min(_h - 155, _tp.y));
+      _regCreate('rectangle', { x: _tx, y: _ty + 17, width: 122, height: 68, cornerRadius: 8, fillColor: 'rgba(6,18,38,0.92)', strokeColor: _tb.color, strokeWidth: 1.6 });
+      _regCreate('text', { content: _tb.sym, x: _tx, y: _ty - 1, fontSize: 22, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: '= τring / 2', x: _tx, y: _ty + 19, fontSize: 12, fontWeight: 'bold', color: '#fde68a', fontFamily: _ff, anchor: 'center', justification: 'center' });
+      _regCreate('text', { content: _tb.sub, x: _tx, y: _ty + 36, fontSize: 9.5, fontWeight: 'bold', color: _tb.color, fontFamily: _ff, anchor: 'center', justification: 'center' });
     }
   }
 
-  // Bottom kinematic telemetry strip (live RPM speed bars + equal-torque readouts & balance beam)
-  const _by = _h - 62;
-  _regCreate('rectangle', { x: _w / 2, y: _by, width: _w - 76, height: 68, cornerRadius: 10, fillColor: _cardBg, strokeColor: _cardBorder, strokeWidth: 1.2 });
+  // Bottom 5-node kinematic power-flow chain strip (clear of bottom pinion & right sidebar)
+  const _flowNodes = [
+    { label: 'DRIVE PINION', x: 392, w: 92, color: '#fde68a', text: '#fef3c7', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'RING + CARRIER', x: 504, w: 100, color: '#60a5fa', text: '#dbeafe', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'SPIDERS ×2', x: 614, w: 86, color: '#fb923c', text: '#fed7aa', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'SIDE GEARS', x: 716, w: 84, color: '#38bdf8', text: '#e0f2fe', fill: 'rgba(6,18,38,0.88)' },
+    { label: 'τL = τR', x: 822, w: 94, color: '#fb923c', text: '#fbbf24', fill: 'rgba(251,146,60,0.18)' },
+  ];
+  for (let _fi = 0; _fi < _flowNodes.length; _fi++) {
+    const _fn = _flowNodes[_fi];
+    _regCreate('rectangle', { x: _fn.x, y: 668, width: _fn.w, height: 24, cornerRadius: 5, fillColor: _fn.fill, strokeColor: _fn.color, strokeWidth: 1.2 });
+    _regCreate('text', { content: _fn.label, x: _fn.x, y: 668, fontSize: 9.5, fontWeight: 'bold', color: _fn.text, fontFamily: _ff, anchor: 'center', justification: 'center' });
+  }
+  for (const _ax of [446, 562, 665, 766]) {
+    _regCreate('text', { content: '→', x: _ax, y: 668, fontSize: 13, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  }
 
-  // Left axle column (x: 64..344)
-  _regCreate('text', { content: 'LEFT AXLE ωL (INNER)', x: 64, y: _by - 19, fontSize: 12.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-  _regCreate('text', { content: 'τL = ½ τin (50%)', x: 344, y: _by - 19, fontSize: 12, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-right', justification: 'right' });
-  _regCreate('rectangle', { x: 204, y: _by + 12, width: 280, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.22)', strokeWidth: 0 });
-  const _barL = _regCreate('rectangle', { x: 148, y: _by + 12, width: 168, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
-  if (_barL) app.addAnimation(_barL, [{ time: 0, properties: { scaleX: 1, x: 148 } }, { time: _ts, properties: { scaleX: 1, x: 148 } }, { time: _te, properties: { scaleX: 0.5, x: 106 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 0.5, x: 106 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  // Right-hand Technical Engineering Panel (Free Body + Torque Balance + Axle Speeds + Phase Status)
+  const _px = _w - 210;
+  _regCreate('rectangle', { x: _px, y: _h / 2, width: 348, height: _h - 72, cornerRadius: 10, fillColor: _cardBg, strokeColor: _cardBorder, strokeWidth: 1.4 });
 
-  // Right axle column (x: 394..674)
-  _regCreate('text', { content: 'RIGHT AXLE ωR (OUTER)', x: 394, y: _by - 19, fontSize: 12.5, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-  _regCreate('text', { content: 'τR = ½ τin (50%)', x: 674, y: _by - 19, fontSize: 12, fontWeight: 'bold', color: '#6ee7b7', fontFamily: _ff, anchor: 'top-right', justification: 'right' });
-  _regCreate('rectangle', { x: 534, y: _by + 12, width: 280, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.22)', strokeWidth: 0 });
-  const _barR = _regCreate('rectangle', { x: 478, y: _by + 12, width: 168, height: 11, cornerRadius: 5, fillColor: '#34d399', strokeWidth: 0 });
-  if (_barR) app.addAnimation(_barR, [{ time: 0, properties: { scaleX: 1, x: 478 } }, { time: _ts, properties: { scaleX: 1, x: 478 } }, { time: _te, properties: { scaleX: 1.5, x: 520 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 1.5, x: 520 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  // 1. Spider Pinion Free Body Diagram
+  _regCreate('text', { content: 'SPIDER PINION FREE BODY', x: _px, y: 54, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  _regCreate('text', { content: 'the pinion acts as an equal-arm lever', x: _px, y: 74, fontSize: 11, fontWeight: 'normal', color: '#93c5fd', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
 
-  // Equal-Torque Balance Beam schematic + conservation readout
-  const _balX = _w - 498;
-  _regCreate('path', { segments: [[_balX - 10, _by + 16], [_balX + 10, _by + 16], [_balX, _by - 2]], closed: true, fillColor: '#fbbf24', strokeColor: '#fde68a', strokeWidth: 1 });
-  _regCreate('path', { segments: [[_balX - 38, _by - 3], [_balX + 38, _by - 3]], closed: false, strokeColor: '#fde68a', strokeWidth: 2.4, fillColor: null });
-  _regCreate('path', { segments: [[_balX - 34, _by - 3], [_balX - 34, _by + 9]], closed: false, strokeColor: '#38bdf8', strokeWidth: 1.3, fillColor: null });
-  _regCreate('path', { segments: [[_balX + 34, _by - 3], [_balX + 34, _by + 9]], closed: false, strokeColor: '#34d399', strokeWidth: 1.3, fillColor: null });
-  _regCreate('rectangle', { x: _balX - 34, y: _by + 12, width: 22, height: 6, cornerRadius: 3, fillColor: '#38bdf8', strokeWidth: 0 });
-  _regCreate('rectangle', { x: _balX + 34, y: _by + 12, width: 22, height: 6, cornerRadius: 3, fillColor: '#34d399', strokeWidth: 0 });
-  _regCreate('text', { content: 'TORQUE SPLIT: τL = τR = 50%', x: _w - 426, y: _by - 17, fontSize: 12.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-  _regCreate('text', { content: 'ωL + ωR = 2·ωC (BEVEL CONSERVATION)', x: _w - 426, y: _by + 6, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+  const _fbY = 142;
+  _regCreate('path', { segments: [[_px - 80, _fbY], [_px + 80, _fbY]], closed: false, strokeColor: '#e0f2fe', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px, _fbY - 34], [_px, _fbY + 34]], closed: false, strokeColor: '#94a3b8', strokeWidth: 2.0, fillColor: null });
+  _regCreate('path', { segments: [[_px - 6, _fbY + 26], [_px, _fbY + 36], [_px + 6, _fbY + 26]], closed: false, strokeColor: '#fbbf24', strokeWidth: 2.0, fillColor: null });
+  _regCreate('circle', { x: _px, y: _fbY, radius: 10, fillColor: 'rgba(251,146,60,0.28)', strokeColor: '#fb923c', strokeWidth: 1.8 });
+  // Upward equal force arrows FL & FR
+  _regCreate('path', { segments: [[_px - 74, _fbY + 4], [_px - 74, _fbY - 32]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px - 80, _fbY - 23], [_px - 74, _fbY - 33], [_px - 68, _fbY - 23]], closed: false, strokeColor: '#38bdf8', strokeWidth: 2.0, fillColor: null });
+  _regCreate('path', { segments: [[_px + 74, _fbY + 4], [_px + 74, _fbY - 32]], closed: false, strokeColor: '#f472b6', strokeWidth: 2.2, fillColor: null });
+  _regCreate('path', { segments: [[_px + 68, _fbY - 23], [_px + 74, _fbY - 33], [_px + 80, _fbY - 23]], closed: false, strokeColor: '#f472b6', strokeWidth: 2.0, fillColor: null });
+  _regCreate('text', { content: 'FL', x: _px - 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'FR', x: _px + 96, y: _fbY - 28, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'r', x: _px - 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'r', x: _px + 38, y: _fbY - 12, fontSize: 11, fontWeight: 'bold', color: '#94a3b8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: '2F (carrier)', x: _px + 42, y: _fbY + 32, fontSize: 10.5, fontWeight: '600', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('text', { content: 'ΣM(pin) = 0  ·  FL·r = FR·r', x: _px, y: 204, fontSize: 12, fontWeight: 'bold', color: '#e0f2fe', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('path', { segments: [[_px - 150, 232], [_px + 150, 232]], closed: false, strokeColor: 'rgba(56,189,248,0.22)', strokeWidth: 1, fillColor: null });
+
+  // 2. Torque Balance Section
+  _regCreate('text', { content: 'TORQUE BALANCE', x: _px, y: 244, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 290, width: 304, height: 46, cornerRadius: 8, fillColor: 'rgba(15,35,66,0.72)', strokeColor: '#fb923c', strokeWidth: 1.5 });
+  _regCreate('text', { content: 'τL = τR = τring / 2', x: _px, y: 290, fontSize: 20, fontWeight: 'bold', color: '#fb923c', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  // Two steady equal torque bars (always 50% / 50%)
+  _regCreate('text', { content: 'τL', x: _px - 134, y: 342, fontSize: 12.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 342, width: 196, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _px - 49, y: 342, width: 98, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
+  _regCreate('text', { content: '50%', x: _px + 130, y: 342, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  _regCreate('text', { content: 'τR', x: _px - 134, y: 374, fontSize: 12.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _px, y: 374, width: 196, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _px - 49, y: 374, width: 98, height: 11, cornerRadius: 5, fillColor: '#f472b6', strokeWidth: 0 });
+  _regCreate('text', { content: '50%', x: _px + 130, y: 374, fontSize: 11.5, fontWeight: 'bold', color: '#fbbf24', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('path', { segments: [[_px - 150, 404], [_px + 150, 404]], closed: false, strokeColor: 'rgba(56,189,248,0.22)', strokeWidth: 1, fillColor: null });
+
+  // 3. Axle Speeds Section (normalized to ωC = 1.00)
+  _regCreate('text', { content: 'AXLE SPEEDS', x: _px, y: 416, fontSize: 13, fontWeight: 'bold', color: '#7dd3fc', fontFamily: _ff, anchor: 'top-center', justification: 'center' });
+  const _spdX0 = _px - 104;
+  const _trkCx = _spdX0 + 81;
+
+  _regCreate('text', { content: 'ωL', x: _px - 134, y: 452, fontSize: 12.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 452, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  const _barL = _regCreate('rectangle', { x: _spdX0 + 48, y: 452, width: 96, height: 11, cornerRadius: 5, fillColor: '#38bdf8', strokeWidth: 0 });
+  if (_barL) app.addAnimation(_barL, [{ time: 0, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _ts, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _te, properties: { scaleX: 0.44, x: _spdX0 + 21.12 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 0.44, x: _spdX0 + 21.12 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  const _numL1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 452, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _numL2 = _regCreate('text', { content: '0.44', x: _px + 126, y: 452, fontSize: 11.5, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  if (_numL1) app.addAnimation(_numL1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  if (_numL2) app.addAnimation(_numL2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+
+  _regCreate('text', { content: 'ωC', x: _px - 134, y: 482, fontSize: 12.5, fontWeight: 'bold', color: '#60a5fa', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 482, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  _regCreate('rectangle', { x: _spdX0 + 48, y: 482, width: 96, height: 11, cornerRadius: 5, fillColor: '#60a5fa', strokeWidth: 0 });
+  _regCreate('text', { content: '1.00', x: _px + 126, y: 482, fontSize: 11.5, fontWeight: 'bold', color: '#60a5fa', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  _regCreate('text', { content: 'ωR', x: _px - 134, y: 512, fontSize: 12.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  _regCreate('rectangle', { x: _trkCx, y: 512, width: 162, height: 11, cornerRadius: 5, fillColor: 'rgba(148,163,184,0.20)', strokeWidth: 0 });
+  const _barR = _regCreate('rectangle', { x: _spdX0 + 48, y: 512, width: 96, height: 11, cornerRadius: 5, fillColor: '#f472b6', strokeWidth: 0 });
+  if (_barR) app.addAnimation(_barR, [{ time: 0, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _ts, properties: { scaleX: 1, x: _spdX0 + 48 } }, { time: _te, properties: { scaleX: 1.56, x: _spdX0 + 74.88 }, easing: 'easeInOutSine' }, { time: _dur, properties: { scaleX: 1.56, x: _spdX0 + 74.88 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  const _numR1 = _regCreate('text', { content: '1.00', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _numR2 = _regCreate('text', { content: '1.56', x: _px + 126, y: 512, fontSize: 11.5, fontWeight: 'bold', color: '#f472b6', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  if (_numR1) app.addAnimation(_numR1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  if (_numR2) app.addAnimation(_numR2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+
+  _regCreate('text', { content: 'ωL + ωR = 2·ωC', x: _px, y: 544, fontSize: 14, fontWeight: 'bold', color: '#e0f2fe', fontFamily: _ff, anchor: 'center', justification: 'center' });
+
+  // 4. Animated Phase Status Card
+  _regCreate('rectangle', { x: _px, y: 622, width: 304, height: 74, cornerRadius: 8, fillColor: 'rgba(12,32,62,0.82)', strokeColor: _cardBorder, strokeWidth: 1.3 });
+  const _p1t = _regCreate('text', { content: ${jsLiteral(mPhase)}, x: _px, y: 608, fontSize: 14, fontWeight: 'bold', color: '#38bdf8', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _p1s = _regCreate('text', { content: 'spiders orbit, no self-spin (ωL = ωR)', x: _px, y: 634, fontSize: 11, fontWeight: '600', color: '#bae6fd', fontFamily: _ff, anchor: 'center', justification: 'center' });
+  const _p2t = _regCreate('text', { content: '② LEFT TURN', x: _px, y: 608, fontSize: 14, fontWeight: 'bold', color: '#34d399', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  const _p2s = _regCreate('text', { content: 'speeds split, torques stay equal (τL = τR)', x: _px, y: 634, fontSize: 11, fontWeight: '600', color: '#bbf7d0', fontFamily: _ff, anchor: 'center', justification: 'center', opacity: 0 });
+  for (const _el1 of [_p1t, _p1s]) {
+    if (_el1) app.addAnimation(_el1, [{ time: 0, properties: { opacity: 1 } }, { time: _ts, properties: { opacity: 1 } }, { time: _te, properties: { opacity: 0 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 0 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  }
+  for (const _el2 of [_p2t, _p2s]) {
+    if (_el2) app.addAnimation(_el2, [{ time: 0, properties: { opacity: 0 } }, { time: _ts, properties: { opacity: 0 } }, { time: _te, properties: { opacity: 1 }, easing: 'easeInOutSine' }, { time: _dur, properties: { opacity: 1 } }], { duration: _dur, loop: false, timeUnits: 'seconds' });
+  }
 }
 
 if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
   const _callouts = [
-    { label: 'RING GEAR · 40T', world: [-0.84, _cy + 1.38, 0.1], box: [124, 155], color: '#38bdf8' },
-    { label: 'LEFT AXLE · 16T SIDE', world: [-2.35, _cy, 0], box: [124, 305], color: '#38bdf8' },
-    { label: 'PINION INPUT · 12T', world: [-1.14, _cy - 0.15, 1.55], box: [124, 550], color: '#fbbf24' },
-    { label: 'CARRIER CAGE', world: [0.05, _cy + 1.12, 0.12], box: [_w - 124, 155], color: '#7dd3fc' },
-    { label: 'SPIDER BEVELS · 10T', world: [0, _cy + 0.56, 0], box: [_w - 124, 325], color: '#f472b6' },
-    { label: 'RIGHT AXLE · 16T SIDE', world: [2.02, _cy, 0], box: [_w - 124, 520], color: '#34d399' },
+    { label: 'RING GEAR (36T)', world: [-0.9412, _cy + 1.48, 0], box: [125, 138], color: '#60a5fa' },
+    { label: 'CARRIER YOKE', world: [-0.04, _cy + 1.06, 0], box: [510, 96], color: '#38bdf8' },
+    { label: 'SPIDER PINIONS ×2', world: [0.0, _cy + 0.5644, 0], box: [735, 148], color: '#fb923c' },
+    { label: 'L SIDE GEAR (16T)', world: [-0.3527, _cy - 0.56, 0], box: [135, 565], color: '#38bdf8' },
+    { label: 'DRIVE PINION (12T)', world: [-1.39, _cy - 1.3464, 0], box: [435, 608], color: '#fbbf24' },
+    { label: 'R SIDE GEAR (16T)', world: [0.3527, _cy - 0.56, 0], box: [730, 588], color: '#f472b6' },
   ];
   for (let _ci = 0; _ci < _callouts.length; _ci++) {
     const _c = _callouts[_ci];
@@ -8269,19 +8384,19 @@ if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
     if (!_pt || !Number.isFinite(_pt.x) || !Number.isFinite(_pt.y)) continue;
     const _bx = _c.box[0];
     const _by = _c.box[1];
-    const _edgeX = _bx < _w / 2 ? _bx + 89 : _bx - 89;
+    const _edgeY = _by < _h / 2 ? _by + 12 : _by - 12;
     _regCreate('path', {
-      segments: [[_edgeX, _by], [_pt.x, _pt.y]],
+      segments: [[_bx, _edgeY], [_pt.x, _pt.y]],
       closed: false,
       strokeColor: _c.color,
-      strokeWidth: 1.5,
-      dashArray: [5, 4],
+      strokeWidth: 1.3,
+      dashArray: [4, 3],
       fillColor: null,
       opacity: 0.85,
     });
-    _regCreate('circle', { x: _pt.x, y: _pt.y, radius: 4, fillColor: _c.color, strokeColor: '#0f172a', strokeWidth: 1.2 });
-    _regCreate('rectangle', { x: _bx, y: _by, width: 178, height: 30, cornerRadius: 6, fillColor: _cardBg, strokeColor: _c.color, strokeWidth: 1.3 });
-    _regCreate('text', { content: _c.label, x: _bx, y: _by, fontSize: 12, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'center', justification: 'center' });
+    _regCreate('circle', { x: _pt.x, y: _pt.y, radius: 3.5, fillColor: _c.color, strokeColor: '#061226', strokeWidth: 1 });
+    _regCreate('rectangle', { x: _bx, y: _by, width: 146, height: 24, cornerRadius: 5, fillColor: 'rgba(6,18,38,0.82)', strokeColor: _c.color, strokeWidth: 1.1 });
+    _regCreate('text', { content: _c.label, x: _bx, y: _by, fontSize: 10.5, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'center', justification: 'center' });
   }
 }
 
@@ -8373,7 +8488,7 @@ if (!_target) {
 }
 const _kfItem = _target.item || _target;
 const _prevKeys = (_kfItem.data && Array.isArray(_kfItem.data.keyframes)) ? _kfItem.data.keyframes.length : 0;
-const _kfFlipRot = ${kfHasRotation ? `(function() {
+const _kfFlipRot = ${kfHasRotation ? `(() => {
   try {
     if (app._preservesFlipRotation === true) return null;
     if (!_kfItem || !_kfItem.scaling || !(_kfItem.scaling.x * _kfItem.scaling.y < 0)) return null;
@@ -8514,11 +8629,24 @@ const __gp = ${JSON.stringify(gmParams)};
 const __gmPrefix = ${JSON.stringify(gmPrefix)};
 const __gmDur = ${gmDur};
 const __gmAt = Math.max(0, Number.isFinite(Number(__gp.at)) ? Number(__gp.at) : 0.08);
-const __region = String(__gp.region || 'north_atlantic');
+const __rawRegion = String(__gp.region || 'north_atlantic').trim().toLowerCase().replace(/[\s-]+/g, '_');
+const __regionAliases = {
+  trans_pacific: 'pacific',
+  pacific_rim: 'pacific',
+  pacific_ocean: 'pacific',
+  apac: 'asia_pacific',
+  east_asia: 'asia_pacific',
+  atlantic: 'north_atlantic',
+  trans_atlantic: 'north_atlantic',
+  us: 'usa',
+  united_states: 'usa',
+  global: 'world',
+};
+const __region = __regionAliases[__rawRegion] || __rawRegion;
 const __presets = {
   north_atlantic: { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[-84, 24], [18, 66]] },
   world:          { mapId: 'world',        projection: 'naturalEarth' },
-  pacific:        { mapId: 'worldHighRes', projection: 'mercator', rotate: [-180, 0], fitBounds: [[110, -44], [-110, 62]] },
+  pacific:        { mapId: 'worldHighRes', projection: 'mercator', rotate: [-180, 0], fitBounds: [[98, -44], [-112, 56]] },
   europe:         { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[-14, 34], [38, 66]] },
   americas:       { mapId: 'worldHighRes', projection: 'naturalEarth', fitBounds: [[-132, -56], [-32, 70]] },
   asia_pacific:   { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[65, -42], [160, 56]] },
@@ -8553,7 +8681,21 @@ if (__gp.scale) __loadOpts.scale = __gp.scale;
 if (__gp.rotate) __loadOpts.rotate = __gp.rotate;
 else if (__preset.rotate && !__gp.center) __loadOpts.rotate = __preset.rotate;
 
-const __mapRes = await app.mapSystem.loadMap(__mapId, __loadOpts);
+let __mapRes;
+try {
+  __mapRes = await app.mapSystem.loadMap(__mapId, __loadOpts);
+} catch (__mapErr) {
+  const __fbIds = ['worldHighRes', 'world'].filter((id) => id !== __mapId);
+  let __loaded = false;
+  for (const __fbId of __fbIds) {
+    try {
+      __mapRes = await app.mapSystem.loadMap(__fbId, __loadOpts);
+      __loaded = true;
+      break;
+    } catch (_) {}
+  }
+  if (!__loaded) throw __mapErr;
+}
 if (app.mapSystem.mapGroup && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
   app.mapSystem.mapGroup.bringToFront();
 }
@@ -8744,14 +8886,16 @@ const __slerpGeo = (a, b, steps) => {
 const __rawRoutes = Array.isArray(__gp.routes)
   ? __gp.routes
   : (__gp.hubs === undefined ? (__defaultRoutesMap[__region] || []) : []);
+const __routePalette = [__accent, '#fbbf24', '#f472b6', '#a78bfa', '#34d399'];
+const __rStride = Math.min(0.42, 1.4 / Math.max(1, __rawRoutes.length));
 __rawRoutes.forEach((r, ri) => {
   const fromHub = __hubMap.get(String(r && r.from || ''));
   const toHub = __hubMap.get(String(r && r.to || ''));
   const fLl = fromHub ? [fromHub.lon, fromHub.lat] : (Array.isArray(r && r.fromCoords) ? r.fromCoords : null);
   const tLl = toHub ? [toHub.lon, toHub.lat] : (Array.isArray(r && r.toCoords) ? r.toCoords : null);
   if (!fLl || !tLl) return;
-  const rCol = String((r && r.color) || (fromHub && fromHub.color) || __accent);
-  const rW = Number.isFinite(Number(r && r.width)) ? Number(r.width) : 3.0;
+  const rCol = String((r && r.color) || __routePalette[ri % __routePalette.length] || (fromHub && fromHub.color) || __accent);
+  const rW = Number.isFinite(Number(r && r.width)) ? Number(r.width) : 3.2;
   const waypoints = [fLl, ...(Array.isArray(r && r.waypoints) ? r.waypoints : []), tLl];
   let pts = [];
   const legSteps = waypoints.length > 2 ? 16 : 36;
@@ -8761,52 +8905,56 @@ __rawRoutes.forEach((r, ri) => {
   }
   if (pts.length < 2) return;
 
-  const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.22 + ri * 0.35)) * 1000) / 1000;
-  const tEnd = Math.round(Math.min(__gmDur - 0.15, tR + 1.1) * 1000) / 1000;
+  const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.2 + ri * __rStride)) * 1000) / 1000;
+  const tEnd = Math.round(Math.min(Math.max(tR + 0.5, __gmDur - 0.15), tR + 1.25) * 1000) / 1000;
   const mkDrawKfs = (opTarget) => [
     { time: 0, properties: { trimEnd: 0, opacity: 0 } },
     { time: tR, properties: { trimEnd: 0, opacity: opTarget } },
     { time: tEnd, properties: { trimEnd: 1, opacity: opTarget }, easing: 'easeInOutSine' },
   ];
   __addItem('path', {
-    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW * 2.8,
-    strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ag-' + ri,
-  }, mkDrawKfs(0.24));
+    segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW * 3.0,
+    strokeCap: 'round', blendMode: 'screen', opacity: 0, name: __gmPrefix + '-ag-' + ri,
+  }, mkDrawKfs(0.28));
   __addItem('path', {
     segments: pts, smooth: true, fillColor: null, strokeColor: rCol, strokeWidth: rW,
     strokeCap: 'round', opacity: 0, name: __gmPrefix + '-ac-' + ri,
   }, mkDrawKfs(0.98));
 
-  // Traveling telemetry pulse along the great-circle path
+  // Traveling telemetry pulse + outer halo along the great-circle path through end of clip
   if (r && r.pulse !== false) {
-    const pStart = Math.round(Math.min(__gmDur - 0.4, tR + 0.12) * 1000) / 1000;
-    const pDur = Math.min(1.6, Math.max(0.65, __gmDur - pStart - 0.05));
+    const pStart = Math.round(Math.min(__gmDur - 0.5, tR + 0.14) * 1000) / 1000;
+    const pDur = Math.min(1.55, Math.max(0.65, (__gmDur - pStart - 0.1) * 0.48));
     const pSteps = 14;
     const pKfs = [{ time: 0, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } }];
     if (pStart > 0.01) pKfs.push({ time: pStart, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
     for (let si = 0; si <= pSteps; si++) {
       const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
       const t = Math.round((pStart + 0.02 + (si / pSteps) * pDur) * 1000) / 1000;
-      const op = si === pSteps ? 0.1 : 1;
+      const op = si === pSteps ? 0.15 : 1;
       if (t > pKfs[pKfs.length - 1].time + 0.004) {
         pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
       }
     }
-    const pStart2 = Math.round((pStart + pDur + 0.25) * 1000) / 1000;
-    if (pStart2 + 0.55 < __gmDur) {
-      const pDur2 = __gmDur - pStart2 - 0.04;
+    const pStart2 = Math.round((pStart + pDur + 0.12) * 1000) / 1000;
+    if (pStart2 + 0.4 < Math.max(__gmDur, 3.85)) {
+      const pDur2 = Math.max(__gmDur, 3.85) - pStart2 - 0.04;
       pKfs.push({ time: pStart2, properties: { x: pts[0][0], y: pts[0][1], opacity: 0 } });
       for (let si = 0; si <= pSteps; si++) {
         const idx = Math.min(pts.length - 1, Math.round((si / pSteps) * (pts.length - 1)));
         const t = Math.round((pStart2 + 0.02 + (si / pSteps) * pDur2) * 1000) / 1000;
-        const op = si === pSteps ? 0.1 : 1;
+        const op = si === pSteps ? 0.15 : 1;
         if (t > pKfs[pKfs.length - 1].time + 0.004) {
           pKfs.push({ time: t, properties: { x: pts[idx][0], y: pts[idx][1], opacity: op }, easing: 'linear' });
         }
       }
     }
     __addItem('circle', {
-      x: pts[0][0], y: pts[0][1], radius: 4.5, fillColor: '#ffffff', strokeColor: rCol, strokeWidth: 2,
+      x: pts[0][0], y: pts[0][1], radius: 11, fillColor: rCol, blendMode: 'screen',
+      strokeWidth: 0, opacity: 0, name: __gmPrefix + '-pkth-' + ri,
+    }, pKfs.map((k) => ({ ...k, properties: { ...k.properties, opacity: (k.properties.opacity || 0) * 0.42 } })));
+    __addItem('circle', {
+      x: pts[0][0], y: pts[0][1], radius: 5.5, fillColor: '#ffffff', strokeColor: rCol, strokeWidth: 2.5,
       opacity: 0, name: __gmPrefix + '-pkt-' + ri,
     }, pKfs);
   }
@@ -8833,16 +8981,17 @@ __hubMap.forEach((h) => {
   const hi = __hiIdx++;
   const tH = Math.round((__gmAt + 0.1 + hi * 0.22) * 1000) / 1000;
   const pEnd = Math.round(Math.min(__gmDur - 0.05, tH + 1.05) * 1000) / 1000;
+  const pHorizon = Math.max(__gmDur, 3.85);
   const pulseKfs = [
     { time: 0, properties: { opacity: 0, scale: 0.4 } },
     { time: tH, properties: { opacity: 0.85, scale: 0.5 } },
-    { time: pEnd, properties: { opacity: 0, scale: 2.1 }, easing: 'easeOutCubic' },
+    { time: pEnd, properties: { opacity: 0, scale: 2.2 }, easing: 'easeOutCubic' },
   ];
-  if (pEnd + 0.35 < __gmDur) {
-    const p2Start = Math.round((pEnd + 0.15) * 1000) / 1000;
+  if (pEnd + 0.35 < pHorizon) {
+    const p2Start = Math.round((pEnd + 0.12) * 1000) / 1000;
     pulseKfs.push(
-      { time: p2Start, properties: { opacity: 0.8, scale: 0.5 } },
-      { time: Math.round(__gmDur * 1000) / 1000, properties: { opacity: 0, scale: 2.0 }, easing: 'easeOutCubic' },
+      { time: p2Start, properties: { opacity: 0.85, scale: 0.5 } },
+      { time: Math.round(pHorizon * 1000) / 1000, properties: { opacity: 0, scale: 2.2 }, easing: 'easeOutCubic' },
     );
   }
   __addItem('circle', {
@@ -8864,10 +9013,10 @@ __hubMap.forEach((h) => {
       ? Math.max(48, Math.min(__cW - 48, Math.round(hx + 14)))
       : Math.max(48, Math.min(__cW - 48, Math.round(hx)));
   const ly = side === 'top'
-    ? Math.max(24, Math.min(__cH - 28, Math.round(hy - 26)))
+    ? Math.max(32, Math.min(__cH - 36, Math.round(hy - 26)))
     : side === 'bottom'
-      ? Math.max(24, Math.min(__cH - 28, Math.round(hy + 14)))
-      : Math.max(24, Math.min(__cH - 28, Math.round(hy - 9)));
+      ? Math.max(32, Math.min(__cH - 36, Math.round(hy + 14)))
+      : Math.max(32, Math.min(__cH - 36, Math.round(hy - 9)));
   const hj = side === 'left' ? 'right' : (side === 'right' ? 'left' : 'center');
   const ha = side === 'left' ? 'top-right' : (side === 'right' ? 'top-left' : 'center');
   const fadeKfs = [
