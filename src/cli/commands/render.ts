@@ -17,7 +17,7 @@ import { confineManifestPath } from '../safe-path.js';
 import { loadSceneIntoStudio, normalizeBatchPayload, withCliBrowser } from '../scene-runner.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
-const SUPPORTED_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'svg', 'png', 'pdf', 'html']);
+const SUPPORTED_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'svg', 'png', 'pdf', 'html', 'sheet']);
 const SUPPORTED_CODECS = new Set(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']);
 const SUPPORTED_COLOR_SPACES = new Set(['bt709', 'bt709-limited']);
 
@@ -30,7 +30,8 @@ USAGE:
 
 OPTIONS:
   -o, --output, --out <path>  Output file path (defaults to pinepaper.json export.output or renders/<name>.<ext>)
-  -f, --format <fmt>        mp4 (default), webm, gif, apng, svg, png, pdf, html
+  -f, --format <fmt>        mp4 (default), webm, gif, apng, svg, png, pdf, html, sheet
+  --sheet-only              Fast ~2s 2x2 4-frame PNG preview sheet without full video encode (alias for -f sheet)
   --lock <path>             Verify pinned fonts/assets against assets.lock before rendering
   --strict-engine           Fail if assets.lock engineVersion differs from scene
   --platform <preset>       Target platform preset (auto, youtube, tiktok, instagram-post, etc.)
@@ -169,6 +170,7 @@ export const renderCommand: CliCommand = {
       'studio-url': { type: 'string' },
       sheet: { type: 'string' },
       'contact-sheet': { type: 'string' },
+      'sheet-only': { type: 'boolean' },
     });
     if (parsed.kind !== 'ok') return parsed.code;
 
@@ -183,7 +185,8 @@ export const renderCommand: CliCommand = {
     }
 
     const cfg = input.projectConfig?.export || {};
-    const format = (strFlag(parsed.parsed.flags, 'format') || cfg.format || 'mp4').toLowerCase();
+    const sheetOnlyFlag = boolFlag(parsed.parsed.flags, 'sheet-only') === true;
+    const format = sheetOnlyFlag ? 'sheet' : (strFlag(parsed.parsed.flags, 'format') || cfg.format || 'mp4').toLowerCase();
     if (!SUPPORTED_FORMATS.has(format)) {
       return failWith(parsed.json, 'render', `Unsupported format "${format}". Supported: ${[...SUPPORTED_FORMATS].join(', ')}.`, 2);
     }
@@ -359,8 +362,8 @@ export const renderCommand: CliCommand = {
           platform,
           format,
           ...(duration !== undefined ? { duration } : {}),
-          ...(fps !== undefined ? { fps } : {}),
-          ...(quality ? { quality } : {}),
+          ...(fps !== undefined && format !== 'sheet' ? { fps } : {}),
+          ...(quality && format !== 'sheet' ? { quality } : {}),
           ...(codecRaw ? { codec: codecRaw } : {}),
           ...(colorSpaceRaw ? { colorSpace: colorSpaceRaw } : {}),
           ...(debandFlag !== undefined ? { deband: debandFlag } : {}),
@@ -381,16 +384,17 @@ export const renderCommand: CliCommand = {
           return { ok: false as const, error: 'Export succeeded but produced no filePath.', loadMs: loaded.loadMs, details: ext.data };
         }
 
+        const effectiveOut = format === 'sheet' ? (desiredSheet || desiredOut || defaultOutputPath(input, 'png')) : desiredOut;
         let finalPath = dataObj.filePath;
-        if (desiredOut && resolve(desiredOut) !== resolve(dataObj.filePath)) {
-          mkdirSync(dirname(desiredOut), { recursive: true });
-          copyFileSync(dataObj.filePath, desiredOut);
+        if (effectiveOut && resolve(effectiveOut) !== resolve(dataObj.filePath)) {
+          mkdirSync(dirname(effectiveOut), { recursive: true });
+          copyFileSync(dataObj.filePath, effectiveOut);
           try {
             rmSync(dataObj.filePath, { force: true });
           } catch {
             /* ignore temp auto-file cleanup failure */
           }
-          finalPath = desiredOut;
+          finalPath = effectiveOut;
         }
         const st = statSync(finalPath);
         if (st.size === 0) {
@@ -398,7 +402,7 @@ export const renderCommand: CliCommand = {
         }
         const receipt = (dataObj.file ?? {}) as { sha256?: string; bytes?: number; frameDigest?: string; frames?: number };
         const sha = receipt.sha256 || (await sha256OfFile(finalPath)).sha256;
-        let contactSheetPath: string | undefined;
+        let contactSheetPath: string | undefined = format === 'sheet' ? finalPath : undefined;
         let contactSheetWarning: string | undefined;
         if (desiredSheet && (format === 'mp4' || format === 'webm' || format === 'gif')) {
           const sheetRes = await createVideoContactSheet(finalPath, desiredSheet, duration ?? 4);
