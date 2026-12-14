@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 323a739e0f6dfb28e5b6ae42426839823df54613
- * sha256:    29234038c70724e11c0ded3dce7989196824dbd0e466dfb49489b2c4b1519027   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 309d14e8d4c0ce4f033e0ded57fd54c211802eee
+ * sha256:    817fb98c454367b0477c3e338f8c28144cfc33528b9b204341c6b94c9806a114   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1757 names, from FxTool/js/PinePaper.js. */
+/** 1759 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -417,6 +417,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _recordRigging: 'method',
   _reducedMotionGatesFrame: 'method',
   _reflowContentForResize: 'method',
+  _refreshDiagramConnectors: 'method',
   _refreshTransformBaseline: 'method',
   _refreshViewConstantOverlays: 'method',
   _regenerateForResize: 'method',
@@ -477,6 +478,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _restoreCharacterFields: 'method',
   _restoreCharacters: 'method',
   _restoreKeyedFilterBase: 'method',
+  _restoreLoopRest: 'method',
   _restoreMath: 'method',
   _restoreMotionOntoMask: 'method',
   _restoreReactionJournal: 'method',

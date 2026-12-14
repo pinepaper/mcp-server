@@ -1834,3 +1834,38 @@ describe('silk_waves and compare_slide text and blending', () => {
     expect(texts([{ title: 'BEFORE', bullets: ['Manual'], vizLabel: 'SNAP' }, { title: 'AFTER', bullets: ['Live'], vizLabel: 'STREAM' }])).toEqual(expect.arrayContaining(['SNAP', 'STREAM']));
   });
 });
+
+describe('mechanism_3d presets and custom parts', () => {
+  const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'mechanism_3d', ...op }] } as never);
+
+  it('custom parts draw no preset title, callouts or readouts', () => {
+    const js = gen({ params: { parts: [{ kind: 'bevel_gear', id: 'g1', teeth: 20 }], drivers: { g1: { ry: '-5.4 * t' } } } });
+    expect(js).toContain('const _preset = "custom"');
+    expect(js).not.toContain('OPEN DIFFERENTIAL');
+    expect(js).not.toContain('BEVEL GEAR DRIVE');
+    expect(js).toContain("_preset === 'open_differential' && _proj");
+  });
+
+  it('a requested title still shows over custom parts', () => {
+    expect(gen({ title: 'MY GEARBOX', params: { parts: [{ kind: 'spur_gear' }] } })).toContain('MY GEARBOX');
+  });
+
+  it('reports refused parts and drivers, and drivers on unknown ids', () => {
+    const js = gen({ params: { parts: [{ kind: 'bevel_gear' }], drivers: { mesh_1: { ry: 't' } } } });
+    expect(js).toContain('_mechErrors.push(\'part \'');
+    expect(js).toContain('no part has that id');
+    expect(js).toContain("_dr.ok === false");
+    expect(js).toContain('if (_mechErrors.length)');
+  });
+
+  it('bevel_drive turns its output group about the crown axis, not the world origin', () => {
+    const js = gen({ preset: 'bevel_drive' });
+    expect(js).toContain("addWorldGroup({ id: 'out_grp', position: [0, _cy, 0]");
+    expect(js).not.toContain("addWorldGroup({ id: 'out_grp', position: [0, 0, 0]");
+  });
+
+  it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
+    const js = gen({});
+    expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
+  });
+});

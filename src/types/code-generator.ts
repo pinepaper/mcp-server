@@ -7963,8 +7963,11 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const mp = (op.params && typeof op.params === 'object' ? op.params : {}) as Record<string, unknown>;
         const mPreset = String(op.preset ?? mp.preset ?? 'open_differential');
         const mTheme = String(op.theme ?? mp.theme ?? 'blueprint_cyan');
-        const mTitle = String(op.title ?? mp.title ?? (mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
-        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
+        const mParts = op.parts ?? mp.parts ?? null;
+        const mCustom = Array.isArray(mParts) && mParts.length > 0;
+        // Custom parts get no preset text: the preset's title and labels would describe gears that are not there.
+        const mTitle = String(op.title ?? mp.title ?? (mCustom ? '' : mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
+        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mCustom ? '' : mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
         const mPhase = String(op.phase ?? mp.phase ?? '① STRAIGHT LINE');
         const mDur = Math.max(1.5, Number(op.duration ?? mp.duration ?? 4.0));
         const mTs = Math.max(0.2, Math.min(mDur - 0.8, Number(op.turnStart ?? mp.turnStart ?? mDur * 0.40)));
@@ -7972,7 +7975,6 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const mShowCallouts = (op.showCallouts ?? mp.showCallouts) !== false;
         const mShowReadouts = (op.showReadouts ?? mp.showReadouts) !== false;
         const mCam = (op.camera ?? mp.camera ?? {}) as Record<string, unknown>;
-        const mParts = op.parts ?? mp.parts ?? null;
         const mDrivers = op.drivers ?? mp.drivers ?? null;
         return `
 // Parametric 3D Mechanism (${oneLine(mPreset)})
@@ -8050,11 +8052,12 @@ _w3.camera.fov = _camFov;
 
 const _ink = _isLightBp ? '#1e3a5f' : (_isStudio ? '#93c5fd' : '#7dd3fc');
 const _cy = 1.85;
-const _preset = ${jsLiteral(mPreset)};
+const _preset = ${jsLiteral(mCustom ? 'custom' : mPreset)};
 const _ts = ${mTs};
 const _te = ${mTe};
 const _dur = ${mDur};
 const _partsAdded = [];
+const _mechErrors = [];
 const _customParts = ${JSON.stringify(mParts)};
 const _customDrivers = ${JSON.stringify(mDrivers)};
 
@@ -8062,13 +8065,21 @@ if (Array.isArray(_customParts) && _customParts.length) {
   for (let _pi = 0; _pi < _customParts.length; _pi++) {
     const _cp = _customParts[_pi] || {};
     const _k = _cp.kind || 'bevel_gear';
-    const _r = app.addWorldMechanicalMesh(_k, { inkColor: _ink, ..._cp });
+    let _r;
+    try { _r = app.addWorldMechanicalMesh(_k, { inkColor: _ink, ..._cp }); } catch (_e) { _r = { ok: false, error: String((_e && _e.message) || _e) }; }
     if (_r && _r.ok) _partsAdded.push(_r.id);
+    else _mechErrors.push('part ' + _pi + ' (' + _k + '): ' + ((_r && _r.error) || 'refused'));
   }
   if (_customDrivers && typeof _customDrivers === 'object') {
     for (const [_dk, _dv] of Object.entries(_customDrivers)) {
-      app.setWorldKinematicDriver(_dk, _dv);
+      if (!_partsAdded.includes(_dk)) { _mechErrors.push('driver "' + _dk + '": no part has that id'); continue; }
+      let _dr;
+      try { _dr = app.setWorldKinematicDriver(_dk, _dv); } catch (_e) { _dr = { ok: false, error: String((_e && _e.message) || _e) }; }
+      if (!_dr || _dr.ok === false) _mechErrors.push('driver "' + _dk + '": ' + ((_dr && _dr.error) || 'refused'));
     }
+  }
+  if (_mechErrors.length) {
+    return { success: false, error: 'mechanism_3d: ' + _mechErrors.join('; ') + '. Parts take ids from their id field (else mesh_1, mesh_2, ...); driver channels x y z rx ry rz sx sy sz take expressions in t with + - * / % ^, sin cos tan abs min max sqrt pow floor ceil round clamp smoothstep lerp turnRamp, PI TAU.', parts: _partsAdded };
   }
 } else if (_preset === 'bevel_drive') {
   // Exact 36T:12T conjugate bevel pair (m = 0.085, cone angles 71.5651 deg / 18.4349 deg, common apex at x = -1.08)
@@ -8083,11 +8094,11 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'ring_gear', teeth: 36, pitchRadius: drvR1, pitchConeDist: drvL, coneFaceWidth: drvF,
     coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
     axis: 'x', bevelSign: -1, phaseOffset: 0,
-    x: drvAx + drvMid1, y: _cy, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
+    x: drvAx + drvMid1, y: 0, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
   });
   app.addWorldMechanicalMesh('shaft', {
     id: 'output_shaft', radius: 0.18, length: 2.6, axis: 'x', collarRadius: 0.3, collarWidth: 0.16,
-    x: 0.55, y: _cy, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
+    x: 0.55, y: 0, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
   });
   app.addWorldMechanicalMesh('bevel_gear', {
     id: 'pinion_gear', teeth: 12, pitchRadius: drvR2, pitchConeDist: drvL, coneFaceWidth: drvF,
@@ -8099,7 +8110,7 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'input_shaft', radius: 0.14, length: 1.35, axis: 'z', collarRadius: 0.24, collarWidth: 0.14,
     x: 0, y: 0, z: 0.68, diffuse: [0.30, 0.20, 0.06], inkColor: '#fbbf24', creaseWidth: 0.9,
   });
-  app.addWorldGroup({ id: 'out_grp', position: [0, 0, 0], children: ['ring_gear', 'output_shaft'] });
+  app.addWorldGroup({ id: 'out_grp', position: [0, _cy, 0], children: ['ring_gear', 'output_shaft'] });
   app.addWorldGroup({ id: 'in_grp', position: [drvAx, _cy, drvMid2], children: ['pinion_gear', 'input_shaft'] });
   app.setWorldKinematicDriver('out_grp', { rx: '1.8 * t' });
   app.setWorldKinematicDriver('in_grp', { rz: '-5.4 * t' });
@@ -8250,12 +8261,24 @@ for (let _gy = 64; _gy < _h; _gy += 64) {
 
 // Framing border & top-left title block
 _regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36, fillColor: null, strokeColor: _isLightBp ? 'rgba(30,58,95,0.28)' : 'rgba(103,232,249,0.22)', strokeWidth: 1.2 });
-_regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-_regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+if (${jsLiteral(mTitle)}) _regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+if (${jsLiteral(mSubtitle)}) _regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
 
+// The studio projects with its 3D canvas's aspect, which can differ from the exported frame's (headless runs
+// size it 4:3 for a 16:9 frame). Map the answer back to the frame: through the view to NDC, rescale x by the
+// aspect ratio, then onto the canvas size. When the aspects agree the rescale is 1.
 const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCanvas === 'function')
   ? function(pt3) {
-      return typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
+      const _p = typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
+      if (!_p || _p.visible === false) return null;
+      const _v = app.view;
+      const _wc = _w3.canvas;
+      if (!_v || !_v.viewSize || !_wc || !_wc.width || !_wc.height || typeof _v.projectToView !== 'function' || !window.paper) return _p;
+      const _vp = _v.projectToView(new window.paper.Point(_p.x, _p.y));
+      const _nx = (_vp.x / _v.viewSize.width) * 2 - 1;
+      const _ny = 1 - (_vp.y / _v.viewSize.height) * 2;
+      const _fx = _nx * ((_wc.width / _wc.height) / (_w / _h));
+      return { x: (_fx + 1) / 2 * _w, y: (1 - _ny) / 2 * _h };
     }
   : null;
 
