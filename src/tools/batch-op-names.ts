@@ -66,6 +66,20 @@ export const OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   addFilter: 'add_filter',
   playTimeline: 'play_timeline',
   createItem: 'create',
+  add_image: 'import_image',
+  addImage: 'import_image',
+  place_image: 'import_image',
+  placeImage: 'import_image',
+  importImage: 'import_image',
+  add_svg: 'import_svg',
+  addSvg: 'import_svg',
+  importSvg: 'import_svg',
+  upload_video: 'import_video',
+  uploadVideo: 'import_video',
+  add_video: 'import_video',
+  addVideo: 'import_video',
+  importVideo: 'import_video',
+  video_edit: 'import_video',
   composeGraph: 'compose_graph',
   designGraph: 'compose_graph',
   design_graph: 'compose_graph',
@@ -249,6 +263,21 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         const orig = op.itemType;
         op.itemType = mapped;
         renamed.push(`${at}.itemType "${orig}" → "${mapped}"`);
+      }
+    }
+
+    if (type === 'import_image' || type === 'import_svg' || type === 'import_video' || type === 'media') {
+      move('src', 'url');
+      move('path', 'url');
+      if (type === 'import_video' || type === 'media') {
+        move('playbackRate', 'rate');
+        move('matteId', 'matteItemId');
+        move('startTime', 'clipInPoint');
+        move('endTime', 'clipOutPoint');
+        if (op.itemId !== undefined && op.id === undefined) {
+          op.id = op.itemId;
+          renamed.push(`${at}.itemId → id`);
+        }
       }
     }
 

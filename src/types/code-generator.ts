@@ -7511,7 +7511,13 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       // and leave the second five without keyframes. A `group` MAKES an item
       // (the group), so it claims a slot too: [create, create, group,
       // keyframe_animate "$2"] keys the group.
-      const claimsItemSlot = op.type === 'create' || op.type === 'group';
+      const claimsItemSlot =
+        op.type === 'create' ||
+        op.type === 'group' ||
+        op.type === 'import_image' ||
+        op.type === 'import_svg' ||
+        op.type === 'import_video' ||
+        (op.type === 'media' && ((op as Record<string, unknown>).action === undefined || (op as Record<string, unknown>).action === 'upload_video'));
       // The item this op acts on, for a failure's itemId: its own id field, else what its result names.
       const o = op as Record<string, unknown>;
       const opItem = [o.itemId, o.targetId, o.sourceId, o.id].find((v) => typeof v === 'string') ?? null;
@@ -8953,7 +8959,8 @@ const __defaultRoutesMap = {
     { from: 'ORD', to: 'NYC', color: '#fbbf24' },
   ],
 };
-const __rawHubs = Array.isArray(__gp.hubs) ? __gp.hubs : (__defaultHubsMap[__region] || __defaultHubsMap.world);
+const __hasCustomHubs = Array.isArray(__gp.hubs || __gp.cities || __gp.nodes || __gp.markers);
+const __rawHubs = __hasCustomHubs ? (__gp.hubs || __gp.cities || __gp.nodes || __gp.markers) : (__defaultHubsMap[__region] || __defaultHubsMap.world);
 const __hubMap = new Map();
 const __projPt = (lon, lat) => {
   try {
@@ -8966,20 +8973,24 @@ const __projPt = (lon, lat) => {
   } catch (_) { return null; }
 };
 __rawHubs.forEach((h, hi) => {
-  const id = String((h && (h.id ?? h.label)) || ('H' + (hi + 1)));
+  const id = String((h && (h.id ?? h.name ?? h.label)) || ('H' + (hi + 1)));
   const coords = Array.isArray(h && h.coords) ? h.coords : null;
   const lon = Number(h && (h.lon ?? h.lng ?? (coords ? coords[0] : NaN)));
   const lat = Number(h && (h.lat ?? (coords ? coords[1] : NaN)));
   if (!isFinite(lon) || !isFinite(lat)) return;
   const xy = __projPt(lon, lat);
-  __hubMap.set(id, {
+  const label = String((h && (h.label ?? h.name ?? h.id)) || id);
+  const hubRec = {
     id,
-    label: String((h && h.label) || id),
+    label,
     sub: (h && typeof h.sub === 'string') ? h.sub : null,
     labelAlign: (h && h.labelAlign) ? String(h.labelAlign) : null,
     lon, lat, xy,
     color: String((h && h.color) || __accent),
-  });
+  };
+  __hubMap.set(id, hubRec);
+  __hubMap.set(id.toUpperCase(), hubRec);
+  __hubMap.set(label.toUpperCase(), hubRec);
 });
 
 // Spherical great-circle interpolation (slerp) between [lon1,lat1] and [lon2,lat2]
@@ -9017,14 +9028,17 @@ const __slerpGeo = (a, b, steps) => {
   return pts;
 };
 
-const __rawRoutes = Array.isArray(__gp.routes)
-  ? __gp.routes
-  : (__gp.hubs === undefined ? (__defaultRoutesMap[__region] || []) : []);
+const __routeInput = __gp.routes ?? __gp.arcs ?? __gp.links ?? __gp.corridors;
+const __rawRoutes = Array.isArray(__routeInput)
+  ? __routeInput
+  : (!__hasCustomHubs ? (__defaultRoutesMap[__region] || []) : []);
 const __routePalette = [__accent, '#fbbf24', '#f472b6', '#a78bfa', '#34d399'];
 const __rStride = Math.min(0.42, 1.4 / Math.max(1, __rawRoutes.length));
 __rawRoutes.forEach((r, ri) => {
-  const fromHub = __hubMap.get(String(r && r.from || ''));
-  const toHub = __hubMap.get(String(r && r.to || ''));
+  const rFromKey = Array.isArray(r) ? String(r[0] || '') : String((r && (r.from ?? r.source)) || '');
+  const rToKey = Array.isArray(r) ? String(r[1] || '') : String((r && (r.to ?? r.target)) || '');
+  const fromHub = __hubMap.get(rFromKey) || __hubMap.get(rFromKey.toUpperCase());
+  const toHub = __hubMap.get(rToKey) || __hubMap.get(rToKey.toUpperCase());
   const fLl = fromHub ? [fromHub.lon, fromHub.lat] : (Array.isArray(r && r.fromCoords) ? r.fromCoords : null);
   const tLl = toHub ? [toHub.lon, toHub.lat] : (Array.isArray(r && r.toCoords) ? r.toCoords : null);
   if (!fLl || !tLl) return;
@@ -9220,7 +9234,7 @@ __hubMap.forEach((h) => {
   }
 });
 
-if (__gp.showBasinLabel !== false) {
+if (__gp.showBasinLabel !== false && __gp.showRegionWatermark !== false && __gp.watermark !== false) {
   const __basinNames = {
     pacific: 'PACIFIC OCEAN',
     north_atlantic: 'NORTH ATLANTIC',
@@ -9276,6 +9290,111 @@ if (__gp.showGraticuleLabels !== false) {
     createdIds: __created,
   };
 `;
+      }
+
+      case 'import_image': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : undefined);
+        const imgCode = this.generateImportImage({
+          url: String(ao.url ?? ''),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.maxWidth !== undefined ? { maxWidth: Number(ao.maxWidth) } : {}),
+          ...(ao.maxHeight !== undefined ? { maxHeight: Number(ao.maxHeight) } : {}),
+          ...(ao.mask !== undefined ? { mask: ao.mask as 'circle' | 'rounded' | 'hexagon' | 'star' } : {}),
+          ...(ao.smoothing !== undefined ? { smoothing: ao.smoothing as 'off' | 'low' | 'medium' | 'high' } : {}),
+          ...(ao.maxEdge !== undefined ? { maxEdge: ao.maxEdge as number | 'native' } : {}),
+          ...(ao.nativeSize !== undefined ? { nativeSize: Boolean(ao.nativeSize) } : {}),
+          ...(ao.name !== undefined ? { name: String(ao.name) } : {}),
+          ...(ao.opacity !== undefined ? { opacity: Number(ao.opacity) } : {}),
+          ...(ao.blendMode !== undefined ? { blendMode: ao.blendMode as any } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.rotation !== undefined ? { rotation: Number(ao.rotation) } : {}),
+          ...(ao.loop !== undefined ? { loop: Boolean(ao.loop) } : {}),
+          ...(ao.imageStart !== undefined ? { imageStart: Number(ao.imageStart) } : {}),
+        });
+        return `return await ${imgCode}`;
+      }
+
+      case 'import_svg': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : { x: 400, y: 300 });
+        const scale = ao.scale !== undefined ? Number(ao.scale) : 1.0;
+        const svgCode = this.generateImportSVG(
+          typeof ao.svgString === 'string' ? ao.svgString : undefined,
+          typeof ao.svgString === 'string' ? undefined : (typeof ao.url === 'string' ? ao.url : undefined),
+          pos,
+          Number.isFinite(scale) && scale > 0 ? scale : 1.0,
+          ao.source === 'figma' ? 'figma' : undefined,
+        );
+        const svgName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const svgOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        return `
+const __svgRes = await ${svgCode};
+if (__svgRes && __svgRes.itemId) {
+  ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
+  ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
+}
+return __svgRes;`.trim();
+      }
+
+      case 'import_video':
+      case 'media': {
+        const ao = op as Record<string, unknown>;
+        const act = (typeof ao.action === 'string' && ao.action ? ao.action : 'upload_video') as any;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 640), y: Number(rawPos[1] ?? 360) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 640), y: Number((rawPos as Record<string, unknown>).y ?? 360) } : undefined);
+        const mediaInput: any = {
+          action: act,
+          ...(ao.url !== undefined ? { url: String(ao.url) } : {}),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.fit !== undefined ? { fit: ao.fit } : {}),
+          ...(ao.timeOffset !== undefined ? { timeOffset: Number(ao.timeOffset) } : {}),
+          ...(ao.clipInPoint !== undefined ? { clipInPoint: Number(ao.clipInPoint) } : {}),
+          ...(ao.clipOutPoint !== undefined ? { clipOutPoint: Number(ao.clipOutPoint) } : {}),
+          ...(ao.id !== undefined ? { id: String(ao.id) } : (ao.itemId !== undefined ? { id: String(ao.itemId) } : {})),
+          ...(ao.inPoint !== undefined ? { inPoint: Number(ao.inPoint) } : {}),
+          ...(ao.outPoint !== undefined ? { outPoint: Number(ao.outPoint) } : {}),
+          ...(ao.at !== undefined ? { at: Number(ao.at) } : {}),
+          ...(ao.rate !== undefined ? { rate: Number(ao.rate) } : {}),
+          ...(ao.segments !== undefined ? { segments: ao.segments } : {}),
+          ...(ao.remapTrack !== undefined ? { remapTrack: ao.remapTrack } : {}),
+          ...(ao.matteItemId !== undefined ? { matteItemId: String(ao.matteItemId) } : {}),
+          ...(ao.channel !== undefined ? { channel: ao.channel } : {}),
+          ...(ao.invert !== undefined ? { invert: Boolean(ao.invert) } : {}),
+          ...(ao.strength !== undefined ? { strength: Number(ao.strength) } : {}),
+          ...(ao.hideMatte !== undefined ? { hideMatte: Boolean(ao.hideMatte) } : {}),
+          ...(ao.live !== undefined ? { live: Boolean(ao.live) } : {}),
+          ...(ao.fromItemId !== undefined ? { fromItemId: String(ao.fromItemId) } : {}),
+          ...(ao.toItemId !== undefined ? { toItemId: String(ao.toItemId) } : {}),
+          ...(ao.transition !== undefined ? { transition: ao.transition } : {}),
+          ...(ao.ids !== undefined ? { ids: ao.ids } : {}),
+          ...(ao.imageSeconds !== undefined ? { imageSeconds: Number(ao.imageSeconds) } : {}),
+        };
+        let mCode = this.generateMedia(mediaInput);
+        // Resolve "$N" batch slot references passed into media actions inside a batch.
+        mCode = mCode.replace(/"\$(\d+)"/g, (_m, n) => `__ref(${n})`);
+        const vidName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const vidOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        if (act === 'upload_video') {
+          return `
+const __mRes = await ${mCode};
+const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.media.id)) || (__mRes && __mRes.itemId) || null;
+if (__vidId) {
+  ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
+  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve && __ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } catch (_) {}` : ''}
+}
+return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
+        }
+        return `return await ${mCode};`;
       }
 
       default:

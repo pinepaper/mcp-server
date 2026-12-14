@@ -5038,22 +5038,36 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         let svgText = input.svgString;
         let svgWarnings: Array<Record<string, string>> = [];
         if (input.url) {
-          try {
-            const res = await safeFetch(input.url);
-            if (!res.ok) {
+          if (/^https?:/i.test(input.url)) {
+            try {
+              const res = await safeFetch(input.url);
+              if (!res.ok) {
+                return errorResult(
+                  ErrorCodes.EXECUTION_ERROR,
+                  `the server refused ${input.url} — HTTP ${res.status} ${res.statusText || ''}`.trim(),
+                );
+              }
+              svgText = await res.text();
+            } catch (e) {
+              if (e instanceof UnsafeUrlError) return errorResult(ErrorCodes.INVALID_PARAMS, e.message);
+              const why = e instanceof Error ? e.message : 'network request failed';
               return errorResult(
                 ErrorCodes.EXECUTION_ERROR,
-                `the server refused ${input.url} — HTTP ${res.status} ${res.statusText || ''}`.trim(),
+                `could not reach ${input.url} — ${why}. This fetch runs in the MCP server rather than the page, so it is not a CSP problem.`,
               );
             }
-            svgText = await res.text();
-          } catch (e) {
-            if (e instanceof UnsafeUrlError) return errorResult(ErrorCodes.INVALID_PARAMS, e.message);
-            const why = e instanceof Error ? e.message : 'network request failed';
-            return errorResult(
-              ErrorCodes.EXECUTION_ERROR,
-              `could not reach ${input.url} — ${why}. This fetch runs in the MCP server rather than the page, so it is not a CSP problem.`,
-            );
+          } else {
+            const rawLocal = input.url.startsWith('file://') ? fileURLToPath(input.url) : input.url;
+            const confined = await confineAssetPath(rawLocal);
+            if ('error' in confined) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: input.url }, { toolName: 'pinepaper_import_svg' });
+            }
+            try {
+              svgText = await readFile(confined.path, 'utf8');
+            } catch (e) {
+              const why = e instanceof Error ? e.message : 'unknown error';
+              return errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${why}.`, { url: input.url }, { toolName: 'pinepaper_import_svg' });
+            }
           }
         }
         if (svgText && /(?:xlink:)?href\s*=\s*["']https?:/i.test(svgText)) {
@@ -6175,6 +6189,79 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
+        // Pre-resolve local/remote media assets for import_image, import_svg, and import_video batch ops,
+        // staging >64 KB data URLs into window.__ppStage so app.runGenerated never bails on size.
+        const stagedPayloads: Record<string, string> = {};
+        const exportDir = getExportDir();
+        const resolveBatchAssetInput = async (rawUrl: string): Promise<string> => {
+          const t = rawUrl.trim();
+          if (!t || /^(https?:|data:|__ppStage:)/i.test(t) || isAbsolute(t) || t.startsWith('file://')) return t;
+          try { await stat(t); return t; } catch { /* not in cwd */ }
+          if (exportDir) {
+            const candidate = join(exportDir, t);
+            try { await stat(candidate); return candidate; } catch { /* not in exportDir */ }
+          }
+          return t;
+        };
+        for (let bi = 0; bi < (input.operations?.length ?? 0); bi++) {
+          const mop = input.operations![bi] as Record<string, unknown>;
+          const mType = String(mop.type || '');
+          if (mType === 'import_image' && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const resolved = await resolveImageSource(await resolveBatchAssetInput(mop.url));
+            if ('error' in resolved) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+            }
+            if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+              const sk = `batch_img_${bi}_${Date.now().toString(36)}`;
+              stagedPayloads[sk] = resolved.src;
+              mop.url = `__ppStage:${sk}`;
+            } else {
+              mop.url = resolved.src;
+            }
+          } else if (mType === 'import_svg' && typeof mop.svgString !== 'string' && typeof mop.url === 'string') {
+            let sText: string;
+            const u = await resolveBatchAssetInput(mop.url);
+            if (/^https?:/i.test(u)) {
+              try {
+                const res = await safeFetch(u);
+                if (!res.ok) return errorResult(ErrorCodes.EXECUTION_ERROR, `the server refused ${mop.url} — HTTP ${res.status}`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+                sText = await res.text();
+              } catch (e) {
+                return errorResult(ErrorCodes.EXECUTION_ERROR, `could not reach ${mop.url}: ${e instanceof Error ? e.message : String(e)}`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+              }
+            } else {
+              const rawLocal = u.startsWith('file://') ? fileURLToPath(u) : u;
+              const confined = await confineAssetPath(rawLocal);
+              if ('error' in confined) return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+              try {
+                sText = await readFile(confined.path, 'utf8');
+              } catch (e) {
+                return errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${e instanceof Error ? e.message : String(e)}`, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+              }
+            }
+            if (/(?:xlink:)?href\s*=\s*["']https?:/i.test(sText)) {
+              sText = (await inlineSvgImages(sText)).svg;
+            }
+            if (sText.length > MAX_SVG_TEXT) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, `The SVG is ${sText.length} characters; max is ${MAX_SVG_TEXT}.`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+            }
+            mop.svgString = stripSvgForRecord(sText);
+            delete mop.url;
+          } else if ((mType === 'import_video' || (mType === 'media' && (mop.action === undefined || mop.action === 'upload_video'))) && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const resolved = await resolveMediaSource(await resolveBatchAssetInput(mop.url));
+            if ('error' in resolved) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+            }
+            if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+              const sk = `batch_vid_${bi}_${Date.now().toString(36)}`;
+              stagedPayloads[sk] = resolved.src;
+              mop.url = `__ppStage:${sk}`;
+            } else {
+              mop.url = resolved.src;
+            }
+          }
+        }
+
         const rawBatchCode = codeGenerator.generateAgentBatchExecute(input);
         const code = input.clearCanvas === true && execMode === 'code'
           ? `app.clearCanvas();\n${rawBatchCode}`
@@ -6202,8 +6289,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        const batchResult = await executeOrGenerate(code, description,
-          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options, 'pinepaper_agent_batch_execute');
+        const batchResult = await executeOrGenerate(
+          code,
+          description,
+          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options,
+          'pinepaper_agent_batch_execute',
+          Object.keys(stagedPayloads).length > 0 ? stagedPayloads : undefined,
+        );
 
         // SHORT REPLIES (#43): a 21-op batch answered with one entry per op, and for a plain create that entry only
         // echoed the id, type and position the caller had sent (itemIds already lists the ids). Kept: failures, and

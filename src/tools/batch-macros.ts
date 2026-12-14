@@ -274,6 +274,61 @@ function jaggedRidgePoints(pts: number[][], seed: number, roughness: number): nu
   return out;
 }
 
+function fillKeyframePropertyGaps(
+  keyframes: ReadonlyArray<unknown>,
+  baseProps?: Record<string, unknown>,
+): unknown[] {
+  if (keyframes.length < 2) return [...keyframes];
+  const allKeys = new Set<string>();
+  for (const kf of keyframes) {
+    if (!kf || typeof kf !== 'object' || Array.isArray(kf)) continue;
+    const p = (kf as Record<string, unknown>).properties;
+    if (p && typeof p === 'object' && !Array.isArray(p)) {
+      for (const k of Object.keys(p as Record<string, unknown>)) allKeys.add(k);
+    }
+  }
+  if (allKeys.size <= 1) return [...keyframes];
+
+  const identityDefaults: Record<string, unknown> = {
+    opacity: 1, scale: 1, scaleX: 1, scaleY: 1, rotation: 0, trimEnd: 1, x: 0, y: 0,
+  };
+  const state: Record<string, unknown> = {};
+  for (const k of allKeys) {
+    if (baseProps && baseProps[k] !== undefined && baseProps[k] !== null) {
+      state[k] = baseProps[k];
+      continue;
+    }
+    let found: unknown;
+    for (const kf of keyframes) {
+      const p = kf && typeof kf === 'object' ? (kf as Record<string, unknown>).properties as Record<string, unknown> | undefined : undefined;
+      if (p && p[k] !== undefined && p[k] !== null) {
+        found = p[k];
+        break;
+      }
+    }
+    state[k] = found !== undefined ? found : (identityDefaults[k] ?? 0);
+  }
+
+  return keyframes.map((kf) => {
+    if (!kf || typeof kf !== 'object' || Array.isArray(kf)) return kf;
+    const rec = kf as Record<string, unknown>;
+    const p = rec.properties;
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return kf;
+    const pRec = p as Record<string, unknown>;
+    let changed = false;
+    const nextProps: Record<string, unknown> = { ...pRec };
+    for (const k of allKeys) {
+      if (pRec[k] !== undefined && pRec[k] !== null) {
+        state[k] = pRec[k];
+      } else {
+        nextProps[k] = state[k];
+        changed = true;
+      }
+    }
+    return changed ? { ...rec, properties: nextProps } : kf;
+  });
+}
+
 /** One element: a create, and a keyframe_animate on its slot when the macro animates. */
 function element(
   out: Op[], slots: { n: number }, macro: string, label: string,
@@ -287,8 +342,9 @@ function element(
   });
   const slot = slots.n++;
   if (anim.keyframes) {
+    const baseSeed: Record<string, unknown> = { ...props, ...(at ? { x: round(at.x), y: round(at.y) } : {}) };
     out.push({
-      type: 'keyframe_animate', itemId: `$${slot}`, keyframes: anim.keyframes,
+      type: 'keyframe_animate', itemId: `$${slot}`, keyframes: fillKeyframePropertyGaps(anim.keyframes, baseSeed),
       ...(anim.duration !== undefined ? { duration: anim.duration } : {}),
       loop: anim.loop, timeOffset: round(anim.timeOffset, 3), _step: `${macro} ${label} keyframes`,
     });
@@ -571,12 +627,32 @@ function expandParametricPlot(
   const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
 
   const bg = String(p.bg ?? '#0b1120');
-  const accent = String(p.accent ?? '#38bdf8');
+  const accent = String(p.accent ?? p.curveColor ?? '#38bdf8');
   const secondaryColor = String(p.secondaryColor ?? '#c084fc');
   const fontFamily = String(p.fontFamily ?? 'Inter, sans-serif');
   const at = Math.max(0, num(p.at, 0.1));
-  const dur = Math.max(0.8, num(op.duration ?? p.duration, 3.4));
-  const preset = String(p.preset ?? 'damped_oscillator');
+  const dur = Math.max(0.8, num(op.duration ?? p.duration ?? p.drawDuration, 3.4));
+  const exprX = String(p.xExpr ?? p.expressionX ?? p.xEq ?? '');
+  const exprY = String(p.yExpr ?? p.expressionY ?? p.yEq ?? '');
+  const titleStr = `${String(p.title ?? '')} ${String(p.subtitle ?? '')}`.toLowerCase();
+  let preset = String(p.preset ?? op.preset ?? '');
+  if (!preset) {
+    if (titleStr.includes('lissajous') || (exprX && exprY) || p.freqX !== undefined || p.freqY !== undefined) preset = 'lissajous';
+    else if (titleStr.includes('spiral')) preset = 'spiral';
+    else if (titleStr.includes('sine')) preset = 'sine_wave';
+    else preset = 'damped_oscillator';
+  }
+  const parseTrigExpr = (expr: string, defFreq: number, defCos: boolean): { freq: number; isCos: boolean } => {
+    const m = /(cos|sin)\s*\(\s*([0-9]+(?:\.[0-9]+)?)?\s*\*?\s*t/i.exec(expr);
+    if (!m) return { freq: defFreq, isCos: defCos };
+    const freqVal = m[2] ? Number(m[2]) : 1;
+    return {
+      freq: Number.isFinite(freqVal) && freqVal > 0 ? freqVal : defFreq,
+      isCos: m[1]!.toLowerCase() === 'cos',
+    };
+  };
+  const parsedX = parseTrigExpr(exprX, 3, true);
+  const parsedY = parseTrigExpr(exprY, 2, false);
   const rawSamples = Math.round(num(p.samples, 160));
   if (rawSamples > MACRO_MAX_POINTS) {
     throw new BatchMacroError(`${tag}: parametric_plot samples (${rawSamples}) exceeds limit of ${MACRO_MAX_POINTS}.`);
@@ -705,16 +781,17 @@ function expandParametricPlot(
     const turns = Math.max(0.5, Math.min(8, num(p.turns, 3)));
     const damping = Math.max(0.05, Math.min(2.5, num(p.damping, 0.38)));
     const omega = Math.max(0.5, num(p.omega, Math.PI * 2 * turns));
-    const fx = Math.max(1, num(p.freqX, 3));
-    const fy = Math.max(1, num(p.freqY, 2));
-    const phase = num(p.phase, Math.PI * 0.5);
+    const fx = Math.max(1, num(p.freqX, parsedX.freq));
+    const fy = Math.max(1, num(p.freqY, parsedY.freq));
+    const phaseX = p.phase !== undefined ? num(p.phase, Math.PI * 0.5) : (parsedX.isCos ? Math.PI * 0.5 : 0);
+    const phaseY = parsedY.isCos ? Math.PI * 0.5 : 0;
     for (let i = 0; i < samples; i++) {
       const u = i / (samples - 1);
       let nx = 0;
       let ny = 0;
       if (preset === 'lissajous') {
-        nx = Math.sin(fx * Math.PI * 2 * u + phase);
-        ny = Math.sin(fy * Math.PI * 2 * u);
+        nx = Math.sin(fx * Math.PI * 2 * u + phaseX);
+        ny = Math.sin(fy * Math.PI * 2 * u + phaseY);
       } else if (preset === 'spiral') {
         const theta = turns * Math.PI * 2 * u;
         nx = u * Math.cos(theta);
@@ -3043,10 +3120,24 @@ function expandEmblemReveal(
   if (layout === 'lower_third') {
     const px = op.position !== undefined ? pos.x : 72;
     const py = op.position !== undefined ? pos.y : 528;
-    const lw = Math.min(w, Math.max(380, num(op.width, 580)));
+    const explicitTitle = p.title ?? p.headline;
+    const explicitSub = p.subtitle ?? p.role ?? p.affiliation ?? p.subtext;
+    let ltTitle: string;
+    let ltSubtitle: string;
+    if (typeof (p.name ?? p.speaker ?? p.person) === 'string' && String(p.name ?? p.speaker ?? p.person).trim() && p.subtitle === undefined) {
+      ltTitle = String(p.name ?? p.speaker ?? p.person).trim();
+      ltSubtitle = String(p.role ?? p.title ?? p.affiliation ?? p.subtext ?? '').trim();
+    } else {
+      ltTitle = String(explicitTitle ?? p.name ?? p.speaker ?? title).trim();
+      ltSubtitle = String(explicitSub ?? '').trim();
+    }
+    const autoW = Math.min(920, Math.max(580, Math.round(Math.max(ltTitle.length * 18.5, ltSubtitle.length * 11.2) + 76)));
+    const lw = op.width !== undefined ? Math.min(960, Math.max(380, num(op.width, 580))) : autoW;
     const lh = Math.min(h, Math.max(92, num(op.height, 112)));
     const lcX = round(px + lw * 0.5);
     const lcY = round(py + lh * 0.5);
+    const sustainEnd = Math.max(3.8, round(at + dur, 3));
+    const shouldExit = p.exit === true || p.fadeOut === true;
     const tOutStart = round(at + dur * 0.84, 3);
     const tEnd = round(at + dur, 3);
     const rawBg = String(p.bg ?? '#0f172a');
@@ -3059,8 +3150,9 @@ function expandEmblemReveal(
         { time: 0, properties: { x: round(lcX - 40), opacity: 0 } },
         { time: round(at + 0.05, 3), properties: { x: round(lcX - 40), opacity: 0 } },
         { time: round(at + 0.45, 3), properties: { x: lcX, opacity: 0.96 }, easing: 'easeOutCubic' },
-        { time: tOutStart, properties: { x: lcX, opacity: 0.96 } },
-        { time: tEnd, properties: { x: round(lcX - 60), opacity: 0 }, easing: 'easeInCubic' },
+        ...(shouldExit
+          ? [{ time: tOutStart, properties: { x: lcX, opacity: 0.96 } }, { time: tEnd, properties: { x: round(lcX - 60), opacity: 0 }, easing: 'easeInCubic' }]
+          : [{ time: sustainEnd, properties: { x: lcX, opacity: 0.96 } }]),
       ],
       loop: false, timeOffset: 0,
     });
@@ -3071,11 +3163,13 @@ function expandEmblemReveal(
         { time: 0, properties: { x: round(lcX - 40), opacity: 0 } },
         { time: round(at + 0.05, 3), properties: { x: round(lcX - 40), opacity: 0 } },
         { time: round(at + 0.45, 3), properties: { x: lcX, opacity: 1 }, easing: 'easeOutCubic' },
-        { time: tOutStart, properties: { x: lcX, opacity: 1 } },
-        { time: tEnd, properties: { x: round(lcX - 60), opacity: 0 }, easing: 'easeInCubic' },
+        ...(shouldExit
+          ? [{ time: tOutStart, properties: { x: lcX, opacity: 1 } }, { time: tEnd, properties: { x: round(lcX - 60), opacity: 0 }, easing: 'easeInCubic' }]
+          : [{ time: sustainEnd, properties: { x: lcX, opacity: 1 } }]),
       ],
       loop: false, timeOffset: 0,
     });
+    const glowPeak = shouldExit ? tOutStart : sustainEnd;
     element(out, slots, tag, 'lt-bar-glow', 'rectangle', { x: round(px + 10), y: lcY }, {
       width: 22, height: lh - 12, cornerRadius: 11, fillColor: accent, blendMode: 'screen', strokeWidth: 0, opacity: 0,
     }, `${prefix}-bglow`, {
@@ -3083,9 +3177,9 @@ function expandEmblemReveal(
         { time: 0, properties: { scaleY: 0, opacity: 0 } },
         { time: at, properties: { scaleY: 0, opacity: 0.24 } },
         { time: round(at + 0.35, 3), properties: { scaleY: 1, opacity: 0.28 }, easing: 'easeOutCubic' },
-        { time: round((at + 0.35 + tOutStart) * 0.5, 3), properties: { scaleY: 1.04, opacity: 0.42 }, easing: 'easeInOutSine' },
-        { time: tOutStart, properties: { scaleY: 1, opacity: 0.28 }, easing: 'easeInOutSine' },
-        { time: tEnd, properties: { scaleY: 0, opacity: 0 }, easing: 'easeInCubic' },
+        { time: round((at + 0.35 + glowPeak) * 0.5, 3), properties: { scaleY: 1.04, opacity: 0.42 }, easing: 'easeInOutSine' },
+        { time: glowPeak, properties: { scaleY: 1, opacity: 0.28 }, easing: 'easeInOutSine' },
+        ...(shouldExit ? [{ time: tEnd, properties: { scaleY: 0, opacity: 0 }, easing: 'easeInCubic' }] : []),
       ],
       loop: false, timeOffset: 0,
     });
@@ -3096,37 +3190,40 @@ function expandEmblemReveal(
         { time: 0, properties: { scaleY: 0, opacity: 0 } },
         { time: at, properties: { scaleY: 0, opacity: 1 } },
         { time: round(at + 0.32, 3), properties: { scaleY: 1, opacity: 1 }, easing: 'easeOutCubic' },
-        { time: tOutStart, properties: { scaleY: 1, opacity: 1 } },
-        { time: tEnd, properties: { scaleY: 0, opacity: 0 }, easing: 'easeInCubic' },
+        ...(shouldExit
+          ? [{ time: tOutStart, properties: { scaleY: 1, opacity: 1 } }, { time: tEnd, properties: { scaleY: 0, opacity: 0 }, easing: 'easeInCubic' }]
+          : [{ time: sustainEnd, properties: { scaleY: 1, opacity: 1 } }]),
       ],
       loop: false, timeOffset: 0,
     });
     const textX = round(px + 28);
-    const titleY = round(py + 24);
+    const titleY = round(py + (ltSubtitle ? 24 : Math.max(22, lh * 0.5 - 16)));
     element(out, slots, tag, 'lt-title', 'text', { x: textX, y: titleY }, {
-      content: title, fontSize: 28, fontWeight: '800', color: '#f8fafc', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+      content: ltTitle, fontSize: 28, fontWeight: '800', color: '#f8fafc', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
     }, `${prefix}-ttl`, {
       keyframes: [
         { time: 0, properties: { opacity: 0 } },
         { time: round(at + 0.22, 3), properties: { opacity: 0 } },
         { time: round(at + 0.52, 3), properties: { opacity: 1 }, easing: 'easeOutCubic' },
-        { time: tOutStart, properties: { opacity: 1 } },
-        { time: round(tEnd - 0.06, 3), properties: { opacity: 0 }, easing: 'easeInCubic' },
+        ...(shouldExit
+          ? [{ time: tOutStart, properties: { opacity: 1 } }, { time: round(tEnd - 0.06, 3), properties: { opacity: 0 }, easing: 'easeInCubic' }]
+          : [{ time: sustainEnd, properties: { opacity: 1 } }]),
       ],
       loop: false, timeOffset: 0,
     });
-    if (typeof p.subtitle === 'string' && p.subtitle) {
+    if (ltSubtitle) {
       const subY = round(py + 64);
       element(out, slots, tag, 'lt-sub', 'text', { x: textX, y: subY }, {
-        content: p.subtitle, fontSize: 15, fontWeight: 'bold', letterSpacing: 1.5, color: accent,
+        content: ltSubtitle, fontSize: 15, fontWeight: 'bold', letterSpacing: 1.5, color: accent,
         fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
       }, `${prefix}-sub`, {
         keyframes: [
           { time: 0, properties: { opacity: 0 } },
           { time: round(at + 0.32, 3), properties: { opacity: 0 } },
           { time: round(at + 0.62, 3), properties: { opacity: 1 }, easing: 'easeOutCubic' },
-          { time: tOutStart, properties: { opacity: 1 } },
-          { time: round(tEnd - 0.06, 3), properties: { opacity: 0 }, easing: 'easeInCubic' },
+          ...(shouldExit
+            ? [{ time: tOutStart, properties: { opacity: 1 } }, { time: round(tEnd - 0.06, 3), properties: { opacity: 0 }, easing: 'easeInCubic' }]
+            : [{ time: sustainEnd, properties: { opacity: 1 } }]),
         ],
         loop: false, timeOffset: 0,
       });
@@ -4928,6 +5025,46 @@ function resolveCanvasSizeDims(op: Op): { width: number; height: number } | null
   return presetDims[rawPreset] ?? null;
 }
 
+const GEO_CITY_COORDS: Record<string, [number, number]> = {
+  LONDON: [-0.128, 51.507], LON: [-0.128, 51.507],
+  PARIS: [2.352, 48.857], PAR: [2.352, 48.857],
+  ZURICH: [8.541, 47.377], ZRH: [8.541, 47.377],
+  FRANKFURT: [8.682, 50.111], FRA: [8.682, 50.111],
+  MILAN: [9.19, 45.464], MIL: [9.19, 45.464],
+  MADRID: [-3.704, 40.417], MAD: [-3.704, 40.417],
+  AMSTERDAM: [4.904, 52.368], AMS: [4.904, 52.368],
+  BRUSSELS: [4.352, 50.85], BRU: [4.352, 50.85],
+  BERLIN: [13.405, 52.52], BER: [13.405, 52.52],
+  MUNICH: [11.582, 48.135], MUC: [11.582, 48.135],
+  VIENNA: [16.374, 48.208], VIE: [16.374, 48.208],
+  ROME: [12.496, 41.903], ROM: [12.496, 41.903],
+  LISBON: [-9.139, 38.722], LIS: [-9.139, 38.722],
+  DUBLIN: [-6.26, 53.35], DUB: [-6.26, 53.35],
+  STOCKHOLM: [18.069, 59.329], STO: [18.069, 59.329],
+  OSLO: [10.752, 59.914], COPENHAGEN: [12.568, 55.676],
+  WARSAW: [21.012, 52.23], PRAGUE: [14.438, 50.076],
+  ATHENS: [23.728, 37.984], ISTANBUL: [28.978, 41.008],
+  GENEVA: [6.143, 46.204], BARCELONA: [2.173, 41.385],
+  HAMBURG: [9.994, 53.551], LYON: [4.836, 45.764], EDINBURGH: [-3.188, 55.953],
+  NYC: [-74.006, 40.713], 'NEW YORK': [-74.006, 40.713],
+  BOSTON: [-71.059, 42.36], CHICAGO: [-87.63, 41.878], ORD: [-87.63, 41.878],
+  SF: [-122.419, 37.775], SFO: [-122.419, 37.775], 'SAN FRANCISCO': [-122.419, 37.775],
+  LA: [-118.244, 34.052], LAX: [-118.244, 34.052], 'LOS ANGELES': [-118.244, 34.052],
+  SEATTLE: [-122.332, 47.606], SEA: [-122.332, 47.606],
+  MIAMI: [-80.192, 25.762], MIA: [-80.192, 25.762],
+  TORONTO: [-79.383, 43.653], 'MEXICO CITY': [-99.133, 19.433],
+  'SAO PAULO': [-46.633, -23.551], GRU: [-46.633, -23.551], 'BUENOS AIRES': [-58.382, -34.604],
+  TOKYO: [139.692, 35.69], TYO: [139.692, 35.69],
+  SEOUL: [126.978, 37.567], ICN: [126.978, 37.567],
+  BEIJING: [116.407, 39.904], SHANGHAI: [121.474, 31.23],
+  'HONG KONG': [114.169, 22.319], HKG: [114.169, 22.319], TAIPEI: [121.565, 25.033],
+  SINGAPORE: [103.82, 1.352], SIN: [103.82, 1.352],
+  SYDNEY: [151.209, -33.869], SYD: [151.209, -33.869], MELBOURNE: [144.963, -37.814],
+  MUMBAI: [72.878, 19.076], DELHI: [77.209, 28.614], BENGALURU: [77.595, 12.972],
+  DUBAI: [55.271, 25.205], DXB: [55.271, 25.205], DOHA: [51.531, 25.285],
+  CAIRO: [31.236, 30.044], JOHANNESBURG: [28.047, -26.204], NAIROBI: [36.822, -1.292], LAGOS: [3.379, 6.524],
+};
+
 function expandGeoMap(
   out: Op[],
   slots: { n: number },
@@ -5040,6 +5177,95 @@ function expandGeoMap(
   const mapW = Math.max(320, round(w - 36));
   const mapH = Math.max(180, round(h - headerOffset - 18));
 
+  const rawHubList = p.hubs ?? op.hubs ?? p.cities ?? op.cities ?? p.nodes ?? op.nodes ?? p.markers ?? op.markers ?? p.locations ?? op.locations;
+  let normHubs: Array<Record<string, unknown>> | undefined;
+  const hubLookup = new Map<string, string>();
+  if (Array.isArray(rawHubList) && rawHubList.length > 0) {
+    normHubs = [];
+    rawHubList.forEach((rawH, hi) => {
+      if (typeof rawH === 'string') {
+        const key = rawH.trim().toUpperCase();
+        const found = GEO_CITY_COORDS[key];
+        const id = key;
+        hubLookup.set(key, id);
+        if (found) {
+          normHubs!.push({ id, label: rawH.trim(), lon: found[0], lat: found[1] });
+        }
+        return;
+      }
+      if (rawH && typeof rawH === 'object') {
+        const ho = rawH as Record<string, unknown>;
+        const rawId = ho.id ?? ho.name ?? ho.label ?? `H${hi + 1}`;
+        const rawLabel = ho.label ?? ho.name ?? ho.id ?? rawId;
+        const id = String(rawId).trim();
+        const label = String(rawLabel).trim();
+        const coords = Array.isArray(ho.coords) ? ho.coords : null;
+        let lon = Number(ho.lon ?? ho.lng ?? (coords ? coords[0] : NaN));
+        let lat = Number(ho.lat ?? (coords ? coords[1] : NaN));
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+          const hit = GEO_CITY_COORDS[id.toUpperCase()] ?? GEO_CITY_COORDS[label.toUpperCase()];
+          if (hit) {
+            lon = hit[0];
+            lat = hit[1];
+          }
+        }
+        if (Number.isFinite(lon) && Number.isFinite(lat)) {
+          hubLookup.set(id.toUpperCase(), id);
+          hubLookup.set(label.toUpperCase(), id);
+          normHubs!.push({ ...ho, id, label, lon, lat });
+        }
+      }
+    });
+  }
+
+  const rawRouteList = p.routes ?? op.routes ?? p.arcs ?? op.arcs ?? p.links ?? op.links ?? p.edges ?? op.edges ?? p.corridors ?? op.corridors;
+  let normRoutes: Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(rawRouteList)) {
+    normRoutes = [];
+    for (const rawR of rawRouteList) {
+      if (Array.isArray(rawR) && rawR.length >= 2) {
+        const fRaw = String(rawR[0] ?? '').trim();
+        const tRaw = String(rawR[1] ?? '').trim();
+        if (fRaw && tRaw) {
+          normRoutes.push({
+            from: hubLookup.get(fRaw.toUpperCase()) ?? fRaw,
+            to: hubLookup.get(tRaw.toUpperCase()) ?? tRaw,
+          });
+        }
+      } else if (rawR && typeof rawR === 'object') {
+        const ro = rawR as Record<string, unknown>;
+        const fRaw = String(ro.from ?? ro.source ?? '').trim();
+        const tRaw = String(ro.to ?? ro.target ?? '').trim();
+        normRoutes.push({
+          ...ro,
+          ...(fRaw ? { from: hubLookup.get(fRaw.toUpperCase()) ?? fRaw } : {}),
+          ...(tRaw ? { to: hubLookup.get(tRaw.toUpperCase()) ?? tRaw } : {}),
+        });
+      }
+    }
+  }
+
+  let corridorFitBounds = p.fitBounds ?? op.fitBounds;
+  let corridorWatermark = p.showBasinLabel ?? p.showRegionWatermark ?? op.showRegionWatermark;
+  if (!corridorFitBounds && p.center === undefined && p.scale === undefined && normHubs && normHubs.length >= 2) {
+    const lons = normHubs.map((h) => Number(h.lon)).filter(Number.isFinite);
+    const lats = normHubs.map((h) => Number(h.lat)).filter(Number.isFinite);
+    if (lons.length >= 2 && lats.length >= 2) {
+      const minLon = Math.min(...lons);
+      const maxLon = Math.max(...lons);
+      const minLat = Math.min(...lats);
+      const maxLat = Math.max(...lats);
+      const lonSpan = maxLon - minLon;
+      const latSpan = maxLat - minLat;
+      if (lonSpan <= 45 && latSpan <= 35) {
+        const padLon = Math.max(4.5, round(lonSpan * 0.45, 2));
+        const padLat = Math.max(3.0, round(latSpan * 0.45, 2));
+        corridorFitBounds = [[round(minLon - padLon, 2), round(minLat - padLat, 2)], [round(maxLon + padLon, 2), round(maxLat + padLat, 2)]];
+        if (corridorWatermark === undefined) corridorWatermark = false;
+      }
+    }
+  }
+
   // Emit normalized geo_map primitive op for code-generator / live map stage
   const normalizedGeo: Op = {
     type: 'geo_map',
@@ -5050,6 +5276,10 @@ function expandGeoMap(
     duration: round(sustainEnd, 3),
     params: {
       ...p,
+      ...(normHubs && normHubs.length ? { hubs: normHubs } : {}),
+      ...(normRoutes !== undefined ? { routes: normRoutes } : {}),
+      ...(corridorFitBounds !== undefined ? { fitBounds: corridorFitBounds } : {}),
+      ...(corridorWatermark !== undefined ? { showBasinLabel: corridorWatermark, showRegionWatermark: corridorWatermark } : {}),
       region: canonicalRegion,
       ...(normalizedProj ? { projection: normalizedProj } : {}),
       style: resolvedStyle,
@@ -5203,6 +5433,18 @@ function expandDesignComponent(
     }
     case 'kpi_tile':
     case 'kpi_card': {
+      let autoViz = p.viz;
+      if (autoViz === undefined) {
+        const unitStr = String(p.unit ?? p.suffix ?? '');
+        const numVal = typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : null;
+        if (unitStr.includes('%') && numVal !== null && numVal >= 0 && numVal <= 100) {
+          autoViz = { type: 'ring', percent: numVal };
+        } else if (numVal !== null && numVal > 0 && w >= 260) {
+          autoViz = (index % 2 === 0)
+            ? { type: 'bars', align: 'right', values: [round(numVal * 0.54, 2), round(numVal * 0.72, 2), round(numVal * 0.86, 2), numVal] }
+            : { type: 'sparkline', align: 'right', values: [round(numVal * 0.62, 2), round(numVal * 0.79, 2), round(numVal * 0.74, 2), numVal] };
+        }
+      }
       const kpiOp: Op = {
         type: 'kpi_card',
         name: prefix,
@@ -5213,6 +5455,7 @@ function expandDesignComponent(
         register: resolvedReg.register,
         params: {
           ...p,
+          ...(autoViz !== undefined ? { viz: autoViz } : {}),
           bg: p.bg ?? pal.surface,
           border: p.border ?? pal.border,
           accent: p.accent ?? pal.accent,
@@ -5228,6 +5471,10 @@ function expandDesignComponent(
     }
     case 'series_plot':
     case 'chart': {
+      const rawSeries = Array.isArray(p.series) ? (p.series as Array<Record<string, unknown>>) : null;
+      const enrichedSeries = rawSeries && rawSeries.length === 1 && rawSeries[0] && typeof rawSeries[0] === 'object' && rawSeries[0].endpointBadge === undefined
+        ? [{ ...rawSeries[0], endpointBadge: true }]
+        : p.series;
       const chartOp: Op = {
         type: 'chart',
         name: prefix,
@@ -5238,6 +5485,7 @@ function expandDesignComponent(
         register: resolvedReg.register,
         params: {
           ...p,
+          ...(enrichedSeries !== undefined ? { series: enrichedSeries } : {}),
           bg: p.bg ?? pal.surface,
           border: p.border ?? pal.border,
           titleColor: p.titleColor ?? pal.text,
@@ -5715,6 +5963,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
   }
   const out: Op[] = [];
   const slots = { n: 0 };
+  const userKeyframeOps = new Set<Op>();
   const foldTopLevelMacroParams = (rawOp: Op): Op => {
     const t = String(rawOp.type ?? '');
     if (!SELF_ANIM_MACROS.has(t) && t !== 'ridge_layer') return rawOp;
@@ -6058,11 +6307,13 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           if (barVals.length > MACRO_MAX_POINTS) throw new BatchMacroError(`${tag}: viz.values has ${barVals.length} bars; a kpi_card takes up to ${MACRO_MAX_POINTS}.`);
           const vals = (barVals as unknown[]).map((v) => num(v, 0));
           const maxV = Math.max(1e-6, ...vals);
-          const barGap = 6;
-          const bw = Math.max(6, Math.min(26, ((w - padX * 2) - barGap * (vals.length - 1)) / Math.max(1, vals.length)));
-          const maxH = Math.min(num(viz.maxHeight, 44), rawBadge ? 28 : 44);
-          const bx0 = tl.x + padX;
-          const byBase = tl.y + h - padY;
+          const alignRight = viz.align === 'right' && w >= 260;
+          const areaW = alignRight ? Math.max(76, Math.round(w * 0.34)) : Math.max(40, w - padX * 2);
+          const barGap = alignRight ? 5 : 6;
+          const bw = Math.max(6, Math.min(26, (areaW - barGap * (vals.length - 1)) / Math.max(1, vals.length)));
+          const maxH = alignRight ? Math.min(num(viz.maxHeight, 52), Math.max(24, h * 0.42)) : Math.min(num(viz.maxHeight, 44), rawBadge ? 28 : 44);
+          const bx0 = alignRight ? (tl.x + w - padX - (vals.length * bw + (vals.length - 1) * barGap)) : (tl.x + padX);
+          const byBase = alignRight ? (tl.y + h * 0.72) : (tl.y + h - padY);
           vals.forEach((v, bi) => {
             const bh = Math.max(4, (v / maxV) * maxH);
             const cx = round(bx0 + bi * (bw + barGap) + bw * 0.5);
@@ -6084,10 +6335,11 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
           const vMin = Math.min(...vals);
           const vMax = Math.max(...vals);
           const span = Math.max(1e-6, vMax - vMin);
-          const sx0 = tl.x + padX;
-          const sxW = Math.max(40, w - padX * 2);
-          const syH = Math.max(18, num(viz.height, 34));
-          const syBot = tl.y + h - padY;
+          const alignRight = viz.align === 'right' && w >= 260;
+          const sxW = alignRight ? Math.max(80, Math.round(w * 0.34)) : Math.max(40, w - padX * 2);
+          const sx0 = alignRight ? (tl.x + w - padX - sxW) : (tl.x + padX);
+          const syH = alignRight ? Math.max(24, Math.min(48, Math.round(h * 0.34))) : Math.max(18, num(viz.height, 34));
+          const syBot = alignRight ? (tl.y + h * 0.72) : (tl.y + h - padY);
           const sCol = String(viz.color ?? accent);
           element(out, slots, tag, 'spark-base', 'line', null, {
             from: [round(sx0), round(syBot)], to: [round(sx0 + sxW), round(syBot)],
@@ -8049,15 +8301,43 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         }
         return;
       }
-      case 'keyframe_animate':
-        out.push(withKeyframeDefaults(op, tag));
+      case 'keyframe_animate': {
+        const kwOp = withKeyframeDefaults(op, tag);
+        userKeyframeOps.add(kwOp);
+        out.push(kwOp);
         return;
+      }
       default:
-        // A group makes an item, so it takes a $N slot as a create does (O2).
-        if (op.type === 'create' || op.type === 'group') slots.n++;
+        // A group or media import makes an item, so it takes a $N slot as a create does.
+        if (
+          op.type === 'create' ||
+          op.type === 'group' ||
+          op.type === 'import_image' ||
+          op.type === 'import_svg' ||
+          op.type === 'import_video' ||
+          (op.type === 'media' && (op.action === undefined || op.action === 'upload_video'))
+        ) {
+          slots.n++;
+        }
         out.push(op);
     }
   });
+  const seedByRef = new Map<string, Record<string, unknown>>();
+  let createIdx = 0;
+  for (const op of out) {
+    if (op.type === 'create' || op.type === 'group') {
+      const pObj = op.properties && typeof op.properties === 'object' ? (op.properties as Record<string, unknown>) : {};
+      const posPt = point(op.position, { x: 0, y: 0 });
+      const seed = { ...pObj, ...(op.position !== undefined ? { x: posPt.x, y: posPt.y } : {}) };
+      seedByRef.set(`$${createIdx}`, seed);
+      if (typeof pObj.name === 'string' && pObj.name) seedByRef.set(pObj.name, seed);
+      if (typeof pObj.id === 'string' && pObj.id) seedByRef.set(pObj.id, seed);
+      createIdx++;
+    } else if (op.type === 'keyframe_animate' && Array.isArray(op.keyframes) && !userKeyframeOps.has(op)) {
+      const seed = typeof op.itemId === 'string' ? seedByRef.get(op.itemId) : undefined;
+      op.keyframes = fillKeyframePropertyGaps(op.keyframes, seed);
+    }
+  }
   return out;
 }
 

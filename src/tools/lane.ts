@@ -45,8 +45,8 @@ export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (9 tools)
 
 WORKFLOW (Component-Driven Design-Graph):
 1. COMPOSE IN ONE BATCH: Use \`compose_graph\` (register + 3-6 typed \`components\` with \`slot\`/\`relations\`) OR 1 domain macro (\`geo_map\`, \`hardware_panel\`, \`compare_slide\`, \`silk_waves\`, \`mechanism_3d\`, \`character_rig\`, \`ridge_layer\`, \`wordmark\`) + accents. \`geo_map\`/\`geo_stage\` run directly inside \`pinepaper_agent_batch_execute\` — no extra map tools needed.
-2. REGISTER, DEPTH & PACING: Match register (\`editorial_light\`/\`minimal\` ivory #faf7f2 vs \`editorial_dark\`/\`technical\`/\`ambient\`), safe >=48px margins, WCAG AA >=4.5:1 contrast. Stagger entrances 0.1-1.2s (pair container + text at same t), Phase-2 living sustain 2.0-4.0s (\`time_expression\` property: x|y|rotation|opacity|scale). Zero unrequested titles on scenery/ambient.
-3. SINGLE-PASS EXPORT: Call \`pinepaper_agent_batch_execute\` ONCE with \`verify:true\` and \`export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}\`. Inspect \`sheet.png\` + \`diagnostics\` once; re-render ONLY if \`overlapCount>0\` or defective.
+2. REGISTER, DEPTH & PACING: Match register (\`editorial_light\`/\`minimal\` ivory #faf7f2 vs \`editorial_dark\`/\`technical\`/\`ambient\`), safe >=48px margins, WCAG AA >=4.5:1 contrast. Stagger entrances 0.1-1.2s (pair container + text at same t; parametric_plot supports preset:"lissajous",xExpr/freqX/freqY; ridge_layer for landscapes with mistHeight>=80 + soft radial sky glow), Phase-2 living sustain 2.0-4.0s (\`time_expression\` property: x|y|rotation|opacity|scale). Zero unrequested titles on scenery/ambient.
+3. SINGLE-PASS EXPORT (AVOID MULTI-MP4 LOOPS): If unsure, preview draft with \`export:{format:"sheet",duration:4}\` (~1.5s, no video encode) first; otherwise run ONE \`pinepaper_agent_batch_execute\` with \`verify:true\` and \`export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}\`. If \`overlapCount===0\`, \`clippedIds.length===0\`, and \`sheet.png\` looks clean, stop immediately (max 1 re-encode).
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1), pinepaper_set_toolkit (only for extra tools like font/diagram). Units: px top-left, s, deg.`;
 
@@ -98,6 +98,7 @@ Ops & 6 Compositional Patterns:
 {"type":"compose_graph","register":"technical","components":[{"name":"pm","componentType":"pad_matrix","slot":"left","params":{"title":"SEQ","rows":2,"cols":4}},{"name":"kb","componentType":"knob_bank","slot":"right","params":{"title":"MIX","knobCount":4}}]}
 {"type":"compose_graph","register":"editorial_light","components":[{"name":"g","componentType":"geo_stage","slot":"main","region":"pacific","projection":"natural_earth","style":"editorial","params":{"title":"ROUTES"}}]}
 {"type":"compose_graph","register":"ambient","components":[{"name":"sw","componentType":"silk_field","slot":"main","variant":"hairline_filaments","params":{"strands":6,"ripples":4,"bokeh":8}}]}
+Media ops: import_image (url,position,maxWidth,mask,imageStart,name), import_svg (url|svgString,position,scale,name), import_video (url,fit,clipInPoint,clipOutPoint,name), media (action:set_clip|speed_ramp|apply_track_matte).
 {"type":"component","componentType":"kpi_tile","position":[60,120],"width":360,"height":180,"register":"editorial_dark","params":{"label":"KPI","value":99,"unit":"%","viz":{"type":"ring","percent":99}}}
 
 Registers: editorial_light|editorial_dark|technical|minimal|ambient (+palette,layout,variant,style,region,projection). Components: header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field (slots: header|left|right|main|footer; relations: below|beside|inside|centered_on). Macros: geo_map, hardware_panel, compare_slide, silk_waves, kpi_card, chart, ridge_layer, wordmark, mechanism_3d, character_rig, gear_mechanism, parametric_plot, hud_meter, flow_diagram, ui_transition, sequence_diagram, step_cards, spotlight_card, emblem_reveal, lower_third, quote_card, icon_morph.
@@ -398,7 +399,7 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene', 'pinepaper_set_toolkit'] as const;
 
 export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size; run ONE pinepaper_agent_batch_execute (clearCanvas:true, verify:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}).
-COMPOSE-FIRST: Prefer compose_graph (register + 3-6 typed components) or 1 matching macro (geo_map runs directly here) + accents. Safe >=48px margins, WCAG AA contrast, paired container+text entrances, Phase-2 sustain (2.1-3.8s). Zero unrequested scenery titles. Inspect sheet.png + diagnostics once; re-render ONLY if overlapCount>0 or defective.`;
+COMPOSE-FIRST: Prefer compose_graph (register + 3-6 typed components) or 1 matching macro (geo_map, parametric_plot xExpr/freqX/freqY, ridge_layer mistHeight>=80, icon_morph) + accents. Safe >=48px margins, WCAG AA, paired entrances, Phase-2 sustain (2.1-3.8s). Draft fast with export:{format:"sheet"} (~1.5s) or inspect sheet.png once; max 1 MP4 re-encode — stop if overlapCount=0 & clean.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Compose scenes in ONE call (compose_graph / component / macros + primitives):
@@ -418,6 +419,7 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"mechanism_3d","preset":"open_differential","theme":"blueprint_cyan"}
 {"type":"character_rig","params":{"preset":"owl","style":"clockwork"}}
 {"type":"ridge_layer","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"snowColor":"#fff","biome":"conifer","fauna":{"type":"bird"},"reflect":{"horizonY":460}}}
+Media: import_image (PNG/JPG/GIF + mask,imageStart), import_svg (.svg/svgString), import_video (.mp4 + fit,clipInPoint,clipOutPoint), media (action:set_clip|speed_ramp|apply_track_matte).
 time_expression property:x|y|rotation|opacity|scale; registers:editorial_light|editorial_dark|technical|minimal|ambient; slots:header|left|right|main|footer; components:header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field; macros:geo_map|hardware_panel|compare_slide|silk_waves|kpi_card|chart|wordmark|parametric_plot|hud_meter|ui_transition|step_cards|spotlight_card|emblem_reveal|lower_third|quote_card|icon_morph|gear_mechanism (fields inside params:{...}); geo:world|north_atlantic|pacific|europe|north_america|asia|global|usa.`,
   pinepaper_lint_scene: `Read-only lint.`,
   pinepaper_set_toolkit: `Extra tools ONLY (["font"]). geo_map, compose_graph & all macros run directly in pinepaper_agent_batch_execute.`,

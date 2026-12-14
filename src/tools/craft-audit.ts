@@ -16,6 +16,7 @@ interface TrackedCreate {
   h: number;
   tReveal: number;
   fillColor?: string;
+  peakOpacity?: number;
   fontSize?: number;
   isFullBackdrop: boolean;
 }
@@ -146,6 +147,42 @@ export function inspectBatchDesignDepth(
       continue;
     }
 
+    if (t === 'import_image' || t === 'import_svg' || t === 'import_video' || t === 'media') {
+      const isUpload = t !== 'media' || op.action === undefined || op.action === 'upload_video';
+      if (isUpload) {
+        const slotId = `$${slotCounter++}`;
+        const itemName = typeof op.name === 'string' && op.name ? op.name : slotId;
+        const mp = posOf(op, props);
+        const mw = Number(op.maxWidth ?? op.width ?? 640);
+        const mh = Number(op.maxHeight ?? op.height ?? 360);
+        const tracked: TrackedCreate = {
+          id: slotId,
+          name: itemName,
+          itemType: t,
+          cx: mp?.x ?? canvasW * 0.5,
+          cy: mp?.y ?? canvasH * 0.5,
+          w: Number.isFinite(mw) ? mw : 640,
+          h: Number.isFinite(mh) ? mh : 360,
+          tReveal: op.opacity === 0 ? Infinity : 0,
+          isFullBackdrop: false,
+        };
+        createdItems.push(tracked);
+        bySlot.set(slotId, tracked);
+        if (itemName !== slotId) byName.set(itemName, tracked);
+        foregroundCreates++;
+        if (op.opacity !== 0) allStartHidden = false;
+      }
+      if (op.mask || t === 'import_video' || t === 'media') {
+        hasFilterOrBlendOrMask = true;
+      }
+      if (t === 'import_video' || t === 'media' || /\.gif\b/i.test(String(op.url ?? ''))) {
+        hasContinuousMotion = true;
+        hasAnyReveal = true;
+        maxAnimEnd = Math.max(maxAnimEnd, durationSec);
+      }
+      continue;
+    }
+
     if (t === 'group') {
       slotCounter++;
       if (op.clipRect !== undefined || op.pivot !== undefined) {
@@ -265,6 +302,7 @@ export function inspectBatchDesignDepth(
           }
         }
         const fc = typeof merged.fillColor === 'string' ? merged.fillColor : (typeof merged.color === 'string' ? merged.color : undefined);
+        const opNum = merged.opacity !== undefined && Number.isFinite(Number(merged.opacity)) ? Number(merged.opacity) : undefined;
         const tracked: TrackedCreate = {
           id: slotId,
           name: itemName,
@@ -275,6 +313,7 @@ export function inspectBatchDesignDepth(
           h: boxH,
           tReveal: startsHidden ? Infinity : 0,
           ...(fc ? { fillColor: fc } : {}),
+          ...(opNum !== undefined ? { peakOpacity: opNum } : {}),
           ...(op.itemType === 'text' ? { fontSize: Number(merged.fontSize ?? 16) } : {}),
           isFullBackdrop,
         };
@@ -321,6 +360,9 @@ export function inspectBatchDesignDepth(
             maxAnimEnd = Math.max(maxAnimEnd, absT);
             const kp = (rec?.properties && typeof rec.properties === 'object' ? rec.properties : {}) as Record<string, unknown>;
             const opVal = kp.opacity;
+            if (target && opVal !== undefined && Number.isFinite(Number(opVal))) {
+              target.peakOpacity = Math.max(target.peakOpacity ?? 0, Number(opVal));
+            }
             const scVal = kp.scale;
             const trVal = kp.trimEnd;
             const isVis =
@@ -334,6 +376,13 @@ export function inspectBatchDesignDepth(
         }
       }
       const keysObj = op.keys as Record<string, unknown> | undefined;
+      if (target && keysObj && Array.isArray(keysObj.opacity)) {
+        for (const v of keysObj.opacity) {
+          if (v !== undefined && Number.isFinite(Number(v))) {
+            target.peakOpacity = Math.max(target.peakOpacity ?? 0, Number(v));
+          }
+        }
+      }
       if (keysObj && Array.isArray(keysObj.time) && keysObj.time.length > 0) {
         const tm = Number(keysObj.time[keysObj.time.length - 1]);
         if (Number.isFinite(tm)) maxAnimEnd = Math.max(maxAnimEnd, tm + tOff);
@@ -363,7 +412,14 @@ export function inspectBatchDesignDepth(
           const toList = Array.isArray(rec.to) ? rec.to : (rec.to ? [rec.to] : []);
           for (const tgtRef of toList) {
             const tgt = resolveItem(tgtRef);
-            if (tgt) tgt.tReveal = Math.min(tgt.tReveal, atNum);
+            if (tgt) {
+              tgt.tReveal = Math.min(tgt.tReveal, atNum);
+              if (rec.opacity !== undefined && Number.isFinite(Number(rec.opacity))) {
+                tgt.peakOpacity = Math.max(tgt.peakOpacity ?? 0, Number(rec.opacity));
+              } else if (rec.autoAlpha !== undefined && Number.isFinite(Number(rec.autoAlpha))) {
+                tgt.peakOpacity = Math.max(tgt.peakOpacity ?? 0, Number(rec.autoAlpha));
+              }
+            }
           }
         }
         if (Number.isFinite(atNum) && Number.isFinite(durNum)) {
@@ -376,7 +432,16 @@ export function inspectBatchDesignDepth(
   // Empty-shell detection: a visible container rectangle appearing >0.35s before its contained child text/viz
   const emptyShells: string[] = [];
   const containers = createdItems.filter(
-    (it) => !it.isFullBackdrop && it.itemType === 'rectangle' && it.w >= 60 && it.h >= 22 && Number.isFinite(it.tReveal) && it.tReveal <= 1.5,
+    (it) =>
+      !it.isFullBackdrop &&
+      it.itemType === 'rectangle' &&
+      Boolean(it.fillColor) &&
+      !/-(lane|backdrop|grid|track)-?\d*$/i.test(it.name) &&
+      (it.peakOpacity === undefined || it.peakOpacity >= 0.25) &&
+      it.w >= 60 &&
+      it.h >= 22 &&
+      Number.isFinite(it.tReveal) &&
+      it.tReveal <= 1.5,
   );
   const children = createdItems.filter(
     (it) => !it.isFullBackdrop && (it.itemType === 'text' || (it.itemType !== 'rectangle' && it.w < 120)) && Number.isFinite(it.tReveal),
@@ -401,16 +466,26 @@ export function inspectBatchDesignDepth(
   // Contrast check when explicit text colors + background/surface colors are parsable
   const contrastIssues: string[] = [];
   if (bgColor) {
-    const surfaces = createdItems.filter((it) => !it.isFullBackdrop && it.itemType === 'rectangle' && it.fillColor && parseColorRgb(it.fillColor));
+    const surfaces = createdItems.filter(
+      (it) =>
+        !it.isFullBackdrop &&
+        it.itemType === 'rectangle' &&
+        it.fillColor &&
+        !String(it.fillColor).includes('radial(') &&
+        (it.peakOpacity === undefined || it.peakOpacity >= 0.35) &&
+        parseColorRgb(it.fillColor),
+    );
     for (const txt of createdItems) {
       if (txt.itemType !== 'text' || !txt.fillColor || !parseColorRgb(txt.fillColor)) continue;
-      const host = surfaces.find(
+      const containing = surfaces.filter(
         (s) =>
           txt.cx >= s.cx - s.w * 0.5 &&
           txt.cx <= s.cx + s.w * 0.5 &&
           txt.cy >= s.cy - s.h * 0.5 &&
           txt.cy <= s.cy + s.h * 0.5,
       );
+      containing.sort((a, b) => (a.w * a.h) - (b.w * b.h));
+      const host = containing[0];
       const refBg = host?.fillColor ?? bgColor;
       const ratio = wcagContrastRatio(txt.fillColor, refBg);
       if (ratio < 4.5 && contrastIssues.length < 3) {

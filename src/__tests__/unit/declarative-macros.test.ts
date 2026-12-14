@@ -1804,4 +1804,131 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     const txt = (res.content[0] as { text: string }).text;
     expect(txt).toContain('Preview contact sheet');
   });
+
+  it('eliminates keyframe property_gaps across macros and infers Lissajous / micro-viz defaults', () => {
+    const ops = expandBatchMacros([
+      {
+        type: 'compose_graph',
+        register: 'editorial_light',
+        components: [
+          { id: 'k1', componentType: 'kpi_tile', params: { label: 'UPTIME', value: 99.4, unit: '%' } },
+          { id: 'k2', componentType: 'kpi_tile', params: { label: 'THROUGHPUT', value: 412, unit: 'req/s' } },
+          { id: 'sp', componentType: 'series_plot', params: { title: 'Latency', series: [{ label: 'p95', values: [18, 22, 19, 25, 21] }] } },
+        ],
+      },
+      { type: 'kpi_card', name: 'kc1', position: [60, 400], width: 320, height: 150, params: { label: 'ERROR RATE', value: 0.4, unit: '%' } },
+      { type: 'chart', name: 'ch1', position: [420, 400], width: 420, height: 180, params: { title: 'Load', series: [{ label: 'cpu', values: [20, 40, 35, 60] }] } },
+      { type: 'compare_slide', name: 'cs1', position: [860, 400], width: 360, height: 180, params: { title: 'Diff', columns: [{ title: 'A', bullets: ['x'] }, { title: 'B', bullets: ['y'] }] } },
+    ] as never);
+
+    expect(validateBatchVocabulary(ops)).toEqual([]);
+    for (const op of ops) {
+      if (op.type !== 'keyframe_animate' || !Array.isArray(op.keyframes) || op.keyframes.length < 2) continue;
+      const keySets = (op.keyframes as Array<{ properties?: Record<string, unknown> }>).map((kf) =>
+        Object.keys(kf.properties ?? {}).sort().join(','),
+      );
+      expect(new Set(keySets).size).toBe(1);
+    }
+
+    // Percentage kpi_tile gets ring micro-viz; numeric kpi_tile gets right-aligned bars/sparkline; single-series gets endpointBadge
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-ring'))).toBe(true);
+    expect(ops.some((o) => /-(mw|spark)/.test(String((o.properties as any)?.name || '')))).toBe(true);
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-dot-0'))).toBe(true);
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-pill-0'))).toBe(true);
+
+    // parametric_plot infers lissajous from xExpr/yExpr without preset and honors curveColor + drawDuration
+    const lisOps = expandBatchMacros([
+      {
+        type: 'parametric_plot',
+        name: 'lis',
+        position: [100, 80],
+        width: 800,
+        height: 520,
+        params: {
+          title: 'Phase Portrait',
+          xExpr: 'cos(3*t)',
+          yExpr: 'sin(2*t)',
+          curveColor: '#a855f7',
+          drawDuration: 2.5,
+        },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(lisOps)).toEqual([]);
+    const curve = lisOps.find((o) => (o.properties as any)?.name === 'lis-curve');
+    expect((curve?.properties as any)?.strokeColor).toBe('#a855f7');
+    const curveAnim = lisOps[lisOps.indexOf(curve!) + 1];
+    expect(curveAnim?.type).toBe('keyframe_animate');
+    const lastKfTime = (curveAnim?.keyframes as Array<{ time: number }>).slice(-1)[0]?.time ?? 0;
+    expect(lastKfTime).toBeGreaterThanOrEqual(2.5);
+    expect(lastKfTime).toBeLessThanOrEqual(3.2);
+  });
+
+  it('normalizes geo_map cities/routes/corridor bounds, lower_third name aliases/hold, and multi-asset batch ops', async () => {
+    // 1. geo_map accepts string cities + tuple routes + computes corridor fitBounds + hides basin watermark
+    const geoStrOps = expandBatchMacros([
+      {
+        type: 'geo_map',
+        name: 'eu',
+        region: 'europe',
+        params: {
+          cities: ['LONDON', 'PARIS', 'ZURICH', 'FRANKFURT', 'MILAN'],
+          routes: [['LONDON', 'PARIS'], ['PARIS', 'ZURICH'], ['ZURICH', 'MILAN']],
+        },
+      },
+    ] as never);
+    const gmStr = geoStrOps.find((o) => o.type === 'geo_map') as Record<string, any>;
+    expect(Array.isArray(gmStr.params.hubs)).toBe(true);
+    expect(gmStr.params.hubs.length).toBe(5);
+    expect(gmStr.params.routes).toEqual([
+      { from: 'LONDON', to: 'PARIS' },
+      { from: 'PARIS', to: 'ZURICH' },
+      { from: 'ZURICH', to: 'MILAN' },
+    ]);
+    expect(Array.isArray(gmStr.params.fitBounds)).toBe(true);
+    expect(gmStr.params.showRegionWatermark).toBe(false);
+    const geoJs = codeGenerator.generateBatchOperationCode(gmStr as never, 0);
+    expect(geoJs).toContain('ZURICH');
+
+    // 2. lower_third resolves name+title aliases, expands plate width, and holds visible through sustainEnd
+    const ltOps = expandBatchMacros([
+      {
+        type: 'lower_third',
+        name: 'lt',
+        params: { name: 'KENJI TAKAHASHI', title: 'HEAD OF MACRO STRATEGY', accentColor: '#0047ab' },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(ltOps)).toEqual([]);
+    const ltTitle = ltOps.find((o) => (o.properties as any)?.name === 'lt-ttl');
+    const ltSub = ltOps.find((o) => (o.properties as any)?.name === 'lt-sub');
+    expect((ltTitle?.properties as any)?.content).toBe('KENJI TAKAHASHI');
+    expect((ltSub?.properties as any)?.content).toBe('HEAD OF MACRO STRATEGY');
+    const ltTitleAnim = ltOps[ltOps.indexOf(ltTitle!) + 1] as { keyframes: Array<{ time: number; properties: Record<string, unknown> }> };
+    const ltLast = ltTitleAnim.keyframes[ltTitleAnim.keyframes.length - 1]!;
+    expect(ltLast.time).toBeGreaterThanOrEqual(3.6);
+    expect(ltLast.properties.opacity).toBe(1);
+
+    // 3. Multi-asset batch ops (import_image, import_svg, import_video, media) allocate $N slots and emit valid code
+    const { normalizeBatchOperationNames } = await import('../../tools/batch-op-names.js');
+    const normRes = normalizeBatchOperationNames({
+      operations: [
+        { type: 'add_image', src: 'data:image/png;base64,iVBORw0KGgo=', position: [640, 360], maxWidth: 600, name: 'photo' },
+        { type: 'add_svg', svgString: '<svg width="40" height="40"><circle cx="20" cy="20" r="10"/></svg>', position: [200, 120], name: 'badge' },
+        { type: 'upload_video', path: 'data:video/mp4;base64,AAAA', fit: 'cover', clipInPoint: 0, clipOutPoint: 4, name: 'clip' },
+        { type: 'keyframe_animate', itemId: '$0', keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 0.5, properties: { opacity: 1 } }] },
+        { type: 'media', action: 'apply_track_matte', itemId: '$2', matteId: '$0', live: true },
+      ],
+    });
+    const normOps = normRes.args.operations as Array<Record<string, unknown>>;
+    expect(normOps[0]!.type).toBe('import_image');
+    expect(normOps[0]!.url).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(normOps[1]!.type).toBe('import_svg');
+    expect(normOps[2]!.type).toBe('import_video');
+    expect(validateBatchVocabulary(normOps)).toEqual([]);
+    const code = codeGenerator.generateAgentBatchExecute({ operations: normOps } as never);
+    expect(code).toContain('app.imageTools');
+    expect(code).toContain('app.importSVG');
+    expect(code).toContain('A.uploadVideo');
+    expect(code).toContain('__ref(2)');
+    expect(code).toContain('__ref(0)');
+  });
 });
