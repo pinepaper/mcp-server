@@ -8079,7 +8079,7 @@ if (Array.isArray(_customParts) && _customParts.length) {
     }
   }
   if (_mechErrors.length) {
-    return { success: false, error: 'mechanism_3d: ' + _mechErrors.join('; ') + '. Parts take ids from their id field (else mesh_1, mesh_2, ...); driver channels x y z rx ry rz sx sy sz take expressions in t with + - * / % ^, sin cos tan abs min max sqrt pow floor ceil round clamp smoothstep lerp turnRamp, PI TAU.', parts: _partsAdded };
+    return { success: false, error: 'mechanism_3d: ' + _mechErrors.join('; ') + '. Give each part an id and key its driver by that id; driver channels x y z rx ry rz sx sy sz take expressions in t with + - * / % ^, sin cos tan abs min max sqrt pow floor ceil round clamp smoothstep lerp turnRamp, PI TAU.', parts: _partsAdded };
   }
 } else if (_preset === 'bevel_drive') {
   // Exact 36T:12T conjugate bevel pair (m = 0.085, cone angles 71.5651 deg / 18.4349 deg, common apex at x = -1.08)
