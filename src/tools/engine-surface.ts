@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 3a57b7be86f566e1cedb8fbf95f1207330bdd1de
- * sha256:    a7c16b578ba5685745e33d1c02b12159069d711f6c3720bc052d08d219af2222   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 323a739e0f6dfb28e5b6ae42426839823df54613
+ * sha256:    29234038c70724e11c0ded3dce7989196824dbd0e466dfb49489b2c4b1519027   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1755 names, from FxTool/js/PinePaper.js. */
+/** 1757 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -671,6 +671,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   addWorldLight: 'method',
   addWorldMaterial: 'method',
   addWorldMaterialGraph: 'method',
+  addWorldMechanicalMesh: 'method',
   addWorldMesh: 'method',
   addWorldObject: 'method',
   addWorldPhysicsCollider: 'method',
@@ -1618,6 +1619,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   setWorldCharacterSprite: 'method',
   setWorldEnvMap: 'method',
   setWorldGroup: 'method',
+  setWorldKinematicDriver: 'method',
   setWorldLight: 'method',
   setWorldMaterial: 'method',
   setWorldMesh: 'method',
