@@ -8665,9 +8665,9 @@ const __preset = __presets[__region];
 const __mapId = String(__gp.mapId || (typeof __gp.fitBounds === 'string' && __preset.mapId === 'world' ? 'worldHighRes' : __preset.mapId));
 const __proj = String(__gp.projection || __preset.projection || 'naturalEarth');
 const __styles = {
-  fill: String(__gp.landColor || __gp.fillColor || '#1e293b'),
-  stroke: String(__gp.strokeColor || 'rgba(148,163,184,0.38)'),
-  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : 1.0,
+  fill: String(__gp.landColor || __gp.fillColor || '#1b2c44'),
+  stroke: String(__gp.strokeColor || 'rgba(148,184,218,0.52)'),
+  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : 1.1,
 };
 if (__gp.basemapFill) __styles.basemapFill = String(__gp.basemapFill);
 const __loadOpts = {
@@ -8909,6 +8909,30 @@ __rawRoutes.forEach((r, ri) => {
     pts = pts.concat(wi === 0 ? segPts : segPts.slice(1));
   }
   if (pts.length < 2) return;
+  if (!(__gp && __gp.straightRoutes) && pts.length >= 3) {
+    const p0 = pts[0], pN = pts[pts.length - 1];
+    const cdx = pN[0] - p0[0], cdy = pN[1] - p0[1];
+    const cLen = Math.hypot(cdx, cdy);
+    if (cLen > 40) {
+      let maxBend = 0;
+      for (let pi = 1; pi < pts.length - 1; pi++) {
+        const d = Math.abs((pts[pi][0] - p0[0]) * (-cdy) + (pts[pi][1] - p0[1]) * cdx) / cLen;
+        if (d > maxBend) maxBend = d;
+      }
+      if (maxBend / cLen < 0.08) {
+        const nx = -cdy / cLen, ny = cdx / cLen;
+        const bendDir = (ri % 2 === 0 ? 1 : -1) * (ny <= 0 ? 1 : -1);
+        const lift = Math.min(82, cLen * (0.12 + (ri % 3) * 0.03));
+        pts = pts.map((pt, pi) => {
+          const s = Math.sin((pi / (pts.length - 1)) * Math.PI);
+          return [
+            Math.round((pt[0] + nx * bendDir * lift * s) * 10) / 10,
+            Math.round((pt[1] + ny * bendDir * lift * s) * 10) / 10,
+          ];
+        });
+      }
+    }
+  }
 
   const tR = Math.round((Number.isFinite(Number(r && r.at)) ? Number(r.at) : (__gmAt + 0.2 + ri * __rStride)) * 1000) / 1000;
   const tEnd = Math.round(Math.min(Math.max(tR + 0.5, __gmDur - 0.15), tR + 1.25) * 1000) / 1000;
@@ -9036,9 +9060,12 @@ __hubMap.forEach((h) => {
     anchor: ha, justification: hj,
     opacity: 0, name: __gmPrefix + '-hl-' + hi,
   }, fadeKfs);
-  if (h.sub) {
+  const __subTxt = h.sub || ((Number.isFinite(h.lat) && Number.isFinite(h.lon) && __gp.autoCoords !== false)
+    ? (Math.abs(h.lat).toFixed(1) + '°' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '°' + (h.lon >= 0 ? 'E' : 'W'))
+    : '');
+  if (__subTxt) {
     __addItem('text', {
-      x: lx, y: ly + 17, content: h.sub, fontSize: 11,
+      x: lx, y: ly + 17, content: __subTxt, fontSize: 11,
       color: '#cbd5e1', fontFamily: __fontFamily,
       shadowColor: '#020617', shadowBlur: 5,
       anchor: ha, justification: hj,
@@ -9046,6 +9073,50 @@ __hubMap.forEach((h) => {
     }, fadeKfs);
   }
 });
+
+if (__gp.showBasinLabel !== false) {
+  const __basinNames = {
+    pacific: 'PACIFIC OCEAN',
+    north_atlantic: 'NORTH ATLANTIC',
+    asia_pacific: 'ASIA PACIFIC',
+    europe: 'EUROPEAN THEATER',
+    americas: 'THE AMERICAS',
+    world: 'GLOBAL NETWORK',
+  };
+  const __basinTxt = String(__gp.basinLabel || __basinNames[__region] || '');
+  if (__basinTxt) {
+    __addItem('text', {
+      x: Math.round(__cW * 0.5), y: Math.round(__cH * 0.56),
+      content: __basinTxt, fontSize: 22, fontWeight: 'bold', letterSpacing: 9,
+      color: 'rgba(148,184,218,0.16)', fontFamily: __fontFamily,
+      anchor: 'center', justification: 'center',
+      opacity: 0, name: __gmPrefix + '-basin',
+    }, [
+      { time: 0, properties: { opacity: 0 } },
+      { time: Math.min(__gmDur - 0.2, __gmAt + 0.12), properties: { opacity: 0 } },
+      { time: Math.min(__gmDur, __gmAt + 0.55), properties: { opacity: 1 }, easing: 'easeOut' },
+    ]);
+  }
+}
+
+if (__gp.showGraticuleLabels !== false) {
+  const __tickLon = (__region === 'pacific' || __region === 'asia_pacific') ? 175 : (__region === 'usa' ? -98 : -20);
+  [45, 30, 0, -30].forEach((__latTick, __ti) => {
+    const __pt = __projPt(__tickLon, __latTick);
+    if (!__pt || __pt[1] < 96 || __pt[1] > __cH - 36) return;
+    const __lbl = __latTick === 0 ? '0° EQ' : (Math.abs(__latTick) + '°' + (__latTick > 0 ? 'N' : 'S'));
+    __addItem('text', {
+      x: 16, y: Math.round(__pt[1]), content: __lbl, fontSize: 10,
+      color: 'rgba(148,163,184,0.42)', fontFamily: __fontFamily,
+      anchor: 'left', justification: 'left',
+      opacity: 0, name: __gmPrefix + '-grat-' + __ti,
+    }, [
+      { time: 0, properties: { opacity: 0 } },
+      { time: Math.min(__gmDur - 0.2, __gmAt + 0.15), properties: { opacity: 0 } },
+      { time: Math.min(__gmDur, __gmAt + 0.45), properties: { opacity: 1 }, easing: 'easeOut' },
+    ]);
+  });
+}
 
   return {
     success: true,
