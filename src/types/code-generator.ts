@@ -8264,13 +8264,22 @@ _regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36,
 if (${jsLiteral(mTitle)}) _regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
 if (${jsLiteral(mSubtitle)}) _regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
 
-// The studio projects with its 3D canvas's aspect, which can differ from the exported frame's (headless runs
-// size it 4:3 for a 16:9 frame). Map the answer back to the frame: through the view to NDC, rescale x by the
-// aspect ratio, then onto the canvas size. When the aspects agree the rescale is 1.
+// Older studios squeezed the whole 3D view into the exported frame instead of cropping it, so a projected
+// point missed its part in the file. For those, map the answer through the view to NDC, rescale x by the
+// aspect ratio, then onto the canvas size. Studios that crop (capabilities.world3dExportCropsToFrame) skip this.
+let _projSkipped = false;
 const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCanvas === 'function')
   ? function(pt3) {
       const _p = typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
       if (!_p || _p.visible === false) return null;
+      // A studio whose exports crop the world to the frame needs no correction: the projected point is where it lands,
+      // provided the 3D canvas fills the view it projects into. When it does not (seen in headless runs), the point
+      // is unreliable, so leaders are left out and the result says so.
+      if (app.capabilities && app.capabilities.world3dExportCropsToFrame === true) {
+        const _wc0 = _w3.canvas, _v0 = app.view;
+        if (_wc0 && _v0 && _v0.viewSize && (Math.abs(_wc0.clientWidth - _v0.viewSize.width) > 4 || Math.abs(_wc0.clientHeight - _v0.viewSize.height) > 4)) { _projSkipped = true; return null; }
+        return _p;
+      }
       const _v = app.view;
       const _wc = _w3.canvas;
       if (!_v || !_v.viewSize || !_wc || !_wc.width || !_wc.height || typeof _v.projectToView !== 'function' || !window.paper) return _p;
@@ -8437,7 +8446,7 @@ if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
   }
 }
 
-return { success: true, preset: _preset, theme: _theme, duration: _dur, partCount: _partsAdded.length, parts: _partsAdded };
+return { success: true, preset: _preset, theme: _theme, duration: _dur, partCount: _partsAdded.length, parts: _partsAdded, ...(_projSkipped ? { note: 'Part callouts and torque cards were left out: this studio could not place them on the parts.' } : {}) };
 `;
       }
 
