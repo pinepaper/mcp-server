@@ -1817,3 +1817,20 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(txt).toContain('Preview contact sheet');
   });
 });
+
+describe('silk_waves and compare_slide text and blending', () => {
+  it('silk_waves screens by default and draws plainly with blend "normal", for a light ground', () => {
+    const blends = (params: Record<string, unknown>) => (expandBatchMacros([{ type: 'silk_waves', params } as never]) as Array<Record<string, any>>)
+      .filter((o) => o.type === 'create' && o.properties?.blendMode).map((o) => o.properties.blendMode);
+    expect(new Set(blends({}))).toEqual(new Set(['screen']));
+    expect(new Set(blends({ blend: 'normal' }))).toEqual(new Set(['normal']));
+  });
+
+  it('compare_slide writes no chart caption the caller did not give', () => {
+    const texts = (cols: unknown[]) => (expandBatchMacros([{ type: 'compare_slide', params: { title: 'VS', columns: cols } } as never]) as Array<Record<string, any>>)
+      .filter((o) => o.type === 'create' && o.itemType === 'text').map((o) => String(o.properties?.content));
+    const plain = texts([{ title: 'BEFORE', bullets: ['Manual'] }, { title: 'AFTER', bullets: ['Live'] }]);
+    expect(plain.some((t) => /TELEMETRY|BASELINE|SNAPSHOT/.test(t))).toBe(false);
+    expect(texts([{ title: 'BEFORE', bullets: ['Manual'], vizLabel: 'SNAP' }, { title: 'AFTER', bullets: ['Live'], vizLabel: 'STREAM' }])).toEqual(expect.arrayContaining(['SNAP', 'STREAM']));
+  });
+});
