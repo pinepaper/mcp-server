@@ -206,4 +206,23 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(missingCode).not.toContain(`addFilter("blur"`);
     expect(missingCode).toContain('add_filter requires filterType');
   });
+
+  it('normalizes import_image / import_video filePath/file/source aliases to url and object mask to shape string', () => {
+    const r = norm([
+      { type: 'import_video', filePath: 'assets/clip.mp4', fit: 'cover' },
+      { type: 'import_image', file: 'assets/card.png', mask: { shape: 'rounded', radius: 32 } },
+      { type: 'import_svg', source: 'assets/mark.svg' },
+    ]);
+    const [vid, img, svg] = ops(r);
+    expect(vid.url).toBe('assets/clip.mp4');
+    expect(vid.filePath).toBeUndefined();
+    expect(img.url).toBe('assets/card.png');
+    expect(img.mask).toBe('rounded');
+    expect(svg.url).toBe('assets/mark.svg');
+    expect(r.renamed).toContain('operations[0].filePath → url');
+    expect(r.renamed).toContain('operations[1].file → url');
+    expect(r.renamed).toContain('operations[1].mask{shape} → "rounded"');
+    expect(r.renamed).toContain('operations[2].source → url');
+    expect(batchOpIgnoredPaths(r.args)).toEqual([]);
+  });
 });

@@ -269,6 +269,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     if (type === 'import_image' || type === 'import_svg' || type === 'import_video' || type === 'media') {
       move('src', 'url');
       move('path', 'url');
+      move('filePath', 'url');
+      move('filepath', 'url');
+      move('file', 'url');
+      move('source', 'url');
+      if (type === 'import_image' && isObj(op.mask)) {
+        const maskObj = op.mask as Record<string, unknown>;
+        const shape = maskObj.shape ?? maskObj.type ?? maskObj.preset ?? maskObj.name;
+        if (typeof shape === 'string' && shape.trim().length > 0) {
+          op.mask = shape;
+          renamed.push(`${at}.mask{shape} → "${shape}"`);
+        }
+      }
       if (type === 'import_video' || type === 'media') {
         move('playbackRate', 'rate');
         move('matteId', 'matteItemId');
