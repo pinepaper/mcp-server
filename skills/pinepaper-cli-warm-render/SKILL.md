@@ -35,6 +35,7 @@ metadata:
 {"type":"geo_map","params":{"region":"pacific","hubs":[{"id":"T","lon":139.7,"lat":35.7},{"id":"L","lon":-118.2,"lat":34.1}],"routes":[{"from":"T","to":"L"}]}},
 {"type":"character_rig","params":{"preset":"owl","style":"clockwork"}},
 {"type":"gear_mechanism","params":{"planets":3}},
+{"type":"mechanism_3d","params":{"preset":"bevel_drive","theme":"blueprint"}},
 {"type":"silk_waves","params":{"strands":5,"ripples":2,"bokeh":10}},
 {"type":"lower_third","params":{"title":"NAME","subtitle":"ROLE"}},
 {"type":"wordmark","position":[104,240],"params":{"text":"VERO","layout":"editorial"}}]}
