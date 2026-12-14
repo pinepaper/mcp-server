@@ -1392,4 +1392,45 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     ]);
     void args;
   });
+
+  it('pinepaper_agent_batch_execute compacts routine import_svg results with changes:[] and size metadata under 1KB', async () => {
+    const svgOps = Array.from({ length: 100 }, (_, i) => ({
+      type: 'import_svg',
+      svgString: `<svg width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>`,
+      position: { x: 100 + i, y: 100 },
+    }));
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: Array.from({ length: 100 }, (_, i) => `item_${i + 1}`),
+          failedCount: 0,
+          results: Array.from({ length: 100 }, (_, i) => ({
+            index: i,
+            success: true,
+            result: {
+              success: true,
+              itemId: `item_${i + 1}`,
+              changes: [],
+              position: { x: 100 + i, y: 100 },
+              size: { width: 20, height: 20 },
+            },
+          })),
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: svgOps },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller },
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(1000);
+    const body = JSON.parse(text) as { result: { results: unknown[]; resultsOmitted: number } };
+    expect(body.result.results).toEqual([]);
+    expect(body.result.resultsOmitted).toBe(100);
+  });
 });

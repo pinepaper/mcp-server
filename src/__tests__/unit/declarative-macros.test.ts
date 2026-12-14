@@ -1997,4 +1997,20 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(expanded.some((o) => o.type === 'import_svg')).toBe(true);
     expect(expanded.some((o) => o.type === 'keyframe_animate')).toBe(true);
   });
+
+  it('expands compare_slide with before/after params without triggering step_cards empty-steps error', () => {
+    const expanded = expandBatchMacros([
+      { type: 'set_canvas_size', width: 1080, height: 1920 },
+      {
+        type: 'compare_slide',
+        params: {
+          title: 'BEFORE VS AFTER',
+          before: { title: 'BEFORE', bullets: ['Cluttered'] },
+          after: { title: 'AFTER', bullets: ['Crisp'] },
+        },
+      },
+    ]);
+    expect(expanded.length).toBeGreaterThan(2);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
+  });
 });

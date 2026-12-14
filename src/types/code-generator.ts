@@ -16843,9 +16843,19 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // registryId returned false, reported as a failure with no reason. Either
     // form is resolved here; a miss names the id and what was looked for.
     const resolveMedia = `  const __ref = ${JSON.stringify(input.id ?? '')};
-  const __m = (typeof A.listMedia === 'function')
+  let __m = (typeof A.listMedia === 'function')
     ? A.listMedia().find(function(x) { return x.id === __ref || x.registryId === __ref; })
     : null;
+  if (!__m && typeof A.listMedia === 'function' && typeof app !== 'undefined' && app && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+    const __hit = app.itemRegistry.getAll().find(function(entry) {
+      const it = entry && entry.item;
+      return entry && ((it && (it.name === __ref || (it.data && it.data.name === __ref))) || entry.name === __ref);
+    });
+    const __namedId = __hit ? (__hit.id || __hit.itemId) : null;
+    if (__namedId) {
+      __m = A.listMedia().find(function(x) { return x.id === __namedId || x.registryId === __namedId; }) || null;
+    }
+  }
   const __mid = __m ? __m.id : __ref;
   const __miss = { success: false, error: 'no uploaded audio or video matches ' + JSON.stringify(__ref) + ' — pass the id or registryId that upload returned (media list shows both).' };`;
     switch (input.action) {

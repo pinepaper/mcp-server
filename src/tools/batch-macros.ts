@@ -2348,6 +2348,13 @@ function expandStepCards(
   if (explicitlyEmptySteps && (!explicitRows || explicitRows.length === 0)) {
     throw new BatchMacroError(`${tag}: step_cards requires at least 1 step in params.steps (up to 8).`);
   }
+  const pairSteps = (p.before !== undefined || p.after !== undefined)
+    ? [p.before, p.after].filter((v) => v !== undefined)
+    : (p.left !== undefined || p.right !== undefined)
+      ? [p.left, p.right].filter((v) => v !== undefined)
+      : (p.top !== undefined || p.bottom !== undefined)
+        ? [p.top, p.bottom].filter((v) => v !== undefined)
+        : null;
   const rawStepsInput = Array.isArray(p.steps) ? p.steps
     : Array.isArray(p.columns) ? p.columns
       : Array.isArray(p.pills) ? p.pills
@@ -2356,9 +2363,11 @@ function expandStepCards(
             : Array.isArray(p.tags) ? p.tags
               : Array.isArray(p.cards) ? p.cards
                 : Array.isArray(p.bullets) ? p.bullets
-                  : ((typeof p.title === 'string' && p.title) || (typeof p.badge === 'string' && p.badge)
-                    ? [{ title: String(p.title ?? p.badge), ...(typeof p.subtitle === 'string' ? { subtitle: p.subtitle } : {}) }]
-                    : []);
+                  : pairSteps
+                    ? pairSteps
+                    : ((typeof p.title === 'string' && p.title) || (typeof p.badge === 'string' && p.badge)
+                      ? [{ title: String(p.title ?? p.badge), ...(typeof p.subtitle === 'string' ? { subtitle: p.subtitle } : {}) }]
+                      : []);
   const rawSteps = rawStepsInput.map((t) => (t && typeof t === 'object' ? t : { title: String(t) }));
   if (rawSteps.length === 0 && (!explicitRows || explicitRows.length === 0)) {
     throw new BatchMacroError(`${tag}: step_cards requires at least 1 step in params.steps (up to 8).`);

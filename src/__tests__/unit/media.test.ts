@@ -57,6 +57,7 @@ describe('generateMedia codegen', () => {
     // media-audio-contract.test.ts for the behaviour.
     const remove = codeGenerator.generateMedia({ action: 'remove', id: 'v1' });
     expect(remove).toContain('const __ref = "v1"');
+    expect(remove).toContain('itemRegistry');
     expect(remove).toContain('A.removeMedia(__mid)');
     const rate = codeGenerator.generateMedia({ action: 'set_playback_rate', id: 'v1', rate: 2 });
     expect(rate).toContain('A.setMediaPlaybackRate(__mid, 2)');

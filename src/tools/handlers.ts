@@ -6331,7 +6331,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               const results = obj.result && Array.isArray(obj.result.results) ? obj.result.results : null;
               if (results) {
                 const echo = new Set([
-                  'success', 'itemId', 'type', 'position',
+                  'success', 'itemId', 'type', 'position', 'size', 'action',
                   'modified', 'deleted', 'backgroundColor', 'width', 'height', 'preset', 'unbounded',
                   'duration', 'loop', 'keyframeCount', 'keyframes', 'replaced', 'appended',
                   'filter', 'filterType', 'effectType',
@@ -6424,6 +6424,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       const tl = resObj.timeline;
                       return tl && typeof tl === 'object' && !Array.isArray(tl);
                     }
+                    if (k === 'changes') return Array.isArray(resObj.changes) && resObj.changes.length === 0;
+                    if (k === 'media') return Boolean(resObj.media && typeof resObj.media === 'object' && !Array.isArray(resObj.media));
+                    if (k === 'sizeFix') return typeof resObj.sizeFix === 'string';
                     return false;
                   });
                   if (!canCompact) {
