@@ -1433,4 +1433,61 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(body.result.results).toEqual([]);
     expect(body.result.resultsOmitted).toBe(100);
   });
+
+  it('normalizes lowercase pi/tau in time_expression while preserving Math.pi rejection, and compacts group/capped oob warnings', async () => {
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'set_canvas_size', width: 1280, height: 720 },
+        { type: 'create', itemType: 'circle', position: { x: 640, y: 360 }, properties: { radius: 20, name: 'wheel' } },
+        { type: 'relation', sourceId: 'wheel', relationType: 'time_expression', relationOptions: { property: 'rotation', expression: 'atan2(1,1)*180/pi+sin(t*tau)' } },
+      ],
+    });
+    expect(code).toContain('atan2(1,1)*180/PI+sin(t*TAU)');
+
+    const badCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'circle', position: { x: 640, y: 360 }, properties: { radius: 20, name: 'wheel' } },
+        { type: 'relation', sourceId: 'wheel', relationType: 'time_expression', relationOptions: { property: 'rotation', expression: 'Math.pi*t' } },
+      ],
+    });
+    expect(badCode).toContain('Math.pi');
+    expect(badCode).toContain('formula is not JavaScript');
+
+    const { batchOpIgnoredPaths } = await import('../../tools/handlers.js');
+    expect(batchOpIgnoredPaths({
+      operations: [{ type: 'import_video', url: 'clip.mp4', fit: 'cover', clipInPoint: 0, clipOutPoint: 4, name: 'broll' }],
+    })).toEqual([]);
+
+    const oobOps = [
+      { type: 'set_canvas_size', width: 1280, height: 720 },
+      ...Array.from({ length: 12 }, (_, i) => ({ type: 'create', itemType: 'rectangle', position: { x: 1400 + i, y: 100 }, properties: { width: 10, height: 10 } })),
+      { type: 'group', itemIds: ['$0', '$1'], groupName: 'rain-grp' },
+    ];
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: true,
+          itemIds: Array.from({ length: 13 }, (_, i) => `item_${i + 1}`),
+          failedCount: 0,
+          results: [
+            { index: 0, success: true, result: { success: true, width: 1280, height: 720 } },
+            ...Array.from({ length: 12 }, (_, i) => ({ index: i + 1, success: true, result: { itemId: `item_${i + 1}`, type: 'rectangle', position: { x: 1400 + i, y: 100 } } })),
+            { index: 13, success: true, result: { success: true, groupId: 'item_13', itemId: 'item_13', groupName: 'rain-grp', itemCount: 2 } },
+          ],
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: oobOps },
+      { executeInBrowser: true, executionMode: 'puppeteer', browserController: controller },
+    );
+    const text = (res.content?.[0] as { text: string }).text;
+    expect(text).toContain('... (+7 more)');
+    const jsonPart = text.split('\n\nWARNING:')[0]!;
+    expect(JSON.parse(jsonPart).result.results).toEqual([]);
+  });
 });

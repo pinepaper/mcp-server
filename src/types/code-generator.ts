@@ -2609,6 +2609,42 @@ export function relationSpecProblem(relationType: unknown, params: unknown, ...t
 }
 
 /**
+ * Normalize lowercase mathematical constants (`pi` -> `PI`, `tau` -> `TAU`) when used as standalone identifiers
+ * (not preceded or followed by `.` as in `Math.pi`) so valid math formulas work seamlessly while invalid JS refs remain rejected.
+ */
+function normalizeExpressionFormula(expr: string): string {
+  let out = '';
+  for (let i = 0; i < expr.length;) {
+    const c = expr[i];
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(expr[i + 1] ?? ''))) {
+      let j = i + 1;
+      while (j < expr.length && /[0-9.]/.test(expr[j])) j++;
+      if (/[eE]/.test(expr[j] ?? '') && /[0-9+-]/.test(expr[j + 1] ?? '')) { j += 2; while (j < expr.length && /[0-9]/.test(expr[j])) j++; }
+      out += expr.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i + 1;
+      while (j < expr.length && /[A-Za-z0-9_]/.test(expr[j])) j++;
+      const name = expr.slice(i, j);
+      const prevDot = i > 0 && expr[i - 1] === '.';
+      const nextDot = expr[j] === '.';
+      if (!prevDot && !nextDot) {
+        if (name === 'pi') { out += 'PI'; i = j; continue; }
+        if (name === 'tau') { out += 'TAU'; i = j; continue; }
+      }
+      out += name;
+      i = j;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+/**
  * A time_expression formula outside the engine's grammar parses to nothing, and the relation then does nothing with
  * success reported (Math.sin(...) from JavaScript habit, for example). Names are checked against the grammar the
  * engine publishes (engine-lists, generated from expr-to-ir.js); syntax is the engine's to judge.
@@ -5612,6 +5648,13 @@ export class PinePaperCodeGenerator {
 })();`.trim();
     }
 
+    if (validated.relationType === 'time_expression' && validated.params && typeof (validated.params as Record<string, unknown>).expression === 'string') {
+      validated.params = {
+        ...validated.params,
+        expression: normalizeExpressionFormula(String((validated.params as Record<string, unknown>).expression)),
+      } as typeof validated.params;
+    }
+
     {
       const problem = relationSpecProblem(validated.relationType, validated.params, validated.targetId);
       if (problem) return `(function() { return { success: false, relationType: ${jsLiteral(validated.relationType)}, error: ${jsLiteral(problem)} }; })();`;
@@ -7765,13 +7808,17 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
         }
         const srcRef = batchRef(op.sourceId);
         const tgtRef = batchRef(op.targetId);
-        const relOpts = JSON.stringify(op.relationOptions || {});
-        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId);
+        const rawRelOpts = (op.relationOptions && typeof op.relationOptions === 'object' ? op.relationOptions : {}) as Record<string, unknown>;
+        const normRelOpts = String(op.relationType) === 'time_expression' && typeof rawRelOpts.expression === 'string'
+          ? { ...rawRelOpts, expression: normalizeExpressionFormula(rawRelOpts.expression) }
+          : rawRelOpts;
+        const relOpts = JSON.stringify(normRelOpts);
+        const fireIf = relationSpecProblem(op.relationType, normRelOpts, op.targetId);
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
         const stepGuard = (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
           // An easing name the studio lacks, as pinepaper_add_relation refuses it.
-          + relationEasingGuardJs(op.relationType, op.relationOptions);
+          + relationEasingGuardJs(op.relationType, normRelOpts);
         if (fireIf) return `
 throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
 `;
@@ -7809,7 +7856,7 @@ if (!app.getItemById(__members[0].id)) throw new Error('Source not found: ' + __
           // that list; one relation per item would give each a set of one, so every disc would take slot 0 (all at phase 0,
           // all on the angle-0 point of the ring). Bound once, on the first match, with the matches as members.
           const rel = String(op.relationType);
-          const relParams = (op.relationOptions ?? {}) as Record<string, unknown>;
+          const relParams = normRelOpts;
           if (glob && op.update !== true && COLLECTION_RELATIONS.has(rel)) {
             // ring_forming centres on the source's own bounds by default, and the source is a member that
             // moves: the centre is fixed at the members' centre as bound, unless a target or center was given.
@@ -7835,7 +7882,7 @@ if (!ok) {
   const __why = ${relationRefusalReasonJs(type)};
   return { success: false, relationType: ${type}, sourceIds: [__ids[0]], error: 'the studio refused the ' + ${type} + ' relation over ' + __ids.length + ' members — nothing was bound' + (__why ? ': ' + __why : '.') };
 }
-return { success: true, relationType: ${type}, bound: [__ids[0]], members: __ids, count: __ids.length, targetId${ringCentre ? ', center: __p.center' : ''}${relationOptionFields(op.relationType, op.relationOptions, 'optionWarning', ['members'])} };
+return { success: true, relationType: ${type}, bound: [__ids[0]], members: __ids, count: __ids.length, targetId${ringCentre ? ', center: __p.center' : ''}${relationOptionFields(op.relationType, normRelOpts, 'optionWarning', ['members'])} };
 `;
           }
           return `
@@ -7859,7 +7906,7 @@ if (!__done.length) {
   const __why = ${op.update === true ? `'no ' + ${type} + ' relation is bound from ' + __failed.join(', ') + (targetId === null ? '' : ' to ' + targetId) + ' to change: bind it first (a relation op without update)'` : relationRefusalReasonJs(type)};
   return { success: false, relationType: ${type}, sourceIds: __failed, error: ${op.update === true ? '__why' : `'the studio refused the ' + ${type} + ' relation for ' + __failed.join(', ') + ' — nothing was bound' + (__why ? ': ' + __why : '.')`} };
 }
-return { success: true, relationType: ${type}, ${op.update === true ? 'updated' : 'bound'}: __done, targetId${glob ? ', count: __members.length' : ''}${relationOptionFields(op.relationType, op.relationOptions, 'optionWarning', ['index', 'count', 'pattern'])}, ...(__failed.length ? { failed: __failed, warning: __failed.length + ' of ' + __members.length + ' were not ${op.update === true ? 'changed' : 'bound'}: ' + __failed.join(', ') } : {}) };
+return { success: true, relationType: ${type}, ${op.update === true ? 'updated' : 'bound'}: __done, targetId${glob ? ', count: __members.length' : ''}${relationOptionFields(op.relationType, normRelOpts, 'optionWarning', ['index', 'count', 'pattern'])}, ...(__failed.length ? { failed: __failed, warning: __failed.length + ' of ' + __members.length + ' were not ${op.update === true ? 'changed' : 'bound'}: ' + __failed.join(', ') } : {}) };
 `;
         }
         return `
@@ -7880,7 +7927,7 @@ if (!relationId) {
   return { success: false, relationId: false, sourceId, targetId, relationType: ${JSON.stringify(op.relationType)},
     error: 'the studio refused the ' + ${JSON.stringify(op.relationType)} + ' relation between ' + sourceId + ' and ' + targetId + ' — nothing was bound' + (__why ? ': ' + __why : '.') };
 }
-const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify(String(op.relationType))}${relationOptionFields(op.relationType, op.relationOptions, 'warning')} };
+const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify(String(op.relationType))}${relationOptionFields(op.relationType, normRelOpts, 'warning')} };
 ${EV_MERGE_JS('__reply')}
 return __reply;
 `;
@@ -9395,7 +9442,7 @@ const __mRes = await ${mCode};
 const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.media.id)) || (__mRes && __mRes.itemId) || null;
 if (__vidId) {
   ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
-  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve && __ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } catch (_) {}` : ''}
+  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${JSON.stringify(vidName)}; if (__ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } } catch (_) {}` : ''}
 }
 return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
         }
@@ -16858,6 +16905,21 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
   const __mid = __m ? __m.id : __ref;
   const __miss = { success: false, error: 'no uploaded audio or video matches ' + JSON.stringify(__ref) + ' — pass the id or registryId that upload returned (media list shows both).' };`;
+    const resolveRegJs = `const __reg = function(r) {
+    const __A = window.PinePaperAgent;
+    const __m = (__A && typeof __A.listMedia === 'function')
+      ? __A.listMedia().find(function(x) { return x.id === r || x.registryId === r; })
+      : null;
+    if (__m && __m.registryId) return __m.registryId;
+    if (typeof app !== 'undefined' && app && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+      const __hit = app.itemRegistry.getAll().find(function(entry) {
+        const it = entry && entry.item;
+        return entry && ((it && (it.name === r || (it.data && it.data.name === r))) || entry.name === r);
+      });
+      if (__hit && (__hit.id || __hit.itemId)) return __hit.id || __hit.itemId;
+    }
+    return r;
+  };`;
     switch (input.action) {
       case 'upload_video': {
         const opts = JSON.stringify({
@@ -17000,9 +17062,8 @@ ${guard}
         return `
 // Remap a clip's time — speed ramps, freeze frames, reverse (null clears)
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.setTimeRemap !== 'function') { return { success: false, error: 'app.setTimeRemap unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.setTimeRemap(__reg(${S(input.id)}), ${S(input.remapTrack ?? null)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'remap failed' };
@@ -17039,9 +17100,8 @@ ${guard}
         return `
 // Speed ramp: consecutive {duration, speed} segments compiled to a remap curve
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.speedRamp !== 'function') { return { success: false, error: 'app.speedRamp unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.speedRamp(__reg(${S(input.id)}), ${S(input.segments)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'speed ramp failed' };
@@ -17086,9 +17146,8 @@ ${guard}
         return `
 // Match cut: align the SUBJECT across the cut (on-device detection)
 (async function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.matchCut !== 'function') { return { success: false, error: 'app.matchCut unavailable — the studio page is older than this tool, which needs a match-cut-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.matchCut(__reg(${S(input.fromItemId)}), __reg(${S(input.toItemId)}), ${opts});
   if (r && r.needsConsent) { return { success: false, needsConsent: true, cost: r.cost, error: 'Detection model download needs consent — re-call with consent: true' }; }
@@ -17108,9 +17167,8 @@ ${guard}
         return `
 // Track matte: the matte item's ${oneLine(input.channel || 'luma')} drives the target's alpha${oneLine(input.live ? ' (LIVE — re-cuts as the matte animates)' : '')}
 (async function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.applyTrackMatte !== 'function') { return { success: false, error: 'app.applyTrackMatte unavailable — the studio page is older than this tool, which needs a track-matte-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
     const r = await app.applyTrackMatte(__reg(${S(input.id)}), __reg(${S(input.matteItemId)}), ${opts});
@@ -17133,7 +17191,7 @@ ${guard}
         return `
 // Track matte: take it off — the image goes back to its uncut pixels
 (async function() {
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  ${resolveRegJs}
   if (typeof app.removeTrackMatte !== 'function') { return { success: false, error: 'app.removeTrackMatte unavailable — the studio page is older than this action (reload it with pinepaper_refresh_page, or update a local studio). Rebuilding the image is the way to an uncut copy there.' }; }
   const r = await app.removeTrackMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'remove_track_matte', id: ${S(input.id)}, removed: r.removed } : { success: false, error: (r && r.error) || 'the matte was not removed' };
@@ -17185,9 +17243,8 @@ ${guard}
         return `
 // Stop a live matte, leaving the last cut in place
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.stopLiveMatte !== 'function') { return { success: false, error: 'app.stopLiveMatte unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.stopLiveMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'stop_live_matte' } : { success: false, error: (r && r.error) || 'no live matte on that item' };

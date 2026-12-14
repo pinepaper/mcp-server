@@ -399,11 +399,12 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene', 'pinepaper_set_toolkit'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size. Inspect local workspace assets via Read first (no 4-op batch probes). For >40 ops, write a compact Python generator -> scene.batch.json and pass operationsFile:"scene.batch.json" (keeps JSON out of history).
-COMPOSE-FIRST: Prefer compose_graph or 1 matching macro + layered lighting/gradients/time_expression accents. Safe >=48px margins, WCAG AA, paired entrances, Phase-2 sustain + Ken Burns 1.0->1.15 to duration. Draft fast with clearCanvas:true + verify:true + export:{format:"sheet",contactSheet:"sheet.png"} (~1.5s) before 1 final export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"} (max 2 batch calls).`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size. Read local assets first (never run probe batches or ffmpeg dumps). For >40 ops, write gen.py -> scene.batch.json and pass operationsFile:"scene.batch.json".
+Workflow (max 2 batch calls): draft with clearCanvas:true + verify:true + export:{format:"sheet",duration:D,contactSheet:"sheet.png"} -> Read sheet.png once -> polish gen.py once -> 1 final export:{format:"mp4",fps:F,duration:D,outputPath:"output.mp4",contactSheet:"sheet.png"}.
+Craft: compose_graph/macro + gradients/shadows/filters + time_expression (PI/pi,TAU/tau,sin/cos/atan2/noise) + Ken Burns 1.0->1.15; >=48px margins; import_image animates GIFs natively.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
-  pinepaper_agent_batch_execute: `Compose scenes natively (pass inline operations OR operationsFile:"scene.batch.json" for >40 ops):
+  pinepaper_agent_batch_execute: `Native scene compose (inline operations OR operationsFile:"scene.batch.json" for >40 ops):
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#0b132b,#1c2541)"}
 {"type":"create","itemType":"text","position":[60,48],"properties":{"content":"T","fontFamily":"Inter","fontWeight":"800","fontSize":52,"fillColor":"#f8fafc","anchor":"top-left","name":"hdr"}}
@@ -412,8 +413,8 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"relation","sourceId":"card","relationType":"time_expression","relationOptions":{"property":"y","expression":"360+sin(t*2.1)*4"}}
 {"type":"compose_graph","register":"editorial_light","margin":48,"gap":24,"components":[{"name":"h","componentType":"header","slot":"header","title":"Title"},{"name":"k","componentType":"kpi_tile","slot":"left","label":"P99","value":14.2,"unit":"ms"},{"name":"p","componentType":"series_plot","slot":"right","xLabels":["09","12"],"series":[{"name":"RPS","values":[18,68],"endpointBadge":true}]}]}
 {"type":"flow_diagram","params":{"nodes":[{"label":"A","sub":"In"},{"label":"B","sub":"Out"}]}}
-Media (each import_* takes next $N slot): import_image (url,position,maxWidth,mask:circle|rounded|hexagon|star,imageStart,name), import_svg (.svg/svgString,position,scale|maxWidth,name), import_video (.mp4,fit:contain|cover,clipInPoint,clipOutPoint,name), media (action:set_clip|speed_ramp|apply_track_matte).
-time_expression property:x|y|rotation|opacity|scale; registers:editorial_light|editorial_dark|technical|minimal|ambient; slots:header|left|right|main|footer; components:header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field; macros:geo_map|hardware_panel|compare_slide|silk_waves|kpi_card|chart|wordmark|parametric_plot|hud_meter|ui_transition|step_cards|spotlight_card|emblem_reveal|lower_third|quote_card|reels_captions|gallery_frame|icon_morph|flow_diagram|sequence_diagram|gear_mechanism|character_rig|mechanism_3d|ridge_layer (fields inside params:{...}); geo:world|north_atlantic|pacific|europe|north_america|asia|global|usa.`,
+Media ($N slot per import_*): import_image (url,position,maxWidth,mask:circle|rounded|hexagon|star,imageStart,name), import_svg (.svg/svgString,position,scale|maxWidth,name), import_video (.mp4,fit:contain|cover,clipInPoint,clipOutPoint,name), media (action:set_clip|speed_ramp|apply_track_matte).
+props:x|y|rotation|opacity|scale; registers:editorial_light|editorial_dark|technical|minimal|ambient; slots:header|left|right|main|footer; components:header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field; macros:geo_map|hardware_panel|compare_slide|silk_waves|kpi_card|chart|wordmark|parametric_plot|hud_meter|ui_transition|step_cards|spotlight_card|emblem_reveal|lower_third|quote_card|reels_captions|gallery_frame|icon_morph|flow_diagram|sequence_diagram|gear_mechanism|character_rig|mechanism_3d|ridge_layer; geo:world|north_atlantic|pacific|europe|north_america|asia|global|usa.`,
   pinepaper_lint_scene: `Read-only lint.`,
   pinepaper_set_toolkit: `Extra tools ONLY (["font"]). geo_map, compose_graph & all macros run directly in pinepaper_agent_batch_execute.`,
 };

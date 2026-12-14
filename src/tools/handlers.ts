@@ -2974,6 +2974,8 @@ async function nestedIgnoredFor(toolName: string, args: Record<string, unknown>)
 export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
   '*': ['_step'],
   keyframe_animate: ['params', 'timeUnits', 'timeOffset', 'clipInPoint', 'clipOutPoint'],
+  import_video: ['clipInPoint', 'clipOutPoint', 'timeOffset'],
+  media: ['clipInPoint', 'clipOutPoint', 'timeOffset'],
   timeline: ['repeat', 'yoyo', 'anchor'],
 };
 /**
@@ -6307,7 +6309,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             }
           });
           if (oobItems.length > 0) {
-            boundsWarning = `\n\nWARNING: ${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.join(', ')}. Items may be clipped or invisible.`;
+            const sample = oobItems.slice(0, 5).join(', ') + (oobItems.length > 5 ? `, ... (+${oobItems.length - 5} more)` : '');
+            boundsWarning = `\n\nWARNING: ${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${sample}. Items may be clipped or invisible.`;
           }
         }
 
@@ -6332,6 +6335,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               if (results) {
                 const echo = new Set([
                   'success', 'itemId', 'type', 'position', 'size', 'action',
+                  'groupId', 'groupName', 'itemCount',
                   'modified', 'deleted', 'backgroundColor', 'width', 'height', 'preset', 'unbounded',
                   'duration', 'loop', 'keyframeCount', 'keyframes', 'replaced', 'appended',
                   'filter', 'filterType', 'effectType',
@@ -6427,6 +6431,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     if (k === 'changes') return Array.isArray(resObj.changes) && resObj.changes.length === 0;
                     if (k === 'media') return Boolean(resObj.media && typeof resObj.media === 'object' && !Array.isArray(resObj.media));
                     if (k === 'sizeFix') return typeof resObj.sizeFix === 'string';
+                    if (k === 'recompressed') return Boolean(resObj.recompressed && typeof resObj.recompressed === 'object');
+                    if (k === 'recompressNote') return typeof resObj.recompressNote === 'string';
+                    if (k === 'message') return typeof resObj.message === 'string';
+                    if (k === 'name' || k === 'imageId') return typeof resObj[k] === 'string';
+                    if (k === 'bounds') return Boolean(resObj.bounds && typeof resObj.bounds === 'object');
                     return false;
                   });
                   if (!canCompact) {
@@ -6470,6 +6479,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   } else {
                     if (typeof resObj.fill === 'string') pushNote(resObj.fill);
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
+                    if (typeof resObj.recompressNote === 'string') pushNote(resObj.recompressNote);
                     if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
                   }
                   if (typeof resObj.firstKeyWarning === 'string') {
