@@ -9638,7 +9638,6 @@ EXAMPLE — Animated sky scene with timed reveals:
             bitDepth: { type: 'number' },
             outputPath: { type: 'string' },
             contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
-            contactSheetOnly: { type: 'boolean' },
           },
           additionalProperties: true,
         },
@@ -9767,7 +9766,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         format: {
           type: 'string',
           enum: ['svg', 'png', 'gif', 'apng', 'mp4', 'webm', 'pdf', 'jpg', 'webp', 'srt', 'vtt', 'wav', 'scc', 'html5-ad', 'playable', 'sheet'],
-          description: "Override format (auto-detected if not specified). 'sheet' renders a fast ~2s 2x2 4-frame PNG preview sheet in the browser without encoding a full video. 'scc' is broadcast CEA-608 captions (CC1, pop-on, 29.97 drop-frame; two rows of 32 characters, Latin set) from the same timed text as srt / vtt — the result names captions cut, characters dropped and captions that had to go on late. 'html5-ad' is a display-network HTML5 ad (Google Ads, DV360 / CM360, most DSPs): a zip with index.html carrying the ad.size meta and a clickTag click target (the whole ad, or ad.ctaItemId's box), plus a backup PNG saved beside it; the result checks the zip against ad.maxBytes (default 150000) and lists any external requests. 'playable' is an MRAID playable: one HTML file loading mraid.js, whose CTA (ad.ctaItemId, required) opens ad.clickUrl (required) through mraid.open. Both are built from the standalone widget page at the canvas size. 'apng' is animation with FULL alpha (stepped PNG frames, saved as .png; transparent unless transparent: false) — the answer for an animated overlay or sticker, since webm here cannot carry alpha and gif's transparency is 1-bit. 'jpg' / 'webp' are stills for a byte budget (ad specs): the png render re-encoded at the quality tier's compression — draft 0.6, standard 0.85, high 0.95 — so lower quality means a smaller file; 'srt' / 'vtt' write a caption file from every text item that has a lifetime (bornAt / ttl) — one cue each, in start order; duration closes a caption with no ttl. jpg has no transparency: it is flattened onto the scene's background colour, or white when none is set. 'wav' exports the SOUNDTRACK ON ITS OWN, with no frames rendered — no platform preset resolves to it, so it must be asked for by name, and platform dimensions, framing and quality do not apply.",
+          description: "Override format (auto-detected if not specified). 'sheet' is a fast 4-frame PNG preview, no video encode. 'scc' is broadcast CEA-608 captions (CC1, pop-on, 29.97 drop-frame; two rows of 32 characters, Latin set) from the same timed text as srt / vtt — the result names captions cut, characters dropped and captions that had to go on late. 'html5-ad' is a display-network HTML5 ad (Google Ads, DV360 / CM360, most DSPs): a zip with index.html carrying the ad.size meta and a clickTag click target (the whole ad, or ad.ctaItemId's box), plus a backup PNG saved beside it; the result checks the zip against ad.maxBytes (default 150000) and lists any external requests. 'playable' is an MRAID playable: one HTML file loading mraid.js, whose CTA (ad.ctaItemId, required) opens ad.clickUrl (required) through mraid.open. Both are built from the standalone widget page at the canvas size. 'apng' is animation with FULL alpha (stepped PNG frames, saved as .png; transparent unless transparent: false) — the answer for an animated overlay or sticker, since webm here cannot carry alpha and gif's transparency is 1-bit. 'jpg' / 'webp' are stills for a byte budget (ad specs): the png render re-encoded at the quality tier's compression — draft 0.6, standard 0.85, high 0.95 — so lower quality means a smaller file; 'srt' / 'vtt' write a caption file from every text item that has a lifetime (bornAt / ttl) — one cue each, in start order; duration closes a caption with no ttl. jpg has no transparency: it is flattened onto the scene's background colour, or white when none is set. 'wav' exports the SOUNDTRACK ON ITS OWN, with no frames rendered — no platform preset resolves to it, so it must be asked for by name, and platform dimensions, framing and quality do not apply.",
         },
         sampleRate: {
           type: 'number',
@@ -9904,15 +9903,11 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         outputPath: {
           type: 'string',
           minLength: 1,
-          description: 'Relative filename inside export folder (e.g. "output.mp4").',
+          description: 'Relative filename or subpath in the export folder (e.g. "output.mp4"); the file is moved there.',
         },
         contactSheet: {
           oneOf: [{ type: 'boolean' }, { type: 'string', minLength: 1 }],
-          description: 'Generate a 2x2 4-frame contact sheet PNG (true or relative filename).',
-        },
-        contactSheetOnly: {
-          type: 'boolean',
-          description: 'Fast ~2s 2x2 preview sheet PNG (skips video encode).',
+          description: 'Video: also a 2x2 contact sheet PNG (true or a filename; needs PINEPAPER_ALLOW_FFMPEG=1).',
         },
       },
       // Nothing is required: platform defaults to 'auto', which is the canvas's

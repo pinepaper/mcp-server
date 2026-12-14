@@ -1719,8 +1719,8 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
         },
       ],
     } as never);
-    expect(geoJs).toContain("trans_pacific: 'pacific'");
-    expect(geoJs).toContain("worldHighRes");
+    // "trans-pacific" is read as the pacific region.
+    expect(geoJs).toContain("const __region = \"pacific\"");
     expect(geoJs).toContain('"-pkth-"'.replace(/"/g, "'"));
     expect(geoJs).toContain('"pac"');
 

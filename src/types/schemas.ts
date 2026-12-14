@@ -3061,7 +3061,6 @@ export const AgentExportInputSchema = z.object({
   audioCodec: z.enum(['any', 'aac']).optional().describe("mp4 only: 'aac' demands an AAC soundtrack. Where the browser has no AAC encoder (Chromium on Linux; macOS and Windows use the system encoder) the server re-encodes the Opus soundtrack to AAC with the user's own FFmpeg when it may run it (PINEPAPER_ALLOW_FFMPEG=1, or the Claude Desktop extension); otherwise the export is refused before its first frame with code audio_codec_unavailable instead of muxing Opus, which WhatsApp and many players reject. 'any' (the default) muxes Opus there and warns (audio_codec_opus, whatsappSafe: false). A silent MP4 is AAC everywhere. A current studio reads it; an older one ignores it."),
   outputPath: z.string().min(1).optional().describe('Relative filename or subpath inside the export folder (e.g. "output.mp4"). Moves the exported file there cleanly instead of keeping an auto-timestamped filename.'),
   contactSheet: z.union([z.boolean(), z.string().min(1)]).optional().describe('Video exports (mp4/webm/gif): generate a 2x2 4-frame contact sheet PNG for single-read inspection (true -> "<stem>_sheet.png", or a relative filename like "sheet.png" inside the export folder; requires PINEPAPER_ALLOW_FFMPEG=1).'),
-  contactSheetOnly: z.boolean().optional().describe('Fast ~2s preview: capture a 2x2 4-frame browser contact sheet PNG directly instead of encoding a full video.'),
   time: z.number().min(0).optional().describe('Stills only (png / jpg / webp / svg / pdf): render the scene at this time in seconds. Without it a still is taken at wherever the playhead happens to be, so two identical runs can differ.'),
   region: z.object({
     x: z.number(), y: z.number(),
@@ -3160,7 +3159,7 @@ export const AgentExportInputSchema = z.object({
     // Same shape as the wav refusal below: a knob that cannot apply is said
     // once rather than accepted and dropped. png/svg/pdf carry no encode
     // target, so scaling them here would promise a resize that never happens.
-    if (val.fps !== undefined && !val.contactSheetOnly && !['mp4', 'webm', 'gif', 'apng', 'sheet', 'auto'].includes(String(val.format))) {
+    if (val.fps !== undefined && !['mp4', 'webm', 'gif', 'apng', 'sheet', 'auto'].includes(String(val.format))) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['fps'],

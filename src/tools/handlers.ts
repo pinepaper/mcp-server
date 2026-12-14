@@ -6247,7 +6247,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget);
         const bgExecMode = options.executionMode ?? getExecutionMode();
         // Fast ~2s browser-native 2x2 preview contact sheet (skips full video encode)
-        if ((input.format === 'sheet' || input.contactSheetOnly === true) && !input.estimateOnly) {
+        if (input.format === 'sheet' && !input.estimateOnly) {
           const dur = Math.max(0.5, Number(input.duration ?? 4));
           const times = [0.08, 0.34, 0.62, 0.88].map((f) => Number((f * dur).toFixed(2)));
           const sheetInput = CaptureFramesInputSchema.parse({
