@@ -368,6 +368,8 @@ function expandSilkWaves(
   const fillOp = Math.max(0.04, Math.min(0.42, num(p.fillOpacity, 0.14)));
   const rippleCount = Math.max(0, Math.min(6, Math.trunc(num(p.ripples, 2))));
   const bokehCount = Math.max(0, Math.min(20, Math.trunc(num(p.bokeh, 10))));
+  // Screen blending glows on a dark ground and vanishes on a light one, where blend:"normal" draws the strands.
+  const silkBlend = p.blend === 'normal' ? 'normal' : 'screen';
   const cxBox = pos.x + w * 0.5;
   const tSpan = dur - at;
   const t1 = round(at + tSpan * 0.28, 3);
@@ -379,7 +381,7 @@ function expandSilkWaves(
   element(out, slots, tag, 'aura', 'circle', { x: cxBox, y: baseY }, {
     radius: round(Math.min(w, h) * 0.44),
     fillColor: `radial(circle, ${cols[0]!}, transparent)`,
-    blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.18,
+    blendMode: silkBlend, strokeWidth: 0, opacity: at > 0 ? 0 : 0.18,
   }, `${prefix}-aura`, {
     keyframes: [
       ...(at > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.92 } }] : []),
@@ -436,7 +438,7 @@ function expandSilkWaves(
 
     element(out, slots, tag, `ribbon-${s}`, 'path', { x: cxBox, y: ribY }, {
       segments: ribbonSegs, closed: true, smooth: true,
-      fillColor: col, strokeWidth: 0, blendMode: 'screen', opacity: at > 0 ? 0 : loOp,
+      fillColor: col, strokeWidth: 0, blendMode: silkBlend, opacity: at > 0 ? 0 : loOp,
     }, `${prefix}-ribbon-${s}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: ribY, opacity: 0, scaleY: 0.9, rotation: 0 } }] : []),
@@ -454,7 +456,7 @@ function expandSilkWaves(
     element(out, slots, tag, `crest-${s}`, 'path', { x: cxBox, y: crestY }, {
       segments: crestSegs, closed: false, smooth: true,
       fillColor: null, strokeColor: col, strokeWidth: round(crestW + (s === 0 ? 0.6 : 0), 2),
-      strokeCap: 'round', blendMode: 'screen', opacity: at > 0 ? 0 : crestLo,
+      strokeCap: 'round', blendMode: silkBlend, opacity: at > 0 ? 0 : crestLo,
     }, `${prefix}-crest-${s}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: crestY, opacity: 0, scaleY: 0.9, rotation: 0 } }] : []),
@@ -477,7 +479,7 @@ function expandSilkWaves(
     const midR = round(Math.min(tEnd - 0.35, st + (tEnd - st) * 0.5), 3);
     element(out, slots, tag, `ripple-${ri}`, 'circle', { x: rx, y: ry }, {
       radius: rRad, fillColor: null, strokeColor: rCol, strokeWidth: 2,
-      blendMode: 'screen', opacity: st > 0.01 ? 0 : 0.45, scale: 0.35,
+      blendMode: silkBlend, opacity: st > 0.01 ? 0 : 0.45, scale: 0.35,
     }, `${prefix}-ripple-${ri}`, {
       keyframes: [
         ...(st > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.35 } }] : []),
@@ -498,7 +500,7 @@ function expandSilkWaves(
     const dy = -(12 + (bi % 4) * 5);
     element(out, slots, tag, `bokeh-${bi}`, 'circle', { x: bx, y: by }, {
       radius: rad, fillColor: `radial(circle, ${bCol}, transparent)`,
-      blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.28,
+      blendMode: silkBlend, strokeWidth: 0, opacity: at > 0 ? 0 : 0.28,
     }, `${prefix}-bokeh-${bi}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: bx, y: by, opacity: 0, scale: 0.8 } }] : []),

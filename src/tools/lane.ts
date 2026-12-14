@@ -50,7 +50,7 @@ WORKFLOW (Macro-First + Layered Enrichment):
 MACROS:
 - Dashboards/Flows: kpi_card+chart, flow_diagram, step_cards, compare_slide, spotlight_card, ui_transition, sequence_diagram.
 - Maps/Math/Tech/3D/Char: geo_map (lat/lon hubs+arcs), parametric_plot, hud_meter, hardware_panel (OLED+knobs+64 pads), gear_mechanism, character_rig (owl|bird|robot|mascot).
-- Type/Story/Scenery/Silk: wordmark (beats/emblem/watch_dial), emblem_reveal, lower_third, quote_card, icon_morph, ridge_layer (biome,fauna)+shader:"water" (behind:true; shaderPalette 0 day|1 sunset|2 night|3 glacial|4 golden-sunrise fjord; shaderSpeed:0 holds it still)+properties.reflect:{horizonY,opacity,scaleY}, silk_waves (translucent silk strands+ripples+bokeh; aurora/fluid/ambient — never behind HUD/cards).
+- Type/Story/Scenery/Silk: wordmark (beats/emblem/watch_dial), emblem_reveal, lower_third, quote_card, icon_morph, ridge_layer (biome,fauna)+shader:"water" (behind:true; shaderPalette 0 day|1 sunset|2 night|3 glacial|4 golden-sunrise fjord; shaderSpeed:0 holds it still)+properties.reflect:{horizonY,opacity,scaleY}, silk_waves (silk strands+ripples+bokeh on a dark ground; blend:"normal" on a light one; never behind HUD/cards).
 - Low-level notes: timeline patterns match properties.name, not ids; duration:0 for beat cuts. path: omit position for canvas segments.
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Extra tools: pinepaper_set_toolkit {"load":["map"]}. Units: px top-left, s, deg.`;
