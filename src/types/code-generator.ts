@@ -8634,7 +8634,10 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
         // The studio's map fits to a named feature (fitBounds: "France") or to the whole map; it has no way
         // to frame a lon/lat box, and a box there throws. So the regions are the ones it can frame.
         const GEO_MAP_REGIONS = ['world', 'pacific', 'usa', 'globe'];
-        const gmRegion = gmParams.region === undefined ? 'world' : String(gmParams.region);
+        // Common spellings of the same regions are read as those regions.
+        const GEO_MAP_REGION_ALIASES: Record<string, string> = { trans_pacific: 'pacific', pacific_rim: 'pacific', pacific_ocean: 'pacific', us: 'usa', united_states: 'usa', global: 'world' };
+        const gmRaw = gmParams.region === undefined ? 'world' : String(gmParams.region).trim().toLowerCase().replace(/[\s-]+/g, '_');
+        const gmRegion = GEO_MAP_REGION_ALIASES[gmRaw] ?? gmRaw;
         if (!GEO_MAP_REGIONS.includes(gmRegion)) {
           return `return { success: false, error: ${jsLiteral(`geo_map region ${JSON.stringify(gmRegion)} is not one it draws; region takes ${GEO_MAP_REGIONS.map((r) => JSON.stringify(r)).join(' | ')}. To frame one country, pass fitBounds with its name, such as "France".`)} };`;
         }
@@ -9081,7 +9084,6 @@ if (__gp.showBasinLabel !== false) {
     asia_pacific: 'ASIA PACIFIC',
     europe: 'EUROPEAN THEATER',
     americas: 'THE AMERICAS',
-    world: 'GLOBAL NETWORK',
   };
   const __basinTxt = String(__gp.basinLabel || __basinNames[__region] || '');
   if (__basinTxt) {

@@ -2436,10 +2436,13 @@ function expandStepCards(
               strokeColor: 'rgba(148,163,184,0.18)', strokeWidth: 1, opacity: 0,
             }, `${prefix}-mgv-${ci}-${cc}`, { keyframes: fadeInKfs(tViz + 0.08 + cc * 0.04, 0.25, 0.85), loop: false, timeOffset: 0 });
           }
-          element(out, slots, tag, `mgrid-lbl-${ci}`, 'text', { x: vx + 18, y: vy + 5 }, {
-            content: 'STATIC SNAPSHOT · STALE', fontSize: 11, fontWeight: 'bold', letterSpacing: 1, color: '#94a3b8',
-            fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
-          }, `${prefix}-mgl-${ci}`, { keyframes: fadeInKfs(tViz + 0.15, 0.25, 0.8), loop: false, timeOffset: 0 });
+          // The panel caption is the caller's (vizLabel); with none, the chart stands alone.
+          if (typeof s.vizLabel === 'string' && s.vizLabel) {
+            element(out, slots, tag, `mgrid-lbl-${ci}`, 'text', { x: vx + 18, y: vy + 5 }, {
+              content: String(s.vizLabel), fontSize: 11, fontWeight: 'bold', letterSpacing: 1, color: '#94a3b8',
+              fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-mgl-${ci}`, { keyframes: fadeInKfs(tViz + 0.15, 0.25, 0.8), loop: false, timeOffset: 0 });
+          }
         } else if (wantsCurve) {
           const rawV = hasValues ? (s.values as unknown[]).map((v) => num(v, 0)) : [22, 34, 29, 48, 44, 68, 86, 94];
           const minV = Math.min(...rawV);
@@ -2451,10 +2454,13 @@ function expandStepCards(
           const smoothMini = catmullRomPoints(cPts, 4);
           const tDraw0 = round(tViz + 0.1, 3);
           const tDraw1 = round(Math.max(tDraw0 + 0.7, Math.min(cmpEnd - 0.6, tDraw0 + 1.5)), 3);
-          element(out, slots, tag, `mcurve-lbl-${ci}`, 'text', { x: vx + 16, y: vy + 5 }, {
-            content: isAfter ? 'LIVE TELEMETRY STREAM' : 'BASELINE SIGNAL', fontSize: 11, fontWeight: 'bold', letterSpacing: 1,
-            color: colAccent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
-          }, `${prefix}-mcl-${ci}`, { keyframes: fadeInKfs(tViz + 0.08, 0.25, 0.95), loop: false, timeOffset: 0 });
+          // The panel caption is the caller's (vizLabel); with none, the chart stands alone.
+          if (typeof s.vizLabel === 'string' && s.vizLabel) {
+            element(out, slots, tag, `mcurve-lbl-${ci}`, 'text', { x: vx + 16, y: vy + 5 }, {
+              content: String(s.vizLabel), fontSize: 11, fontWeight: 'bold', letterSpacing: 1,
+              color: colAccent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-mcl-${ci}`, { keyframes: fadeInKfs(tViz + 0.08, 0.25, 0.95), loop: false, timeOffset: 0 });
+          }
           element(out, slots, tag, `mcurve-${ci}`, 'path', null, {
             segments: smoothMini, closed: false, smooth: false, strokeColor: colAccent, strokeWidth: 2.6, strokeCap: 'round', opacity: 0,
           }, `${prefix}-mc-${ci}`, {

@@ -49,8 +49,8 @@ WORKFLOW (Macro-First + Layered Enrichment):
 
 MACROS:
 - Dashboards/Flows: kpi_card+chart, flow_diagram, step_cards, compare_slide, spotlight_card, ui_transition, sequence_diagram.
-- Maps/Math/Tech/3D/Char: geo_map (region world|pacific|usa|globe, or fitBounds:"France"; lat/lon hubs+arcs), parametric_plot, hud_meter, hardware_panel (OLED+knobs+64 pads), gear_mechanism, character_rig (owl|bird|robot|mascot).
-- Type/Story/Scenery/Silk: wordmark (beats/emblem/watch_dial), emblem_reveal, lower_third, quote_card, icon_morph, ridge_layer (biome,fauna)+shader:"water" (behind:true; shaderPalette 0 day|1 sunset|2 night|3 glacial|4 golden-sunrise fjord; shaderSpeed:0 holds it still)+properties.reflect:{horizonY,opacity,scaleY} (paths, groups, images, shapes, text), silk_waves (translucent silk strands+ripples+bokeh; aurora/fluid/ambient — never behind HUD/cards).
+- Maps/Math/Tech/3D/Char: geo_map (lat/lon hubs+arcs), parametric_plot, hud_meter, hardware_panel (OLED+knobs+64 pads), gear_mechanism, character_rig (owl|bird|robot|mascot).
+- Type/Story/Scenery/Silk: wordmark (beats/emblem/watch_dial), emblem_reveal, lower_third, quote_card, icon_morph, ridge_layer (biome,fauna)+shader:"water" (behind:true; shaderPalette 0 day|1 sunset|2 night|3 glacial|4 golden-sunrise fjord; shaderSpeed:0 holds it still)+properties.reflect:{horizonY,opacity,scaleY}, silk_waves (translucent silk strands+ripples+bokeh; aurora/fluid/ambient — never behind HUD/cards).
 - Low-level notes: timeline patterns match properties.name, not ids; duration:0 for beat cuts. path: omit position for canvas segments.
 
 Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Extra tools: pinepaper_set_toolkit {"load":["map"]}. Units: px top-left, s, deg.`;
@@ -118,12 +118,12 @@ Ops:
 {"type":"ridge_layer","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#5b3d8f","snowColor":"#fff","biome":"reed"}}
 
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Macros take position as the TOP-LEFT of their box (omit for the default layout); character_rig takes its centre, gear_mechanism with no width the gear centre. Name via properties.name or id.
+- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Macro position = TOP-LEFT of its box (character_rig, gear_mechanism: centre). Name (properties.name) or set properties.id.
 - ${KEYFRAME_RULE}
 - keys: columnar track ("time":[...]); null skips. create_many name:"p"->p-0..p-(N-1). Don't mix timeline & keyframe_animate on same item. Bare eases (easeOut, power2.out, expo.out). atomic (default true).
 - Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" globs; update:true.
 - Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}.
-- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field. Colors: "#rrggbb", "linear(180deg,#a,#b)", "radial(...)".`,
+- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field. Colors: "#rrggbb", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)".`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -191,7 +191,6 @@ Rules:
             bitDepth: { type: 'number' },
             outputPath: { type: 'string' },
             contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
-            contactSheetOnly: { type: 'boolean' },
           },
           additionalProperties: true,
         },
@@ -254,7 +253,6 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
         perScene: { type: 'boolean' },
         outputPath: { type: 'string' },
         contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
-        contactSheetOnly: { type: 'boolean' },
       },
       required: ['format'],
     },
