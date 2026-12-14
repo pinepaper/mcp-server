@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 309d14e8d4c0ce4f033e0ded57fd54c211802eee
+ * Source: FxTool origin/main 56423592f86d3553669148d833a398d3aa3782fa
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,11 +14,11 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: c374504d53412d37
+ *   js/RelationRegistry.js  sha256: 97d6910c056b65f7
  *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: 817fb98c454367b0
+ *   js/PinePaper.js  sha256: e10d52f92769c4df
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
- *   js/GeneratorRegistry.js  sha256: 123d9b046a8355cd
+ *   js/GeneratorRegistry.js  sha256: 921f6cd13ab52eb1
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
  *   js/core/RenderSurfaces.js  sha256: fd930d24cbd21c9d
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
