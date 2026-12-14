@@ -1931,4 +1931,70 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(code).toContain('__ref(2)');
     expect(code).toContain('__ref(0)');
   });
+
+  it('avoids __ref TDZ on media $N refs, counts import_* slots in batch-refs, and expands reels_captions & gallery_frame', async () => {
+    const { PinePaperCodeGenerator } = await import('../../types/code-generator.js');
+    const { findBadItemRefs } = await import('../../cli/batch-refs.js');
+    const codeGenerator = new PinePaperCodeGenerator();
+
+    // 1. generateAgentBatchExecute with media action targeting $0 must use __mediaRef (no TDZ `const __ref = __ref(0)`)
+    const mediaCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'import_video', url: 'https://example.com/v.mp4', fit: 'cover' },
+        { type: 'media', action: 'set_clip', itemId: '$0', inPoint: 0.5, outPoint: 3.5 },
+      ],
+    } as never);
+    expect(mediaCode).toContain('const __mediaRef = __ref(0)');
+    expect(mediaCode).not.toContain('const __ref = __ref(0)');
+
+    // 2. findBadItemRefs counts import_image, import_svg, import_video, and upload_video media as 1 slot each
+    const refsOps: Array<Record<string, unknown>> = [
+      { type: 'import_image', url: 'https://example.com/a.png' },
+      { type: 'import_svg', svgString: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' },
+      { type: 'import_video', url: 'https://example.com/c.mp4' },
+      { type: 'media', action: 'set_clip', id: '$2', inPoint: 0, outPoint: 2 },
+      { type: 'keyframe_animate', itemId: '$1', keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 } }] },
+    ];
+    expect(findBadItemRefs(refsOps)).toEqual([]);
+    expect(findBadItemRefs([...refsOps, { type: 'keyframe_animate', itemId: '$3', keyframes: [{ time: 0, properties: { opacity: 1 } }] }])).toHaveLength(1);
+
+    // 3. reels_captions & gallery_frame macro expansion & vocabulary check
+    const rawMacroOps = normalizeBatchOperationNames({
+      operations: [
+        { type: 'set_canvas_size', width: 1080, height: 1920 },
+        { type: 'set_background', backgroundColor: '#0b1025' },
+        {
+          type: 'karaoke_captions',
+          width: 920,
+          pillText: 'FOUNDER NOTES · EP 42',
+          waveformBars: 14,
+          words: ['SPEED', 'BEATS', 'PERFECTION'],
+          progressSegments: 3,
+          cornerMarkers: true,
+          duration: 5,
+        },
+        {
+          type: 'pip_card',
+          width: 720,
+          height: 720,
+          imageUrl: 'https://example.com/card.jpg',
+          svgString: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><circle cx="40" cy="40" r="30"/></svg>',
+          kicker: 'CURATED · 2026',
+          title: 'Studio Edition',
+          badgeText: 'FEATURED',
+          kenBurns: true,
+          duration: 5,
+        },
+      ],
+    }).args.operations as Array<Record<string, unknown>>;
+
+    expect(rawMacroOps[2]!.type).toBe('reels_captions');
+    expect(rawMacroOps[3]!.type).toBe('gallery_frame');
+    expect(hasBatchMacros(rawMacroOps as never)).toBe(true);
+    const expanded = expandBatchMacros(rawMacroOps);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
+    expect(expanded.some((o) => o.type === 'import_image')).toBe(true);
+    expect(expanded.some((o) => o.type === 'import_svg')).toBe(true);
+    expect(expanded.some((o) => o.type === 'keyframe_animate')).toBe(true);
+  });
 });

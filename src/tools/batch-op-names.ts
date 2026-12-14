@@ -83,11 +83,13 @@ export const OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   composeGraph: 'compose_graph',
   designGraph: 'compose_graph',
   design_graph: 'compose_graph',
+  karaoke_captions: 'reels_captions',
+  pip_card: 'gallery_frame',
 });
 
 const MACRO_POSITION_OPS = new Set([
   'kpi_card', 'chart', 'wordmark', 'flow_diagram', 'step_cards', 'compare_slide',
-  'spotlight_card', 'lower_third', 'quote_card', 'emblem_reveal', 'icon_morph',
+  'spotlight_card', 'lower_third', 'quote_card', 'emblem_reveal', 'reels_captions', 'gallery_frame', 'icon_morph',
   'geo_map', 'hardware_panel', 'hud_meter', 'parametric_plot', 'ui_transition',
   'sequence_diagram', 'gear_mechanism', 'character_rig', 'component',
 ]);
@@ -96,7 +98,7 @@ const MACRO_HOIST_PARAM_OPS = new Set([
   'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
   'step_cards', 'emblem_reveal', 'lower_third', 'quote_card',
-  'spotlight_card', 'compare_slide', 'icon_morph', 'route_map',
+  'spotlight_card', 'compare_slide', 'reels_captions', 'gallery_frame', 'icon_morph', 'route_map',
   'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig',
   'silk_waves', 'component',
 ]);
@@ -105,6 +107,10 @@ const MACRO_HOIST_PARAM_KEYS = [
   'nodes', 'steps', 'edges', 'actors', 'messages', 'title', 'subtitle',
   'badge', 'tags', 'cta', 'cards', 'columns', 'rows', 'series', 'kpis',
   'routes', 'hubs', 'strands', 'ripples', 'pads', 'knobs',
+  'words', 'beats', 'pillText', 'showRecDot', 'waveformBars', 'waveformColor',
+  'highlightColor', 'textColor', 'progressBar', 'progressSegments', 'safeZone', 'cornerMarkers',
+  'imageUrl', 'svgUrl', 'svgString', 'matColor', 'frameColor', 'kicker', 'badgeText',
+  'enterAt', 'kenBurns', 'mask', 'borderWidth', 'cornerRadius',
 ] as const;
 
 const TIME_EXPRESSION_PROP_ALIASES: Readonly<Record<string, string>> = Object.freeze({
@@ -267,18 +273,62 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     }
 
     if (type === 'import_image' || type === 'import_svg' || type === 'import_video' || type === 'media') {
+      if (isObj(op.properties)) {
+        const props = { ...(op.properties as Record<string, unknown>) };
+        const mediaPropKeys = ['name', 'scale', 'opacity', 'rotation', 'maxWidth', 'maxHeight', 'width', 'height', 'mask', 'fit', 'blendMode', 'smoothing', 'loop', 'imageStart'];
+        let movedAny = false;
+        for (const k of mediaPropKeys) {
+          if (props[k] !== undefined) {
+            if (op[k] === undefined) {
+              op[k] = props[k];
+              renamed.push(`${at}.properties.${k} → ${k}`);
+            }
+            delete props[k];
+            movedAny = true;
+          }
+        }
+        if (movedAny) {
+          if (Object.keys(props).length === 0) delete op.properties;
+          else op.properties = props;
+        }
+      }
       move('src', 'url');
       move('path', 'url');
       move('filePath', 'url');
       move('filepath', 'url');
       move('file', 'url');
       move('source', 'url');
-      if (type === 'import_image' && isObj(op.mask)) {
-        const maskObj = op.mask as Record<string, unknown>;
-        const shape = maskObj.shape ?? maskObj.type ?? maskObj.preset ?? maskObj.name;
-        if (typeof shape === 'string' && shape.trim().length > 0) {
-          op.mask = shape;
-          renamed.push(`${at}.mask{shape} → "${shape}"`);
+      if (type === 'import_image') {
+        move('width', 'maxWidth');
+        move('height', 'maxHeight');
+        if (isObj(op.mask)) {
+          const maskObj = op.mask as Record<string, unknown>;
+          const shape = maskObj.shape ?? maskObj.type ?? maskObj.preset ?? maskObj.name;
+          if (typeof shape === 'string' && shape.trim().length > 0) {
+            op.mask = shape;
+            renamed.push(`${at}.mask{shape} → "${shape}"`);
+          }
+        }
+        if (typeof op.mask === 'string') {
+          const maskMap: Record<string, string> = {
+            roundedrect: 'rounded',
+            rounded_rect: 'rounded',
+            'rounded-rect': 'rounded',
+            roundrect: 'rounded',
+            pill: 'rounded',
+            rect: 'rounded',
+            rectangle: 'rounded',
+            ellipse: 'circle',
+            oval: 'circle',
+            round: 'circle',
+            hex: 'hexagon',
+          };
+          const normMask = maskMap[op.mask.trim().toLowerCase()];
+          if (normMask && normMask !== op.mask) {
+            const origMask = op.mask;
+            op.mask = normMask;
+            renamed.push(`${at}.mask "${origMask}" → "${normMask}"`);
+          }
         }
       }
       if (type === 'import_video' || type === 'media') {
@@ -289,6 +339,41 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         if (op.itemId !== undefined && op.id === undefined) {
           op.id = op.itemId;
           renamed.push(`${at}.itemId → id`);
+        }
+        if (op.action === 'speed_ramp' && Array.isArray(op.segments)) {
+          op.segments = op.segments.map((seg, si) => {
+            if (!isObj(seg)) return seg;
+            const ns: Record<string, unknown> = { ...seg };
+            const s0 = ns.start ?? ns.from;
+            const s1 = ns.end ?? ns.to;
+            if (ns.duration === undefined) {
+              if (ns.sec !== undefined) {
+                ns.duration = ns.sec;
+                delete ns.sec;
+                renamed.push(`${at}.segments[${si}].sec → duration`);
+              } else if (ns.seconds !== undefined) {
+                ns.duration = ns.seconds;
+                delete ns.seconds;
+                renamed.push(`${at}.segments[${si}].seconds → duration`);
+              } else if (typeof s0 === 'number' && typeof s1 === 'number' && Number.isFinite(s1 - s0) && s1 > s0) {
+                ns.duration = Number((s1 - s0).toFixed(6));
+                delete ns.start; delete ns.from; delete ns.end; delete ns.to;
+                renamed.push(`${at}.segments[${si}].start..end → duration`);
+              }
+            }
+            if (ns.speed === undefined) {
+              if (ns.rate !== undefined) {
+                ns.speed = ns.rate;
+                delete ns.rate;
+                renamed.push(`${at}.segments[${si}].rate → speed`);
+              } else if (ns.playbackRate !== undefined) {
+                ns.speed = ns.playbackRate;
+                delete ns.playbackRate;
+                renamed.push(`${at}.segments[${si}].playbackRate → speed`);
+              }
+            }
+            return ns;
+          });
         }
       }
     }

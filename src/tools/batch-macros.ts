@@ -355,6 +355,7 @@ const SELF_ANIM_MACROS = new Set([
   'kpi_card', 'chart', 'wordmark', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
   'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide',
+  'reels_captions', 'gallery_frame',
   'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'silk_waves',
   'compose_graph', 'component',
 ]);
@@ -3423,6 +3424,386 @@ const ICON_STAGE_ALIASES: Record<string, string> = {
   alert: 'bell',
   alarm: 'bell',
 };
+
+/**
+ * Expand `reels_captions` into vertical-safe Stories/Reels HUD elements:
+ * top segmented/continuous progress bar, optional corner markers, top pill with REC dot,
+ * animated audio waveform card, and word-highlighted karaoke or multi-beat stacked captions.
+ */
+function expandReelsCaptions(
+  out: Op[], slots: { n: number }, op: Op, index: number, tag: string, props: Record<string, unknown>,
+  canvasW: number, canvasH: number, isDarkCanvas: boolean,
+): void {
+  const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+  const prefix = String(op.name ?? p.name ?? `reels${index}`);
+  const portrait = canvasH > canvasW;
+  const w = Math.max(320, num(op.width, canvasW - (portrait ? 160 : 200)));
+  const cx = op.position !== undefined ? point(op.position, { x: canvasW / 2, y: canvasH / 2 }).x : round(canvasW * 0.5);
+  const topY = portrait ? round(canvasH * 0.145) : round(canvasH * 0.09);
+  const dur = Math.max(1.2, num(op.duration ?? p.duration, 5.0));
+
+  const accent = String(p.waveformColor ?? p.accentColor ?? p.accent ?? '#10b981');
+  const highlight = String(p.highlightColor ?? '#fde047');
+  const ink = String(p.textColor ?? (isDarkCanvas ? '#f8fafc' : '#0f172a'));
+  const dimInk = isDarkCanvas ? 'rgba(226,232,240,0.68)' : 'rgba(51,65,85,0.68)';
+  const pillText = p.pillText !== undefined ? String(p.pillText) : (p.pill !== undefined ? String(p.pill) : '');
+  const showRecDot = p.showRecDot !== false;
+  const fontFamily = String(p.fontFamily ?? 'Montserrat');
+
+  // 1. Top Stories/Reels progress bar (continuous or segmented)
+  if (p.progressBar !== false) {
+    const segs = Math.min(8, Math.max(1, Math.round(num(p.progressSegments, 1))));
+    const barW = Math.min(w, round(canvasW - 140));
+    const barY = round(topY - 28);
+    const gap = segs > 1 ? 10 : 0;
+    const segW = round((barW - gap * (segs - 1)) / segs);
+    const left0 = round(cx - barW * 0.5);
+    for (let si = 0; si < segs; si++) {
+      const sx = round(left0 + si * (segW + gap));
+      element(out, slots, tag, `prog-bg-${si}`, 'rectangle', { x: round(sx + segW * 0.5), y: barY }, {
+        width: segW, height: 6, cornerRadius: 3, fillColor: 'rgba(148,163,184,0.28)', strokeWidth: 0,
+      }, `${prefix}-pbg-${si}`, { keyframes: null, loop: false, timeOffset: 0 });
+      const sStart = round((si / segs) * dur, 3);
+      const sEnd = round(((si + 1) / segs) * dur, 3);
+      element(out, slots, tag, `prog-fill-${si}`, 'rectangle', { x: sx, y: barY }, {
+        width: segW, height: 6, cornerRadius: 3, anchor: 'top-left', fillColor: accent, strokeWidth: 0, scaleX: 0.001, opacity: 1,
+      }, `${prefix}-pfill-${si}`, {
+        keyframes: [
+          { time: 0, properties: { x: sx, scaleX: 0.001, opacity: 1 } },
+          ...(sStart > 0.01 ? [{ time: sStart, properties: { x: sx, scaleX: 0.001, opacity: 1 } }] : []),
+          { time: sEnd, properties: { x: sx, scaleX: 1, opacity: 1 }, easing: 'linear' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+    }
+  }
+
+  // 2. Corner frame markers (strictly inside Reels safe zones)
+  if (p.cornerMarkers === true) {
+    const mW = Math.min(w + 20, canvasW - 110);
+    const mTop = round(topY - 4);
+    const mBot = round(portrait ? canvasH * 0.785 : canvasH * 0.89);
+    const mL = round(cx - mW * 0.5);
+    const mR = round(cx + mW * 0.5);
+    const arm = 26;
+    const corners: Array<[string, number, number]> = [
+      [`M ${mL} ${mTop + arm} L ${mL} ${mTop} L ${mL + arm} ${mTop}`, round(mL + arm * 0.5), round(mTop + arm * 0.5)],
+      [`M ${mR - arm} ${mTop} L ${mR} ${mTop} L ${mR} ${mTop + arm}`, round(mR - arm * 0.5), round(mTop + arm * 0.5)],
+      [`M ${mL} ${mBot - arm} L ${mL} ${mBot} L ${mL + arm} ${mBot}`, round(mL + arm * 0.5), round(mBot - arm * 0.5)],
+      [`M ${mR - arm} ${mBot} L ${mR} ${mBot} L ${mR} ${mBot - arm}`, round(mR - arm * 0.5), round(mBot - arm * 0.5)],
+    ];
+    corners.forEach(([pathData, px, py], ci) => {
+      element(out, slots, tag, `corner-${ci}`, 'path', { x: px, y: py }, {
+        pathData, strokeColor: dimInk, strokeWidth: 2.5, fillColor: null, opacity: 0.72,
+      }, `${prefix}-crn-${ci}`, { keyframes: null, loop: false, timeOffset: 0 });
+    });
+  }
+
+  // 3. Top creator pill + pulsing REC indicator
+  let cursorY = topY + (portrait ? 48 : 34);
+  if (pillText) {
+    const pillW = Math.min(w, Math.max(260, pillText.length * 16 + 76));
+    element(out, slots, tag, 'pill-bg', 'rectangle', { x: cx, y: cursorY }, {
+      width: pillW, height: 50, cornerRadius: 25,
+      fillColor: isDarkCanvas ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)',
+      strokeColor: accent, strokeWidth: 1.5, ...ELEVATION_SHADOW,
+    }, `${prefix}-pill`, { keyframes: fadeInKfs(0.05, 0.35, 1), loop: false, timeOffset: 0 });
+    if (showRecDot) {
+      const dotX = round(cx - pillW * 0.5 + 28);
+      element(out, slots, tag, 'pill-dot', 'circle', { x: dotX, y: cursorY }, {
+        radius: 6.5, fillColor: '#ef4444', strokeWidth: 0, opacity: 1,
+      }, `${prefix}-dot`, {
+        keyframes: [
+          { time: 0, properties: { opacity: 1, scale: 1 } },
+          { time: round(dur * 0.25, 3), properties: { opacity: 0.4, scale: 0.85 }, easing: 'easeInOutSine' },
+          { time: round(dur * 0.5, 3), properties: { opacity: 1, scale: 1.15 }, easing: 'easeInOutSine' },
+          { time: round(dur * 0.75, 3), properties: { opacity: 0.4, scale: 0.85 }, easing: 'easeInOutSine' },
+          { time: round(dur, 3), properties: { opacity: 1, scale: 1 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+    }
+    element(out, slots, tag, 'pill-txt', 'text', { x: round(cx + (showRecDot ? 10 : 0)), y: cursorY }, {
+      content: pillText, fontSize: 20, fontWeight: '800', letterSpacing: 1.8, fontFamily, color: ink,
+    }, `${prefix}-ptxt`, { keyframes: fadeInKfs(0.08, 0.35, 1), loop: false, timeOffset: 0 });
+    cursorY += portrait ? 132 : 90;
+  }
+
+  // 4. Optional pulsing N-bar audio waveform card
+  const barCount = Math.min(32, Math.max(0, Math.round(num(p.waveformBars, 14))));
+  if (barCount > 0) {
+    const wfW = Math.min(w, portrait ? 780 : 620);
+    const wfH = portrait ? 170 : 120;
+    element(out, slots, tag, 'wf-card', 'rectangle', { x: cx, y: cursorY }, {
+      width: wfW, height: wfH, cornerRadius: 24,
+      fillColor: isDarkCanvas ? 'rgba(15,23,42,0.72)' : 'rgba(241,245,249,0.9)',
+      strokeColor: matchedAlphaRadial(accent, 0.55), strokeWidth: 1.5, ...ELEVATION_SHADOW,
+    }, `${prefix}-wfcard`, { keyframes: null, loop: false, timeOffset: 0 });
+    const step = (wfW - 96) / barCount;
+    const barW = Math.max(8, Math.min(20, round(step * 0.56)));
+    for (let bi = 0; bi < barCount; bi++) {
+      const bx = round(cx - (wfW - 96) * 0.5 + (bi + 0.5) * step);
+      const env = 0.42 + 0.58 * Math.sin(((bi + 0.5) / barCount) * Math.PI);
+      const maxBarH = round(wfH * 0.68 * env);
+      const s0 = round(0.35 + 0.55 * Math.abs(Math.sin(bi * 0.9)), 2);
+      const s1 = round(0.35 + 0.65 * Math.abs(Math.cos(bi * 1.1)), 2);
+      const s2 = round(0.35 + 0.6 * Math.abs(Math.sin(bi * 1.4 + 1)), 2);
+      element(out, slots, tag, `wf-bar-${bi}`, 'rectangle', { x: bx, y: cursorY }, {
+        width: barW, height: maxBarH, cornerRadius: round(barW * 0.5),
+        fillColor: accent, strokeWidth: 0, scaleY: s0,
+      }, `${prefix}-wfb-${bi}`, {
+        keyframes: [
+          { time: 0, properties: { scaleY: s0 } },
+          { time: round(dur * 0.25, 3), properties: { scaleY: s1 }, easing: 'easeInOutSine' },
+          { time: round(dur * 0.5, 3), properties: { scaleY: s2 }, easing: 'easeInOutSine' },
+          { time: round(dur * 0.75, 3), properties: { scaleY: s0 }, easing: 'easeInOutSine' },
+          { time: round(dur, 3), properties: { scaleY: s1 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+    }
+    cursorY += round(wfH * 0.5 + (portrait ? 155 : 95));
+  }
+
+  // 5. Captions: either beat sequence (stacked headlines per window) OR word-by-word karaoke
+  const beatsRaw = Array.isArray(p.beats) ? (p.beats as Array<Record<string, unknown>>) : null;
+  if (beatsRaw && beatsRaw.length > 0) {
+    const capY = Math.min(round(canvasH * 0.70), cursorY + 90);
+    beatsRaw.slice(0, 6).forEach((b, bi) => {
+      const bText = String(b.text ?? '').trim();
+      if (!bText) return;
+      const bStart = Math.max(0, num(b.start, (bi * dur) / beatsRaw.length));
+      const bEnd = Math.min(dur, Math.max(bStart + 0.2, num(b.end, ((bi + 1) * dur) / beatsRaw.length)));
+      const bAccent = String(b.accent ?? highlight);
+      const isLast = bi === beatsRaw.length - 1;
+      const pillW = Math.min(w, Math.max(320, round(bText.length * (portrait ? 34 : 26) + 84)));
+      element(out, slots, tag, `beat-bg-${bi}`, 'rectangle', { x: cx, y: capY }, {
+        width: pillW, height: portrait ? 108 : 82, cornerRadius: 20,
+        fillColor: isDarkCanvas ? 'rgba(15,23,42,0.88)' : '#ffffff',
+        strokeColor: bAccent, strokeWidth: 2, ...ELEVATION_SHADOW, opacity: bi === 0 ? 1 : 0, scale: bi === 0 ? 1 : 0.92,
+      }, `${prefix}-bbg-${bi}`, {
+        keyframes: [
+          ...(bi === 0 ? [{ time: 0, properties: { opacity: 1, scale: 1 } }] : [{ time: 0, properties: { opacity: 0, scale: 0.92 } }, { time: round(bStart, 3), properties: { opacity: 0, scale: 0.92 } }, { time: round(Math.min(bEnd, bStart + 0.16), 3), properties: { opacity: 1, scale: 1 }, easing: 'easeOutBack' }]),
+          ...(isLast ? [{ time: round(dur, 3), properties: { opacity: 1, scale: 1 } }] : [{ time: round(Math.max(bStart + 0.16, bEnd - 0.12), 3), properties: { opacity: 1, scale: 1 } }, { time: round(bEnd, 3), properties: { opacity: 0, scale: 0.94 } }]),
+        ],
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `beat-txt-${bi}`, 'text', { x: cx, y: capY }, {
+        content: bText, fontSize: portrait ? 54 : 42, fontWeight: '900', fontFamily,
+        color: isDarkCanvas ? '#ffffff' : '#0f172a', maxWidth: w - 40, opacity: bi === 0 ? 1 : 0, scale: bi === 0 ? 1 : 0.92,
+      }, `${prefix}-btxt-${bi}`, {
+        keyframes: [
+          ...(bi === 0 ? [{ time: 0, properties: { opacity: 1, scale: 1 } }] : [{ time: 0, properties: { opacity: 0, scale: 0.92 } }, { time: round(bStart, 3), properties: { opacity: 0, scale: 0.92 } }, { time: round(Math.min(bEnd, bStart + 0.16), 3), properties: { opacity: 1, scale: 1 }, easing: 'easeOutBack' }]),
+          ...(isLast ? [{ time: round(dur, 3), properties: { opacity: 1, scale: 1 } }] : [{ time: round(Math.max(bStart + 0.16, bEnd - 0.12), 3), properties: { opacity: 1, scale: 1 } }, { time: round(bEnd, 3), properties: { opacity: 0, scale: 0.94 } }]),
+        ],
+        loop: false, timeOffset: 0,
+      });
+    });
+    return;
+  }
+
+  const rawWords = Array.isArray(p.words)
+    ? (p.words as unknown[]).map((w0) => String(w0).trim()).filter(Boolean)
+    : String(p.title ?? 'SPEED BEATS PERFECTION EVERY SINGLE WEEK').trim().split(/\s+/).filter(Boolean);
+  if (rawWords.length === 0) return;
+
+  const fontSize = portrait ? (rawWords.length <= 6 ? 76 : 64) : 52;
+  const lineH = Math.round(fontSize * 1.32);
+  // Group words 1-2 per line cleanly inside w
+  const lines: Array<Array<{ word: string; idx: number }>> = [];
+  let curLine: Array<{ word: string; idx: number }> = [];
+  let curChars = 0;
+  const maxLineChars = portrait ? 13 : 22;
+  rawWords.forEach((word, idx) => {
+    const add = (curChars > 0 ? 1 : 0) + word.length;
+    if (curLine.length > 0 && curChars + add > maxLineChars) {
+      lines.push(curLine);
+      curLine = [{ word, idx }];
+      curChars = word.length;
+    } else {
+      curLine.push({ word, idx });
+      curChars += add;
+    }
+  });
+  if (curLine.length > 0) lines.push(curLine);
+
+  const capStartY = Math.min(round(canvasH * 0.72 - lines.length * lineH * 0.5), cursorY + 40);
+  const stepDur = dur / rawWords.length;
+  lines.forEach((line, li) => {
+    const totalChars = line.reduce((s, it) => s + it.word.length, 0) + Math.max(0, line.length - 1);
+    const charW = fontSize * 0.62;
+    let xCursor = round(cx - (totalChars * charW) * 0.5);
+    const ly = round(capStartY + li * lineH);
+    line.forEach(({ word, idx }) => {
+      const wordW = word.length * charW;
+      const wx = round(xCursor + wordW * 0.5);
+      xCursor += wordW + charW;
+      const tOn = round(idx * stepDur, 3);
+      const tOff = round((idx + 1) * stepDur, 3);
+      const isFirst = idx === 0;
+      const isLast = idx === rawWords.length - 1;
+      const wordKfs: Array<{ time: number; properties: Record<string, unknown>; easing?: string }> = [];
+      if (!isFirst) {
+        wordKfs.push({ time: 0, properties: { fillColor: dimInk, scale: 1 } });
+        if (tOn > 0.04) wordKfs.push({ time: round(Math.max(0.01, tOn - 0.03), 3), properties: { fillColor: dimInk, scale: 1 } });
+      }
+      wordKfs.push({ time: tOn, properties: { fillColor: highlight, scale: 1.07 }, easing: 'easeOutCubic' });
+      if (!isLast) {
+        wordKfs.push({ time: round(Math.max(tOn + 0.04, tOff - 0.03), 3), properties: { fillColor: highlight, scale: 1.07 } });
+        wordKfs.push({ time: tOff, properties: { fillColor: ink, scale: 1 } });
+      }
+      wordKfs.push({ time: round(dur, 3), properties: { fillColor: isLast ? highlight : ink, scale: isLast ? 1.04 : 1 } });
+
+      element(out, slots, tag, `word-${idx}`, 'text', { x: wx, y: ly }, {
+        content: word, fontSize, fontWeight: '900', fontFamily,
+        color: isFirst ? highlight : dimInk,
+        strokeColor: isDarkCanvas ? '#020617' : 'rgba(255,255,255,0.65)', strokeWidth: 3,
+        ...ELEVATION_SHADOW,
+      }, `${prefix}-w-${idx}`, { keyframes: wordKfs, loop: false, timeOffset: 0 });
+    });
+  });
+}
+
+/**
+ * Expand `gallery_frame` into an elevated architectural mat or rounded PiP cutaway card,
+ * importing an image (`imageUrl`, optional `kenBurns` zoom & `mask`) and/or vector emblem (`svgUrl`/`svgString`)
+ * paired with museum/editorial caption hierarchy.
+ */
+function expandGalleryFrame(
+  out: Op[], slots: { n: number }, op: Op, index: number, tag: string, props: Record<string, unknown>,
+  canvasW: number, canvasH: number, isDarkCanvas: boolean,
+): void {
+  const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+  const prefix = String(op.name ?? p.name ?? `frame${index}`);
+  const portrait = canvasH > canvasW;
+  const w = Math.max(220, num(op.width, portrait ? 760 : 620));
+  const h = Math.max(220, num(op.height, portrait ? 760 : 600));
+  const center = point(op.position, { x: portrait ? round(canvasW * 0.5) : round(canvasW * 0.31), y: round(canvasH * 0.5) });
+
+  const matColor = String(p.matColor ?? (isDarkCanvas ? '#1e293b' : '#f4efe6'));
+  const frameColor = String(p.frameColor ?? (isDarkCanvas ? '#e2e8f0' : '#1c1917'));
+  const accent = String(p.accentColor ?? p.accent ?? '#d97706');
+  const cornerRadius = Math.max(0, num(p.cornerRadius, portrait ? 28 : 4));
+  const borderWidth = Math.max(1, num(p.borderWidth, portrait ? 6 : 2));
+  const enterAt = Math.max(0, num(p.enterAt ?? p.at, 0.25));
+  const dur = Math.max(1.2, num(op.duration ?? p.duration, 5.0));
+
+  const matEnterKfs = [
+    ...(enterAt > 0.02 ? [{ time: 0, properties: { opacity: 0, scale: 0.94 } }, { time: round(enterAt, 3), properties: { opacity: 0, scale: 0.94 } }] : [{ time: 0, properties: { opacity: 0.25, scale: 0.95 } }]),
+    { time: round(Math.min(dur, enterAt + 0.55), 3), properties: { opacity: 1, scale: 1 }, easing: 'easeOutCubic' },
+    { time: round(dur, 3), properties: { opacity: 1, scale: 1 } },
+  ];
+
+  // 1. Elevated architectural mat / PiP card base
+  element(out, slots, tag, 'mat-card', 'rectangle', center, {
+    width: w, height: h, cornerRadius,
+    fillColor: matColor, strokeColor: frameColor, strokeWidth: borderWidth,
+    ...(p.shadow === false ? {} : ELEVATION_SHADOW), opacity: 0, scale: 0.94,
+  }, `${prefix}-mat`, { keyframes: matEnterKfs, loop: false, timeOffset: 0 });
+
+  // 2. Inner hairline architectural rule
+  const pad = Math.round(Math.min(w, h) * 0.08);
+  element(out, slots, tag, 'mat-rule', 'rectangle', center, {
+    width: Math.max(80, w - pad), height: Math.max(80, h - pad), cornerRadius: Math.max(0, cornerRadius - 8),
+    fillColor: null, strokeColor: accent, strokeWidth: 1, opacity: 0, scale: 0.94,
+  }, `${prefix}-rule`, { keyframes: matEnterKfs, loop: false, timeOffset: 0 });
+
+  // 3. Optional top tab badge (PiP cutaway label)
+  const badgeText = p.badgeText ?? p.badge;
+  if (typeof badgeText === 'string' && badgeText.trim()) {
+    const bw = Math.min(w - 40, Math.max(180, badgeText.trim().length * 13 + 48));
+    const bx = round(center.x - w * 0.5 + bw * 0.5 + 24);
+    const by = round(center.y - h * 0.5 - 6);
+    element(out, slots, tag, 'badge-bg', 'rectangle', { x: bx, y: by }, {
+      width: bw, height: 38, cornerRadius: 19, fillColor: accent, strokeWidth: 0, ...ELEVATION_SHADOW, opacity: 0,
+    }, `${prefix}-bg`, { keyframes: fadeInKfs(enterAt + 0.15, 0.4, 1), loop: false, timeOffset: 0 });
+    element(out, slots, tag, 'badge-txt', 'text', { x: bx, y: by }, {
+      content: badgeText.trim(), fontSize: 15, fontWeight: '800', letterSpacing: 1.5, color: '#ffffff', opacity: 0,
+    }, `${prefix}-btxt`, { keyframes: fadeInKfs(enterAt + 0.15, 0.4, 1), loop: false, timeOffset: 0 });
+  }
+
+  // 4. Optional imported hero image inside the frame (claims $N slot!)
+  const imageUrl = typeof p.imageUrl === 'string' ? p.imageUrl.trim() : '';
+  if (imageUrl) {
+    const imgSlot = slots.n++;
+    const imgW = Math.max(120, round(w - pad * 1.4));
+    const imgH = Math.max(120, round(h - pad * 1.4));
+    const maskVal = typeof p.mask === 'string' ? p.mask : (portrait ? 'rounded' : undefined);
+    out.push({
+      type: 'import_image',
+      url: imageUrl,
+      position: [center.x, center.y],
+      maxWidth: imgW,
+      maxHeight: imgH,
+      ...(maskVal ? { mask: maskVal } : {}),
+      name: `${prefix}-img`,
+      _step: `${tag} image`,
+    });
+    const useKenBurns = p.kenBurns !== false;
+    out.push({
+      type: 'keyframe_animate',
+      itemId: `$${imgSlot}`,
+      keyframes: [
+        ...(enterAt > 0.02 ? [{ time: 0, properties: { opacity: 0, scale: 1.0 } }, { time: round(enterAt, 3), properties: { opacity: 0, scale: 1.0 } }] : [{ time: 0, properties: { opacity: 0.25, scale: 1.0 } }]),
+        { time: round(Math.min(dur, enterAt + 0.55), 3), properties: { opacity: 1, scale: useKenBurns ? 1.02 : 1.0 }, easing: 'easeOutCubic' },
+        { time: round(dur, 3), properties: { opacity: 1, scale: useKenBurns ? 1.1 : 1.0 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0, _step: `${tag} image keyframes`,
+    });
+  }
+
+  // 5. Optional corner vector SVG emblem (claims $N slot!)
+  const svgUrl = typeof p.svgUrl === 'string' ? p.svgUrl.trim() : '';
+  const svgString = typeof p.svgString === 'string' ? p.svgString : '';
+  if (svgUrl || svgString) {
+    const svgSlot = slots.n++;
+    const svgPosX = portrait ? round(center.x + w * 0.34) : Math.min(canvasW - 130, round(center.x + w * 0.5 + 310));
+    const svgPosY = portrait ? round(center.y + h * 0.34) : Math.min(canvasH - 110, round(canvasH * 0.80));
+    out.push({
+      type: 'import_svg',
+      ...(svgString ? { svgString } : { url: svgUrl }),
+      position: [svgPosX, svgPosY],
+      scale: num(p.svgScale, 0.28),
+      name: `${prefix}-svg`,
+      _step: `${tag} svg`,
+    });
+    out.push({
+      type: 'keyframe_animate',
+      itemId: `$${svgSlot}`,
+      keyframes: fadeInKfs(enterAt + 0.85, 0.55, 1),
+      loop: false, timeOffset: 0, _step: `${tag} svg keyframes`,
+    });
+  }
+
+  // 6. Museum / editorial caption typography (beside frame in landscape, below frame in portrait)
+  const kicker = typeof p.kicker === 'string' ? p.kicker.trim() : '';
+  const title = typeof p.title === 'string' ? p.title.trim() : '';
+  const subtitle = typeof p.subtitle === 'string' ? p.subtitle.trim() : '';
+  if (kicker || title || subtitle) {
+    const tx = portrait ? center.x : Math.min(canvasW - 180, round(center.x + w * 0.5 + (canvasW - (center.x + w * 0.5)) * 0.5));
+    let ty = portrait ? Math.min(canvasH - 220, round(center.y + h * 0.5 + 78)) : round(canvasH * 0.30);
+    const maxTW = portrait ? w : Math.max(240, canvasW - (center.x + w * 0.5) - 96);
+    const titleInk = isDarkCanvas ? '#f8fafc' : '#1c1917';
+    const subInk = isDarkCanvas ? '#cbd5e1' : '#57534e';
+    if (kicker) {
+      element(out, slots, tag, 'kicker', 'text', { x: tx, y: ty }, {
+        content: kicker, fontSize: 18, fontWeight: '700', letterSpacing: 2.2, color: accent, maxWidth: maxTW, opacity: 0,
+      }, `${prefix}-kick`, { keyframes: fadeInKfs(enterAt + 0.45, 0.45, 1), loop: false, timeOffset: 0 });
+      ty += 56;
+    }
+    if (title) {
+      element(out, slots, tag, 'title', 'text', { x: tx, y: ty }, {
+        content: title, fontSize: portrait ? 52 : 58, fontWeight: '800', fontFamily: 'Playfair Display', color: titleInk, maxWidth: maxTW, opacity: 0,
+      }, `${prefix}-title`, { keyframes: fadeInKfs(enterAt + 0.65, 0.5, 1), loop: false, timeOffset: 0 });
+      ty += portrait ? 68 : 84;
+    }
+    if (subtitle) {
+      element(out, slots, tag, 'subtitle', 'text', { x: tx, y: ty }, {
+        content: subtitle, fontSize: 20, fontWeight: '500', color: subInk, maxWidth: maxTW, opacity: 0,
+      }, `${prefix}-sub`, { keyframes: fadeInKfs(enterAt + 0.85, 0.5, 1), loop: false, timeOffset: 0 });
+    }
+  }
+}
 
 function expandIconMorph(
   out: Op[], slots: { n: number }, op: Op, index: number, tag: string, props: Record<string, unknown>,
@@ -8111,6 +8492,14 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         expandEmblemReveal(out, slots, op, index, tag, props, isDarkCanvas);
         return;
       }
+      case 'reels_captions': {
+        expandReelsCaptions(out, slots, op, index, tag, props, canvasW, canvasH, isDarkCanvas);
+        return;
+      }
+      case 'gallery_frame': {
+        expandGalleryFrame(out, slots, op, index, tag, props, canvasW, canvasH, isDarkCanvas);
+        return;
+      }
       case 'lower_third': {
         const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
         expandEmblemReveal(out, slots, { ...op, params: { ...p, layout: 'lower_third' } }, index, tag, props, isDarkCanvas);
@@ -8325,12 +8714,19 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
   const seedByRef = new Map<string, Record<string, unknown>>();
   let createIdx = 0;
   for (const op of out) {
-    if (op.type === 'create' || op.type === 'group') {
+    if (
+      op.type === 'create' ||
+      op.type === 'group' ||
+      op.type === 'import_image' ||
+      op.type === 'import_svg' ||
+      op.type === 'import_video' ||
+      (op.type === 'media' && (op.action === undefined || op.action === 'upload_video'))
+    ) {
       const pObj = op.properties && typeof op.properties === 'object' ? (op.properties as Record<string, unknown>) : {};
       const posPt = point(op.position, { x: 0, y: 0 });
-      const seed = { ...pObj, ...(op.position !== undefined ? { x: posPt.x, y: posPt.y } : {}) };
+      const seed = { ...pObj, ...(op.name !== undefined ? { name: op.name } : {}), ...(op.position !== undefined ? { x: posPt.x, y: posPt.y } : {}) };
       seedByRef.set(`$${createIdx}`, seed);
-      if (typeof pObj.name === 'string' && pObj.name) seedByRef.set(pObj.name, seed);
+      if (typeof seed.name === 'string' && seed.name) seedByRef.set(seed.name, seed);
       if (typeof pObj.id === 'string' && pObj.id) seedByRef.set(pObj.id, seed);
       createIdx++;
     } else if (op.type === 'keyframe_animate' && Array.isArray(op.keyframes) && !userKeyframeOps.has(op)) {
@@ -8347,7 +8743,7 @@ export function hasBatchMacros(ops: readonly Op[]): boolean {
     'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
     'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
     'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
-    'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'silk_waves',
+    'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'reels_captions', 'gallery_frame', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'silk_waves',
     'compose_graph', 'component',
   ].includes(String(op.type)));
 }

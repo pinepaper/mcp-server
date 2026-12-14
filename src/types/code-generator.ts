@@ -9380,6 +9380,8 @@ return __svgRes;`.trim();
           ...(ao.imageSeconds !== undefined ? { imageSeconds: Number(ao.imageSeconds) } : {}),
         };
         let mCode = this.generateMedia(mediaInput);
+        // Avoid shadowing outer batch `__ref(idx)` helper when media actions reference "$N" slots.
+        mCode = mCode.replace(/\b__ref\b/g, '__mediaRef');
         // Resolve "$N" batch slot references passed into media actions inside a batch.
         mCode = mCode.replace(/"\$(\d+)"/g, (_m, n) => `__ref(${n})`);
         const vidName = typeof ao.name === 'string' && ao.name ? ao.name : null;

@@ -2607,7 +2607,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
   'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
-  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d', 'silk_waves',
+  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'reels_captions', 'gallery_frame', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d', 'silk_waves',
   'compose_graph', 'component',
   'timeline', 'pattern',
 ]).describe('Type of batch operation');

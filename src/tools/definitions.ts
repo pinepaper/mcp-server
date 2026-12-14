@@ -9596,7 +9596,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                   },
                 ],
               },
-              params: { type: 'object', description: 'Macro & pattern parameters. Macros: kpi_card, chart, wordmark, flow_diagram, ridge_layer, parametric_plot, hud_meter, ui_transition, hardware_panel, step_cards, compare_slide, spotlight_card, emblem_reveal, lower_third, quote_card, icon_morph, geo_map, route_map, sequence_diagram, gear_mechanism, character_rig, silk_waves.' },
+              params: { type: 'object', description: 'Macro & pattern parameters. Macros: kpi_card, chart, wordmark, flow_diagram, ridge_layer, parametric_plot, hud_meter, ui_transition, hardware_panel, step_cards, compare_slide, spotlight_card, emblem_reveal, lower_third, quote_card, reels_captions, gallery_frame, icon_morph, geo_map, route_map, sequence_diagram, gear_mechanism, character_rig, silk_waves.' },
               window: {
                 type: ['object', 'null'],
                 properties: {

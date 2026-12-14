@@ -225,4 +225,24 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(r.renamed).toContain('operations[2].source → url');
     expect(batchOpIgnoredPaths(r.args)).toEqual([]);
   });
+
+  it('flattens media properties, normalizes roundedRect mask aliases, and normalizes speed_ramp segment aliases', () => {
+    const r = norm([
+      { type: 'import_image', url: 'https://example.com/a.png', width: 640, height: 640, mask: 'roundedRect', properties: { name: 'heroImg', opacity: 0.9 } },
+      { type: 'import_svg', url: 'https://example.com/b.svg', properties: { name: 'mark', scale: 0.3 } },
+      { type: 'media', action: 'speed_ramp', itemId: '$0', segments: [{ start: 0, end: 1.5, rate: 2 }, { seconds: 2, playbackRate: 0.5 }] },
+    ]);
+    const [img, svg, ramp] = ops(r);
+    expect(img.maxWidth).toBe(640);
+    expect(img.maxHeight).toBe(640);
+    expect(img.mask).toBe('rounded');
+    expect(img.name).toBe('heroImg');
+    expect(img.opacity).toBe(0.9);
+    expect(img.properties).toBeUndefined();
+    expect(svg.name).toBe('mark');
+    expect(svg.scale).toBe(0.3);
+    expect(ramp.id).toBe('$0');
+    expect(ramp.segments).toEqual([{ duration: 1.5, speed: 2 }, { duration: 2, speed: 0.5 }]);
+    expect(batchOpIgnoredPaths(r.args)).toEqual([]);
+  });
 });

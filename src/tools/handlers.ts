@@ -6203,50 +6203,72 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
           return t;
         };
+        const stageImageUrl = async (rawUrl: string, keyTag: string, opIndex: number) => {
+          const resolved = await resolveImageSource(await resolveBatchAssetInput(rawUrl));
+          if ('error' in resolved) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+            const sk = `${keyTag}_${Date.now().toString(36)}`;
+            stagedPayloads[sk] = resolved.src;
+            return { ok: true as const, src: `__ppStage:${sk}` };
+          }
+          return { ok: true as const, src: resolved.src };
+        };
+        const stageSvgText = async (rawUrl: string, opIndex: number) => {
+          let sText: string;
+          const u = await resolveBatchAssetInput(rawUrl);
+          if (/^https?:/i.test(u)) {
+            try {
+              const res = await safeFetch(u);
+              if (!res.ok) return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `the server refused ${rawUrl} — HTTP ${res.status}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+              sText = await res.text();
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `could not reach ${rawUrl}: ${e instanceof Error ? e.message : String(e)}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          } else {
+            const rawLocal = u.startsWith('file://') ? fileURLToPath(u) : u;
+            const confined = await confineAssetPath(rawLocal);
+            if ('error' in confined) return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            try {
+              sText = await readFile(confined.path, 'utf8');
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${e instanceof Error ? e.message : String(e)}`, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          }
+          if (/(?:xlink:)?href\s*=\s*["']https?:/i.test(sText)) {
+            sText = (await inlineSvgImages(sText)).svg;
+          }
+          if (sText.length > MAX_SVG_TEXT) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `The SVG is ${sText.length} characters; max is ${MAX_SVG_TEXT}.`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          return { ok: true as const, svgString: stripSvgForRecord(sText) };
+        };
+
         for (let bi = 0; bi < (input.operations?.length ?? 0); bi++) {
           const mop = input.operations![bi] as Record<string, unknown>;
           const mType = String(mop.type || '');
           if (mType === 'import_image' && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
-            const resolved = await resolveImageSource(await resolveBatchAssetInput(mop.url));
-            if ('error' in resolved) {
-              return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-            }
-            if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
-              const sk = `batch_img_${bi}_${Date.now().toString(36)}`;
-              stagedPayloads[sk] = resolved.src;
-              mop.url = `__ppStage:${sk}`;
-            } else {
-              mop.url = resolved.src;
-            }
+            const r = await stageImageUrl(mop.url, `batch_img_${bi}`, bi);
+            if (!r.ok) return r.err;
+            mop.url = r.src;
           } else if (mType === 'import_svg' && typeof mop.svgString !== 'string' && typeof mop.url === 'string') {
-            let sText: string;
-            const u = await resolveBatchAssetInput(mop.url);
-            if (/^https?:/i.test(u)) {
-              try {
-                const res = await safeFetch(u);
-                if (!res.ok) return errorResult(ErrorCodes.EXECUTION_ERROR, `the server refused ${mop.url} — HTTP ${res.status}`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-                sText = await res.text();
-              } catch (e) {
-                return errorResult(ErrorCodes.EXECUTION_ERROR, `could not reach ${mop.url}: ${e instanceof Error ? e.message : String(e)}`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-              }
-            } else {
-              const rawLocal = u.startsWith('file://') ? fileURLToPath(u) : u;
-              const confined = await confineAssetPath(rawLocal);
-              if ('error' in confined) return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-              try {
-                sText = await readFile(confined.path, 'utf8');
-              } catch (e) {
-                return errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${e instanceof Error ? e.message : String(e)}`, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-              }
-            }
-            if (/(?:xlink:)?href\s*=\s*["']https?:/i.test(sText)) {
-              sText = (await inlineSvgImages(sText)).svg;
-            }
-            if (sText.length > MAX_SVG_TEXT) {
-              return errorResult(ErrorCodes.INVALID_PARAMS, `The SVG is ${sText.length} characters; max is ${MAX_SVG_TEXT}.`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-            }
-            mop.svgString = stripSvgForRecord(sText);
+            const r = await stageSvgText(mop.url, bi);
+            if (!r.ok) return r.err;
+            mop.svgString = r.svgString;
             delete mop.url;
+          } else if (mType === 'gallery_frame') {
+            const gp = (mop.params && typeof mop.params === 'object' ? mop.params : mop) as Record<string, unknown>;
+            if (typeof gp.imageUrl === 'string' && !gp.imageUrl.startsWith('__ppStage:')) {
+              const r = await stageImageUrl(gp.imageUrl, `batch_gf_img_${bi}`, bi);
+              if (!r.ok) return r.err;
+              gp.imageUrl = r.src;
+            }
+            if (typeof gp.svgString !== 'string' && typeof gp.svgUrl === 'string' && gp.svgUrl.trim()) {
+              const r = await stageSvgText(gp.svgUrl, bi);
+              if (!r.ok) return r.err;
+              gp.svgString = r.svgString;
+            }
           } else if ((mType === 'import_video' || (mType === 'media' && (mop.action === undefined || mop.action === 'upload_video'))) && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
             const resolved = await resolveMediaSource(await resolveBatchAssetInput(mop.url));
             if ('error' in resolved) {
