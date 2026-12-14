@@ -43,19 +43,17 @@ const KEYFRAME_RULE = `Keyframe: {"time":s,"properties":{…},"easing"?:name} �
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
 export const LANE_INSTRUCTIONS: string = `PinePaper Studio, agent lane (9 tools): build animated canvas scenes & export MP4/PNG/SVG in minimal turns.
 
-WORKFLOW & QUALITY STANDARD (Macro-First + Layered Enrichment):
-1. MACRO-FIRST: When a domain macro matches (flow_diagram, kpi_card+chart, lower_third, ui_transition, sequence_diagram, step_cards, compare_slide, spotlight_card, emblem_reveal, quote_card, icon_morph, geo_map, parametric_plot, hud_meter, hardware_panel, gear_mechanism, mechanism_3d, character_rig, wordmark, ridge_layer), call it FIRST as the 80% structural backbone, then layer 6-15 bespoke accents (set_background radial/linear, 15-25% blendMode:"screen" local glow, add_filter bloom/vignette, bold header/badges, apply_mask/time_expression). Only hand-author 40-120 raw ops via operationsFile:"scene.batch.json" when no macro fits. Export once via pinepaper_agent_batch_execute {clearCanvas:true,...,export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}}.
-2. VISUAL DEPTH (all scenes): solid/radial dark grounds + 15-25% screen glow (avoid dark full-screen linear banding), elevation shadows, light bloom (amount<=0.25)/vignette, apply_mask or group clipRect/pivot, heavy Google Fonts (fontWeight:"800", >=48px safe margins).
-3. EASE BY ROLE & 4-BEAT PACING: arrive slow (easeOutCubic/expo.out), focus/flood (easeInOut), exit 40% faster (easeIn), overlap next at 40%. Reveal lead by 0.25s (never empty or half-wiped at 0.4s) -> build 1.2s -> settle 2.4s -> alive hold 3.6s (time_expression/glow pulse; never frozen past 2.4s). Zero unrequested titles on ambient/scenery. Audit sheet.png & craftHints; polish once if flat, static, or clipped.
+WORKFLOW (Macro-First + Layered Enrichment):
+1. MACRO-FIRST: Pick ONE matching domain macro (80% structure), add 6-15 accents (radial/linear bg, 15-25% screen glow, shadow, bloom<=0.25/vignette, fontWeight:"800", apply_mask/time_expression). Fast ~2s visual draft: export {format:"sheet"} or {format:"png",time:2}; final: {format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}.
+2. DEPTH & PACING: dark/editorial grounds + screen glow, safe >=48px margins. Arrive easeOutCubic, flood easeInOut, exit 40% faster easeIn, lead 0.25s, alive hold 3.6s. Zero unrequested titles on scenery/ambient. Audit sheet & craftHints; polish once if needed.
 
-CRAFT & MACROS:
-- Zero unrequested titles. Left labels: justification:"left", anchor:"top-left".
-- Dashboards: kpi_card (metrics/dashboards ONLY, never product/social cards) + chart (gridlines, dashed baseline, gradient fill, endpointBadge), or counter+tabularFigures bento cards. Flows: flow_diagram (nodes:[{label,sub?,color?}], arrows, pulse).
-- OOD & Math Macros: parametric_plot (damped_oscillator|lissajous|spiral|sine_wave + spring_mass), hud_meter (XP bar+headline+badge+burst), ui_transition (shared_axis_x|y|side_by_side), hardware_panel (OLED+knobs+pads+callouts), step_cards (steps|compare|spotlight), compare_slide, spotlight_card, emblem_reveal (aperture|lower_third|quote), lower_third, quote_card, icon_morph (stages), geo_map (D3 Natural Earth+lat/lon hubs+arcs), sequence_diagram, gear_mechanism (2D planetary), mechanism_3d (3D bevel/differential: open_differential|bevel_drive), character_rig (owl|bird|robot|mascot).
-- Type: wordmark (replaceChar, watch_dial/lens/rings, beats:[{text,bg,duration}]) or b1-*/b2-*/b3-*/lockup-* (properties.name; timeline patterns match names, not ids) + duration:0 cuts every 0.55–0.7s.
-- Scenery & Ambient: ridge_layer (biome:"conifer"|"reed"|"cypress", fauna:{type:"flamingo"|"egret"|"condor"|"bird",count}) + shader:"water"|"sunbeams" (behind:true) + properties.reflect:{horizonY,opacity:0.28,scaleY:0.55}; shader:"wave_field" ONLY for ambient/sonar wave scenes (never behind characters/products/scenery); line from/to or x1/y1/x2/y2; path: omit position for canvas segments.
+MACROS:
+- Dashboards/Flows: kpi_card+chart, flow_diagram, step_cards, compare_slide, spotlight_card, ui_transition, sequence_diagram.
+- Maps/Math/Tech/3D/Char: geo_map (D3 Natural Earth+lat/lon+arcs), parametric_plot, hud_meter, hardware_panel (OLED+knobs+64 pads), gear_mechanism, mechanism_3d (open_differential|bevel_drive), character_rig (owl|bird|robot|mascot).
+- Type/Story/Scenery/Silk: wordmark (beats/emblem/watch_dial), emblem_reveal, lower_third, quote_card, icon_morph, ridge_layer (biome,fauna,reflect)+shader:"water"|"sunbeams" (behind:true), silk_waves (translucent silk strands+ripples+bokeh; aurora/fluid/ambient — never behind HUD/cards).
+- Low-level notes: timeline patterns match properties.name, not ids; duration:0 for beat cuts. path: omit position for canvas segments.
 
-Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). MORE TOOLS: pinepaper_set_toolkit {"load":["map"]} adds a tool group or named tool at once. Units: px top-left, s, deg, "#rrggbb"/"linear(...)"/"radial(...)".`;
+Tools: pinepaper_clear_canvas, pinepaper_event, pinepaper_register_custom_relation (PINEPAPER_ALLOW_CODE=1). Extra tools: pinepaper_set_toolkit {"load":["map"]}. Units: px top-left, s, deg.`;
 
 interface LaneTool {
   description: string;
@@ -93,10 +91,10 @@ Ops:
 {"type":"create","itemType":"rectangle","position":[640,360],"properties":{"width":420,"height":200,"cornerRadius":18,"fillColor":"linear(180deg,#1e293b,#0f172a)","shadow":{"color":"rgba(0,0,0,0.45)","blur":22,"offset":[0,10]},"name":"panel"}}
 {"type":"group","itemIds":["$0","$1"],"groupName":"hero","pivot":[640,360],"clipRect":[60,60,1160,600]}
 {"type":"apply_mask","itemId":"title","maskPreset":"revealUp","maskOptions":{"duration":0.7}}
-{"type":"relation","sourceId":"panel","relationType":"time_expression","relationOptions":{"property":"y","expression":"360 + sin(t * 2.1) * 5"}}
-{"type":"add_filter","filterType":"bloom","params":{"amount":0.35,"radius":12}}
+{"type":"relation","sourceId":"panel","relationType":"time_expression","relationOptions":{"property":"y","expression":"360+sin(t*2.1)*5"}}
+{"type":"add_filter","filterType":"bloom","params":{"amount":0.25,"radius":12}}
 {"type":"create","itemType":"path","properties":{"segments":[[0,580],[640,510],[1280,580],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true,"name":"water-surface"}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":580},"properties":{"shader":"water","shaderPalette":1,"width":1280,"height":280,"behind":true}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60,"color":"#f472b6"}]}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
 {"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"dot-*","from":{"scale":0},"vars":{"scale":1},"duration":0.8,"at":0.5,"stagger":0.1}]}
@@ -109,25 +107,24 @@ Ops:
 {"type":"step_cards","params":{"steps":[{"title":"1. A","icon":"fan"},{"title":"2. B","icon":"layers"}]}}
 {"type":"compare_slide","params":{"title":"T","columns":[{"title":"BEFORE","bullets":["x"]},{"title":"AFTER","bullets":["y"]}],"callout":"+3x"}}
 {"type":"icon_morph","params":{"stages":["cloud","spinner","shield_check"],"captions":["Sync","Check","Done"]}}
-{"type":"spotlight_card","params":{"badge":"NEW","title":"V2","callout":"TRY NOW","steps":[{"title":"10-BIT"},{"title":"FAST"}]}}
+{"type":"spotlight_card","params":{"badge":"NEW","title":"V2","callout":"TRY","steps":[{"title":"10-BIT"},{"title":"FAST"}]}}
 {"type":"parametric_plot","params":{"preset":"damped_oscillator","coupled":{"type":"spring_mass"}}}
-{"type":"hud_meter","params":{"eyebrow":"QUEST COMPLETE","headline":"LEVEL 42","percent":100,"badge":"COMBO x12"}}
-{"type":"hardware_panel","params":{"title":"MODULAR SYNTH","knobs":6,"pads":{"rows":2,"cols":8},"callouts":["DUAL VCO","ANALOG FILTER"]}}
-{"type":"quote_card","params":{"title":"FORM FOLLOWS FLOW","subtitle":"DESIGN FOR MOTION","attribution":"— ARCHIVE, 2026"}}
+{"type":"hud_meter","params":{"eyebrow":"WIN","headline":"LVL 42","percent":100,"badge":"x12"}}
+{"type":"hardware_panel","params":{"title":"SEQ","knobs":6,"pads":64,"callouts":["VCO","FILTER"]}}
+{"type":"quote_card","params":{"title":"FORM FOLLOWS FLOW","subtitle":"MOTION","attribution":"2026"}}
 {"type":"character_rig","params":{"preset":"owl","style":"clockwork"}}
 {"type":"mechanism_3d","preset":"open_differential","theme":"blueprint_cyan"}
+{"type":"silk_waves","params":{"strands":5,"ripples":2,"bokeh":10}}
 {"type":"kpi_card","position":[60,120],"width":360,"height":180,"params":{"label":"KPI","value":99,"unit":"%","viz":{"type":"ring","percent":99}}}
 {"type":"ridge_layer","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"crestColor":"#5b3d8f","snowColor":"#fff","biome":"reed"}}
 
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name (properties.name) or set properties.id.
+- position {x,y} goes at the op's top level; position is the item's CENTRE ("anchor":"top-left" for edges). Name via properties.name or id.
 - ${KEYFRAME_RULE}
-- Prefer 1-call macros: comparison slides->compare_slide, HUD/XP->hud_meter, flows->flow_diagram, aurora/sonar waves->create shader:"wave_field" (behind:true; NEVER behind HUD/KPI/cards), math plots->parametric_plot.
-- keys: columnar track ("time":[...],"time":{"step":0.033333,"count":180}); null skips. create_many with name:"p" creates p-0..p-(N-1) (0-indexed!); never target [x,y,vx,vy] moving items in timeline. shader:"wave_field" is ONLY for aurora/sonar scenes (NEVER behind HUD/KPI/cards). timeline: GSAP JSON (do not mix with keyframe_animate on same item).
-- Bare eases (linear, easeIn/Out/InOut, power2.out, back.out, expo.out — NOT back.out(1.4)). atomic (default true) rolls back creates on error.
-- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" binds globs; update: true edits params.
-- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}. Hidden starts with properties.visible: false.
-- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field. Colors: "#rrggbb", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)".`,
+- keys: columnar track ("time":[...]); null skips. create_many name:"p"->p-0..p-(N-1). Don't mix timeline & keyframe_animate on same item. Bare eases (easeOut, power2.out, expo.out). atomic (default true).
+- Relations: orbits, follows, attached_to, points_at, moves_along_path, time_expression (${expressionGrammarText()}); sourceId "dot-*" globs; update:true.
+- Events (item_9 from pinepaper_event): on_event_set_visibility {visible}, on_event_set_color {color}, on_event_set_property {property,value}; on_click_fire, on_pointer_enter_fire, on_key_fire {key}.
+- itemType: text, circle, rectangle, ellipse, star, triangle, polygon, line, arc, path, hexagon, diamond, arrow, heart, shader, field. Colors: "#rrggbb", "linear(180deg,#a,#b)", "radial(...)".`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -136,7 +133,7 @@ Rules:
           items: {
             type: 'object',
             properties: {
-              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'apply_mask', 'add_filter', 'apply_effect', 'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram', 'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel', 'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'geo_map', 'route_map', 'sequence_diagram', 'gear_mechanism', 'mechanism_3d', 'character_rig'] },
+              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'apply_mask', 'add_filter', 'apply_effect', 'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram', 'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel', 'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'geo_map', 'route_map', 'sequence_diagram', 'gear_mechanism', 'mechanism_3d', 'character_rig', 'silk_waves'] },
               width: { type: 'number' },
               height: { type: 'number' },
               preset: { type: 'string' },
@@ -195,6 +192,7 @@ Rules:
             bitDepth: { type: 'number' },
             outputPath: { type: 'string' },
             contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+            contactSheetOnly: { type: 'boolean' },
           },
           additionalProperties: true,
         },
@@ -241,11 +239,11 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_agent_export: {
-    description: `Export scene (duration defaults to 5 s). Ex: {"format":"mp4","duration":4,"fps":30} or {"format":"png","time":2}.`,
+    description: `Export scene (duration defaults to 5 s). Ex: {"format":"sheet"} (~2s draft), {"format":"mp4","duration":4,"fps":30}, or {"format":"png","time":2}.`,
     inputSchema: {
       type: 'object',
       properties: {
-        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf'] },
+        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf', 'sheet'] },
         platform: { type: 'string', enum: ['auto', '4k', 'youtube', 'instagram'] },
         resolution: { type: 'string', enum: ['720p', '1080p', '1440p', '4k'] },
         scale: { type: 'number' },
@@ -257,6 +255,7 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
         perScene: { type: 'boolean' },
         outputPath: { type: 'string' },
         contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+        contactSheetOnly: { type: 'boolean' },
       },
       required: ['format'],
     },
@@ -399,15 +398,15 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene', 'pinepaper_set_toolkit'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size; 1x pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}).
-MACRO-FIRST: 1 primary macro (never stack full-screen macros) as 80% structure + 6-15 accents (radial bg, 20% screen glow, shadow, add_filter filterType:"bloom"<=0.25|"vignette", fontWeight:"800", mask/time_expression). easeOut in, 40% faster easeIn out, lead 0.25s, alive 3.6s. Zero unrequested scenery titles. Check sheet.png & craftHints.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size; 1x pinepaper_agent_batch_execute (clearCanvas:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}; ~2s preview: format:"sheet").
+MACRO-FIRST: 1 macro (never stack full-screen macros) as 80% structure + 6-15 accents (radial bg, 20% screen glow, shadow, bloom<=0.25|vignette, fontWeight:"800", mask/time_expression). easeOut in, 40% faster easeIn out, lead 0.25s, alive 3.6s. Zero unrequested scenery titles. Check sheet & craftHints.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Macros+accents:gear_mechanism,emblem_reveal (below):
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#0b132b,#1c2541)"}
-{"type":"create","itemType":"text","position":[60,48],"properties":{"content":"T","fontFamily":"Montserrat","fontWeight":"800","fontSize":52,"fillColor":"#f8fafc","anchor":"top-left","name":"hdr"}}
-{"type":"create","itemType":"rectangle","position":[640,360],"properties":{"width":420,"height":200,"cornerRadius":18,"fillColor":"linear(180deg,#1e293b,#0f172a)","shadow":{"color":"rgba(0,0,0,0.45)","blur":22,"offset":[0,10]},"name":"card"}}
+{"type":"create","itemType":"text","position":[60,48],"properties":{"content":"T","fontFamily":"Inter","fontWeight":"800","fontSize":52,"fillColor":"#f8fafc","anchor":"top-left","name":"hdr"}}
+{"type":"create","itemType":"rectangle","position":[640,360],"properties":{"width":420,"height":200,"cornerRadius":18,"fillColor":"#0f172a","shadow":{"color":"#000","blur":20,"offset":[0,8]},"name":"card"}}
 {"type":"create_many","itemType":"circle","duration":4,"properties":{"radius":4,"fillColor":"#38bdf8"},"items":[[200,500,0,-40]]}
 {"type":"group","itemIds":["$0","$1"],"groupName":"rig","pivot":[640,360],"clipRect":[60,48,1160,624]}
 {"type":"apply_mask","itemId":"hdr","maskPreset":"revealUp","maskOptions":{"duration":0.7}}
@@ -418,8 +417,8 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"flow_diagram","params":{"nodes":[{"label":"A"},{"label":"B"}]}}
 {"type":"ui_transition","params":{"fromCard":{"title":"A"},"toCard":{"title":"B","badge":"OK"}}}
 {"type":"sequence_diagram","params":{"actors":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"messages":[{"from":"a","to":"b","label":"REQ"}]}}
-{"type":"step_cards","params":{"title":"FLOW","steps":[{"title":"1. A","icon":"gear"},{"title":"2. B","icon":"shield_check"}]}}
-{"type":"compare_slide","params":{"title":"T","columns":[{"title":"BEFORE","bullets":["x"]},{"title":"AFTER","bullets":["y"]}],"callout":"+3x"}}
+{"type":"step_cards","params":{"title":"FLOW","steps":[{"title":"1","icon":"gear"},{"title":"2","icon":"check"}]}}
+{"type":"compare_slide","params":{"title":"T","columns":[{"title":"A","bullets":["x"]},{"title":"B","bullets":["y"]}],"callout":"+3x"}}
 {"type":"lower_third","params":{"title":"NAME","subtitle":"ROLE"}}
 {"type":"quote_card","params":{"title":"Q","subtitle":"S","attribution":"A"}}
 {"type":"spotlight_card","params":{"badge":"NEW","title":"T","callout":"GO","steps":[{"title":"A"}]}}
@@ -427,15 +426,16 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"geo_map","params":{"region":"world","hubs":[{"id":"A","lon":-74,"lat":41},{"id":"B","lon":-6,"lat":53}],"routes":[{"from":"A","to":"B"}]}}
 {"type":"parametric_plot","params":{"preset":"damped_oscillator","coupled":{"type":"spring_mass"}}}
 {"type":"hud_meter","params":{"eyebrow":"WIN","headline":"LVL 42","badge":"x12"}}
-{"type":"hardware_panel","params":{"title":"SYNTH","knobs":6,"callouts":["VCO","FILTER"]}}
+{"type":"hardware_panel","params":{"title":"SYNTH","knobs":6,"pads":64,"callouts":["VCO","FLT"]}}
 {"type":"character_rig","params":{"preset":"owl","style":"clockwork"}}
 {"type":"mechanism_3d","preset":"open_differential"}
+{"type":"silk_waves","params":{"strands":5,"ripples":2}}
 {"type":"wordmark","position":[104,240],"params":{"text":"VERO","layout":"editorial","tagline":"C"}}
 {"type":"ridge_layer","params":{"baseY":460,"peaks":[[0,340],[640,250],[1280,330]],"snowColor":"#fff","biome":"conifer","fauna":{"type":"bird"},"reflect":{"horizonY":460}}}
 {"type":"create","itemType":"shader","position":[640,580],"properties":{"shader":"water","width":1280,"height":280,"behind":true}}
 {"type":"create","itemType":"path","properties":{"segments":[[140,210],[180,210]],"strokeColor":"#111","strokeWidth":4,"smooth":true,"flap":{"speed":2},"name":"b"}}
 {"type":"timeline","tweens":[{"to":"b","from":{"x":0},"vars":{"x":900},"duration":3,"at":0.2}]}
-masks:revealUp|wipeLeft|iris|curtainHorizontal;filters:bloom|glow|vignette;blendMode:"screen";viz:ring|dots|bars|sparkline|progress;geo:world|north_atlantic|pacific|europe|usa|globe;aurora->wave_field;timeline:x/y offsets,bare eases.`,
+masks:revealUp|wipeLeft|iris|curtainHorizontal;filters:bloom|glow|vignette;blendMode:"screen";viz:ring|dots|bars|sparkline|progress;geo:world|north_atlantic|pacific|europe|usa|globe;timeline:x/y,bare eases.`,
   pinepaper_lint_scene: `Read-only lint.`,
   pinepaper_set_toolkit: `Extra ONLY (["font"]). NEVER load create/animate/relation/mask/effects/macros — already in pinepaper_agent_batch_execute.`,
 };

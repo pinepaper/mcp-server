@@ -285,7 +285,7 @@ const SELF_ANIM_MACROS = new Set([
   'kpi_card', 'chart', 'wordmark', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
   'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide',
-  'icon_morph', 'route_map', 'sequence_diagram', 'gear_mechanism', 'character_rig',
+  'icon_morph', 'route_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'silk_waves',
 ]);
 
 /** Build evenly spaced SVG grid lines spanning [x, x+w] × [y, y+h]. */
@@ -343,6 +343,172 @@ function livingPulseKfs(
     { time: tM, properties: { opacity: hiOp, scale: hiScale }, easing: 'easeInOutSine' },
     { time: tB, properties: { opacity: loOp, scale: loScale }, easing: 'easeInOutSine' },
   ];
+}
+
+function expandSilkWaves(
+  out: Op[], slots: { n: number }, op: Op, index: number, tag: string, props: Record<string, unknown>,
+): void {
+  const pos = point(op.position, { x: 0, y: 0 });
+  const w = Math.max(320, num(op.width, 1280));
+  const h = Math.max(200, num(op.height, 720));
+  const prefix = String(op.name ?? `silk${index}`);
+  const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
+  const dur = Math.max(2.0, num(op.duration ?? p.duration, 4.0));
+  const at = Math.max(0, Math.min(dur - 1.2, num(p.at, 0)));
+  const defaultPalette = ['#22d3ee', '#38bdf8', '#818cf8', '#a78bfa', '#f472b6'];
+  const rawCols = Array.isArray(p.colors) ? p.colors : (Array.isArray(p.palette) ? p.palette : []);
+  const palette = rawCols.filter((c): c is string => typeof c === 'string' && c.length > 0);
+  const cols = palette.length > 0 ? palette : defaultPalette;
+  const strands = Math.max(2, Math.min(10, Math.trunc(num(p.strands ?? p.layers, 5))));
+  const amp = Math.max(12, Math.min(h * 0.32, num(p.amplitude, Math.round(h * 0.085))));
+  const cycles = Math.max(0.8, Math.min(4.5, num(p.cycles ?? p.wavelength, 1.45)));
+  const speed = Math.max(0.3, Math.min(2.5, num(p.speed, 1)));
+  const baseY = pos.y + num(p.horizonY ?? p.baseY, h * 0.54);
+  const crestW = Math.max(1, num(p.crestWidth, 2.4));
+  const fillOp = Math.max(0.04, Math.min(0.42, num(p.fillOpacity, 0.14)));
+  const rippleCount = Math.max(0, Math.min(6, Math.trunc(num(p.ripples, 2))));
+  const bokehCount = Math.max(0, Math.min(20, Math.trunc(num(p.bokeh, 10))));
+  const cxBox = pos.x + w * 0.5;
+  const tSpan = dur - at;
+  const t1 = round(at + tSpan * 0.28, 3);
+  const t2 = round(at + tSpan * 0.58, 3);
+  const t3 = round(at + tSpan * 0.85, 3);
+  const tEnd = round(dur, 3);
+
+  // Soft luminous atmosphere halo centered behind the wave stack
+  element(out, slots, tag, 'aura', 'circle', { x: cxBox, y: baseY }, {
+    radius: round(Math.min(w, h) * 0.44),
+    fillColor: `radial(circle, ${cols[0]!}, transparent)`,
+    blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.18,
+  }, `${prefix}-aura`, {
+    keyframes: [
+      ...(at > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.92 } }] : []),
+      { time: round(at, 3), properties: { opacity: 0.18, scale: 0.95 } },
+      { time: t1, properties: { opacity: 0.28, scale: 1.08 }, easing: 'easeInOutSine' },
+      { time: t2, properties: { opacity: 0.20, scale: 0.98 }, easing: 'easeInOutSine' },
+      { time: t3, properties: { opacity: 0.29, scale: 1.10 }, easing: 'easeInOutSine' },
+      { time: tEnd, properties: { opacity: 0.18, scale: 0.96 }, easing: 'easeInOutSine' },
+    ],
+    loop: false, timeOffset: 0,
+  });
+
+  const padW = 110;
+  const spanX = w + padW * 2;
+  const nPts = 26;
+  const spreadY = Math.min(48, (h * 0.4) / Math.max(1, strands));
+  for (let s = 0; s < strands; s++) {
+    const col = cols[s % cols.length]!;
+    const phase = s * 0.92 + 0.35;
+    const targetY = baseY + (s - (strands - 1) / 2) * spreadY;
+    const ribbonHalf = Math.max(11, Math.round(amp * (0.48 + 0.16 * (1 - s / Math.max(1, strands)))));
+    const topPts: number[][] = [];
+    const botPts: number[][] = [];
+    for (let pi = 0; pi <= nPts; pi++) {
+      const u = pi / nPts;
+      const lx = round(-spanX / 2 + u * spanX);
+      const yWave = amp * (0.68 * Math.sin(u * Math.PI * 2 * cycles + phase)
+        + 0.32 * Math.sin(u * Math.PI * 2 * (cycles * 1.68) - phase * 0.7));
+      const taper = 0.38 + 0.62 * Math.sin(u * Math.PI);
+      const th = ribbonHalf * taper;
+      topPts.push([lx, yWave - th * 0.45]);
+      botPts.push([lx, yWave + th]);
+    }
+    const minY = Math.min(...topPts.map((pt) => pt[1]!));
+    const maxY = Math.max(...botPts.map((pt) => pt[1]!));
+    const midY = (minY + maxY) * 0.5;
+    const ribbonSegs = [
+      ...topPts.map(([x, y]) => [x, round(y! - midY)]),
+      ...[...botPts].reverse().map(([x, y]) => [x, round(y! - midY)]),
+    ];
+    const cMinY = Math.min(...topPts.map((pt) => pt[1]!));
+    const cMaxY = Math.max(...topPts.map((pt) => pt[1]!));
+    const cMidY = (cMinY + cMaxY) * 0.5;
+    const crestSegs = topPts.map(([x, y]) => [x, round(y! - cMidY)]);
+
+    const dir = s % 2 === 0 ? 1 : -1;
+    const xDrift = round((26 + (s % 3) * 10) * dir * Math.min(1.3, speed));
+    const ySway = round((8 + (s % 2) * 5) * -dir);
+    const rotDeg = round(0.9 * dir, 2);
+    const ribY = round(targetY + midY);
+    const crestY = round(targetY + cMidY);
+    const loOp = round(fillOp * (0.78 + 0.1 * (s % 3)), 3);
+    const hiOp = round(Math.min(0.48, loOp * 1.48), 3);
+
+    element(out, slots, tag, `ribbon-${s}`, 'path', { x: cxBox, y: ribY }, {
+      segments: ribbonSegs, closed: true, smooth: true,
+      fillColor: col, strokeWidth: 0, blendMode: 'screen', opacity: at > 0 ? 0 : loOp,
+    }, `${prefix}-ribbon-${s}`, {
+      keyframes: [
+        ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: ribY, opacity: 0, scaleY: 0.9, rotation: 0 } }] : []),
+        { time: round(at, 3), properties: { x: round(cxBox), y: ribY, opacity: loOp, scaleY: 0.92, rotation: 0 } },
+        { time: t1, properties: { x: round(cxBox + xDrift * 0.7), y: round(ribY + ySway), opacity: hiOp, scaleY: 1.12, rotation: rotDeg }, easing: 'easeInOutSine' },
+        { time: t2, properties: { x: round(cxBox - xDrift * 0.5), y: round(ribY - ySway * 0.8), opacity: loOp, scaleY: 0.86, rotation: -rotDeg }, easing: 'easeInOutSine' },
+        { time: t3, properties: { x: round(cxBox + xDrift * 0.9), y: round(ribY + ySway * 0.6), opacity: hiOp, scaleY: 1.14, rotation: rotDeg * 0.7 }, easing: 'easeInOutSine' },
+        { time: tEnd, properties: { x: round(cxBox), y: ribY, opacity: loOp, scaleY: 0.92, rotation: 0 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0,
+    });
+
+    const crestLo = round(0.55 + 0.08 * (s % 2), 2);
+    const crestHi = round(Math.min(0.95, crestLo + 0.28), 2);
+    element(out, slots, tag, `crest-${s}`, 'path', { x: cxBox, y: crestY }, {
+      segments: crestSegs, closed: false, smooth: true,
+      fillColor: null, strokeColor: col, strokeWidth: round(crestW + (s === 0 ? 0.6 : 0), 2),
+      strokeCap: 'round', blendMode: 'screen', opacity: at > 0 ? 0 : crestLo,
+    }, `${prefix}-crest-${s}`, {
+      keyframes: [
+        ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: crestY, opacity: 0, scaleY: 0.9, rotation: 0 } }] : []),
+        { time: round(at, 3), properties: { x: round(cxBox), y: crestY, opacity: crestLo, scaleY: 0.92, rotation: 0 } },
+        { time: t1, properties: { x: round(cxBox + xDrift * 0.7), y: round(crestY + ySway), opacity: crestHi, scaleY: 1.12, rotation: rotDeg }, easing: 'easeInOutSine' },
+        { time: t2, properties: { x: round(cxBox - xDrift * 0.5), y: round(crestY - ySway * 0.8), opacity: crestLo, scaleY: 0.86, rotation: -rotDeg }, easing: 'easeInOutSine' },
+        { time: t3, properties: { x: round(cxBox + xDrift * 0.9), y: round(crestY + ySway * 0.6), opacity: crestHi, scaleY: 1.14, rotation: rotDeg * 0.7 }, easing: 'easeInOutSine' },
+        { time: tEnd, properties: { x: round(cxBox), y: crestY, opacity: crestLo, scaleY: 0.92, rotation: 0 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0,
+    });
+  }
+
+  for (let ri = 0; ri < rippleCount; ri++) {
+    const rCol = cols[(ri + 1) % cols.length]!;
+    const rx = round(pos.x + w * (rippleCount === 1 ? 0.5 : 0.34 + ri * 0.32 / Math.max(1, rippleCount - 1)));
+    const ry = round(baseY + (ri % 2 === 0 ? -18 : 22));
+    const rRad = round(Math.min(w, h) * (0.14 + (ri % 2) * 0.04));
+    const st = round(at + ri * 0.35, 3);
+    const midR = round(Math.min(tEnd - 0.35, st + (tEnd - st) * 0.5), 3);
+    element(out, slots, tag, `ripple-${ri}`, 'circle', { x: rx, y: ry }, {
+      radius: rRad, fillColor: null, strokeColor: rCol, strokeWidth: 2,
+      blendMode: 'screen', opacity: st > 0.01 ? 0 : 0.45, scale: 0.35,
+    }, `${prefix}-ripple-${ri}`, {
+      keyframes: [
+        ...(st > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.35 } }] : []),
+        { time: st, properties: { opacity: 0.48, scale: 0.4 } },
+        { time: midR, properties: { opacity: 0.16, scale: 1.45 }, easing: 'easeOutCubic' },
+        { time: tEnd, properties: { opacity: 0.38, scale: 2.05 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0,
+    });
+  }
+
+  for (let bi = 0; bi < bokehCount; bi++) {
+    const bCol = cols[bi % cols.length]!;
+    const bx = round(pos.x + 80 + ((bi * 0.6180339) % 1) * (w - 160));
+    const by = round(pos.y + 70 + (((bi * 0.381966 + 0.17) % 1) * (h - 140)));
+    const rad = 6 + (bi % 4) * 3.5;
+    const dx = (bi % 2 === 0 ? 1 : -1) * (10 + (bi % 3) * 6);
+    const dy = -(12 + (bi % 4) * 5);
+    element(out, slots, tag, `bokeh-${bi}`, 'circle', { x: bx, y: by }, {
+      radius: rad, fillColor: `radial(circle, ${bCol}, transparent)`,
+      blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.28,
+    }, `${prefix}-bokeh-${bi}`, {
+      keyframes: [
+        ...(at > 0.01 ? [{ time: 0, properties: { x: bx, y: by, opacity: 0, scale: 0.8 } }] : []),
+        { time: round(at, 3), properties: { x: bx, y: by, opacity: 0.24, scale: 0.85 } },
+        { time: t2, properties: { x: round(bx + dx * 0.5), y: round(by + dy * 0.6), opacity: 0.48, scale: 1.2 }, easing: 'easeInOutSine' },
+        { time: tEnd, properties: { x: round(bx + dx), y: round(by + dy), opacity: 0.22, scale: 0.9 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0,
+    });
+  }
 }
 
 function expandParametricPlot(
@@ -4514,9 +4680,11 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
             ],
             loop: false, timeOffset: 0,
           });
-          const centerTxt = typeof viz.centerText === 'string' ? viz.centerText : `${pct}%`;
+          const autoCenter = typeof viz.centerText === 'string'
+            ? viz.centerText
+            : (typeof viz.sub === 'string' ? viz.sub : (suf.includes('%') || rawUnit === '%' ? 'OK' : `${pct}%`));
           element(out, slots, tag, 'ring-center', 'text', { x: cx, y: cy }, {
-            content: centerTxt, fontSize: Math.max(11, Math.round(vr * 0.42)), fontWeight: 'bold', color: valueColor, justification: 'center', opacity: 0, ...fontOpt,
+            content: autoCenter, fontSize: Math.max(11, Math.round(vr * 0.42)), fontWeight: 'bold', color: valueColor, justification: 'center', opacity: 0, ...fontOpt,
           }, `${prefix}-ring-center`, {
             keyframes: [{ time: round(at + 0.2), properties: { opacity: 0 } }, { time: round(at + 0.55), properties: { opacity: 1 }, easing: 'easeOutCubic' }],
             loop: false, timeOffset: 0,
@@ -4669,6 +4837,33 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
               loop: false, timeOffset: 0,
             });
           }
+        } else if (!viz && p.viz !== false && w >= 280) {
+          const mwHMax = Math.min(34, Math.max(18, Math.round(h * 0.22)));
+          const mwBarW = 5;
+          const mwGap = 4;
+          const mwHeights = [0.42, 0.68, 0.54, 0.88, 0.72, 1.0];
+          const mwTotalW = mwHeights.length * mwBarW + (mwHeights.length - 1) * mwGap;
+          const mwX0 = tl.x + w - padX - mwTotalW;
+          const mwYBot = tl.y + h - padY - 2;
+          mwHeights.forEach((f, bi) => {
+            const bh = Math.max(6, Math.round(mwHMax * f));
+            const bx = round(mwX0 + bi * (mwBarW + mwGap) + mwBarW * 0.5);
+            const by = round(mwYBot - bh * 0.5);
+            const bStart = round(at + 0.14 + bi * 0.04, 3);
+            element(out, slots, tag, `mw-${bi}`, 'rectangle', { x: bx, y: by }, {
+              width: mwBarW, height: bh, cornerRadius: 2.5,
+              fillColor: accent, strokeWidth: 0, opacity: 0,
+            }, `${prefix}-mw-${bi}`, {
+              keyframes: [
+                { time: 0, properties: { opacity: 0, scaleY: 0.2 } },
+                { time: bStart, properties: { opacity: 0, scaleY: 0.2 } },
+                { time: round(bStart + 0.28, 3), properties: { opacity: 0.82, scaleY: 1.0 }, easing: 'easeOutCubic' },
+                { time: 2.5, properties: { opacity: 0.92, scaleY: bi % 2 === 0 ? 1.12 : 0.84 }, easing: 'easeInOutSine' },
+                { time: 3.8, properties: { opacity: 0.78, scaleY: 1.0 }, easing: 'easeInOutSine' },
+              ],
+              loop: false, timeOffset: 0,
+            });
+          });
         }
         return;
       }
@@ -6173,6 +6368,10 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         expandHardwarePanel(out, slots, op, index, tag, props);
         return;
       }
+      case 'silk_waves': {
+        expandSilkWaves(out, slots, op, index, tag, props);
+        return;
+      }
       case 'step_cards': {
         expandStepCards(out, slots, op, index, tag, props);
         return;
@@ -6399,7 +6598,7 @@ export function hasBatchMacros(ops: readonly Op[]): boolean {
     'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
     'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
     'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
-    'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'sequence_diagram', 'gear_mechanism', 'character_rig',
+    'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'silk_waves',
   ].includes(String(op.type)));
 }
 

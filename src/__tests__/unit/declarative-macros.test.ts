@@ -1726,4 +1726,51 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-carr-bg')).toBe(true);
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-cal-halo')).toBe(true);
   });
+
+  it('expands silk_waves, upgrades geo_map cartography & kpi_card micro-viz, and supports sheet preview format', async () => {
+    expect(hasBatchMacros([{ type: 'silk_waves' }])).toBe(true);
+    const silkOps = expandBatchMacros([
+      { type: 'silk_waves', name: 'silk', width: 1280, height: 720, duration: 4, params: { strands: 4, ripples: 2, bokeh: 6 } },
+    ] as never);
+    expect(validateBatchVocabulary(silkOps)).toEqual([]);
+    expect(silkOps.some((o) => (o.properties as any)?.name === 'silk-ribbon-0')).toBe(true);
+    expect(silkOps.some((o) => (o.properties as any)?.name === 'silk-crest-3')).toBe(true);
+    expect(silkOps.some((o) => (o.properties as any)?.name === 'silk-ripple-1')).toBe(true);
+    expect(silkOps.some((o) => (o.properties as any)?.name === 'silk-bokeh-5')).toBe(true);
+    const crest0 = silkOps.find((o) => (o.properties as any)?.name === 'silk-crest-0');
+    expect((crest0?.properties as any)?.opacity).toBeGreaterThan(0);
+    for (const o of silkOps) {
+      if (o.type === 'keyframe_animate') {
+        const times = ((o.keyframes as Array<{ time: number }>) || []).map((k) => k.time);
+        expect(times[0]).toBe(0);
+        for (let i = 1; i < times.length; i++) expect(times[i]!).toBeGreaterThan(times[i - 1]!);
+      }
+    }
+
+    const geoJs = codeGenerator.generateBatchOperationCode(
+      { type: 'geo_map', name: 'pac', params: { region: 'pacific', hubs: [{ id: 'TYO', lon: 139.7, lat: 35.7 }], routes: [] } },
+      'pac',
+    );
+    expect(geoJs).toContain('maxBend');
+    expect(geoJs).toContain('PACIFIC OCEAN');
+    expect(geoJs).toContain('0° EQ');
+    expect(geoJs).toContain('autoCoords');
+
+    const kpiOps = expandBatchMacros([
+      { type: 'kpi_card', name: 'k_def', position: [60, 120], width: 340, height: 160, params: { label: 'LATENCY', value: 18 } },
+      { type: 'kpi_card', name: 'k_pct', position: [420, 120], width: 340, height: 160, params: { label: 'UPTIME', value: 99.9, unit: '%', viz: { type: 'ring', percent: 99.9 } } },
+    ] as never);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-0')).toBe(true);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-5')).toBe(true);
+    const ringCenter = kpiOps.find((o) => (o.properties as any)?.name === 'k_pct-ring-center');
+    expect((ringCenter?.properties as any)?.content).toBe('OK');
+
+    const { AgentExportInputSchema } = await import('../../types/schemas.js');
+    expect(AgentExportInputSchema.parse({ format: 'sheet', duration: 4, fps: 30 }).format).toBe('sheet');
+    const { handleToolCall } = await import('../../tools/handlers.js');
+    const res = await handleToolCall('pinepaper_agent_export', { format: 'sheet', duration: 4 }, { executionMode: 'code' } as never);
+    expect(res.isError).not.toBe(true);
+    const txt = (res.content[0] as { text: string }).text;
+    expect(txt).toContain('Preview contact sheet');
+  });
 });

@@ -1,6 +1,6 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 409012d7e5b673f6cbab65539e4fad880322aad2
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 3a57b7be86f566e1cedb8fbf95f1207330bdd1de
  * sha256:    a7c16b578ba5685745e33d1c02b12159069d711f6c3720bc052d08d219af2222   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1754 names, from FxTool/js/PinePaper.js. */
+/** 1755 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -528,6 +528,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _setVideoFilterChain: 'method',
   _shaderGraphCtx: 'method',
   _shiftHex: 'method',
+  _showFirstItemMagicNudge: 'bootstrap',
   _showMagicSuggestions: 'bootstrap',
   _showWorldCompass: 'method',
   _showWorldControlHint: 'method',
