@@ -6096,10 +6096,7 @@ return { success: true, itemId, changes: _r.changes, position: { x: ${position.x
 `.trim();
     }
 
-    return `
-// Error: No SVG source provided
-throw new Error('Either svgString or url must be provided');
-`.trim();
+    return `(function() { throw new Error('Either svgString or url must be provided'); })()`;
   }
 
   /**
@@ -9334,9 +9331,15 @@ if (__gp.showGraticuleLabels !== false) {
         );
         const svgName = typeof ao.name === 'string' && ao.name ? ao.name : null;
         const svgOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        const maxW = ao.scale === undefined && ao.maxWidth !== undefined && Number.isFinite(Number(ao.maxWidth)) && Number(ao.maxWidth) > 0 ? Number(ao.maxWidth) : null;
+        const maxH = ao.scale === undefined && ao.maxHeight !== undefined && Number.isFinite(Number(ao.maxHeight)) && Number(ao.maxHeight) > 0 ? Number(ao.maxHeight) : null;
+        const fitJs = (maxW !== null || maxH !== null)
+          ? `const __si = app.getItemById(__svgRes.itemId); if (__si && __si.bounds && __si.bounds.width > 0 && __si.bounds.height > 0) { const __sx = ${maxW !== null ? `${maxW} / __si.bounds.width` : 'Infinity'}; const __sy = ${maxH !== null ? `${maxH} / __si.bounds.height` : 'Infinity'}; const __fs = Math.min(__sx, __sy); if (Number.isFinite(__fs) && __fs > 0 && Math.abs(__fs - 1) > 0.01) __si.scale(__fs); }`
+          : '';
         return `
 const __svgRes = await ${svgCode};
 if (__svgRes && __svgRes.itemId) {
+  ${fitJs}
   ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
   ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
 }

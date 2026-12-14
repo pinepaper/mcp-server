@@ -298,6 +298,15 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       move('filepath', 'url');
       move('file', 'url');
       move('source', 'url');
+      if (type === 'import_svg') {
+        move('svg', 'svgString');
+        move('markup', 'svgString');
+        if (typeof op.content === 'string' && op.content.trim().startsWith('<') && op.svgString === undefined) {
+          op.svgString = op.content;
+          delete op.content;
+          renamed.push(`${at}.content → svgString`);
+        }
+      }
       if (type === 'import_image') {
         move('width', 'maxWidth');
         move('height', 'maxHeight');
@@ -374,8 +383,83 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
             }
             return ns;
           });
+        } else if (op.action === 'speed_ramp' && !Array.isArray(op.segments)) {
+          const rawTrack = Array.isArray(op.keyframes)
+            ? op.keyframes
+            : (Array.isArray(op.points) ? op.points : (Array.isArray(op.remapTrack) ? op.remapTrack : null));
+          if (rawTrack && rawTrack.length >= 2) {
+            const parsed = rawTrack.filter(isObj).map((entry) => {
+              const ep = isObj(entry.properties) ? entry.properties : {};
+              const t = typeof entry.time === 'number' ? entry.time : (typeof entry.t === 'number' ? entry.t : NaN);
+              const spd = entry.speed ?? entry.rate ?? entry.playbackRate ?? ep.speed ?? ep.rate ?? ep.playbackRate;
+              const val = entry.value ?? entry.sourceTime ?? ep.value;
+              const eas = typeof entry.easing === 'string' ? entry.easing : undefined;
+              return {
+                time: t,
+                speed: typeof spd === 'number' && Number.isFinite(spd) ? spd : NaN,
+                value: typeof val === 'number' && Number.isFinite(val) ? val : NaN,
+                easing: eas,
+              };
+            }).filter((e) => Number.isFinite(e.time));
+            const hasSpeeds = parsed.filter((e) => Number.isFinite(e.speed)).length >= 2;
+            const hasValues = parsed.filter((e) => Number.isFinite(e.value)).length >= 2;
+            if (hasValues && !hasSpeeds) {
+              op.action = 'set_time_remap';
+              op.remapTrack = parsed
+                .filter((e) => Number.isFinite(e.value))
+                .sort((a, b) => a.time - b.time)
+                .map((e) => ({ time: e.time, value: e.value, ...(e.easing ? { easing: e.easing } : {}) }));
+              delete op.keyframes;
+              delete op.points;
+              renamed.push(`${at}.speed_ramp{points} → set_time_remap`);
+            } else if (hasSpeeds) {
+              const sorted = parsed.filter((e) => Number.isFinite(e.speed)).sort((a, b) => a.time - b.time);
+              op.segments = sorted.map((e, si) => ({
+                duration: si < sorted.length - 1
+                  ? Math.max(0.1, Number((sorted[si + 1]!.time - e.time).toFixed(4)))
+                  : 1.0,
+                speed: e.speed,
+              }));
+              delete op.keyframes;
+              delete op.points;
+              delete op.remapTrack;
+              renamed.push(`${at}.keyframes|points → segments`);
+            }
+          }
         }
       }
+    }
+
+    if (type === 'keyframe_animate' && Array.isArray(op.keyframes)) {
+      const kfPropKeys = [
+        'opacity', 'scale', 'scaleX', 'scaleY', 'x', 'y', 'position',
+        'rotation', 'fillColor', 'strokeColor', 'strokeWidth', 'fontSize',
+        'trimStart', 'trimEnd', 'width', 'height', 'blur', 'color',
+      ];
+      let kfChanged = false;
+      const nextKfs = op.keyframes.map((kf, ki) => {
+        if (!isObj(kf)) return kf;
+        const baseProps: Record<string, unknown> = isObj(kf.properties) ? { ...kf.properties } : {};
+        let moved = !isObj(kf.properties);
+        const nk: Record<string, unknown> = { ...kf };
+        for (const k of kfPropKeys) {
+          if (nk[k] !== undefined) {
+            if (baseProps[k] === undefined) {
+              baseProps[k] = nk[k];
+              renamed.push(`${at}.keyframes[${ki}].${k} → properties.${k}`);
+            }
+            delete nk[k];
+            moved = true;
+          }
+        }
+        if (moved) {
+          nk.properties = baseProps;
+          kfChanged = true;
+          return nk;
+        }
+        return kf;
+      });
+      if (kfChanged) op.keyframes = nextKfs;
     }
 
     if (type === 'set_background' && op.backgroundColor === undefined && op.color !== undefined) {

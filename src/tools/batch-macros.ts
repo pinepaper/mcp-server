@@ -3740,13 +3740,19 @@ function expandGalleryFrame(
       _step: `${tag} image`,
     });
     const useKenBurns = p.kenBurns !== false;
+    const kbDrift = useKenBurns ? (portrait ? 12 : 16) : 0;
     out.push({
       type: 'keyframe_animate',
       itemId: `$${imgSlot}`,
       keyframes: [
-        ...(enterAt > 0.02 ? [{ time: 0, properties: { opacity: 0, scale: 1.0 } }, { time: round(enterAt, 3), properties: { opacity: 0, scale: 1.0 } }] : [{ time: 0, properties: { opacity: 0.25, scale: 1.0 } }]),
-        { time: round(Math.min(dur, enterAt + 0.55), 3), properties: { opacity: 1, scale: useKenBurns ? 1.02 : 1.0 }, easing: 'easeOutCubic' },
-        { time: round(dur, 3), properties: { opacity: 1, scale: useKenBurns ? 1.1 : 1.0 }, easing: 'easeInOutSine' },
+        ...(enterAt > 0.02
+          ? [
+              { time: 0, properties: { opacity: 0, scale: 1.0, x: round(center.x - kbDrift) } },
+              { time: round(enterAt, 3), properties: { opacity: 0, scale: 1.0, x: round(center.x - kbDrift) } },
+            ]
+          : [{ time: 0, properties: { opacity: 0.25, scale: 1.0, x: round(center.x - kbDrift) } }]),
+        { time: round(Math.min(dur, enterAt + 0.55), 3), properties: { opacity: 1, scale: useKenBurns ? 1.04 : 1.0, x: round(center.x - kbDrift * 0.65) }, easing: 'linear' },
+        { time: round(dur, 3), properties: { opacity: 1, scale: useKenBurns ? 1.15 : 1.0, x: round(center.x + kbDrift) }, easing: 'linear' },
       ],
       loop: false, timeOffset: 0, _step: `${tag} image keyframes`,
     });

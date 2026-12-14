@@ -2793,6 +2793,7 @@ export const AgentBatchOperationSchema = z.object({
   outPoint: z.number().min(0).optional().describe('media set_clip: trim out point (s)'),
   rate: z.number().positive().optional().describe('media set_playback_rate: playback multiplier'),
   segments: z.array(z.record(z.string(), z.unknown())).optional().describe('media speed_ramp: [{duration, speed}] segments'),
+  remapTrack: z.array(z.record(z.string(), z.unknown())).nullable().optional().describe('media set_time_remap: [{time, value, easing?}] track or null'),
   matteItemId: z.string().optional().describe('media apply_track_matte: matte item id or $N'),
   fromItemId: z.string().optional().describe('media add_transition: outgoing clip id or $N'),
   toItemId: z.string().optional().describe('media add_transition: incoming clip id or $N'),

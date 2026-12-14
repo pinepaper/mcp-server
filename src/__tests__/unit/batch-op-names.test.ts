@@ -245,4 +245,34 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(ramp.segments).toEqual([{ duration: 1.5, speed: 2 }, { duration: 2, speed: 0.5 }]);
     expect(batchOpIgnoredPaths(r.args)).toEqual([]);
   });
+
+  it('normalizes speed_ramp keyframes/points, flat keyframe_animate properties, import_svg markup aliases, and valid empty import_svg codegen', async () => {
+    const r = norm([
+      { type: 'import_svg', svg: '<svg viewBox="0 0 10 10"></svg>', position: [100, 100], maxWidth: 80 },
+      { type: 'import_svg', content: '<svg></svg>', position: [200, 200] },
+      { type: 'media', action: 'speed_ramp', itemId: '$0', keyframes: [{ time: 0, speed: 1.6 }, { time: 2, speed: 0.5 }] },
+      { type: 'media', action: 'speed_ramp', itemId: '$0', points: [{ time: 0, value: 0 }, { time: 2, value: 3 }] },
+      { type: 'keyframe_animate', itemId: '$0', keyframes: [{ time: 0, opacity: 0, scale: 0.9 }, { time: 1, opacity: 1, scale: 1.15 }] },
+    ]);
+    const [s1, s2, rampKfs, rampPts, kfAnim] = ops(r);
+    expect(s1.svgString).toBe('<svg viewBox="0 0 10 10"></svg>');
+    expect(s2.svgString).toBe('<svg></svg>');
+    expect(rampKfs.action).toBe('speed_ramp');
+    expect(rampKfs.segments).toEqual([{ duration: 2, speed: 1.6 }, { duration: 1, speed: 0.5 }]);
+    expect(rampKfs.keyframes).toBeUndefined();
+    expect(rampPts.action).toBe('set_time_remap');
+    expect(rampPts.remapTrack).toEqual([{ time: 0, value: 0 }, { time: 2, value: 3 }]);
+    expect(kfAnim.keyframes).toEqual([
+      { time: 0, properties: { opacity: 0, scale: 0.9 } },
+      { time: 1, properties: { opacity: 1, scale: 1.15 } },
+    ]);
+    expect(batchOpIgnoredPaths(r.args)).toEqual([]);
+
+    const { PinePaperCodeGenerator } = await import('../../types/code-generator.js');
+    const gen = new PinePaperCodeGenerator();
+    const emptySvgBatch = gen.generateAgentBatchExecute({
+      operations: [{ type: 'import_svg', position: [100, 100] } as never],
+    });
+    expect(() => new Function(emptySvgBatch)).not.toThrow();
+  });
 });

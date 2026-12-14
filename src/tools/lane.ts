@@ -399,8 +399,8 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene', 'pinepaper_set_toolkit'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size; run ONE pinepaper_agent_batch_execute (clearCanvas:true, verify:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}).
-COMPOSE-FIRST: Prefer compose_graph (register + 3-6 typed components) or 1 matching macro (geo_map, parametric_plot xExpr/freqX/freqY, ridge_layer mistHeight>=80, icon_morph) + accents. Safe >=48px margins, WCAG AA, paired entrances, Phase-2 sustain (2.1-3.8s). Draft fast with export:{format:"sheet"} (~1.5s) or inspect sheet.png once; max 1 MP4 re-encode — stop if overlapCount=0 & clean.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size; run ONE pinepaper_agent_batch_execute (clearCanvas:true, verify:true, export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}). Inspect local workspace assets via Read/shell first (no 4-op batch probes).
+COMPOSE-FIRST: Prefer compose_graph (register + 3-6 typed components) or 1 matching macro (geo_map, parametric_plot xExpr/freqX/freqY, ridge_layer mistHeight>=80, icon_morph) + accents. Safe >=48px margins, WCAG AA, paired entrances, Phase-2 sustain (2.1-3.8s) + Ken Burns scale (1.0->1.15) & drift to duration. Draft fast with export:{format:"sheet"} (~1.5s) before 1 final MP4 export — stop if overlapCount=0 & clean.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Compose scenes in ONE call (compose_graph / component / macros + primitives):
