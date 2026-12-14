@@ -1867,5 +1867,8 @@ describe('mechanism_3d presets and custom parts', () => {
   it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
     const js = gen({});
     expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
+    expect(js).toContain('app.capabilities.world3dExportCropsToFrame === true) {');
+    expect(js).toContain('_projSkipped = true; return null;');
+    expect(js).toContain('could not place them on the parts');
   });
 });
