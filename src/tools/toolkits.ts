@@ -16,6 +16,10 @@ export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'fo
 
 export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter', 'direct'];
 
+export const SELECTABLE_TOOLKITS: readonly Exclude<ToolkitProfile, 'direct'>[] = [
+  'core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter',
+];
+
 /** The profile a session starts on when nothing chooses one. */
 export const DEFAULT_TOOLKIT: ToolkitProfile = 'direct';
 
@@ -504,6 +508,16 @@ function loadedNames(load: readonly string[]): Set<string> {
 /** What `load` accepts: a tag group, or a tool's own name. Unknown entries come back to be refused by name. */
 export function unknownLoadNames(load: readonly string[], allToolNames: ReadonlySet<string>): string[] {
   return load.filter((n) => !TOOL_TAGS[n] && !allToolNames.has(n));
+}
+
+export function getToolkitDiscoveryHints(): {
+  availableToolkits: readonly string[];
+  availableGroups: readonly string[];
+} {
+  return {
+    availableToolkits: SELECTABLE_TOOLKITS,
+    availableGroups: Object.keys(TOOL_TAGS),
+  };
 }
 
 /**

@@ -9607,6 +9607,22 @@ EXAMPLE — Animated sky scene with timed reveals:
                 },
                 description: 'For pattern: active time window in seconds',
               },
+              // Component-driven Design-Graph ops (compose_graph / component) & geo_map
+              register: { type: 'string' },
+              palette: { type: 'object' },
+              typography: { type: 'object' },
+              motionCadence: { type: 'string' },
+              components: { type: 'array' },
+              componentType: { type: 'string' },
+              slot: { type: 'string' },
+              relations: { type: 'array' },
+              gap: { type: 'number' },
+              margin: { type: 'number' },
+              layout: { type: 'string' },
+              variant: { type: 'string' },
+              region: { type: 'string' },
+              projection: { type: 'string' },
+              style: { type: 'string' },
             },
             required: ['type'],
             // Open, as the zod schema is (.passthrough()): a create op takes its
@@ -9653,6 +9669,10 @@ EXAMPLE — Animated sky scene with timed reveals:
         verbose: {
           type: 'boolean',
           description: 'One result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.',
+        },
+        verify: {
+          type: 'boolean',
+          description: 'Run fast inline layout & motion diagnostics (overlapCount, clippedIds, heroMotionPct, frozenAfterSec) and attach them to the reply.',
         },
       },
     },

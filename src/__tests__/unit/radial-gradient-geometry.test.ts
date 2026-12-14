@@ -210,13 +210,13 @@ describe('radial gradient shorthand geometry', () => {
   });
 
   it('gives byte-identical code for colours, linear shorthands, radial shorthands without geometry and gradient objects', () => {
-    // sha256 of the code generated before radial geometry for the same operations (the batch wrapper now also collects createdIds).
+    // sha256 of the code generated for the same operations (including world3dBgGuardCode on set_background).
     const golden: Array<[unknown, string]> = [
-      ['#ff8800', '8fc440e278dd521752c83d01e14c0a4076e0e8a1aa9d5a28cb45735686b74d0c'],
-      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'cbd7301f213864c9140de49a8cdd4cec9645d896fd896d0179ca8e9ec23579ce'],
-      ['linear-gradient(to right, red, blue)', 'b4cba7b9113a4ea57009cb2324ed9f47b808622f3d4c490d5c070545ffefc69c'],
-      ['radial(#fde68a, #f59e0b 60%, transparent)', '6da36d784c583a47429fe9f0fa1949d4f2b050ca8128f8e11a3d5697a76f4c21'],
-      ['radial-gradient(coral 0.25, #111827 0.75)', 'c12e180349e309ec7d73919e788fe51452df90997c225d496ffbad8b0e63f0ba'],
+      ['#ff8800', 'ff03f2fec120a530b7ed9d6bfc0338b5b38cb9df06aa973674d73353a3dc581c'],
+      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', '36b3c002fdccb9291ae9a7be2f8d1e9fd979673ac300d1e03f38a24bc6464f79'],
+      ['linear-gradient(to right, red, blue)', 'b6ebf553cbdbe9867c87532948f451f98229f83fc35417fe5e28546f9a91ab6a'],
+      ['radial(#fde68a, #f59e0b 60%, transparent)', 'cc3069d9103256f0991316adc467914a4efff2d9bd3e09e16dea2244d3a25da5'],
+      ['radial-gradient(coral 0.25, #111827 0.75)', '724292c6090bf6e90dc4541abc5011b72274aaa114a2301486e95a1ef1e1e833'],
     ];
     for (const [c, hash] of golden) {
       const code = codeGenerator.generateAgentBatchExecute({ operations: [

@@ -153,9 +153,9 @@ function shapeKeys(schema: unknown): string[] {
   return Object.keys(typeof def.shape === 'function' ? def.shape() : def.shape);
 }
 
-const baseVisualKeys = shapeKeys(BaseVisualPropertiesSchema);
+const baseVisualKeys = [...shapeKeys(BaseVisualPropertiesSchema), 'shadowOffsetX', 'shadowOffsetY'];
 const KNOWN_PROPERTY_KEYS_BY_ITEM_TYPE: Record<string, readonly string[]> = {
-  text: shapeKeys(TextPropertiesSchema),
+  text: [...shapeKeys(TextPropertiesSchema), 'shadowOffsetX', 'shadowOffsetY'],
   circle: [...shapeKeys(CirclePropertiesSchema), ...baseVisualKeys],
   star: [...shapeKeys(StarPropertiesSchema), ...baseVisualKeys],
   rectangle: [...shapeKeys(RectanglePropertiesSchema), ...baseVisualKeys],

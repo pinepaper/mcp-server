@@ -1,30 +1,76 @@
 /**
- * Lightweight, domain-agnostic design-depth static audit for batch compositions.
+ * Lightweight, domain-agnostic, register-aware design-depth static audit for batch compositions.
  * Runs post-macro expansion in < 2 ms and emits up to 3 concise `craftHints`
  * only when clear structural quality defects are detected.
  */
 
-export function auditBatchDesignDepth(
+import { parseColorRgb, srgbRelativeLuminance, wcagContrastRatio } from '../ontology/ontology-compiler.js';
+
+interface TrackedCreate {
+  id: string;
+  name: string;
+  itemType: string;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  tReveal: number;
+  fillColor?: string;
+  fontSize?: number;
+  isFullBackdrop: boolean;
+}
+
+export interface CraftAuditSummary {
+  hints: string[];
+  isLightRegister: boolean;
+  emptyShells: string[];
+  emptyShellAtEarlyFrame: string[];
+  contrastIssues: string[];
+  hasPhase2Motion: boolean;
+  maxAnimEnd: number;
+}
+
+export function inspectBatchDesignDepth(
   ops: ReadonlyArray<Record<string, unknown>>,
   durationSec = 4,
-): string[] {
-  if (!Array.isArray(ops) || ops.length === 0) return [];
+): CraftAuditSummary {
+  if (!Array.isArray(ops) || ops.length === 0) {
+    return { hints: [], isLightRegister: false, emptyShells: [], emptyShellAtEarlyFrame: [], contrastIssues: [], hasPhase2Motion: false, maxAnimEnd: 0 };
+  }
 
   let canvasW = 1280;
   let canvasH = 720;
+  let bgColor: string | null = null;
+  let explicitRegister: string | null = null;
+
   for (const op of ops) {
-    if (op?.type === 'set_canvas_size') {
+    if (!op || typeof op !== 'object') continue;
+    if (op.type === 'set_canvas_size') {
       const w = Number(op.width);
       const h = Number(op.height);
       if (Number.isFinite(w) && w >= 100) canvasW = w;
       if (Number.isFinite(h) && h >= 100) canvasH = h;
+    } else if (op.type === 'set_background') {
+      const props = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
+      const bg = op.backgroundColor ?? op.color ?? props.backgroundColor ?? props.color;
+      if (typeof bg === 'string' && bg.trim()) bgColor = bg.trim();
+    } else if ((op.type === 'compose_graph' || op.type === 'component') && typeof op.register === 'string') {
+      explicitRegister = op.register;
     }
   }
+
+  const bgRgb = bgColor ? parseColorRgb(bgColor) : null;
+  const bgLum = bgRgb ? srgbRelativeLuminance(bgRgb) : 0.08;
+  const isLightRegister =
+    explicitRegister === 'editorial_light' ||
+    explicitRegister === 'minimal' ||
+    (bgColor !== null && bgLum >= 0.45);
 
   let foregroundCreates = 0;
   let hasGradient = false;
   let hasShadow = false;
   let hasFilterOrBlendOrMask = false;
+  let hasHairlineBorder = false;
   let hasContinuousMotion = false;
   let hasAnyReveal = false;
   let maxAnimEnd = 0;
@@ -34,14 +80,20 @@ export function auditBatchDesignDepth(
   let allStartHidden = true;
   let earliestRevealSec = Infinity;
   const edgeRisks: string[] = [];
+  const bodyFontSizes: number[] = [];
+
+  const createdItems: TrackedCreate[] = [];
+  const bySlot = new Map<string, TrackedCreate>();
+  const byName = new Map<string, TrackedCreate>();
+  let slotCounter = 0;
 
   const isGrad = (v: unknown): boolean => {
     if (typeof v === 'string') return /\b(linear|radial)\(/i.test(v);
     return Boolean(v && typeof v === 'object' && 'stops' in (v as Record<string, unknown>));
   };
 
-  const posOf = (op: Record<string, unknown>): { x: number; y: number } | null => {
-    const p = op.position;
+  const posOf = (op: Record<string, unknown>, merged?: Record<string, unknown>): { x: number; y: number } | null => {
+    const p = op.position ?? merged?.position;
     if (Array.isArray(p) && p.length >= 2) {
       const x = Number(p[0]);
       const y = Number(p[1]);
@@ -50,10 +102,15 @@ export function auditBatchDesignDepth(
       const x = Number((p as Record<string, unknown>).x);
       const y = Number((p as Record<string, unknown>).y);
       if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
-    } else if (Number.isFinite(Number(op.x)) && Number.isFinite(Number(op.y))) {
-      return { x: Number(op.x), y: Number(op.y) };
+    } else if (Number.isFinite(Number(op.x ?? merged?.x)) && Number.isFinite(Number(op.y ?? merged?.y))) {
+      return { x: Number(op.x ?? merged?.x), y: Number(op.y ?? merged?.y) };
     }
     return null;
+  };
+
+  const resolveItem = (ref: unknown): TrackedCreate | undefined => {
+    if (typeof ref !== 'string') return undefined;
+    return bySlot.get(ref) ?? byName.get(ref);
   };
 
   for (const op of ops) {
@@ -70,6 +127,14 @@ export function auditBatchDesignDepth(
       continue;
     }
 
+    if (t === 'geo_map') {
+      hasFilterOrBlendOrMask = true;
+      hasContinuousMotion = true;
+      hasAnyReveal = true;
+      maxAnimEnd = Math.max(maxAnimEnd, Number(op.duration ?? 3.6));
+      continue;
+    }
+
     if (t === 'add_filter' || t === 'apply_effect' || t === 'apply_mask') {
       hasFilterOrBlendOrMask = true;
       if (t === 'apply_mask') {
@@ -82,6 +147,7 @@ export function auditBatchDesignDepth(
     }
 
     if (t === 'group') {
+      slotCounter++;
       if (op.clipRect !== undefined || op.pivot !== undefined) {
         hasFilterOrBlendOrMask = true;
       }
@@ -121,6 +187,10 @@ export function auditBatchDesignDepth(
       if (typeof merged.blendMode === 'string' && merged.blendMode !== 'normal') {
         hasFilterOrBlendOrMask = true;
       }
+      const sw = Number(merged.strokeWidth);
+      if (Number.isFinite(sw) && sw > 0 && merged.strokeColor !== null && merged.strokeColor !== 'none') {
+        hasHairlineBorder = true;
+      }
       if (op.itemType === 'shader') {
         hasFilterOrBlendOrMask = true;
         hasContinuousMotion = true;
@@ -145,6 +215,10 @@ export function auditBatchDesignDepth(
         if (Number.isFinite(fs) && fs > 0 && fs < minFontSize) {
           minFontSize = fs;
         }
+        const nm = String(merged.name ?? '').toLowerCase();
+        if (Number.isFinite(fs) && fs > 0 && fs < 30 && !/(axis|tick|ylabel|xlabel|grat|coord|badge|pill|tally|ohdr|jlbl|plbl)/.test(nm)) {
+          bodyFontSizes.push(fs);
+        }
         if (Number.isFinite(fs) && fs > maxFontSize) {
           maxFontSize = fs;
           maxHeadlineHasBold = isBold;
@@ -153,7 +227,8 @@ export function auditBatchDesignDepth(
         }
       }
 
-      if (merged.opacity === 0 || merged.trimEnd === 0 || merged.scale === 0) {
+      const startsHidden = merged.opacity === 0 || merged.trimEnd === 0 || merged.scale === 0;
+      if (startsHidden) {
         hasAnyReveal = true;
       } else if (!isFullBackdrop) {
         allStartHidden = false;
@@ -165,24 +240,66 @@ export function auditBatchDesignDepth(
         hasAnyReveal = true;
       }
 
-      if (!isFullBackdrop && t === 'create' && op.itemType !== 'shader') {
-        const p = posOf(op);
+      const p = posOf(op, merged);
+      if (t === 'create') {
+        const slotId = `$${slotCounter++}`;
+        const itemName = typeof merged.name === 'string' ? merged.name : slotId;
+        const anchor = String(merged.anchor ?? 'center');
+        let cx = p?.x ?? canvasW * 0.5;
+        let cy = p?.y ?? canvasH * 0.5;
+        const boxW = op.itemType === 'text' ? Number(merged.maxWidth ?? 220) : (Number.isFinite(w) ? w : (Number.isFinite(Number(merged.radius)) ? Number(merged.radius) * 2 : 40));
+        const boxH = op.itemType === 'text' ? Number(merged.fontSize ?? 18) * 1.4 : (Number.isFinite(h) ? h : (Number.isFinite(Number(merged.radius)) ? Number(merged.radius) * 2 : 40));
         if (p) {
-          if (op.itemType === 'text') {
-            const fs = Number(merged.fontSize ?? 18);
-            const halfH = Math.max(8, fs * 0.5);
-            const anchor = String(merged.anchor ?? 'center');
-            const topY = anchor.startsWith('top') ? p.y : anchor.startsWith('bottom') ? p.y - fs : p.y - halfH;
-            const botY = anchor.startsWith('top') ? p.y + fs : anchor.startsWith('bottom') ? p.y : p.y + halfH;
-            if ((topY < 8 || botY > canvasH - 8) && edgeRisks.length < 3) {
-              edgeRisks.push(String(merged.name || merged.content || 'text').slice(0, 18));
-            }
-          } else if (Number.isFinite(h) && h > 0 && h < canvasH * 0.5) {
-            const topY = p.y - h * 0.5;
-            const botY = p.y + h * 0.5;
-            if ((topY < 6 || botY > canvasH - 6) && edgeRisks.length < 3) {
-              edgeRisks.push(String(merged.name || op.itemType || 'item').slice(0, 18));
-            }
+          if (anchor === 'top-left') {
+            cx = p.x + boxW * 0.5;
+            cy = p.y + boxH * 0.5;
+          } else if (anchor === 'top-right') {
+            cx = p.x - boxW * 0.5;
+            cy = p.y + boxH * 0.5;
+          } else if (anchor === 'bottom-left') {
+            cx = p.x + boxW * 0.5;
+            cy = p.y - boxH * 0.5;
+          } else if (anchor === 'bottom-right') {
+            cx = p.x - boxW * 0.5;
+            cy = p.y - boxH * 0.5;
+          }
+        }
+        const fc = typeof merged.fillColor === 'string' ? merged.fillColor : (typeof merged.color === 'string' ? merged.color : undefined);
+        const tracked: TrackedCreate = {
+          id: slotId,
+          name: itemName,
+          itemType: String(op.itemType || ''),
+          cx,
+          cy,
+          w: boxW,
+          h: boxH,
+          tReveal: startsHidden ? Infinity : 0,
+          ...(fc ? { fillColor: fc } : {}),
+          ...(op.itemType === 'text' ? { fontSize: Number(merged.fontSize ?? 16) } : {}),
+          isFullBackdrop,
+        };
+        createdItems.push(tracked);
+        bySlot.set(slotId, tracked);
+        if (itemName !== slotId) byName.set(itemName, tracked);
+      } else if (t === 'create_many' && Array.isArray(op.items)) {
+        slotCounter += op.items.length;
+      }
+
+      if (!isFullBackdrop && t === 'create' && op.itemType !== 'shader' && p) {
+        if (op.itemType === 'text') {
+          const fs = Number(merged.fontSize ?? 18);
+          const halfH = Math.max(8, fs * 0.5);
+          const anchor = String(merged.anchor ?? 'center');
+          const topY = anchor.startsWith('top') ? p.y : anchor.startsWith('bottom') ? p.y - fs : p.y - halfH;
+          const botY = anchor.startsWith('top') ? p.y + fs : anchor.startsWith('bottom') ? p.y : p.y + halfH;
+          if ((topY < 8 || botY > canvasH - 8) && edgeRisks.length < 3) {
+            edgeRisks.push(String(merged.name || merged.content || 'text').slice(0, 18));
+          }
+        } else if (Number.isFinite(h) && h > 0 && h < canvasH * 0.5) {
+          const topY = p.y - h * 0.5;
+          const botY = p.y + h * 0.5;
+          if ((topY < 6 || botY > canvasH - 6) && edgeRisks.length < 3) {
+            edgeRisks.push(String(merged.name || op.itemType || 'item').slice(0, 18));
           }
         }
       }
@@ -192,15 +309,26 @@ export function auditBatchDesignDepth(
     if (t === 'keyframe_animate') {
       hasAnyReveal = true;
       if (op.loop === true) hasContinuousMotion = true;
+      const target = resolveItem(op.itemId);
+      const offset = Number(op.timeOffset ?? 0);
+      const tOff = Number.isFinite(offset) ? offset : 0;
       if (Array.isArray(op.keyframes)) {
         for (const kf of op.keyframes) {
           const rec = kf as Record<string, unknown> | undefined;
           const tm = Number(rec?.time);
           if (Number.isFinite(tm)) {
-            maxAnimEnd = Math.max(maxAnimEnd, tm);
+            const absT = tm + tOff;
+            maxAnimEnd = Math.max(maxAnimEnd, absT);
             const kp = (rec?.properties && typeof rec.properties === 'object' ? rec.properties : {}) as Record<string, unknown>;
-            if (Number(kp.opacity ?? 0) > 0 || Number(kp.scale ?? 0) > 0 || Number(kp.trimEnd ?? 0) > 0) {
-              earliestRevealSec = Math.min(earliestRevealSec, tm);
+            const opVal = kp.opacity;
+            const scVal = kp.scale;
+            const trVal = kp.trimEnd;
+            const isVis =
+              (opVal !== undefined && Number(opVal) > 0.05) ||
+              (opVal === undefined && ((scVal !== undefined && Number(scVal) > 0.05) || (trVal !== undefined && Number(trVal) > 0.05)));
+            if (isVis) {
+              earliestRevealSec = Math.min(earliestRevealSec, absT);
+              if (target) target.tReveal = Math.min(target.tReveal, absT);
             }
           }
         }
@@ -208,9 +336,12 @@ export function auditBatchDesignDepth(
       const keysObj = op.keys as Record<string, unknown> | undefined;
       if (keysObj && Array.isArray(keysObj.time) && keysObj.time.length > 0) {
         const tm = Number(keysObj.time[keysObj.time.length - 1]);
-        if (Number.isFinite(tm)) maxAnimEnd = Math.max(maxAnimEnd, tm);
+        if (Number.isFinite(tm)) maxAnimEnd = Math.max(maxAnimEnd, tm + tOff);
         const firstT = Number(keysObj.time[0]);
-        if (Number.isFinite(firstT)) earliestRevealSec = Math.min(earliestRevealSec, firstT);
+        if (Number.isFinite(firstT)) {
+          earliestRevealSec = Math.min(earliestRevealSec, firstT + tOff);
+          if (target) target.tReveal = Math.min(target.tReveal, firstT + tOff);
+        }
       }
       continue;
     }
@@ -229,6 +360,11 @@ export function auditBatchDesignDepth(
         const durNum = Number(rec.duration ?? defDur);
         if (Number.isFinite(atNum)) {
           earliestRevealSec = Math.min(earliestRevealSec, atNum);
+          const toList = Array.isArray(rec.to) ? rec.to : (rec.to ? [rec.to] : []);
+          for (const tgtRef of toList) {
+            const tgt = resolveItem(tgtRef);
+            if (tgt) tgt.tReveal = Math.min(tgt.tReveal, atNum);
+          }
         }
         if (Number.isFinite(atNum) && Number.isFinite(durNum)) {
           maxAnimEnd = Math.max(maxAnimEnd, atNum + durNum);
@@ -237,17 +373,92 @@ export function auditBatchDesignDepth(
     }
   }
 
-  if (foregroundCreates < 4) return [];
+  // Empty-shell detection: a visible container rectangle appearing >0.35s before its contained child text/viz
+  const emptyShells: string[] = [];
+  const containers = createdItems.filter(
+    (it) => !it.isFullBackdrop && it.itemType === 'rectangle' && it.w >= 60 && it.h >= 22 && Number.isFinite(it.tReveal) && it.tReveal <= 1.5,
+  );
+  const children = createdItems.filter(
+    (it) => !it.isFullBackdrop && (it.itemType === 'text' || (it.itemType !== 'rectangle' && it.w < 120)) && Number.isFinite(it.tReveal),
+  );
+  for (const box of containers) {
+    const inside = children.filter(
+      (ch) =>
+        ch.id !== box.id &&
+        ch.cx >= box.cx - box.w * 0.5 - 4 &&
+        ch.cx <= box.cx + box.w * 0.5 + 4 &&
+        ch.cy >= box.cy - box.h * 0.5 - 4 &&
+        ch.cy <= box.cy + box.h * 0.5 + 4,
+    );
+    if (inside.length === 0) continue;
+    const minChildReveal = Math.min(...inside.map((c) => c.tReveal));
+    if (minChildReveal - box.tReveal > 0.35 && emptyShells.length < 3) {
+      const delayedChild = inside.find((c) => c.tReveal === minChildReveal)!;
+      emptyShells.push(`${box.name}@${box.tReveal.toFixed(2)}s->${delayedChild.name}@${minChildReveal.toFixed(2)}s`);
+    }
+  }
+
+  // Contrast check when explicit text colors + background/surface colors are parsable
+  const contrastIssues: string[] = [];
+  if (bgColor) {
+    const surfaces = createdItems.filter((it) => !it.isFullBackdrop && it.itemType === 'rectangle' && it.fillColor && parseColorRgb(it.fillColor));
+    for (const txt of createdItems) {
+      if (txt.itemType !== 'text' || !txt.fillColor || !parseColorRgb(txt.fillColor)) continue;
+      const host = surfaces.find(
+        (s) =>
+          txt.cx >= s.cx - s.w * 0.5 &&
+          txt.cx <= s.cx + s.w * 0.5 &&
+          txt.cy >= s.cy - s.h * 0.5 &&
+          txt.cy <= s.cy + s.h * 0.5,
+      );
+      const refBg = host?.fillColor ?? bgColor;
+      const ratio = wcagContrastRatio(txt.fillColor, refBg);
+      if (ratio < 4.5 && contrastIssues.length < 3) {
+        contrastIssues.push(`${txt.name}(${ratio}:1)`);
+      }
+    }
+  }
+
+  const hasPhase2Motion = hasContinuousMotion || maxAnimEnd >= Math.min(3.5, durationSec * 0.8);
+
+  if (foregroundCreates < 4) {
+    const earlyHints: string[] = [];
+    if (emptyShells.length > 0) {
+      earlyHints.push(
+        `EMPTY_SHELL_EARLY: Container(s) (${emptyShells.join(', ')}) appear >0.35s before their child text/content; pair container and text keyframes at identical entrance t.`,
+      );
+    }
+    if (contrastIssues.length > 0) {
+      earlyHints.push(
+        `LOW_CONTRAST: Text element(s) (${contrastIssues.join(', ')}) fall below WCAG AA 4.5:1 contrast against their surface/background.`,
+      );
+    }
+    return { hints: earlyHints, isLightRegister, emptyShells, emptyShellAtEarlyFrame: emptyShells, contrastIssues, hasPhase2Motion, maxAnimEnd };
+  }
 
   const hints: string[] = [];
-  if (foregroundCreates >= 6 && !hasGradient && !hasShadow && !hasFilterOrBlendOrMask) {
+  if (emptyShells.length > 0) {
     hints.push(
-      'FLAT_SURFACE: 0 gradients, shadows, filters, or masks found; add linear/radial fills, shadow/shadowBlur, or add_filter(bloom/vignette) for depth.',
+      `EMPTY_SHELL_EARLY: emptyShellAtEarlyFrame detected (${emptyShells.join(', ')}); pair container rect and child text entrances at identical t.`,
     );
   }
-  if (durationSec >= 3 && !hasContinuousMotion && maxAnimEnd > 0 && maxAnimEnd <= durationSec * 0.65) {
+  if (contrastIssues.length > 0) {
     hints.push(
-      `EARLY_FREEZE: animations end at ${maxAnimEnd.toFixed(1)}s of ${durationSec}s with no ambient hold; add relation(time_expression) or subtle hold motion through ${durationSec}s.`,
+      `LOW_CONTRAST: ${contrastIssues.join(', ')} falls below WCAG AA 4.5:1; adjust ink or surface contrast.`,
+    );
+  }
+  if (foregroundCreates >= 6 && !hasGradient && !hasShadow && !hasFilterOrBlendOrMask) {
+    if (!isLightRegister || !hasHairlineBorder) {
+      hints.push(
+        isLightRegister
+          ? 'FLAT_SURFACE: light/editorial canvas lacks surface separation; add hairline borders (1px), subtle elevation, or tonal surface fills.'
+          : 'FLAT_SURFACE: 0 gradients, shadows, filters, or masks found; add linear/radial fills, shadow/shadowBlur, or add_filter(bloom/vignette) for depth.',
+      );
+    }
+  }
+  if (durationSec >= 3 && !hasContinuousMotion && maxAnimEnd > 0 && maxAnimEnd <= Math.max(durationSec * 0.65, 2.15)) {
+    hints.push(
+      `EARLY_FREEZE: animations end at ${maxAnimEnd.toFixed(1)}s of ${durationSec}s with no Phase-2 sustain (2.1s–3.8s); add relation(time_expression) or subtle hold motion through ${durationSec}s.`,
     );
   }
   if (foregroundCreates >= 6 && !hasAnyReveal) {
@@ -258,6 +469,11 @@ export function auditBatchDesignDepth(
   if (maxFontSize >= 36 && !maxHeadlineHasBold) {
     hints.push(
       `THIN_DISPLAY_TYPE: display headline (${Math.round(maxFontSize)}px) omits heavy weight; set fontFamily + fontWeight:"800" for bold hierarchy.`,
+    );
+  }
+  if (isLightRegister && maxFontSize > 0 && maxFontSize < 38 && bodyFontSizes.length > 0) {
+    hints.push(
+      `TYPOGRAPHY_HIERARCHY: editorial hero headline (${Math.round(maxFontSize)}px) should be >= 42px with >= 18px body copy for clear scale contrast.`,
     );
   }
   if (foregroundCreates >= 6 && allStartHidden && Number.isFinite(earliestRevealSec) && earliestRevealSec >= 0.35) {
@@ -276,5 +492,21 @@ export function auditBatchDesignDepth(
     );
   }
 
-  return hints.slice(0, 3);
+  return {
+    hints: hints.slice(0, 3),
+    isLightRegister,
+    emptyShells,
+    emptyShellAtEarlyFrame: emptyShells,
+    contrastIssues,
+    hasPhase2Motion,
+    maxAnimEnd,
+  };
 }
+
+export function auditBatchDesignDepth(
+  ops: ReadonlyArray<Record<string, unknown>>,
+  durationSec = 4,
+): string[] {
+  return inspectBatchDesignDepth(ops, durationSec).hints;
+}
+

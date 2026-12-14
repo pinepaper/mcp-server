@@ -266,7 +266,9 @@ describe('declarative batch macros & line/reflect normalization', () => {
     const k2CardKf = expanded.find((o) => o.type === 'keyframe_animate' && ((creates[Number(String(o.itemId).slice(1))] as Record<string, unknown> | undefined)?.properties as Record<string, unknown> | undefined)?.name === 'k2-card');
     expect(k2CardKf).toBeDefined();
     const k2Times = ((k2CardKf as Record<string, unknown>).keyframes as Array<{ time: number }>).map((k) => k.time);
-    expect(k2Times[1]).toBeCloseTo(0.65, 2);
+    expect(k2Times[0]).toBe(0);
+    expect(k2Times[1]).toBeCloseTo(0.3, 2);
+    expect(k2Times[k2Times.length - 1]).toBeCloseTo(0.6, 2);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-spark-line')).toBe(true);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k2-prog-fill')).toBe(true);
     const k1Badge = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-badge-txt');
@@ -919,9 +921,11 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
       },
     ];
     expect(() => AgentBatchOperationSchema.parse(ops[1])).not.toThrow();
+    expect(hasBatchMacros(ops)).toBe(true);
     const expanded = expandBatchMacros(ops as never);
-    expect(expanded).toHaveLength(2);
-    expect(expanded[1]!.type).toBe('geo_map');
+    expect(expanded.length).toBeGreaterThanOrEqual(2);
+    expect(expanded.some((o) => o.type === 'geo_map')).toBe(true);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
 
     const js = codeGenerator.generateAgentBatchExecute({ operations: ops as never });
     expect(js).toContain("ensureHeavyLoaded('MapSystem')");
@@ -1021,12 +1025,14 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
       expect(springOps.some((o) => String((o.properties as any)?.name ?? '').includes('-sp'))).toBe(true);
     }
 
-    // compare_slide / step_cards accepts items or detail fallback in addition to bullets
+    // compare_slide / step_cards accepts items or detail fallback in addition to bullets (two_column dark_slate mode)
     const compareOps = expandBatchMacros([{
       type: 'compare_slide',
       name: 'cmp',
+      layout: 'two_column',
       params: {
         title: 'ENTERPRISE ADOPTION',
+        theme: 'dark_slate',
         columns: [
           { title: 'BEFORE', items: ['Manual scripts', 'Slow renders'] },
           { title: 'AFTER', detail: 'Automated batch\nDeterministic MP4' },
@@ -1445,7 +1451,7 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     const fdPulse = flowPulseOps.find((o) => (o.properties as any)?.name === 'fd-pulse');
     expect((fdLbl0?.properties as any)?.maxWidth).toBeGreaterThan(80);
     expect((fdLbl0?.properties as any)?.fontSize).toBeLessThanOrEqual(20);
-    expect((fdPulse?.position as any)?.y).toBeGreaterThan((fdCard0?.position as any)?.y + 60);
+    expect((fdPulse?.position as any)?.y).toBe((fdCard0?.position as any)?.y);
     expect(flowPulseOps.some((o) => (o.properties as any)?.name === 'fd-rail')).toBe(true);
 
     const spiralOps = expandBatchMacros([{
@@ -1710,9 +1716,11 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
         name: 'cmp',
         width: 1120,
         height: 580,
+        layout: 'two_column',
         params: {
           title: 'SUPPLY CHAIN DEMAND PLANNING',
           callout: '+19% MARGIN LIFT',
+          theme: 'dark_slate',
           columns: [
             { title: 'BEFORE', bullets: ['Monthly spreadsheets', 'Manual overrides'] },
             { title: 'AFTER', bullets: ['Live telemetry graph', 'Automated reorders'] },
@@ -1725,6 +1733,27 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-mc-1')).toBe(true);
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-carr-bg')).toBe(true);
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-cal-halo')).toBe(true);
+
+    // Default compare_slide uses editorial_table + light_ivory with paired header/pill entrances and Phase-2 row highlight
+    const editorialCmp = expandBatchMacros([
+      {
+        type: 'compare_slide',
+        name: 'ecmp',
+        width: 1120,
+        height: 580,
+        params: {
+          title: 'PLANNING ENGINE',
+          callout: '+19% MARGIN',
+          columns: [
+            { title: 'LEGACY', bullets: ['Manual spreadsheets', 'Static batch'] },
+            { title: 'MODERN', bullets: ['Live graph', 'Continuous flow'] },
+          ],
+        },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(editorialCmp)).toEqual([]);
+    expect(editorialCmp.some((o) => (o.properties as any)?.name === 'ecmp-tbl')).toBe(true);
+    expect(editorialCmp.some((o) => (o.properties as any)?.name === 'ecmp-rhl-0')).toBe(true);
   });
 
   it('expands silk_waves, upgrades geo_map cartography & kpi_card micro-viz, and supports sheet preview format', async () => {
@@ -1758,10 +1787,12 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
 
     const kpiOps = expandBatchMacros([
       { type: 'kpi_card', name: 'k_def', position: [60, 120], width: 340, height: 160, params: { label: 'LATENCY', value: 18 } },
+      { type: 'kpi_card', name: 'k_mw', position: [60, 320], width: 340, height: 160, params: { label: 'LOAD', value: 64, viz: { type: 'micro_bars', values: [0.4, 0.65, 0.85, 1.0] } } },
       { type: 'kpi_card', name: 'k_pct', position: [420, 120], width: 340, height: 160, params: { label: 'UPTIME', value: 99.9, unit: '%', viz: { type: 'ring', percent: 99.9 } } },
     ] as never);
-    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-0')).toBe(true);
-    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-5')).toBe(true);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-0')).toBe(false);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_mw-mw-0')).toBe(true);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_mw-mw-3')).toBe(true);
     const ringCenter = kpiOps.find((o) => (o.properties as any)?.name === 'k_pct-ring-center');
     expect((ringCenter?.properties as any)?.content).toBe('OK');
 

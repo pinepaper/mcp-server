@@ -53,6 +53,8 @@ export const OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   resizeCanvas: 'set_canvas_size',
   canvas_size: 'set_canvas_size',
   setBackground: 'set_background',
+  set_background_color: 'set_background',
+  setBackgroundColor: 'set_background',
   background: 'set_background',
   createMany: 'create_many',
   keyframeAnimate: 'keyframe_animate',
@@ -64,7 +66,147 @@ export const OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   addFilter: 'add_filter',
   playTimeline: 'play_timeline',
   createItem: 'create',
+  composeGraph: 'compose_graph',
+  designGraph: 'compose_graph',
+  design_graph: 'compose_graph',
 });
+
+const MACRO_POSITION_OPS = new Set([
+  'kpi_card', 'chart', 'wordmark', 'flow_diagram', 'step_cards', 'compare_slide',
+  'spotlight_card', 'lower_third', 'quote_card', 'emblem_reveal', 'icon_morph',
+  'geo_map', 'hardware_panel', 'hud_meter', 'parametric_plot', 'ui_transition',
+  'sequence_diagram', 'gear_mechanism', 'character_rig', 'component',
+]);
+
+const MACRO_HOIST_PARAM_OPS = new Set([
+  'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
+  'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
+  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card',
+  'spotlight_card', 'compare_slide', 'icon_morph', 'route_map',
+  'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig',
+  'silk_waves', 'component',
+]);
+
+const MACRO_HOIST_PARAM_KEYS = [
+  'nodes', 'steps', 'edges', 'actors', 'messages', 'title', 'subtitle',
+  'badge', 'tags', 'cta', 'cards', 'columns', 'rows', 'series', 'kpis',
+  'routes', 'hubs', 'strands', 'ripples', 'pads', 'knobs',
+] as const;
+
+const TIME_EXPRESSION_PROP_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  scaleX: 'scale',
+  scaleY: 'scale',
+  radius: 'scale',
+  width: 'scale',
+  height: 'scale',
+  trimEnd: 'opacity',
+});
+
+const VALID_ICON_STAGE_SET = new Set([
+  'cloud', 'spinner', 'shield_check', 'check', 'lock', 'bell', 'upload', 'heart', 'star', 'bolt', 'play',
+]);
+
+const ICON_STAGE_RECOVERY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  gear: 'spinner',
+  cog: 'spinner',
+  settings: 'spinner',
+  wrench: 'spinner',
+  loading: 'spinner',
+  sync: 'spinner',
+  syncing: 'spinner',
+  progress: 'spinner',
+  ring: 'spinner',
+  loader: 'spinner',
+  refresh: 'spinner',
+  database: 'cloud',
+  server: 'cloud',
+  storage: 'cloud',
+  drive: 'cloud',
+  cloud_sync: 'cloud',
+  shield: 'shield_check',
+  verified: 'shield_check',
+  badge: 'shield_check',
+  keychain: 'shield_check',
+  security: 'shield_check',
+  shield_ok: 'shield_check',
+  hash: 'lock',
+  key: 'lock',
+  padlock: 'lock',
+  encrypt: 'lock',
+  crypto: 'lock',
+  cipher: 'lock',
+  password: 'lock',
+  checkmark: 'check',
+  done: 'check',
+  ok: 'check',
+  success: 'check',
+  tick: 'check',
+  cloud_upload: 'upload',
+  download: 'upload',
+  file: 'upload',
+  sync_cloud: 'upload',
+  lightning: 'bolt',
+  zap: 'bolt',
+  spark: 'bolt',
+  flash: 'bolt',
+  energy: 'bolt',
+  notification: 'bell',
+  alert: 'bell',
+  alarm: 'bell',
+  mail: 'bell',
+  message: 'bell',
+  inbox: 'bell',
+  like: 'heart',
+  love: 'heart',
+  sparkle: 'star',
+  favorite: 'star',
+  start: 'play',
+  resume: 'play',
+});
+
+function normalizeShadowProps(props: Record<string, unknown>, at: string, renamed: string[]): Record<string, unknown> {
+  let out = props;
+  const ensureCopy = () => {
+    if (out === props) out = { ...props };
+    return out;
+  };
+  for (const [from, to] of [
+    ['shadowX', 'shadowOffsetX'],
+    ['shadow_offset_x', 'shadowOffsetX'],
+    ['shadowOffset_x', 'shadowOffsetX'],
+    ['shadowY', 'shadowOffsetY'],
+    ['shadow_offset_y', 'shadowOffsetY'],
+    ['shadowOffset_y', 'shadowOffsetY'],
+  ] as const) {
+    if (out[from] !== undefined && out[to] === undefined) {
+      const target = ensureCopy();
+      target[to] = target[from];
+      delete target[from];
+      renamed.push(`${at}.${from} → ${to}`);
+    }
+  }
+  if (isObj(out.shadowOffset) && typeof out.shadowOffset.x === 'number' && typeof out.shadowOffset.y === 'number') {
+    const target = ensureCopy();
+    target.shadowOffset = [out.shadowOffset.x, out.shadowOffset.y];
+    renamed.push(`${at}.shadowOffset {x,y} → [x,y]`);
+  }
+  if (isObj(out.shadow) && out.shadow.offset === undefined) {
+    const ox = out.shadow.offsetX ?? out.shadow.x;
+    const oy = out.shadow.offsetY ?? out.shadow.y;
+    if (typeof ox === 'number' || typeof oy === 'number') {
+      const target = ensureCopy();
+      const sCopy = { ...out.shadow };
+      sCopy.offset = [typeof ox === 'number' ? ox : 0, typeof oy === 'number' ? oy : 0];
+      delete sCopy.offsetX;
+      delete sCopy.offsetY;
+      delete sCopy.x;
+      delete sCopy.y;
+      target.shadow = sCopy;
+      renamed.push(`${at}.shadow.offsetX/Y → shadow.offset`);
+    }
+  }
+  return out;
+}
 
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
@@ -110,6 +252,12 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       }
     }
 
+    if (type === 'set_background' && op.backgroundColor === undefined && op.color !== undefined) {
+      op.backgroundColor = op.color;
+      delete op.color;
+      renamed.push(`${at}.color → backgroundColor`);
+    }
+
     // A `_` key in a relation's parameters is the studio's working state, never a parameter (the engine drops them all at
     // its own save boundary). An update op writes what it is given into the live relation, and the engine only fills an
     // empty slot, so a copied snapshot of its registry would replace the live one for good.
@@ -120,6 +268,14 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         return false;
       });
       if (kept.length !== Object.keys(op.relationOptions).length) op.relationOptions = Object.fromEntries(kept);
+      if (op.relationType === 'time_expression' && isObj(op.relationOptions) && typeof op.relationOptions.property === 'string') {
+        const origProp = op.relationOptions.property;
+        const mappedProp = TIME_EXPRESSION_PROP_ALIASES[origProp];
+        if (mappedProp) {
+          op.relationOptions = { ...op.relationOptions, property: mappedProp };
+          renamed.push(`${at}.relationOptions.property "${origProp}" → "${mappedProp}"`);
+        }
+      }
     }
 
     if (type === 'animate') {
@@ -142,6 +298,193 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (changed) op.animationOptions = opts;
     }
 
+    if (type === 'create') {
+      if (op.itemType !== 'line' && op.position === undefined) {
+        if (typeof op.x === 'number' && typeof op.y === 'number') {
+          op.position = { x: op.x, y: op.y };
+          delete op.x;
+          delete op.y;
+          renamed.push(`${at}.x,y → position`);
+        } else if (isObj(op.properties) && typeof op.properties.x === 'number' && typeof op.properties.y === 'number') {
+          op.position = { x: op.properties.x, y: op.properties.y };
+          const pCopy = { ...op.properties };
+          delete pCopy.x;
+          delete pCopy.y;
+          op.properties = pCopy;
+          renamed.push(`${at}.properties.x,y → position`);
+        }
+      }
+      for (const [from, to] of [
+        ['shadowX', 'shadowOffsetX'],
+        ['shadow_offset_x', 'shadowOffsetX'],
+        ['shadowOffset_x', 'shadowOffsetX'],
+        ['shadowY', 'shadowOffsetY'],
+        ['shadow_offset_y', 'shadowOffsetY'],
+        ['shadowOffset_y', 'shadowOffsetY'],
+      ] as const) {
+        if (op[from] !== undefined && op[to] === undefined) {
+          op[to] = op[from];
+          delete op[from];
+          renamed.push(`${at}.${from} → ${to}`);
+        }
+      }
+      if (isObj(op.properties)) {
+        op.properties = normalizeShadowProps(op.properties, `${at}.properties`, renamed);
+      }
+      const itemTypeStr = typeof op.itemType === 'string' ? op.itemType : '';
+      if ((itemTypeStr === 'circle' || itemTypeStr === 'polygon' || itemTypeStr === 'triangle')) {
+        if (op.radius === 0) {
+          op.radius = 1;
+          renamed.push(`${at}.radius 0 → 1 (clamped from 0; use opacity: 0 or visible: false to hide)`);
+        }
+        if (isObj(op.properties) && op.properties.radius === 0) {
+          op.properties = { ...op.properties, radius: 1 };
+          renamed.push(`${at}.properties.radius 0 → 1 (clamped from 0; use opacity: 0 or visible: false to hide)`);
+        }
+      } else if (itemTypeStr === 'star') {
+        if (op.radius1 === 0) {
+          op.radius1 = 1;
+          renamed.push(`${at}.radius1 0 → 1 (clamped from 0; use opacity: 0 or visible: false to hide)`);
+        }
+        if (isObj(op.properties) && op.properties.radius1 === 0) {
+          op.properties = { ...op.properties, radius1: 1 };
+          renamed.push(`${at}.properties.radius1 0 → 1 (clamped from 0; use opacity: 0 or visible: false to hide)`);
+        }
+      }
+    }
+
+    if (type === 'create_many' && isObj(op.properties)) {
+      let cmProps = normalizeShadowProps(op.properties, `${at}.properties`, renamed);
+      const itemTypeStr = typeof op.itemType === 'string' ? op.itemType : '';
+      if ((itemTypeStr === 'circle' || itemTypeStr === 'polygon' || itemTypeStr === 'triangle') && cmProps.radius === 0) {
+        cmProps = { ...cmProps, radius: 1 };
+        renamed.push(`${at}.properties.radius 0 → 1 (clamped from 0; use opacity: 0 or visible: false to hide)`);
+      }
+      op.properties = cmProps;
+    }
+
+    if (MACRO_POSITION_OPS.has(type)) {
+      if (op.position === undefined && typeof op.x === 'number' && typeof op.y === 'number') {
+        op.position = [op.x, op.y];
+        delete op.x;
+        delete op.y;
+        renamed.push(`${at}.x,y → position`);
+      }
+      if (isObj(op.params)) {
+        const pCopy = { ...op.params };
+        let pChanged = false;
+        if (typeof pCopy.quote === 'string' && pCopy.title === undefined && type !== 'quote_card') {
+          pCopy.title = pCopy.quote;
+          delete pCopy.quote;
+          renamed.push(`${at}.params.quote → params.title`);
+          pChanged = true;
+        }
+        if (type === 'quote_card' && typeof op.quote === 'string' && pCopy.quote === undefined && pCopy.title === undefined) {
+          pCopy.quote = op.quote;
+          delete op.quote;
+          renamed.push(`${at}.quote → params.quote`);
+          pChanged = true;
+        }
+        if (type !== 'quote_card' && typeof op.quote === 'string' && pCopy.title === undefined && op.title === undefined) {
+          pCopy.title = op.quote;
+          delete op.quote;
+          renamed.push(`${at}.quote → params.title`);
+          pChanged = true;
+        }
+        if (pChanged) op.params = pCopy;
+      } else if (typeof op.quote === 'string' && op.title === undefined && type !== 'quote_card') {
+        op.title = op.quote;
+        delete op.quote;
+        renamed.push(`${at}.quote → title`);
+      }
+    }
+
+    if (type === 'icon_morph') {
+      const normalizeStages = (list: unknown, pathPrefix: string): unknown => {
+        if (!Array.isArray(list)) return list;
+        let ch = false;
+        const next = list.map((s, si) => {
+          if (typeof s !== 'string') return s;
+          const k = s.trim().toLowerCase().replace(/[\s-]+/g, '_');
+          const mapped = ICON_STAGE_RECOVERY_ALIASES[k] ?? (VALID_ICON_STAGE_SET.has(k) ? k : undefined);
+          if (mapped && mapped !== s) {
+            renamed.push(`${pathPrefix}[${si}] "${s}" → "${mapped}"`);
+            ch = true;
+            return mapped;
+          }
+          return s;
+        });
+        return ch ? next : list;
+      };
+      if (isObj(op.params) && Array.isArray(op.params.stages)) {
+        const nextStages = normalizeStages(op.params.stages, `${at}.params.stages`);
+        if (nextStages !== op.params.stages) op.params = { ...op.params, stages: nextStages };
+      } else if (Array.isArray(op.stages)) {
+        const nextStages = normalizeStages(op.stages, `${at}.stages`);
+        if (nextStages !== op.stages) op.stages = nextStages;
+      }
+    }
+
+    if (MACRO_HOIST_PARAM_OPS.has(type)) {
+      const baseParams: Record<string, unknown> = isObj(op.params) ? { ...op.params } : {};
+      let hoisted = false;
+      for (const k of MACRO_HOIST_PARAM_KEYS) {
+        if (op[k] !== undefined) {
+          if (baseParams[k] === undefined) {
+            baseParams[k] = op[k];
+            renamed.push(`${at}.${k} → params.${k}`);
+          }
+          delete op[k];
+          hoisted = true;
+        }
+      }
+      if (hoisted) op.params = baseParams;
+    }
+
+    if (type === 'compose_graph') {
+      if ('dryRun' in op) {
+        delete op.dryRun;
+        dropped.push(`${at}.dryRun`);
+      }
+    }
+
+    if (type === 'compose_graph' && Array.isArray(op.components)) {
+      let compsChanged = false;
+      const nextComps = op.components.map((rawC, ci) => {
+        if (!isObj(rawC)) return rawC;
+        let c: Record<string, unknown> = rawC;
+        const ensureC = () => {
+          if (c === rawC) c = { ...rawC };
+          return c;
+        };
+        if (isObj(c.position) && typeof c.position.x === 'number' && typeof c.position.y === 'number') {
+          ensureC().position = [c.position.x, c.position.y];
+          renamed.push(`${at}.components[${ci}].position {x,y} → [x,y]`);
+          compsChanged = true;
+        }
+        const cKind = String(c.componentType ?? c.type ?? '').toLowerCase();
+        const isQuoteComp = cKind === 'quote_card' || cKind === 'quote';
+        if (!isQuoteComp && typeof c.quote === 'string' && c.title === undefined) {
+          const target = ensureC();
+          target.title = c.quote;
+          delete target.quote;
+          renamed.push(`${at}.components[${ci}].quote → title`);
+          compsChanged = true;
+        }
+        if (!isQuoteComp && isObj(c.params) && typeof c.params.quote === 'string' && c.params.title === undefined) {
+          const target = ensureC();
+          const pCopy = { ...c.params };
+          pCopy.title = pCopy.quote;
+          delete pCopy.quote;
+          target.params = pCopy;
+          renamed.push(`${at}.components[${ci}].params.quote → params.title`);
+          compsChanged = true;
+        }
+        return c;
+      });
+      if (compsChanged) op.components = nextComps;
+    }
+
     if (type === 'modify') {
       const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
       let changed = false;
@@ -152,7 +495,8 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.${k} → properties.${k}`);
         changed = true;
       }
-      if (changed) op.properties = props;
+      const normShadow = normalizeShadowProps(props, `${at}.properties`, renamed);
+      if (changed || normShadow !== props) op.properties = normShadow;
     }
 
     if (type === 'add_filter') {

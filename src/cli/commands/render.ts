@@ -8,7 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { createVideoContactSheet, sha256OfFile } from '../../tools/export-file-receipt.js';
 import { expandBatchMacros } from '../../tools/batch-macros.js';
 import { auditBatchDesignDepth } from '../../tools/craft-audit.js';
-import { handleToolCall } from '../../tools/handlers.js';
+import { computeStaticBatchDiagnostics, handleToolCall, type BatchInlineDiagnostics } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { env } from '../../utils/env.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
@@ -306,11 +306,13 @@ export const renderCommand: CliCommand = {
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
     const opWarning = batchOpCountWarning(input);
     let craftHints: string[] = [];
+    let diagnostics: BatchInlineDiagnostics | undefined;
     if (input.kind === 'batch') {
       try {
         const rawOps = normalizeBatchPayload(input.parsed).operations as Array<Record<string, unknown>>;
         const expandedOps = expandBatchMacros(rawOps);
         craftHints = auditBatchDesignDepth(expandedOps as ReadonlyArray<Record<string, unknown>>, duration ?? 4);
+        diagnostics = computeStaticBatchDiagnostics(expandedOps as ReadonlyArray<Record<string, unknown>>, duration ?? 4);
       } catch {
         craftHints = [];
       }
@@ -437,6 +439,7 @@ export const renderCommand: CliCommand = {
           source: input.filePath,
           ...(lockVerified ? { lockVerified: true, lockPath: resolvedLockPath, ...(lockWarnings.length ? { lockWarnings } : {}) } : {}),
           ...(craftHints.length ? { craftHints } : {}),
+          ...(diagnostics ? { diagnostics } : {}),
           ...result,
         });
         return 0;
@@ -451,6 +454,9 @@ export const renderCommand: CliCommand = {
       if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
       for (const ch of craftHints) console.log(`  Craft:  ${ch}`);
+      if (diagnostics && (diagnostics.overlapCount > 0 || diagnostics.clippedIds.length > 0 || diagnostics.frozenAfterSec !== null)) {
+        console.log(`  Diag:   overlap=${diagnostics.overlapCount}, clipped=[${diagnostics.clippedIds.join(',')}], heroMotion=${diagnostics.heroMotionPct}%, frozenAfter=${diagnostics.frozenAfterSec === null ? 'none' : diagnostics.frozenAfterSec + 's'}`);
+      }
       return 0;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

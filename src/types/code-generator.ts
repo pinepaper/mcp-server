@@ -782,6 +782,55 @@ function generateRadialGeometryCode(
 })();`;
 }
 
+function parseCssRgbTuple(raw: string): [number, number, number] | null {
+  const s = raw.trim().toLowerCase();
+  const h6 = /^#([0-9a-f]{6})$/i.exec(s);
+  if (h6) {
+    return [parseInt(h6[1].slice(0, 2), 16), parseInt(h6[1].slice(2, 4), 16), parseInt(h6[1].slice(4, 6), 16)];
+  }
+  const h3 = /^#([0-9a-f]{3})$/i.exec(s);
+  if (h3) {
+    return [parseInt(h3[1][0] + h3[1][0], 16), parseInt(h3[1][1] + h3[1][1], 16), parseInt(h3[1][2] + h3[1][2], 16)];
+  }
+  const rgbM = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+  if (rgbM) {
+    return [
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[1])))),
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[2])))),
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[3])))),
+    ];
+  }
+  const named: Record<string, [number, number, number]> = {
+    red: [255, 0, 0], blue: [0, 0, 255], green: [0, 128, 0], white: [255, 255, 255],
+    black: [0, 0, 0], yellow: [255, 255, 0], cyan: [0, 255, 255], magenta: [255, 0, 255],
+    orange: [255, 165, 0], purple: [128, 0, 128], coral: [255, 127, 80],
+  };
+  return named[s] ?? null;
+}
+
+function normalizeRadialGeometryStops(stops: Gradient['stops']): Gradient['stops'] {
+  const isTransparentStop = (c: string): boolean => {
+    const low = c.trim().toLowerCase();
+    return low === 'transparent' || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)$/.test(low);
+  };
+  return stops.map((s, idx) => {
+    if (!isTransparentStop(s.color)) return s;
+    for (let d = 1; d < stops.length; d++) {
+      const left = idx - d >= 0 ? stops[idx - d] : undefined;
+      if (left && !isTransparentStop(left.color)) {
+        const rgb = parseCssRgbTuple(left.color);
+        if (rgb) return { ...s, color: `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)` };
+      }
+      const right = idx + d < stops.length ? stops[idx + d] : undefined;
+      if (right && !isTransparentStop(right.color)) {
+        const rgb = parseCssRgbTuple(right.color);
+        if (rgb) return { ...s, color: `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)` };
+      }
+    }
+    return s;
+  });
+}
+
 /**
  * Generate Paper.js gradient code for a fill color
  */
@@ -792,10 +841,13 @@ function generateGradientCode(
   propertyName: 'fillColor' | 'strokeColor' = 'fillColor'
 ): string {
   const { type, stops, origin, destination, angle } = gradient as Gradient & { angle?: number };
-  const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
-
   const geometry = type === 'radial' && !origin && !destination ? radialGeometryOf(gradient) : null;
-  if (geometry) return generateRadialGeometryCode(geometry, stopsCode, itemVarName, position, propertyName);
+  if (geometry) {
+    const geoStops = normalizeRadialGeometryStops(stops);
+    const geoStopsCode = geoStops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
+    return generateRadialGeometryCode(geometry, geoStopsCode, itemVarName, position, propertyName);
+  }
+  const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
 
   if (type === 'radial') {
     // A RADIAL CORE BELONGS ON THE ITEM, NOT ON THE NUMBER ASKED FOR. The
@@ -8617,6 +8669,22 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
         const gmDur = typeof op.duration === 'number' && Number.isFinite(op.duration) && op.duration > 0
           ? op.duration
           : (typeof gmParams.duration === 'number' && Number.isFinite(gmParams.duration) && gmParams.duration > 0 ? gmParams.duration : 3.6);
+        const hasGeoBox = op.position !== undefined || op.width !== undefined || op.height !== undefined;
+        let geoBox: { x: number; y: number; w: number; h: number } | null = null;
+        if (hasGeoBox) {
+          const rawPos = op.position;
+          const bx = Array.isArray(rawPos)
+            ? Number(rawPos[0] ?? 0)
+            : (rawPos && typeof rawPos === 'object' ? Number((rawPos as Record<string, unknown>).x ?? 0) : 0);
+          const by = Array.isArray(rawPos)
+            ? Number(rawPos[1] ?? 0)
+            : (rawPos && typeof rawPos === 'object' ? Number((rawPos as Record<string, unknown>).y ?? 0) : 0);
+          const bw = typeof op.width === 'number' && Number.isFinite(op.width) ? op.width : 1120;
+          const bh = typeof op.height === 'number' && Number.isFinite(op.height) ? op.height : 568;
+          if (Number.isFinite(bx) && Number.isFinite(by) && bw > 0 && bh > 0) {
+            geoBox = { x: bx, y: by, w: bw, h: bh };
+          }
+        }
         return `
 // Native D3 Natural Earth geographic map + great-circle routes
 if (typeof app.ensureHeavyLoaded === 'function') {
@@ -8628,12 +8696,15 @@ if (!app.mapSystem) {
 const __gp = ${JSON.stringify(gmParams)};
 const __gmPrefix = ${JSON.stringify(gmPrefix)};
 const __gmDur = ${gmDur};
+const __geoBox = ${JSON.stringify(geoBox)};
 const __gmAt = Math.max(0, Number.isFinite(Number(__gp.at)) ? Number(__gp.at) : 0.08);
-const __rawRegion = String(__gp.region || 'north_atlantic').trim().toLowerCase().replace(/[\s-]+/g, '_');
+const __rawRegion = String(__gp.region || 'north_atlantic').trim().toLowerCase().replace(/[\\s-]+/g, '_');
 const __regionAliases = {
   trans_pacific: 'pacific',
   pacific_rim: 'pacific',
   pacific_ocean: 'pacific',
+  north_america: 'americas',
+  asia: 'asia_pacific',
   apac: 'asia_pacific',
   east_asia: 'asia_pacific',
   atlantic: 'north_atlantic',
@@ -8655,25 +8726,34 @@ const __presets = {
 };
 const __preset = __presets[__region] || __presets.north_atlantic;
 const __mapId = String(__gp.mapId || __preset.mapId || 'worldHighRes');
-const __proj = String(__gp.projection || __preset.projection || 'naturalEarth');
+const __rawProjInput = String(__gp.projection || __preset.projection || 'naturalEarth');
+const __rawProj = __rawProjInput === 'natural_earth' ? 'naturalEarth' : __rawProjInput;
+const __proj = __rawProj;
+const __rawStyle = String(__gp.style || 'editorial');
+const __isEditorial = __rawStyle === 'editorial';
+const __isLightAtlas = __rawStyle === 'light_atlas' || __gp.isLight === true || __gp.register === 'editorial_light' || __gp.register === 'minimal' || __gp.theme === 'light_ivory' || (__isEditorial && /^#(f|e|d)/i.test(String(__gp.oceanColor || __gp.bg || '')));
+const __loadStyle = __isLightAtlas ? 'light' : (__isEditorial ? 'editorial' : 'dark');
 const __styles = {
-  fill: String(__gp.landColor || __gp.fillColor || '#1b2c44'),
-  stroke: String(__gp.strokeColor || 'rgba(148,184,218,0.52)'),
-  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : 1.1,
+  fill: String(__gp.landColor || __gp.fillColor || (__isLightAtlas ? '#e7e1d5' : (__isEditorial ? '#1e2f4a' : '#1b2c44'))),
+  stroke: String(__gp.strokeColor || (__isLightAtlas ? '#78716c' : (__isEditorial ? 'rgba(186,214,242,0.68)' : 'rgba(148,184,218,0.52)'))),
+  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : (__isEditorial ? 1.4 : 1.1),
 };
 if (__gp.basemapFill) __styles.basemapFill = String(__gp.basemapFill);
 const __loadOpts = {
   projection: __proj,
-  style: String(__gp.style || 'dark'),
+  style: __loadStyle,
   styles: __styles,
   interactive: false,
   selectable: false,
-  showOcean: __gp.showOcean !== undefined ? !!__gp.showOcean : (!!__preset.showOcean || !!__gp.oceanColor),
+  showOcean: __gp.showOcean !== undefined ? !!__gp.showOcean : (!!__preset.showOcean || (!!__gp.oceanColor && !__gp._chromeEmitted)),
   showGraticule: __gp.showGraticule !== undefined ? __gp.showGraticule : true,
-  padding: Number.isFinite(Number(__gp.padding)) ? Number(__gp.padding) : 0.02,
-  quality: String(__gp.quality || 'standard'),
+  padding: Number.isFinite(Number(__gp.padding)) ? Number(__gp.padding) : 0.04,
+  quality: String(__gp.quality || 'professional'),
+  labelFontSize: Number.isFinite(Number(__gp.labelFontSize)) ? Math.max(15, Number(__gp.labelFontSize)) : 15,
+  simplifyTolerance: Number.isFinite(Number(__gp.simplifyTolerance)) ? Number(__gp.simplifyTolerance) : 0,
 };
 if (__gp.oceanColor) __loadOpts.oceanColor = String(__gp.oceanColor);
+else if (__isLightAtlas && !__gp._chromeEmitted) __loadOpts.oceanColor = '#f5f1e8';
 if (__gp.fitBounds !== undefined) __loadOpts.fitBounds = __gp.fitBounds;
 else if (__preset.fitBounds !== undefined && !__gp.center && !__gp.scale) __loadOpts.fitBounds = __preset.fitBounds;
 if (__gp.center) __loadOpts.center = __gp.center;
@@ -8696,7 +8776,25 @@ try {
   }
   if (!__loaded) throw __mapErr;
 }
-if (app.mapSystem.mapGroup && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
+const __cs = app.getCanvasSize ? app.getCanvasSize() : { width: 1280, height: 720 };
+const __cW = __cs.width || 1280;
+const __cH = __cs.height || 720;
+let __boxScale = 1, __boxOffX = 0, __boxOffY = 0;
+if (__geoBox && app.mapSystem.mapGroup && typeof paper !== 'undefined') {
+  __boxScale = Math.min(__geoBox.w / __cW, __geoBox.h / __cH);
+  __boxOffX = __geoBox.x + (__geoBox.w - __cW * __boxScale) * 0.5;
+  __boxOffY = __geoBox.y + (__geoBox.h - __cH * __boxScale) * 0.5;
+  const __mg = app.mapSystem.mapGroup;
+  __mg.applyMatrix = true;
+  __mg.scaling = new paper.Point(__boxScale, __boxScale);
+  __mg.position = new paper.Point(__boxOffX + (__cW * __boxScale) * 0.5, __boxOffY + (__cH * __boxScale) * 0.5);
+  const __clipRect = new paper.Path.Rectangle(new paper.Rectangle(__geoBox.x, __geoBox.y, __geoBox.w, __geoBox.h));
+  const __clipGrp = new paper.Group({ children: [__clipRect, __mg], clipped: true });
+  if (paper.project && paper.project.activeLayer && paper.project.activeLayer.children) {
+    const __frame = paper.project.activeLayer.children.find((it) => it && it.data && it.data.name === __gmPrefix + '-frame');
+    if (__frame) __clipGrp.insertAbove(__frame);
+  }
+} else if (app.mapSystem.mapGroup && !__gp._chromeEmitted && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
   app.mapSystem.mapGroup.bringToFront();
 }
 const __created = [];
@@ -8748,16 +8846,21 @@ if (__gp.highlightRegions) {
   }
 }
 
-const __cs = app.getCanvasSize ? app.getCanvasSize() : { width: 1280, height: 720 };
-const __cW = __cs.width || 1280;
-const __cH = __cs.height || 720;
-const __accent = String(__gp.accent || '#22d3ee');
+const __stageX = __geoBox ? __geoBox.x : 0;
+const __stageY = __geoBox ? __geoBox.y : 0;
+const __stageW = __geoBox ? __geoBox.w : __cW;
+const __stageH = __geoBox ? __geoBox.h : __cH;
+const __accent = String(__gp.accent || (__isLightAtlas ? '#0f766e' : '#22d3ee'));
 const __fontFamily = String(__gp.fontFamily || 'Inter, sans-serif');
+const __inkPrimary = __isLightAtlas ? '#18181b' : '#f8fafc';
+const __inkMuted = __isLightAtlas ? '#52525b' : '#cbd5e1';
+const __haloFill = __isLightAtlas ? 'rgba(250,247,242,0.88)' : 'rgba(2,6,23,0.78)';
+const __haloBorder = __isLightAtlas ? '#d6d3d1' : 'rgba(148,184,218,0.28)';
 
-if (typeof __gp.title === 'string' && __gp.title) {
+if (!__gp._chromeEmitted && typeof __gp.title === 'string' && __gp.title) {
   __addItem('text', {
-    x: 48, y: 36, content: __gp.title, fontSize: 28, fontWeight: 'bold', letterSpacing: 1.5,
-    color: '#f8fafc', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    x: 48, y: 36, content: __gp.title, fontSize: 30, fontWeight: '800', letterSpacing: 1.5,
+    color: __inkPrimary, fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
     opacity: 0, name: __gmPrefix + '-title',
   }, [
     { time: 0, properties: { opacity: 0 } },
@@ -8765,10 +8868,10 @@ if (typeof __gp.title === 'string' && __gp.title) {
     { time: Math.min(__gmDur, __gmAt + 0.35), properties: { opacity: 1 }, easing: 'easeOut' },
   ]);
 }
-if (typeof __gp.subtitle === 'string' && __gp.subtitle) {
+if (!__gp._chromeEmitted && typeof __gp.subtitle === 'string' && __gp.subtitle) {
   __addItem('text', {
-    x: 48, y: 70, content: __gp.subtitle, fontSize: 13,
-    color: '#94a3b8', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    x: 48, y: 72, content: __gp.subtitle, fontSize: 15,
+    color: __inkMuted, fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
     opacity: 0, name: __gmPrefix + '-sub',
   }, [
     { time: 0, properties: { opacity: 0 } },
@@ -8820,6 +8923,35 @@ const __defaultRoutesMap = {
     { from: 'NYC', to: 'LISBON', color: '#fbbf24' },
     { from: 'DUBLIN', to: 'LISBON', color: '#f472b6' },
   ],
+  pacific: [
+    { from: 'TYO', to: 'SFO', color: __accent },
+    { from: 'SFO', to: 'SYD', color: '#fbbf24' },
+    { from: 'TYO', to: 'SYD', color: '#f472b6' },
+  ],
+  europe: [
+    { from: 'LON', to: 'FRA', color: __accent },
+    { from: 'FRA', to: 'MAD', color: '#fbbf24' },
+    { from: 'LON', to: 'MAD', color: '#f472b6' },
+  ],
+  americas: [
+    { from: 'NYC', to: 'MIA', color: __accent },
+    { from: 'MIA', to: 'GRU', color: '#fbbf24' },
+    { from: 'NYC', to: 'GRU', color: '#f472b6' },
+  ],
+  asia_pacific: [
+    { from: 'SIN', to: 'TYO', color: __accent },
+    { from: 'TYO', to: 'SYD', color: '#fbbf24' },
+    { from: 'SIN', to: 'SYD', color: '#f472b6' },
+  ],
+  world: [
+    { from: 'NYC', to: 'LON', color: __accent },
+    { from: 'LON', to: 'TYO', color: '#fbbf24' },
+    { from: 'NYC', to: 'TYO', color: '#f472b6' },
+  ],
+  usa: [
+    { from: 'SFO', to: 'ORD', color: __accent },
+    { from: 'ORD', to: 'NYC', color: '#fbbf24' },
+  ],
 };
 const __rawHubs = Array.isArray(__gp.hubs) ? __gp.hubs : (__defaultHubsMap[__region] || __defaultHubsMap.world);
 const __hubMap = new Map();
@@ -8828,7 +8960,9 @@ const __projPt = (lon, lat) => {
     const xy = app.mapSystem.geoToCanvas([lon, lat]);
     if (!xy || !isFinite(xy[0]) || !isFinite(xy[1])) return null;
     if (app.mapSystem.isOnNearHemisphere && !app.mapSystem.isOnNearHemisphere([lon, lat])) return null;
-    return [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
+    const px = __geoBox ? (__boxOffX + xy[0] * __boxScale) : xy[0];
+    const py = __geoBox ? (__boxOffY + xy[1] * __boxScale) : xy[1];
+    return [Math.round(px * 100) / 100, Math.round(py * 100) / 100];
   } catch (_) { return null; }
 };
 __rawHubs.forEach((h, hi) => {
@@ -8986,15 +9120,23 @@ __rawRoutes.forEach((r, ri) => {
   if (r && typeof r.label === 'string' && r.label) {
     const mid = pts[Math.floor(pts.length / 2)];
     const lTime = Math.round(Math.min(__gmDur - 0.1, tEnd - 0.25) * 1000) / 1000;
-    __addItem('text', {
-      x: mid[0], y: Math.max(24, mid[1] - 14), content: r.label,
-      fontSize: 12, fontWeight: 'bold', color: rCol, fontFamily: __fontFamily,
-      anchor: 'center', justification: 'center', opacity: 0, name: __gmPrefix + '-rlbl-' + ri,
-    }, [
+    const rlW = Math.max(64, String(r.label).length * 9 + 18);
+    const rlY = Math.max(28, mid[1] - 16);
+    const rlKfs = [
       { time: 0, properties: { opacity: 0 } },
       { time: Math.max(0.05, lTime - 0.18), properties: { opacity: 0 } },
-      { time: lTime, properties: { opacity: 0.95 }, easing: 'easeOut' },
-    ]);
+      { time: lTime, properties: { opacity: 0.96 }, easing: 'easeOut' },
+    ];
+    __addItem('rectangle', {
+      x: mid[0], y: rlY, width: rlW, height: 22, cornerRadius: 11,
+      fillColor: __haloFill, strokeColor: __haloBorder, strokeWidth: 1,
+      opacity: 0, name: __gmPrefix + '-rlbg-' + ri,
+    }, rlKfs);
+    __addItem('text', {
+      x: mid[0], y: rlY, content: r.label,
+      fontSize: 13, fontWeight: 'bold', color: rCol, fontFamily: __fontFamily,
+      anchor: 'center', justification: 'center', opacity: 0, name: __gmPrefix + '-rlbl-' + ri,
+    }, rlKfs);
   }
 });
 
@@ -9030,39 +9172,48 @@ __hubMap.forEach((h) => {
     { time: tH, properties: { opacity: 0 } },
     { time: Math.min(__gmDur, tH + 0.25), properties: { opacity: 1 }, easing: 'easeOut' },
   ]);
-  const side = (h && h.labelAlign) ? String(h.labelAlign) : (hx < __cW * 0.42 ? 'left' : 'right');
+  const side = (h && h.labelAlign) ? String(h.labelAlign) : (hx < (__stageX + __stageW * 0.42) ? 'left' : 'right');
   const lx = side === 'left'
-    ? Math.max(48, Math.min(__cW - 48, Math.round(hx - 14)))
+    ? Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx - 14)))
     : side === 'right'
-      ? Math.max(48, Math.min(__cW - 48, Math.round(hx + 14)))
-      : Math.max(48, Math.min(__cW - 48, Math.round(hx)));
+      ? Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx + 14)))
+      : Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx)));
   const ly = side === 'top'
-    ? Math.max(32, Math.min(__cH - 36, Math.round(hy - 26)))
+    ? Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy - 26)))
     : side === 'bottom'
-      ? Math.max(32, Math.min(__cH - 36, Math.round(hy + 14)))
-      : Math.max(32, Math.min(__cH - 36, Math.round(hy - 9)));
+      ? Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy + 14)))
+      : Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy - 9)));
   const hj = side === 'left' ? 'right' : (side === 'right' ? 'left' : 'center');
   const ha = side === 'left' ? 'top-right' : (side === 'right' ? 'top-left' : 'center');
   const fadeKfs = [
     { time: 0, properties: { opacity: 0 } },
-    { time: Math.min(__gmDur - 0.1, tH + 0.06), properties: { opacity: 0 } },
-    { time: Math.min(__gmDur, tH + 0.3), properties: { opacity: 1 }, easing: 'easeOut' },
+    { time: Math.min(__gmDur - 0.1, tH + 0.04), properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, tH + 0.28), properties: { opacity: 1 }, easing: 'easeOut' },
   ];
-  __addItem('text', {
-    x: lx, y: ly, content: h.label, fontSize: 14, fontWeight: 'bold', letterSpacing: 1.1,
-    color: '#f8fafc', fontFamily: __fontFamily,
-    shadowColor: '#020617', shadowBlur: 6,
-    anchor: ha, justification: hj,
-    opacity: 0, name: __gmPrefix + '-hl-' + hi,
-  }, fadeKfs);
   const __subTxt = h.sub || ((Number.isFinite(h.lat) && Number.isFinite(h.lon) && __gp.autoCoords !== false)
     ? (Math.abs(h.lat).toFixed(1) + '°' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '°' + (h.lon >= 0 ? 'E' : 'W'))
     : '');
+  const __lblW = Math.max(82, Math.max(String(h.label).length * 10, String(__subTxt || '').length * 7.2) + 22);
+  const __pillH = __subTxt ? 42 : 26;
+  const __pillCx = side === 'left' ? Math.round(lx - __lblW * 0.5 + 8) : (side === 'right' ? Math.round(lx + __lblW * 0.5 - 8) : lx);
+  const __pillCy = Math.round(ly + __pillH * 0.5 - 3);
+  __addItem('rectangle', {
+    x: __pillCx, y: __pillCy, width: __lblW, height: __pillH, cornerRadius: 7,
+    fillColor: __haloFill, strokeColor: __haloBorder, strokeWidth: 1,
+    opacity: 0, name: __gmPrefix + '-hlbg-' + hi,
+  }, fadeKfs);
+  __addItem('text', {
+    x: lx, y: ly, content: h.label, fontSize: 15, fontWeight: 'bold', letterSpacing: 1.0,
+    color: __inkPrimary, fontFamily: __fontFamily,
+    shadowColor: __isLightAtlas ? 'rgba(255,255,255,0.6)' : '#020617', shadowBlur: 4,
+    anchor: ha, justification: hj,
+    opacity: 0, name: __gmPrefix + '-hl-' + hi,
+  }, fadeKfs);
   if (__subTxt) {
     __addItem('text', {
-      x: lx, y: ly + 17, content: __subTxt, fontSize: 11,
-      color: '#cbd5e1', fontFamily: __fontFamily,
-      shadowColor: '#020617', shadowBlur: 5,
+      x: lx, y: ly + 19, content: __subTxt, fontSize: 12,
+      color: __inkMuted, fontFamily: __fontFamily,
+      shadowColor: __isLightAtlas ? 'rgba(255,255,255,0.6)' : '#020617', shadowBlur: 3,
       anchor: ha, justification: hj,
       opacity: 0, name: __gmPrefix + '-hs-' + hi,
     }, fadeKfs);
@@ -9081,9 +9232,9 @@ if (__gp.showBasinLabel !== false) {
   const __basinTxt = String(__gp.basinLabel || __basinNames[__region] || '');
   if (__basinTxt) {
     __addItem('text', {
-      x: Math.round(__cW * 0.5), y: Math.round(__cH * 0.56),
+      x: Math.round(__stageX + __stageW * 0.5), y: Math.round(__stageY + __stageH * 0.56),
       content: __basinTxt, fontSize: 22, fontWeight: 'bold', letterSpacing: 9,
-      color: 'rgba(148,184,218,0.16)', fontFamily: __fontFamily,
+      color: __isLightAtlas ? 'rgba(24,24,27,0.12)' : 'rgba(148,184,218,0.16)', fontFamily: __fontFamily,
       anchor: 'center', justification: 'center',
       opacity: 0, name: __gmPrefix + '-basin',
     }, [
@@ -9098,11 +9249,11 @@ if (__gp.showGraticuleLabels !== false) {
   const __tickLon = (__region === 'pacific' || __region === 'asia_pacific') ? 175 : (__region === 'usa' ? -98 : -20);
   [45, 30, 0, -30].forEach((__latTick, __ti) => {
     const __pt = __projPt(__tickLon, __latTick);
-    if (!__pt || __pt[1] < 96 || __pt[1] > __cH - 36) return;
+    if (!__pt || __pt[1] < __stageY + 24 || __pt[1] > __stageY + __stageH - 24) return;
     const __lbl = __latTick === 0 ? '0° EQ' : (Math.abs(__latTick) + '°' + (__latTick > 0 ? 'N' : 'S'));
     __addItem('text', {
-      x: 16, y: Math.round(__pt[1]), content: __lbl, fontSize: 10,
-      color: 'rgba(148,163,184,0.42)', fontFamily: __fontFamily,
+      x: __stageX + 16, y: Math.round(__pt[1]), content: __lbl, fontSize: 12,
+      color: __isLightAtlas ? 'rgba(82,82,91,0.55)' : 'rgba(148,163,184,0.48)', fontFamily: __fontFamily,
       anchor: 'left', justification: 'left',
       opacity: 0, name: __gmPrefix + '-grat-' + __ti,
     }, [

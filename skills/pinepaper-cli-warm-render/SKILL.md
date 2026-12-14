@@ -1,6 +1,6 @@
 ---
 name: pinepaper-cli-warm-render
-description: "High-throughput CLI batch rendering (--warm Chrome daemon, 10-bit HEVC, single-call macros & contact sheets)."
+description: "CLI batch rendering (--warm daemon, compose_graph patterns, register rules, single-pass MP4 + contact sheet)."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -10,33 +10,20 @@ metadata:
 
 # PinePaper CLI Warm Render
 
-## Workflow & Batch Format
+## Workflow & Registers
 1. Opt: `pinepaper_set_toolkit` (`toolkit:"lane"`, `load: ["pinepaper_capture_frames"]`).
-2. 1 macro+6-15 accents (glow,shadow,bloom<=0.25/vignette,fontWeight:"800"). Alive 1.5s-3.8s.
-3. Draft (~2s): `pinepaper-mcp render scene.batch.json --sheet-only -o sheet.png`.
-4. Final: `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o out.mp4 --sheet sheet.png`.
+2. Use `compose_graph` (`register`: `editorial_light`/`minimal` `#faf7f2` vs `editorial_dark`/`technical`/`ambient`, `margin:48`, `gap:24`, 3-6 `components`: `header`,`kpi_tile`,`series_plot`,`table_grid`,`pad_matrix`,`knob_bank`,`geo_stage`,`silk_field`) or macros (`geo_map`,`compare_slide`,`hardware_panel`,`silk_waves`,`kpi_card`,`chart`). Pair container+text entrances; sustain Phase-2 motion `2.0-4.0s` (`time_expression` `property`: `x|y|rotation|opacity|scale`).
+3. SINGLE-PASS RENDER: Run ONE `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o output.mp4 --sheet sheet.png --json` directly (returns `diagnostics`: `overlapCount`, `clippedIds`, `heroMotionPct`, `frozenAfterSec`).
+4. Inspect `sheet.png` + `diagnostics` once; re-render ONLY if `overlapCount > 0` or a visible defect exists.
 
-## Templates
+## Patterns
 ```json
-{"operations":[{"type":"set_canvas_size","width":1280,"height":720},{"type":"set_background","backgroundColor":"#0b132b"},
+{"operations":[{"type":"set_canvas_size","width":1280,"height":720},
+{"type":"compose_graph","register":"editorial_light","margin":48,"gap":24,"components":[{"name":"h","componentType":"header","slot":"header","title":"Velocity"},{"name":"k","componentType":"kpi_tile","slot":"left","label":"P99","value":14.2,"unit":"ms"},{"name":"p","componentType":"series_plot","slot":"right","title":"RPS","xLabels":["09","12"],"series":[{"name":"RPS","values":[18,68],"endpointBadge":true}]}]},
+{"type":"compare_slide","layout":"editorial_table","theme":"light_ivory","params":{"title":"VS","columns":[{"title":"A","bullets":["x"]},{"title":"B","bullets":["y"]}],"callout":"+3x"}},
+{"type":"hardware_panel","params":{"title":"SEQ","knobs":6,"pads":64,"callouts":["VCO","FLT"]}},
+{"type":"geo_map","region":"pacific","projection":"equirectangular","style":"editorial","params":{"title":"ROUTES"}},
+{"type":"silk_waves","variant":"hairline_filaments","params":{"strands":6,"ripples":4,"bokeh":8}},
 {"type":"kpi_card","position":[60,120],"params":{"label":"K","value":99,"viz":{"type":"ring","percent":99}}},
-{"type":"chart","position":[60,330],"params":{"xLabels":["0","9"],"series":[{"values":[4,9]}]}},
-{"type":"compare_slide","params":{"title":"VS","columns":[{"title":"A","bullets":["x"]},{"title":"B","bullets":["y"]}],"callout":"+19%"}},
-{"type":"hardware_panel","params":{"title":"SEQ","knobs":6,"pads":64}},
-{"type":"step_cards","params":{"steps":[{"title":"1"},{"title":"2"}]}},
-{"type":"parametric_plot","params":{"preset":"damped_oscillator"}},
-{"type":"hud_meter","params":{"headline":"LVL 42","badge":"x12"}},
-{"type":"flow_diagram","params":{"nodes":[{"label":"A"},{"label":"B"}]}},
-{"type":"ui_transition","params":{"fromCard":{"title":"A"},"toCard":{"title":"B"}}},
-{"type":"sequence_diagram","params":{"actors":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"messages":[{"from":"a","to":"b","label":"Q"}]}},
-{"type":"spotlight_card","params":{"title":"T","callout":"GO","steps":[{"title":"A"}]}},
-{"type":"quote_card","params":{"title":"FLOW"}},
-{"type":"icon_morph","params":{"stages":["cloud","check"]}},
-{"type":"geo_map","params":{"region":"pacific","hubs":[{"id":"T","lon":139.7,"lat":35.7},{"id":"L","lon":-118.2,"lat":34.1}],"routes":[{"from":"T","to":"L"}]}},
-{"type":"character_rig","params":{"preset":"owl","style":"clockwork"}},
-{"type":"gear_mechanism","params":{"planets":3}},
-{"type":"mechanism_3d","preset":"open_differential","theme":"blueprint_cyan"},
-{"type":"silk_waves","params":{"strands":5,"ripples":2,"bokeh":10}},
-{"type":"lower_third","params":{"title":"NAME","subtitle":"ROLE"}},
-{"type":"wordmark","position":[104,240],"params":{"text":"VERO","layout":"editorial"}}]}
+{"type":"mechanism_3d","preset":"open_differential","theme":"blueprint_cyan"}]}
 ```

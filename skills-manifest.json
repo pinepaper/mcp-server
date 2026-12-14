@@ -27,9 +27,9 @@
       "bytes": 1637
     },
     "pinepaper-cli-warm-render": {
-      "hash": "cbfe0d80b34f727c",
+      "hash": "aa2d599dd4b992eb",
       "files": 1,
-      "bytes": 2576
+      "bytes": 2442
     },
     "pinepaper-design-review-and-accessibility": {
       "hash": "17a1fe0cad2e5096",
@@ -57,9 +57,9 @@
       "bytes": 1253
     },
     "pinepaper-maps-and-geodata": {
-      "hash": "40ab701b4107fdd4",
+      "hash": "0855a78d69330da4",
       "files": 1,
-      "bytes": 1149
+      "bytes": 1610
     },
     "pinepaper-masks-and-image-compositing": {
       "hash": "f2325673cd4f0594",
@@ -72,9 +72,9 @@
       "bytes": 1315
     },
     "pinepaper-motion-graphics-batch": {
-      "hash": "8d4e50fdb517d695",
+      "hash": "672608e56ea36336",
       "files": 1,
-      "bytes": 1985
+      "bytes": 2204
     },
     "pinepaper-physics-and-interactive-games": {
       "hash": "910ba72eaa88cafc",

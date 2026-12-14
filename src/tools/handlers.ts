@@ -24,7 +24,7 @@ import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases, normalizeBatchTimelineOps } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
-import { auditBatchDesignDepth } from './craft-audit.js';
+import { auditBatchDesignDepth, inspectBatchDesignDepth } from './craft-audit.js';
 import {
   CreateItemInputSchema,
   ModifyItemInputSchema,
@@ -3204,6 +3204,451 @@ export async function handleToolCall(
   return result;
 }
 
+export interface BatchInlineDiagnostics {
+  overlapCount: number;
+  clippedIds: string[];
+  heroMotionPct: number;
+  frozenAfterSec: number | null;
+}
+
+const VERIFY_CANVAS_PRESETS: Record<string, [number, number]> = {
+  'instagram-post': [1080, 1080],
+  'instagram-story': [1080, 1920],
+  tiktok: [1080, 1920],
+  'youtube-thumbnail': [1280, 720],
+  'full-hd-1080p': [1920, 1080],
+  'twitter-post': [1200, 675],
+};
+
+function macroPrefixOf(name: string): string | null {
+  const idx = name.indexOf('-');
+  return idx > 0 ? name.slice(0, idx) : null;
+}
+
+export function computeStaticBatchDiagnostics(
+  ops: ReadonlyArray<Record<string, unknown>>,
+  durationSec = 4,
+): BatchInlineDiagnostics {
+  let canvasW = 1280;
+  let canvasH = 720;
+  for (const op of ops) {
+    if (!op || typeof op !== 'object' || op.type !== 'set_canvas_size') continue;
+    const preset = typeof op.preset === 'string' ? VERIFY_CANVAS_PRESETS[op.preset] : undefined;
+    if (preset) {
+      [canvasW, canvasH] = preset;
+    } else {
+      const w = Number(op.width);
+      const h = Number(op.height);
+      if (Number.isFinite(w) && w >= 100) canvasW = w;
+      if (Number.isFinite(h) && h >= 100) canvasH = h;
+    }
+  }
+
+  interface BoxItem {
+    slot: string;
+    name: string;
+    itemType: string;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    area: number;
+    moving: boolean;
+    visible: boolean;
+  }
+
+  const items: BoxItem[] = [];
+  const bySlot = new Map<string, BoxItem>();
+  const byName = new Map<string, BoxItem>();
+  let slotCounter = 0;
+  let hasContinuous = false;
+  let hasGeoOrShader = false;
+  let maxAnimEnd = 0;
+
+  const markTargetMoving = (ref: unknown, continuous: boolean, endSec: number) => {
+    if (continuous) hasContinuous = true;
+    if (Number.isFinite(endSec) && endSec > maxAnimEnd) maxAnimEnd = endSec;
+    if (typeof ref !== 'string') return;
+    if (ref.includes('*')) {
+      const re = new RegExp('^' + ref.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+      for (const it of items) {
+        if (re.test(it.name)) it.moving = true;
+      }
+      return;
+    }
+    const found = bySlot.get(ref) ?? byName.get(ref);
+    if (found) found.moving = true;
+  };
+
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue;
+    const t = String(op.type || '');
+    const props = (op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)
+      ? op.properties
+      : {}) as Record<string, unknown>;
+
+    if (t === 'geo_map') {
+      hasGeoOrShader = true;
+      hasContinuous = true;
+      maxAnimEnd = Math.max(maxAnimEnd, Number(op.duration ?? durationSec));
+      continue;
+    }
+    if (t === 'group') {
+      slotCounter++;
+      continue;
+    }
+    if (t === 'create') {
+      const merged = { ...op, ...props } as Record<string, unknown>;
+      const itemType = String(op.itemType || '');
+      const slot = `$${slotCounter++}`;
+      const name = typeof merged.name === 'string' && merged.name ? merged.name : (typeof merged.id === 'string' && merged.id ? merged.id : slot);
+      const wRaw = Number(merged.width);
+      const hRaw = Number(merged.height);
+      if (itemType === 'shader') {
+        hasGeoOrShader = true;
+        hasContinuous = true;
+        continue;
+      }
+      const isFullBackdrop = itemType === 'rectangle' && Number.isFinite(wRaw) && Number.isFinite(hRaw) && wRaw >= canvasW * 0.9 && hRaw >= canvasH * 0.9;
+      if (isFullBackdrop) continue;
+
+      let pos: { x: number; y: number } | null = null;
+      if (Array.isArray(op.position) && op.position.length >= 2) {
+        const x = Number(op.position[0]);
+        const y = Number(op.position[1]);
+        if (Number.isFinite(x) && Number.isFinite(y)) pos = { x, y };
+      } else if (op.position && typeof op.position === 'object') {
+        const pObj = op.position as Record<string, unknown>;
+        const x = Number(pObj.x);
+        const y = Number(pObj.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) pos = { x, y };
+      }
+
+      let boxW = Number.isFinite(wRaw) && wRaw > 0 ? wRaw : 40;
+      let boxH = Number.isFinite(hRaw) && hRaw > 0 ? hRaw : 40;
+      if (itemType === 'circle') {
+        const r = Number(merged.radius ?? 20);
+        boxW = boxH = Number.isFinite(r) && r > 0 ? r * 2 : 40;
+      } else if (itemType === 'ellipse') {
+        const rx = Number(merged.radiusX ?? (Number.isFinite(wRaw) ? wRaw * 0.5 : 30));
+        const ry = Number(merged.radiusY ?? (Number.isFinite(hRaw) ? hRaw * 0.5 : 20));
+        boxW = rx * 2;
+        boxH = ry * 2;
+      } else if (itemType === 'text') {
+        const fs = Number(merged.fontSize ?? 18);
+        const content = String(merged.content ?? '');
+        const maxW = Number(merged.maxWidth);
+        boxW = Number.isFinite(maxW) && maxW > 0 ? maxW : Math.min(canvasW * 0.9, Math.max(24, content.length * fs * 0.48));
+        boxH = Math.max(12, fs * 1.25);
+      }
+
+      const cx0 = pos?.x ?? canvasW * 0.5;
+      const cy0 = pos?.y ?? canvasH * 0.5;
+      const anchor = String(merged.anchor ?? 'center');
+      let cx = cx0;
+      let cy = cy0;
+      if (anchor === 'top-left') { cx = cx0 + boxW * 0.5; cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'top-right') { cx = cx0 - boxW * 0.5; cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'bottom-left') { cx = cx0 + boxW * 0.5; cy = cy0 - boxH * 0.5; }
+      else if (anchor === 'bottom-right') { cx = cx0 - boxW * 0.5; cy = cy0 - boxH * 0.5; }
+      else if (anchor === 'left') { cx = cx0 + boxW * 0.5; }
+      else if (anchor === 'right') { cx = cx0 - boxW * 0.5; }
+      else if (anchor === 'top') { cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'bottom') { cy = cy0 - boxH * 0.5; }
+
+      let left = cx - boxW * 0.5;
+      let right = cx + boxW * 0.5;
+      let top = cy - boxH * 0.5;
+      let bottom = cy + boxH * 0.5;
+
+      if (itemType === 'line') {
+        const from = Array.isArray(merged.from) ? merged.from : null;
+        const to = Array.isArray(merged.to) ? merged.to : null;
+        if (from && to && from.length >= 2 && to.length >= 2) {
+          const fx = Number(from[0]), fy = Number(from[1]);
+          const tx = Number(to[0]), ty = Number(to[1]);
+          if (pos === null && (fx < 0 || fy < 0 || tx < 0 || ty < 0)) {
+            // Local centered line geometry moved into canvas bounds by keyframe_animate
+            boxW = Math.max(4, Math.abs(tx - fx));
+            boxH = Math.max(4, Math.abs(ty - fy));
+            left = canvasW * 0.5 - boxW * 0.5;
+            right = canvasW * 0.5 + boxW * 0.5;
+            top = canvasH * 0.5 - boxH * 0.5;
+            bottom = canvasH * 0.5 + boxH * 0.5;
+          } else {
+            left = Math.min(fx, tx);
+            right = Math.max(fx, tx);
+            top = Math.min(fy, ty);
+            bottom = Math.max(fy, ty);
+            boxW = Math.max(4, right - left);
+            boxH = Math.max(4, bottom - top);
+          }
+        }
+      } else if (itemType === 'path' && pos === null && Array.isArray(merged.segments) && merged.segments.length > 0) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const seg of merged.segments) {
+          const pt = Array.isArray(seg) ? seg : (seg && typeof seg === 'object' && Array.isArray((seg as { point?: unknown }).point) ? (seg as { point: unknown[] }).point : null);
+          if (pt && pt.length >= 2) {
+            const sx = Number(pt[0]), sy = Number(pt[1]);
+            if (Number.isFinite(sx) && Number.isFinite(sy)) {
+              if (sx < minX) minX = sx;
+              if (sy < minY) minY = sy;
+              if (sx > maxX) maxX = sx;
+              if (sy > maxY) maxY = sy;
+            }
+          }
+        }
+        if (Number.isFinite(minX)) {
+          left = minX;
+          right = maxX;
+          top = minY;
+          bottom = maxY;
+          boxW = Math.max(4, maxX - minX);
+          boxH = Math.max(4, maxY - minY);
+        }
+      }
+
+      const hasInlineMotion = Boolean(
+        merged.animationType ||
+        merged.ambientHold ||
+        merged.sustain ||
+        merged.counter ||
+        (Array.isArray(op.keyframes) && op.keyframes.length >= 2),
+      );
+      if (merged.animationType || merged.ambientHold || merged.sustain || merged.counter) {
+        hasContinuous = true;
+      }
+      if (Array.isArray(op.keyframes) && op.keyframes.length >= 2) {
+        const lastT = Number((op.keyframes[op.keyframes.length - 1] as Record<string, unknown>)?.time ?? 0);
+        if (Number.isFinite(lastT)) maxAnimEnd = Math.max(maxAnimEnd, lastT);
+      }
+
+      const box: BoxItem = {
+        slot,
+        name,
+        itemType,
+        left,
+        top,
+        right,
+        bottom,
+        area: Math.max(1, boxW * boxH),
+        moving: hasInlineMotion,
+        visible: merged.visible !== false && merged.opacity !== 0,
+      };
+      items.push(box);
+      bySlot.set(slot, box);
+      if (name !== slot) byName.set(name, box);
+      continue;
+    }
+
+    if (t === 'create_many' && Array.isArray(op.items)) {
+      const startSlot = slotCounter;
+      slotCounter += op.items.length;
+      if (Number(op.duration) > 0) {
+        maxAnimEnd = Math.max(maxAnimEnd, Number(op.duration));
+        if (op.loop === true) hasContinuous = true;
+      }
+      for (let i = 0; i < op.items.length; i++) {
+        const slot = `$${startSlot + i}`;
+        const box: BoxItem = {
+          slot,
+          name: typeof op.name === 'string' ? `${op.name}-${i}` : slot,
+          itemType: String(op.itemType || 'circle'),
+          left: 0,
+          top: 0,
+          right: 16,
+          bottom: 16,
+          area: 256,
+          moving: Number(op.duration) > 0,
+          visible: true,
+        };
+        bySlot.set(slot, box);
+        byName.set(box.name, box);
+      }
+      continue;
+    }
+
+    if (t === 'keyframe_animate') {
+      const offset = Number(op.timeOffset ?? 0);
+      const tOff = Number.isFinite(offset) ? offset : 0;
+      let kEnd = 0;
+      let changes = false;
+      if (Array.isArray(op.keyframes) && op.keyframes.length >= 2) {
+        for (let ki = 1; ki < op.keyframes.length; ki++) {
+          const prev = op.keyframes[ki - 1] as Record<string, unknown>;
+          const cur = op.keyframes[ki] as Record<string, unknown>;
+          if (JSON.stringify(prev?.properties ?? {}) !== JSON.stringify(cur?.properties ?? {})) {
+            changes = true;
+            const tm = Number(cur?.time);
+            if (Number.isFinite(tm)) kEnd = Math.max(kEnd, tm + tOff);
+          }
+        }
+      }
+      const keysObj = op.keys as Record<string, unknown> | undefined;
+      if (keysObj && Array.isArray(keysObj.time) && keysObj.time.length >= 2) {
+        changes = true;
+        const tm = Number(keysObj.time[keysObj.time.length - 1]);
+        if (Number.isFinite(tm)) kEnd = Math.max(kEnd, tm + tOff);
+      }
+      if (changes) {
+        const cont = op.loop === true || kEnd >= Math.max(2.8, durationSec * 0.78);
+        markTargetMoving(op.itemId, cont, kEnd);
+      }
+      continue;
+    }
+
+    if (t === 'timeline' && Array.isArray(op.tweens)) {
+      const defDur = Number((op.defaults as Record<string, unknown> | undefined)?.duration ?? 0.5);
+      for (const rawTw of op.tweens) {
+        if (!rawTw || typeof rawTw !== 'object') continue;
+        const tw = rawTw as Record<string, unknown>;
+        const atNum = Number(tw.at ?? tw.delay ?? 0);
+        const durNum = Number(tw.duration ?? defDur);
+        const end = (Number.isFinite(atNum) ? atNum : 0) + (Number.isFinite(durNum) ? durNum : 0.5);
+        const repeat = Number(tw.repeat);
+        const cont = repeat === -1 || (Number.isFinite(repeat) && repeat > 0) || tw.yoyo === true || end >= Math.max(2.8, durationSec * 0.78);
+        const targets = Array.isArray(tw.to) ? tw.to : [tw.to];
+        for (const tgt of targets) markTargetMoving(tgt, cont, end);
+      }
+      continue;
+    }
+
+    if (t === 'relation') {
+      markTargetMoving(op.sourceId, true, durationSec);
+      continue;
+    }
+
+    if (t === 'pattern') {
+      hasContinuous = true;
+      maxAnimEnd = Math.max(maxAnimEnd, durationSec);
+    }
+  }
+
+  const clippedIds: string[] = [];
+  for (const it of items) {
+    if (it.left < -2 || it.top < -2 || it.right > canvasW + 2 || it.bottom > canvasH + 2) {
+      if (!clippedIds.includes(it.name) && clippedIds.length < 12) clippedIds.push(it.name);
+    }
+  }
+
+  let overlapCount = 0;
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i]!;
+    if (!a.visible || a.itemType === 'line') continue;
+    for (let j = i + 1; j < items.length; j++) {
+      const b = items[j]!;
+      if (!b.visible || b.itemType === 'line') continue;
+      const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ix <= 8 || iy <= 8) continue;
+      const interArea = ix * iy;
+      const smallerArea = Math.min(a.area, b.area);
+      const largerArea = Math.max(a.area, b.area);
+      const largerIsContainer = (a.area >= b.area ? a : b).itemType !== 'text';
+      if (largerIsContainer && largerArea >= smallerArea * 1.4 && interArea >= smallerArea * 0.7) {
+        continue;
+      }
+      const pA = macroPrefixOf(a.name);
+      const pB = macroPrefixOf(b.name);
+      if (pA && pA === pB && a.itemType !== 'text' && b.itemType !== 'text') continue;
+      if (a.itemType === 'text' || b.itemType === 'text' || interArea >= smallerArea * 0.2) {
+        overlapCount++;
+      }
+    }
+  }
+
+  const totalFgArea = items.reduce((s, it) => s + it.area, 0);
+  const movingFgArea = items.reduce((s, it) => s + (it.moving ? it.area : 0), 0);
+  const heroMotionPct = items.length > 0
+    ? Math.min(100, Math.round((movingFgArea / Math.max(1, totalFgArea)) * 100))
+    : (hasGeoOrShader ? 100 : 0);
+
+  const depthSummary = inspectBatchDesignDepth(ops, durationSec);
+  const effectiveContinuous = hasContinuous || depthSummary.hasPhase2Motion || maxAnimEnd >= durationSec * 0.85;
+  const frozenAfterSec = effectiveContinuous
+    ? null
+    : (maxAnimEnd > 0 ? Number(maxAnimEnd.toFixed(2)) : 0);
+
+  return {
+    overlapCount,
+    clippedIds,
+    heroMotionPct,
+    frozenAfterSec,
+  };
+}
+
+async function computeInlineBatchDiagnostics(
+  ops: ReadonlyArray<Record<string, unknown>>,
+  durationSec: number,
+  options: HandlerOptions,
+  exportSummary?: Record<string, unknown>,
+): Promise<BatchInlineDiagnostics> {
+  const diag = computeStaticBatchDiagnostics(ops, durationSec);
+  const execMode = options.executionMode ?? getExecutionMode();
+  if (execMode !== 'code' && options.executeInBrowser) {
+    const controller = (options.browserController ?? peekBrowserController()) as {
+      connected?: boolean;
+      executeCode?: (code: string, screenshot: boolean, opts: { bypassGovernor: boolean }) => Promise<{ success: boolean; result?: unknown }>;
+    } | null;
+    if (controller?.connected && typeof controller.executeCode === 'function') {
+      try {
+        const probeCode = `(function() {
+  var all = (typeof app !== 'undefined' && app.itemRegistry && app.itemRegistry.getAll) ? app.itemRegistry.getAll() : [];
+  var sz = (typeof app !== 'undefined' && app.getCanvasSize) ? app.getCanvasSize() : { width: 1280, height: 720 };
+  var cw = Number(sz && sz.width) || 1280, ch = Number(sz && sz.height) || 720;
+  var clippedIds = [];
+  var texts = [];
+  for (var i = 0; i < all.length; i++) {
+    var e = all[i];
+    var it = e && (e.item || e);
+    if (!it || it.visible === false || !it.bounds) continue;
+    var b = it.bounds;
+    if (b.width >= cw * 0.9 && b.height >= ch * 0.9) continue;
+    var id = String((it.data && (it.data.name || it.data.registryId)) || e.id || ('item_' + i));
+    if (b.x < -2 || b.y < -2 || (b.x + b.width) > cw + 2 || (b.y + b.height) > ch + 2) {
+      if (clippedIds.indexOf(id) === -1 && clippedIds.length < 12) clippedIds.push(id);
+    }
+    if ((e.type === 'text' || it.className === 'PointText') && it.opacity !== 0) {
+      texts.push({ x: b.x, y: b.y, r: b.x + b.width, bot: b.y + b.height });
+    }
+  }
+  var textOverlapCount = 0;
+  for (var a = 0; a < texts.length; a++) {
+    for (var c = a + 1; c < texts.length; c++) {
+      var ix = Math.min(texts[a].r, texts[c].r) - Math.max(texts[a].x, texts[c].x);
+      var iy = Math.min(texts[a].bot, texts[c].bot) - Math.max(texts[a].y, texts[c].y);
+      if (ix > 8 && iy > 8) textOverlapCount++;
+    }
+  }
+  return { __ppVerifyProbe: true, clippedIds: clippedIds, textOverlapCount: textOverlapCount };
+})();`;
+        const probe = await controller.executeCode(probeCode, false, { bypassGovernor: true });
+        const pr = probe?.success && probe.result && typeof probe.result === 'object'
+          ? (probe.result as Record<string, unknown>)
+          : null;
+        if (pr && pr.__ppVerifyProbe === true && Array.isArray(pr.clippedIds)) {
+          const merged = new Set(diag.clippedIds);
+          for (const id of pr.clippedIds) {
+            if (typeof id === 'string' && merged.size < 12) merged.add(id);
+          }
+          diag.clippedIds = [...merged];
+          if (typeof pr.textOverlapCount === 'number' && pr.textOverlapCount > diag.overlapCount) {
+            diag.overlapCount = pr.textOverlapCount;
+          }
+        }
+      } catch {
+        /* best-effort live probe; keep static diagnostics */
+      }
+    }
+  }
+
+  const frozenOut = exportSummary?.frozenOutput as { frozenAt?: unknown } | undefined;
+  if (frozenOut && typeof frozenOut.frozenAt === 'number' && Number.isFinite(frozenOut.frozenAt)) {
+    diag.frozenAfterSec = frozenOut.frozenAt;
+  }
+  return diag;
+}
+
 async function handleToolCallInner(
   toolName: string,
   args: Record<string, unknown>,
@@ -5979,8 +6424,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        // Optional single-round-trip export after batch succeeds with 0 failures
-        if (input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError) {
+        // Optional single-round-trip export and/or inline verification diagnostics after batch succeeds with 0 failures
+        const wantsExport = Boolean(input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError);
+        const wantsVerify = input.verify === true && !batchResult.isError;
+        if (wantsExport || wantsVerify) {
           const first = batchResult.content?.[0];
           let parsedReply: Record<string, unknown> | null = null;
           let failedCount = 0;
@@ -5992,40 +6439,54 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             } catch { /* non-JSON reply */ }
           }
           if (failedCount === 0) {
-            const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
-              ...options,
-              saveToFile: true,
-              staleBuildChecked: true,
-            });
-            const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
-              ? expRes.structuredContent
-              : undefined) as Record<string, unknown> | undefined;
-            const exportSummary = expRes.isError
-              ? {
-                success: false,
-                error: expRes.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed',
-              }
-              : {
-                success: true,
-                ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
-                ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
-                ...(sc?.format !== undefined ? { format: sc.format } : {}),
-                ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
-                ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
-                ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
-                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
-                ...(sc?.video ? { video: sc.video } : {}),
-              };
+            const expDur = Number((input.export as Record<string, unknown> | undefined)?.duration ?? 4);
+            let exportSummary: Record<string, unknown> | undefined;
+            if (wantsExport && input.export) {
+              const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
+                ...options,
+                saveToFile: true,
+                staleBuildChecked: true,
+              });
+              const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
+                ? expRes.structuredContent
+                : undefined) as Record<string, unknown> | undefined;
+              exportSummary = expRes.isError
+                ? {
+                  success: false,
+                  error: expRes.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed',
+                }
+                : {
+                  success: true,
+                  ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
+                  ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
+                  ...(sc?.format !== undefined ? { format: sc.format } : {}),
+                  ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
+                  ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
+                  ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
+                  ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
+                  ...(sc?.video ? { video: sc.video } : {}),
+                };
+              if (expRes.isError) batchResult.isError = true;
+            }
+
             const craftHints = auditBatchDesignDepth(
               expanded as ReadonlyArray<Record<string, unknown>>,
-              Number((input.export as Record<string, unknown>)?.duration ?? 4),
+              expDur,
             );
-            if (expRes.isError) batchResult.isError = true;
+            const diagnostics = await computeInlineBatchDiagnostics(
+              expanded as ReadonlyArray<Record<string, unknown>>,
+              expDur,
+              options,
+              exportSummary,
+            );
             if (parsedReply) {
               const target = (parsedReply.result && typeof parsedReply.result === 'object'
                 ? parsedReply.result
                 : parsedReply) as Record<string, unknown>;
-              target.export = exportSummary;
+              if (exportSummary) {
+                target.export = exportSummary;
+              }
+              target.diagnostics = diagnostics;
               if (craftHints.length > 0) {
                 target.craftHints = craftHints;
               }
@@ -6034,6 +6495,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   ? JSON.stringify(parsedReply, null, 2)
                   : JSON.stringify(parsedReply);
               }
+            } else if (wantsVerify) {
+              batchResult.content = [
+                ...(batchResult.content ?? []),
+                { type: 'text' as const, text: JSON.stringify({ diagnostics, ...(craftHints.length > 0 ? { craftHints } : {}) }) },
+              ];
             }
           }
         }

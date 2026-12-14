@@ -2607,6 +2607,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
   'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d', 'silk_waves',
+  'compose_graph', 'component',
   'timeline', 'pattern',
 ]).describe('Type of batch operation');
 
@@ -2721,6 +2722,52 @@ export const AgentBatchOperationSchema = z.object({
     startTime: z.number().optional(),
     endTime: z.number().optional(),
   }).nullable().optional().describe('pattern: active time window in seconds'),
+  // Component-driven Design-Graph ops (compose_graph / component)
+  register: z.enum(['editorial_light', 'editorial_dark', 'technical', 'minimal', 'ambient']).optional().describe('compose_graph / component: design register preset'),
+  palette: z.object({
+    bg: z.string().optional(),
+    surface: z.string().optional(),
+    text: z.string().optional(),
+    muted: z.string().optional(),
+    accent: z.string().optional(),
+    accent2: z.string().optional(),
+  }).optional().describe('compose_graph / component: design palette tokens { bg, surface, text, muted, accent, accent2 }'),
+  typography: z.record(z.string(), z.unknown()).optional().describe('compose_graph / component: typography tokens { fontFamily, heroSize, bodySize, labelSize }'),
+  motionCadence: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe('compose_graph / component: choreography cadence preset or timing windows'),
+  components: z.array(z.record(z.string(), z.unknown())).optional().describe('compose_graph: typed reusable sub-components'),
+  componentType: z.enum([
+    'header', 'kpi_tile', 'series_plot', 'table_grid', 'pad_matrix', 'knob_bank', 'geo_stage', 'silk_field',
+    'flow_diagram', 'sequence_diagram', 'spotlight_card', 'ui_transition', 'diagram',
+  ]).optional().describe('component: typed reusable sub-component kind'),
+  slot: z.enum(['header', 'left', 'right', 'main', 'footer']).optional().describe('component: relative layout slot'),
+  relations: z.array(z.record(z.string(), z.unknown())).optional().describe('compose_graph / component: structural layout relations (below, beside, inside, centered_on)'),
+  gap: z.number().optional().describe('compose_graph / component: gap in px between sibling components'),
+  margin: z.number().optional().describe('compose_graph / component: safe outer canvas margin in px'),
+  layout: z.string().optional().describe('compose_graph / component / compare_slide: layout mode'),
+  variant: z.string().optional().describe('component / silk_waves: visual variant'),
+  region: z.string().optional().describe('geo_map: map region preset (world, north_atlantic, pacific, europe, north_america, asia, global, usa)'),
+  projection: z.string().optional().describe('geo_map: map projection (natural_earth, mercator, orthographic, equirectangular)'),
+  style: z.string().optional().describe('geo_map: atlas visual style (editorial, dark_atlas, light_atlas)'),
+  // Top-level macro convenience aliases (folded into params cleanly when callers omit params wrapper)
+  nodes: z.array(z.unknown()).optional().describe('flow_diagram: top-level nodes/stages alias'),
+  steps: z.array(z.unknown()).optional().describe('step_cards / flow_diagram: top-level steps alias'),
+  edges: z.array(z.unknown()).optional().describe('flow_diagram: optional connector edge specs'),
+  actors: z.array(z.unknown()).optional().describe('sequence_diagram: top-level actors alias'),
+  messages: z.array(z.unknown()).optional().describe('sequence_diagram: top-level messages alias'),
+  badge: z.string().optional().describe('spotlight_card / kpi_card / hud_meter: top-level badge alias'),
+  tags: z.array(z.unknown()).optional().describe('spotlight_card / step_cards: top-level tags alias'),
+  cta: z.string().optional().describe('spotlight_card / compare_slide: top-level CTA alias'),
+  cards: z.array(z.unknown()).optional().describe('step_cards / spotlight_card: top-level cards alias'),
+  columns: z.array(z.unknown()).optional().describe('compare_slide: top-level columns alias'),
+  series: z.array(z.unknown()).optional().describe('chart: top-level series alias'),
+  kpis: z.array(z.unknown()).optional().describe('compose_graph / dashboard: top-level kpis alias'),
+  routes: z.array(z.unknown()).optional().describe('geo_map / route_map: top-level routes alias'),
+  hubs: z.array(z.unknown()).optional().describe('geo_map / route_map: top-level hubs alias'),
+  strands: z.number().optional().describe('silk_waves: top-level strands alias'),
+  ripples: z.number().optional().describe('silk_waves: top-level ripples alias'),
+  pads: z.union([z.number(), z.boolean(), z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional().describe('hardware_panel / pad_matrix: top-level pads alias'),
+  knobs: z.union([z.number(), z.array(z.unknown())]).optional().describe('hardware_panel / knob_bank: top-level knobs alias'),
+  dryRun: z.boolean().optional().describe('batch op: optional dry-run flag'),
 }).passthrough().superRefine((op, ctx) => {
   if (op.type === 'set_canvas_size') {
     if (op.width !== undefined && op.width < 100) {
@@ -2856,6 +2903,7 @@ export const AgentBatchExecuteInputSchema = z.object({
   atomic: z.boolean().optional().default(true).describe('Rollback all operations on any failure'),
   verbose: z.boolean().optional().describe('Return one result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.'),
   skipValidation: z.boolean().optional().default(false).describe('Skip the ontology preflight that catches typos in itemType/relationType/effectType/generatorName before browser execution. Use only when intentionally passing experimental vocabulary values.'),
+  verify: z.boolean().optional().describe('Run fast inline layout and motion diagnostics (overlapCount, clippedIds, heroMotionPct, frozenAfterSec) and attach them to the batch reply.'),
 }).superRefine((val, ctx) => {
   if (val.operations === undefined && val.operationsFile === undefined) {
     ctx.addIssue({
@@ -3475,7 +3523,7 @@ export const MapIdSchema = z.enum(['world', 'worldHighRes', 'usa']).describe('Av
 export type MapId = z.infer<typeof MapIdSchema>;
 
 export const MapProjectionSchema = z.enum([
-  'mercator', 'equalEarth', 'naturalEarth', 'orthographic', 'albers', 'stereographic',
+  'mercator', 'equalEarth', 'naturalEarth', 'orthographic', 'albers', 'stereographic', 'equirectangular',
 ]).describe('Map projection types');
 
 export type MapProjection = z.infer<typeof MapProjectionSchema>;
