@@ -23,7 +23,12 @@ function slotsMade(op: Record<string, unknown>): number {
   switch (op.type) {
     case 'create':
     case 'group':
+    case 'import_image':
+    case 'import_svg':
+    case 'import_video':
       return 1;
+    case 'media':
+      return op.action === undefined || op.action === 'upload_video' ? 1 : 0;
     case 'ring':
       return Math.max(0, whole(op.count, 12));
     case 'grid':
@@ -40,7 +45,7 @@ function slotsMade(op: Record<string, unknown>): number {
 /** [path suffix, value] of every field of an op that names an item, so a `$N` in it can be checked. */
 function itemRefFields(op: Record<string, unknown>): Array<[string, unknown]> {
   const out: Array<[string, unknown]> = [];
-  for (const key of ['itemId', 'sourceId', 'targetId']) {
+  for (const key of ['itemId', 'sourceId', 'targetId', 'id', 'matteItemId', 'fromItemId', 'toItemId']) {
     if (op[key] !== undefined) out.push([key, op[key]]);
   }
   if (Array.isArray(op.itemIds)) op.itemIds.forEach((v, i) => out.push([`itemIds[${i}]`, v]));
@@ -81,7 +86,7 @@ export function findBadItemRefs(ops: ReadonlyArray<Record<string, unknown>>): Ba
         bad.push({
           path: `operations[${index}].${suffix}`,
           message:
-            `$${n} is item number ${n} THIS batch made (create and group ops are numbered, in op order, from $0), and it has made ${made} so far. `
+            `$${n} is item number ${n} THIS batch made (create, group, and import_* ops are numbered, in op order, from $0), and it has made ${made} so far. `
             + 'Put the ops that make it first, or pass the item id.',
         });
       }

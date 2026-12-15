@@ -700,8 +700,8 @@ SHADER (itemType 'shader') — a lit surface, drawn per pixel:
 - shader: 'water' (open sea, lit swell) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'room' (ray-marched room). Any other name is refused. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects applied to an item (apply_effect), not shader items.
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
-- shaderPalette: 0 day | 1 sunset | 2 night | 3 glacial | 4 golden-sunrise fjord
-- shaderSpeed: optional time multiplier (0 holds the shader still); shaderTint: "#rrggbb"; shaderHorizonColor / shaderMidColor / shaderDeepColor / shaderGlintColor (water colors); shaderOffsetX (-1..1) or shaderSunX (0..1) aligns the sun shimmer column; shaderStyle: "swell" for legacy pixel swell
+- shaderPalette: 0 day | 1 low sun | 2 night
+- shaderSpeed: optional time multiplier; shaderTint: "#rrggbb"; shaderHorizonColor / shaderMidColor / shaderDeepColor / shaderGlintColor (water colors); shaderOffsetX (-1..1) or shaderSunX (0..1) aligns the sun shimmer column; shaderStyle: "swell" for legacy pixel swell
 - behind: true draws it UNDER the vector art, which is what scenery needs —
   a sea the boats float ON rather than a sheen laid over them. Default false.
 - PATH flapping (itemType 'path'): pass flap: true | { speed?, amplitude?, phase? } on open/closed bird silhouettes to articulate wingtips smoothly per frame (never animate scaleY on birds, which collapses or flips them upside down).
@@ -2471,12 +2471,13 @@ VIDEO EDITING:
 MAKE ONE LIKE THIS — a reference video's FORMAT, never its content:
 - analyze_reference: { id, thumbnails? } — the uploaded reference clip (upload_video it first) → cuts (to the frame), shots (length, colours), pacing, beat, and card: the same facts as plain text. Read the card before planning.
 - remake_from_reference: { texts, duration?, clear? } — builds a new piece on the last analysed reference: one card per shot, cut at its cut times, in each shot's colours, the headline popping on its beats. texts are YOUR words, one per shot. Nothing of the footage, its words or its sound is copied; the reference clip stays in the project muted. One undo step.
+- inspect_asset: { url } — read local image/SVG/GIF/video metadata (width, height, aspect, hasAlpha, animated, frameCount, durationSec, palette) without launching Chrome or burning vision tokens.
 
 EXAMPLE: { action: 'upload_video', url: 'https://…/clip.mp4', scale: 0.5, timeOffset: 1 }`,
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference'], description: "Media action" },
+        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference', 'inspect_asset'], description: "Media action" },
         ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'sequence: the videos and images to place, in this order (item ids, media ids or names). Default: every video and image, in their current timeline order.' },
         imageSeconds: { type: 'number', exclusiveMinimum: 0, description: 'sequence: how long each image holds, in seconds.' },
         transition: { type: 'object', properties: { type: { type: 'string', enum: ['crossfade', 'dip'] }, seconds: { type: 'number', exclusiveMinimum: 0, maximum: 10 }, color: { type: 'string' } }, description: "add_transition: { type ('crossfade' default | 'dip'), seconds, color (dip) }." },
@@ -3708,14 +3709,16 @@ USE WHEN:
 - To discover which items SHOULD be related (labels on shapes, a badge on a card, stacked elements) but aren't
 - Before export, as a composition-quality gate
 
-PARAMS: { eps? (bounds-match tolerance px, default 4), cap? (max suggestions, default 20), only? ('edit'), withSource? (custom relation source, default false) }`,
+PARAMS: { eps? (bounds-match tolerance px, default 4), cap? (max suggestions, default 20), only? ('edit' | 'assets'), withSource? (custom relation source, default false), assetPaths? (local asset paths to inspect without Chrome), assetPath? (single local asset path) }`,
     inputSchema: {
       type: 'object',
       properties: {
         eps: { type: 'number', description: 'Bounds-match tolerance in px for structural-configuration detection (default 4).' },
         cap: { type: 'number', description: 'Max suggestions to return, ranked by confidence (default 20).' },
-        only: { type: 'string', enum: ['edit'], description: "'edit': return only the edit section (the ops that change this scene)." },
+        only: { type: 'string', enum: ['edit', 'assets'], description: "'edit': return only the edit section. 'assets': inspect assetPaths/assetPath without launching Chrome." },
         withSource: { type: 'boolean', description: "Include each custom relation's computeFunction / applyFunction source (default false)." },
+        assetPaths: { type: 'array', items: { type: 'string' }, description: 'Local asset file paths to inspect (dimensions, aspect, alpha, duration, palette) without launching Chrome.' },
+        assetPath: { type: 'string', description: 'Single local asset file path to inspect without launching Chrome.' },
       },
     },
   },
@@ -4417,7 +4420,7 @@ MODE 3 - HYBRID: Preset with keyframe override
 
 ANIMATION PRESETS:
 - wipeLeft/wipeRight/wipeUp/wipeDown: Directional reveals
-- iris/irisOut: Circle expands/shrinks from center
+- iris/irisOut: Circle expands/shrinks from center (or optional originX/originY / origin)
 - star/heart: Shape scales up
 - curtainHorizontal/curtainVertical: Opens from center
 - cinematic: Letterbox bars animate
@@ -4463,6 +4466,15 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
             easing: { type: 'string', enum: [...KEYFRAME_EASINGS], default: 'easeOut' },
             reversed: { type: 'boolean', description: 'Reverse animation (hide instead of reveal)', default: false },
             loop: { type: 'boolean', description: 'Loop the animation', default: false },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
         maskOptions: {
@@ -4471,6 +4483,15 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
           properties: {
             points: { type: 'number', description: 'Number of points (star mask)' },
             innerRadius: { type: 'number', description: 'Inner radius ratio (star mask)' },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
       },
@@ -4527,6 +4548,15 @@ PIVOT: a keyed rotation or scale turns the mask about the point it was drawn aro
           properties: {
             points: { type: 'number' },
             innerRadius: { type: 'number' },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
       },
@@ -9475,6 +9505,27 @@ EXAMPLE — Animated sky scene with timed reveals:
                 description: 'For create: position {x, y} or [x, y]',
               },
               properties: { type: 'object', description: 'For create/modify: item properties' },
+              attachTo: {
+                oneOf: [
+                  { type: 'string' },
+                  {
+                    type: 'object',
+                    properties: {
+                      target: { type: 'string' },
+                      offset: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                      inheritRotation: { type: 'boolean' },
+                      inherit_rotation: { type: 'boolean' },
+                      pivot: {
+                        oneOf: [
+                          { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                          { type: 'string' },
+                        ],
+                      },
+                    },
+                  },
+                ],
+                description: 'For create: attach item to parent via attached_to relation ({ target, offset?, inheritRotation?, pivot? } or target string).',
+              },
               itemId: { type: 'string', description: 'Target item ID or $N reference' },
               // Group (combine composite-object parts into one entity)
               itemIds: { type: 'array', items: { type: 'string' }, description: 'For group: item IDs or $N refs to combine into one entity (the parts of a composite object).' },
@@ -9596,7 +9647,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                   },
                 ],
               },
-              params: { type: 'object', description: 'Macro & pattern parameters. Macros (kpi_card, chart, cards, slides, panels, plots, diagrams, maps): position is the TOP-LEFT of the macro\'s width x height box, not its centre; omit it for the default layout. character_rig: position is the character\'s centre; gear_mechanism with no width: the gear\'s centre. Macros: kpi_card, chart, wordmark, flow_diagram, ridge_layer, parametric_plot, hud_meter, ui_transition, hardware_panel, step_cards, compare_slide, spotlight_card, emblem_reveal, lower_third, quote_card, icon_morph, geo_map, route_map, sequence_diagram, gear_mechanism, character_rig, silk_waves.' },
+              params: { type: 'object', description: 'Macro & pattern parameters. Macros: kpi_card, chart, wordmark, flow_diagram, ridge_layer, parametric_plot, hud_meter, ui_transition, hardware_panel, step_cards, compare_slide, spotlight_card, emblem_reveal, lower_third, quote_card, reels_captions, gallery_frame, icon_morph, geo_map, route_map, sequence_diagram, gear_mechanism, character_rig, silk_waves.' },
               window: {
                 type: ['object', 'null'],
                 properties: {
@@ -9607,6 +9658,22 @@ EXAMPLE — Animated sky scene with timed reveals:
                 },
                 description: 'For pattern: active time window in seconds',
               },
+              // Component-driven Design-Graph ops (compose_graph / component) & geo_map
+              register: { type: 'string' },
+              palette: { type: 'object' },
+              typography: { type: 'object' },
+              motionCadence: { type: 'string' },
+              components: { type: 'array' },
+              componentType: { type: 'string' },
+              slot: { type: 'string' },
+              relations: { type: 'array' },
+              gap: { type: 'number' },
+              margin: { type: 'number' },
+              layout: { type: 'string' },
+              variant: { type: 'string' },
+              region: { type: 'string' },
+              projection: { type: 'string' },
+              style: { type: 'string' },
             },
             required: ['type'],
             // Open, as the zod schema is (.passthrough()): a create op takes its
@@ -9652,6 +9719,10 @@ EXAMPLE — Animated sky scene with timed reveals:
         verbose: {
           type: 'boolean',
           description: 'One result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.',
+        },
+        verify: {
+          type: 'boolean',
+          description: 'Run fast inline layout & motion diagnostics (overlapCount, clippedIds, heroMotionPct, frozenAfterSec) and attach them to the reply.',
         },
       },
     },

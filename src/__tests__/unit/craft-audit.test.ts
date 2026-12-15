@@ -79,4 +79,55 @@ describe('auditBatchDesignDepth (universal design-depth lint)', () => {
     ];
     expect(auditBatchDesignDepth(chart11px, 4)).toEqual([]);
   });
+
+  it('is register-aware on editorial light canvases and flags EMPTY_SHELL_EARLY and LOW_CONTRAST', () => {
+    const editorialLight: Array<Record<string, unknown>> = [
+      { type: 'set_canvas_size', width: 1280, height: 720 },
+      { type: 'set_background', backgroundColor: '#faf7f2' },
+      { type: 'create', itemType: 'text', position: [64, 56], properties: { content: 'QUARTERLY BRIEF', fontSize: 44, fontWeight: '800', fillColor: '#18181b', anchor: 'top-left', name: 'hdr' } },
+      { type: 'create', itemType: 'text', position: [64, 114], properties: { content: 'Clean light editorial surfaces with crisp hairlines.', fontSize: 20, fillColor: '#3f3f46', anchor: 'top-left', name: 'sub' } },
+      { type: 'create', itemType: 'rectangle', position: [64, 168], properties: { width: 520, height: 220, fillColor: '#f3efe6', strokeColor: '#d6d3d1', strokeWidth: 1, anchor: 'top-left', opacity: 0, name: 'panel' } },
+      { type: 'create', itemType: 'text', position: [84, 192], properties: { content: 'Revenue +19%', fontSize: 22, fontWeight: '700', fillColor: '#18181b', anchor: 'top-left', opacity: 0, name: 'panel-txt' } },
+      { type: 'create', itemType: 'rectangle', position: [64, 420], properties: { width: 520, height: 2, fillColor: '#0284c7', anchor: 'top-left', opacity: 0, name: 'rule' } },
+      { type: 'keyframe_animate', itemId: '$2', keyframes: [{ time: 0.1, properties: { opacity: 0 } }, { time: 0.4, properties: { opacity: 1 } }] },
+      { type: 'keyframe_animate', itemId: '$3', keyframes: [{ time: 0.1, properties: { opacity: 0 } }, { time: 0.4, properties: { opacity: 1 } }] },
+      { type: 'keyframe_animate', itemId: '$4', keyframes: [{ time: 0.1, properties: { opacity: 0 } }, { time: 3.4, properties: { opacity: 1 } }] },
+    ];
+    const lightHints = auditBatchDesignDepth(editorialLight, 4);
+    expect(lightHints.some((h) => h.startsWith('FLAT_SURFACE:'))).toBe(false);
+    expect(lightHints.some((h) => h.startsWith('EMPTY_SHELL_EARLY:'))).toBe(false);
+    expect(lightHints.some((h) => h.startsWith('LOW_CONTRAST:'))).toBe(false);
+
+    // Delayed child text (>0.35s after container) triggers EMPTY_SHELL_EARLY; faint text triggers LOW_CONTRAST
+    const emptyShellAndLowContrast: Array<Record<string, unknown>> = [
+      { type: 'set_canvas_size', width: 1280, height: 720 },
+      { type: 'set_background', backgroundColor: '#faf7f2' },
+      { type: 'create', itemType: 'rectangle', position: [80, 140], properties: { width: 320, height: 120, fillColor: '#ffffff', strokeColor: '#d6d3d1', strokeWidth: 1, anchor: 'top-left', opacity: 0, name: 'box' } },
+      { type: 'create', itemType: 'text', position: [100, 170], properties: { content: 'Delayed faint label', fontSize: 18, fillColor: '#e5e7eb', anchor: 'top-left', opacity: 0, name: 'box-txt' } },
+      { type: 'keyframe_animate', itemId: '$0', keyframes: [{ time: 0.1, properties: { opacity: 0 } }, { time: 0.3, properties: { opacity: 1 } }] },
+      { type: 'keyframe_animate', itemId: '$1', keyframes: [{ time: 0.9, properties: { opacity: 0 } }, { time: 3.4, properties: { opacity: 1 } }] },
+    ];
+    const brokenHints = auditBatchDesignDepth(emptyShellAndLowContrast, 4);
+    expect(brokenHints.some((h) => h.startsWith('EMPTY_SHELL_EARLY:'))).toBe(true);
+    expect(brokenHints.some((h) => h.startsWith('LOW_CONTRAST:'))).toBe(true);
+  });
+
+  it('ignores swimlane/low-opacity overlays for empty shells and checks innermost container contrast', () => {
+    const ops: Array<Record<string, unknown>> = [
+      { type: 'set_canvas_size', width: 1280, height: 720 },
+      { type: 'set_background', backgroundColor: '#faf7f2' },
+      // Swimlane and low-opacity glow scrim should not trigger EMPTY_SHELL_EARLY
+      { type: 'create', itemType: 'rectangle', position: [80, 120], properties: { width: 900, height: 140, fillColor: '#e2e8f0', anchor: 'top-left', name: 'bg-lane-1' } },
+      { type: 'create', itemType: 'rectangle', position: [80, 300], properties: { width: 420, height: 160, fillColor: '#38bdf8', opacity: 0.12, anchor: 'top-left', name: 'soft-scrim' } },
+      { type: 'create', itemType: 'text', position: [120, 340], properties: { content: 'Delayed label over lane', fontSize: 18, fontWeight: 'bold', fillColor: '#0f172a', anchor: 'top-left', opacity: 0, name: 'lane-txt' } },
+      // Outer light card + inner dark pill + white text inside inner dark pill
+      { type: 'create', itemType: 'rectangle', position: [620, 120], properties: { width: 400, height: 220, fillColor: '#ffffff', anchor: 'top-left', opacity: 1, name: 'outer-card' } },
+      { type: 'create', itemType: 'rectangle', position: [650, 160], properties: { width: 160, height: 48, fillColor: '#0f172a', anchor: 'top-left', opacity: 1, name: 'inner-pill' } },
+      { type: 'create', itemType: 'text', position: [668, 174], properties: { content: 'DARK PILL BADGE', fontSize: 16, fontWeight: 'bold', fillColor: '#f8fafc', anchor: 'top-left', opacity: 1, name: 'pill-txt' } },
+      { type: 'keyframe_animate', itemId: 'lane-txt', keyframes: [{ time: 0.8, properties: { opacity: 0 } }, { time: 3.2, properties: { opacity: 1 } }] },
+    ];
+    const hints = auditBatchDesignDepth(ops, 4);
+    expect(hints.some((h) => h.startsWith('EMPTY_SHELL_EARLY:'))).toBe(false);
+    expect(hints.some((h) => h.startsWith('LOW_CONTRAST:'))).toBe(false);
+  });
 });

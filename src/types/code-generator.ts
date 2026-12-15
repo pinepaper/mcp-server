@@ -8,7 +8,7 @@
 import { compileChoreography } from '../tools/choreograph.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
-import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES, SHADER_ITEM_NAMES as ENGINE_SHADER_NAMES } from '../tools/engine-lists.js';
+import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES, SHADER_ITEM_NAMES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -17,15 +17,8 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
-/**
- * Shaders in the studio's table that a shader item does not draw: the studio marks them canvas-only (its
- * shader path returns nothing for them) and the cloud renderer has no port of them yet. Lift a name here
- * only once both draw it, or the item renders blank and the reply still says it was created.
- */
-export const SHADERS_NOT_DRAWN: readonly string[] = ['sunbeams', 'wave_field'];
-
-/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included, less SHADERS_NOT_DRAWN. */
-export const SHADER_ITEM_NAMES: readonly string[] = ENGINE_SHADER_NAMES.filter((n) => !SHADERS_NOT_DRAWN.includes(n));
+/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
+export { SHADER_ITEM_NAMES };
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -789,6 +782,55 @@ function generateRadialGeometryCode(
 })();`;
 }
 
+function parseCssRgbTuple(raw: string): [number, number, number] | null {
+  const s = raw.trim().toLowerCase();
+  const h6 = /^#([0-9a-f]{6})$/i.exec(s);
+  if (h6) {
+    return [parseInt(h6[1].slice(0, 2), 16), parseInt(h6[1].slice(2, 4), 16), parseInt(h6[1].slice(4, 6), 16)];
+  }
+  const h3 = /^#([0-9a-f]{3})$/i.exec(s);
+  if (h3) {
+    return [parseInt(h3[1][0] + h3[1][0], 16), parseInt(h3[1][1] + h3[1][1], 16), parseInt(h3[1][2] + h3[1][2], 16)];
+  }
+  const rgbM = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+  if (rgbM) {
+    return [
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[1])))),
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[2])))),
+      Math.max(0, Math.min(255, Math.round(Number(rgbM[3])))),
+    ];
+  }
+  const named: Record<string, [number, number, number]> = {
+    red: [255, 0, 0], blue: [0, 0, 255], green: [0, 128, 0], white: [255, 255, 255],
+    black: [0, 0, 0], yellow: [255, 255, 0], cyan: [0, 255, 255], magenta: [255, 0, 255],
+    orange: [255, 165, 0], purple: [128, 0, 128], coral: [255, 127, 80],
+  };
+  return named[s] ?? null;
+}
+
+function normalizeRadialGeometryStops(stops: Gradient['stops']): Gradient['stops'] {
+  const isTransparentStop = (c: string): boolean => {
+    const low = c.trim().toLowerCase();
+    return low === 'transparent' || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)$/.test(low);
+  };
+  return stops.map((s, idx) => {
+    if (!isTransparentStop(s.color)) return s;
+    for (let d = 1; d < stops.length; d++) {
+      const left = idx - d >= 0 ? stops[idx - d] : undefined;
+      if (left && !isTransparentStop(left.color)) {
+        const rgb = parseCssRgbTuple(left.color);
+        if (rgb) return { ...s, color: `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)` };
+      }
+      const right = idx + d < stops.length ? stops[idx + d] : undefined;
+      if (right && !isTransparentStop(right.color)) {
+        const rgb = parseCssRgbTuple(right.color);
+        if (rgb) return { ...s, color: `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)` };
+      }
+    }
+    return s;
+  });
+}
+
 /**
  * Generate Paper.js gradient code for a fill color
  */
@@ -799,10 +841,13 @@ function generateGradientCode(
   propertyName: 'fillColor' | 'strokeColor' = 'fillColor'
 ): string {
   const { type, stops, origin, destination, angle } = gradient as Gradient & { angle?: number };
-  const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
-
   const geometry = type === 'radial' && !origin && !destination ? radialGeometryOf(gradient) : null;
-  if (geometry) return generateRadialGeometryCode(geometry, stopsCode, itemVarName, position, propertyName);
+  if (geometry) {
+    const geoStops = normalizeRadialGeometryStops(stops);
+    const geoStopsCode = geoStops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
+    return generateRadialGeometryCode(geometry, geoStopsCode, itemVarName, position, propertyName);
+  }
+  const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
 
   if (type === 'radial') {
     // A RADIAL CORE BELONGS ON THE ITEM, NOT ON THE NUMBER ASKED FOR. The
@@ -892,6 +937,31 @@ function generateShadowCode(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * Normalize origin / originX / originY in mask options into canonical { originX, originY }.
+ */
+export function normalizeMaskOriginOptions(raw: Record<string, unknown> | undefined | null): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, unknown> = { ...raw };
+  if (out.origin !== undefined) {
+    const o = out.origin;
+    if (Array.isArray(o) && o.length >= 2) {
+      const ox = Number(o[0]);
+      const oy = Number(o[1]);
+      if (out.originX === undefined && Number.isFinite(ox)) out.originX = ox;
+      if (out.originY === undefined && Number.isFinite(oy)) out.originY = oy;
+    } else if (o && typeof o === 'object') {
+      const obj = o as { x?: unknown; y?: unknown };
+      const ox = Number(obj.x);
+      const oy = Number(obj.y);
+      if (out.originX === undefined && Number.isFinite(ox)) out.originX = ox;
+      if (out.originY === undefined && Number.isFinite(oy)) out.originY = oy;
+    }
+    delete out.origin;
+  }
+  return out;
 }
 
 /**
@@ -1178,19 +1248,47 @@ function generateCreateItemCode(
         return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
+    // Map short optical/shader aliases onto canonical shader* keys ONLY for shader/field items
+    // so itemType === 'path' (and pathOriginAnchor) is never touched.
+    const renderParams: Record<string, unknown> = { ...params };
+    const SHADER_SHORT_ALIASES: ReadonlyArray<readonly [string, string]> = [
+      ['originX', 'shaderOriginX'],
+      ['originY', 'shaderOriginY'],
+      ['angle', 'shaderAngle'],
+      ['spread', 'shaderSpread'],
+      ['feather', 'shaderFeather'],
+      ['falloff', 'shaderFalloff'],
+      ['length', 'shaderLength'],
+      ['coreColor', 'shaderCoreColor'],
+      ['rayColor', 'shaderRayColor'],
+      ['speed', 'shaderSpeed'],
+      ['intensity', 'shaderIntensity'],
+      ['color', 'shaderColor'],
+    ];
+    for (const [shortKey, canonicalKey] of SHADER_SHORT_ALIASES) {
+      if (renderParams[canonicalKey] === undefined && renderParams[shortKey] !== undefined) {
+        renderParams[canonicalKey] = renderParams[shortKey];
+      }
+    }
+    if (typeof blendMode === 'string' && renderParams.blendMode === undefined) {
+      renderParams.blendMode = blendMode;
+    }
     const plate: Record<string, unknown> = {
       x: position.x,
       y: position.y,
-      width: (params.width as number) ?? 200,
-      height: (params.height as number) ?? 200,
-      fillColor: (params.fillColor as string) ?? (params.fill as string) ?? '#334155',
+      width: (renderParams.width as number) ?? 200,
+      height: (renderParams.height as number) ?? 200,
+      fillColor: (renderParams.fillColor as string) ?? (renderParams.fill as string) ?? '#334155',
     };
-    if (params.id) plate.id = params.id;
-    if (params.opacity != null) plate.opacity = params.opacity;
+    if (renderParams.id) plate.id = renderParams.id;
+    if (renderParams.name) plate.name = renderParams.name;
+    if (renderParams.opacity != null) plate.opacity = renderParams.opacity;
+    if (typeof blendMode === 'string') plate.blendMode = blendMode;
     return `
 // ${oneLine(itemType)} — a render-time surface: a plate tagged with what to draw over it.
 const item = app.create('rectangle', ${JSON.stringify(plate, null, 2)});
-if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.data.renderParams = ${JSON.stringify(params)}; }
+if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.data.renderParams = ${JSON.stringify(renderParams)}; }
+${typeof blendMode === 'string' ? `if (item) item.blendMode = ${jsLiteral(blendMode)};` : ''}
 // The snippet's value is its last statement's, which was the assignment above:
 // the caller got renderParams back and no itemId to address the item by.
 // ONE outer paren pair: the governor's wrapTrailingReturn reads a top-level
@@ -2568,6 +2666,42 @@ export function relationSpecProblem(relationType: unknown, params: unknown, ...t
     return inner ? `the ${String(p.type)} it adds: ${inner.replace(/params\./g, 'params.params.')}` : null;
   }
   return null;
+}
+
+/**
+ * Normalize lowercase mathematical constants (`pi` -> `PI`, `tau` -> `TAU`) when used as standalone identifiers
+ * (not preceded or followed by `.` as in `Math.pi`) so valid math formulas work seamlessly while invalid JS refs remain rejected.
+ */
+function normalizeExpressionFormula(expr: string): string {
+  let out = '';
+  for (let i = 0; i < expr.length;) {
+    const c = expr[i];
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(expr[i + 1] ?? ''))) {
+      let j = i + 1;
+      while (j < expr.length && /[0-9.]/.test(expr[j])) j++;
+      if (/[eE]/.test(expr[j] ?? '') && /[0-9+-]/.test(expr[j + 1] ?? '')) { j += 2; while (j < expr.length && /[0-9]/.test(expr[j])) j++; }
+      out += expr.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i + 1;
+      while (j < expr.length && /[A-Za-z0-9_]/.test(expr[j])) j++;
+      const name = expr.slice(i, j);
+      const prevDot = i > 0 && expr[i - 1] === '.';
+      const nextDot = expr[j] === '.';
+      if (!prevDot && !nextDot) {
+        if (name === 'pi') { out += 'PI'; i = j; continue; }
+        if (name === 'tau') { out += 'TAU'; i = j; continue; }
+      }
+      out += name;
+      i = j;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
 }
 
 /**
@@ -5574,6 +5708,13 @@ export class PinePaperCodeGenerator {
 })();`.trim();
     }
 
+    if (validated.relationType === 'time_expression' && validated.params && typeof (validated.params as Record<string, unknown>).expression === 'string') {
+      validated.params = {
+        ...validated.params,
+        expression: normalizeExpressionFormula(String((validated.params as Record<string, unknown>).expression)),
+      } as typeof validated.params;
+    }
+
     {
       const problem = relationSpecProblem(validated.relationType, validated.params, validated.targetId);
       if (problem) return `(function() { return { success: false, relationType: ${jsLiteral(validated.relationType)}, error: ${jsLiteral(problem)} }; })();`;
@@ -6058,10 +6199,7 @@ return { success: true, itemId, changes: _r.changes, position: { x: ${position.x
 `.trim();
     }
 
-    return `
-// Error: No SVG source provided
-throw new Error('Either svgString or url must be provided');
-`.trim();
+    return `(function() { throw new Error('Either svgString or url must be provided'); })()`;
   }
 
   /**
@@ -7473,7 +7611,13 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       // and leave the second five without keyframes. A `group` MAKES an item
       // (the group), so it claims a slot too: [create, create, group,
       // keyframe_animate "$2"] keys the group.
-      const claimsItemSlot = op.type === 'create' || op.type === 'group';
+      const claimsItemSlot =
+        op.type === 'create' ||
+        op.type === 'group' ||
+        op.type === 'import_image' ||
+        op.type === 'import_svg' ||
+        op.type === 'import_video' ||
+        (op.type === 'media' && ((op as Record<string, unknown>).action === undefined || (op as Record<string, unknown>).action === 'upload_video'));
       // The item this op acts on, for a failure's itemId: its own id field, else what its result names.
       const o = op as Record<string, unknown>;
       const opItem = [o.itemId, o.targetId, o.sourceId, o.id].find((v) => typeof v === 'string') ?? null;
@@ -7724,13 +7868,17 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
         }
         const srcRef = batchRef(op.sourceId);
         const tgtRef = batchRef(op.targetId);
-        const relOpts = JSON.stringify(op.relationOptions || {});
-        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId);
+        const rawRelOpts = (op.relationOptions && typeof op.relationOptions === 'object' ? op.relationOptions : {}) as Record<string, unknown>;
+        const normRelOpts = String(op.relationType) === 'time_expression' && typeof rawRelOpts.expression === 'string'
+          ? { ...rawRelOpts, expression: normalizeExpressionFormula(rawRelOpts.expression) }
+          : rawRelOpts;
+        const relOpts = JSON.stringify(normRelOpts);
+        const fireIf = relationSpecProblem(op.relationType, normRelOpts, op.targetId);
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
         const stepGuard = (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
           // An easing name the studio lacks, as pinepaper_add_relation refuses it.
-          + relationEasingGuardJs(op.relationType, op.relationOptions);
+          + relationEasingGuardJs(op.relationType, normRelOpts);
         if (fireIf) return `
 throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
 `;
@@ -7768,7 +7916,7 @@ if (!app.getItemById(__members[0].id)) throw new Error('Source not found: ' + __
           // that list; one relation per item would give each a set of one, so every disc would take slot 0 (all at phase 0,
           // all on the angle-0 point of the ring). Bound once, on the first match, with the matches as members.
           const rel = String(op.relationType);
-          const relParams = (op.relationOptions ?? {}) as Record<string, unknown>;
+          const relParams = normRelOpts;
           if (glob && op.update !== true && COLLECTION_RELATIONS.has(rel)) {
             // ring_forming centres on the source's own bounds by default, and the source is a member that
             // moves: the centre is fixed at the members' centre as bound, unless a target or center was given.
@@ -7794,7 +7942,7 @@ if (!ok) {
   const __why = ${relationRefusalReasonJs(type)};
   return { success: false, relationType: ${type}, sourceIds: [__ids[0]], error: 'the studio refused the ' + ${type} + ' relation over ' + __ids.length + ' members — nothing was bound' + (__why ? ': ' + __why : '.') };
 }
-return { success: true, relationType: ${type}, bound: [__ids[0]], members: __ids, count: __ids.length, targetId${ringCentre ? ', center: __p.center' : ''}${relationOptionFields(op.relationType, op.relationOptions, 'optionWarning', ['members'])} };
+return { success: true, relationType: ${type}, bound: [__ids[0]], members: __ids, count: __ids.length, targetId${ringCentre ? ', center: __p.center' : ''}${relationOptionFields(op.relationType, normRelOpts, 'optionWarning', ['members'])} };
 `;
           }
           return `
@@ -7818,7 +7966,7 @@ if (!__done.length) {
   const __why = ${op.update === true ? `'no ' + ${type} + ' relation is bound from ' + __failed.join(', ') + (targetId === null ? '' : ' to ' + targetId) + ' to change: bind it first (a relation op without update)'` : relationRefusalReasonJs(type)};
   return { success: false, relationType: ${type}, sourceIds: __failed, error: ${op.update === true ? '__why' : `'the studio refused the ' + ${type} + ' relation for ' + __failed.join(', ') + ' — nothing was bound' + (__why ? ': ' + __why : '.')`} };
 }
-return { success: true, relationType: ${type}, ${op.update === true ? 'updated' : 'bound'}: __done, targetId${glob ? ', count: __members.length' : ''}${relationOptionFields(op.relationType, op.relationOptions, 'optionWarning', ['index', 'count', 'pattern'])}, ...(__failed.length ? { failed: __failed, warning: __failed.length + ' of ' + __members.length + ' were not ${op.update === true ? 'changed' : 'bound'}: ' + __failed.join(', ') } : {}) };
+return { success: true, relationType: ${type}, ${op.update === true ? 'updated' : 'bound'}: __done, targetId${glob ? ', count: __members.length' : ''}${relationOptionFields(op.relationType, normRelOpts, 'optionWarning', ['index', 'count', 'pattern'])}, ...(__failed.length ? { failed: __failed, warning: __failed.length + ' of ' + __members.length + ' were not ${op.update === true ? 'changed' : 'bound'}: ' + __failed.join(', ') } : {}) };
 `;
         }
         return `
@@ -7839,7 +7987,7 @@ if (!relationId) {
   return { success: false, relationId: false, sourceId, targetId, relationType: ${JSON.stringify(op.relationType)},
     error: 'the studio refused the ' + ${JSON.stringify(op.relationType)} + ' relation between ' + sourceId + ' and ' + targetId + ' — nothing was bound' + (__why ? ': ' + __why : '.') };
 }
-const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify(String(op.relationType))}${relationOptionFields(op.relationType, op.relationOptions, 'warning')} };
+const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify(String(op.relationType))}${relationOptionFields(op.relationType, normRelOpts, 'warning')} };
 ${EV_MERGE_JS('__reply')}
 return __reply;
 `;
@@ -7982,7 +8130,7 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
 ${clearPriorGradCode}
 if (typeof app.setBackgroundColor === 'function') app.setBackgroundColor('transparent');
 if (!(typeof app.createWorld3D === 'function') || !(typeof app.addWorldMechanicalMesh === 'function') || !(typeof app.addWorldGroup === 'function') || !(typeof app.setWorldKinematicDriver === 'function')) {
-  return { success: false, error: 'mechanism_3d needs a studio with 3D mechanical parts (app.addWorldMechanicalMesh), and this one has none; nothing was drawn.' };
+  return { success: false, error: 'mechanism_3d requires a studio build with World3D MechanicalMeshes' };
 }
 await app.createWorld3D('studio', { character: false });
 const _w3 = app._world3d;
@@ -8283,8 +8431,6 @@ const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCa
       // A studio whose exports crop the world through the live view draws the world where projectToCanvas says, so the
       // point is used as is.
       if (app.capabilities && app.capabilities.world3dExportCropsThroughLiveView === true) return _p;
-      // Studios that cropped through the export's pinned view shifted the world by (viewSize - artboard) / 2. The check
-      // below happened to skip them in headless runs; there the leaders are left out and the result says so.
       // A studio whose exports crop the world to the frame needs no correction: the projected point is where it lands,
       // provided the 3D canvas fills the view it projects into. When it does not (seen in headless runs), the point
       // is unreliable, so leaders are left out and the result says so.
@@ -8555,7 +8701,7 @@ const _kfFlipRot = ${kfHasRotation ? `(() => {
     const turn = ((rot % 360) + 360) % 360;
     return Math.abs(turn - 180) < 1 ? Math.round(rot * 1000) / 1000 : null;
   } catch (_) { return null; }
-})();` : 'null;'}
+})()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}
 app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
@@ -8566,7 +8712,7 @@ return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoo
 
       case 'apply_mask': {
         const maskItemRef = batchRef(op.itemId);
-        const maskOpts = JSON.stringify(op.maskOptions || {});
+        const maskOpts = JSON.stringify(normalizeMaskOriginOptions((op.maskOptions && typeof op.maskOptions === 'object' ? op.maskOptions : {}) as Record<string, unknown>));
         const preset = op.maskPreset || op.maskType || 'wipeLeft';
         return `
 const targetId = ${maskItemRef};
@@ -8676,18 +8822,21 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
         const gmDur = typeof op.duration === 'number' && Number.isFinite(op.duration) && op.duration > 0
           ? op.duration
           : (typeof gmParams.duration === 'number' && Number.isFinite(gmParams.duration) && gmParams.duration > 0 ? gmParams.duration : 3.6);
-        // The studio's map fits to a named feature (fitBounds: "France") or to the whole map; it has no way
-        // to frame a lon/lat box, and a box there throws. So the regions are the ones it can frame.
-        const GEO_MAP_REGIONS = ['world', 'pacific', 'usa', 'globe'];
-        // Common spellings of the same regions are read as those regions.
-        const GEO_MAP_REGION_ALIASES: Record<string, string> = { trans_pacific: 'pacific', pacific_rim: 'pacific', pacific_ocean: 'pacific', us: 'usa', united_states: 'usa', global: 'world' };
-        const gmRaw = gmParams.region === undefined ? 'world' : String(gmParams.region).trim().toLowerCase().replace(/[\s-]+/g, '_');
-        const gmRegion = GEO_MAP_REGION_ALIASES[gmRaw] ?? gmRaw;
-        if (!GEO_MAP_REGIONS.includes(gmRegion)) {
-          return `return { success: false, error: ${jsLiteral(`geo_map region ${JSON.stringify(gmRegion)} is not one it draws; region takes ${GEO_MAP_REGIONS.map((r) => JSON.stringify(r)).join(' | ')}. To frame one country, pass fitBounds with its name, such as "France".`)} };`;
-        }
-        if (gmParams.fitBounds !== undefined && typeof gmParams.fitBounds !== 'string') {
-          return `return { success: false, error: ${jsLiteral('geo_map fitBounds takes the name of a country or region on the map, such as "France"; the studio cannot frame a lon/lat box.')} };`;
+        const hasGeoBox = op.position !== undefined || op.width !== undefined || op.height !== undefined;
+        let geoBox: { x: number; y: number; w: number; h: number } | null = null;
+        if (hasGeoBox) {
+          const rawPos = op.position;
+          const bx = Array.isArray(rawPos)
+            ? Number(rawPos[0] ?? 0)
+            : (rawPos && typeof rawPos === 'object' ? Number((rawPos as Record<string, unknown>).x ?? 0) : 0);
+          const by = Array.isArray(rawPos)
+            ? Number(rawPos[1] ?? 0)
+            : (rawPos && typeof rawPos === 'object' ? Number((rawPos as Record<string, unknown>).y ?? 0) : 0);
+          const bw = typeof op.width === 'number' && Number.isFinite(op.width) ? op.width : 1120;
+          const bh = typeof op.height === 'number' && Number.isFinite(op.height) ? op.height : 568;
+          if (Number.isFinite(bx) && Number.isFinite(by) && bw > 0 && bh > 0) {
+            geoBox = { x: bx, y: by, w: bw, h: bh };
+          }
         }
         return `
 // Native D3 Natural Earth geographic map + great-circle routes
@@ -8700,60 +8849,109 @@ if (!app.mapSystem) {
 const __gp = ${JSON.stringify(gmParams)};
 const __gmPrefix = ${JSON.stringify(gmPrefix)};
 const __gmDur = ${gmDur};
+const __geoBox = ${JSON.stringify(geoBox)};
 const __gmAt = Math.max(0, Number.isFinite(Number(__gp.at)) ? Number(__gp.at) : 0.08);
-const __region = ${JSON.stringify(gmRegion)};
-const __presets = {
-  world:   { mapId: 'world', projection: 'naturalEarth' },
-  pacific: { mapId: 'world', projection: 'naturalEarth', rotate: [-180, 0] },
-  usa:     { mapId: 'usa',   projection: 'albersUsa' },
-  globe:   { mapId: 'world', projection: 'orthographic', showOcean: true },
+const __rawRegion = String(__gp.region || 'north_atlantic').trim().toLowerCase().replace(/[\\s-]+/g, '_');
+const __regionAliases = {
+  trans_pacific: 'pacific',
+  pacific_rim: 'pacific',
+  pacific_ocean: 'pacific',
+  north_america: 'americas',
+  asia: 'asia_pacific',
+  apac: 'asia_pacific',
+  east_asia: 'asia_pacific',
+  atlantic: 'north_atlantic',
+  trans_atlantic: 'north_atlantic',
+  us: 'usa',
+  united_states: 'usa',
+  global: 'world',
 };
-const __preset = __presets[__region];
-// A country fit zooms in, so it reads the detailed world map unless the caller names a map.
-const __mapId = String(__gp.mapId || (typeof __gp.fitBounds === 'string' && __preset.mapId === 'world' ? 'worldHighRes' : __preset.mapId));
-const __proj = String(__gp.projection || __preset.projection || 'naturalEarth');
+const __region = __regionAliases[__rawRegion] || __rawRegion;
+const __presets = {
+  north_atlantic: { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[-84, 24], [18, 66]] },
+  world:          { mapId: 'world',        projection: 'naturalEarth' },
+  pacific:        { mapId: 'worldHighRes', projection: 'mercator', rotate: [-180, 0], fitBounds: [[98, -44], [-112, 56]] },
+  europe:         { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[-14, 34], [38, 66]] },
+  americas:       { mapId: 'worldHighRes', projection: 'naturalEarth', fitBounds: [[-132, -56], [-32, 70]] },
+  asia_pacific:   { mapId: 'worldHighRes', projection: 'mercator', fitBounds: [[65, -42], [160, 56]] },
+  usa:            { mapId: 'usa',          projection: 'albersUsa' },
+  globe:          { mapId: 'world',        projection: 'orthographic', showOcean: true },
+};
+const __preset = __presets[__region] || __presets.north_atlantic;
+const __mapId = String(__gp.mapId || __preset.mapId || 'worldHighRes');
+const __rawProjInput = String(__gp.projection || __preset.projection || 'naturalEarth');
+const __rawProj = __rawProjInput === 'natural_earth' ? 'naturalEarth' : __rawProjInput;
+const __proj = __rawProj;
+const __rawStyle = String(__gp.style || 'editorial');
+const __isEditorial = __rawStyle === 'editorial';
+const __isLightAtlas = __rawStyle === 'light_atlas' || __gp.isLight === true || __gp.register === 'editorial_light' || __gp.register === 'minimal' || __gp.theme === 'light_ivory' || (__isEditorial && /^#(f|e|d)/i.test(String(__gp.oceanColor || __gp.bg || '')));
+const __loadStyle = __isLightAtlas ? 'light' : (__isEditorial ? 'editorial' : 'dark');
 const __styles = {
-  fill: String(__gp.landColor || __gp.fillColor || '#1b2c44'),
-  stroke: String(__gp.strokeColor || 'rgba(148,184,218,0.52)'),
-  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : 1.1,
+  fill: String(__gp.landColor || __gp.fillColor || (__isLightAtlas ? '#e7e1d5' : (__isEditorial ? '#1e2f4a' : '#1b2c44'))),
+  stroke: String(__gp.strokeColor || (__isLightAtlas ? '#78716c' : (__isEditorial ? 'rgba(186,214,242,0.68)' : 'rgba(148,184,218,0.52)'))),
+  strokeWidth: Number.isFinite(Number(__gp.strokeWidth)) ? Number(__gp.strokeWidth) : (__isEditorial ? 1.4 : 1.1),
 };
 if (__gp.basemapFill) __styles.basemapFill = String(__gp.basemapFill);
 const __loadOpts = {
   projection: __proj,
-  style: String(__gp.style || 'dark'),
+  style: __loadStyle,
   styles: __styles,
   interactive: false,
   selectable: false,
-  showOcean: __gp.showOcean !== undefined ? !!__gp.showOcean : (!!__preset.showOcean || !!__gp.oceanColor),
+  showOcean: __gp.showOcean !== undefined ? !!__gp.showOcean : (!!__preset.showOcean || (!!__gp.oceanColor && !__gp._chromeEmitted)),
   showGraticule: __gp.showGraticule !== undefined ? __gp.showGraticule : true,
-  padding: Number.isFinite(Number(__gp.padding)) ? Number(__gp.padding) : 0.02,
-  quality: String(__gp.quality || 'standard'),
+  padding: Number.isFinite(Number(__gp.padding)) ? Number(__gp.padding) : 0.04,
+  quality: String(__gp.quality || 'professional'),
+  labelFontSize: Number.isFinite(Number(__gp.labelFontSize)) ? Math.max(15, Number(__gp.labelFontSize)) : 15,
+  simplifyTolerance: Number.isFinite(Number(__gp.simplifyTolerance)) ? Number(__gp.simplifyTolerance) : 0,
 };
 if (__gp.oceanColor) __loadOpts.oceanColor = String(__gp.oceanColor);
-if (typeof __gp.fitBounds === 'string') __loadOpts.fitBounds = __gp.fitBounds;
+else if (__isLightAtlas && !__gp._chromeEmitted) __loadOpts.oceanColor = '#f5f1e8';
+if (__gp.fitBounds !== undefined) __loadOpts.fitBounds = __gp.fitBounds;
+else if (__preset.fitBounds !== undefined && !__gp.center && !__gp.scale) __loadOpts.fitBounds = __preset.fitBounds;
 if (__gp.center) __loadOpts.center = __gp.center;
 if (__gp.scale) __loadOpts.scale = __gp.scale;
 if (__gp.rotate) __loadOpts.rotate = __gp.rotate;
 else if (__preset.rotate && !__gp.center) __loadOpts.rotate = __preset.rotate;
 
-const __mapRes = await app.mapSystem.loadMap(__mapId, __loadOpts);
-// A fitBounds name the map does not have leaves the projection unfitted, drawn at an arbitrary size and place.
-if (typeof __gp.fitBounds === 'string') {
-  const __names = app.mapSystem.regionNameMappings;
-  const __fb = __gp.fitBounds;
-  if (__names && typeof __names.has === 'function' && !__names.has(__fb) && !__names.has(__fb.toLowerCase())) {
-    try { app.mapSystem.clearMap(); } catch (_) { /* the refusal below still stands */ }
-    return { success: false, error: 'geo_map fitBounds ' + JSON.stringify(__fb) + ' is not a country or region on the ' + __mapId + ' map, so nothing was drawn.' };
+let __mapRes;
+try {
+  __mapRes = await app.mapSystem.loadMap(__mapId, __loadOpts);
+} catch (__mapErr) {
+  const __fbIds = ['worldHighRes', 'world'].filter((id) => id !== __mapId);
+  let __loaded = false;
+  for (const __fbId of __fbIds) {
+    try {
+      __mapRes = await app.mapSystem.loadMap(__fbId, __loadOpts);
+      __loaded = true;
+      break;
+    } catch (_) {}
   }
+  if (!__loaded) throw __mapErr;
 }
-if (app.mapSystem.mapGroup && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
+const __cs = app.getCanvasSize ? app.getCanvasSize() : { width: 1280, height: 720 };
+const __cW = __cs.width || 1280;
+const __cH = __cs.height || 720;
+let __boxScale = 1, __boxOffX = 0, __boxOffY = 0;
+if (__geoBox && app.mapSystem.mapGroup && typeof paper !== 'undefined') {
+  __boxScale = Math.min(__geoBox.w / __cW, __geoBox.h / __cH);
+  __boxOffX = __geoBox.x + (__geoBox.w - __cW * __boxScale) * 0.5;
+  __boxOffY = __geoBox.y + (__geoBox.h - __cH * __boxScale) * 0.5;
+  const __mg = app.mapSystem.mapGroup;
+  __mg.applyMatrix = true;
+  __mg.scaling = new paper.Point(__boxScale, __boxScale);
+  __mg.position = new paper.Point(__boxOffX + (__cW * __boxScale) * 0.5, __boxOffY + (__cH * __boxScale) * 0.5);
+  const __clipRect = new paper.Path.Rectangle(new paper.Rectangle(__geoBox.x, __geoBox.y, __geoBox.w, __geoBox.h));
+  const __clipGrp = new paper.Group({ children: [__clipRect, __mg], clipped: true });
+  if (paper.project && paper.project.activeLayer && paper.project.activeLayer.children) {
+    const __frame = paper.project.activeLayer.children.find((it) => it && it.data && it.data.name === __gmPrefix + '-frame');
+    if (__frame) __clipGrp.insertAbove(__frame);
+  }
+} else if (app.mapSystem.mapGroup && !__gp._chromeEmitted && typeof app.mapSystem.mapGroup.bringToFront === 'function') {
   app.mapSystem.mapGroup.bringToFront();
 }
 const __created = [];
 const __regId = (it) => (it && it.data && (it.data.registryId || it.data.id)) || null;
-// The map itself is an item too: list it, so a later op or the reply can name it.
-const __mapItemId = __regId(app.mapSystem.mapGroup) || (__mapRes && __mapRes.mapId) || null;
-if (__mapItemId) __created.push(__mapItemId);
 const __addItem = (type, props, kfs, animOpts) => {
   const it = app.create(type, props);
   if (!it) return null;
@@ -8801,16 +8999,21 @@ if (__gp.highlightRegions) {
   }
 }
 
-const __cs = app.getCanvasSize ? app.getCanvasSize() : { width: 1280, height: 720 };
-const __cW = __cs.width || 1280;
-const __cH = __cs.height || 720;
-const __accent = String(__gp.accent || '#22d3ee');
+const __stageX = __geoBox ? __geoBox.x : 0;
+const __stageY = __geoBox ? __geoBox.y : 0;
+const __stageW = __geoBox ? __geoBox.w : __cW;
+const __stageH = __geoBox ? __geoBox.h : __cH;
+const __accent = String(__gp.accent || (__isLightAtlas ? '#0f766e' : '#22d3ee'));
 const __fontFamily = String(__gp.fontFamily || 'Inter, sans-serif');
+const __inkPrimary = __isLightAtlas ? '#18181b' : '#f8fafc';
+const __inkMuted = __isLightAtlas ? '#52525b' : '#cbd5e1';
+const __haloFill = __isLightAtlas ? 'rgba(250,247,242,0.88)' : 'rgba(2,6,23,0.78)';
+const __haloBorder = __isLightAtlas ? '#d6d3d1' : 'rgba(148,184,218,0.28)';
 
-if (typeof __gp.title === 'string' && __gp.title) {
+if (!__gp._chromeEmitted && typeof __gp.title === 'string' && __gp.title) {
   __addItem('text', {
-    x: 48, y: 36, content: __gp.title, fontSize: 28, fontWeight: 'bold', letterSpacing: 1.5,
-    color: '#f8fafc', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    x: 48, y: 36, content: __gp.title, fontSize: 30, fontWeight: '800', letterSpacing: 1.5,
+    color: __inkPrimary, fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
     opacity: 0, name: __gmPrefix + '-title',
   }, [
     { time: 0, properties: { opacity: 0 } },
@@ -8818,10 +9021,10 @@ if (typeof __gp.title === 'string' && __gp.title) {
     { time: Math.min(__gmDur, __gmAt + 0.35), properties: { opacity: 1 }, easing: 'easeOut' },
   ]);
 }
-if (typeof __gp.subtitle === 'string' && __gp.subtitle) {
+if (!__gp._chromeEmitted && typeof __gp.subtitle === 'string' && __gp.subtitle) {
   __addItem('text', {
-    x: 48, y: 70, content: __gp.subtitle, fontSize: 13,
-    color: '#94a3b8', fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
+    x: 48, y: 72, content: __gp.subtitle, fontSize: 15,
+    color: __inkMuted, fontFamily: __fontFamily, anchor: 'top-left', justification: 'left',
     opacity: 0, name: __gmPrefix + '-sub',
   }, [
     { time: 0, properties: { opacity: 0 } },
@@ -8873,32 +9076,68 @@ const __defaultRoutesMap = {
     { from: 'NYC', to: 'LISBON', color: '#fbbf24' },
     { from: 'DUBLIN', to: 'LISBON', color: '#f472b6' },
   ],
+  pacific: [
+    { from: 'TYO', to: 'SFO', color: __accent },
+    { from: 'SFO', to: 'SYD', color: '#fbbf24' },
+    { from: 'TYO', to: 'SYD', color: '#f472b6' },
+  ],
+  europe: [
+    { from: 'LON', to: 'FRA', color: __accent },
+    { from: 'FRA', to: 'MAD', color: '#fbbf24' },
+    { from: 'LON', to: 'MAD', color: '#f472b6' },
+  ],
+  americas: [
+    { from: 'NYC', to: 'MIA', color: __accent },
+    { from: 'MIA', to: 'GRU', color: '#fbbf24' },
+    { from: 'NYC', to: 'GRU', color: '#f472b6' },
+  ],
+  asia_pacific: [
+    { from: 'SIN', to: 'TYO', color: __accent },
+    { from: 'TYO', to: 'SYD', color: '#fbbf24' },
+    { from: 'SIN', to: 'SYD', color: '#f472b6' },
+  ],
+  world: [
+    { from: 'NYC', to: 'LON', color: __accent },
+    { from: 'LON', to: 'TYO', color: '#fbbf24' },
+    { from: 'NYC', to: 'TYO', color: '#f472b6' },
+  ],
+  usa: [
+    { from: 'SFO', to: 'ORD', color: __accent },
+    { from: 'ORD', to: 'NYC', color: '#fbbf24' },
+  ],
 };
-const __rawHubs = Array.isArray(__gp.hubs) ? __gp.hubs : (__defaultHubsMap[__region] || __defaultHubsMap.world);
+const __hasCustomHubs = Array.isArray(__gp.hubs || __gp.cities || __gp.nodes || __gp.markers);
+const __rawHubs = __hasCustomHubs ? (__gp.hubs || __gp.cities || __gp.nodes || __gp.markers) : (__defaultHubsMap[__region] || __defaultHubsMap.world);
 const __hubMap = new Map();
 const __projPt = (lon, lat) => {
   try {
     const xy = app.mapSystem.geoToCanvas([lon, lat]);
     if (!xy || !isFinite(xy[0]) || !isFinite(xy[1])) return null;
     if (app.mapSystem.isOnNearHemisphere && !app.mapSystem.isOnNearHemisphere([lon, lat])) return null;
-    return [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
+    const px = __geoBox ? (__boxOffX + xy[0] * __boxScale) : xy[0];
+    const py = __geoBox ? (__boxOffY + xy[1] * __boxScale) : xy[1];
+    return [Math.round(px * 100) / 100, Math.round(py * 100) / 100];
   } catch (_) { return null; }
 };
 __rawHubs.forEach((h, hi) => {
-  const id = String((h && (h.id ?? h.label)) || ('H' + (hi + 1)));
+  const id = String((h && (h.id ?? h.name ?? h.label)) || ('H' + (hi + 1)));
   const coords = Array.isArray(h && h.coords) ? h.coords : null;
   const lon = Number(h && (h.lon ?? h.lng ?? (coords ? coords[0] : NaN)));
   const lat = Number(h && (h.lat ?? (coords ? coords[1] : NaN)));
   if (!isFinite(lon) || !isFinite(lat)) return;
   const xy = __projPt(lon, lat);
-  __hubMap.set(id, {
+  const label = String((h && (h.label ?? h.name ?? h.id)) || id);
+  const hubRec = {
     id,
-    label: String((h && h.label) || id),
+    label,
     sub: (h && typeof h.sub === 'string') ? h.sub : null,
     labelAlign: (h && h.labelAlign) ? String(h.labelAlign) : null,
     lon, lat, xy,
     color: String((h && h.color) || __accent),
-  });
+  };
+  __hubMap.set(id, hubRec);
+  __hubMap.set(id.toUpperCase(), hubRec);
+  __hubMap.set(label.toUpperCase(), hubRec);
 });
 
 // Spherical great-circle interpolation (slerp) between [lon1,lat1] and [lon2,lat2]
@@ -8936,14 +9175,17 @@ const __slerpGeo = (a, b, steps) => {
   return pts;
 };
 
-const __rawRoutes = Array.isArray(__gp.routes)
-  ? __gp.routes
-  : (__gp.hubs === undefined ? (__defaultRoutesMap[__region] || []) : []);
+const __routeInput = __gp.routes ?? __gp.arcs ?? __gp.links ?? __gp.corridors;
+const __rawRoutes = Array.isArray(__routeInput)
+  ? __routeInput
+  : (!__hasCustomHubs ? (__defaultRoutesMap[__region] || []) : []);
 const __routePalette = [__accent, '#fbbf24', '#f472b6', '#a78bfa', '#34d399'];
 const __rStride = Math.min(0.42, 1.4 / Math.max(1, __rawRoutes.length));
 __rawRoutes.forEach((r, ri) => {
-  const fromHub = __hubMap.get(String(r && r.from || ''));
-  const toHub = __hubMap.get(String(r && r.to || ''));
+  const rFromKey = Array.isArray(r) ? String(r[0] || '') : String((r && (r.from ?? r.source)) || '');
+  const rToKey = Array.isArray(r) ? String(r[1] || '') : String((r && (r.to ?? r.target)) || '');
+  const fromHub = __hubMap.get(rFromKey) || __hubMap.get(rFromKey.toUpperCase());
+  const toHub = __hubMap.get(rToKey) || __hubMap.get(rToKey.toUpperCase());
   const fLl = fromHub ? [fromHub.lon, fromHub.lat] : (Array.isArray(r && r.fromCoords) ? r.fromCoords : null);
   const tLl = toHub ? [toHub.lon, toHub.lat] : (Array.isArray(r && r.toCoords) ? r.toCoords : null);
   if (!fLl || !tLl) return;
@@ -9039,15 +9281,23 @@ __rawRoutes.forEach((r, ri) => {
   if (r && typeof r.label === 'string' && r.label) {
     const mid = pts[Math.floor(pts.length / 2)];
     const lTime = Math.round(Math.min(__gmDur - 0.1, tEnd - 0.25) * 1000) / 1000;
-    __addItem('text', {
-      x: mid[0], y: Math.max(24, mid[1] - 14), content: r.label,
-      fontSize: 12, fontWeight: 'bold', color: rCol, fontFamily: __fontFamily,
-      anchor: 'center', justification: 'center', opacity: 0, name: __gmPrefix + '-rlbl-' + ri,
-    }, [
+    const rlW = Math.max(64, String(r.label).length * 9 + 18);
+    const rlY = Math.max(28, mid[1] - 16);
+    const rlKfs = [
       { time: 0, properties: { opacity: 0 } },
       { time: Math.max(0.05, lTime - 0.18), properties: { opacity: 0 } },
-      { time: lTime, properties: { opacity: 0.95 }, easing: 'easeOut' },
-    ]);
+      { time: lTime, properties: { opacity: 0.96 }, easing: 'easeOut' },
+    ];
+    __addItem('rectangle', {
+      x: mid[0], y: rlY, width: rlW, height: 22, cornerRadius: 11,
+      fillColor: __haloFill, strokeColor: __haloBorder, strokeWidth: 1,
+      opacity: 0, name: __gmPrefix + '-rlbg-' + ri,
+    }, rlKfs);
+    __addItem('text', {
+      x: mid[0], y: rlY, content: r.label,
+      fontSize: 13, fontWeight: 'bold', color: rCol, fontFamily: __fontFamily,
+      anchor: 'center', justification: 'center', opacity: 0, name: __gmPrefix + '-rlbl-' + ri,
+    }, rlKfs);
   }
 });
 
@@ -9083,46 +9333,55 @@ __hubMap.forEach((h) => {
     { time: tH, properties: { opacity: 0 } },
     { time: Math.min(__gmDur, tH + 0.25), properties: { opacity: 1 }, easing: 'easeOut' },
   ]);
-  const side = (h && h.labelAlign) ? String(h.labelAlign) : (hx < __cW * 0.42 ? 'left' : 'right');
+  const side = (h && h.labelAlign) ? String(h.labelAlign) : (hx < (__stageX + __stageW * 0.42) ? 'left' : 'right');
   const lx = side === 'left'
-    ? Math.max(48, Math.min(__cW - 48, Math.round(hx - 14)))
+    ? Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx - 14)))
     : side === 'right'
-      ? Math.max(48, Math.min(__cW - 48, Math.round(hx + 14)))
-      : Math.max(48, Math.min(__cW - 48, Math.round(hx)));
+      ? Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx + 14)))
+      : Math.max(__stageX + 32, Math.min(__stageX + __stageW - 32, Math.round(hx)));
   const ly = side === 'top'
-    ? Math.max(32, Math.min(__cH - 36, Math.round(hy - 26)))
+    ? Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy - 26)))
     : side === 'bottom'
-      ? Math.max(32, Math.min(__cH - 36, Math.round(hy + 14)))
-      : Math.max(32, Math.min(__cH - 36, Math.round(hy - 9)));
+      ? Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy + 14)))
+      : Math.max(__stageY + 24, Math.min(__stageY + __stageH - 28, Math.round(hy - 9)));
   const hj = side === 'left' ? 'right' : (side === 'right' ? 'left' : 'center');
   const ha = side === 'left' ? 'top-right' : (side === 'right' ? 'top-left' : 'center');
   const fadeKfs = [
     { time: 0, properties: { opacity: 0 } },
-    { time: Math.min(__gmDur - 0.1, tH + 0.06), properties: { opacity: 0 } },
-    { time: Math.min(__gmDur, tH + 0.3), properties: { opacity: 1 }, easing: 'easeOut' },
+    { time: Math.min(__gmDur - 0.1, tH + 0.04), properties: { opacity: 0 } },
+    { time: Math.min(__gmDur, tH + 0.28), properties: { opacity: 1 }, easing: 'easeOut' },
   ];
-  __addItem('text', {
-    x: lx, y: ly, content: h.label, fontSize: 14, fontWeight: 'bold', letterSpacing: 1.1,
-    color: '#f8fafc', fontFamily: __fontFamily,
-    shadowColor: '#020617', shadowBlur: 6,
-    anchor: ha, justification: hj,
-    opacity: 0, name: __gmPrefix + '-hl-' + hi,
-  }, fadeKfs);
   const __subTxt = h.sub || ((Number.isFinite(h.lat) && Number.isFinite(h.lon) && __gp.autoCoords !== false)
     ? (Math.abs(h.lat).toFixed(1) + '°' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '°' + (h.lon >= 0 ? 'E' : 'W'))
     : '');
+  const __lblW = Math.max(82, Math.max(String(h.label).length * 10, String(__subTxt || '').length * 7.2) + 22);
+  const __pillH = __subTxt ? 42 : 26;
+  const __pillCx = side === 'left' ? Math.round(lx - __lblW * 0.5 + 8) : (side === 'right' ? Math.round(lx + __lblW * 0.5 - 8) : lx);
+  const __pillCy = Math.round(ly + __pillH * 0.5 - 3);
+  __addItem('rectangle', {
+    x: __pillCx, y: __pillCy, width: __lblW, height: __pillH, cornerRadius: 7,
+    fillColor: __haloFill, strokeColor: __haloBorder, strokeWidth: 1,
+    opacity: 0, name: __gmPrefix + '-hlbg-' + hi,
+  }, fadeKfs);
+  __addItem('text', {
+    x: lx, y: ly, content: h.label, fontSize: 15, fontWeight: 'bold', letterSpacing: 1.0,
+    color: __inkPrimary, fontFamily: __fontFamily,
+    shadowColor: __isLightAtlas ? 'rgba(255,255,255,0.6)' : '#020617', shadowBlur: 4,
+    anchor: ha, justification: hj,
+    opacity: 0, name: __gmPrefix + '-hl-' + hi,
+  }, fadeKfs);
   if (__subTxt) {
     __addItem('text', {
-      x: lx, y: ly + 17, content: __subTxt, fontSize: 11,
-      color: '#cbd5e1', fontFamily: __fontFamily,
-      shadowColor: '#020617', shadowBlur: 5,
+      x: lx, y: ly + 19, content: __subTxt, fontSize: 12,
+      color: __inkMuted, fontFamily: __fontFamily,
+      shadowColor: __isLightAtlas ? 'rgba(255,255,255,0.6)' : '#020617', shadowBlur: 3,
       anchor: ha, justification: hj,
       opacity: 0, name: __gmPrefix + '-hs-' + hi,
     }, fadeKfs);
   }
 });
 
-if (__gp.showBasinLabel !== false) {
+if (__gp.showBasinLabel !== false && __gp.showRegionWatermark !== false && __gp.watermark !== false) {
   const __basinNames = {
     pacific: 'PACIFIC OCEAN',
     north_atlantic: 'NORTH ATLANTIC',
@@ -9133,9 +9392,9 @@ if (__gp.showBasinLabel !== false) {
   const __basinTxt = String(__gp.basinLabel || __basinNames[__region] || '');
   if (__basinTxt) {
     __addItem('text', {
-      x: Math.round(__cW * 0.5), y: Math.round(__cH * 0.56),
+      x: Math.round(__stageX + __stageW * 0.5), y: Math.round(__stageY + __stageH * 0.56),
       content: __basinTxt, fontSize: 22, fontWeight: 'bold', letterSpacing: 9,
-      color: 'rgba(148,184,218,0.16)', fontFamily: __fontFamily,
+      color: __isLightAtlas ? 'rgba(24,24,27,0.12)' : 'rgba(148,184,218,0.16)', fontFamily: __fontFamily,
       anchor: 'center', justification: 'center',
       opacity: 0, name: __gmPrefix + '-basin',
     }, [
@@ -9150,11 +9409,11 @@ if (__gp.showGraticuleLabels !== false) {
   const __tickLon = (__region === 'pacific' || __region === 'asia_pacific') ? 175 : (__region === 'usa' ? -98 : -20);
   [45, 30, 0, -30].forEach((__latTick, __ti) => {
     const __pt = __projPt(__tickLon, __latTick);
-    if (!__pt || __pt[1] < 96 || __pt[1] > __cH - 36) return;
+    if (!__pt || __pt[1] < __stageY + 24 || __pt[1] > __stageY + __stageH - 24) return;
     const __lbl = __latTick === 0 ? '0° EQ' : (Math.abs(__latTick) + '°' + (__latTick > 0 ? 'N' : 'S'));
     __addItem('text', {
-      x: 16, y: Math.round(__pt[1]), content: __lbl, fontSize: 10,
-      color: 'rgba(148,163,184,0.42)', fontFamily: __fontFamily,
+      x: __stageX + 16, y: Math.round(__pt[1]), content: __lbl, fontSize: 12,
+      color: __isLightAtlas ? 'rgba(82,82,91,0.55)' : 'rgba(148,163,184,0.48)', fontFamily: __fontFamily,
       anchor: 'left', justification: 'left',
       opacity: 0, name: __gmPrefix + '-grat-' + __ti,
     }, [
@@ -9177,6 +9436,119 @@ if (__gp.showGraticuleLabels !== false) {
     createdIds: __created,
   };
 `;
+      }
+
+      case 'import_image': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : undefined);
+        const imgCode = this.generateImportImage({
+          url: String(ao.url ?? ''),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.maxWidth !== undefined ? { maxWidth: Number(ao.maxWidth) } : {}),
+          ...(ao.maxHeight !== undefined ? { maxHeight: Number(ao.maxHeight) } : {}),
+          ...(ao.mask !== undefined ? { mask: ao.mask as 'circle' | 'rounded' | 'hexagon' | 'star' } : {}),
+          ...(ao.smoothing !== undefined ? { smoothing: ao.smoothing as 'off' | 'low' | 'medium' | 'high' } : {}),
+          ...(ao.maxEdge !== undefined ? { maxEdge: ao.maxEdge as number | 'native' } : {}),
+          ...(ao.nativeSize !== undefined ? { nativeSize: Boolean(ao.nativeSize) } : {}),
+          ...(ao.name !== undefined ? { name: String(ao.name) } : {}),
+          ...(ao.opacity !== undefined ? { opacity: Number(ao.opacity) } : {}),
+          ...(ao.blendMode !== undefined ? { blendMode: ao.blendMode as any } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.rotation !== undefined ? { rotation: Number(ao.rotation) } : {}),
+          ...(ao.loop !== undefined ? { loop: Boolean(ao.loop) } : {}),
+          ...(ao.imageStart !== undefined ? { imageStart: Number(ao.imageStart) } : {}),
+        });
+        return `return await ${imgCode}`;
+      }
+
+      case 'import_svg': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : { x: 400, y: 300 });
+        const scale = ao.scale !== undefined ? Number(ao.scale) : 1.0;
+        const svgCode = this.generateImportSVG(
+          typeof ao.svgString === 'string' ? ao.svgString : undefined,
+          typeof ao.svgString === 'string' ? undefined : (typeof ao.url === 'string' ? ao.url : undefined),
+          pos,
+          Number.isFinite(scale) && scale > 0 ? scale : 1.0,
+          ao.source === 'figma' ? 'figma' : undefined,
+        );
+        const svgName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const svgOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        const maxW = ao.scale === undefined && ao.maxWidth !== undefined && Number.isFinite(Number(ao.maxWidth)) && Number(ao.maxWidth) > 0 ? Number(ao.maxWidth) : null;
+        const maxH = ao.scale === undefined && ao.maxHeight !== undefined && Number.isFinite(Number(ao.maxHeight)) && Number(ao.maxHeight) > 0 ? Number(ao.maxHeight) : null;
+        const fitJs = (maxW !== null || maxH !== null)
+          ? `const __si = app.getItemById(__svgRes.itemId); if (__si && __si.bounds && __si.bounds.width > 0 && __si.bounds.height > 0) { const __sx = ${maxW !== null ? `${maxW} / __si.bounds.width` : 'Infinity'}; const __sy = ${maxH !== null ? `${maxH} / __si.bounds.height` : 'Infinity'}; const __fs = Math.min(__sx, __sy); if (Number.isFinite(__fs) && __fs > 0 && Math.abs(__fs - 1) > 0.01) __si.scale(__fs); }`
+          : '';
+        return `
+const __svgRes = await ${svgCode};
+if (__svgRes && __svgRes.itemId) {
+  ${fitJs}
+  ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
+  ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
+}
+return __svgRes;`.trim();
+      }
+
+      case 'import_video':
+      case 'media': {
+        const ao = op as Record<string, unknown>;
+        const act = (typeof ao.action === 'string' && ao.action ? ao.action : 'upload_video') as any;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 640), y: Number(rawPos[1] ?? 360) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 640), y: Number((rawPos as Record<string, unknown>).y ?? 360) } : undefined);
+        const mediaInput: any = {
+          action: act,
+          ...(ao.url !== undefined ? { url: String(ao.url) } : {}),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.fit !== undefined ? { fit: ao.fit } : {}),
+          ...(ao.timeOffset !== undefined ? { timeOffset: Number(ao.timeOffset) } : {}),
+          ...(ao.clipInPoint !== undefined ? { clipInPoint: Number(ao.clipInPoint) } : {}),
+          ...(ao.clipOutPoint !== undefined ? { clipOutPoint: Number(ao.clipOutPoint) } : {}),
+          ...(ao.id !== undefined ? { id: String(ao.id) } : (ao.itemId !== undefined ? { id: String(ao.itemId) } : {})),
+          ...(ao.inPoint !== undefined ? { inPoint: Number(ao.inPoint) } : {}),
+          ...(ao.outPoint !== undefined ? { outPoint: Number(ao.outPoint) } : {}),
+          ...(ao.at !== undefined ? { at: Number(ao.at) } : {}),
+          ...(ao.rate !== undefined ? { rate: Number(ao.rate) } : {}),
+          ...(ao.segments !== undefined ? { segments: ao.segments } : {}),
+          ...(ao.remapTrack !== undefined ? { remapTrack: ao.remapTrack } : {}),
+          ...(ao.matteItemId !== undefined ? { matteItemId: String(ao.matteItemId) } : {}),
+          ...(ao.channel !== undefined ? { channel: ao.channel } : {}),
+          ...(ao.invert !== undefined ? { invert: Boolean(ao.invert) } : {}),
+          ...(ao.strength !== undefined ? { strength: Number(ao.strength) } : {}),
+          ...(ao.hideMatte !== undefined ? { hideMatte: Boolean(ao.hideMatte) } : {}),
+          ...(ao.live !== undefined ? { live: Boolean(ao.live) } : {}),
+          ...(ao.fromItemId !== undefined ? { fromItemId: String(ao.fromItemId) } : {}),
+          ...(ao.toItemId !== undefined ? { toItemId: String(ao.toItemId) } : {}),
+          ...(ao.transition !== undefined ? { transition: ao.transition } : {}),
+          ...(ao.ids !== undefined ? { ids: ao.ids } : {}),
+          ...(ao.imageSeconds !== undefined ? { imageSeconds: Number(ao.imageSeconds) } : {}),
+        };
+        let mCode = this.generateMedia(mediaInput);
+        // Avoid shadowing outer batch `__ref(idx)` helper when media actions reference "$N" slots.
+        mCode = mCode.replace(/\b__ref\b/g, '__mediaRef');
+        // Resolve "$N" batch slot references passed into media actions inside a batch.
+        mCode = mCode.replace(/"\$(\d+)"/g, (_m, n) => `__ref(${n})`);
+        const vidName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const vidOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        if (act === 'upload_video') {
+          return `
+const __mRes = await ${mCode};
+const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.media.id)) || (__mRes && __mRes.itemId) || null;
+if (__vidId) {
+  ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
+  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${JSON.stringify(vidName)}; if (__ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } } catch (_) {}` : ''}
+}
+return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
+        }
+        return `return await ${mCode};`;
       }
 
       default:
@@ -12629,9 +13001,11 @@ ${(() => {
 
   generateApplyAnimatedMask(input: ApplyAnimatedMaskInput): string {
     const validated = ApplyAnimatedMaskInputSchema.parse(input);
-    const optionsStr = validated.options ? JSON.stringify(validated.options) : '{}';
+    const normOptions = normalizeMaskOriginOptions(validated.options as Record<string, unknown> | undefined);
+    const normMaskOptions = normalizeMaskOriginOptions(validated.maskOptions as Record<string, unknown> | undefined);
+    const optionsStr = Object.keys(normOptions).length ? JSON.stringify(normOptions) : '{}';
     const keyframesStr = validated.keyframes ? JSON.stringify(validated.keyframes) : 'null';
-    const maskOptionsStr = validated.maskOptions ? JSON.stringify(validated.maskOptions) : '{}';
+    const maskOptionsStr = Object.keys(normMaskOptions).length ? JSON.stringify(normMaskOptions) : '{}';
 
     const preset = validated.preset || validated.maskType || 'wipeLeft';
 
@@ -16565,6 +16939,161 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     return Object.assign({ success: true }, __editOut.edit ? __editOut : { edit: { hint: 'nothing to change: this scene binds no relations.' } },
       __unusedCustom.length ? { registeredUnused: __unusedCustom } : {});
   }
+  let __spatial = {};
+  if (${input.only !== 'assets' ? 'true' : 'false'}) {
+    try {
+      const __sz = typeof app.getCanvasSize === 'function' ? app.getCanvasSize() : { width: 1280, height: 720 };
+      const __cw = Math.max(100, Math.round(Number(__sz && __sz.width) || 1280));
+      const __ch = Math.max(100, Math.round(Number(__sz && __sz.height) || 720));
+      const __ratio = __cw / __ch;
+      let __aspect = (Math.round(__ratio * 100) / 100) + ':1';
+      if (Math.abs(__ratio - 16 / 9) < 0.03) __aspect = '16:9';
+      else if (Math.abs(__ratio - 9 / 16) < 0.03) __aspect = '9:16';
+      else if (Math.abs(__ratio - 1) < 0.03) __aspect = '1:1';
+      else if (Math.abs(__ratio - 4 / 5) < 0.03) __aspect = '4:5';
+      else if (Math.abs(__ratio - 4 / 3) < 0.03) __aspect = '4:3';
+      const __isPortrait = __ch > __cw;
+      const __safeRect = __isPortrait
+        ? { x: 64, y: 120, width: Math.max(40, __cw - 204), height: Math.max(40, __ch - 400) }
+        : { x: 48, y: 48, width: Math.max(40, __cw - 96), height: Math.max(40, __ch - 96) };
+      const __attachedSet = new Set();
+      const __attachedPairs = new Set();
+      __rels.forEach((r) => {
+        if (r.type === 'attached_to' && r.to != null) {
+          const s1 = String(r.from || '');
+          const s2 = String(r.fromName || '');
+          const t1 = String(r.to);
+          if (s1) { __attachedSet.add(s1); __attachedPairs.add(s1 + '::' + t1); __attachedPairs.add(t1 + '::' + s1); }
+          if (s2) { __attachedSet.add(s2); __attachedPairs.add(s2 + '::' + t1); __attachedPairs.add(t1 + '::' + s2); }
+          __attachedSet.add(t1);
+        }
+      });
+      const __allEntries = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+      const __bgRe = /(?:^|[-_])(backdrop|bg|scrim|mhalo|star|spot|hfar|hnear)(?:$|[-_\\d])/i;
+      const __fg = [];
+      for (let i = 0; i < __allEntries.length; i++) {
+        const e = __allEntries[i];
+        const it = e && (e.item || e);
+        if (!it || it.visible === false || !it.bounds || it.opacity === 0) continue;
+        const tp = String(e.type || (it.className === 'PointText' ? 'text' : 'shape'));
+        if (tp === 'shader' || tp === 'field') continue;
+        const b = it.bounds;
+        if (!(b.width > 0 && b.height > 0)) continue;
+        if (b.width >= __cw * 0.9 && b.height >= __ch * 0.9) continue;
+        const id = String((it.data && (it.data.name || it.data.registryId)) || e.itemId || e.id || ('item_' + i));
+        if (__bgRe.test(id)) continue;
+        if ((tp === 'image' || tp === 'import_image' || tp === 'video' || tp === 'import_video') && b.width >= __cw * 0.9) continue;
+        __fg.push({
+          id: id,
+          rawId: String(e.itemId || e.id || id),
+          type: tp,
+          x: b.x,
+          y: b.y,
+          w: b.width,
+          h: b.height,
+          grp: (it.parent && it.parent.className === 'Group') ? it.parent : null,
+        });
+      }
+      let __cov = 0;
+      if (__fg.length > 0 && __safeRect.width > 0 && __safeRect.height > 0) {
+        const __sx = __safeRect.width / 24, __sy = __safeRect.height / 24;
+        for (let r = 0; r < 24; r++) {
+          const py = __safeRect.y + (r + 0.5) * __sy;
+          for (let c = 0; c < 24; c++) {
+            const px = __safeRect.x + (c + 0.5) * __sx;
+            for (let k = 0; k < __fg.length; k++) {
+              const b = __fg[k];
+              if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) { __cov++; break; }
+            }
+          }
+        }
+      }
+      const __heroPct = Math.round((__cov / 576) * 1000) / 10;
+      const __srRight = __safeRect.x + __safeRect.width, __srBot = __safeRect.y + __safeRect.height;
+      const __viol = [];
+      for (let i = 0; i < __fg.length; i++) {
+        const b = __fg[i];
+        const cands = [
+          { side: 'left', px: Math.round(__safeRect.x - b.x) },
+          { side: __isPortrait ? 'reels_rail' : 'right', px: Math.round(b.x + b.w - __srRight) },
+          { side: 'top', px: Math.round(__safeRect.y - b.y) },
+          { side: __isPortrait ? 'reels_caption' : 'bottom', px: Math.round(b.y + b.h - __srBot) },
+        ].sort((u, v) => v.px - u.px);
+        if (cands[0].px >= 2) __viol.push({ id: b.id.slice(0, 32), side: cands[0].side, overflowPx: cands[0].px });
+      }
+      __viol.sort((a, b) => b.overflowPx - a.overflowPx);
+      const __safeZoneViolations = __viol.slice(0, 8);
+      const __ov = [];
+      const __mp = (s) => { const idx = s.indexOf('-'); return idx > 0 ? s.slice(0, idx) : null; };
+      for (let i = 0; i < __fg.length; i++) {
+        const a = __fg[i];
+        if (a.type === 'line') continue;
+        const aArea = Math.max(1, a.w * a.h);
+        for (let j = i + 1; j < __fg.length; j++) {
+          const b = __fg[j];
+          if (b.type === 'line') continue;
+          const ow = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const oh = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          if (ow <= 8 || oh <= 8) continue;
+          const bArea = Math.max(1, b.w * b.h), inter = ow * oh;
+          const sm = Math.min(aArea, bArea), lg = Math.max(aArea, bArea);
+          const lgCont = (aArea >= bArea ? a : b).type !== 'text';
+          const eitherT = a.type === 'text' || b.type === 'text', bothT = a.type === 'text' && b.type === 'text';
+          if (!bothT && lgCont && lg >= sm * 1.35 && inter >= sm * 0.65) continue;
+          if (!eitherT) {
+            if (a.grp && a.grp === b.grp) continue;
+            const pa = __mp(a.id), pb = __mp(b.id);
+            if (pa && pa === pb) continue;
+          }
+          if (bothT || eitherT || inter >= sm * 0.2) {
+            __ov.push({ a: a.id.slice(0, 32), b: b.id.slice(0, 32), overlapPx: { w: Math.round(ow), h: Math.round(oh) }, severity: eitherT ? 'text_overlap' : 'collision', _area: inter });
+          }
+        }
+      }
+      __ov.sort((u, v) => (u.severity !== v.severity ? (u.severity === 'text_overlap' ? -1 : 1) : v._area - u._area));
+      const __overlapPairs = __ov.slice(0, 6).map((o) => ({ a: o.a, b: o.b, overlapPx: o.overlapPx, severity: o.severity }));
+      const __rigRe = /(?:^|[^a-z0-9])(arm|sleeve|hand|forearm|elbow|shoulder|leg|thigh|shin|knee|foot|head|neck|beak|umbilical|cable|wheel|pedal|tail|wing|claw|brow|visor|mouth|eyelid|lash)(?:$|[^a-z0-9]|\\d)/i;
+      const __nonT = __fg.filter((b) => b.type !== 'text');
+      const __jRisks = [];
+      for (let i = 0; i < __nonT.length; i++) {
+        const part = __nonT[i];
+        if (!__rigRe.test(part.id)) continue;
+        if (__attachedSet.has(part.id) || __attachedSet.has(part.rawId)) continue;
+        let bestSib = null, bestGap = Infinity;
+        for (let j = 0; j < __nonT.length; j++) {
+          if (i === j) continue;
+          const sib = __nonT[j];
+          if ((part.grp && part.grp === sib.grp) || __attachedPairs.has(part.id + '::' + sib.id) || __attachedPairs.has(part.rawId + '::' + sib.rawId)) {
+            bestGap = 0; bestSib = sib; break;
+          }
+          const dx = Math.max(0, sib.x - (part.x + part.w), part.x - (sib.x + sib.w));
+          const dy = Math.max(0, sib.y - (part.y + part.h), part.y - (sib.y + sib.h));
+          const g = Math.hypot(dx, dy);
+          if (g < bestGap) { bestGap = g; bestSib = sib; }
+        }
+        if (bestSib && Number.isFinite(bestGap) && Math.round(bestGap) > 6) {
+          __jRisks.push({ id: part.id.slice(0, 32), nearest: bestSib.id.slice(0, 32), gapPx: Math.round(bestGap) });
+        }
+      }
+      __jRisks.sort((u, v) => u.gapPx - v.gapPx);
+      const __jointGapRisks = __jRisks.slice(0, 6);
+      const __layoutSummary = __fg.slice().sort((u, v) => ((v.type === 'text' ? 1 : 0) - (u.type === 'text' ? 1 : 0)) || (v.w * v.h - u.w * u.h)).slice(0, 14).map((b) => ({
+        id: b.id.slice(0, 28), type: b.type, x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h),
+      }));
+      __spatial = Object.assign({ canvas: { width: __cw, height: __ch, aspect: __aspect, safeRect: __safeRect }, heroOccupancyPct: __heroPct },
+        __safeZoneViolations.length ? { safeZoneViolations: __safeZoneViolations } : {},
+        __overlapPairs.length ? { overlapPairs: __overlapPairs } : {},
+        __jointGapRisks.length ? { jointGapRisks: __jointGapRisks } : {},
+        __layoutSummary.length ? { layoutSummary: __layoutSummary } : {});
+      while (__spatial.layoutSummary && __spatial.layoutSummary.length > 0 && JSON.stringify(__spatial).length > 1800) {
+        __spatial.layoutSummary.pop();
+        if (__spatial.layoutSummary.length === 0) delete __spatial.layoutSummary;
+      }
+      while (__spatial.safeZoneViolations && __spatial.safeZoneViolations.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.safeZoneViolations.pop();
+      while (__spatial.overlapPairs && __spatial.overlapPairs.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.overlapPairs.pop();
+      while (__spatial.jointGapRisks && __spatial.jointGapRisks.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.jointGapRisks.pop();
+    } catch (e) {}
+  }
   // warnings: what the engine's own rules found (TEXT_CLIPS_FRAME: a centre-anchored text running past the
   // frame edge). Passed through when the studio reports them; an older studio has none to pass.
   return { success: true, density: result.density, suggestions: result.suggestions,
@@ -16573,7 +17102,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     ...(__relCount > __rels.length ? { relationsShown: __rels.length, relationCount: __relCount } : {}),
     ...(__custom.length ? { customRelations: __custom } : {}),
     ...(__unusedCustom.length ? { registeredUnused: __unusedCustom } : {}),
-    ...__editOut };
+    ...__editOut,
+    ...__spatial };
 })();`.trim();
   }
 
@@ -16620,11 +17150,36 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // registryId returned false, reported as a failure with no reason. Either
     // form is resolved here; a miss names the id and what was looked for.
     const resolveMedia = `  const __ref = ${JSON.stringify(input.id ?? '')};
-  const __m = (typeof A.listMedia === 'function')
+  let __m = (typeof A.listMedia === 'function')
     ? A.listMedia().find(function(x) { return x.id === __ref || x.registryId === __ref; })
     : null;
+  if (!__m && typeof A.listMedia === 'function' && typeof app !== 'undefined' && app && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+    const __hit = app.itemRegistry.getAll().find(function(entry) {
+      const it = entry && entry.item;
+      return entry && ((it && (it.name === __ref || (it.data && it.data.name === __ref))) || entry.name === __ref);
+    });
+    const __namedId = __hit ? (__hit.id || __hit.itemId) : null;
+    if (__namedId) {
+      __m = A.listMedia().find(function(x) { return x.id === __namedId || x.registryId === __namedId; }) || null;
+    }
+  }
   const __mid = __m ? __m.id : __ref;
   const __miss = { success: false, error: 'no uploaded audio or video matches ' + JSON.stringify(__ref) + ' — pass the id or registryId that upload returned (media list shows both).' };`;
+    const resolveRegJs = `const __reg = function(r) {
+    const __A = window.PinePaperAgent;
+    const __m = (__A && typeof __A.listMedia === 'function')
+      ? __A.listMedia().find(function(x) { return x.id === r || x.registryId === r; })
+      : null;
+    if (__m && __m.registryId) return __m.registryId;
+    if (typeof app !== 'undefined' && app && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+      const __hit = app.itemRegistry.getAll().find(function(entry) {
+        const it = entry && entry.item;
+        return entry && ((it && (it.name === r || (it.data && it.data.name === r))) || entry.name === r);
+      });
+      if (__hit && (__hit.id || __hit.itemId)) return __hit.id || __hit.itemId;
+    }
+    return r;
+  };`;
     switch (input.action) {
       case 'upload_video': {
         const opts = JSON.stringify({
@@ -16767,9 +17322,8 @@ ${guard}
         return `
 // Remap a clip's time — speed ramps, freeze frames, reverse (null clears)
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.setTimeRemap !== 'function') { return { success: false, error: 'app.setTimeRemap unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.setTimeRemap(__reg(${S(input.id)}), ${S(input.remapTrack ?? null)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'remap failed' };
@@ -16806,9 +17360,8 @@ ${guard}
         return `
 // Speed ramp: consecutive {duration, speed} segments compiled to a remap curve
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.speedRamp !== 'function') { return { success: false, error: 'app.speedRamp unavailable — the studio page is older than this tool, which needs a time-remap-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.speedRamp(__reg(${S(input.id)}), ${S(input.segments)});
   if (!(r && r.ok)) return { success: false, error: (r && r.error) || 'speed ramp failed' };
@@ -16853,9 +17406,8 @@ ${guard}
         return `
 // Match cut: align the SUBJECT across the cut (on-device detection)
 (async function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.matchCut !== 'function') { return { success: false, error: 'app.matchCut unavailable — the studio page is older than this tool, which needs a match-cut-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.matchCut(__reg(${S(input.fromItemId)}), __reg(${S(input.toItemId)}), ${opts});
   if (r && r.needsConsent) { return { success: false, needsConsent: true, cost: r.cost, error: 'Detection model download needs consent — re-call with consent: true' }; }
@@ -16875,9 +17427,8 @@ ${guard}
         return `
 // Track matte: the matte item's ${oneLine(input.channel || 'luma')} drives the target's alpha${oneLine(input.live ? ' (LIVE — re-cuts as the matte animates)' : '')}
 (async function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.applyTrackMatte !== 'function') { return { success: false, error: 'app.applyTrackMatte unavailable — the studio page is older than this tool, which needs a track-matte-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
     const r = await app.applyTrackMatte(__reg(${S(input.id)}), __reg(${S(input.matteItemId)}), ${opts});
@@ -16900,7 +17451,7 @@ ${guard}
         return `
 // Track matte: take it off — the image goes back to its uncut pixels
 (async function() {
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  ${resolveRegJs}
   if (typeof app.removeTrackMatte !== 'function') { return { success: false, error: 'app.removeTrackMatte unavailable — the studio page is older than this action (reload it with pinepaper_refresh_page, or update a local studio). Rebuilding the image is the way to an uncut copy there.' }; }
   const r = await app.removeTrackMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'remove_track_matte', id: ${S(input.id)}, removed: r.removed } : { success: false, error: (r && r.error) || 'the matte was not removed' };
@@ -16952,13 +17503,16 @@ ${guard}
         return `
 // Stop a live matte, leaving the last cut in place
 (function() {
-  // A media id (vraster_ / araster_, what upload returns) is resolved to the
-  // registry id these app facades take.
-  const __reg = function(r) { const __A = window.PinePaperAgent; const __m = (__A && typeof __A.listMedia === 'function') ? __A.listMedia().find(function(x) { return x.id === r; }) : null; return (__m && __m.registryId) || r; };
+  // A media id (vraster_ / araster_, what upload returns) or item name is resolved to the registry id.
+  ${resolveRegJs}
   if (typeof app.stopLiveMatte !== 'function') { return { success: false, error: 'app.stopLiveMatte unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = app.stopLiveMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'stop_live_matte' } : { success: false, error: (r && r.error) || 'no live matte on that item' };
 })();`.trim();
+      }
+
+      case 'inspect_asset': {
+        return `({ success: false, error: 'inspect_asset runs server-side in pinepaper_media / pinepaper_lint_scene / pinepaper-mcp inspect without launching Chrome.' });`;
       }
     }
   }

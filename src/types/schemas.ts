@@ -2435,17 +2435,28 @@ export const MaskKeyframeSchema = z.object({
 
 export type MaskKeyframe = z.infer<typeof MaskKeyframeSchema>;
 
+const MaskOriginSchema = z.union([
+  z.tuple([z.number(), z.number()]),
+  z.object({ x: z.number(), y: z.number() }),
+]).describe('Canvas px origin [x, y] or {x, y} for radial iris/irisOut masks');
+
 export const MaskOptionsSchema = z.object({
   startTime: z.number().optional().default(0).describe('Start time in seconds'),
   duration: z.number().optional().default(0.8).describe('Duration in seconds'),
   easing: MaskEasingSchema.optional().default('easeOut').describe('Overall easing'),
   reversed: z.boolean().optional().default(false).describe('Reverse animation (hide instead of reveal)'),
   loop: z.boolean().optional().default(false).describe('Loop the animation'),
+  originX: z.number().optional().describe('Canvas px X origin for radial iris/irisOut masks'),
+  originY: z.number().optional().describe('Canvas px Y origin for radial iris/irisOut masks'),
+  origin: MaskOriginSchema.optional(),
 }).describe('Mask animation options');
 
 export const MaskShapeOptionsSchema = z.object({
   points: z.number().optional().describe('Number of points (star mask)'),
   innerRadius: z.number().optional().describe('Inner radius ratio (star mask)'),
+  originX: z.number().optional().describe('Canvas px X origin for radial iris/irisOut masks'),
+  originY: z.number().optional().describe('Canvas px Y origin for radial iris/irisOut masks'),
+  origin: MaskOriginSchema.optional(),
 }).describe('Mask shape-specific options');
 
 export const ApplyAnimatedMaskInputSchema = z.object({
@@ -2600,13 +2611,15 @@ export type AgentResetInput = z.infer<typeof AgentResetInputSchema>;
 export const AgentBatchOperationTypeSchema = z.enum([
   'set_canvas_size', 'set_background', 'execute_generator',
   'create', 'modify', 'delete', 'group',
+  'import_image', 'import_svg', 'import_video', 'media',
   'animate', 'keyframe_animate', 'relation',
   'apply_mask', 'apply_effect', 'add_filter',
   'play_timeline',
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
   'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
   'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',
-  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d', 'silk_waves',
+  'step_cards', 'emblem_reveal', 'lower_third', 'quote_card', 'spotlight_card', 'compare_slide', 'reels_captions', 'gallery_frame', 'icon_morph', 'route_map', 'geo_map', 'sequence_diagram', 'gear_mechanism', 'character_rig', 'mechanism_3d', 'silk_waves',
+  'compose_graph', 'component',
   'timeline', 'pattern',
 ]).describe('Type of batch operation');
 
@@ -2620,6 +2633,16 @@ export const AgentBatchOperationSchema = z.object({
   // PositionSchema, as create_item takes: {x, y} or [x, y].
   position: PositionSchema.optional().describe('Position for create operations: {x, y} or [x, y]'),
   properties: z.record(z.string(), z.unknown()).optional().describe('Properties for create/modify operations'),
+  attachTo: z.union([
+    z.string(),
+    z.object({
+      target: z.string(),
+      offset: z.tuple([z.number(), z.number()]).optional(),
+      inheritRotation: z.boolean().optional(),
+      inherit_rotation: z.boolean().optional(),
+      pivot: z.union([z.tuple([z.number(), z.number()]), z.string()]).optional(),
+    }),
+  ]).optional().describe('create: attach this item to a parent item via attached_to relation ({ target, offset?, inheritRotation?, pivot? } or target string).'),
   screenSpace: ScreenSpaceSchema.optional().describe('create: keep the item fixed in the frame under camera moves (HUD).'),
   stepTiming: StepTimingSchema.optional().describe("create: step this item's animation (N, {every, baseFps?} or {fps})."),
   counter: CounterSchema.optional().describe('create (text): count on the scene clock.'),
@@ -2721,6 +2744,89 @@ export const AgentBatchOperationSchema = z.object({
     startTime: z.number().optional(),
     endTime: z.number().optional(),
   }).nullable().optional().describe('pattern: active time window in seconds'),
+  // Component-driven Design-Graph ops (compose_graph / component)
+  register: z.enum(['editorial_light', 'editorial_dark', 'technical', 'minimal', 'ambient']).optional().describe('compose_graph / component: design register preset'),
+  palette: z.object({
+    bg: z.string().optional(),
+    surface: z.string().optional(),
+    text: z.string().optional(),
+    muted: z.string().optional(),
+    accent: z.string().optional(),
+    accent2: z.string().optional(),
+  }).optional().describe('compose_graph / component: design palette tokens { bg, surface, text, muted, accent, accent2 }'),
+  typography: z.record(z.string(), z.unknown()).optional().describe('compose_graph / component: typography tokens { fontFamily, heroSize, bodySize, labelSize }'),
+  motionCadence: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe('compose_graph / component: choreography cadence preset or timing windows'),
+  components: z.array(z.record(z.string(), z.unknown())).optional().describe('compose_graph: typed reusable sub-components'),
+  componentType: z.enum([
+    'header', 'kpi_tile', 'series_plot', 'table_grid', 'pad_matrix', 'knob_bank', 'geo_stage', 'silk_field',
+    'flow_diagram', 'sequence_diagram', 'spotlight_card', 'ui_transition', 'diagram',
+  ]).optional().describe('component: typed reusable sub-component kind'),
+  slot: z.enum(['header', 'left', 'right', 'main', 'footer']).optional().describe('component: relative layout slot'),
+  relations: z.array(z.record(z.string(), z.unknown())).optional().describe('compose_graph / component: structural layout relations (below, beside, inside, centered_on)'),
+  gap: z.number().optional().describe('compose_graph / component: gap in px between sibling components'),
+  margin: z.number().optional().describe('compose_graph / component: safe outer canvas margin in px'),
+  layout: z.string().optional().describe('compose_graph / component / compare_slide: layout mode'),
+  variant: z.string().optional().describe('component / silk_waves: visual variant'),
+  region: z.string().optional().describe('geo_map: map region preset (world, north_atlantic, pacific, europe, north_america, asia, global, usa)'),
+  projection: z.string().optional().describe('geo_map: map projection (natural_earth, mercator, orthographic, equirectangular)'),
+  style: z.string().optional().describe('geo_map: atlas visual style (editorial, dark_atlas, light_atlas)'),
+  // Top-level macro convenience aliases (folded into params cleanly when callers omit params wrapper)
+  nodes: z.array(z.unknown()).optional().describe('flow_diagram: top-level nodes/stages alias'),
+  steps: z.array(z.unknown()).optional().describe('step_cards / flow_diagram: top-level steps alias'),
+  edges: z.array(z.unknown()).optional().describe('flow_diagram: optional connector edge specs'),
+  actors: z.array(z.unknown()).optional().describe('sequence_diagram: top-level actors alias'),
+  messages: z.array(z.unknown()).optional().describe('sequence_diagram: top-level messages alias'),
+  badge: z.string().optional().describe('spotlight_card / kpi_card / hud_meter: top-level badge alias'),
+  tags: z.array(z.unknown()).optional().describe('spotlight_card / step_cards: top-level tags alias'),
+  cta: z.string().optional().describe('spotlight_card / compare_slide: top-level CTA alias'),
+  cards: z.array(z.unknown()).optional().describe('step_cards / spotlight_card: top-level cards alias'),
+  columns: z.array(z.unknown()).optional().describe('compare_slide: top-level columns alias'),
+  series: z.array(z.unknown()).optional().describe('chart: top-level series alias'),
+  kpis: z.array(z.unknown()).optional().describe('compose_graph / dashboard: top-level kpis alias'),
+  routes: z.array(z.unknown()).optional().describe('geo_map / route_map: top-level routes alias'),
+  hubs: z.array(z.unknown()).optional().describe('geo_map / route_map: top-level hubs alias'),
+  cities: z.array(z.unknown()).optional().describe('geo_map: top-level cities alias'),
+  markers: z.array(z.unknown()).optional().describe('geo_map: top-level markers alias'),
+  locations: z.array(z.unknown()).optional().describe('geo_map: top-level locations alias'),
+  arcs: z.array(z.unknown()).optional().describe('geo_map: top-level arcs alias'),
+  links: z.array(z.unknown()).optional().describe('geo_map: top-level links alias'),
+  corridors: z.array(z.unknown()).optional().describe('geo_map: top-level corridors alias'),
+  fitBounds: z.array(z.unknown()).optional().describe('geo_map: explicit bounding box [[minLon,minLat],[maxLon,maxLat]]'),
+  showRegionWatermark: z.boolean().optional().describe('geo_map: toggle basin/region watermark label'),
+  strands: z.number().optional().describe('silk_waves: top-level strands alias'),
+  ripples: z.number().optional().describe('silk_waves: top-level ripples alias'),
+  pads: z.union([z.number(), z.boolean(), z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional().describe('hardware_panel / pad_matrix: top-level pads alias'),
+  knobs: z.union([z.number(), z.array(z.unknown())]).optional().describe('hardware_panel / knob_bank: top-level knobs alias'),
+  dryRun: z.boolean().optional().describe('batch op: optional dry-run flag'),
+  // Media batch fields (import_image, import_svg, import_video, media)
+  url: z.string().optional().describe('import_image/import_svg/import_video: http(s) URL, data: URL, or local file path'),
+  svgString: z.string().optional().describe('import_svg: inline SVG markup'),
+  maxWidth: z.number().positive().optional().describe('import_image: fit inside maxWidth px'),
+  maxHeight: z.number().positive().optional().describe('import_image: fit inside maxHeight px'),
+  scale: z.number().positive().optional().describe('import_image/import_svg/import_video: scale factor'),
+  rotation: z.number().finite().optional().describe('import_image: initial rotation in degrees'),
+  opacity: z.number().min(0).max(1).optional().describe('import_image/import_svg/import_video: initial opacity (0-1)'),
+  mask: z.string().optional().describe('import_image: optional mask shape (circle, rounded, hexagon, star)'),
+  smoothing: z.enum(['off', 'low', 'medium', 'high']).optional().describe('import_image: image resampling quality'),
+  imageStart: z.number().min(0).optional().describe('import_image: delay in seconds before animated GIF/WebP/APNG starts'),
+  fit: z.enum(['contain', 'cover', 'fill', 'none']).optional().describe('import_video: canvas fit mode'),
+  inPoint: z.number().min(0).optional().describe('media set_clip: trim in point (s)'),
+  outPoint: z.number().min(0).optional().describe('media set_clip: trim out point (s)'),
+  at: z.number().optional().describe('media split/match_cut: timeline time (s)'),
+  rate: z.number().positive().optional().describe('media set_playback_rate: playback multiplier'),
+  segments: z.array(z.record(z.string(), z.unknown())).optional().describe('media speed_ramp: [{duration, speed}] segments'),
+  remapTrack: z.array(z.record(z.string(), z.unknown())).nullable().optional().describe('media set_time_remap: [{time, value, easing?}] track or null'),
+  matteItemId: z.string().optional().describe('media apply_track_matte: matte item id or $N'),
+  channel: z.enum(['luma', 'alpha']).optional().describe('media apply_track_matte: matte channel'),
+  invert: z.boolean().optional().describe('media apply_track_matte: invert matte'),
+  strength: z.number().optional().describe('media apply_track_matte: matte strength'),
+  hideMatte: z.boolean().optional().describe('media apply_track_matte: hide matte item'),
+  live: z.boolean().optional().describe('media apply_track_matte: live tracking matte'),
+  ids: z.array(z.string()).optional().describe('media sequence: item ids'),
+  imageSeconds: z.number().positive().optional().describe('media sequence: default image hold duration (s)'),
+  fromItemId: z.string().optional().describe('media add_transition: outgoing clip id or $N'),
+  toItemId: z.string().optional().describe('media add_transition: incoming clip id or $N'),
+  transition: z.record(z.string(), z.unknown()).optional().describe('media add_transition: transition options'),
 }).passthrough().superRefine((op, ctx) => {
   if (op.type === 'set_canvas_size') {
     if (op.width !== undefined && op.width < 100) {
@@ -2856,6 +2962,7 @@ export const AgentBatchExecuteInputSchema = z.object({
   atomic: z.boolean().optional().default(true).describe('Rollback all operations on any failure'),
   verbose: z.boolean().optional().describe('Return one result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.'),
   skipValidation: z.boolean().optional().default(false).describe('Skip the ontology preflight that catches typos in itemType/relationType/effectType/generatorName before browser execution. Use only when intentionally passing experimental vocabulary values.'),
+  verify: z.boolean().optional().describe('Run fast inline layout and motion diagnostics (overlapCount, clippedIds, heroMotionPct, frozenAfterSec) and attach them to the batch reply.'),
 }).superRefine((val, ctx) => {
   if (val.operations === undefined && val.operationsFile === undefined) {
     ctx.addIssue({
@@ -3474,7 +3581,7 @@ export const MapIdSchema = z.enum(['world', 'worldHighRes', 'usa']).describe('Av
 export type MapId = z.infer<typeof MapIdSchema>;
 
 export const MapProjectionSchema = z.enum([
-  'mercator', 'equalEarth', 'naturalEarth', 'orthographic', 'albers', 'stereographic',
+  'mercator', 'equalEarth', 'naturalEarth', 'orthographic', 'albers', 'stereographic', 'equirectangular',
 ]).describe('Map projection types');
 
 export type MapProjection = z.infer<typeof MapProjectionSchema>;
@@ -4938,16 +5045,18 @@ export type InstantiateOntologyInput = z.infer<typeof InstantiateOntologyInputSc
 export const LintSceneInputSchema = z.object({
   eps: z.number().positive().optional().describe('Bounds-match tolerance in px for structural-configuration detection (default 4).'),
   cap: z.number().int().positive().optional().describe('Max number of suggestions to return, ranked by confidence (default 20).'),
-  only: z.enum(['edit']).optional().describe("'edit': return only the edit section (the ops that change this scene), for an agent changing a scene that exists."),
+  only: z.enum(['edit', 'assets']).optional().describe("'edit': return only the edit section (the ops that change this scene). 'assets': inspect assetPaths/assetPath metadata without launching Chrome."),
   withSource: z.boolean().optional().describe('Include each custom relation\'s computeFunction / applyFunction source (default false: names and params only).'),
+  assetPaths: z.array(z.string().min(1)).optional().describe('Local asset file paths to inspect (dimensions, aspect, alpha, duration, palette) without vision tokens or launching Chrome.'),
+  assetPath: z.string().min(1).optional().describe('Single local asset file path to inspect without vision tokens or launching Chrome.'),
 });
 export type LintSceneInput = z.infer<typeof LintSceneInputSchema>;
 
 // Media (video/audio) via window.PinePaperAgent. Agent-facing surface is URL-based
 // (the agent can't hand over a File). Uploaded media are first-class canvas items.
 export const MediaInputSchema = z.object({
-  action: z.enum(['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference'])
-    .describe("'upload_video' / 'upload_audio' (from a URL) · 'list' media · 'remove' by id · 'set_playback_rate' · 'set_clip' (re-trim; with timeOffset also moves the clip) · 'split' (cut a clip in two at canvas time `at`; the first half keeps its id) · 'add_transition' (crossfade or dip between fromItemId, which ends at the cut, and toItemId, which starts there) · 'sequence' (put the videos and images on the canvas back to back from 0 s) · 'set_time_remap' (canvas-time→source-time curve: ramps, freezes, reverse) · 'speed_ramp' ({duration, speed} segments — the human way to say a remap) · 'match_cut' (cut between two shots aligning the SUBJECT via on-device detection) · 'apply_track_matte' (an item's alpha driven by another item's luma/alpha — type-filled-with-footage; live:true keeps it tracking as the matte animates) · 'stop_live_matte' · 'remove_track_matte' (take a matte off, back to the uncut image)"),
+  action: z.enum(['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference', 'inspect_asset'])
+    .describe("'upload_video' / 'upload_audio' (from a URL) · 'list' media · 'remove' by id · 'set_playback_rate' · 'set_clip' (re-trim; with timeOffset also moves the clip) · 'split' (cut a clip in two at canvas time `at`; the first half keeps its id) · 'add_transition' (crossfade or dip between fromItemId, which ends at the cut, and toItemId, which starts there) · 'sequence' (put the videos and images on the canvas back to back from 0 s) · 'set_time_remap' (canvas-time→source-time curve: ramps, freezes, reverse) · 'speed_ramp' ({duration, speed} segments — the human way to say a remap) · 'match_cut' (cut between two shots aligning the SUBJECT via on-device detection) · 'apply_track_matte' (an item's alpha driven by another item's luma/alpha — type-filled-with-footage; live:true keeps it tracking as the matte animates) · 'stop_live_matte' · 'remove_track_matte' (take a matte off, back to the uncut image) · 'inspect_asset' (read image/SVG/GIF/video dimensions, aspect, alpha, duration, palette without Chrome or vision tokens)"),
   // Not .url(): a bare absolute path is not a URL, and the server reads local
   // files, so `/path/to/broll1.mp4` must reach the reader. resolveMediaSource validates
   // what it is given and names the problem.
@@ -5010,7 +5119,7 @@ export const MediaInputSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).optional().describe('sequence: the videos and images to place, in this order (item ids, media ids or names). Default: every video and image, in their current timeline order.'),
   imageSeconds: z.number().positive().optional().describe('sequence: how long each image holds, in seconds.'),
 })
-  .refine((v) => !(v.action === 'upload_video' || v.action === 'upload_audio') || !!v.url, { message: 'upload requires url', path: ['url'] })
+  .refine((v) => !(v.action === 'upload_video' || v.action === 'upload_audio' || v.action === 'inspect_asset') || !!v.url, { message: 'this action requires url', path: ['url'] })
   .refine((v) => v.action !== 'analyze_reference' || !!v.id, { message: 'analyze_reference requires id: the uploaded reference clip (upload_video it first)', path: ['id'] })
   .refine((v) => v.action !== 'remake_from_reference' || (!!v.texts && v.texts.length > 0), { message: 'remake_from_reference requires texts: your own words, one per shot', path: ['texts'] })
   .refine((v) => !(v.action === 'remove' || v.action === 'set_playback_rate' || v.action === 'set_clip' || v.action === 'split') || !!v.id, { message: 'this action requires id', path: ['id'] })
