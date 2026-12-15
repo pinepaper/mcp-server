@@ -8039,7 +8039,15 @@ if (_w3.renderer && _w3.renderer.terrainMesh && !_isStudio) {
 const _camCfg = ${JSON.stringify(mCam)};
 const _camEye = Array.isArray(_camCfg.eye) && _camCfg.eye.length === 3 ? _camCfg.eye : [2.35, 2.55, 7.55];
 const _camLook = Array.isArray(_camCfg.lookAt) && _camCfg.lookAt.length === 3 ? _camCfg.lookAt : [0.95, 1.70, 0.0];
-const _camFov = Number(_camCfg.fov || 31);
+// The preset camera was framed for a frame that shows the whole 3D view. A studio that crops exports through the
+// live view shows only the artboard's part of it, so widen the field of view by the view-to-artboard height ratio to
+// keep the same framing. A caller's own fov is used as given.
+let _camFov = Number(_camCfg.fov || 31);
+if (!_camCfg.fov && app.capabilities && app.capabilities.world3dExportCropsThroughLiveView === true && app.view && app.view.viewSize) {
+  const _cH = (app.canvasSize && app.canvasSize.height) || 720;
+  const _vr = app.view.viewSize.height / _cH;
+  if (Number.isFinite(_vr) && _vr > 1.01) _camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr) * 180 / Math.PI;
+}
 _w3.setCamera({
   mode: 'fixed',
   eye: { x: _camEye[0], y: _camEye[1], z: _camEye[2] },
@@ -8272,6 +8280,11 @@ const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCa
   ? function(pt3) {
       const _p = typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
       if (!_p || _p.visible === false) return null;
+      // A studio whose exports crop the world through the live view draws the world where projectToCanvas says, so the
+      // point is used as is.
+      if (app.capabilities && app.capabilities.world3dExportCropsThroughLiveView === true) return _p;
+      // Studios that cropped through the export's pinned view shifted the world by (viewSize - artboard) / 2. The check
+      // below happened to skip them in headless runs; there the leaders are left out and the result says so.
       // A studio whose exports crop the world to the frame needs no correction: the projected point is where it lands,
       // provided the 3D canvas fills the view it projects into. When it does not (seen in headless runs), the point
       // is unreliable, so leaders are left out and the result says so.
