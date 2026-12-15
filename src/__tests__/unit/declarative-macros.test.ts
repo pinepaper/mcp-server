@@ -1864,11 +1864,17 @@ describe('mechanism_3d presets and custom parts', () => {
     expect(js).not.toContain("addWorldGroup({ id: 'out_grp', position: [0, 0, 0]");
   });
 
+  it('widens the preset field of view on studios that crop exports through the live view, unless fov is given', () => {
+    expect(gen({})).toContain('_camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr)');
+    expect(gen({ camera: { fov: 40 } })).toContain('const _camCfg = {"fov":40}');
+  });
+
   it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
     const js = gen({});
     expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
     expect(js).toContain('app.capabilities.world3dExportCropsToFrame === true) {');
     expect(js).toContain('_projSkipped = true; return null;');
+    expect(js).toContain('app.capabilities.world3dExportCropsThroughLiveView === true) return _p;');
     expect(js).toContain('could not place them on the parts');
   });
 });

@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 0c4a589cc26ec6d2cc16a465cc74186eeeaad435
- * sha256:    588ba2e9d25c972033c0698bfb8ce42178880cd72feddc71afe85ac3eb761882   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 23ef691d2c476ea853a6cb35b470fd14700c1a42
+ * sha256:    60c9da9b5c772dfa9acf6930febb311207656a1b9d22acc35430de6b21ee5063   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1759 names, from FxTool/js/PinePaper.js. */
+/** 1762 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -340,6 +340,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _loopsAtRest: 'method',
   _loopsResting: 'property',
   _luminanceUnder: 'method',
+  _magicReady: 'bootstrap',
   _mapTargetBounds: 'property',
   _markViewDirty: 'method',
   _mathEdit: 'method',
@@ -443,6 +444,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _renderHookCompiled: 'property',
   _renderHookSpecs: 'property',
   _renderLayerManager: 'property',
+  _renderRegionWorldRegion: 'property',
   _repaintScheduled: 'property',
   _repaintWithoutScreenSpace: 'method',
   _repelsAtRest: 'method',
@@ -616,6 +618,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _wireComponentParts: 'method',
   _withCharacterSignatures: 'method',
   _withExportEngine: 'method',
+  _withMagicSystem: 'bootstrap',
   _world3d: 'property',
   _world3dPrevTime: 'property',
   _worldCompass: 'property',
