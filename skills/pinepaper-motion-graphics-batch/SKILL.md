@@ -1,6 +1,6 @@
 ---
 name: pinepaper-motion-graphics-batch
-description: "Single-call broadcast motion graphics: procedural studio backdrops, editorial glass cards, staggered kinetic typography, glow passes, and MP4 verification."
+description: "Single-call broadcast motion graphics: component-driven Design-Graph compositions, register-aware typography/contrast, inline verification, and MP4/sheet delivery."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -10,9 +10,9 @@ metadata:
 
 # PinePaper Motion Graphics Batch
 
-## Studio Workflow & Art Direction
-1. Optional `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator","pinepaper_keyframe_animate","pinepaper_stagger","pinepaper_camera_animate","pinepaper_apply_effect","pinepaper_capture_frames"]`).
-2. MACRO-FIRST + LAYERED ENRICHMENT: call a matching domain macro FIRST as 80% backbone, then layer 6-15 accents (solid/radial dark ground + 15-25% `blendMode:"screen"` glow, `shadow`, `add_filter` bloom/vignette, `apply_mask`, `group` `clipRect`/`pivot`, `fontWeight:"800"`, `>=48px` margins). Raw ops (`40-100`) only when no macro fits.
-3. MOTION CRAFT: arrive `easeOutCubic`/`expo.out`, focus `easeInOut`, exit 40% faster `easeIn`, overlap 40%. Reveal lead by `0.25s` (never blank/half-wiped at `0.4s`)->`1.2s` build->`2.4s` settle->`3.6s` living hold (`time_expression`/pulse; never frozen past `2.4s`). Zero unrequested titles on ambient/scenery; keep `bloom`<=0.25 over text.
-4. MACROS (`position` = TOP-LEFT of the macro box; omit for default layout; `character_rig` takes its centre): metrics->`kpi_card`+`chart` (`peakBadge`)+`text` hdr; flows->`flow_diagram`; UI->`ui_transition`; protocol->`sequence_diagram`; lower-third->`lower_third`; cards->`step_cards`/`compare_slide`/`spotlight_card`; reveal/quote/icon->`emblem_reveal`/`quote_card`/`icon_morph`; map->`geo_map`; math/HUD/hw/gear/char->`parametric_plot`/`hud_meter`/`hardware_panel`/`gear_mechanism`/`mechanism_3d` (3D)/`character_rig`; type->`wordmark`; scenery->`ridge_layer`+`water` (`shaderPalette` 0..4, `shaderSpeed:0` holds still)+`reflect` (paths/groups/images/shapes/text).
-5. `timeline`: relative `x`/`y` offsets, bare eases (`back.out`). Audit `sheet.png` across all 4 frames & `craftHints`; polish once if flat/static/clipped.
+## Studio Workflow & Design-Graph Direction
+1. Optional `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator","pinepaper_keyframe_animate","pinepaper_stagger","pinepaper_camera_animate","pinepaper_apply_effect","pinepaper_capture_frames"]`). Note: `compose_graph`, `component`, `geo_map`, and all macros run directly inside `pinepaper_agent_batch_execute`.
+2. COMPOSE-FIRST: Use `compose_graph` (`register`, 3-6 typed `components`: `header`, `kpi_tile`, `series_plot`, `table_grid`, `pad_matrix`, `knob_bank`, `geo_stage`, `silk_field` placed by `slot` or `relations`) or a single matching domain macro + layered accents (`>=48px` margins, `fontWeight:"800"`).
+3. REGISTER RULES: Choose `editorial_light` / `minimal` (`#faf7f2` light ivory, `#18181b` ink, `1px` hairlines) for executive/editorial slides (`compare_slide` `layout:"editorial_table"`, `theme:"light_ivory"`), or `editorial_dark` / `technical` / `ambient` for hardware, 3D, and fluid motion. Always enforce WCAG AA `>=4.5:1` contrast.
+4. MOTION & TARGETED COMPONENTS: Pair container + text entrances at identical `t` (zero `0.3s-0.9s` empty pills), sustain Phase-2 micro-motion through `2.0s-4.0s` (`time_expression` `property`: `x|y|rotation|opacity|scale`; never freeze past `2.1s`). Use `geo_map` (`style:"editorial"`, `equirectangular`/`natural_earth`), `silk_waves` (`variant:"hairline_filaments"`), `hardware_panel` (backlit pads + stepped cursor), and `kpi_card` (add `viz:{type:"micro_bars"}` only when requested). Zero unrequested titles on scenery/ambient.
+5. SINGLE-PASS EXPORT: Call `pinepaper_agent_batch_execute` ONCE with `verify:true` and `export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}`. Inspect `sheet.png` + `diagnostics` once; re-render ONLY if `overlapCount>0` or defective.

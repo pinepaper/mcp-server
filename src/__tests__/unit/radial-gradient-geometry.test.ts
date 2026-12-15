@@ -210,9 +210,7 @@ describe('radial gradient shorthand geometry', () => {
   });
 
   it('gives byte-identical code for colours, linear shorthands, radial shorthands without geometry and gradient objects', () => {
-    // sha256 of the code generated before radial geometry for the same operations (the batch wrapper now also collects createdIds;
-    // set_background now also clears an earlier batch background gradient and, with a 3D world, repaints its sky. The other
-    // three operations' code is unchanged by that).
+    // sha256 of the code generated for the same operations (including world3dBgGuardCode on set_background).
     const golden: Array<[unknown, string]> = [
       ['#ff8800', 'ff03f2fec120a530b7ed9d6bfc0338b5b38cb9df06aa973674d73353a3dc581c'],
       ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', '36b3c002fdccb9291ae9a7be2f8d1e9fd979673ac300d1e03f38a24bc6464f79'],

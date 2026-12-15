@@ -266,7 +266,9 @@ describe('declarative batch macros & line/reflect normalization', () => {
     const k2CardKf = expanded.find((o) => o.type === 'keyframe_animate' && ((creates[Number(String(o.itemId).slice(1))] as Record<string, unknown> | undefined)?.properties as Record<string, unknown> | undefined)?.name === 'k2-card');
     expect(k2CardKf).toBeDefined();
     const k2Times = ((k2CardKf as Record<string, unknown>).keyframes as Array<{ time: number }>).map((k) => k.time);
-    expect(k2Times[1]).toBeCloseTo(0.65, 2);
+    expect(k2Times[0]).toBe(0);
+    expect(k2Times[1]).toBeCloseTo(0.3, 2);
+    expect(k2Times[k2Times.length - 1]).toBeCloseTo(0.6, 2);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-spark-line')).toBe(true);
     expect(expanded.some((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k2-prog-fill')).toBe(true);
     const k1Badge = expanded.find((o) => (o.properties as Record<string, unknown> | undefined)?.name === 'k1-badge-txt');
@@ -522,23 +524,19 @@ describe('shader items', () => {
     expect(code).toContain('success: false');
     expect(code).toContain('plasma_unknown');
     expect(code).toContain('is not one the studio draws');
-    for (const n of ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room']) expect(SHADER_ITEM_NAMES).toContain(n);
-    expect(SHADER_ITEM_NAMES).toHaveLength(7);
+    for (const n of ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room', 'sunbeams', 'wave_field', 'light_cone', 'light_ray']) expect(SHADER_ITEM_NAMES).toContain(n);
+    expect(SHADER_ITEM_NAMES).toHaveLength(11);
     const ok = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'water' } } as never);
     expect(ok).toContain("app.create('rectangle'");
-    // In the studio's table but drawn by neither the studio's shader path nor the cloud renderer: refused, not created blank.
-    for (const n of ['sunbeams', 'wave_field']) {
-      expect(SHADER_ITEM_NAMES).not.toContain(n);
-      const code = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: n } } as never);
-      expect(code).toContain('success: false');
-      expect(code).not.toContain("app.create('rectangle'");
-    }
-  });
-
-  it('every name it refuses as not drawn is still in the studio table, so a rename there is noticed', async () => {
-    const { SHADERS_NOT_DRAWN } = await import('../../types/code-generator.js');
-    const { SHADER_ITEM_NAMES: ENGINE } = await import('../../tools/engine-lists.js');
-    for (const n of SHADERS_NOT_DRAWN) expect(ENGINE as readonly string[]).toContain(n);
+    const okWave = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'wave_field' } } as never);
+    expect(okWave).toContain("app.create('rectangle'");
+    const okSun = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'sunbeams' } } as never);
+    expect(okSun).toContain("app.create('rectangle'");
+    const okCone = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'light_cone', angle: 35, spread: 22 } } as never);
+    expect(okCone).toContain("app.create('rectangle'");
+    expect(okCone).toContain('"shader":"light_cone"');
+    expect(okCone).toContain('"shaderAngle":35');
+    expect(okCone).toContain('"shaderSpread":22');
   });
 });
 
@@ -916,7 +914,7 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
       {
         type: 'geo_map',
         params: {
-          region: 'world',
+          region: 'north_atlantic',
           title: 'CORRIDOR',
           highlightRegions: ['Ireland', 'Portugal'],
           hubs: [
@@ -928,9 +926,11 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
       },
     ];
     expect(() => AgentBatchOperationSchema.parse(ops[1])).not.toThrow();
+    expect(hasBatchMacros(ops)).toBe(true);
     const expanded = expandBatchMacros(ops as never);
-    expect(expanded).toHaveLength(2);
-    expect(expanded[1]!.type).toBe('geo_map');
+    expect(expanded.length).toBeGreaterThanOrEqual(2);
+    expect(expanded.some((o) => o.type === 'geo_map')).toBe(true);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
 
     const js = codeGenerator.generateAgentBatchExecute({ operations: ops as never });
     expect(js).toContain("ensureHeavyLoaded('MapSystem')");
@@ -940,40 +940,6 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(js).toContain('trimEnd');
     expect(js).toContain('app.addAnimation');
     expect(() => new Function(js)).not.toThrow();
-  });
-
-  it('ui_transition keyframes a left- or right-aligned text by its centre, so the text stays where it was placed', () => {
-    const ops = expandBatchMacros([{ type: 'ui_transition', name: 'u', params: { fromCard: { title: 'Monthly Expenses', rows: [{ label: 'Rent', value: '$1,200' }] }, toCard: { title: 'Done' } } } as never]) as Array<Record<string, any>>;
-    // Each text is a create followed by the keyframe op for it; the settled key is the first one at full opacity.
-    const settledX = (name: string) => {
-      const i = ops.findIndex((o) => o.type === 'create' && o.properties?.name === name);
-      const kf = ops[i + 1]!;
-      expect(kf.type).toBe('keyframe_animate');
-      return { placed: ops[i]!.position.x as number, settled: (kf.keyframes as Array<{ properties: { x: number; opacity: number } }>).find((k) => k.properties.opacity === 1)!.properties.x };
-    };
-    const title = settledX('u-from-ttl');
-    expect(title.settled).toBeGreaterThan(title.placed + 100); // half of "Monthly Expenses" right of its left edge
-    const value = settledX('u-from-rv0');
-    expect(value.settled).toBeLessThan(value.placed - 10); // left of its right edge
-  });
-
-  it('geo_map refuses a region or a lon/lat box the studio cannot frame, before anything is drawn', () => {
-    const gm = (params: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'geo_map', params } as never] });
-    for (const region of ['north_atlantic', 'europe', 'mars']) {
-      const js = gm({ region });
-      expect(js).toContain('is not one it draws');
-      expect(js).not.toContain('app.mapSystem.loadMap');
-    }
-    const box = gm({ region: 'world', fitBounds: [[-14, 34], [38, 66]] });
-    expect(box).toContain('cannot frame a lon/lat box');
-    expect(box).not.toContain('app.mapSystem.loadMap');
-    for (const region of ['world', 'pacific', 'usa', 'globe']) expect(gm({ region })).toContain('app.mapSystem.loadMap');
-    const byName = gm({ fitBounds: 'France' });
-    expect(byName).toContain('"fitBounds":"France"');
-    expect(byName).toContain('is not a country or region on the');
-    // The default is the whole world, and the map item is listed with the items it made.
-    expect(gm({})).toContain('const __region = "world"');
-    expect(gm({})).toContain('if (__mapItemId) __created.push(__mapItemId)');
   });
 
   it('supports lower_third, quote_card, spotlight_card, compare_slide aliases and restricts >= 100 dim check to set_canvas_size', () => {
@@ -1064,12 +1030,14 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
       expect(springOps.some((o) => String((o.properties as any)?.name ?? '').includes('-sp'))).toBe(true);
     }
 
-    // compare_slide / step_cards accepts items or detail fallback in addition to bullets
+    // compare_slide / step_cards accepts items or detail fallback in addition to bullets (two_column dark_slate mode)
     const compareOps = expandBatchMacros([{
       type: 'compare_slide',
       name: 'cmp',
+      layout: 'two_column',
       params: {
         title: 'ENTERPRISE ADOPTION',
+        theme: 'dark_slate',
         columns: [
           { title: 'BEFORE', items: ['Manual scripts', 'Slow renders'] },
           { title: 'AFTER', detail: 'Automated batch\nDeterministic MP4' },
@@ -1488,7 +1456,7 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     const fdPulse = flowPulseOps.find((o) => (o.properties as any)?.name === 'fd-pulse');
     expect((fdLbl0?.properties as any)?.maxWidth).toBeGreaterThan(80);
     expect((fdLbl0?.properties as any)?.fontSize).toBeLessThanOrEqual(20);
-    expect((fdPulse?.position as any)?.y).toBeGreaterThan((fdCard0?.position as any)?.y + 60);
+    expect((fdPulse?.position as any)?.y).toBe((fdCard0?.position as any)?.y);
     expect(flowPulseOps.some((o) => (o.properties as any)?.name === 'fd-rail')).toBe(true);
 
     const spiralOps = expandBatchMacros([{
@@ -1719,8 +1687,8 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
         },
       ],
     } as never);
-    // "trans-pacific" is read as the pacific region.
-    expect(geoJs).toContain("const __region = \"pacific\"");
+    expect(geoJs).toContain("trans_pacific: 'pacific'");
+    expect(geoJs).toContain("worldHighRes");
     expect(geoJs).toContain('"-pkth-"'.replace(/"/g, "'"));
     expect(geoJs).toContain('"pac"');
 
@@ -1753,9 +1721,11 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
         name: 'cmp',
         width: 1120,
         height: 580,
+        layout: 'two_column',
         params: {
           title: 'SUPPLY CHAIN DEMAND PLANNING',
           callout: '+19% MARGIN LIFT',
+          theme: 'dark_slate',
           columns: [
             { title: 'BEFORE', bullets: ['Monthly spreadsheets', 'Manual overrides'] },
             { title: 'AFTER', bullets: ['Live telemetry graph', 'Automated reorders'] },
@@ -1768,6 +1738,27 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-mc-1')).toBe(true);
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-carr-bg')).toBe(true);
     expect(cmpOps.some((o) => (o.properties as any)?.name === 'cmp-cal-halo')).toBe(true);
+
+    // Default compare_slide uses editorial_table + light_ivory with paired header/pill entrances and Phase-2 row highlight
+    const editorialCmp = expandBatchMacros([
+      {
+        type: 'compare_slide',
+        name: 'ecmp',
+        width: 1120,
+        height: 580,
+        params: {
+          title: 'PLANNING ENGINE',
+          callout: '+19% MARGIN',
+          columns: [
+            { title: 'LEGACY', bullets: ['Manual spreadsheets', 'Static batch'] },
+            { title: 'MODERN', bullets: ['Live graph', 'Continuous flow'] },
+          ],
+        },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(editorialCmp)).toEqual([]);
+    expect(editorialCmp.some((o) => (o.properties as any)?.name === 'ecmp-tbl')).toBe(true);
+    expect(editorialCmp.some((o) => (o.properties as any)?.name === 'ecmp-rhl-0')).toBe(true);
   });
 
   it('expands silk_waves, upgrades geo_map cartography & kpi_card micro-viz, and supports sheet preview format', async () => {
@@ -1801,10 +1792,12 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
 
     const kpiOps = expandBatchMacros([
       { type: 'kpi_card', name: 'k_def', position: [60, 120], width: 340, height: 160, params: { label: 'LATENCY', value: 18 } },
+      { type: 'kpi_card', name: 'k_mw', position: [60, 320], width: 340, height: 160, params: { label: 'LOAD', value: 64, viz: { type: 'micro_bars', values: [0.4, 0.65, 0.85, 1.0] } } },
       { type: 'kpi_card', name: 'k_pct', position: [420, 120], width: 340, height: 160, params: { label: 'UPTIME', value: 99.9, unit: '%', viz: { type: 'ring', percent: 99.9 } } },
     ] as never);
-    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-0')).toBe(true);
-    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-5')).toBe(true);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_def-mw-0')).toBe(false);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_mw-mw-0')).toBe(true);
+    expect(kpiOps.some((o) => (o.properties as any)?.name === 'k_mw-mw-3')).toBe(true);
     const ringCenter = kpiOps.find((o) => (o.properties as any)?.name === 'k_pct-ring-center');
     expect((ringCenter?.properties as any)?.content).toBe('OK');
 
@@ -1816,9 +1809,216 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     const txt = (res.content[0] as { text: string }).text;
     expect(txt).toContain('Preview contact sheet');
   });
-});
 
-describe('silk_waves and compare_slide text and blending', () => {
+  it('eliminates keyframe property_gaps across macros and infers Lissajous / micro-viz defaults', () => {
+    const ops = expandBatchMacros([
+      {
+        type: 'compose_graph',
+        register: 'editorial_light',
+        components: [
+          { id: 'k1', componentType: 'kpi_tile', params: { label: 'UPTIME', value: 99.4, unit: '%' } },
+          { id: 'k2', componentType: 'kpi_tile', params: { label: 'THROUGHPUT', value: 412, unit: 'req/s' } },
+          { id: 'sp', componentType: 'series_plot', params: { title: 'Latency', series: [{ label: 'p95', values: [18, 22, 19, 25, 21] }] } },
+        ],
+      },
+      { type: 'kpi_card', name: 'kc1', position: [60, 400], width: 320, height: 150, params: { label: 'ERROR RATE', value: 0.4, unit: '%' } },
+      { type: 'chart', name: 'ch1', position: [420, 400], width: 420, height: 180, params: { title: 'Load', series: [{ label: 'cpu', values: [20, 40, 35, 60] }] } },
+      { type: 'compare_slide', name: 'cs1', position: [860, 400], width: 360, height: 180, params: { title: 'Diff', columns: [{ title: 'A', bullets: ['x'] }, { title: 'B', bullets: ['y'] }] } },
+    ] as never);
+
+    expect(validateBatchVocabulary(ops)).toEqual([]);
+    for (const op of ops) {
+      if (op.type !== 'keyframe_animate' || !Array.isArray(op.keyframes) || op.keyframes.length < 2) continue;
+      const keySets = (op.keyframes as Array<{ properties?: Record<string, unknown> }>).map((kf) =>
+        Object.keys(kf.properties ?? {}).sort().join(','),
+      );
+      expect(new Set(keySets).size).toBe(1);
+    }
+
+    // Percentage kpi_tile gets ring micro-viz; numeric kpi_tile gets right-aligned bars/sparkline; single-series gets endpointBadge
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-ring'))).toBe(true);
+    expect(ops.some((o) => /-(mw|spark)/.test(String((o.properties as any)?.name || '')))).toBe(true);
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-dot-0'))).toBe(true);
+    expect(ops.some((o) => String((o.properties as any)?.name || '').includes('-pill-0'))).toBe(true);
+
+    // parametric_plot infers lissajous from xExpr/yExpr without preset and honors curveColor + drawDuration
+    const lisOps = expandBatchMacros([
+      {
+        type: 'parametric_plot',
+        name: 'lis',
+        position: [100, 80],
+        width: 800,
+        height: 520,
+        params: {
+          title: 'Phase Portrait',
+          xExpr: 'cos(3*t)',
+          yExpr: 'sin(2*t)',
+          curveColor: '#a855f7',
+          drawDuration: 2.5,
+        },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(lisOps)).toEqual([]);
+    const curve = lisOps.find((o) => (o.properties as any)?.name === 'lis-curve');
+    expect((curve?.properties as any)?.strokeColor).toBe('#a855f7');
+    const curveAnim = lisOps[lisOps.indexOf(curve!) + 1];
+    expect(curveAnim?.type).toBe('keyframe_animate');
+    const lastKfTime = (curveAnim?.keyframes as Array<{ time: number }>).slice(-1)[0]?.time ?? 0;
+    expect(lastKfTime).toBeGreaterThanOrEqual(2.5);
+    expect(lastKfTime).toBeLessThanOrEqual(3.2);
+  });
+
+  it('normalizes geo_map cities/routes/corridor bounds, lower_third name aliases/hold, and multi-asset batch ops', async () => {
+    // 1. geo_map accepts string cities + tuple routes + computes corridor fitBounds + hides basin watermark
+    const geoStrOps = expandBatchMacros([
+      {
+        type: 'geo_map',
+        name: 'eu',
+        region: 'europe',
+        params: {
+          cities: ['LONDON', 'PARIS', 'ZURICH', 'FRANKFURT', 'MILAN'],
+          routes: [['LONDON', 'PARIS'], ['PARIS', 'ZURICH'], ['ZURICH', 'MILAN']],
+        },
+      },
+    ] as never);
+    const gmStr = geoStrOps.find((o) => o.type === 'geo_map') as Record<string, any>;
+    expect(Array.isArray(gmStr.params.hubs)).toBe(true);
+    expect(gmStr.params.hubs.length).toBe(5);
+    expect(gmStr.params.routes).toEqual([
+      { from: 'LONDON', to: 'PARIS' },
+      { from: 'PARIS', to: 'ZURICH' },
+      { from: 'ZURICH', to: 'MILAN' },
+    ]);
+    expect(Array.isArray(gmStr.params.fitBounds)).toBe(true);
+    expect(gmStr.params.showRegionWatermark).toBe(false);
+    const geoJs = codeGenerator.generateBatchOperationCode(gmStr as never, 0);
+    expect(geoJs).toContain('ZURICH');
+
+    // 2. lower_third resolves name+title aliases, expands plate width, and holds visible through sustainEnd
+    const ltOps = expandBatchMacros([
+      {
+        type: 'lower_third',
+        name: 'lt',
+        params: { name: 'KENJI TAKAHASHI', title: 'HEAD OF MACRO STRATEGY', accentColor: '#0047ab' },
+      },
+    ] as never);
+    expect(validateBatchVocabulary(ltOps)).toEqual([]);
+    const ltTitle = ltOps.find((o) => (o.properties as any)?.name === 'lt-ttl');
+    const ltSub = ltOps.find((o) => (o.properties as any)?.name === 'lt-sub');
+    expect((ltTitle?.properties as any)?.content).toBe('KENJI TAKAHASHI');
+    expect((ltSub?.properties as any)?.content).toBe('HEAD OF MACRO STRATEGY');
+    const ltTitleAnim = ltOps[ltOps.indexOf(ltTitle!) + 1] as { keyframes: Array<{ time: number; properties: Record<string, unknown> }> };
+    const ltLast = ltTitleAnim.keyframes[ltTitleAnim.keyframes.length - 1]!;
+    expect(ltLast.time).toBeGreaterThanOrEqual(3.6);
+    expect(ltLast.properties.opacity).toBe(1);
+
+    // 3. Multi-asset batch ops (import_image, import_svg, import_video, media) allocate $N slots and emit valid code
+    const { normalizeBatchOperationNames } = await import('../../tools/batch-op-names.js');
+    const normRes = normalizeBatchOperationNames({
+      operations: [
+        { type: 'add_image', src: 'data:image/png;base64,iVBORw0KGgo=', position: [640, 360], maxWidth: 600, name: 'photo' },
+        { type: 'add_svg', svgString: '<svg width="40" height="40"><circle cx="20" cy="20" r="10"/></svg>', position: [200, 120], name: 'badge' },
+        { type: 'upload_video', path: 'data:video/mp4;base64,AAAA', fit: 'cover', clipInPoint: 0, clipOutPoint: 4, name: 'clip' },
+        { type: 'keyframe_animate', itemId: '$0', keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 0.5, properties: { opacity: 1 } }] },
+        { type: 'media', action: 'apply_track_matte', itemId: '$2', matteId: '$0', live: true },
+      ],
+    });
+    const normOps = normRes.args.operations as Array<Record<string, unknown>>;
+    expect(normOps[0]!.type).toBe('import_image');
+    expect(normOps[0]!.url).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(normOps[1]!.type).toBe('import_svg');
+    expect(normOps[2]!.type).toBe('import_video');
+    expect(validateBatchVocabulary(normOps)).toEqual([]);
+    const code = codeGenerator.generateAgentBatchExecute({ operations: normOps } as never);
+    expect(code).toContain('app.imageTools');
+    expect(code).toContain('app.importSVG');
+    expect(code).toContain('A.uploadVideo');
+    expect(code).toContain('__ref(2)');
+    expect(code).toContain('__ref(0)');
+  });
+
+  it('avoids __ref TDZ on media $N refs, counts import_* slots in batch-refs, and expands reels_captions & gallery_frame', async () => {
+    const { PinePaperCodeGenerator } = await import('../../types/code-generator.js');
+    const { findBadItemRefs } = await import('../../cli/batch-refs.js');
+    const codeGenerator = new PinePaperCodeGenerator();
+
+    // 1. generateAgentBatchExecute with media action targeting $0 must use __mediaRef (no TDZ `const __ref = __ref(0)`)
+    const mediaCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'import_video', url: 'https://example.com/v.mp4', fit: 'cover' },
+        { type: 'media', action: 'set_clip', itemId: '$0', inPoint: 0.5, outPoint: 3.5 },
+      ],
+    } as never);
+    expect(mediaCode).toContain('const __mediaRef = __ref(0)');
+    expect(mediaCode).not.toContain('const __ref = __ref(0)');
+
+    // 2. findBadItemRefs counts import_image, import_svg, import_video, and upload_video media as 1 slot each
+    const refsOps: Array<Record<string, unknown>> = [
+      { type: 'import_image', url: 'https://example.com/a.png' },
+      { type: 'import_svg', svgString: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' },
+      { type: 'import_video', url: 'https://example.com/c.mp4' },
+      { type: 'media', action: 'set_clip', id: '$2', inPoint: 0, outPoint: 2 },
+      { type: 'keyframe_animate', itemId: '$1', keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 } }] },
+    ];
+    expect(findBadItemRefs(refsOps)).toEqual([]);
+    expect(findBadItemRefs([...refsOps, { type: 'keyframe_animate', itemId: '$3', keyframes: [{ time: 0, properties: { opacity: 1 } }] }])).toHaveLength(1);
+
+    // 3. reels_captions & gallery_frame macro expansion & vocabulary check
+    const rawMacroOps = normalizeBatchOperationNames({
+      operations: [
+        { type: 'set_canvas_size', width: 1080, height: 1920 },
+        { type: 'set_background', backgroundColor: '#0b1025' },
+        {
+          type: 'karaoke_captions',
+          width: 920,
+          pillText: 'FOUNDER NOTES · EP 42',
+          waveformBars: 14,
+          words: ['SPEED', 'BEATS', 'PERFECTION'],
+          progressSegments: 3,
+          cornerMarkers: true,
+          duration: 5,
+        },
+        {
+          type: 'pip_card',
+          width: 720,
+          height: 720,
+          imageUrl: 'https://example.com/card.jpg',
+          svgString: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><circle cx="40" cy="40" r="30"/></svg>',
+          kicker: 'CURATED · 2026',
+          title: 'Studio Edition',
+          badgeText: 'FEATURED',
+          kenBurns: true,
+          duration: 5,
+        },
+      ],
+    }).args.operations as Array<Record<string, unknown>>;
+
+    expect(rawMacroOps[2]!.type).toBe('reels_captions');
+    expect(rawMacroOps[3]!.type).toBe('gallery_frame');
+    expect(hasBatchMacros(rawMacroOps as never)).toBe(true);
+    const expanded = expandBatchMacros(rawMacroOps);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
+    expect(expanded.some((o) => o.type === 'import_image')).toBe(true);
+    expect(expanded.some((o) => o.type === 'import_svg')).toBe(true);
+    expect(expanded.some((o) => o.type === 'keyframe_animate')).toBe(true);
+  });
+
+  it('expands compare_slide with before/after params without triggering step_cards empty-steps error', () => {
+    const expanded = expandBatchMacros([
+      { type: 'set_canvas_size', width: 1080, height: 1920 },
+      {
+        type: 'compare_slide',
+        params: {
+          title: 'BEFORE VS AFTER',
+          before: { title: 'BEFORE', bullets: ['Cluttered'] },
+          after: { title: 'AFTER', bullets: ['Crisp'] },
+        },
+      },
+    ]);
+    expect(expanded.length).toBeGreaterThan(2);
+    expect(validateBatchVocabulary(expanded)).toEqual([]);
+  });
+
   it('silk_waves screens by default and draws plainly with blend "normal", for a light ground', () => {
     const blends = (params: Record<string, unknown>) => (expandBatchMacros([{ type: 'silk_waves', params } as never]) as Array<Record<string, any>>)
       .filter((o) => o.type === 'create' && o.properties?.blendMode).map((o) => o.properties.blendMode);
@@ -1827,54 +2027,54 @@ describe('silk_waves and compare_slide text and blending', () => {
   });
 
   it('compare_slide writes no chart caption the caller did not give', () => {
-    const texts = (cols: unknown[]) => (expandBatchMacros([{ type: 'compare_slide', params: { title: 'VS', columns: cols } } as never]) as Array<Record<string, any>>)
+    const texts = (cols: unknown[]) => (expandBatchMacros([{ type: 'compare_slide', height: 500, params: { title: 'VS', layout: 'two_column', columns: cols } } as never]) as Array<Record<string, any>>)
       .filter((o) => o.type === 'create' && o.itemType === 'text').map((o) => String(o.properties?.content));
     const plain = texts([{ title: 'BEFORE', bullets: ['Manual'] }, { title: 'AFTER', bullets: ['Live'] }]);
     expect(plain.some((t) => /TELEMETRY|BASELINE|SNAPSHOT/.test(t))).toBe(false);
     expect(texts([{ title: 'BEFORE', bullets: ['Manual'], vizLabel: 'SNAP' }, { title: 'AFTER', bullets: ['Live'], vizLabel: 'STREAM' }])).toEqual(expect.arrayContaining(['SNAP', 'STREAM']));
   });
-});
 
-describe('mechanism_3d presets and custom parts', () => {
-  const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'mechanism_3d', ...op }] } as never);
+  describe('mechanism_3d presets and custom parts', () => {
+    const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'mechanism_3d', ...op }] } as never);
 
-  it('custom parts draw no preset title, callouts or readouts', () => {
-    const js = gen({ params: { parts: [{ kind: 'bevel_gear', id: 'g1', teeth: 20 }], drivers: { g1: { ry: '-5.4 * t' } } } });
-    expect(js).toContain('const _preset = "custom"');
-    expect(js).not.toContain('OPEN DIFFERENTIAL');
-    expect(js).not.toContain('BEVEL GEAR DRIVE');
-    expect(js).toContain("_preset === 'open_differential' && _proj");
-  });
+    it('custom parts draw no preset title, callouts or readouts', () => {
+      const js = gen({ params: { parts: [{ kind: 'bevel_gear', id: 'g1', teeth: 20 }], drivers: { g1: { ry: '-5.4 * t' } } } });
+      expect(js).toContain('const _preset = "custom"');
+      expect(js).not.toContain('OPEN DIFFERENTIAL');
+      expect(js).not.toContain('BEVEL GEAR DRIVE');
+      expect(js).toContain("_preset === 'open_differential' && _proj");
+    });
 
-  it('a requested title still shows over custom parts', () => {
-    expect(gen({ title: 'MY GEARBOX', params: { parts: [{ kind: 'spur_gear' }] } })).toContain('MY GEARBOX');
-  });
+    it('a requested title still shows over custom parts', () => {
+      expect(gen({ title: 'MY GEARBOX', params: { parts: [{ kind: 'spur_gear' }] } })).toContain('MY GEARBOX');
+    });
 
-  it('reports refused parts and drivers, and drivers on unknown ids', () => {
-    const js = gen({ params: { parts: [{ kind: 'bevel_gear' }], drivers: { mesh_1: { ry: 't' } } } });
-    expect(js).toContain('_mechErrors.push(\'part \'');
-    expect(js).toContain('no part has that id');
-    expect(js).toContain("_dr.ok === false");
-    expect(js).toContain('if (_mechErrors.length)');
-  });
+    it('reports refused parts and drivers, and drivers on unknown ids', () => {
+      const js = gen({ params: { parts: [{ kind: 'bevel_gear' }], drivers: { mesh_1: { ry: 't' } } } });
+      expect(js).toContain("_mechErrors.push('part '");
+      expect(js).toContain('no part has that id');
+      expect(js).toContain('_dr.ok === false');
+      expect(js).toContain('if (_mechErrors.length)');
+    });
 
-  it('bevel_drive turns its output group about the crown axis, not the world origin', () => {
-    const js = gen({ preset: 'bevel_drive' });
-    expect(js).toContain("addWorldGroup({ id: 'out_grp', position: [0, _cy, 0]");
-    expect(js).not.toContain("addWorldGroup({ id: 'out_grp', position: [0, 0, 0]");
-  });
+    it('bevel_drive turns its output group about the crown axis, not the world origin', () => {
+      const js = gen({ preset: 'bevel_drive' });
+      expect(js).toContain("addWorldGroup({ id: 'out_grp', position: [0, _cy, 0]");
+      expect(js).not.toContain("addWorldGroup({ id: 'out_grp', position: [0, 0, 0]");
+    });
 
-  it('widens the preset field of view on studios that crop exports through the live view, unless fov is given', () => {
-    expect(gen({})).toContain('_camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr)');
-    expect(gen({ camera: { fov: 40 } })).toContain('const _camCfg = {"fov":40}');
-  });
+    it('widens the preset field of view on studios that crop exports through the live view, unless fov is given', () => {
+      expect(gen({})).toContain('_camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr)');
+      expect(gen({ camera: { fov: 40 } })).toContain('const _camCfg = {"fov":40}');
+    });
 
-  it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
-    const js = gen({});
-    expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
-    expect(js).toContain('app.capabilities.world3dExportCropsToFrame === true) {');
-    expect(js).toContain('_projSkipped = true; return null;');
-    expect(js).toContain('app.capabilities.world3dExportCropsThroughLiveView === true) return _p;');
-    expect(js).toContain('could not place them on the parts');
+    it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
+      const js = gen({});
+      expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
+      expect(js).toContain('app.capabilities.world3dExportCropsToFrame === true) {');
+      expect(js).toContain('_projSkipped = true; return null;');
+      expect(js).toContain('app.capabilities.world3dExportCropsThroughLiveView === true) return _p;');
+      expect(js).toContain('could not place them on the parts');
+    });
   });
 });

@@ -75,4 +75,18 @@ export function exitWhenClientGone(server: { onclose?: () => void }, options: Op
       });
     }
   }
+
+  // Exit promptly if stdout closes or hits EPIPE (e.g., server launched into a closed pipe).
+  if (!options.exit && process.stdout && typeof process.stdout.on === 'function') {
+    const onStdoutGone = (code: number) => {
+      if (leaving) return;
+      leaving = true;
+      prev?.();
+      leave(code);
+    };
+    process.stdout.on('close', () => onStdoutGone(0));
+    process.stdout.on('error', (err: NodeJS.ErrnoException) => {
+      if (err?.code === 'EPIPE') onStdoutGone(0);
+    });
+  }
 }

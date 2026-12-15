@@ -16,6 +16,7 @@ import { doctorCommand } from './commands/doctor.js';
 import { exportCommand } from './commands/export.js';
 import { infoCommand } from './commands/info.js';
 import { initCommand } from './commands/init.js';
+import { inspectCommand } from './commands/inspect.js';
 import { lockCommand } from './commands/lock.js';
 import { previewCommand } from './commands/preview.js';
 import { renderCommand } from './commands/render.js';
@@ -33,6 +34,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
   docsCommand,
   toolsCommand,
   initCommand,
+  inspectCommand,
   previewCommand,
   checkCommand,
   lockCommand,

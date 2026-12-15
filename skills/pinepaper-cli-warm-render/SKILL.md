@@ -1,6 +1,6 @@
 ---
 name: pinepaper-cli-warm-render
-description: "High-throughput CLI batch rendering (--warm Chrome daemon, 10-bit HEVC, single-call macros & contact sheets)."
+description: "CLI batch rendering (--warm daemon, craft primitives, compose_graph/macros, single-pass MP4 + sheet)."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -10,33 +10,15 @@ metadata:
 
 # PinePaper CLI Warm Render
 
-## Workflow & Batch Format
-1. Opt: `pinepaper_set_toolkit` (`toolkit:"lane"`, `load: ["pinepaper_capture_frames"]`).
-2. 1 macro+6-15 accents (glow,shadow,bloom<=0.25/vignette,fontWeight:"800"). Alive 1.5s-3.8s.
-3. Draft (~2s): `pinepaper-mcp render scene.batch.json --sheet-only -o sheet.png`.
-4. Final: `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 4 -o out.mp4 --sheet sheet.png`.
+## Workflow & Craft
+0. Opt: `pinepaper_set_toolkit` (`toolkit:"lane"`, `load: ["pinepaper_capture_frames"]`). Skip `--help`/`ls bin`/`probe.batch.json`. Inspect assets: `pinepaper-mcp inspect <files> --json` (never `Read` PNG/SVG or PIL/ffmpeg probe).
+1. Craft: `set_background` `linear`/`radial`, `shadow:{"color":"rgba(0,0,0,0.45)","blur":22,"offset":[0,10]}`, `blendMode:"screen"`, `group` (`itemIds`,`pivot`), `time_expression` (`PI/pi,TAU/tau,sin/cos/atan2/noise`), `add_filter` (`bloom`<=0.25/`vignette`), `compose_graph`/macros (`reels_captions`,`gallery_frame`,`geo_map`,`compare_slide`,`lower_third`,`spotlight_card`,`hardware_panel`,`silk_waves`,`parametric_plot`,`icon_morph`,`ridge_layer`,`mechanism_3d`,`character_rig`). Use Bezier `C`/`Q` or `segments+smooth:true`; join limbs/cables via `group+pivot`; beams: `shader:"light_cone"` (no triangles); reveal: `apply_mask` `"iris"` `{originX,originY}`. Hard-cuts (`duration:0`), Ken Burns `1->1.15`, `>=80px` 9:16 safe zones.
+2. Media (`--allow-local-files`; `create`/`group`/`import_*` claim `$N`): `import_image` (native GIF/WebP/APNG; full-color unless tint asked; `url,position,maxWidth,mask,imageStart,name`), `import_svg` (`url|svgString,position,scale|maxWidth,name`), `import_video` (`url,fit:"contain|cover",clipInPoint,clipOutPoint,name`), `media` (`set_clip|speed_ramp|apply_track_matte`).
+3. 2-pass: `gen.py` -> `scene.batch.json`, `pinepaper-mcp render scene.batch.json --sheet sheet.png --sheet-only --duration 5 --allow-local-files --warm`, `Read` sheet.png once, polish, ONE `pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --duration 5 -o output.mp4 --sheet sheet.png --allow-local-files --warm`.
 
-## Templates
+## Craft Snippet
 ```json
-{"operations":[{"type":"set_canvas_size","width":1280,"height":720},{"type":"set_background","backgroundColor":"#0b132b"},
-{"type":"kpi_card","position":[60,120],"params":{"label":"K","value":99,"viz":{"type":"ring","percent":99}}},
-{"type":"chart","position":[60,330],"params":{"xLabels":["0","9"],"series":[{"values":[4,9]}]}},
-{"type":"compare_slide","params":{"title":"VS","columns":[{"title":"A","bullets":["x"]},{"title":"B","bullets":["y"]}],"callout":"+19%"}},
-{"type":"hardware_panel","params":{"title":"SEQ","knobs":6,"pads":64}},
-{"type":"step_cards","params":{"steps":[{"title":"1"},{"title":"2"}]}},
-{"type":"parametric_plot","params":{"preset":"damped_oscillator"}},
-{"type":"hud_meter","params":{"headline":"LVL 42","badge":"x12"}},
-{"type":"flow_diagram","params":{"nodes":[{"label":"A"},{"label":"B"}]}},
-{"type":"ui_transition","params":{"fromCard":{"title":"A"},"toCard":{"title":"B"}}},
-{"type":"sequence_diagram","params":{"actors":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"messages":[{"from":"a","to":"b","label":"Q"}]}},
-{"type":"spotlight_card","params":{"title":"T","callout":"GO","steps":[{"title":"A"}]}},
-{"type":"quote_card","params":{"title":"FLOW"}},
-{"type":"icon_morph","params":{"stages":["cloud","check"]}},
-{"type":"geo_map","params":{"region":"pacific","hubs":[{"id":"T","lon":139.7,"lat":35.7},{"id":"L","lon":-118.2,"lat":34.1}],"routes":[{"from":"T","to":"L"}]}},
-{"type":"character_rig","params":{"preset":"owl","style":"clockwork"}},
-{"type":"gear_mechanism","params":{"planets":3}},
-{"type":"mechanism_3d","params":{"preset":"bevel_drive","theme":"blueprint"}},
-{"type":"silk_waves","params":{"strands":5,"ripples":2,"bokeh":10}},
-{"type":"lower_third","params":{"title":"NAME","subtitle":"ROLE"}},
-{"type":"wordmark","position":[104,240],"params":{"text":"VERO","layout":"editorial"}}]}
+{"operations":[{"type":"set_canvas_size","width":1280,"height":720},{"type":"set_background","backgroundColor":"linear(180deg,#0b132b,#1c2541)"},
+{"type":"create","itemType":"rectangle","position":[640,360],"properties":{"width":420,"height":200,"cornerRadius":18,"fillColor":"linear(135deg,#1e293b,#0f172a)","shadow":{"color":"rgba(0,0,0,0.45)","blur":22,"offset":[0,10]},"name":"card"}},
+{"type":"group","itemIds":["$0"],"pivot":[640,360]},{"type":"relation","sourceId":"card","relationType":"time_expression","relationOptions":{"property":"y","expression":"360+sin(t*2.1)*6"}}]}
 ```

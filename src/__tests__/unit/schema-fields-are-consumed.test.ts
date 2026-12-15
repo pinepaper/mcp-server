@@ -122,7 +122,6 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // opts.poseAt is still the spread-through read described above.
   StickInputSchema: ['trouser', 'withHair', 'groundY', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
   WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels'],
-  // showOcean left this list when geo_map began passing it to loadMap: the text search now finds it.
   GlobeEnableInputSchema: ['momentum'],
   TourItemInputSchema: ['dwell'],
   // The cloud's craft tools: read inside the vendored generators, which this

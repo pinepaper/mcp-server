@@ -131,9 +131,8 @@ const SESSIONS: Record<string, { steps: Step[]; env?: Record<string, string> }> 
       { send: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pinepaper_no_such_tool', arguments: {} } }, await: true },
     ],
   },
-  // LOAD ON DEMAND (recorded from this server). A client starts on core,
-  // loads a group, is told the list changed, and the next tools/list carries it. Every client starts on core, so
-  // a claude-ai initialize does not change the list by itself.
+  // LOAD ON DEMAND (recorded from this server). A client starts on the default `direct` toolkit,
+  // loads a group, is told the list changed, and the next tools/list carries it.
   'load-on-demand': {
     steps: [
       { send: init('2025-06-18', 'claude-ai'), await: true },
@@ -145,6 +144,7 @@ const SESSIONS: Record<string, { steps: Step[]; env?: Record<string, string> }> 
     ],
   },
   'before-initialize': {
+    env: { PINEPAPER_TOOLKIT: 'minimal' },
     steps: [
       { send: { jsonrpc: '2.0', id: 1, method: 'ping' }, await: true },
       { send: { jsonrpc: '2.0', id: 2, method: 'prompts/list' }, await: true },

@@ -54,7 +54,7 @@ import {
   isVerbosityExplicitlySet,
   getClientProfile,
   unknownLoadNames,
-  TOOL_TAGS,
+  getToolkitDiscoveryHints,
 } from './tools/toolkits.js';
 import type { ToolkitProfile } from './tools/toolkits.js';
 import { handleToolCall, ExecutionMode, getExecutionMode, withTiming } from './tools/handlers.js';
@@ -6103,7 +6103,25 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
       // direct access to mutable effectiveToolkit/effectiveVerbosity state
       if (name === 'pinepaper_set_toolkit') {
         const { SetToolkitInputSchema } = await import('./types/schemas.js');
-        const input = SetToolkitInputSchema.parse(args);
+        const parsedInput = SetToolkitInputSchema.safeParse(args ?? {});
+        const hints = getToolkitDiscoveryHints();
+        if (!parsedInput.success) {
+          const issues = parsedInput.error.issues.map((iss) => `${iss.path.join('.') || 'input'}: ${iss.message}`);
+          return {
+            content: [{
+              type: 'text' as const,
+              text: JSON.stringify({
+                success: false,
+                error: `Invalid pinepaper_set_toolkit arguments: ${issues.join('; ')}`,
+                issues,
+                ...hints,
+                tip: 'Pass toolkit from availableToolkits, or load from availableGroups / pinepaper_* tool names. compose_graph, geo_map, and all macros run directly inside pinepaper_agent_batch_execute without loading extra tools.',
+              }),
+            }],
+            isError: true,
+          };
+        }
+        const input = parsedInput.data;
         const before = new Set(getEffectiveTools().map((t) => t.name));
 
         let changed = false;
@@ -6117,7 +6135,16 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
           const unknown = unknownLoadNames(input.load, new Set(PINEPAPER_TOOLS.map((t) => t.name)));
           if (unknown.length) {
             return {
-              content: [{ type: 'text' as const, text: `Not loaded: ${unknown.join(', ')} ${unknown.length > 1 ? 'are' : 'is'} neither a tool group nor a tool. Groups: ${Object.keys(TOOL_TAGS).join(', ')}. A tool's own name works too.` }],
+              content: [{
+                type: 'text' as const,
+                text: JSON.stringify({
+                  success: false,
+                  error: `Not loaded: ${unknown.join(', ')} ${unknown.length > 1 ? 'are' : 'is'} neither a tool group nor a tool.`,
+                  unknown,
+                  ...hints,
+                  tip: 'Pass load with names from availableGroups or exact pinepaper_* tool names. compose_graph, geo_map, and all batch macros already run inside pinepaper_agent_batch_execute.',
+                }),
+              }],
               isError: true,
             };
           }

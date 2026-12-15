@@ -242,9 +242,9 @@ describe('detectToolkitFromEnvironment', () => {
     }
   });
 
-  it('defaults to minimal when not set (slim ~20-tool default; core/domain groups load on demand)', () => {
+  it('defaults to direct when not set (slim 3-tool default; core/domain groups load on demand)', () => {
     delete process.env.PINEPAPER_TOOLKIT;
-    expect(detectToolkitFromEnvironment()).toBe('minimal');
+    expect(detectToolkitFromEnvironment()).toBe('direct');
   });
 
   it('returns explicit value when set', () => {
@@ -252,9 +252,9 @@ describe('detectToolkitFromEnvironment', () => {
     expect(detectToolkitFromEnvironment()).toBe('full');
   });
 
-  it('returns minimal for invalid value', () => {
+  it('returns direct for invalid value', () => {
     process.env.PINEPAPER_TOOLKIT = 'nonexistent';
-    expect(detectToolkitFromEnvironment()).toBe('minimal');
+    expect(detectToolkitFromEnvironment()).toBe('direct');
   });
 });
 

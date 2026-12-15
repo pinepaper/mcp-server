@@ -243,7 +243,7 @@ describe('the agent lane', () => {
       expect(subsetProblems(tool.inputSchema, f.inputSchema as unknown as JsonSchema, tool.name)).toEqual([]);
     }
 
-    // The direct toolkit stays within 6,200 characters of instructions + tools/list.
+    // The direct toolkit stays within 6,200 characters of instructions + tools/list (< 1,550 tokens vs ~8,210 on minimal).
     const contract = DIRECT_INSTRUCTIONS + JSON.stringify(direct);
     expect(contract.length).toBeLessThanOrEqual(6200);
 

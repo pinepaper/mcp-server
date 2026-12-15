@@ -20,11 +20,25 @@ import {
   type CraftBounds,
 } from './craft-tools.js';
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
+import { inspectAssetMetadata, inspectAssetMetadataList } from '../utils/asset-metadata.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases, normalizeBatchTimelineOps } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
-import { auditBatchDesignDepth } from './craft-audit.js';
+import {
+  auditBatchDesignDepth,
+  buildBatchCriticSummary,
+  computeSpatialAudit,
+  inspectBatchDesignDepth,
+  type BatchCriticSummary,
+  type SpatialAuditResult,
+  type SpatialBoxInput,
+  type SpatialCanvasInfo,
+  type SpatialJointGapRisk,
+  type SpatialLayoutItem,
+  type SpatialOverlapPair,
+  type SpatialSafeZoneViolation,
+} from './craft-audit.js';
 import {
   CreateItemInputSchema,
   ModifyItemInputSchema,
@@ -2974,6 +2988,8 @@ async function nestedIgnoredFor(toolName: string, args: Record<string, unknown>)
 export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
   '*': ['_step'],
   keyframe_animate: ['params', 'timeUnits', 'timeOffset', 'clipInPoint', 'clipOutPoint'],
+  import_video: ['clipInPoint', 'clipOutPoint', 'timeOffset'],
+  media: ['clipInPoint', 'clipOutPoint', 'timeOffset'],
   timeline: ['repeat', 'yoyo', 'anchor'],
 };
 /**
@@ -3202,6 +3218,504 @@ export async function handleToolCall(
   });
 
   return result;
+}
+
+export interface BatchInlineDiagnostics {
+  overlapCount: number;
+  clippedIds: string[];
+  heroMotionPct: number;
+  frozenAfterSec: number | null;
+  canvas?: SpatialCanvasInfo;
+  heroOccupancyPct?: number;
+  emptyCanvasFlag?: boolean;
+  emptyPct?: number;
+  staticRigItems?: string[];
+  safeZoneViolations?: SpatialSafeZoneViolation[];
+  overlapPairs?: SpatialOverlapPair[];
+  jointGapRisks?: SpatialJointGapRisk[];
+  layoutSummary?: SpatialLayoutItem[];
+}
+
+const VERIFY_CANVAS_PRESETS: Record<string, [number, number]> = {
+  'instagram-post': [1080, 1080],
+  'instagram-story': [1080, 1920],
+  tiktok: [1080, 1920],
+  'youtube-thumbnail': [1280, 720],
+  'full-hd-1080p': [1920, 1080],
+  'twitter-post': [1200, 675],
+};
+
+function macroPrefixOf(name: string): string | null {
+  const idx = name.indexOf('-');
+  return idx > 0 ? name.slice(0, idx) : null;
+}
+
+export function computeStaticBatchDiagnostics(
+  ops: ReadonlyArray<Record<string, unknown>>,
+  durationSec = 4,
+): BatchInlineDiagnostics {
+  let canvasW = 1280;
+  let canvasH = 720;
+  for (const op of ops) {
+    if (!op || typeof op !== 'object' || op.type !== 'set_canvas_size') continue;
+    const preset = typeof op.preset === 'string' ? VERIFY_CANVAS_PRESETS[op.preset] : undefined;
+    if (preset) {
+      [canvasW, canvasH] = preset;
+    } else {
+      const w = Number(op.width);
+      const h = Number(op.height);
+      if (Number.isFinite(w) && w >= 100) canvasW = w;
+      if (Number.isFinite(h) && h >= 100) canvasH = h;
+    }
+  }
+
+  interface BoxItem {
+    slot: string;
+    name: string;
+    itemType: string;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    area: number;
+    moving: boolean;
+    visible: boolean;
+  }
+
+  const items: BoxItem[] = [];
+  const bySlot = new Map<string, BoxItem>();
+  const byName = new Map<string, BoxItem>();
+  let slotCounter = 0;
+  let hasContinuous = false;
+  let hasGeoOrShader = false;
+  let maxAnimEnd = 0;
+
+  const markTargetMoving = (ref: unknown, continuous: boolean, endSec: number) => {
+    if (continuous) hasContinuous = true;
+    if (Number.isFinite(endSec) && endSec > maxAnimEnd) maxAnimEnd = endSec;
+    if (typeof ref !== 'string') return;
+    if (ref.includes('*')) {
+      const re = new RegExp('^' + ref.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+      for (const it of items) {
+        if (re.test(it.name)) it.moving = true;
+      }
+      return;
+    }
+    const found = bySlot.get(ref) ?? byName.get(ref);
+    if (found) found.moving = true;
+  };
+
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue;
+    const t = String(op.type || '');
+    const props = (op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)
+      ? op.properties
+      : {}) as Record<string, unknown>;
+
+    if (t === 'geo_map') {
+      hasGeoOrShader = true;
+      hasContinuous = true;
+      maxAnimEnd = Math.max(maxAnimEnd, Number(op.duration ?? durationSec));
+      continue;
+    }
+    if (t === 'group') {
+      slotCounter++;
+      continue;
+    }
+    if (t === 'create') {
+      const merged = { ...op, ...props } as Record<string, unknown>;
+      const itemType = String(op.itemType || '');
+      const slot = `$${slotCounter++}`;
+      const name = typeof merged.name === 'string' && merged.name ? merged.name : (typeof merged.id === 'string' && merged.id ? merged.id : slot);
+      const wRaw = Number(merged.width);
+      const hRaw = Number(merged.height);
+      if (itemType === 'shader') {
+        hasGeoOrShader = true;
+        hasContinuous = true;
+        continue;
+      }
+      const isFullBackdrop = itemType === 'rectangle' && Number.isFinite(wRaw) && Number.isFinite(hRaw) && wRaw >= canvasW * 0.9 && hRaw >= canvasH * 0.9;
+      if (isFullBackdrop) continue;
+
+      let pos: { x: number; y: number } | null = null;
+      if (Array.isArray(op.position) && op.position.length >= 2) {
+        const x = Number(op.position[0]);
+        const y = Number(op.position[1]);
+        if (Number.isFinite(x) && Number.isFinite(y)) pos = { x, y };
+      } else if (op.position && typeof op.position === 'object') {
+        const pObj = op.position as Record<string, unknown>;
+        const x = Number(pObj.x);
+        const y = Number(pObj.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) pos = { x, y };
+      }
+
+      let boxW = Number.isFinite(wRaw) && wRaw > 0 ? wRaw : 40;
+      let boxH = Number.isFinite(hRaw) && hRaw > 0 ? hRaw : 40;
+      if (itemType === 'circle') {
+        const r = Number(merged.radius ?? 20);
+        boxW = boxH = Number.isFinite(r) && r > 0 ? r * 2 : 40;
+      } else if (itemType === 'ellipse') {
+        const rx = Number(merged.radiusX ?? (Number.isFinite(wRaw) ? wRaw * 0.5 : 30));
+        const ry = Number(merged.radiusY ?? (Number.isFinite(hRaw) ? hRaw * 0.5 : 20));
+        boxW = rx * 2;
+        boxH = ry * 2;
+      } else if (itemType === 'text') {
+        const fs = Number(merged.fontSize ?? 18);
+        const content = String(merged.content ?? '');
+        const maxW = Number(merged.maxWidth);
+        boxW = Number.isFinite(maxW) && maxW > 0 ? maxW : Math.min(canvasW * 0.9, Math.max(24, content.length * fs * 0.48));
+        boxH = Math.max(12, fs * 1.25);
+      }
+
+      const cx0 = pos?.x ?? canvasW * 0.5;
+      const cy0 = pos?.y ?? canvasH * 0.5;
+      const anchor = String(merged.anchor ?? 'center');
+      let cx = cx0;
+      let cy = cy0;
+      if (anchor === 'top-left') { cx = cx0 + boxW * 0.5; cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'top-right') { cx = cx0 - boxW * 0.5; cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'bottom-left') { cx = cx0 + boxW * 0.5; cy = cy0 - boxH * 0.5; }
+      else if (anchor === 'bottom-right') { cx = cx0 - boxW * 0.5; cy = cy0 - boxH * 0.5; }
+      else if (anchor === 'left') { cx = cx0 + boxW * 0.5; }
+      else if (anchor === 'right') { cx = cx0 - boxW * 0.5; }
+      else if (anchor === 'top') { cy = cy0 + boxH * 0.5; }
+      else if (anchor === 'bottom') { cy = cy0 - boxH * 0.5; }
+
+      let left = cx - boxW * 0.5;
+      let right = cx + boxW * 0.5;
+      let top = cy - boxH * 0.5;
+      let bottom = cy + boxH * 0.5;
+
+      if (itemType === 'line') {
+        const from = Array.isArray(merged.from) ? merged.from : null;
+        const to = Array.isArray(merged.to) ? merged.to : null;
+        if (from && to && from.length >= 2 && to.length >= 2) {
+          const fx = Number(from[0]), fy = Number(from[1]);
+          const tx = Number(to[0]), ty = Number(to[1]);
+          if (pos === null && (fx < 0 || fy < 0 || tx < 0 || ty < 0)) {
+            // Local centered line geometry moved into canvas bounds by keyframe_animate
+            boxW = Math.max(4, Math.abs(tx - fx));
+            boxH = Math.max(4, Math.abs(ty - fy));
+            left = canvasW * 0.5 - boxW * 0.5;
+            right = canvasW * 0.5 + boxW * 0.5;
+            top = canvasH * 0.5 - boxH * 0.5;
+            bottom = canvasH * 0.5 + boxH * 0.5;
+          } else {
+            left = Math.min(fx, tx);
+            right = Math.max(fx, tx);
+            top = Math.min(fy, ty);
+            bottom = Math.max(fy, ty);
+            boxW = Math.max(4, right - left);
+            boxH = Math.max(4, bottom - top);
+          }
+        }
+      } else if (itemType === 'path' && pos === null && Array.isArray(merged.segments) && merged.segments.length > 0) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const seg of merged.segments) {
+          const pt = Array.isArray(seg) ? seg : (seg && typeof seg === 'object' && Array.isArray((seg as { point?: unknown }).point) ? (seg as { point: unknown[] }).point : null);
+          if (pt && pt.length >= 2) {
+            const sx = Number(pt[0]), sy = Number(pt[1]);
+            if (Number.isFinite(sx) && Number.isFinite(sy)) {
+              if (sx < minX) minX = sx;
+              if (sy < minY) minY = sy;
+              if (sx > maxX) maxX = sx;
+              if (sy > maxY) maxY = sy;
+            }
+          }
+        }
+        if (Number.isFinite(minX)) {
+          left = minX;
+          right = maxX;
+          top = minY;
+          bottom = maxY;
+          boxW = Math.max(4, maxX - minX);
+          boxH = Math.max(4, maxY - minY);
+        }
+      }
+
+      const hasInlineMotion = Boolean(
+        merged.animationType ||
+        merged.ambientHold ||
+        merged.sustain ||
+        merged.counter ||
+        (Array.isArray(op.keyframes) && op.keyframes.length >= 2),
+      );
+      if (merged.animationType || merged.ambientHold || merged.sustain || merged.counter) {
+        hasContinuous = true;
+      }
+      if (Array.isArray(op.keyframes) && op.keyframes.length >= 2) {
+        const lastT = Number((op.keyframes[op.keyframes.length - 1] as Record<string, unknown>)?.time ?? 0);
+        if (Number.isFinite(lastT)) maxAnimEnd = Math.max(maxAnimEnd, lastT);
+      }
+
+      const box: BoxItem = {
+        slot,
+        name,
+        itemType,
+        left,
+        top,
+        right,
+        bottom,
+        area: Math.max(1, boxW * boxH),
+        moving: hasInlineMotion,
+        visible: merged.visible !== false && merged.opacity !== 0,
+      };
+      items.push(box);
+      bySlot.set(slot, box);
+      if (name !== slot) byName.set(name, box);
+      continue;
+    }
+
+    if (t === 'create_many' && Array.isArray(op.items)) {
+      const startSlot = slotCounter;
+      slotCounter += op.items.length;
+      if (Number(op.duration) > 0) {
+        maxAnimEnd = Math.max(maxAnimEnd, Number(op.duration));
+        if (op.loop === true) hasContinuous = true;
+      }
+      for (let i = 0; i < op.items.length; i++) {
+        const slot = `$${startSlot + i}`;
+        const box: BoxItem = {
+          slot,
+          name: typeof op.name === 'string' ? `${op.name}-${i}` : slot,
+          itemType: String(op.itemType || 'circle'),
+          left: 0,
+          top: 0,
+          right: 16,
+          bottom: 16,
+          area: 256,
+          moving: Number(op.duration) > 0,
+          visible: true,
+        };
+        bySlot.set(slot, box);
+        byName.set(box.name, box);
+      }
+      continue;
+    }
+
+    if (t === 'keyframe_animate') {
+      const offset = Number(op.timeOffset ?? 0);
+      const tOff = Number.isFinite(offset) ? offset : 0;
+      let kEnd = 0;
+      let changes = false;
+      if (Array.isArray(op.keyframes) && op.keyframes.length >= 2) {
+        for (let ki = 1; ki < op.keyframes.length; ki++) {
+          const prev = op.keyframes[ki - 1] as Record<string, unknown>;
+          const cur = op.keyframes[ki] as Record<string, unknown>;
+          if (JSON.stringify(prev?.properties ?? {}) !== JSON.stringify(cur?.properties ?? {})) {
+            changes = true;
+            const tm = Number(cur?.time);
+            if (Number.isFinite(tm)) kEnd = Math.max(kEnd, tm + tOff);
+          }
+        }
+      }
+      const keysObj = op.keys as Record<string, unknown> | undefined;
+      if (keysObj && Array.isArray(keysObj.time) && keysObj.time.length >= 2) {
+        changes = true;
+        const tm = Number(keysObj.time[keysObj.time.length - 1]);
+        if (Number.isFinite(tm)) kEnd = Math.max(kEnd, tm + tOff);
+      }
+      if (changes) {
+        const cont = op.loop === true || kEnd >= Math.max(2.8, durationSec * 0.78);
+        markTargetMoving(op.itemId, cont, kEnd);
+      }
+      continue;
+    }
+
+    if (t === 'timeline' && Array.isArray(op.tweens)) {
+      const defDur = Number((op.defaults as Record<string, unknown> | undefined)?.duration ?? 0.5);
+      for (const rawTw of op.tweens) {
+        if (!rawTw || typeof rawTw !== 'object') continue;
+        const tw = rawTw as Record<string, unknown>;
+        const atNum = Number(tw.at ?? tw.delay ?? 0);
+        const durNum = Number(tw.duration ?? defDur);
+        const end = (Number.isFinite(atNum) ? atNum : 0) + (Number.isFinite(durNum) ? durNum : 0.5);
+        const repeat = Number(tw.repeat);
+        const cont = repeat === -1 || (Number.isFinite(repeat) && repeat > 0) || tw.yoyo === true || end >= Math.max(2.8, durationSec * 0.78);
+        const targets = Array.isArray(tw.to) ? tw.to : [tw.to];
+        for (const tgt of targets) markTargetMoving(tgt, cont, end);
+      }
+      continue;
+    }
+
+    if (t === 'relation') {
+      markTargetMoving(op.sourceId, true, durationSec);
+      continue;
+    }
+
+    if (t === 'pattern') {
+      hasContinuous = true;
+      maxAnimEnd = Math.max(maxAnimEnd, durationSec);
+    }
+  }
+
+  const clippedIds: string[] = [];
+  for (const it of items) {
+    if (it.left < -2 || it.top < -2 || it.right > canvasW + 2 || it.bottom > canvasH + 2) {
+      if (!clippedIds.includes(it.name) && clippedIds.length < 12) clippedIds.push(it.name);
+    }
+  }
+
+  let overlapCount = 0;
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i]!;
+    if (!a.visible || a.itemType === 'line') continue;
+    for (let j = i + 1; j < items.length; j++) {
+      const b = items[j]!;
+      if (!b.visible || b.itemType === 'line') continue;
+      const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ix <= 8 || iy <= 8) continue;
+      const interArea = ix * iy;
+      const smallerArea = Math.min(a.area, b.area);
+      const largerArea = Math.max(a.area, b.area);
+      const largerIsContainer = (a.area >= b.area ? a : b).itemType !== 'text';
+      if (largerIsContainer && largerArea >= smallerArea * 1.4 && interArea >= smallerArea * 0.7) {
+        continue;
+      }
+      const pA = macroPrefixOf(a.name);
+      const pB = macroPrefixOf(b.name);
+      if (pA && pA === pB && a.itemType !== 'text' && b.itemType !== 'text') continue;
+      if (a.itemType === 'text' || b.itemType === 'text' || interArea >= smallerArea * 0.2) {
+        overlapCount++;
+      }
+    }
+  }
+
+  const totalFgArea = items.reduce((s, it) => s + it.area, 0);
+  const movingFgArea = items.reduce((s, it) => s + (it.moving ? it.area : 0), 0);
+  const heroMotionPct = items.length > 0
+    ? Math.min(100, Math.round((movingFgArea / Math.max(1, totalFgArea)) * 100))
+    : (hasGeoOrShader ? 100 : 0);
+
+  const depthSummary = inspectBatchDesignDepth(ops, durationSec);
+  const effectiveContinuous = hasContinuous || depthSummary.hasPhase2Motion || maxAnimEnd >= durationSec * 0.85;
+  const frozenAfterSec = effectiveContinuous
+    ? null
+    : (maxAnimEnd > 0 ? Number(maxAnimEnd.toFixed(2)) : 0);
+
+  return {
+    overlapCount,
+    clippedIds,
+    heroMotionPct,
+    frozenAfterSec,
+    ...(depthSummary.spatial ? depthSummary.spatial : {}),
+  };
+}
+
+async function computeInlineBatchDiagnostics(
+  ops: ReadonlyArray<Record<string, unknown>>,
+  durationSec: number,
+  options: HandlerOptions,
+  exportSummary?: Record<string, unknown>,
+): Promise<BatchInlineDiagnostics> {
+  const diag = computeStaticBatchDiagnostics(ops, durationSec);
+  const execMode = options.executionMode ?? getExecutionMode();
+  if (execMode !== 'code' && options.executeInBrowser) {
+    const controller = (options.browserController ?? peekBrowserController()) as {
+      connected?: boolean;
+      executeCode?: (code: string, screenshot: boolean, opts: { bypassGovernor: boolean }) => Promise<{ success: boolean; result?: unknown }>;
+    } | null;
+    if (controller?.connected && typeof controller.executeCode === 'function') {
+      try {
+        const probeCode = `(function() {
+  var all = (typeof app !== 'undefined' && app.itemRegistry && app.itemRegistry.getAll) ? app.itemRegistry.getAll() : [];
+  var sz = (typeof app !== 'undefined' && app.getCanvasSize) ? app.getCanvasSize() : { width: 1280, height: 720 };
+  var cw = Number(sz && sz.width) || 1280, ch = Number(sz && sz.height) || 720;
+  var clippedIds = [];
+  var texts = [];
+  var boxes = [];
+  for (var i = 0; i < all.length; i++) {
+    var e = all[i];
+    var it = e && (e.item || e);
+    if (!it || it.visible === false || !it.bounds) continue;
+    var b = it.bounds;
+    if (b.width >= cw * 0.9 && b.height >= ch * 0.9) continue;
+    var id = String((it.data && (it.data.name || it.data.registryId)) || e.id || ('item_' + i));
+    if (b.x < -2 || b.y < -2 || (b.x + b.width) > cw + 2 || (b.y + b.height) > ch + 2) {
+      if (clippedIds.indexOf(id) === -1 && clippedIds.length < 12) clippedIds.push(id);
+    }
+    var itemType = String(e.type || (it.className === 'PointText' ? 'text' : 'shape'));
+    if ((e.type === 'text' || it.className === 'PointText') && it.opacity !== 0) {
+      texts.push({ x: b.x, y: b.y, r: b.x + b.width, bot: b.y + b.height });
+    }
+    if (it.opacity !== 0 && itemType !== 'shader' && itemType !== 'field') {
+      boxes.push({ id: id, name: id, itemType: itemType, x: b.x, y: b.y, w: b.width, h: b.height, visible: true });
+    }
+  }
+  var textOverlapCount = 0;
+  for (var a = 0; a < texts.length; a++) {
+    for (var c = a + 1; c < texts.length; c++) {
+      var ix = Math.min(texts[a].r, texts[c].r) - Math.max(texts[a].x, texts[c].x);
+      var iy = Math.min(texts[a].bot, texts[c].bot) - Math.max(texts[a].y, texts[c].y);
+      if (ix > 8 && iy > 8) textOverlapCount++;
+    }
+  }
+  return { __ppVerifyProbe: true, cw: cw, ch: ch, clippedIds: clippedIds, textOverlapCount: textOverlapCount, boxes: boxes };
+})();`;
+        const probe = await controller.executeCode(probeCode, false, { bypassGovernor: true });
+        const pr = probe?.success && probe.result && typeof probe.result === 'object'
+          ? (probe.result as Record<string, unknown>)
+          : null;
+        if (pr && pr.__ppVerifyProbe === true && Array.isArray(pr.clippedIds)) {
+          const merged = new Set(diag.clippedIds);
+          for (const id of pr.clippedIds) {
+            if (typeof id === 'string' && merged.size < 12) merged.add(id);
+          }
+          diag.clippedIds = [...merged];
+          if (typeof pr.textOverlapCount === 'number' && pr.textOverlapCount > diag.overlapCount) {
+            diag.overlapCount = pr.textOverlapCount;
+          }
+          if (Array.isArray(pr.boxes) && pr.boxes.length > 0) {
+            const groupLinks: string[][] = [];
+            const attachedPairs: Array<[string, string]> = [];
+            for (const op of ops) {
+              if (!op || typeof op !== 'object') continue;
+              if (op.type === 'group' && Array.isArray(op.itemIds)) {
+                const ids = op.itemIds.filter((v): v is string => typeof v === 'string' && v.length > 0);
+                if (ids.length > 1) groupLinks.push(ids);
+              } else if (op.type === 'relation' && op.relationType === 'attached_to') {
+                const s = typeof op.sourceId === 'string' ? op.sourceId : '';
+                const t = typeof op.targetId === 'string' ? op.targetId : '';
+                if (s && t) attachedPairs.push([s, t]);
+              }
+            }
+            const liveSpatial = computeSpatialAudit(
+              typeof pr.cw === 'number' ? pr.cw : (diag.canvas?.width ?? 1280),
+              typeof pr.ch === 'number' ? pr.ch : (diag.canvas?.height ?? 720),
+              pr.boxes as SpatialBoxInput[],
+              { groupLinks, attachedPairs },
+            );
+            diag.canvas = liveSpatial.canvas;
+            diag.heroOccupancyPct = liveSpatial.heroOccupancyPct;
+            if (liveSpatial.emptyCanvasFlag) {
+              diag.emptyCanvasFlag = true;
+              diag.emptyPct = liveSpatial.emptyPct;
+            } else {
+              delete diag.emptyCanvasFlag;
+              delete diag.emptyPct;
+            }
+            if (liveSpatial.safeZoneViolations) diag.safeZoneViolations = liveSpatial.safeZoneViolations;
+            else delete diag.safeZoneViolations;
+            if (liveSpatial.overlapPairs) diag.overlapPairs = liveSpatial.overlapPairs;
+            else delete diag.overlapPairs;
+            if (liveSpatial.jointGapRisks) diag.jointGapRisks = liveSpatial.jointGapRisks;
+            else delete diag.jointGapRisks;
+            if (liveSpatial.layoutSummary) diag.layoutSummary = liveSpatial.layoutSummary;
+            else delete diag.layoutSummary;
+          }
+        }
+      } catch {
+        /* best-effort live probe; keep static diagnostics */
+      }
+    }
+  }
+
+  const frozenOut = exportSummary?.frozenOutput as { frozenAt?: unknown } | undefined;
+  if (frozenOut && typeof frozenOut.frozenAt === 'number' && Number.isFinite(frozenOut.frozenAt)) {
+    diag.frozenAfterSec = frozenOut.frozenAt;
+  }
+  return diag;
 }
 
 async function handleToolCallInner(
@@ -3741,6 +4255,32 @@ async function handleToolCallInner(
 
       case 'pinepaper_lint_scene': {
         const input = LintSceneInputSchema.parse(args);
+        const requestedPaths = [
+          ...(Array.isArray(input.assetPaths) ? input.assetPaths : []),
+          ...(typeof input.assetPath === 'string' ? [input.assetPath] : []),
+        ];
+        const hasLiveFlags = input.eps !== undefined || input.cap !== undefined || input.withSource !== undefined;
+        if (input.only === 'assets' || (requestedPaths.length > 0 && !hasLiveFlags)) {
+          if (requestedPaths.length === 0) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, 'only: "assets" requires assetPaths or assetPath.', {}, { toolName: 'pinepaper_lint_scene' });
+          }
+          const inspected = await inspectAssetMetadataList(requestedPaths);
+          const errors = inspected.filter((a): a is { path: string; error: string } => 'error' in a);
+          const assets = inspected.filter((a): a is Exclude<typeof a, { error: string }> => !('error' in a));
+          if (errors.length === inspected.length) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, errors.map((e) => e.error).join('; '), { assetPaths: requestedPaths }, { toolName: 'pinepaper_lint_scene' });
+          }
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                success: true,
+                assets,
+                ...(errors.length ? { errors } : {}),
+              }),
+            }],
+          };
+        }
         const code = codeGenerator.generateLintScene(input);
         const lintRes = await executeOrGenerate(code, 'Lint scene (relational density)', options, 'pinepaper_lint_scene');
         if (env('PINEPAPER_VERBOSE') !== '1') {
@@ -3759,6 +4299,19 @@ async function handleToolCallInner(
 
       case 'pinepaper_media': {
         const input = MediaInputSchema.parse(args);
+        if (input.action === 'inspect_asset') {
+          const target = input.url;
+          if (!target) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, 'inspect_asset requires url (local asset path).', {}, { toolName: 'pinepaper_media' });
+          }
+          const meta = await inspectAssetMetadata(target);
+          if ('error' in meta) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, meta.error, { url: target }, { toolName: 'pinepaper_media' });
+          }
+          return {
+            content: [{ type: 'text', text: JSON.stringify({ success: true, action: 'inspect_asset', asset: meta }) }],
+          };
+        }
         // A LARGE data: URL GOES BESIDE THE CODE, for uploads. Bytes inlined
         // into the generated code past a size make the governor's transform
         // bail, taking the return value with it. Same threshold and route as import_image.
@@ -4593,22 +5146,36 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         let svgText = input.svgString;
         let svgWarnings: Array<Record<string, string>> = [];
         if (input.url) {
-          try {
-            const res = await safeFetch(input.url);
-            if (!res.ok) {
+          if (/^https?:/i.test(input.url)) {
+            try {
+              const res = await safeFetch(input.url);
+              if (!res.ok) {
+                return errorResult(
+                  ErrorCodes.EXECUTION_ERROR,
+                  `the server refused ${input.url} — HTTP ${res.status} ${res.statusText || ''}`.trim(),
+                );
+              }
+              svgText = await res.text();
+            } catch (e) {
+              if (e instanceof UnsafeUrlError) return errorResult(ErrorCodes.INVALID_PARAMS, e.message);
+              const why = e instanceof Error ? e.message : 'network request failed';
               return errorResult(
                 ErrorCodes.EXECUTION_ERROR,
-                `the server refused ${input.url} — HTTP ${res.status} ${res.statusText || ''}`.trim(),
+                `could not reach ${input.url} — ${why}. This fetch runs in the MCP server rather than the page, so it is not a CSP problem.`,
               );
             }
-            svgText = await res.text();
-          } catch (e) {
-            if (e instanceof UnsafeUrlError) return errorResult(ErrorCodes.INVALID_PARAMS, e.message);
-            const why = e instanceof Error ? e.message : 'network request failed';
-            return errorResult(
-              ErrorCodes.EXECUTION_ERROR,
-              `could not reach ${input.url} — ${why}. This fetch runs in the MCP server rather than the page, so it is not a CSP problem.`,
-            );
+          } else {
+            const rawLocal = input.url.startsWith('file://') ? fileURLToPath(input.url) : input.url;
+            const confined = await confineAssetPath(rawLocal);
+            if ('error' in confined) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: input.url }, { toolName: 'pinepaper_import_svg' });
+            }
+            try {
+              svgText = await readFile(confined.path, 'utf8');
+            } catch (e) {
+              const why = e instanceof Error ? e.message : 'unknown error';
+              return errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${why}.`, { url: input.url }, { toolName: 'pinepaper_import_svg' });
+            }
           }
         }
         if (svgText && /(?:xlink:)?href\s*=\s*["']https?:/i.test(svgText)) {
@@ -5730,6 +6297,107 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
+        const preResolvedAssetUrls = expanded
+          .filter((o) => o && typeof o === 'object' && ['import_image', 'import_svg', 'import_video', 'media'].includes(String(o.type)))
+          .map((o) => String((o as Record<string, unknown>).url ?? (o as Record<string, unknown>).filePath ?? ''))
+          .filter((u) => u && !/^https?:\/\//i.test(u) && !/^data:/i.test(u) && !/^__ppStage:/i.test(u))
+          .slice(0, 4);
+
+        // Pre-resolve local/remote media assets for import_image, import_svg, and import_video batch ops,
+        // staging >64 KB data URLs into window.__ppStage so app.runGenerated never bails on size.
+        const stagedPayloads: Record<string, string> = {};
+        const exportDir = getExportDir();
+        const resolveBatchAssetInput = async (rawUrl: string): Promise<string> => {
+          const t = rawUrl.trim();
+          if (!t || /^(https?:|data:|__ppStage:)/i.test(t) || isAbsolute(t) || t.startsWith('file://')) return t;
+          try { await stat(t); return t; } catch { /* not in cwd */ }
+          if (exportDir) {
+            const candidate = join(exportDir, t);
+            try { await stat(candidate); return candidate; } catch { /* not in exportDir */ }
+          }
+          return t;
+        };
+        const stageImageUrl = async (rawUrl: string, keyTag: string, opIndex: number) => {
+          const resolved = await resolveImageSource(await resolveBatchAssetInput(rawUrl));
+          if ('error' in resolved) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+            const sk = `${keyTag}_${Date.now().toString(36)}`;
+            stagedPayloads[sk] = resolved.src;
+            return { ok: true as const, src: `__ppStage:${sk}` };
+          }
+          return { ok: true as const, src: resolved.src };
+        };
+        const stageSvgText = async (rawUrl: string, opIndex: number) => {
+          let sText: string;
+          const u = await resolveBatchAssetInput(rawUrl);
+          if (/^https?:/i.test(u)) {
+            try {
+              const res = await safeFetch(u);
+              if (!res.ok) return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `the server refused ${rawUrl} — HTTP ${res.status}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+              sText = await res.text();
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `could not reach ${rawUrl}: ${e instanceof Error ? e.message : String(e)}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          } else {
+            const rawLocal = u.startsWith('file://') ? fileURLToPath(u) : u;
+            const confined = await confineAssetPath(rawLocal);
+            if ('error' in confined) return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            try {
+              sText = await readFile(confined.path, 'utf8');
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${e instanceof Error ? e.message : String(e)}`, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          }
+          if (/(?:xlink:)?href\s*=\s*["']https?:/i.test(sText)) {
+            sText = (await inlineSvgImages(sText)).svg;
+          }
+          if (sText.length > MAX_SVG_TEXT) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `The SVG is ${sText.length} characters; max is ${MAX_SVG_TEXT}.`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          return { ok: true as const, svgString: stripSvgForRecord(sText) };
+        };
+
+        for (let bi = 0; bi < (input.operations?.length ?? 0); bi++) {
+          const mop = input.operations![bi] as Record<string, unknown>;
+          const mType = String(mop.type || '');
+          if (mType === 'import_image' && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const r = await stageImageUrl(mop.url, `batch_img_${bi}`, bi);
+            if (!r.ok) return r.err;
+            mop.url = r.src;
+          } else if (mType === 'import_svg' && typeof mop.svgString !== 'string' && typeof mop.url === 'string') {
+            const r = await stageSvgText(mop.url, bi);
+            if (!r.ok) return r.err;
+            mop.svgString = r.svgString;
+            delete mop.url;
+          } else if (mType === 'gallery_frame') {
+            const gp = (mop.params && typeof mop.params === 'object' ? mop.params : mop) as Record<string, unknown>;
+            if (typeof gp.imageUrl === 'string' && !gp.imageUrl.startsWith('__ppStage:')) {
+              const r = await stageImageUrl(gp.imageUrl, `batch_gf_img_${bi}`, bi);
+              if (!r.ok) return r.err;
+              gp.imageUrl = r.src;
+            }
+            if (typeof gp.svgString !== 'string' && typeof gp.svgUrl === 'string' && gp.svgUrl.trim()) {
+              const r = await stageSvgText(gp.svgUrl, bi);
+              if (!r.ok) return r.err;
+              gp.svgString = r.svgString;
+            }
+          } else if ((mType === 'import_video' || (mType === 'media' && (mop.action === undefined || mop.action === 'upload_video'))) && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const resolved = await resolveMediaSource(await resolveBatchAssetInput(mop.url));
+            if ('error' in resolved) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+            }
+            if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+              const sk = `batch_vid_${bi}_${Date.now().toString(36)}`;
+              stagedPayloads[sk] = resolved.src;
+              mop.url = `__ppStage:${sk}`;
+            } else {
+              mop.url = resolved.src;
+            }
+          }
+        }
+
         const rawBatchCode = codeGenerator.generateAgentBatchExecute(input);
         const code = input.clearCanvas === true && execMode === 'code'
           ? `app.clearCanvas();\n${rawBatchCode}`
@@ -5753,12 +6421,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             }
           });
           if (oobItems.length > 0) {
-            boundsWarning = `\n\nWARNING: ${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.join(', ')}. Items may be clipped or invisible.`;
+            const sample = oobItems.slice(0, 5).join(', ') + (oobItems.length > 5 ? `, ... (+${oobItems.length - 5} more)` : '');
+            boundsWarning = `\n\nWARNING: ${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${sample}. Items may be clipped or invisible.`;
           }
         }
 
-        const batchResult = await executeOrGenerate(code, description,
-          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options, 'pinepaper_agent_batch_execute');
+        const batchResult = await executeOrGenerate(
+          code,
+          description,
+          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options,
+          'pinepaper_agent_batch_execute',
+          Object.keys(stagedPayloads).length > 0 ? stagedPayloads : undefined,
+        );
 
         // SHORT REPLIES (#43): a 21-op batch answered with one entry per op, and for a plain create that entry only
         // echoed the id, type and position the caller had sent (itemIds already lists the ids). Kept: failures, and
@@ -5772,7 +6446,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               const results = obj.result && Array.isArray(obj.result.results) ? obj.result.results : null;
               if (results) {
                 const echo = new Set([
-                  'success', 'itemId', 'type', 'position',
+                  'success', 'itemId', 'type', 'position', 'size', 'action',
+                  'groupId', 'groupName', 'itemCount',
                   'modified', 'deleted', 'backgroundColor', 'width', 'height', 'preset', 'unbounded',
                   'duration', 'loop', 'keyframeCount', 'keyframes', 'replaced', 'appended',
                   'filter', 'filterType', 'effectType',
@@ -5865,6 +6540,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       const tl = resObj.timeline;
                       return tl && typeof tl === 'object' && !Array.isArray(tl);
                     }
+                    if (k === 'changes') return Array.isArray(resObj.changes) && resObj.changes.length === 0;
+                    if (k === 'media') return Boolean(resObj.media && typeof resObj.media === 'object' && !Array.isArray(resObj.media));
+                    if (k === 'sizeFix') return typeof resObj.sizeFix === 'string';
+                    if (k === 'recompressed') return Boolean(resObj.recompressed && typeof resObj.recompressed === 'object');
+                    if (k === 'recompressNote') return typeof resObj.recompressNote === 'string';
+                    if (k === 'message') return typeof resObj.message === 'string';
+                    if (k === 'name' || k === 'imageId') return typeof resObj[k] === 'string';
+                    if (k === 'bounds') return Boolean(resObj.bounds && typeof resObj.bounds === 'object');
                     return false;
                   });
                   if (!canCompact) {
@@ -5908,6 +6591,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   } else {
                     if (typeof resObj.fill === 'string') pushNote(resObj.fill);
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
+                    if (typeof resObj.recompressNote === 'string') pushNote(resObj.recompressNote);
                     if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
                   }
                   if (typeof resObj.firstKeyWarning === 'string') {
@@ -5979,8 +6663,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        // Optional single-round-trip export after batch succeeds with 0 failures
-        if (input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError) {
+        // Optional single-round-trip export and/or inline verification diagnostics after batch succeeds with 0 failures
+        const wantsExport = Boolean(input.export && execMode !== 'code' && options.executeInBrowser && !batchResult.isError);
+        const wantsVerify = input.verify === true && !batchResult.isError;
+        if (wantsExport || wantsVerify) {
           const first = batchResult.content?.[0];
           let parsedReply: Record<string, unknown> | null = null;
           let failedCount = 0;
@@ -5992,40 +6678,67 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             } catch { /* non-JSON reply */ }
           }
           if (failedCount === 0) {
-            const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
-              ...options,
-              saveToFile: true,
-              staleBuildChecked: true,
-            });
-            const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
-              ? expRes.structuredContent
-              : undefined) as Record<string, unknown> | undefined;
-            const exportSummary = expRes.isError
-              ? {
-                success: false,
-                error: expRes.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed',
-              }
-              : {
-                success: true,
-                ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
-                ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
-                ...(sc?.format !== undefined ? { format: sc.format } : {}),
-                ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
-                ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
-                ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
-                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
-                ...(sc?.video ? { video: sc.video } : {}),
-              };
+            const expDur = Number((input.export as Record<string, unknown> | undefined)?.duration ?? 4);
+            let exportSummary: Record<string, unknown> | undefined;
+            if (wantsExport && input.export) {
+              const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
+                ...options,
+                saveToFile: true,
+                staleBuildChecked: true,
+              });
+              const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
+                ? expRes.structuredContent
+                : undefined) as Record<string, unknown> | undefined;
+              exportSummary = expRes.isError
+                ? {
+                  success: false,
+                  error: expRes.content?.find((c): c is TextContent => c.type === 'text')?.text || 'Export failed',
+                }
+                : {
+                  success: true,
+                  ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
+                  ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
+                  ...(sc?.format !== undefined ? { format: sc.format } : {}),
+                  ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
+                  ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
+                  ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
+                  ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
+                  ...(sc?.video ? { video: sc.video } : {}),
+                };
+              if (expRes.isError) batchResult.isError = true;
+            }
+
             const craftHints = auditBatchDesignDepth(
               expanded as ReadonlyArray<Record<string, unknown>>,
-              Number((input.export as Record<string, unknown>)?.duration ?? 4),
+              expDur,
             );
-            if (expRes.isError) batchResult.isError = true;
+            const diagnostics = await computeInlineBatchDiagnostics(
+              expanded as ReadonlyArray<Record<string, unknown>>,
+              expDur,
+              options,
+              exportSummary,
+            );
+            let assetsSummary: BatchCriticSummary['assetsSummary'];
+            if (preResolvedAssetUrls.length > 0) {
+              const inspected = await inspectAssetMetadataList(preResolvedAssetUrls);
+              const validAssets = inspected
+                .filter((r): r is Exclude<typeof r, { error: string }> => !('error' in r))
+                .map((r) => ({ path: r.path, kind: r.kind, width: r.width, height: r.height, aspect: r.aspect }));
+              if (validAssets.length > 0) assetsSummary = validAssets;
+            }
+            const critic = buildBatchCriticSummary(
+              diagnostics.canvas ? (diagnostics as SpatialAuditResult) : undefined,
+              assetsSummary,
+            );
             if (parsedReply) {
               const target = (parsedReply.result && typeof parsedReply.result === 'object'
                 ? parsedReply.result
                 : parsedReply) as Record<string, unknown>;
-              target.export = exportSummary;
+              if (exportSummary) {
+                target.export = exportSummary;
+              }
+              target.diagnostics = diagnostics;
+              target.critic = critic;
               if (craftHints.length > 0) {
                 target.craftHints = craftHints;
               }
@@ -6034,6 +6747,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   ? JSON.stringify(parsedReply, null, 2)
                   : JSON.stringify(parsedReply);
               }
+            } else if (wantsVerify) {
+              batchResult.content = [
+                ...(batchResult.content ?? []),
+                { type: 'text' as const, text: JSON.stringify({ diagnostics, critic, ...(craftHints.length > 0 ? { craftHints } : {}) }) },
+              ];
             }
           }
         }

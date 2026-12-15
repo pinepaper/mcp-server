@@ -308,9 +308,61 @@ describe('Phase 2 CLI commands (init, check, call, help)', () => {
 
   it('handles help and unknown subcommands with suggestions and exit code 2', async () => {
     expect((await captureCli(['help', 'doctor'])).code).toBe(0);
+    expect((await captureCli(['help', 'inspect'])).code).toBe(0);
     const bad = await captureCli(['doctr']);
     expect(bad.code).toBe(2);
     expect(bad.stderr).toContain('Did you mean "doctor"?');
+  });
+
+  it('inspect <file...> [--json] inspects SVG/GIF/PNG metadata without launching Chrome', async () => {
+    const dir = makeTempDir();
+    const svgPath = join(dir, 'emblem.svg');
+    writeFileSync(
+      svgPath,
+      '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#0f172a"/><circle cx="400" cy="225" r="80" fill="#38bdf8"/></svg>',
+      'utf8',
+    );
+    const gifPath = join(dir, 'anim.gif');
+    // Minimal 2-frame 16x16 GIF89a with 20cs delays and transparent index 0
+    const gifBytes = Buffer.from([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00,
+      0x10, 0x20, 0x30, 0xf0, 0x50, 0x20,
+      0x21, 0xf9, 0x04, 0x01, 0x14, 0x00, 0x00, 0x00,
+      0x2c, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x10, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00,
+      0x21, 0xf9, 0x04, 0x01, 0x14, 0x00, 0x00, 0x00,
+      0x2c, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x10, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00,
+      0x3b,
+    ]);
+    writeFileSync(gifPath, gifBytes);
+
+    const res = await captureCli(['inspect', svgPath, gifPath, '--json']);
+    expect(res.code).toBe(0);
+    const parsed = JSON.parse(res.stdout);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.assets).toHaveLength(2);
+    expect(parsed.assets[0].kind).toBe('svg');
+    expect(parsed.assets[0].width).toBe(800);
+    expect(parsed.assets[0].height).toBe(450);
+    expect(parsed.assets[0].aspect).toBe('16:9');
+    expect(parsed.assets[0].palette).toContain('#0f172a');
+    expect(parsed.assets[0].palette).toContain('#38bdf8');
+    expect(parsed.assets[1].kind).toBe('gif');
+    expect(parsed.assets[1].animated).toBe(true);
+    expect(parsed.assets[1].frameCount).toBe(2);
+    expect(parsed.assets[1].durationSec).toBeCloseTo(0.4, 2);
+    expect(parsed.assets[1].hasAlpha).toBe(true);
+
+    const textRes = await captureCli(['inspect', svgPath]);
+    expect(textRes.code).toBe(0);
+    expect(textRes.stdout).toContain('[svg]');
+    expect(textRes.stdout).toContain('800x450');
+
+    const missing = await captureCli(['inspect', join(dir, 'nope.png'), '--json']);
+    expect(missing.code).toBe(1);
+    expect(JSON.parse(missing.stdout).ok).toBe(false);
+
+    const noArgs = await captureCli(['inspect', '--json']);
+    expect(noArgs.code).toBe(2);
   });
 });
 

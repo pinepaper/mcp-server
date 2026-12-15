@@ -57,6 +57,7 @@ describe('generateMedia codegen', () => {
     // media-audio-contract.test.ts for the behaviour.
     const remove = codeGenerator.generateMedia({ action: 'remove', id: 'v1' });
     expect(remove).toContain('const __ref = "v1"');
+    expect(remove).toContain('itemRegistry');
     expect(remove).toContain('A.removeMedia(__mid)');
     const rate = codeGenerator.generateMedia({ action: 'set_playback_rate', id: 'v1', rate: 2 });
     expect(rate).toContain('A.setMediaPlaybackRate(__mid, 2)');
@@ -86,6 +87,7 @@ describe('video-editing actions (v1.6.4)', () => {
     // silently turn "clear my remap" into "invalid remap".
     const c = codeGenerator.generateMedia(MediaInputSchema.parse({ action: 'set_time_remap', id: 'v1', remapTrack: null }));
     expect(c).toContain('app.setTimeRemap(__reg("v1"), null)');
+    expect(c).toContain('app.itemRegistry.getAll');
   });
 
   it('set_time_remap forwards the track with easing intact', () => {
