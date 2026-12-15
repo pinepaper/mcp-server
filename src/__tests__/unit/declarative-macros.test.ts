@@ -2018,4 +2018,63 @@ describe('6 general-purpose scene macros (step_cards, emblem_reveal, icon_morph,
     expect(expanded.length).toBeGreaterThan(2);
     expect(validateBatchVocabulary(expanded)).toEqual([]);
   });
+
+  it('silk_waves screens by default and draws plainly with blend "normal", for a light ground', () => {
+    const blends = (params: Record<string, unknown>) => (expandBatchMacros([{ type: 'silk_waves', params } as never]) as Array<Record<string, any>>)
+      .filter((o) => o.type === 'create' && o.properties?.blendMode).map((o) => o.properties.blendMode);
+    expect(new Set(blends({}))).toEqual(new Set(['screen']));
+    expect(new Set(blends({ blend: 'normal' }))).toEqual(new Set(['normal']));
+  });
+
+  it('compare_slide writes no chart caption the caller did not give', () => {
+    const texts = (cols: unknown[]) => (expandBatchMacros([{ type: 'compare_slide', height: 500, params: { title: 'VS', layout: 'two_column', columns: cols } } as never]) as Array<Record<string, any>>)
+      .filter((o) => o.type === 'create' && o.itemType === 'text').map((o) => String(o.properties?.content));
+    const plain = texts([{ title: 'BEFORE', bullets: ['Manual'] }, { title: 'AFTER', bullets: ['Live'] }]);
+    expect(plain.some((t) => /TELEMETRY|BASELINE|SNAPSHOT/.test(t))).toBe(false);
+    expect(texts([{ title: 'BEFORE', bullets: ['Manual'], vizLabel: 'SNAP' }, { title: 'AFTER', bullets: ['Live'], vizLabel: 'STREAM' }])).toEqual(expect.arrayContaining(['SNAP', 'STREAM']));
+  });
+
+  describe('mechanism_3d presets and custom parts', () => {
+    const gen = (op: Record<string, unknown>) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'mechanism_3d', ...op }] } as never);
+
+    it('custom parts draw no preset title, callouts or readouts', () => {
+      const js = gen({ params: { parts: [{ kind: 'bevel_gear', id: 'g1', teeth: 20 }], drivers: { g1: { ry: '-5.4 * t' } } } });
+      expect(js).toContain('const _preset = "custom"');
+      expect(js).not.toContain('OPEN DIFFERENTIAL');
+      expect(js).not.toContain('BEVEL GEAR DRIVE');
+      expect(js).toContain("_preset === 'open_differential' && _proj");
+    });
+
+    it('a requested title still shows over custom parts', () => {
+      expect(gen({ title: 'MY GEARBOX', params: { parts: [{ kind: 'spur_gear' }] } })).toContain('MY GEARBOX');
+    });
+
+    it('reports refused parts and drivers, and drivers on unknown ids', () => {
+      const js = gen({ params: { parts: [{ kind: 'bevel_gear' }], drivers: { mesh_1: { ry: 't' } } } });
+      expect(js).toContain("_mechErrors.push('part '");
+      expect(js).toContain('no part has that id');
+      expect(js).toContain('_dr.ok === false');
+      expect(js).toContain('if (_mechErrors.length)');
+    });
+
+    it('bevel_drive turns its output group about the crown axis, not the world origin', () => {
+      const js = gen({ preset: 'bevel_drive' });
+      expect(js).toContain("addWorldGroup({ id: 'out_grp', position: [0, _cy, 0]");
+      expect(js).not.toContain("addWorldGroup({ id: 'out_grp', position: [0, 0, 0]");
+    });
+
+    it('widens the preset field of view on studios that crop exports through the live view, unless fov is given', () => {
+      expect(gen({})).toContain('_camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr)');
+      expect(gen({ camera: { fov: 40 } })).toContain('const _camCfg = {"fov":40}');
+    });
+
+    it('callouts are mapped from the 3D canvas aspect onto the frame', () => {
+      const js = gen({});
+      expect(js).toContain('(_wc.width / _wc.height) / (_w / _h)');
+      expect(js).toContain('app.capabilities.world3dExportCropsToFrame === true) {');
+      expect(js).toContain('_projSkipped = true; return null;');
+      expect(js).toContain('app.capabilities.world3dExportCropsThroughLiveView === true) return _p;');
+      expect(js).toContain('could not place them on the parts');
+    });
+  });
 });

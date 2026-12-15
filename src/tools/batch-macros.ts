@@ -468,6 +468,8 @@ function expandSilkWaves(
   const fillOp = Math.max(0.04, Math.min(isHairline ? 0.14 : 0.18, num(p.fillOpacity, isHairline ? 0.09 : 0.13)));
   const rippleCount = Math.max(0, Math.min(8, Math.trunc(num(p.ripples, variant === 'interference' ? 5 : 4))));
   const bokehCount = Math.max(0, Math.min(20, Math.trunc(num(p.bokeh, 10))));
+  // Screen blending glows on a dark ground and vanishes on a light one, where blend:"normal" draws the strands.
+  const silkBlend = p.blend === 'normal' ? 'normal' : 'screen';
   const cxBox = pos.x + w * 0.5;
   const tSpan = dur - at;
   const t1 = round(at + tSpan * 0.28, 3);
@@ -479,7 +481,7 @@ function expandSilkWaves(
   element(out, slots, tag, 'aura', 'circle', { x: cxBox, y: baseY }, {
     radius: round(Math.min(w, h) * 0.42),
     fillColor: matchedAlphaRadial(cols[0]!, 0.65, 0.22),
-    blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.10,
+    blendMode: silkBlend, strokeWidth: 0, opacity: at > 0 ? 0 : 0.10,
   }, `${prefix}-aura`, {
     keyframes: [
       ...(at > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.94 } }] : []),
@@ -537,7 +539,7 @@ function expandSilkWaves(
     element(out, slots, tag, `ribbon-${s}`, 'path', { x: cxBox, y: ribY }, {
       segments: ribbonSegs, closed: true, smooth: true,
       fillColor: matchedAlphaLinearVeil(col, variant === 'silk_ribbon' ? 0.24 : 0.16, 0.04),
-      strokeWidth: 0, blendMode: 'screen', opacity: at > 0 ? 0 : loOp,
+      strokeWidth: 0, blendMode: silkBlend, opacity: at > 0 ? 0 : loOp,
     }, `${prefix}-ribbon-${s}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: ribY, opacity: 0, scaleY: 0.92, rotation: 0 } }] : []),
@@ -556,7 +558,7 @@ function expandSilkWaves(
     element(out, slots, tag, `crest-${s}`, 'path', { x: cxBox, y: crestY }, {
       segments: crestSegs, closed: false, smooth: true,
       fillColor: null, strokeColor: col, strokeWidth: crestWidth,
-      strokeCap: 'round', blendMode: 'screen', opacity: at > 0 ? 0 : crestLo,
+      strokeCap: 'round', blendMode: silkBlend, opacity: at > 0 ? 0 : crestLo,
     }, `${prefix}-crest-${s}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: round(cxBox), y: crestY, opacity: 0, scaleY: 0.92, rotation: 0 } }] : []),
@@ -580,7 +582,7 @@ function expandSilkWaves(
     const ringOpBase = round(Math.max(0.18, 0.56 - ri * 0.07), 2);
     element(out, slots, tag, `ripple-${ri}`, 'circle', { x: rCenter.x, y: rCenter.y }, {
       radius: rRad, fillColor: null, strokeColor: rCol, strokeWidth: round(Math.max(0.9, 1.6 - ri * 0.12), 2),
-      blendMode: 'screen', opacity: st > 0.01 ? 0 : ringOpBase, scale: 0.85,
+      blendMode: silkBlend, opacity: st > 0.01 ? 0 : ringOpBase, scale: 0.85,
     }, `${prefix}-ripple-${ri}`, {
       keyframes: [
         ...(st > 0.01 ? [{ time: 0, properties: { opacity: 0, scale: 0.82 } }] : []),
@@ -605,7 +607,7 @@ function expandSilkWaves(
       fillColor: matchedAlphaRadial(bCol, 0.82, 0.32),
       shadowColor: rgbaOf(bCol, 0.35),
       shadowBlur: Math.round(rad * 0.75),
-      blendMode: 'screen', strokeWidth: 0, opacity: at > 0 ? 0 : 0.26,
+      blendMode: silkBlend, strokeWidth: 0, opacity: at > 0 ? 0 : 0.26,
     }, `${prefix}-bokeh-${bi}`, {
       keyframes: [
         ...(at > 0.01 ? [{ time: 0, properties: { x: bx, y: by, opacity: 0, scale: 0.8 } }] : []),
@@ -2835,10 +2837,13 @@ function expandStepCards(
               strokeColor: hairlineCol, strokeWidth: 1, opacity: 0,
             }, `${prefix}-mgv-${ci}-${cc}`, { keyframes: fadeInKfs(tViz, 0.24, 0.85), loop: false, timeOffset: 0 });
           }
-          element(out, slots, tag, `mgrid-lbl-${ci}`, 'text', { x: vx + 18, y: vy + 5 }, {
-            content: 'STATIC SNAPSHOT · STALE', fontSize: 13, fontWeight: 'bold', letterSpacing: 0.8, color: inkMuted,
-            fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
-          }, `${prefix}-mgl-${ci}`, { keyframes: fadeInKfs(tViz, 0.24, 0.9), loop: false, timeOffset: 0 });
+          // The panel caption is the caller's (vizLabel); with none, the chart stands alone.
+          if (typeof s.vizLabel === 'string' && s.vizLabel) {
+            element(out, slots, tag, `mgrid-lbl-${ci}`, 'text', { x: vx + 18, y: vy + 5 }, {
+              content: String(s.vizLabel), fontSize: 13, fontWeight: 'bold', letterSpacing: 0.8, color: inkMuted,
+              fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-mgl-${ci}`, { keyframes: fadeInKfs(tViz, 0.24, 0.9), loop: false, timeOffset: 0 });
+          }
         } else if (wantsCurve) {
           const rawV = hasValues ? (s.values as unknown[]).map((v) => num(v, 0)) : [22, 34, 29, 48, 44, 68, 86, 94];
           const minV = Math.min(...rawV);
@@ -2850,10 +2855,13 @@ function expandStepCards(
           const smoothMini = catmullRomPoints(cPts, 4);
           const tDraw0 = round(tViz, 3);
           const tDraw1 = round(Math.max(tDraw0 + 0.7, Math.min(cmpEnd - 0.6, tDraw0 + 1.5)), 3);
-          element(out, slots, tag, `mcurve-lbl-${ci}`, 'text', { x: vx + 16, y: vy + 5 }, {
-            content: isAfter ? 'LIVE TELEMETRY STREAM' : 'BASELINE SIGNAL', fontSize: 13, fontWeight: 'bold', letterSpacing: 0.8,
-            color: colAccent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
-          }, `${prefix}-mcl-${ci}`, { keyframes: fadeInKfs(tViz, 0.24, 0.95), loop: false, timeOffset: 0 });
+          // The panel caption is the caller's (vizLabel); with none, the chart stands alone.
+          if (typeof s.vizLabel === 'string' && s.vizLabel) {
+            element(out, slots, tag, `mcurve-lbl-${ci}`, 'text', { x: vx + 16, y: vy + 5 }, {
+              content: String(s.vizLabel), fontSize: 13, fontWeight: 'bold', letterSpacing: 0.8,
+              color: colAccent, fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+            }, `${prefix}-mcl-${ci}`, { keyframes: fadeInKfs(tViz, 0.24, 0.95), loop: false, timeOffset: 0 });
+          }
           element(out, slots, tag, `mcurve-${ci}`, 'path', null, {
             segments: smoothMini, closed: false, smooth: false, strokeColor: colAccent, strokeWidth: 2.6, strokeCap: 'round', opacity: 0,
           }, `${prefix}-mc-${ci}`, {

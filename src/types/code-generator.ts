@@ -1081,7 +1081,14 @@ function generateCreateItemCode(
       if (sb === undefined) sb = 16;
       if (so === undefined) so = [0, 6];
     } else if (typeof sh === 'string' && sh.trim()) {
-      const m = /^\s*(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?(?:\s+(-?[\d.]+)(?:px)?)?\s+(.+?)\s*$/.exec(sh.trim());
+      // Tokens, not one regex: `x y [blur] colour`, where the colour may hold spaces (rgba(0, 0, 0, .5)). A single
+      // pattern with optional groups between whitespace runs backtracks badly on long runs of spaces.
+      const toks = sh.trim().slice(0, 200).split(/\s+/);
+      const isLen = (t: string | undefined) => typeof t === 'string' && /^-?[\d.]+(?:px)?$/.test(t);
+      const nLen = isLen(toks[0]) && isLen(toks[1]) ? (isLen(toks[2]) && toks.length > 3 ? 3 : 2) : 0;
+      const m = nLen && toks.length > nLen
+        ? [sh, toks[0], toks[1], nLen === 3 ? toks[2] : undefined, toks.slice(nLen).join(' ')].map((t, i) => (i > 0 && i < 4 && t !== undefined ? t.replace(/px$/, '') : t))
+        : null;
       if (m) {
         if (so === undefined) so = [Number(m[1]) || 0, Number(m[2]) || 0];
         if (sb === undefined && m[3] !== undefined) sb = Number(m[3]) || 0;
@@ -1629,20 +1636,20 @@ export function emitEnsureFont(family: string, fontWeight?: unknown, fontStyle?:
 let __font = null;
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
-  const __needWeightCheck = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+  const __needWeightCheck = ${needWeight ? 'true' : 'false'} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
   if ((__v0 && __v0.available === false) || __needWeightCheck) {
     if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
     try { if (typeof document !== 'undefined' && document.fonts) { await document.fonts.load(${jsLiteral(needWeight ? loadSpec : `16px ${primary}`)}); } } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
-    const __stillNeedsWeight = ${JSON.stringify(needWeight)} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
+    const __stillNeedsWeight = ${needWeight ? 'true' : 'false'} && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check(${jsLiteral(loadSpec)});
     // Not in the studio's own sheets (or heavy weight missing):
     // the page's CSP allows fonts.googleapis.com stylesheets and
     // fonts.gstatic.com files, so ask Google Fonts for the family (and full weight axis) directly.
     if ((!(__v1 && __v1.available === true) || __stillNeedsWeight) && typeof document !== 'undefined' && document.head) {
       __via = 'google-fonts';
       await new Promise(function(res) {
-        const id = (${JSON.stringify(needWeight)} ? 'pp-gf-w-' : 'pp-gf-') + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
+        const id = (${needWeight ? 'true' : 'false'} ? 'pp-gf-w-' : 'pp-gf-') + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
         if (document.getElementById(id)) return res();
         const l = document.createElement('link');
         l.id = id; l.rel = 'stylesheet';
@@ -1652,30 +1659,30 @@ if (typeof app.checkFont === 'function') {
         const __done = function() { if (!__settled) { __settled = true; res(); } };
         l.onload = __done;
         l.onerror = function() {
-          if (${JSON.stringify(needWeight)} && !l._ppTriedBare) {
+          if (${needWeight ? 'true' : 'false'} && !l._ppTriedBare) {
             l._ppTriedBare = true;
             l.href = __bareHref;
             return;
           }
           __done();
         };
-        l.href = ${JSON.stringify(needWeight)} ? __wghtHref : __bareHref;
+        l.href = ${needWeight ? 'true' : 'false'} ? __wghtHref : __bareHref;
         setTimeout(__done, 5000);
         document.head.appendChild(l);
       });
       try {
         if (document.fonts) {
           await document.fonts.load(${jsLiteral(loadSpec)});
-          if (${JSON.stringify(needWeight)}) await document.fonts.load('16px ' + ${jsLiteral(JSON.stringify(primary))});
+          if (${needWeight ? 'true' : 'false'}) await document.fonts.load('16px ' + ${jsLiteral(JSON.stringify(primary))});
         }
       } catch (_) { /* reported below */ }
       __v1 = app.checkFont(${jsLiteral(family)});
     }
     if (!(__v0 && __v0.available === false) && __v1 && __v1.available === true) {
-      __font = { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via };
+      __font = { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${normWeight ? 'true' : 'false'} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via };
     } else if (__v0 && __v0.available === false) {
       __font = (__v1 && __v1.available === true)
-        ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${JSON.stringify(normWeight)} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via }
+        ? { family: ${jsLiteral(primary)}, available: true, loadedNow: true, ...( ${normWeight ? 'true' : 'false'} ? { weight: ${jsLiteral(normWeight)} } : {}), via: __via }
         : { family: ${jsLiteral(primary)}, available: false,
             warning: ${jsLiteral(primary)} + ' could not be loaded, so this text is drawn in a fallback face. '
               + ((__v1 && __v1.reason) || '') + ' font list_available names the families this studio can load.' };
@@ -8104,8 +8111,11 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const mp = (op.params && typeof op.params === 'object' ? op.params : {}) as Record<string, unknown>;
         const mPreset = String(op.preset ?? mp.preset ?? 'open_differential');
         const mTheme = String(op.theme ?? mp.theme ?? 'blueprint_cyan');
-        const mTitle = String(op.title ?? mp.title ?? (mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
-        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
+        const mParts = op.parts ?? mp.parts ?? null;
+        const mCustom = Array.isArray(mParts) && mParts.length > 0;
+        // Custom parts get no preset text: the preset's title and labels would describe gears that are not there.
+        const mTitle = String(op.title ?? mp.title ?? (mCustom ? '' : mPreset === 'bevel_drive' ? '90° BEVEL GEAR DRIVE' : 'OPEN DIFFERENTIAL — BEVEL GEAR TORQUE SPLIT'));
+        const mSubtitle = String(op.subtitle ?? mp.subtitle ?? (mCustom ? '' : mPreset === 'bevel_drive' ? '12T PINION → 36T CROWN GEAR · 3:1 RATIO' : '36T RING · 12T PINION · 16T SIDE · 10T SPIDER GEARS'));
         const mPhase = String(op.phase ?? mp.phase ?? '① STRAIGHT LINE');
         const mDur = Math.max(1.5, Number(op.duration ?? mp.duration ?? 4.0));
         const mTs = Math.max(0.2, Math.min(mDur - 0.8, Number(op.turnStart ?? mp.turnStart ?? mDur * 0.40)));
@@ -8113,7 +8123,6 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const mShowCallouts = (op.showCallouts ?? mp.showCallouts) !== false;
         const mShowReadouts = (op.showReadouts ?? mp.showReadouts) !== false;
         const mCam = (op.camera ?? mp.camera ?? {}) as Record<string, unknown>;
-        const mParts = op.parts ?? mp.parts ?? null;
         const mDrivers = op.drivers ?? mp.drivers ?? null;
         return `
 // Parametric 3D Mechanism (${oneLine(mPreset)})
@@ -8178,7 +8187,15 @@ if (_w3.renderer && _w3.renderer.terrainMesh && !_isStudio) {
 const _camCfg = ${JSON.stringify(mCam)};
 const _camEye = Array.isArray(_camCfg.eye) && _camCfg.eye.length === 3 ? _camCfg.eye : [2.35, 2.55, 7.55];
 const _camLook = Array.isArray(_camCfg.lookAt) && _camCfg.lookAt.length === 3 ? _camCfg.lookAt : [0.95, 1.70, 0.0];
-const _camFov = Number(_camCfg.fov || 31);
+// The preset camera was framed for a frame that shows the whole 3D view. A studio that crops exports through the
+// live view shows only the artboard's part of it, so widen the field of view by the view-to-artboard height ratio to
+// keep the same framing. A caller's own fov is used as given.
+let _camFov = Number(_camCfg.fov || 31);
+if (!_camCfg.fov && app.capabilities && app.capabilities.world3dExportCropsThroughLiveView === true && app.view && app.view.viewSize) {
+  const _cH = (app.canvasSize && app.canvasSize.height) || 720;
+  const _vr = app.view.viewSize.height / _cH;
+  if (Number.isFinite(_vr) && _vr > 1.01) _camFov = 2 * Math.atan(Math.tan(_camFov * Math.PI / 360) * _vr) * 180 / Math.PI;
+}
 _w3.setCamera({
   mode: 'fixed',
   eye: { x: _camEye[0], y: _camEye[1], z: _camEye[2] },
@@ -8191,11 +8208,12 @@ _w3.camera.fov = _camFov;
 
 const _ink = _isLightBp ? '#1e3a5f' : (_isStudio ? '#93c5fd' : '#7dd3fc');
 const _cy = 1.85;
-const _preset = ${jsLiteral(mPreset)};
+const _preset = ${jsLiteral(mCustom ? 'custom' : mPreset)};
 const _ts = ${mTs};
 const _te = ${mTe};
 const _dur = ${mDur};
 const _partsAdded = [];
+const _mechErrors = [];
 const _customParts = ${JSON.stringify(mParts)};
 const _customDrivers = ${JSON.stringify(mDrivers)};
 
@@ -8203,13 +8221,21 @@ if (Array.isArray(_customParts) && _customParts.length) {
   for (let _pi = 0; _pi < _customParts.length; _pi++) {
     const _cp = _customParts[_pi] || {};
     const _k = _cp.kind || 'bevel_gear';
-    const _r = app.addWorldMechanicalMesh(_k, { inkColor: _ink, ..._cp });
+    let _r;
+    try { _r = app.addWorldMechanicalMesh(_k, { inkColor: _ink, ..._cp }); } catch (_e) { _r = { ok: false, error: String((_e && _e.message) || _e) }; }
     if (_r && _r.ok) _partsAdded.push(_r.id);
+    else _mechErrors.push('part ' + _pi + ' (' + _k + '): ' + ((_r && _r.error) || 'refused'));
   }
   if (_customDrivers && typeof _customDrivers === 'object') {
     for (const [_dk, _dv] of Object.entries(_customDrivers)) {
-      app.setWorldKinematicDriver(_dk, _dv);
+      if (!_partsAdded.includes(_dk)) { _mechErrors.push('driver "' + _dk + '": no part has that id'); continue; }
+      let _dr;
+      try { _dr = app.setWorldKinematicDriver(_dk, _dv); } catch (_e) { _dr = { ok: false, error: String((_e && _e.message) || _e) }; }
+      if (!_dr || _dr.ok === false) _mechErrors.push('driver "' + _dk + '": ' + ((_dr && _dr.error) || 'refused'));
     }
+  }
+  if (_mechErrors.length) {
+    return { success: false, error: 'mechanism_3d: ' + _mechErrors.join('; ') + '. Give each part an id and key its driver by that id; driver channels x y z rx ry rz sx sy sz take expressions in t with + - * / % ^, sin cos tan abs min max sqrt pow floor ceil round clamp smoothstep lerp turnRamp, PI TAU.', parts: _partsAdded };
   }
 } else if (_preset === 'bevel_drive') {
   // Exact 36T:12T conjugate bevel pair (m = 0.085, cone angles 71.5651 deg / 18.4349 deg, common apex at x = -1.08)
@@ -8224,11 +8250,11 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'ring_gear', teeth: 36, pitchRadius: drvR1, pitchConeDist: drvL, coneFaceWidth: drvF,
     coneAngleDeg: 71.5651, addendum: 0.0765, dedendum: 0.08925, toothDepth: 0.16575,
     axis: 'x', bevelSign: -1, phaseOffset: 0,
-    x: drvAx + drvMid1, y: _cy, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
+    x: drvAx + drvMid1, y: 0, z: 0, diffuse: [0.09, 0.22, 0.44], metalness: 0.55, roughness: 0.32, inkColor: '#60a5fa', creaseAngleDeg: 38, creaseWidth: 0.95,
   });
   app.addWorldMechanicalMesh('shaft', {
     id: 'output_shaft', radius: 0.18, length: 2.6, axis: 'x', collarRadius: 0.3, collarWidth: 0.16,
-    x: 0.55, y: _cy, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
+    x: 0.55, y: 0, z: 0, diffuse: [0.16, 0.32, 0.56], inkColor: _ink, creaseWidth: 0.85,
   });
   app.addWorldMechanicalMesh('bevel_gear', {
     id: 'pinion_gear', teeth: 12, pitchRadius: drvR2, pitchConeDist: drvL, coneFaceWidth: drvF,
@@ -8240,7 +8266,7 @@ if (Array.isArray(_customParts) && _customParts.length) {
     id: 'input_shaft', radius: 0.14, length: 1.35, axis: 'z', collarRadius: 0.24, collarWidth: 0.14,
     x: 0, y: 0, z: 0.68, diffuse: [0.30, 0.20, 0.06], inkColor: '#fbbf24', creaseWidth: 0.9,
   });
-  app.addWorldGroup({ id: 'out_grp', position: [0, 0, 0], children: ['ring_gear', 'output_shaft'] });
+  app.addWorldGroup({ id: 'out_grp', position: [0, _cy, 0], children: ['ring_gear', 'output_shaft'] });
   app.addWorldGroup({ id: 'in_grp', position: [drvAx, _cy, drvMid2], children: ['pinion_gear', 'input_shaft'] });
   app.setWorldKinematicDriver('out_grp', { rx: '1.8 * t' });
   app.setWorldKinematicDriver('in_grp', { rz: '-5.4 * t' });
@@ -8391,12 +8417,36 @@ for (let _gy = 64; _gy < _h; _gy += 64) {
 
 // Framing border & top-left title block
 _regCreate('rectangle', { x: _w / 2, y: _h / 2, width: _w - 36, height: _h - 36, fillColor: null, strokeColor: _isLightBp ? 'rgba(30,58,95,0.28)' : 'rgba(103,232,249,0.22)', strokeWidth: 1.2 });
-_regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
-_regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+if (${jsLiteral(mTitle)}) _regCreate('text', { content: ${jsLiteral(mTitle)}, x: 42, y: 28, fontSize: 20, fontWeight: 'bold', color: _txtMain, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
+if (${jsLiteral(mSubtitle)}) _regCreate('text', { content: ${jsLiteral(mSubtitle)}, x: 42, y: 54, fontSize: 11.5, fontWeight: '600', color: _txtSub, fontFamily: _ff, anchor: 'top-left', justification: 'left' });
 
+// Older studios squeezed the whole 3D view into the exported frame instead of cropping it, so a projected
+// point missed its part in the file. For those, map the answer through the view to NDC, rescale x by the
+// aspect ratio, then onto the canvas size. Studios that crop (capabilities.world3dExportCropsToFrame) skip this.
+let _projSkipped = false;
 const _proj = (typeof _w3.projectToCanvas === 'function' || typeof app.worldToCanvas === 'function')
   ? function(pt3) {
-      return typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
+      const _p = typeof _w3.projectToCanvas === 'function' ? _w3.projectToCanvas(pt3) : app.worldToCanvas(pt3);
+      if (!_p || _p.visible === false) return null;
+      // A studio whose exports crop the world through the live view draws the world where projectToCanvas says, so the
+      // point is used as is.
+      if (app.capabilities && app.capabilities.world3dExportCropsThroughLiveView === true) return _p;
+      // A studio whose exports crop the world to the frame needs no correction: the projected point is where it lands,
+      // provided the 3D canvas fills the view it projects into. When it does not (seen in headless runs), the point
+      // is unreliable, so leaders are left out and the result says so.
+      if (app.capabilities && app.capabilities.world3dExportCropsToFrame === true) {
+        const _wc0 = _w3.canvas, _v0 = app.view;
+        if (_wc0 && _v0 && _v0.viewSize && (Math.abs(_wc0.clientWidth - _v0.viewSize.width) > 4 || Math.abs(_wc0.clientHeight - _v0.viewSize.height) > 4)) { _projSkipped = true; return null; }
+        return _p;
+      }
+      const _v = app.view;
+      const _wc = _w3.canvas;
+      if (!_v || !_v.viewSize || !_wc || !_wc.width || !_wc.height || typeof _v.projectToView !== 'function' || !window.paper) return _p;
+      const _vp = _v.projectToView(new window.paper.Point(_p.x, _p.y));
+      const _nx = (_vp.x / _v.viewSize.width) * 2 - 1;
+      const _ny = 1 - (_vp.y / _v.viewSize.height) * 2;
+      const _fx = _nx * ((_wc.width / _wc.height) / (_w / _h));
+      return { x: (_fx + 1) / 2 * _w, y: (1 - _ny) / 2 * _h };
     }
   : null;
 
@@ -8555,7 +8605,7 @@ if (${mShowCallouts} && _preset === 'open_differential' && _proj) {
   }
 }
 
-return { success: true, preset: _preset, theme: _theme, duration: _dur, partCount: _partsAdded.length, parts: _partsAdded };
+return { success: true, preset: _preset, theme: _theme, duration: _dur, partCount: _partsAdded.length, parts: _partsAdded, ...(_projSkipped ? { note: 'Part callouts and torque cards were left out: this studio could not place them on the parts.' } : {}) };
 `;
       }
 
@@ -9338,7 +9388,6 @@ if (__gp.showBasinLabel !== false && __gp.showRegionWatermark !== false && __gp.
     asia_pacific: 'ASIA PACIFIC',
     europe: 'EUROPEAN THEATER',
     americas: 'THE AMERICAS',
-    world: 'GLOBAL NETWORK',
   };
   const __basinTxt = String(__gp.basinLabel || __basinNames[__region] || '');
   if (__basinTxt) {

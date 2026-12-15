@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD a3d901f10cfc7249a3e8e0f6f6963531101a11ba
- * sha256:    09d81372772f13af910ac1dff62a8bbe060df972562fadee0badf83e67ca3d87   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main e61f9a9dc9d47d1de1843962dcdfdb7fda488b44
+ * sha256:    8de5f21fc06e183cefa1836242675558921408cd4a30774b28b8d8bd3637d9a5   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1755 names, from FxTool/js/PinePaper.js. */
+/** 1762 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -340,6 +340,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _loopsAtRest: 'method',
   _loopsResting: 'property',
   _luminanceUnder: 'method',
+  _magicReady: 'bootstrap',
   _mapTargetBounds: 'property',
   _markViewDirty: 'method',
   _mathEdit: 'method',
@@ -417,6 +418,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _recordRigging: 'method',
   _reducedMotionGatesFrame: 'method',
   _reflowContentForResize: 'method',
+  _refreshDiagramConnectors: 'method',
   _refreshTransformBaseline: 'method',
   _refreshViewConstantOverlays: 'method',
   _regenerateForResize: 'method',
@@ -442,6 +444,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _renderHookCompiled: 'property',
   _renderHookSpecs: 'property',
   _renderLayerManager: 'property',
+  _renderRegionWorldRegion: 'property',
   _repaintScheduled: 'property',
   _repaintWithoutScreenSpace: 'method',
   _repelsAtRest: 'method',
@@ -477,6 +480,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _restoreCharacterFields: 'method',
   _restoreCharacters: 'method',
   _restoreKeyedFilterBase: 'method',
+  _restoreLoopRest: 'method',
   _restoreMath: 'method',
   _restoreMotionOntoMask: 'method',
   _restoreReactionJournal: 'method',
@@ -528,6 +532,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _setVideoFilterChain: 'method',
   _shaderGraphCtx: 'method',
   _shiftHex: 'method',
+  _showFirstItemMagicNudge: 'bootstrap',
   _showMagicSuggestions: 'bootstrap',
   _showWorldCompass: 'method',
   _showWorldControlHint: 'method',
@@ -613,6 +618,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _wireComponentParts: 'method',
   _withCharacterSignatures: 'method',
   _withExportEngine: 'method',
+  _withMagicSystem: 'bootstrap',
   _world3d: 'property',
   _world3dPrevTime: 'property',
   _worldCompass: 'property',
@@ -1661,6 +1667,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   staggerItems: 'method',
   stampBuildReport: 'method',
   startCharacterTest: 'method',
+  startCloudRender: 'method',
   startConnectMode: 'bootstrap',
   startDrawingAnimationPath: 'method',
   startErasing: 'method',
@@ -1834,7 +1841,7 @@ export const ENGINE_FACADES: Readonly<Record<string, readonly string[]>> = Objec
   fontStudio: Object.freeze(['__fontGenClient', '_expandSinglePath', '_fontGenClient', '_glyphFromCommands', '_isNearlyClosed', '_reapplySpacing', '_scaledGlyphWidth', '_serializeGlyphsForWorker', '_snapshotPath', 'app', 'buildCanvasPathFromCommands', 'calculateAdvanceWidth', 'canvasMetrics', 'characterSets', 'cleanupPath', 'clear', 'commandsToPaperPath', 'correctDirection', 'createGlyph', 'createGlyphWithDisplay', 'createSpaceGlyph', 'currentChar', 'deserializePaperPath', 'downloadFont', 'dumpGlyphPipeline', 'expandStroke', 'exportAsOTF', 'exportAsOTFAsync', 'exportData', 'flipY', 'fontName', 'generateFont', 'getCompletionStatus', 'getFontInfo', 'getFontReadableStrokeWidth', 'getGlyphName', 'getRequiredCharacters', 'glyphs', 'importData', 'importOpenTypeFont', 'isActive', 'loadIntoDocument', 'mergeGlyphs', 'metrics', 'normalizeGlyphCommands', 'normalizePath', 'pathToGlyphCommands', 'removeGlyph', 'removeOverlap', 'scaleX', 'serializePaperPath', 'setFontName', 'setMetrics', 'setSpacing', 'smoothPath', 'updateGlyph']),
   generatorRegistry: Object.freeze(['_additiveRuns', '_applyPatternClip', '_applyRunBackdrop', '_backdrop', '_beginRun', '_cachedCanvasCenter', '_capabilities', '_cleanupInteractiveListeners', '_clearGeneratorCallbacks', '_compositions', '_drainGeneratorState', '_editedCompositions', '_elementSeq', '_endRuns', '_finishParts', '_frameCallbackIds', '_generatorCallbackIds', '_generatorNeedsReExecution', '_generatorOutputInPattern', '_hasRegisteredPartOf', '_isBareBackdrop', '_isBarePath', '_isForegroundDefinition', '_legacyScene', '_liveRun', '_markBackdrop', '_markEducationalTextParts', '_markPlaybackCallbacks', '_mergeWithDefaults', '_motions', '_normalizeRegion', '_partsIn', '_patternSnapshot', '_pools', '_raiseNonGeneratorItems', '_rebindCompositions', '_recoverFromStaleRun', '_refitTimer', '_regionClipPath', '_regionHasOutput', '_regionKey', '_regionShapeItem', '_registerA3Generators', '_registerBuiltinGenerators', '_registerForegroundGenerators', '_registerPuzzleGenerators', '_releaseRunBackdrop', '_removeGeneratorOutput', '_removeGeneratorRegionGroup', '_removePatternClipMask', '_rescueStrays', '_restoreUserLayers', '_restoredStateHoldsOutput', '_restoring', '_runEpoch', '_runSeq', '_settleAsyncRun', '_shouldClipToCanvas', '_snapshotUserLayers', '_tagRegionRun', '_tagRunOutput', 'acceleration', 'activeGenerator', 'adoptBackdrop', 'align', 'animationCallback', 'app', 'arrive', 'attachMotion', 'borders', 'clear', 'cohesion', 'color', 'count', 'createPool', 'createVisual', 'currentParams', 'describeMotions', 'execute', 'executeAsync', 'flock', 'forgetParts', 'generatedElements', 'generators', 'get', 'getAll', 'getByCategory', 'getElement', 'getElementsByRole', 'getPresets', 'group', 'head', 'index', 'maxForce', 'maxSpeed', 'notePartEdited', 'parallaxSpeed', 'position', 'propertyBasedSpeed', 'rebase', 'rebaseMotion', 'rebuildFromState', 'register', 'registerElement', 'releaseIfOutputGone', 'releaseParts', 'run', 'saveBackdrop', 'seek', 'separate', 'setAnimationCallback', 'setCapabilities', 'stop', 'tail', 'tailPositions', 'unregister', 'update', 'updateElement', 'updateParam', 'updateVisual', 'velocity']),
   groupManager: Object.freeze(['_bindEventHandlers', '_createChildrenList', '_createGroupElement', '_createGroupHeader', '_flashItem', '_notifyGroupsChanged', '_notifyUser', '_refreshUngroupedItems', '_removeEmptyGroup', '_setChildrenLocked', '_setupGroupDropZone', '_updateLockButtonUI', 'addItemsToGroup', 'app', 'clear', 'createGroup', 'deleteGroup', 'elements', 'exportForSave', 'getGroupById', 'getGroups', 'getSelectedGroup', 'getUngroupedItems', 'importFromSave', 'initUI', 'isLocked', 'lockGroup', 'lockItem', 'onGroupsChanged', 'onSelectionChanged', 'refreshPanel', 'removeItemFromGroup', 'selectedGroup', 'setSelectedGroup', 'toggleLock', 'ungroupAll', 'userGroups']),
-  historyManager: Object.freeze(['_asSnapshot', '_batchDepth', '_buildSessionMeta', '_channelsPresent', '_coalesceWindowMs', '_commitSnapshot', '_commitsSinceRestore', '_dirtySincePersist', '_dispatchHistoryChanged', '_externImages', '_flushPendingSave', '_gcImagePool', '_generatorOutputBeforeSweep', '_historyByteBudget', '_imageIds', '_imagePool', '_imageSeq', '_initFromStorage', '_internImages', '_itemIdsOf', '_keepStopped', '_lastSnapshotAt', '_lastSnapshotCostMs', '_lastSnapshotItems', '_lastSnapshotLen', '_lastUnserializedMissing', '_loadFromIndexedDB', '_loadedSavedAt', '_loadedSessionMeta', '_migrateFromLocalStorage', '_persistCeilingNoted', '_persistHeld', '_persistToStorage', '_persistWindow', '_replayHandle', '_replaying', '_restoreGuarded', '_restoreStep', '_restoreStepErrors', '_restoreStepKeepingStop', '_restoredFromStorage', '_restoredSession', '_saveDebounceTimer', '_savedEventSent', '_savedKeyframeDuration', '_sceneItemCount', '_snapshotByteCeiling', '_snapshotCeilingNoted', '_snapshotOverCeiling', '_storageManager', '_timedSnapshot', '_trimHistoryToBudget', '_undoStep', 'app', 'applySnapshot', 'batchMode', 'beginBatch', 'canRedo', 'canUndo', 'captureSnapshot', 'checkpoint', 'clearHistory', 'clearStorage', 'currentIndex', 'currentProjectId', 'currentProjectName', 'discardSavedSession', 'endBatch', 'exactNumbers', 'getInfo', 'getJournal', 'getLength', 'getSavedSessionInfo', 'goToIndex', 'hasRestorableSession', 'hasSavedSession', 'history', 'holdPersistUntilStorage', 'indexKey', 'isSaving', 'lastBudgetEviction', 'lastSnapshotSkipped', 'maxHistory', 'metaKey', 'pendingSave', 'persistDelay', 'persistTimer', 'redo', 'reinitializeAnimationState', 'releasePersist', 'replay', 'restoreCheckpoint', 'restoreSavedSession', 'restoreState', 'saveSession', 'saveState', 'saveStateDebounced', 'savedStateNeedsHeavyModules', 'sessionMarkerKey', 'setCurrentProject', 'setStorageManager', 'setWorkerPool', 'storageKey', 'undo', 'withExactNumbers', 'workerPool']),
+  historyManager: Object.freeze(['_asSnapshot', '_batchDepth', '_buildSessionMeta', '_channelsPresent', '_coalesceWindowMs', '_commitSnapshot', '_commitsSinceRestore', '_dirtySincePersist', '_dispatchHistoryChanged', '_externImages', '_flushPendingSave', '_gcImagePool', '_generatorOutputBeforeSweep', '_historyByteBudget', '_imageIds', '_imagePool', '_imageSeq', '_initFromStorage', '_internImages', '_itemIdsOf', '_keepStopped', '_lastSnapshotAt', '_lastSnapshotCostMs', '_lastSnapshotItems', '_lastSnapshotLen', '_lastUnserializedMissing', '_loadFromIndexedDB', '_loadedSavedAt', '_loadedSessionMeta', '_migrateFromLocalStorage', '_persistCeilingNoted', '_persistHeld', '_persistToStorage', '_persistWindow', '_replayHandle', '_replaying', '_restoreGuarded', '_restoreStep', '_restoreStepErrors', '_restoreStepKeepingStop', '_restoredFromStorage', '_restoredSession', '_saveDebounceTimer', '_savedEventSent', '_savedKeyframeDuration', '_sceneItemCount', '_snapshotByteCeiling', '_snapshotCeilingNoted', '_snapshotHasContent', '_snapshotOverCeiling', '_storageManager', '_timedSnapshot', '_trimHistoryToBudget', '_undoStep', 'app', 'applySnapshot', 'batchMode', 'beginBatch', 'canRedo', 'canUndo', 'captureSnapshot', 'checkpoint', 'clearHistory', 'clearStorage', 'currentIndex', 'currentProjectId', 'currentProjectName', 'discardSavedSession', 'endBatch', 'exactNumbers', 'getInfo', 'getJournal', 'getLength', 'getSavedSessionInfo', 'goToIndex', 'hasRestorableSession', 'hasSavedSession', 'history', 'holdPersistUntilStorage', 'indexKey', 'isSaving', 'lastBudgetEviction', 'lastSnapshotSkipped', 'maxHistory', 'metaKey', 'pendingSave', 'persistDelay', 'persistTimer', 'redo', 'reinitializeAnimationState', 'releasePersist', 'replay', 'restoreCheckpoint', 'restoreSavedSession', 'restoreState', 'saveSession', 'saveState', 'saveStateDebounced', 'savedStateNeedsHeavyModules', 'sessionMarkerKey', 'setCurrentProject', 'setStorageManager', 'setWorkerPool', 'storageKey', 'undo', 'withExactNumbers', 'workerPool']),
   imageTools: Object.freeze(['_applyFeatheredEdge', '_cleanupCropUI', '_cleanupMaskUI', '_constrainToAspectRatio', '_createChromaKeyPreview', '_createCropHandles', '_createCropUI', '_createMaskHandles', '_createMaskUI', '_createRuleOfThirdsGuides', '_diagnoseImageURL', '_downscaleDims', '_downscaleForImport', '_finalizeReplacement', '_generateThumbnail', '_hasAlpha', '_importMaxEdge', '_loadImage', '_loadPdfJs', '_placeAsContent', '_placeRasterFromDataURL', '_processImage', '_readAnimation', '_rebindReplacement', '_updateChromaKeyPreview', '_updateCropHandles', '_updateCropOverlay', '_updateMaskHandles', '_updateMaskOverlay', '_updateMaskPreview', 'app', 'applyChromaKey', 'applyCrop', 'applyMask', 'applyMaskFromPreview', 'aspectRatios', 'autoEstimateChromaKeyThreshold', 'cancelChromaKey', 'cancelCrop', 'cancelMask', 'chromaKeyState', 'chromaKeyTo', 'clear', 'cropState', 'cropTo', 'deleteImage', 'deserialize', 'drawCropFromTwoPoints', 'fitToCanvas', 'getChromaKeyPresets', 'getChromaKeyState', 'getImage', 'getLibrary', 'getMaskState', 'handleMaskDrag', 'imageLibrary', 'importPDF', 'isChromaKeyActive', 'isMaskActive', 'maskDefinitionFromPreview', 'maskPresets', 'maskState', 'moveCrop', 'panImageInMask', 'panMask', 'placeImage', 'recoverFromStorage', 'removeMask', 'sampleChromaKeyColor', 'scaleMask', 'serialize', 'setChromaKeyColor', 'setChromaKeySmoothing', 'setChromaKeyThreshold', 'setCropAspectRatio', 'setMaskPanMode', 'setMaskShape', 'startChromaKey', 'startCrop', 'startMask', 'updateCrop', 'updateMaskFromHandle', 'uploadFromURL', 'uploadImage']),
   interactionSystem: Object.freeze(['_attachItemListener', '_behaviorTypeConfigs', '_behaviorTypes', '_displacements', '_eventListeners', '_frameCallbackId', '_getOrCreateFeedbackItem', '_interactionMode', '_lastMousePos', '_mouseTrackingEnabled', '_nonMovingTypes', '_onMouseDown', '_onMouseEnter', '_onMouseLeave', '_onMouseMove', '_onMouseUp', '_onTouchEnd', '_onTouchMove', '_onTouchStart', '_postBehaviorState', '_registerBuiltInActions', '_registerContinuousBehaviors', '_resolveItems', '_returnToOriginalPosition', '_slingshotLine', '_startBehaviorLoop', '_stopBehaviorLoop', '_updateBehaviors', 'actions', 'addContinuousBehavior', 'addTrigger', 'app', 'complete', 'continuousBehaviors', 'createDragDrop', 'createMultipleChoice', 'defineInteraction', 'disableMouseTracking', 'emit', 'enableMouseTracking', 'executeAction', 'fromJSON', 'getBehaviorTypeConfig', 'getBehaviors', 'getRegisteredBehaviorTypes', 'getState', 'goToStep', 'handleTrigger', 'interactions', 'mouse', 'nextStep', 'off', 'on', 'prevStep', 'reapplyDisplacements', 'recordAnswer', 'registerActionType', 'registerBehaviorType', 'removeContinuousBehavior', 'removeTrigger', 'restoreBehaviors', 'setState', 'startInteraction', 'state', 'stopInteraction', 'toJSON', 'triggers']),
   itemRegistry: Object.freeze(['_registerBuiltinTypes', 'addAssociation', 'app', 'clear', 'count', 'get', 'getAll', 'getAllTypes', 'getAssociations', 'getByName', 'getBySource', 'getByType', 'getItem', 'getItemByIdOrName', 'getStats', 'getType', 'getTypesByCategory', 'has', 'itemTypes', 'items', 'nextId', 'query', 'rebind', 'rebuildFromCanvas', 'register', 'registerType', 'removeAssociation', 'repointEntry', 'setName', 'unregister', 'unregisterType', 'updateProperties']),
