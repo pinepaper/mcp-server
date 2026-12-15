@@ -598,10 +598,13 @@ export function resolveDesignGraphLayout(params: {
   const canvasH = Math.max(240, params.canvas?.height ?? 720);
   const margin = Math.max(40, params.margin ?? 48);
   const gap = Math.max(12, params.gap ?? 24);
-  const safeX = margin;
-  const safeY = margin;
-  const safeW = Math.max(200, canvasW - margin * 2);
-  const safeH = Math.max(160, canvasH - margin * 2);
+  const isPortrait = canvasH > canvasW;
+  const safeX = isPortrait ? Math.max(margin, 64) : margin;
+  const safeRight = isPortrait ? Math.max(margin, 140) : margin;
+  const safeY = isPortrait ? Math.max(margin, 120) : margin;
+  const safeBottom = isPortrait ? Math.max(margin, 280) : margin;
+  const safeW = Math.max(200, canvasW - safeX - safeRight);
+  const safeH = Math.max(160, canvasH - safeY - safeBottom);
 
   const boxes = new Map<string, ResolvedComponentBox>();
   const relationBySource = new Map<string, { type: DesignLayoutRelationType; target: string; gap?: number; padding?: number }>();
@@ -630,7 +633,9 @@ export function resolveDesignGraphLayout(params: {
 
   let headerBottom = safeY;
   if (headers.length > 0) {
-    const hdrH = Math.min(126, Math.max(96, Math.round(safeH * 0.19)));
+    const hdrH = isPortrait
+      ? Math.min(260, Math.max(120, Math.round(safeH * 0.14)))
+      : Math.min(126, Math.max(96, Math.round(safeH * 0.19)));
     const eachH = Math.round((hdrH - gap * (headers.length - 1)) / headers.length);
     headers.forEach((c, idx) => {
       const w = Math.min(safeW, c.width ?? safeW);
@@ -680,7 +685,40 @@ export function resolveDesignGraphLayout(params: {
     });
   };
 
-  if (lefts.length > 0 && rights.length > 0 && mains.length === 0) {
+  if (canvasW <= 1080 && isPortrait && (lefts.length > 0 || rights.length > 0 || mains.length > 0)) {
+    const stacked = [...lefts, ...mains, ...rights];
+    const kpiGroup = stacked.filter((c) => c.componentType === 'kpi_tile' || c.componentType === 'kpi_card');
+    const rest = stacked.filter((c) => !kpiGroup.includes(c));
+    let curY = midTop;
+    let remH = midH;
+    if (kpiGroup.length > 0) {
+      const kpiH = rest.length > 0 ? Math.min(340, Math.max(160, Math.round(midH * 0.30))) : midH;
+      const kpiW = Math.round((safeW - gap * (kpiGroup.length - 1)) / kpiGroup.length);
+      kpiGroup.forEach((c, idx) => {
+        boxes.set(c.id, {
+          id: c.id,
+          x: Math.round(c.x ?? (safeX + idx * (kpiW + gap))),
+          y: Math.round(c.y ?? curY),
+          width: Math.round(c.width ?? kpiW),
+          height: Math.round(c.height ?? kpiH),
+        });
+      });
+      curY += kpiH + gap;
+      remH = Math.max(160, footerTop - curY);
+    }
+    if (rest.length > 0) {
+      const eachH = Math.round((remH - gap * (rest.length - 1)) / rest.length);
+      rest.forEach((c, idx) => {
+        boxes.set(c.id, {
+          id: c.id,
+          x: Math.round(c.x ?? safeX),
+          y: Math.round(c.y ?? (curY + idx * (eachH + gap))),
+          width: Math.round(c.width ?? safeW),
+          height: Math.round(c.height ?? eachH),
+        });
+      });
+    }
+  } else if (lefts.length > 0 && rights.length > 0 && mains.length === 0) {
     const colW = Math.round((safeW - gap) / 2);
     placeColumn(lefts, safeX, colW);
     placeColumn(rights, safeX + colW + gap, colW);
@@ -707,7 +745,9 @@ export function resolveDesignGraphLayout(params: {
     let curY = midTop;
     let remH = midH;
     if (kpiGroup.length > 0) {
-      const kpiH = rest.length > 0 ? Math.min(180, Math.max(132, Math.round(midH * 0.34))) : midH;
+      const kpiH = rest.length > 0
+        ? (isPortrait ? Math.min(340, Math.max(160, Math.round(midH * 0.30))) : Math.min(180, Math.max(132, Math.round(midH * 0.34))))
+        : midH;
       const kpiW = Math.round((safeW - gap * (kpiGroup.length - 1)) / kpiGroup.length);
       kpiGroup.forEach((c, idx) => {
         boxes.set(c.id, {

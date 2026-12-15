@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main 73c928ad31b7e4323ae70a2b1f55c6f971752cb3
+ * Source: FxTool HEAD a3d901f10cfc7249a3e8e0f6f6963531101a11ba
  *   js/PinePaper.js + 5 shape modules
- * sha256: d47d7c275332b368
+ * sha256: abd5c2ba98bd7cba
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so
@@ -20,6 +20,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   '_ppColorRefused',
   'alias',
   'alignment',
+  'ambientHold',
   'anchor',
   'angle',
   'angles',
@@ -44,6 +45,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'dataURL',
   'dir',
   'direction',
+  'feather',
   'fillColor',
   'fillOpacity',
   'fit',
@@ -72,6 +74,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'letterSpacing',
   'lifetime',
   'lineHeight',
+  'minVisibleChars',
   'monoline',
   'motionBlur',
   'name',
@@ -88,6 +91,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'reflect',
   'relationBehavior',
   'relight',
+  'revealMode',
   'rgbSplit',
   'rotation',
   'scale',
@@ -106,6 +110,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'size',
   'smooth',
   'smoothing',
+  'softHalo',
   'soundSpec',
   'spacing',
   'speed',
@@ -117,6 +122,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'strokeJoin',
   'strokePosition',
   'strokeWidth',
+  'sustain',
   'tailDirection',
   'tailSize',
   'targetActor',
@@ -129,10 +135,14 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'timeOffset',
   'to',
   'ttl',
+  'typewriterOnce',
+  'typewriterOptions',
+  'typewriterSpeed',
   'visible',
   'waterReflect',
   'width',
   'wingFlap',
+  'wordSnap',
   'wordSpacing',
   'x',
   'y',
@@ -173,6 +183,7 @@ export const NORMALIZE_PARAM_READS: readonly string[] = Object.freeze([
  */
 export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'alias',
+  'ambientHold',
   'anchor',
   'animPivot',
   'animationIntensity',
@@ -190,6 +201,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'dashArray',
   'dashOffset',
   'direction',
+  'feather',
   'fillColor',
   'fillOpacity',
   'fit',
@@ -232,12 +244,14 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'shadowColor',
   'shadowOffset',
   'smoothing',
+  'softHalo',
   'src',
   'staggerDelay',
   'stepTiming',
   'strokeColor',
   'strokePosition',
   'strokeWidth',
+  'sustain',
   'textAlign',
   'textColor',
   'textDecoration',

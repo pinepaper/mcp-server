@@ -940,6 +940,31 @@ function generateShadowCode(
 }
 
 /**
+ * Normalize origin / originX / originY in mask options into canonical { originX, originY }.
+ */
+export function normalizeMaskOriginOptions(raw: Record<string, unknown> | undefined | null): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, unknown> = { ...raw };
+  if (out.origin !== undefined) {
+    const o = out.origin;
+    if (Array.isArray(o) && o.length >= 2) {
+      const ox = Number(o[0]);
+      const oy = Number(o[1]);
+      if (out.originX === undefined && Number.isFinite(ox)) out.originX = ox;
+      if (out.originY === undefined && Number.isFinite(oy)) out.originY = oy;
+    } else if (o && typeof o === 'object') {
+      const obj = o as { x?: unknown; y?: unknown };
+      const ox = Number(obj.x);
+      const oy = Number(obj.y);
+      if (out.originX === undefined && Number.isFinite(ox)) out.originX = ox;
+      if (out.originY === undefined && Number.isFinite(oy)) out.originY = oy;
+    }
+    delete out.origin;
+  }
+  return out;
+}
+
+/**
  * Generate blend mode code for an item
  */
 function generateBlendModeCode(itemVarName: string, blendMode: string): string {
@@ -1216,19 +1241,47 @@ function generateCreateItemCode(
         return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
+    // Map short optical/shader aliases onto canonical shader* keys ONLY for shader/field items
+    // so itemType === 'path' (and pathOriginAnchor) is never touched.
+    const renderParams: Record<string, unknown> = { ...params };
+    const SHADER_SHORT_ALIASES: ReadonlyArray<readonly [string, string]> = [
+      ['originX', 'shaderOriginX'],
+      ['originY', 'shaderOriginY'],
+      ['angle', 'shaderAngle'],
+      ['spread', 'shaderSpread'],
+      ['feather', 'shaderFeather'],
+      ['falloff', 'shaderFalloff'],
+      ['length', 'shaderLength'],
+      ['coreColor', 'shaderCoreColor'],
+      ['rayColor', 'shaderRayColor'],
+      ['speed', 'shaderSpeed'],
+      ['intensity', 'shaderIntensity'],
+      ['color', 'shaderColor'],
+    ];
+    for (const [shortKey, canonicalKey] of SHADER_SHORT_ALIASES) {
+      if (renderParams[canonicalKey] === undefined && renderParams[shortKey] !== undefined) {
+        renderParams[canonicalKey] = renderParams[shortKey];
+      }
+    }
+    if (typeof blendMode === 'string' && renderParams.blendMode === undefined) {
+      renderParams.blendMode = blendMode;
+    }
     const plate: Record<string, unknown> = {
       x: position.x,
       y: position.y,
-      width: (params.width as number) ?? 200,
-      height: (params.height as number) ?? 200,
-      fillColor: (params.fillColor as string) ?? (params.fill as string) ?? '#334155',
+      width: (renderParams.width as number) ?? 200,
+      height: (renderParams.height as number) ?? 200,
+      fillColor: (renderParams.fillColor as string) ?? (renderParams.fill as string) ?? '#334155',
     };
-    if (params.id) plate.id = params.id;
-    if (params.opacity != null) plate.opacity = params.opacity;
+    if (renderParams.id) plate.id = renderParams.id;
+    if (renderParams.name) plate.name = renderParams.name;
+    if (renderParams.opacity != null) plate.opacity = renderParams.opacity;
+    if (typeof blendMode === 'string') plate.blendMode = blendMode;
     return `
 // ${oneLine(itemType)} — a render-time surface: a plate tagged with what to draw over it.
 const item = app.create('rectangle', ${JSON.stringify(plate, null, 2)});
-if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.data.renderParams = ${JSON.stringify(params)}; }
+if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.data.renderParams = ${JSON.stringify(renderParams)}; }
+${typeof blendMode === 'string' ? `if (item) item.blendMode = ${jsLiteral(blendMode)};` : ''}
 // The snippet's value is its last statement's, which was the assignment above:
 // the caller got renderParams back and no itemId to address the item by.
 // ONE outer paren pair: the governor's wrapTrailingReturn reads a top-level
@@ -8609,7 +8662,7 @@ return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoo
 
       case 'apply_mask': {
         const maskItemRef = batchRef(op.itemId);
-        const maskOpts = JSON.stringify(op.maskOptions || {});
+        const maskOpts = JSON.stringify(normalizeMaskOriginOptions((op.maskOptions && typeof op.maskOptions === 'object' ? op.maskOptions : {}) as Record<string, unknown>));
         const preset = op.maskPreset || op.maskType || 'wipeLeft';
         return `
 const targetId = ${maskItemRef};
@@ -12899,9 +12952,11 @@ ${(() => {
 
   generateApplyAnimatedMask(input: ApplyAnimatedMaskInput): string {
     const validated = ApplyAnimatedMaskInputSchema.parse(input);
-    const optionsStr = validated.options ? JSON.stringify(validated.options) : '{}';
+    const normOptions = normalizeMaskOriginOptions(validated.options as Record<string, unknown> | undefined);
+    const normMaskOptions = normalizeMaskOriginOptions(validated.maskOptions as Record<string, unknown> | undefined);
+    const optionsStr = Object.keys(normOptions).length ? JSON.stringify(normOptions) : '{}';
     const keyframesStr = validated.keyframes ? JSON.stringify(validated.keyframes) : 'null';
-    const maskOptionsStr = validated.maskOptions ? JSON.stringify(validated.maskOptions) : '{}';
+    const maskOptionsStr = Object.keys(normMaskOptions).length ? JSON.stringify(normMaskOptions) : '{}';
 
     const preset = validated.preset || validated.maskType || 'wipeLeft';
 
@@ -16835,6 +16890,161 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     return Object.assign({ success: true }, __editOut.edit ? __editOut : { edit: { hint: 'nothing to change: this scene binds no relations.' } },
       __unusedCustom.length ? { registeredUnused: __unusedCustom } : {});
   }
+  let __spatial = {};
+  if (${input.only !== 'assets' ? 'true' : 'false'}) {
+    try {
+      const __sz = typeof app.getCanvasSize === 'function' ? app.getCanvasSize() : { width: 1280, height: 720 };
+      const __cw = Math.max(100, Math.round(Number(__sz && __sz.width) || 1280));
+      const __ch = Math.max(100, Math.round(Number(__sz && __sz.height) || 720));
+      const __ratio = __cw / __ch;
+      let __aspect = (Math.round(__ratio * 100) / 100) + ':1';
+      if (Math.abs(__ratio - 16 / 9) < 0.03) __aspect = '16:9';
+      else if (Math.abs(__ratio - 9 / 16) < 0.03) __aspect = '9:16';
+      else if (Math.abs(__ratio - 1) < 0.03) __aspect = '1:1';
+      else if (Math.abs(__ratio - 4 / 5) < 0.03) __aspect = '4:5';
+      else if (Math.abs(__ratio - 4 / 3) < 0.03) __aspect = '4:3';
+      const __isPortrait = __ch > __cw;
+      const __safeRect = __isPortrait
+        ? { x: 64, y: 120, width: Math.max(40, __cw - 204), height: Math.max(40, __ch - 400) }
+        : { x: 48, y: 48, width: Math.max(40, __cw - 96), height: Math.max(40, __ch - 96) };
+      const __attachedSet = new Set();
+      const __attachedPairs = new Set();
+      __rels.forEach((r) => {
+        if (r.type === 'attached_to' && r.to != null) {
+          const s1 = String(r.from || '');
+          const s2 = String(r.fromName || '');
+          const t1 = String(r.to);
+          if (s1) { __attachedSet.add(s1); __attachedPairs.add(s1 + '::' + t1); __attachedPairs.add(t1 + '::' + s1); }
+          if (s2) { __attachedSet.add(s2); __attachedPairs.add(s2 + '::' + t1); __attachedPairs.add(t1 + '::' + s2); }
+          __attachedSet.add(t1);
+        }
+      });
+      const __allEntries = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+      const __bgRe = /(?:^|[-_])(backdrop|bg|scrim|mhalo|star|spot|hfar|hnear)(?:$|[-_\\d])/i;
+      const __fg = [];
+      for (let i = 0; i < __allEntries.length; i++) {
+        const e = __allEntries[i];
+        const it = e && (e.item || e);
+        if (!it || it.visible === false || !it.bounds || it.opacity === 0) continue;
+        const tp = String(e.type || (it.className === 'PointText' ? 'text' : 'shape'));
+        if (tp === 'shader' || tp === 'field') continue;
+        const b = it.bounds;
+        if (!(b.width > 0 && b.height > 0)) continue;
+        if (b.width >= __cw * 0.9 && b.height >= __ch * 0.9) continue;
+        const id = String((it.data && (it.data.name || it.data.registryId)) || e.itemId || e.id || ('item_' + i));
+        if (__bgRe.test(id)) continue;
+        if ((tp === 'image' || tp === 'import_image' || tp === 'video' || tp === 'import_video') && b.width >= __cw * 0.9) continue;
+        __fg.push({
+          id: id,
+          rawId: String(e.itemId || e.id || id),
+          type: tp,
+          x: b.x,
+          y: b.y,
+          w: b.width,
+          h: b.height,
+          grp: (it.parent && it.parent.className === 'Group') ? it.parent : null,
+        });
+      }
+      let __cov = 0;
+      if (__fg.length > 0 && __safeRect.width > 0 && __safeRect.height > 0) {
+        const __sx = __safeRect.width / 24, __sy = __safeRect.height / 24;
+        for (let r = 0; r < 24; r++) {
+          const py = __safeRect.y + (r + 0.5) * __sy;
+          for (let c = 0; c < 24; c++) {
+            const px = __safeRect.x + (c + 0.5) * __sx;
+            for (let k = 0; k < __fg.length; k++) {
+              const b = __fg[k];
+              if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) { __cov++; break; }
+            }
+          }
+        }
+      }
+      const __heroPct = Math.round((__cov / 576) * 1000) / 10;
+      const __srRight = __safeRect.x + __safeRect.width, __srBot = __safeRect.y + __safeRect.height;
+      const __viol = [];
+      for (let i = 0; i < __fg.length; i++) {
+        const b = __fg[i];
+        const cands = [
+          { side: 'left', px: Math.round(__safeRect.x - b.x) },
+          { side: __isPortrait ? 'reels_rail' : 'right', px: Math.round(b.x + b.w - __srRight) },
+          { side: 'top', px: Math.round(__safeRect.y - b.y) },
+          { side: __isPortrait ? 'reels_caption' : 'bottom', px: Math.round(b.y + b.h - __srBot) },
+        ].sort((u, v) => v.px - u.px);
+        if (cands[0].px >= 2) __viol.push({ id: b.id.slice(0, 32), side: cands[0].side, overflowPx: cands[0].px });
+      }
+      __viol.sort((a, b) => b.overflowPx - a.overflowPx);
+      const __safeZoneViolations = __viol.slice(0, 8);
+      const __ov = [];
+      const __mp = (s) => { const idx = s.indexOf('-'); return idx > 0 ? s.slice(0, idx) : null; };
+      for (let i = 0; i < __fg.length; i++) {
+        const a = __fg[i];
+        if (a.type === 'line') continue;
+        const aArea = Math.max(1, a.w * a.h);
+        for (let j = i + 1; j < __fg.length; j++) {
+          const b = __fg[j];
+          if (b.type === 'line') continue;
+          const ow = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const oh = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          if (ow <= 8 || oh <= 8) continue;
+          const bArea = Math.max(1, b.w * b.h), inter = ow * oh;
+          const sm = Math.min(aArea, bArea), lg = Math.max(aArea, bArea);
+          const lgCont = (aArea >= bArea ? a : b).type !== 'text';
+          const eitherT = a.type === 'text' || b.type === 'text', bothT = a.type === 'text' && b.type === 'text';
+          if (!bothT && lgCont && lg >= sm * 1.35 && inter >= sm * 0.65) continue;
+          if (!eitherT) {
+            if (a.grp && a.grp === b.grp) continue;
+            const pa = __mp(a.id), pb = __mp(b.id);
+            if (pa && pa === pb) continue;
+          }
+          if (bothT || eitherT || inter >= sm * 0.2) {
+            __ov.push({ a: a.id.slice(0, 32), b: b.id.slice(0, 32), overlapPx: { w: Math.round(ow), h: Math.round(oh) }, severity: eitherT ? 'text_overlap' : 'collision', _area: inter });
+          }
+        }
+      }
+      __ov.sort((u, v) => (u.severity !== v.severity ? (u.severity === 'text_overlap' ? -1 : 1) : v._area - u._area));
+      const __overlapPairs = __ov.slice(0, 6).map((o) => ({ a: o.a, b: o.b, overlapPx: o.overlapPx, severity: o.severity }));
+      const __rigRe = /(?:^|[^a-z0-9])(arm|sleeve|hand|forearm|elbow|shoulder|leg|thigh|shin|knee|foot|head|neck|beak|umbilical|cable|wheel|pedal|tail|wing|claw|brow|visor|mouth|eyelid|lash)(?:$|[^a-z0-9]|\\d)/i;
+      const __nonT = __fg.filter((b) => b.type !== 'text');
+      const __jRisks = [];
+      for (let i = 0; i < __nonT.length; i++) {
+        const part = __nonT[i];
+        if (!__rigRe.test(part.id)) continue;
+        if (__attachedSet.has(part.id) || __attachedSet.has(part.rawId)) continue;
+        let bestSib = null, bestGap = Infinity;
+        for (let j = 0; j < __nonT.length; j++) {
+          if (i === j) continue;
+          const sib = __nonT[j];
+          if ((part.grp && part.grp === sib.grp) || __attachedPairs.has(part.id + '::' + sib.id) || __attachedPairs.has(part.rawId + '::' + sib.rawId)) {
+            bestGap = 0; bestSib = sib; break;
+          }
+          const dx = Math.max(0, sib.x - (part.x + part.w), part.x - (sib.x + sib.w));
+          const dy = Math.max(0, sib.y - (part.y + part.h), part.y - (sib.y + sib.h));
+          const g = Math.hypot(dx, dy);
+          if (g < bestGap) { bestGap = g; bestSib = sib; }
+        }
+        if (bestSib && Number.isFinite(bestGap) && Math.round(bestGap) > 6) {
+          __jRisks.push({ id: part.id.slice(0, 32), nearest: bestSib.id.slice(0, 32), gapPx: Math.round(bestGap) });
+        }
+      }
+      __jRisks.sort((u, v) => u.gapPx - v.gapPx);
+      const __jointGapRisks = __jRisks.slice(0, 6);
+      const __layoutSummary = __fg.slice().sort((u, v) => ((v.type === 'text' ? 1 : 0) - (u.type === 'text' ? 1 : 0)) || (v.w * v.h - u.w * u.h)).slice(0, 14).map((b) => ({
+        id: b.id.slice(0, 28), type: b.type, x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h),
+      }));
+      __spatial = Object.assign({ canvas: { width: __cw, height: __ch, aspect: __aspect, safeRect: __safeRect }, heroOccupancyPct: __heroPct },
+        __safeZoneViolations.length ? { safeZoneViolations: __safeZoneViolations } : {},
+        __overlapPairs.length ? { overlapPairs: __overlapPairs } : {},
+        __jointGapRisks.length ? { jointGapRisks: __jointGapRisks } : {},
+        __layoutSummary.length ? { layoutSummary: __layoutSummary } : {});
+      while (__spatial.layoutSummary && __spatial.layoutSummary.length > 0 && JSON.stringify(__spatial).length > 1800) {
+        __spatial.layoutSummary.pop();
+        if (__spatial.layoutSummary.length === 0) delete __spatial.layoutSummary;
+      }
+      while (__spatial.safeZoneViolations && __spatial.safeZoneViolations.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.safeZoneViolations.pop();
+      while (__spatial.overlapPairs && __spatial.overlapPairs.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.overlapPairs.pop();
+      while (__spatial.jointGapRisks && __spatial.jointGapRisks.length > 1 && JSON.stringify(__spatial).length > 1800) __spatial.jointGapRisks.pop();
+    } catch (e) {}
+  }
   // warnings: what the engine's own rules found (TEXT_CLIPS_FRAME: a centre-anchored text running past the
   // frame edge). Passed through when the studio reports them; an older studio has none to pass.
   return { success: true, density: result.density, suggestions: result.suggestions,
@@ -16843,7 +17053,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     ...(__relCount > __rels.length ? { relationsShown: __rels.length, relationCount: __relCount } : {}),
     ...(__custom.length ? { customRelations: __custom } : {}),
     ...(__unusedCustom.length ? { registeredUnused: __unusedCustom } : {}),
-    ...__editOut };
+    ...__editOut,
+    ...__spatial };
 })();`.trim();
   }
 
@@ -17249,6 +17460,10 @@ ${guard}
   const r = app.stopLiveMatte(__reg(${S(input.id)}));
   return r && r.ok ? { success: true, action: 'stop_live_matte' } : { success: false, error: (r && r.error) || 'no live matte on that item' };
 })();`.trim();
+      }
+
+      case 'inspect_asset': {
+        return `({ success: false, error: 'inspect_asset runs server-side in pinepaper_media / pinepaper_lint_scene / pinepaper-mcp inspect without launching Chrome.' });`;
       }
     }
   }

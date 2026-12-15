@@ -300,13 +300,15 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_lint_scene: {
-    description: `Read-only lint: clipping, density, edit ops (only:'edit'), relations.`,
+    description: `Read-only lint: clipping, density, edit ops (only:'edit'), relations, OR zero-token asset metadata inspect (assetPaths, assetPath, only:'assets' — skips Chrome).`,
     inputSchema: {
       type: 'object',
       properties: {
         cap: { type: 'number' },
-        only: { type: 'string', enum: ['edit'] },
+        only: { type: 'string', enum: ['edit', 'assets'] },
         withSource: { type: 'boolean' },
+        assetPaths: { type: 'array', items: { type: 'string' } },
+        assetPath: { type: 'string' },
       },
     },
   },
@@ -399,9 +401,9 @@ const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_bat
 
 export const DIRECT_TOOL_NAMES = ['pinepaper_agent_batch_execute', 'pinepaper_lint_scene', 'pinepaper_set_toolkit'] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size. Read local assets first (never run probe batches or ffmpeg dumps). For >40 ops, write gen.py -> scene.batch.json and pass operationsFile:"scene.batch.json".
-Workflow (max 2 batch calls): draft with clearCanvas:true + verify:true + export:{format:"sheet",duration:D,contactSheet:"sheet.png"} -> Read sheet.png once -> polish gen.py once -> 1 final export:{format:"mp4",fps:F,duration:D,outputPath:"output.mp4",contactSheet:"sheet.png"}.
-Craft: compose_graph/macro + gradients/shadows/filters + time_expression (PI/pi,TAU/tau,sin/cos/atan2/noise) + Ken Burns 1.0->1.15; >=48px margins; import_image animates GIFs natively.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct: ALWAYS start with set_canvas_size. Inspect assets via pinepaper_lint_scene {assetPaths:[...]} (never Read PNGs/SVGs or probe batches). For >40 ops, write gen.py -> scene.batch.json and pass operationsFile:"scene.batch.json".
+Workflow (max 2 batch calls): draft clearCanvas:true + verify:true + export:{format:"sheet",duration:D,contactSheet:"sheet.png"} -> Read sheet.png once -> polish gen.py -> final export:{format:"mp4",fps:F,duration:D,outputPath:"output.mp4",contactSheet:"sheet.png"}.
+Craft: compose_graph/macro + gradients/shadows/filters + time_expression (PI/pi,TAU/tau,sin/cos/atan2/noise); cubic-Bezier C/Q or segments+smooth:true; join limbs/cables via group+pivot; beams: shader:"light_cone" (no triangles); focal iris originX/Y; >=48px margins.`;
 
 export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
   pinepaper_agent_batch_execute: `Native scene compose (inline operations OR operationsFile:"scene.batch.json" for >40 ops):
@@ -409,13 +411,15 @@ export const DIRECT_DESCRIPTIONS: Partial<Record<string, string>> = {
 {"type":"set_background","backgroundColor":"linear(180deg,#0b132b,#1c2541)"}
 {"type":"create","itemType":"text","position":[60,48],"properties":{"content":"T","fontFamily":"Inter","fontWeight":"800","fontSize":52,"fillColor":"#f8fafc","anchor":"top-left","name":"hdr"}}
 {"type":"create","itemType":"rectangle","position":[640,360],"properties":{"width":420,"height":200,"cornerRadius":18,"fillColor":"#0f172a","shadow":{"color":"#000","blur":20,"offset":[0,8]},"name":"card"}}
+{"type":"create","itemType":"shader","position":[640,360],"properties":{"width":1280,"height":720,"shader":"light_cone","originX":0.2,"originY":0.2,"angle":35,"spread":22,"feather":24,"blendMode":"screen","name":"beam"}}
+{"type":"apply_mask","itemId":"$0","maskPreset":"iris","maskOptions":{"duration":0.8,"originX":640,"originY":240}}
 {"type":"group","itemIds":["$0","$1"],"groupName":"rig","pivot":[640,360]}
 {"type":"relation","sourceId":"card","relationType":"time_expression","relationOptions":{"property":"y","expression":"360+sin(t*2.1)*4"}}
 {"type":"compose_graph","register":"editorial_light","margin":48,"gap":24,"components":[{"name":"h","componentType":"header","slot":"header","title":"Title"},{"name":"k","componentType":"kpi_tile","slot":"left","label":"P99","value":14.2,"unit":"ms"},{"name":"p","componentType":"series_plot","slot":"right","xLabels":["09","12"],"series":[{"name":"RPS","values":[18,68],"endpointBadge":true}]}]}
 {"type":"flow_diagram","params":{"nodes":[{"label":"A","sub":"In"},{"label":"B","sub":"Out"}]}}
 Media ($N slot per import_*): import_image (url,position,maxWidth,mask:circle|rounded|hexagon|star,imageStart,name), import_svg (.svg/svgString,position,scale|maxWidth,name), import_video (.mp4,fit:contain|cover,clipInPoint,clipOutPoint,name), media (action:set_clip|speed_ramp|apply_track_matte).
-props:x|y|rotation|opacity|scale; registers:editorial_light|editorial_dark|technical|minimal|ambient; slots:header|left|right|main|footer; components:header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field; macros:geo_map|hardware_panel|compare_slide|silk_waves|kpi_card|chart|wordmark|parametric_plot|hud_meter|ui_transition|step_cards|spotlight_card|emblem_reveal|lower_third|quote_card|reels_captions|gallery_frame|icon_morph|flow_diagram|sequence_diagram|gear_mechanism|character_rig|mechanism_3d|ridge_layer; geo:world|north_atlantic|pacific|europe|north_america|asia|global|usa.`,
-  pinepaper_lint_scene: `Read-only lint.`,
+props:x|y|rotation|opacity|scale; registers:editorial_light|editorial_dark|technical|minimal|ambient; slots:header|left|right|main|footer; components:header|kpi_tile|series_plot|table_grid|pad_matrix|knob_bank|geo_stage|silk_field; macros:geo_map|hardware_panel|compare_slide|silk_waves|kpi_card|chart|wordmark|parametric_plot|hud_meter|ui_transition|step_cards|spotlight_card|emblem_reveal|lower_third|quote_card|reels_captions|gallery_frame|icon_morph|flow_diagram|sequence_diagram|gear_mechanism|character_rig(preset:"human"|"robot"|"owl",expression,action)|mechanism_3d|ridge_layer; create.attachTo; geo:world|north_atlantic|pacific|europe|north_america|asia|global|usa.`,
+  pinepaper_lint_scene: `Read-only scene lint OR zero-token asset inspect (assetPaths:[...], assetPath, only:"assets" — skips Chrome).`,
   pinepaper_set_toolkit: `Extra tools ONLY (["font"]). geo_map, compose_graph & all macros run directly in pinepaper_agent_batch_execute.`,
 };
 
@@ -432,7 +436,11 @@ export const DIRECT_SCHEMAS: Partial<Record<string, Record<string, unknown>>> = 
   },
   pinepaper_lint_scene: {
     type: 'object',
-    properties: { only: { type: 'string', enum: ['edit'] } },
+    properties: {
+      only: { type: 'string', enum: ['edit', 'assets'] },
+      assetPaths: { type: 'array', items: { type: 'string' } },
+      assetPath: { type: 'string' },
+    },
   },
   pinepaper_set_toolkit: {
     type: 'object',

@@ -524,14 +524,19 @@ describe('shader items', () => {
     expect(code).toContain('success: false');
     expect(code).toContain('plasma_unknown');
     expect(code).toContain('is not one the studio draws');
-    for (const n of ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room', 'sunbeams', 'wave_field']) expect(SHADER_ITEM_NAMES).toContain(n);
-    expect(SHADER_ITEM_NAMES).toHaveLength(9);
+    for (const n of ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room', 'sunbeams', 'wave_field', 'light_cone', 'light_ray']) expect(SHADER_ITEM_NAMES).toContain(n);
+    expect(SHADER_ITEM_NAMES).toHaveLength(11);
     const ok = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'water' } } as never);
     expect(ok).toContain("app.create('rectangle'");
     const okWave = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'wave_field' } } as never);
     expect(okWave).toContain("app.create('rectangle'");
     const okSun = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'sunbeams' } } as never);
     expect(okSun).toContain("app.create('rectangle'");
+    const okCone = codeGenerator.generateCreateItem({ itemType: 'shader', position: { x: 0, y: 0 }, properties: { shader: 'light_cone', angle: 35, spread: 22 } } as never);
+    expect(okCone).toContain("app.create('rectangle'");
+    expect(okCone).toContain('"shader":"light_cone"');
+    expect(okCone).toContain('"shaderAngle":35');
+    expect(okCone).toContain('"shaderSpread":22');
   });
 });
 

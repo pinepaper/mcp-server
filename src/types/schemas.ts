@@ -2435,17 +2435,28 @@ export const MaskKeyframeSchema = z.object({
 
 export type MaskKeyframe = z.infer<typeof MaskKeyframeSchema>;
 
+const MaskOriginSchema = z.union([
+  z.tuple([z.number(), z.number()]),
+  z.object({ x: z.number(), y: z.number() }),
+]).describe('Canvas px origin [x, y] or {x, y} for radial iris/irisOut masks');
+
 export const MaskOptionsSchema = z.object({
   startTime: z.number().optional().default(0).describe('Start time in seconds'),
   duration: z.number().optional().default(0.8).describe('Duration in seconds'),
   easing: MaskEasingSchema.optional().default('easeOut').describe('Overall easing'),
   reversed: z.boolean().optional().default(false).describe('Reverse animation (hide instead of reveal)'),
   loop: z.boolean().optional().default(false).describe('Loop the animation'),
+  originX: z.number().optional().describe('Canvas px X origin for radial iris/irisOut masks'),
+  originY: z.number().optional().describe('Canvas px Y origin for radial iris/irisOut masks'),
+  origin: MaskOriginSchema.optional(),
 }).describe('Mask animation options');
 
 export const MaskShapeOptionsSchema = z.object({
   points: z.number().optional().describe('Number of points (star mask)'),
   innerRadius: z.number().optional().describe('Inner radius ratio (star mask)'),
+  originX: z.number().optional().describe('Canvas px X origin for radial iris/irisOut masks'),
+  originY: z.number().optional().describe('Canvas px Y origin for radial iris/irisOut masks'),
+  origin: MaskOriginSchema.optional(),
 }).describe('Mask shape-specific options');
 
 export const ApplyAnimatedMaskInputSchema = z.object({
@@ -2622,6 +2633,16 @@ export const AgentBatchOperationSchema = z.object({
   // PositionSchema, as create_item takes: {x, y} or [x, y].
   position: PositionSchema.optional().describe('Position for create operations: {x, y} or [x, y]'),
   properties: z.record(z.string(), z.unknown()).optional().describe('Properties for create/modify operations'),
+  attachTo: z.union([
+    z.string(),
+    z.object({
+      target: z.string(),
+      offset: z.tuple([z.number(), z.number()]).optional(),
+      inheritRotation: z.boolean().optional(),
+      inherit_rotation: z.boolean().optional(),
+      pivot: z.union([z.tuple([z.number(), z.number()]), z.string()]).optional(),
+    }),
+  ]).optional().describe('create: attach this item to a parent item via attached_to relation ({ target, offset?, inheritRotation?, pivot? } or target string).'),
   screenSpace: ScreenSpaceSchema.optional().describe('create: keep the item fixed in the frame under camera moves (HUD).'),
   stepTiming: StepTimingSchema.optional().describe("create: step this item's animation (N, {every, baseFps?} or {fps})."),
   counter: CounterSchema.optional().describe('create (text): count on the scene clock.'),
@@ -5025,16 +5046,18 @@ export type InstantiateOntologyInput = z.infer<typeof InstantiateOntologyInputSc
 export const LintSceneInputSchema = z.object({
   eps: z.number().positive().optional().describe('Bounds-match tolerance in px for structural-configuration detection (default 4).'),
   cap: z.number().int().positive().optional().describe('Max number of suggestions to return, ranked by confidence (default 20).'),
-  only: z.enum(['edit']).optional().describe("'edit': return only the edit section (the ops that change this scene), for an agent changing a scene that exists."),
+  only: z.enum(['edit', 'assets']).optional().describe("'edit': return only the edit section (the ops that change this scene). 'assets': inspect assetPaths/assetPath metadata without launching Chrome."),
   withSource: z.boolean().optional().describe('Include each custom relation\'s computeFunction / applyFunction source (default false: names and params only).'),
+  assetPaths: z.array(z.string().min(1)).optional().describe('Local asset file paths to inspect (dimensions, aspect, alpha, duration, palette) without vision tokens or launching Chrome.'),
+  assetPath: z.string().min(1).optional().describe('Single local asset file path to inspect without vision tokens or launching Chrome.'),
 });
 export type LintSceneInput = z.infer<typeof LintSceneInputSchema>;
 
 // Media (video/audio) via window.PinePaperAgent. Agent-facing surface is URL-based
 // (the agent can't hand over a File). Uploaded media are first-class canvas items.
 export const MediaInputSchema = z.object({
-  action: z.enum(['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference'])
-    .describe("'upload_video' / 'upload_audio' (from a URL) · 'list' media · 'remove' by id · 'set_playback_rate' · 'set_clip' (re-trim; with timeOffset also moves the clip) · 'split' (cut a clip in two at canvas time `at`; the first half keeps its id) · 'add_transition' (crossfade or dip between fromItemId, which ends at the cut, and toItemId, which starts there) · 'sequence' (put the videos and images on the canvas back to back from 0 s) · 'set_time_remap' (canvas-time→source-time curve: ramps, freezes, reverse) · 'speed_ramp' ({duration, speed} segments — the human way to say a remap) · 'match_cut' (cut between two shots aligning the SUBJECT via on-device detection) · 'apply_track_matte' (an item's alpha driven by another item's luma/alpha — type-filled-with-footage; live:true keeps it tracking as the matte animates) · 'stop_live_matte' · 'remove_track_matte' (take a matte off, back to the uncut image)"),
+  action: z.enum(['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference', 'inspect_asset'])
+    .describe("'upload_video' / 'upload_audio' (from a URL) · 'list' media · 'remove' by id · 'set_playback_rate' · 'set_clip' (re-trim; with timeOffset also moves the clip) · 'split' (cut a clip in two at canvas time `at`; the first half keeps its id) · 'add_transition' (crossfade or dip between fromItemId, which ends at the cut, and toItemId, which starts there) · 'sequence' (put the videos and images on the canvas back to back from 0 s) · 'set_time_remap' (canvas-time→source-time curve: ramps, freezes, reverse) · 'speed_ramp' ({duration, speed} segments — the human way to say a remap) · 'match_cut' (cut between two shots aligning the SUBJECT via on-device detection) · 'apply_track_matte' (an item's alpha driven by another item's luma/alpha — type-filled-with-footage; live:true keeps it tracking as the matte animates) · 'stop_live_matte' · 'remove_track_matte' (take a matte off, back to the uncut image) · 'inspect_asset' (read image/SVG/GIF/video dimensions, aspect, alpha, duration, palette without Chrome or vision tokens)"),
   // Not .url(): a bare absolute path is not a URL, and the server reads local
   // files, so `/path/to/broll1.mp4` must reach the reader. resolveMediaSource validates
   // what it is given and names the problem.
@@ -5097,7 +5120,7 @@ export const MediaInputSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).optional().describe('sequence: the videos and images to place, in this order (item ids, media ids or names). Default: every video and image, in their current timeline order.'),
   imageSeconds: z.number().positive().optional().describe('sequence: how long each image holds, in seconds.'),
 })
-  .refine((v) => !(v.action === 'upload_video' || v.action === 'upload_audio') || !!v.url, { message: 'upload requires url', path: ['url'] })
+  .refine((v) => !(v.action === 'upload_video' || v.action === 'upload_audio' || v.action === 'inspect_asset') || !!v.url, { message: 'this action requires url', path: ['url'] })
   .refine((v) => v.action !== 'analyze_reference' || !!v.id, { message: 'analyze_reference requires id: the uploaded reference clip (upload_video it first)', path: ['id'] })
   .refine((v) => v.action !== 'remake_from_reference' || (!!v.texts && v.texts.length > 0), { message: 'remake_from_reference requires texts: your own words, one per shot', path: ['texts'] })
   .refine((v) => !(v.action === 'remove' || v.action === 'set_playback_rate' || v.action === 'set_clip' || v.action === 'split') || !!v.id, { message: 'this action requires id', path: ['id'] })

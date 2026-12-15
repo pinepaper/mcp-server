@@ -2305,11 +2305,19 @@ function extractStepBullets(s: Record<string, unknown>): string[] {
 
 function expandStepCards(
   out: Op[], slots: { n: number }, op: Op, index: number, tag: string, props: Record<string, unknown>,
-  isDarkCanvas = false, hasSetBackground = false,
+  isDarkCanvas = false, hasSetBackground = false, canvasW = 1280, canvasH = 720,
 ): void {
-  const pos = point(op.position, { x: 60, y: 64 });
-  const w = Math.max(360, num(op.width, 1160));
-  const h = Math.max(240, num(op.height, 596));
+  const portrait = canvasH > canvasW;
+  const safeTop = portrait ? 120 : 64;
+  const safeBottomMargin = portrait ? 280 : 60;
+  const safeH = Math.max(240, canvasH - safeTop - safeBottomMargin);
+  const defaultW = portrait ? Math.max(360, canvasW - 160) : 1160;
+  const defaultH = portrait ? Math.max(240, round(safeH * 0.84)) : 596;
+  const defaultX = portrait ? 80 : 60;
+  const defaultY = portrait ? round(safeTop + (safeH - defaultH) * 0.35) : 64;
+  const pos = point(op.position, { x: defaultX, y: defaultY });
+  const w = Math.max(360, num(op.width, defaultW));
+  const h = Math.max(240, num(op.height, defaultH));
   const prefix = String(op.name ?? `steps${index}`);
   const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
 
@@ -2411,7 +2419,17 @@ function expandStepCards(
   if (typeof p.title === 'string' && p.title) {
     const tx = layout === 'spotlight' ? cx : pos.x;
     const isSpot = layout === 'spotlight';
-    const spotFontSize = p.title.length > 26 ? 38 : 44;
+    const maxSpotW = Math.max(200, w - 48);
+    const baseSpotSize = p.title.length > 26 ? 38 : 44;
+    const spotFontSize = isSpot
+      ? Math.max(24, Math.min(baseSpotSize, Math.floor(maxSpotW / Math.max(1, p.title.length * 0.56))))
+      : baseSpotSize;
+    if (isSpot && (p.imageUrl || p.media || p.videoUrl || p.backdropImage || p.overMedia === true || p.scrim === true) && p.scrim !== false) {
+      element(out, slots, tag, 'spot-scrim', 'rectangle', { x: cx, y: round(pos.y + Math.min(h, 190) * 0.5) }, {
+        width: w, height: Math.min(h, 210), cornerRadius: 16,
+        fillColor: 'linear(180deg, rgba(10,14,24,0.72), rgba(10,14,24,0))', strokeWidth: 0, opacity: 0,
+      }, `${prefix}-scrim`, { keyframes: fadeInKfs(at, 0.24, 1), loop: false, timeOffset: 0 });
+    }
     if (isSpot) {
       const wipeW = Math.min(w - 80, Math.max(260, p.title.length * spotFontSize * 0.56));
       element(out, slots, tag, 'title-wipe', 'line', null, {
@@ -2431,7 +2449,9 @@ function expandStepCards(
     element(out, slots, tag, 'title', 'text', { x: tx, y: round(bodyTop) }, {
       content: p.title, fontSize: titleSize, fontWeight: '800', color: isCompareFamily ? inkPrimary : '#f8fafc', fontFamily,
       anchor: isSpot ? 'center' : 'top-left',
-      justification: isSpot ? 'center' : 'left', opacity: 0,
+      justification: isSpot ? 'center' : 'left',
+      ...(isSpot && p.wordWrap !== true ? { maxWidth: maxSpotW, wordWrap: false } : {}),
+      opacity: 0,
     }, `${prefix}-ttl`, { keyframes: fadeInKfs(at, 0.28, 1), loop: false, timeOffset: 0 });
     bodyTop += layout === 'compare' ? titleSize + 10 : (isSpot ? 48 : 38);
     if (layout === 'compare') {
@@ -2468,7 +2488,7 @@ function expandStepCards(
   const n = rawSteps.length;
 
   if (layout === 'spotlight') {
-    const heroW = Math.min(w - 40, 860);
+    const heroW = portrait ? Math.min(w, Math.max(w - 20, Math.round(canvasW * 0.84))) : Math.min(w - 40, 860);
     const heroH = Math.max(160, contentH - 20);
     const heroCy = round(contentTop + heroH * 0.5);
     const heroTop = round(heroCy - heroH * 0.5);
@@ -2518,8 +2538,10 @@ function expandStepCards(
 
     const hasMediaPreview = heroH >= 230;
     if (hasMediaPreview) {
-      const mediaW = Math.min(round(heroW - 96), 540);
-      const mediaH = Math.min(130, Math.max(88, round(heroH * 0.42)));
+      const mediaW = Math.min(round(heroW - 96), portrait ? 760 : 540);
+      const mediaH = portrait
+        ? Math.min(340, Math.max(140, round(heroH * 0.42)))
+        : Math.min(130, Math.max(88, round(heroH * 0.42)));
       const mediaCy = round(heroTop + 26 + mediaH * 0.5);
       element(out, slots, tag, 'media-box', 'rectangle', { x: cx, y: mediaCy }, {
         width: mediaW, height: mediaH, cornerRadius: 12,
@@ -2604,9 +2626,11 @@ function expandStepCards(
         }));
 
     const tblCy = round(contentTop + contentH * 0.5);
-    const hdrH = 52;
+    const hdrH = portrait ? 64 : 52;
     const bodyAvailH = Math.max(120, contentH - hdrH - 12);
-    const rowH = Math.min(82, round(bodyAvailH / Math.max(1, tableRows.length)));
+    const rowH = portrait
+      ? Math.min(340, round(bodyAvailH / Math.max(1, tableRows.length)))
+      : Math.min(82, round(bodyAvailH / Math.max(1, tableRows.length)));
     const tblH = round(hdrH + rowH * tableRows.length + 12);
     const tblTop = round(tblCy - tblH * 0.5);
 
@@ -2706,40 +2730,42 @@ function expandStepCards(
       }
     });
   } else if (layout === 'compare') {
-    const colGap = 32;
+    const colGap = portrait ? 28 : 32;
     const cols = Math.min(2, n);
-    const colW = round((w - colGap * (cols - 1)) / cols);
-    const colCy = round(contentTop + contentH * 0.5);
+    const colW = portrait ? w : round((w - colGap * (cols - 1)) / cols);
+    const colH = portrait ? Math.max(200, round((contentH - colGap * (cols - 1)) / cols)) : contentH;
     const cmpEnd = Math.max(at + dur, 3.85);
     rawSteps.slice(0, 2).forEach((rawS, ci) => {
       const s = (rawS && typeof rawS === 'object' ? rawS : { title: String(rawS) }) as Record<string, unknown>;
-      const colLeft = round(pos.x + ci * (colW + colGap));
+      const colLeft = portrait ? pos.x : round(pos.x + ci * (colW + colGap));
+      const colTop = portrait ? round(contentTop + ci * (colH + colGap)) : contentTop;
       const colCx = round(colLeft + colW * 0.5);
+      const colCy = round(colTop + colH * 0.5);
       const isAfter = ci === 1;
       const colAccent = String(s.accent ?? (isAfter ? secondary : beforeCol));
       const tCol = round(at + 0.08 + ci * 0.16, 3);
       if (isAfter) {
         element(out, slots, tag, 'col-glow', 'circle', { x: colCx, y: colCy }, {
-          radius: round(Math.max(colW, contentH) * 0.42), fillColor: matchedAlphaRadial(colAccent, 0.24, 0.08),
+          radius: round(Math.max(colW, colH) * 0.42), fillColor: matchedAlphaRadial(colAccent, 0.24, 0.08),
           strokeWidth: 0, opacity: 0,
         }, `${prefix}-cglow`, { keyframes: livingPulseKfs(tCol + 0.15, cmpEnd, 0.08, 0.14, 0.96, 1.04), loop: false, timeOffset: 0 });
       }
       // Pair container rect + column header text at exact same tCol (zero empty shell)
       const colKfs = fadeInKfs(tCol, 0.28, 0.98);
       element(out, slots, tag, `col-${ci}`, 'rectangle', { x: colCx, y: colCy }, {
-        width: colW, height: contentH, cornerRadius: 18,
+        width: colW, height: colH, cornerRadius: 18,
         fillColor: isLightSlide ? (isAfter ? '#ffffff' : surfaceAlt) : (isAfter ? depthCardFill(cardBg) : 'rgba(15,23,42,0.84)'),
         strokeColor: isAfter ? colAccent : hairlineCol, strokeWidth: isAfter ? 2 : 1.2, opacity: 0, ...ELEVATION_SHADOW,
       }, `${prefix}-c-${ci}`, { keyframes: colKfs, loop: false, timeOffset: 0 });
-      element(out, slots, tag, `col-bar-${ci}`, 'rectangle', { x: colCx, y: round(contentTop + 2) }, {
+      element(out, slots, tag, `col-bar-${ci}`, 'rectangle', { x: colCx, y: round(colTop + 2) }, {
         width: Math.max(40, colW - 36), height: 4, cornerRadius: 2, fillColor: colAccent, strokeWidth: 0, opacity: 0,
       }, `${prefix}-cbar-${ci}`, { keyframes: colKfs, loop: false, timeOffset: 0 });
-      element(out, slots, tag, `col-ttl-${ci}`, 'text', { x: round(colLeft + 24), y: round(contentTop + 22) }, {
+      element(out, slots, tag, `col-ttl-${ci}`, 'text', { x: round(colLeft + 24), y: round(colTop + 22) }, {
         content: String(s.title ?? `Column ${ci + 1}`), fontSize: 22, fontWeight: '800', color: colAccent,
         fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
       }, `${prefix}-ct-${ci}`, { keyframes: fadeInKfs(tCol, 0.28, 1), loop: false, timeOffset: 0 });
 
-      const divY = round(contentTop + 60);
+      const divY = round(colTop + 60);
       element(out, slots, tag, `col-div-${ci}`, 'line', null, {
         from: [round(colLeft + 24), divY], to: [round(colLeft + colW - 24), divY], strokeColor: colAccent, strokeWidth: 2, opacity: 0.6,
       }, `${prefix}-cd-${ci}`, {
@@ -2752,12 +2778,12 @@ function expandStepCards(
       });
 
       const bullets = extractStepBullets(s);
-      const showMiniViz = contentH >= 290 && bullets.length <= 4;
+      const showMiniViz = colH >= 290 && bullets.length <= 4;
       const vizReserve = showMiniViz ? 124 : 0;
-      const rowSpan = Math.max(40, contentH - 96 - vizReserve);
+      const rowSpan = Math.max(40, colH - 96 - vizReserve);
       const rowStep = Math.min(54, round(rowSpan / Math.max(1, bullets.length)));
       bullets.forEach((b, bi) => {
-        const ry = round(contentTop + 82 + bi * rowStep);
+        const ry = round(colTop + 82 + bi * rowStep);
         const tb = round(tCol + 0.14 + bi * 0.12, 3);
         element(out, slots, tag, `dot-${ci}-${bi}`, 'circle', { x: round(colLeft + 32), y: round(ry + 11) }, {
           radius: 5, fillColor: colAccent, strokeWidth: 0, opacity: 0,
@@ -2779,7 +2805,7 @@ function expandStepCards(
         const vx = round(colLeft + 24);
         const vw = round(colW - 48);
         const vh = 94;
-        const vy = round(contentTop + contentH - vh - 20);
+        const vy = round(colTop + colH - vh - 20);
         const vCx = round(vx + vw * 0.5);
         const vCy = round(vy + vh * 0.5);
         const tViz = round(tCol + 0.26, 3);
@@ -2871,26 +2897,32 @@ function expandStepCards(
     });
     if (cols === 2) {
       const tArr = round(at + 0.24, 3);
-      element(out, slots, tag, 'cmp-badge-bg', 'circle', { x: cx, y: colCy }, {
+      const badgeCy = portrait ? round(contentTop + colH + colGap * 0.5) : round(contentTop + colH * 0.5);
+      element(out, slots, tag, 'cmp-badge-bg', 'circle', { x: cx, y: badgeCy }, {
         radius: 18, fillColor: isLightSlide ? '#faf7f2' : '#0f172a', strokeColor: secondary, strokeWidth: 2, opacity: 0, ...ELEVATION_SHADOW,
       }, `${prefix}-carr-bg`, { keyframes: fadeInKfs(tArr, 0.26, 1), loop: false, timeOffset: 0 });
-      element(out, slots, tag, 'cmp-badge-txt', 'text', { x: cx, y: colCy }, {
-        content: '→', fontSize: 18, fontWeight: '800', color: secondary, fontFamily, justification: 'center', opacity: 0,
+      element(out, slots, tag, 'cmp-badge-txt', 'text', { x: cx, y: badgeCy }, {
+        content: portrait ? '↓' : '→', fontSize: 18, fontWeight: '800', color: secondary, fontFamily, justification: 'center', opacity: 0,
       }, `${prefix}-carr-t`, { keyframes: fadeInKfs(tArr, 0.26, 1), loop: false, timeOffset: 0 });
     }
   } else {
+    const stackedPortrait = portrait && n > 1;
     const gap = Math.min(28, Math.max(14, round(w * 0.025)));
-    const cardW = round((w - gap * (n - 1)) / n);
+    const cardW = stackedPortrait ? w : round((w - gap * (n - 1)) / n);
     const hasAnyBullets = rawSteps.some((rs) => rs && typeof rs === 'object' && extractStepBullets(rs as Record<string, unknown>).length > 0);
-    const cardH = Math.min(contentH, hasAnyBullets ? Math.max(380, contentH) : 340);
-    const cardTop = round(contentTop + (contentH - cardH) * 0.42);
-    const cardCy = round(cardTop + cardH * 0.5);
+    const cardH = stackedPortrait
+      ? Math.max(150, round((contentH - gap * (n - 1)) / n))
+      : Math.min(contentH, hasAnyBullets ? Math.max(380, contentH) : 340);
     const activeSpan = Math.max(0.5, (dur - 0.5) / n);
 
     rawSteps.forEach((rawS, si) => {
       const s = (rawS && typeof rawS === 'object' ? rawS : { title: String(rawS) }) as Record<string, unknown>;
       const sAccent = String(s.accent ?? (si % 3 === 0 ? accent : si % 3 === 1 ? secondary : '#f59e0b'));
-      const cLeft = round(pos.x + si * (cardW + gap));
+      const cLeft = stackedPortrait ? pos.x : round(pos.x + si * (cardW + gap));
+      const cardTop = stackedPortrait
+        ? round(contentTop + si * (cardH + gap))
+        : round(contentTop + (contentH - cardH) * 0.42);
+      const cardCy = round(cardTop + cardH * 0.5);
       const cCx = round(cLeft + cardW * 0.5);
       const tIn = round(at + si * 0.14, 3);
       const tHiStart = round(at + 0.25 + si * activeSpan, 3);
@@ -2946,18 +2978,19 @@ function expandStepCards(
       const rawIco = typeof s.icon === 'string' ? s.icon.trim() : '';
       const titleStr = String(s.title ?? '');
       const iconKind = rawIco || inferStepIcon(titleStr, si);
-      const iconZoneY = round(cardTop + (hasAnyBullets ? 148 : cardH * 0.56));
-      element(out, slots, tag, `ico-halo-${si}`, 'circle', { x: cCx, y: iconZoneY }, {
+      const iconZoneX = stackedPortrait ? round(cLeft + cardW - 88) : cCx;
+      const iconZoneY = stackedPortrait ? cardCy : round(cardTop + (hasAnyBullets ? 148 : cardH * 0.56));
+      element(out, slots, tag, `ico-halo-${si}`, 'circle', { x: iconZoneX, y: iconZoneY }, {
         radius: 54, fillColor: `radial(circle, ${sAccent}, transparent)`, blendMode: 'screen', strokeWidth: 0, opacity: 0,
       }, `${prefix}-icohalo-${si}`, {
         keyframes: livingPulseKfs(tIn + 0.12, Math.max(tIn + 1.5, at + dur), 0.14, 0.24, 0.96, 1.06), loop: false, timeOffset: 0,
       });
-      element(out, slots, tag, `ico-ring-${si}`, 'circle', { x: cCx, y: iconZoneY }, {
+      element(out, slots, tag, `ico-ring-${si}`, 'circle', { x: iconZoneX, y: iconZoneY }, {
         radius: 48, fillColor: null, strokeColor: sAccent, strokeWidth: 1.5, opacity: 0,
       }, `${prefix}-icoring-${si}`, { keyframes: fadeInKfs(tIn + 0.12, 0.3, 0.3), loop: false, timeOffset: 0 });
       if (iconKind === 'fan') {
         const fanD = 'M 0 -42 C 14 -42 14 -6 0 0 C -14 -6 -14 -42 0 -42 Z M 42 0 C 42 14 6 14 0 0 C 6 -14 42 -14 42 0 Z M 0 42 C -14 42 -14 6 0 0 C 14 6 14 42 0 42 Z M -42 0 C -42 -14 -6 -14 0 0 C -6 14 -42 14 -42 0 Z';
-        element(out, slots, tag, `fan-${si}`, 'path', { x: cCx, y: iconZoneY }, {
+        element(out, slots, tag, `fan-${si}`, 'path', { x: iconZoneX, y: iconZoneY }, {
           pathData: fanD, fillColor: sAccent, strokeColor: '#e2e8f0', strokeWidth: 1.5, opacity: 0,
         }, `${prefix}-fan-${si}`, {
           keyframes: [
@@ -2967,12 +3000,12 @@ function expandStepCards(
           ],
           loop: false, timeOffset: 0,
         });
-        element(out, slots, tag, `fanhub-${si}`, 'circle', { x: cCx, y: iconZoneY }, {
+        element(out, slots, tag, `fanhub-${si}`, 'circle', { x: iconZoneX, y: iconZoneY }, {
           radius: 9, fillColor: '#0f172a', strokeColor: sAccent, strokeWidth: 3, opacity: 0,
         }, `${prefix}-fanhub-${si}`, { keyframes: fadeInKfs(tIn + 0.1, 0.25, 1), loop: false, timeOffset: 0 });
       } else if (iconKind === 'bars') {
         for (let bi = 0; bi < 4; bi++) {
-          const bx = round(cCx - 45 + bi * 30);
+          const bx = round(iconZoneX - 45 + bi * 30);
           const bh = 42 + ((bi * 17) % 36);
           const baseY = round(iconZoneY + 32 - bh * 0.5);
           element(out, slots, tag, `bar-${si}-${bi}`, 'rectangle', { x: bx, y: baseY }, {
@@ -2989,14 +3022,15 @@ function expandStepCards(
         }
       } else if (iconKind === 'layers') {
         const layerCols = [secondary, sAccent, '#475569'];
+        const layerW = stackedPortrait ? 72 : round(cardW * 0.72);
         for (let li = 0; li < 3; li++) {
           const ly = round(iconZoneY - 26 + li * 30);
-          element(out, slots, tag, `lyr-${si}-${li}`, 'rectangle', { x: cCx, y: ly }, {
-            width: round(cardW * 0.72), height: 22, cornerRadius: 6, fillColor: layerCols[li]!, strokeColor: 'rgba(255,255,255,0.16)', strokeWidth: 1, opacity: 0,
+          element(out, slots, tag, `lyr-${si}-${li}`, 'rectangle', { x: iconZoneX, y: ly }, {
+            width: layerW, height: 22, cornerRadius: 6, fillColor: layerCols[li]!, strokeColor: 'rgba(255,255,255,0.16)', strokeWidth: 1, opacity: 0,
           }, `${prefix}-lyr-${si}-${li}`, { keyframes: fadeInKfs(tIn + 0.15 + li * 0.14, 0.3, 0.9), loop: false, timeOffset: 0 });
         }
       } else {
-        const ip = iconPathAt(iconKind, cCx, iconZoneY, 44);
+        const ip = iconPathAt(iconKind, iconZoneX, iconZoneY, 44);
         element(out, slots, tag, `ico-${si}`, 'path', null, {
           pathData: ip.mainD, fillColor: 'rgba(255,255,255,0.08)', strokeColor: sAccent, strokeWidth: 3.5, strokeCap: 'round', strokeJoin: 'round', opacity: 0,
         }, `${prefix}-ico-${si}`, { keyframes: fadeInKfs(tIn + 0.14, 0.3, 1), loop: false, timeOffset: 0 });
@@ -3008,7 +3042,7 @@ function expandStepCards(
       }
 
       if (stepBullets.length > 0) {
-        const bTop = round(iconZoneY + 58);
+        const bTop = stackedPortrait ? round(innerTop + 6) : round(iconZoneY + 58);
         stepBullets.forEach((b, bi) => {
           element(out, slots, tag, `sb-${si}-${bi}`, 'text', { x: round(cLeft + 24), y: round(bTop + bi * 26) }, {
             content: `• ${b}`, fontSize: 14, color: '#cbd5e1', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
@@ -3017,11 +3051,11 @@ function expandStepCards(
       }
 
       if (p.connectors !== false && si < n - 1) {
-        const ax0 = round(cLeft + cardW + 4);
-        const ax1 = round(cLeft + cardW + gap - 4);
+        const fromPt: [number, number] = stackedPortrait ? [cCx, round(cardTop + cardH + 2)] : [round(cLeft + cardW + 4), cardCy];
+        const toPt: [number, number] = stackedPortrait ? [cCx, round(cardTop + cardH + gap - 2)] : [round(cLeft + cardW + gap - 4), cardCy];
         const tArr = round(at + 0.16 + si * 0.16, 3);
         element(out, slots, tag, `conn-${si}`, 'line', null, {
-          from: [ax0, cardCy], to: [ax1, cardCy], strokeColor: accent, strokeWidth: 2.5,
+          from: fromPt, to: toPt, strokeColor: accent, strokeWidth: 2.5,
         }, `${prefix}-conn-${si}`, {
           keyframes: [
             { time: 0, properties: { trimEnd: 0, opacity: 0 } },
@@ -3034,7 +3068,10 @@ function expandStepCards(
     });
 
     if (p.progressBar !== false) {
-      const pTrackY = round(Math.min(pos.y + h - 8, cardTop + cardH + 26));
+      const lastCardBottom = stackedPortrait
+        ? round(contentTop + n * cardH + (n - 1) * gap)
+        : round(contentTop + (contentH - cardH) * 0.42 + cardH);
+      const pTrackY = round(Math.min(pos.y + h - 8, lastCardBottom + 26));
       element(out, slots, tag, 'ptrack', 'rectangle', { x: cx, y: pTrackY }, {
         width: w, height: 4, cornerRadius: 2, fillColor: 'rgba(148,163,184,0.22)', strokeWidth: 0, opacity: 0,
       }, `${prefix}-ptrack`, { keyframes: fadeInKfs(at + 0.08, 0.25, 1), loop: false, timeOffset: 0 });
@@ -3079,7 +3116,7 @@ function expandStepCards(
     const isCompare = layout === 'compare';
     const cw = Math.min(w - 80, Math.max(220, calloutText.length * (isCompare ? 14 : 13) + 56));
     const pillH = isCompare ? 48 : 42;
-    const cyCall = clampSafeY(pos.y + h - (isCompare ? 30 : 32), Math.ceil(pillH * 0.5), 720, 25);
+    const cyCall = clampSafeY(pos.y + h - (isCompare ? 30 : 32), Math.ceil(pillH * 0.5), canvasH, 25);
     const tCall = round(at + Math.min(0.42, Math.max(0.24, dur * 0.12)), 3);
     const tSettle = round(Math.min(0.95, tCall + 0.32), 3);
     const tHoldEnd = round(Math.max(tSettle + 0.4, at + dur, 3.85), 3);
@@ -3141,8 +3178,8 @@ function expandEmblemReveal(
       ltTitle = String(explicitTitle ?? p.name ?? p.speaker ?? title).trim();
       ltSubtitle = String(explicitSub ?? '').trim();
     }
-    const autoW = Math.min(920, Math.max(580, Math.round(Math.max(ltTitle.length * 18.5, ltSubtitle.length * 11.2) + 76)));
-    const lw = op.width !== undefined ? Math.min(960, Math.max(380, num(op.width, 580))) : autoW;
+    const autoW = Math.min(1120, Math.max(580, Math.round(Math.max(ltTitle.length * 19.5, ltSubtitle.length * 11.5) + 84)));
+    const lw = op.width !== undefined ? Math.min(1120, Math.max(380, num(op.width, 580))) : autoW;
     const lh = Math.min(h, Math.max(92, num(op.height, 112)));
     const lcX = round(px + lw * 0.5);
     const lcY = round(py + lh * 0.5);
@@ -3151,6 +3188,12 @@ function expandEmblemReveal(
     const tOutStart = round(at + dur * 0.84, 3);
     const tEnd = round(at + dur, 3);
     const rawBg = String(p.bg ?? '#0f172a');
+    if ((p.imageUrl || p.media || p.videoUrl || p.backdropImage || p.overMedia === true || p.scrim === true) && p.scrim !== false) {
+      element(out, slots, tag, 'lt-scrim', 'rectangle', { x: lcX, y: round(lcY - 14) }, {
+        width: Math.min(1280, lw + 96), height: lh + 64, cornerRadius: 16,
+        fillColor: 'linear(180deg, rgba(10,14,24,0), rgba(10,14,24,0.72))', strokeWidth: 0, opacity: 0,
+      }, `${prefix}-scrim`, { keyframes: fadeInKfs(at, 0.35, 1), loop: false, timeOffset: 0 });
+    }
 
     element(out, slots, tag, 'lt-plate', 'rectangle', { x: lcX, y: lcY }, {
       width: lw, height: lh, cornerRadius: 12, fillColor: depthCardFill(rawBg),
@@ -3207,9 +3250,12 @@ function expandEmblemReveal(
       loop: false, timeOffset: 0,
     });
     const textX = round(px + 28);
+    const ltTitleFont = op.width !== undefined
+      ? Math.max(20, Math.min(28, Math.floor((lw - 56) / Math.max(1, ltTitle.length * 0.58))))
+      : 28;
     const titleY = round(py + (ltSubtitle ? 24 : Math.max(22, lh * 0.5 - 16)));
     element(out, slots, tag, 'lt-title', 'text', { x: textX, y: titleY }, {
-      content: ltTitle, fontSize: 28, fontWeight: '800', color: '#f8fafc', fontFamily, anchor: 'top-left', justification: 'left', opacity: 0,
+      content: ltTitle, fontSize: ltTitleFont, fontWeight: '800', color: '#f8fafc', fontFamily, anchor: 'top-left', justification: 'left', wordWrap: false, opacity: 0,
     }, `${prefix}-ttl`, {
       keyframes: [
         { time: 0, properties: { opacity: 0 } },
@@ -3448,7 +3494,7 @@ function expandReelsCaptions(
   const portrait = canvasH > canvasW;
   const w = Math.max(320, num(op.width, canvasW - (portrait ? 160 : 200)));
   const cx = op.position !== undefined ? point(op.position, { x: canvasW / 2, y: canvasH / 2 }).x : round(canvasW * 0.5);
-  const topY = portrait ? round(canvasH * 0.145) : round(canvasH * 0.09);
+  const topY = portrait ? 160 : round(canvasH * 0.09);
   const dur = Math.max(1.2, num(op.duration ?? p.duration, 5.0));
 
   const accent = String(p.waveformColor ?? p.accentColor ?? p.accent ?? '#10b981');
@@ -3490,8 +3536,8 @@ function expandReelsCaptions(
   // 2. Corner frame markers (strictly inside Reels safe zones)
   if (p.cornerMarkers === true) {
     const mW = Math.min(w + 20, canvasW - 110);
-    const mTop = round(topY - 4);
-    const mBot = round(portrait ? canvasH * 0.785 : canvasH * 0.89);
+    const mTop = portrait ? 124 : round(topY - 4);
+    const mBot = round(portrait ? canvasH - 300 : canvasH * 0.89);
     const mL = round(cx - mW * 0.5);
     const mR = round(cx + mW * 0.5);
     const arm = 26;
@@ -3509,9 +3555,9 @@ function expandReelsCaptions(
   }
 
   // 3. Top creator pill + pulsing REC indicator
-  let cursorY = topY + (portrait ? 48 : 34);
+  let cursorY = topY + (portrait ? 64 : 34);
   if (pillText) {
-    const pillW = Math.min(w, Math.max(260, pillText.length * 16 + 76));
+    const pillW = Math.min(w, Math.max(portrait ? round(w * 0.72) : 260, pillText.length * 16 + 76));
     element(out, slots, tag, 'pill-bg', 'rectangle', { x: cx, y: cursorY }, {
       width: pillW, height: 50, cornerRadius: 25,
       fillColor: isDarkCanvas ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)',
@@ -3535,14 +3581,14 @@ function expandReelsCaptions(
     element(out, slots, tag, 'pill-txt', 'text', { x: round(cx + (showRecDot ? 10 : 0)), y: cursorY }, {
       content: pillText, fontSize: 20, fontWeight: '800', letterSpacing: 1.8, fontFamily, color: ink,
     }, `${prefix}-ptxt`, { keyframes: fadeInKfs(0.08, 0.35, 1), loop: false, timeOffset: 0 });
-    cursorY += portrait ? 132 : 90;
+    cursorY += portrait ? 190 : 90;
   }
 
   // 4. Optional pulsing N-bar audio waveform card
   const barCount = Math.min(32, Math.max(0, Math.round(num(p.waveformBars, 14))));
   if (barCount > 0) {
-    const wfW = Math.min(w, portrait ? 780 : 620);
-    const wfH = portrait ? 170 : 120;
+    const wfW = Math.min(w, portrait ? Math.max(780, round(w * 0.98)) : 620);
+    const wfH = portrait ? 280 : 120;
     element(out, slots, tag, 'wf-card', 'rectangle', { x: cx, y: cursorY }, {
       width: wfW, height: wfH, cornerRadius: 24,
       fillColor: isDarkCanvas ? 'rgba(15,23,42,0.72)' : 'rgba(241,245,249,0.9)',
@@ -3571,13 +3617,15 @@ function expandReelsCaptions(
         loop: false, timeOffset: 0,
       });
     }
-    cursorY += round(wfH * 0.5 + (portrait ? 155 : 95));
+    cursorY += round(wfH * 0.5 + (portrait ? 230 : 95));
   }
 
   // 5. Captions: either beat sequence (stacked headlines per window) OR word-by-word karaoke
   const beatsRaw = Array.isArray(p.beats) ? (p.beats as Array<Record<string, unknown>>) : null;
   if (beatsRaw && beatsRaw.length > 0) {
-    const capY = Math.min(round(canvasH * 0.70), cursorY + 90);
+    const capY = portrait
+      ? Math.min(round(canvasH - 380), Math.max(round(canvasH * 0.67), cursorY + 110))
+      : Math.min(round(canvasH * 0.70), cursorY + 90);
     beatsRaw.slice(0, 6).forEach((b, bi) => {
       const bText = String(b.text ?? '').trim();
       if (!bText) return;
@@ -3585,9 +3633,9 @@ function expandReelsCaptions(
       const bEnd = Math.min(dur, Math.max(bStart + 0.2, num(b.end, ((bi + 1) * dur) / beatsRaw.length)));
       const bAccent = String(b.accent ?? highlight);
       const isLast = bi === beatsRaw.length - 1;
-      const pillW = Math.min(w, Math.max(320, round(bText.length * (portrait ? 34 : 26) + 84)));
+      const pillW = Math.min(w, Math.max(portrait ? round(w * 0.98) : 320, round(bText.length * (portrait ? 34 : 26) + 84)));
       element(out, slots, tag, `beat-bg-${bi}`, 'rectangle', { x: cx, y: capY }, {
-        width: pillW, height: portrait ? 108 : 82, cornerRadius: 20,
+        width: pillW, height: portrait ? 136 : 82, cornerRadius: 20,
         fillColor: isDarkCanvas ? 'rgba(15,23,42,0.88)' : '#ffffff',
         strokeColor: bAccent, strokeWidth: 2, ...ELEVATION_SHADOW, opacity: bi === 0 ? 1 : 0, scale: bi === 0 ? 1 : 0.92,
       }, `${prefix}-bbg-${bi}`, {
@@ -3636,7 +3684,9 @@ function expandReelsCaptions(
   });
   if (curLine.length > 0) lines.push(curLine);
 
-  const capStartY = Math.min(round(canvasH * 0.72 - lines.length * lineH * 0.5), cursorY + 40);
+  const capStartY = portrait
+    ? Math.min(round(canvasH - 420 - lines.length * lineH * 0.5), Math.max(round(canvasH * 0.65), cursorY + 80))
+    : Math.min(round(canvasH * 0.72 - lines.length * lineH * 0.5), cursorY + 40);
   const stepDur = dur / rawWords.length;
   lines.forEach((line, li) => {
     const totalChars = line.reduce((s, it) => s + it.word.length, 0) + Math.max(0, line.length - 1);
@@ -4820,10 +4870,25 @@ function expandCharacterRig(
     }));
 
     if (showBackdrop) {
-      // Volumetric diagonal spotlight cones + illuminated hangar pad + contact shadow
-      element(out, slots, tag, 'spot-l', 'path', null, {
-        pathData: `M 80 0 L 290 0 L ${round(pos.x + 150 * sc)} ${round(pos.y + 220 * sc)} L ${round(pos.x - 190 * sc)} ${round(pos.y + 220 * sc)} Z`,
-        fillColor: 'linear(180deg, rgba(56,189,248,0.18), rgba(56,189,248,0.01))', strokeWidth: 0, blendMode: 'screen', opacity: 0.85,
+      // Feathered optical spotlight cones (light_cone shader) + illuminated hangar pad + contact shadow
+      const spotLAngle = round((Math.atan2(pos.y + 100 * sc - 14, pos.x - 180) * 180) / Math.PI);
+      const spotRAngle = round((Math.atan2(pos.y + 100 * sc - 14, pos.x - 1100) * 180) / Math.PI);
+      element(out, slots, tag, 'spot-l', 'shader', { x: 640, y: 360 }, {
+        shader: 'light_cone',
+        width: 1280,
+        height: 720,
+        shaderOriginX: 0.14,
+        shaderOriginY: 0.02,
+        shaderAngle: spotLAngle,
+        shaderSpread: 20,
+        shaderFeather: 28,
+        shaderFalloff: 1.7,
+        shaderLength: 0.72,
+        shaderColor: '#38bdf8',
+        shaderCoreColor: '#e0f2fe',
+        shaderIntensity: 0.65,
+        blendMode: 'screen',
+        opacity: 0.85,
       }, `${prefix}-spot-l`, {
         keyframes: [
           { time: t0, properties: { opacity: 0.65 } },
@@ -4832,9 +4897,22 @@ function expandCharacterRig(
         ],
         loop: false, timeOffset: 0,
       });
-      element(out, slots, tag, 'spot-r', 'path', null, {
-        pathData: `M 990 0 L 1200 0 L ${round(pos.x + 190 * sc)} ${round(pos.y + 220 * sc)} L ${round(pos.x - 150 * sc)} ${round(pos.y + 220 * sc)} Z`,
-        fillColor: 'linear(180deg, rgba(168,85,247,0.15), rgba(56,189,248,0.01))', strokeWidth: 0, blendMode: 'screen', opacity: 0.75,
+      element(out, slots, tag, 'spot-r', 'shader', { x: 640, y: 360 }, {
+        shader: 'light_cone',
+        width: 1280,
+        height: 720,
+        shaderOriginX: 0.86,
+        shaderOriginY: 0.02,
+        shaderAngle: spotRAngle,
+        shaderSpread: 20,
+        shaderFeather: 28,
+        shaderFalloff: 1.7,
+        shaderLength: 0.72,
+        shaderColor: '#a855f7',
+        shaderCoreColor: '#f3e8ff',
+        shaderIntensity: 0.55,
+        blendMode: 'screen',
+        opacity: 0.75,
       }, `${prefix}-spot-r`, { keyframes: null, loop: false, timeOffset: 0 });
       const stageY = round(pos.y + 154 * sc);
       element(out, slots, tag, 'stage-ring', 'ellipse', { x: pos.x, y: stageY }, {
@@ -4864,28 +4942,70 @@ function expandCharacterRig(
       loop: false, timeOffset: 0,
     });
 
-    // Articulated arms with shoulder pauldrons & lively wave on right arm
+    // Articulated 2-segment arms (shoulder -> upper arm -> elbow -> forearm) with lively wave
     [-1, 1].forEach((side) => {
-      const lbl = side < 0 ? 'arm-l' : 'arm-r';
-      const ax = round(pos.x + side * 88 * sc);
-      const ay = round(pos.y + 10 * sc);
+      const sideTag = side < 0 ? 'l' : 'r';
+      const lbl = `arm-${sideTag}`;
+      const shX = round(pos.x + side * 72 * sc);
+      const shY = round(pos.y - 34 * sc);
+      const uaLen = 58 * sc;
+      const faLen = 52 * sc;
       const waveAngles = side > 0
-        ? [-14, -44, -18, -38, -14]
-        : [8, 18, 6, 16, 8];
-      element(out, slots, tag, lbl, 'rectangle', { x: ax, y: ay }, {
-        width: round(32 * sc), height: round(106 * sc), cornerRadius: round(15 * sc),
+        ? [-18, -46, -22, -40, -18]
+        : [12, 22, 10, 20, 12];
+      const foreAngles = side > 0
+        ? [-36, -78, -44, -70, -36]
+        : [20, 34, 18, 30, 20];
+      const uaPts = [0, 1, 2, 3, 4].map((ki) => {
+        const b = bobOffsets[ki]! * sc;
+        const rad = ((waveAngles[ki]! * Math.PI) / 180) * (side > 0 ? -1 : 1);
+        const sx = shX;
+        const sy = shY + b;
+        const ex = sx + Math.sin(rad) * uaLen;
+        const ey = sy + Math.cos(rad) * uaLen;
+        const fRad = ((foreAngles[ki]! * Math.PI) / 180) * (side > 0 ? -1 : 1);
+        const wx = ex + Math.sin(fRad) * faLen;
+        const wy = ey + Math.cos(fRad) * faLen;
+        return {
+          sx: round(sx), sy: round(sy),
+          ucx: round((sx + ex) * 0.5), ucy: round((sy + ey) * 0.5),
+          ex: round(ex), ey: round(ey),
+          fcx: round((ex + wx) * 0.5), fcy: round((ey + wy) * 0.5),
+          uaRot: waveAngles[ki]!,
+          faRot: foreAngles[ki]!,
+        };
+      });
+      element(out, slots, tag, lbl, 'rectangle', { x: uaPts[0]!.ucx, y: uaPts[0]!.ucy }, {
+        width: round(30 * sc), height: round(uaLen + 14 * sc), cornerRadius: round(14 * sc),
         fillColor: `linear(180deg, ${primary}, ${secondary})`, strokeColor: accent, strokeWidth: 2,
       }, `${prefix}-${lbl}`, {
         keyframes: [t0, t1, t2, t3, t4].map((tm, ki) => ({
-          time: tm, properties: { rotation: waveAngles[ki]!, y: round(ay + bobOffsets[ki]! * 0.7 * sc) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+          time: tm, properties: { x: uaPts[ki]!.ucx, y: uaPts[ki]!.ucy, rotation: uaPts[ki]!.uaRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
         })),
         loop: false, timeOffset: 0,
       });
-      element(out, slots, tag, `shldr-${side < 0 ? 'l' : 'r'}`, 'circle', { x: round(pos.x + side * 72 * sc), y: round(pos.y - 34 * sc) }, {
-        radius: round(18 * sc), fillColor: secondary, strokeColor: accent, strokeWidth: 2,
-      }, `${prefix}-sh-${side < 0 ? 'l' : 'r'}`, {
+      element(out, slots, tag, `elb-${sideTag}`, 'circle', { x: uaPts[0]!.ex, y: uaPts[0]!.ey }, {
+        radius: round(13 * sc), fillColor: secondary, strokeColor: accent, strokeWidth: 1.8,
+      }, `${prefix}-elb-${sideTag}`, {
         keyframes: [t0, t1, t2, t3, t4].map((tm, ki) => ({
-          time: tm, properties: { y: round(pos.y - 34 * sc + bobOffsets[ki]! * sc) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+          time: tm, properties: { x: uaPts[ki]!.ex, y: uaPts[ki]!.ey }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `farm-${sideTag}`, 'rectangle', { x: uaPts[0]!.fcx, y: uaPts[0]!.fcy }, {
+        width: round(24 * sc), height: round(faLen + 12 * sc), cornerRadius: round(12 * sc),
+        fillColor: `linear(180deg, ${secondary}, ${primary})`, strokeColor: accent, strokeWidth: 1.8,
+      }, `${prefix}-farm-${sideTag}`, {
+        keyframes: [t0, t1, t2, t3, t4].map((tm, ki) => ({
+          time: tm, properties: { x: uaPts[ki]!.fcx, y: uaPts[ki]!.fcy, rotation: uaPts[ki]!.faRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `shldr-${sideTag}`, 'circle', { x: shX, y: shY }, {
+        radius: round(18 * sc), fillColor: secondary, strokeColor: accent, strokeWidth: 2,
+      }, `${prefix}-sh-${sideTag}`, {
+        keyframes: [t0, t1, t2, t3, t4].map((tm, ki) => ({
+          time: tm, properties: { y: uaPts[ki]!.sy }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
         })),
         loop: false, timeOffset: 0,
       });
@@ -4976,7 +5096,439 @@ function expandCharacterRig(
         ],
         loop: false, timeOffset: 0,
       });
+      const browSide = ei === 0 ? 'l' : 'r';
+      const browRot = ei === 0 ? -8 : 8;
+      element(out, slots, tag, `visor-brow-${browSide}`, 'path', { x: round(hx + edx * sc), y: round(hy - 13 * sc) }, {
+        segments: [[round(-9 * sc), round(2 * sc)], [0, round(-2 * sc)], [round(9 * sc), round(2 * sc)]],
+        closed: false, smooth: true, strokeColor: eyeCol, strokeWidth: 2.6, strokeCap: 'round',
+      }, `${prefix}-brow-${browSide}`, {
+        keyframes: [
+          { time: t0, properties: { y: round(hy - 13 * sc), rotation: 0 } },
+          { time: t2, properties: { y: round(hy - 16 * sc), rotation: browRot }, easing: 'easeInOutSine' },
+          { time: t4, properties: { y: round(hy - 13 * sc), rotation: 0 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
     });
+    element(out, slots, tag, 'visor-mouth', 'path', { x: hx, y: round(hy + 12 * sc) }, {
+      segments: [[round(-12 * sc), round(-2 * sc)], [0, round(4 * sc)], [round(12 * sc), round(-2 * sc)]],
+      closed: false, smooth: true, strokeColor: accent, strokeWidth: 2.8, strokeCap: 'round',
+    }, `${prefix}-mouth`, {
+      keyframes: [
+        { time: t0, properties: { scaleY: 1, scaleX: 1 } },
+        { time: round(at + dur * 0.25, 3), properties: { scaleY: 1.45, scaleX: 0.92 }, easing: 'easeInOutSine' },
+        { time: round(at + dur * 0.50, 3), properties: { scaleY: 0.85, scaleX: 1.1 }, easing: 'easeInOutSine' },
+        { time: round(at + dur * 0.75, 3), properties: { scaleY: 1.35, scaleX: 0.95 }, easing: 'easeInOutSine' },
+        { time: t4, properties: { scaleY: 1, scaleX: 1 }, easing: 'easeInOutSine' },
+      ],
+      loop: false, timeOffset: 0,
+    });
+    return;
+  }
+
+  if (preset === 'human' || preset === 'character' || preset === 'actor') {
+    const rawAction = String(p.action ?? 'wave').toLowerCase();
+    const action = (['wave', 'talk', 'pedal', 'pour', 'idle'].includes(rawAction) ? rawAction : 'wave') as 'wave' | 'talk' | 'pedal' | 'pour' | 'idle';
+    const defaultExpr = (action === 'pedal' || action === 'pour') ? 'focused' : 'happy';
+    const rawExpr = String(p.expression ?? defaultExpr).toLowerCase();
+    const expression = (['happy', 'focused', 'surprised', 'determined'].includes(rawExpr) ? rawExpr : defaultExpr) as 'happy' | 'focused' | 'surprised' | 'determined';
+
+    const skin = String(p.skinColor ?? '#f3c6a5');
+    const skinShade = String(p.skinShadeColor ?? '#dfa57f');
+    const hairCol = String(p.hairColor ?? '#2a1b12');
+    const jacket = String(p.jacketColor ?? p.primaryColor ?? '#1d4ed8');
+    const jacketDark = String(p.jacketDarkColor ?? p.secondaryColor ?? '#1e3a8a');
+    const pants = String(p.pantsColor ?? '#0f172a');
+    const scarfCol = String(p.scarfColor ?? accent);
+    const humanEyeCol = String(p.eyeColor ?? '#1e293b');
+    const humanPts = (pts: Array<[number, number]>, ox = 0, oy = 0): Array<[number, number]> =>
+      pts.map(([x, y]) => [round(ox + x * sc), round(oy + y * sc)]);
+
+    const bobOffsets = action === 'pedal' ? [0, -6, 0, -5, 0] : [0, -5, 0, 4, 0];
+    const times5 = [t0, t1, t2, t3, t4];
+    const floorY = round(pos.y + 184 * sc);
+
+    if (showBackdrop) {
+      element(out, slots, tag, 'spot-l', 'shader', { x: 640, y: 360 }, {
+        shader: 'light_cone',
+        width: 1280,
+        height: 720,
+        shaderOriginX: 0.22,
+        shaderOriginY: 0.04,
+        shaderAngle: round((Math.atan2(pos.y - 30, pos.x - 280) * 180) / Math.PI),
+        shaderSpread: 22,
+        shaderFeather: 28,
+        shaderFalloff: 1.6,
+        shaderLength: 0.78,
+        shaderColor: '#fde68a',
+        shaderCoreColor: '#ffffff',
+        shaderIntensity: 0.48,
+        blendMode: 'screen',
+        opacity: 0.75,
+      }, `${prefix}-spot-l`, {
+        keyframes: [
+          { time: t0, properties: { opacity: 0.62 } },
+          { time: t2, properties: { opacity: 0.84 }, easing: 'easeInOutSine' },
+          { time: t4, properties: { opacity: 0.62 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, 'floor-shad', 'ellipse', { x: pos.x, y: floorY }, {
+        width: round(148 * sc), height: round(28 * sc), fillColor: 'rgba(2,6,23,0.58)', strokeWidth: 0, opacity: 0.85,
+      }, `${prefix}-fshad`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { scale: bobOffsets[ki]! < 0 ? 0.92 : 1.03 }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+    }
+
+    // 1. Overlapping socket-locked legs (hip -> thigh -> knee -> shin -> foot)
+    [-1, 1].forEach((side) => {
+      const sTag = side < 0 ? 'l' : 'r';
+      const hipX = round(pos.x + side * 20 * sc);
+      const hipBaseY = round(pos.y + 52 * sc);
+      const thighLen = 58 * sc;
+      const shinLen = 58 * sc;
+      const thighAng = action === 'pedal'
+        ? (side < 0 ? [-18, 22, 16, -24, -18] : [18, -24, -18, 22, 18])
+        : (side < 0 ? [5, 7, 4, 6, 5] : [-5, -7, -4, -6, -5]);
+      const shinAng = action === 'pedal'
+        ? (side < 0 ? [10, 40, 28, -6, 10] : [28, -6, 10, 40, 28])
+        : (side < 0 ? [2, 3, 1, 2, 2] : [-2, -3, -1, -2, -2]);
+      const legFrames = [0, 1, 2, 3, 4].map((ki) => {
+        const hy = hipBaseY + bobOffsets[ki]! * sc;
+        const tr = (thighAng[ki]! * Math.PI) / 180;
+        const kx = hipX + Math.sin(tr) * thighLen;
+        const ky = hy + Math.cos(tr) * thighLen;
+        const sr = (shinAng[ki]! * Math.PI) / 180;
+        const ax = kx + Math.sin(sr) * shinLen;
+        const ay = ky + Math.cos(sr) * shinLen;
+        return {
+          hx: round(hipX), hy: round(hy),
+          tcx: round((hipX + kx) * 0.5), tcy: round((hy + ky) * 0.5),
+          kx: round(kx), ky: round(ky),
+          scx: round((kx + ax) * 0.5), scy: round((ky + ay) * 0.5),
+          ax: round(ax), ay: round(ay),
+          tRot: round(-thighAng[ki]!, 1), sRot: round(-shinAng[ki]!, 1),
+        };
+      });
+      element(out, slots, tag, `hip-${sTag}`, 'circle', { x: legFrames[0]!.hx, y: legFrames[0]!.hy }, {
+        radius: round(14 * sc), fillColor: pants, strokeWidth: 0,
+      }, `${prefix}-hip-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({ time: tm, properties: { y: legFrames[ki]!.hy }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `thigh-${sTag}`, 'path', { x: legFrames[0]!.tcx, y: legFrames[0]!.tcy }, {
+        segments: humanPts([[-13, -32], [13, -32], [11, 32], [-11, 32]]),
+        closed: true, smooth: true, fillColor: pants, strokeColor: 'rgba(148,163,184,0.22)', strokeWidth: 1,
+      }, `${prefix}-thigh-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: legFrames[ki]!.tcx, y: legFrames[ki]!.tcy, rotation: legFrames[ki]!.tRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `knee-${sTag}`, 'circle', { x: legFrames[0]!.kx, y: legFrames[0]!.ky }, {
+        radius: round(11 * sc), fillColor: pants, strokeWidth: 0,
+      }, `${prefix}-knee-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: legFrames[ki]!.kx, y: legFrames[ki]!.ky }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `shin-${sTag}`, 'path', { x: legFrames[0]!.scx, y: legFrames[0]!.scy }, {
+        segments: humanPts([[-11, -32], [11, -32], [9, 32], [-9, 32]]),
+        closed: true, smooth: true, fillColor: pants, strokeColor: 'rgba(148,163,184,0.2)', strokeWidth: 1,
+      }, `${prefix}-shin-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: legFrames[ki]!.scx, y: legFrames[ki]!.scy, rotation: legFrames[ki]!.sRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `foot-${sTag}`, 'path', { x: round(legFrames[0]!.ax + side * 6 * sc), y: round(legFrames[0]!.ay + 4 * sc) }, {
+        segments: humanPts([[-12, -6], [14, -5], [16, 6], [-12, 6]]),
+        closed: true, smooth: true, fillColor: jacketDark, strokeColor: accent, strokeWidth: 1.2,
+      }, `${prefix}-foot-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: round(legFrames[ki]!.ax + side * 6 * sc), y: round(legFrames[ki]!.ay + 4 * sc) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+    });
+
+    // 2. Smooth organic torso + neck + overlapping scarf
+    const torsoFrames = times5.map((tm, ki) => ({
+      time: tm, properties: { y: round(pos.y + bobOffsets[ki]! * sc) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+    }));
+    element(out, slots, tag, 'neck', 'path', { x: pos.x, y: round(pos.y - 68 * sc) }, {
+      segments: humanPts([[-12, -20], [12, -20], [14, 22], [-14, 22]]),
+      closed: true, smooth: true, fillColor: skinShade, strokeWidth: 0,
+    }, `${prefix}-neck`, {
+      keyframes: times5.map((tm, ki) => ({
+        time: tm, properties: { y: round(pos.y - 68 * sc + bobOffsets[ki]! * sc) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+      })),
+      loop: false, timeOffset: 0,
+    });
+    element(out, slots, tag, 'torso', 'path', { x: pos.x, y: pos.y }, {
+      segments: humanPts([[0, -58], [46, -50], [42, 4], [36, 58], [0, 64], [-36, 58], [-42, 4], [-46, -50]]),
+      closed: true, smooth: true,
+      fillColor: `linear(180deg, ${jacket}, ${jacketDark})`, strokeColor: 'rgba(255,255,255,0.22)', strokeWidth: 1.5, ...ELEVATION_SHADOW,
+    }, `${prefix}-torso`, { keyframes: torsoFrames, loop: false, timeOffset: 0 });
+    element(out, slots, tag, 'scarf', 'path', { x: pos.x, y: round(pos.y - 46 * sc) }, {
+      segments: humanPts([[-34, -8], [0, -14], [34, -8], [44, 16], [12, 12], [-18, 10], [-36, 6]]),
+      closed: true, smooth: true, fillColor: scarfCol, strokeColor: 'rgba(15,23,42,0.25)', strokeWidth: 1.2,
+    }, `${prefix}-scarf`, {
+      keyframes: times5.map((tm, ki) => ({
+        time: tm, properties: { y: round(pos.y - 46 * sc + bobOffsets[ki]! * sc), rotation: ki % 2 === 1 ? 3 : -2 }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+      })),
+      loop: false, timeOffset: 0,
+    });
+
+    // 3. Socket-locked 2-segment arms (shoulder -> upper arm -> elbow -> forearm -> hand)
+    [-1, 1].forEach((side) => {
+      const sTag = side < 0 ? 'l' : 'r';
+      const shX = round(pos.x + side * 42 * sc);
+      const shBaseY = round(pos.y - 42 * sc);
+      const uaLen = 48 * sc;
+      const faLen = 46 * sc;
+      const uaDegs = (() => {
+        if (action === 'wave') return side > 0 ? [95, 138, 110, 134, 95] : [-12, -20, -10, -18, -12];
+        if (action === 'talk') return side > 0 ? [28, 56, 34, 52, 28] : [-26, -42, -52, -32, -26];
+        if (action === 'pedal') return side > 0 ? [38, 44, 36, 42, 38] : [-38, -42, -36, -44, -38];
+        if (action === 'pour') return side > 0 ? [52, 74, 78, 60, 52] : [-14, -18, -14, -18, -14];
+        return side > 0 ? [12, 18, 10, 16, 12] : [-12, -18, -10, -16, -12];
+      })();
+      const faDegs = (() => {
+        if (action === 'wave') return side > 0 ? [146, 176, 140, 174, 146] : [-6, -14, -4, -12, -6];
+        if (action === 'talk') return side > 0 ? [78, 118, 86, 112, 78] : [-72, -96, -114, -84, -72];
+        if (action === 'pedal') return side > 0 ? [70, 78, 68, 76, 70] : [-70, -76, -68, -78, -70];
+        if (action === 'pour') return side > 0 ? [82, 116, 124, 94, 82] : [-18, -24, -18, -22, -18];
+        return side > 0 ? [18, 26, 16, 24, 18] : [-18, -26, -16, -24, -18];
+      })();
+
+      const armFrames = [0, 1, 2, 3, 4].map((ki) => {
+        const sy = shBaseY + bobOffsets[ki]! * sc;
+        const uRad = (uaDegs[ki]! * Math.PI) / 180;
+        const ex = shX + Math.sin(uRad) * uaLen;
+        const ey = sy + Math.cos(uRad) * uaLen;
+        const fRad = (faDegs[ki]! * Math.PI) / 180;
+        const wx = ex + Math.sin(fRad) * faLen;
+        const wy = ey + Math.cos(fRad) * faLen;
+        return {
+          sx: round(shX), sy: round(sy),
+          ucx: round((shX + ex) * 0.5), ucy: round((sy + ey) * 0.5),
+          ex: round(ex), ey: round(ey),
+          fcx: round((ex + wx) * 0.5), fcy: round((ey + wy) * 0.5),
+          wx: round(wx), wy: round(wy),
+          uRot: round(-uaDegs[ki]!, 1),
+          fRot: round(-faDegs[ki]!, 1),
+        };
+      });
+
+      element(out, slots, tag, `shldr-${sTag}`, 'circle', { x: armFrames[0]!.sx, y: armFrames[0]!.sy }, {
+        radius: round(14 * sc), fillColor: jacket, strokeWidth: 0,
+      }, `${prefix}-sh-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({ time: tm, properties: { y: armFrames[ki]!.sy }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `arm-${sTag}`, 'path', { x: armFrames[0]!.ucx, y: armFrames[0]!.ucy }, {
+        segments: humanPts([[-12, -26], [12, -26], [10, 26], [-10, 26]]),
+        closed: true, smooth: true, fillColor: jacket, strokeColor: 'rgba(255,255,255,0.2)', strokeWidth: 1.2,
+      }, `${prefix}-arm-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: armFrames[ki]!.ucx, y: armFrames[ki]!.ucy, rotation: armFrames[ki]!.uRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `elb-${sTag}`, 'circle', { x: armFrames[0]!.ex, y: armFrames[0]!.ey }, {
+        radius: round(10 * sc), fillColor: jacketDark, strokeWidth: 0,
+      }, `${prefix}-elb-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: armFrames[ki]!.ex, y: armFrames[ki]!.ey }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `farm-${sTag}`, 'path', { x: armFrames[0]!.fcx, y: armFrames[0]!.fcy }, {
+        segments: humanPts([[-10, -25], [10, -25], [8, 25], [-8, 25]]),
+        closed: true, smooth: true, fillColor: jacketDark, strokeColor: 'rgba(255,255,255,0.18)', strokeWidth: 1,
+      }, `${prefix}-farm-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: armFrames[ki]!.fcx, y: armFrames[ki]!.fcy, rotation: armFrames[ki]!.fRot }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `hand-${sTag}`, 'circle', { x: armFrames[0]!.wx, y: armFrames[0]!.wy }, {
+        radius: round(10 * sc), fillColor: skin, strokeColor: skinShade, strokeWidth: 1.2,
+      }, `${prefix}-hand-${sTag}`, {
+        keyframes: times5.map((tm, ki) => ({
+          time: tm, properties: { x: armFrames[ki]!.wx, y: armFrames[ki]!.wy }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        })),
+        loop: false, timeOffset: 0,
+      });
+    });
+
+    // 4. Head + Hair + Facial Acting Rig (2.5D headTurnDeg parallax, dual blinks, brows, mouth)
+    const hx = pos.x;
+    const hyBase = pos.y - 108 * sc;
+    const tLateHead = round(t3 + (t4 - t3) * 0.55, 3);
+    const headTimes = [t0, t1, t2, t3, tLateHead, t4];
+    const headBobs = [0, -5, -1, 4, 2, 0];
+    const headDegs = [0, -headTurnDeg, 2, headTurnDeg * 0.9, round(-headTurnDeg * 0.28, 2), 0];
+    const glanceOffsets = [0, -4, 1, 4, -2, 0];
+
+    const projectHuman = (dx: number, dy: number, ki: number, depthParallax = 0.7) => {
+      const deg = headDegs[ki]!;
+      const rad = (deg * Math.PI) / 180;
+      const parallaxX = Math.sin(rad) * 14 * depthParallax;
+      const hy = hyBase + headBobs[ki]! * sc;
+      return {
+        x: round(hx + (dx * Math.cos(rad) - dy * Math.sin(rad) + parallaxX) * sc),
+        y: round(hy + (dx * Math.sin(rad) + dy * Math.cos(rad)) * sc),
+      };
+    };
+
+    [-36, 36].forEach((exOff, ei) => {
+      element(out, slots, tag, `ear-${ei}`, 'circle', projectHuman(exOff, 4, 0, 0.2), {
+        radius: round(9 * sc), fillColor: skinShade, strokeWidth: 0,
+      }, `${prefix}-ear-${ei}`, {
+        keyframes: headTimes.map((tm, ki) => ({ time: tm, properties: projectHuman(exOff, 4, ki, 0.2), ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+    });
+
+    element(out, slots, tag, 'head', 'path', { x: hx, y: round(hyBase) }, {
+      segments: humanPts([[0, -42], [34, -34], [38, 2], [26, 36], [0, 44], [-26, 36], [-38, 2], [-34, -34]]),
+      closed: true, smooth: true, fillColor: skin, strokeColor: skinShade, strokeWidth: 1.5, ...ELEVATION_SHADOW,
+    }, `${prefix}-head`, {
+      keyframes: headTimes.map((tm, ki) => ({
+        time: tm, properties: { y: round(hyBase + headBobs[ki]! * sc), rotation: headDegs[ki]! }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+      })),
+      loop: false, timeOffset: 0,
+    });
+
+    element(out, slots, tag, 'hair', 'path', { x: hx, y: round(hyBase - 22 * sc) }, {
+      segments: humanPts([[-40, 12], [-38, -22], [-12, -34], [18, -32], [40, -16], [42, 10], [26, -6], [0, -12], [-24, -4]]),
+      closed: true, smooth: true, fillColor: hairCol, strokeWidth: 0,
+    }, `${prefix}-hair`, {
+      keyframes: headTimes.map((tm, ki) => {
+        const pt = projectHuman(0, -22, ki, 0.55);
+        return { time: tm, properties: { x: pt.x, y: pt.y, rotation: headDegs[ki]! }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) };
+      }),
+      loop: false, timeOffset: 0,
+    });
+
+    [-15, 15].forEach((edx, ei) => {
+      const edy = -2;
+      const pStart = projectHuman(edx, edy, 0, 0.7);
+      element(out, slots, tag, `eye-outer-${ei}`, 'circle', pStart, {
+        radius: round(9 * sc), fillColor: '#ffffff', strokeColor: skinShade, strokeWidth: 1,
+      }, `${prefix}-eo-${ei}`, {
+        keyframes: headTimes.map((tm, ki) => ({ time: tm, properties: projectHuman(edx, edy, ki, 0.7), ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `eye-iris-${ei}`, 'circle', pStart, {
+        radius: round(5.5 * sc), fillColor: humanEyeCol, strokeWidth: 0,
+      }, `${prefix}-ei-${ei}`, {
+        keyframes: headTimes.map((tm, ki) => ({ time: tm, properties: projectHuman(edx + glanceOffsets[ki]! * 0.5, edy, ki, 0.75), ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `eye-pupil-${ei}`, 'circle', pStart, {
+        radius: round(3 * sc), fillColor: '#090d16', strokeWidth: 0,
+      }, `${prefix}-ep-${ei}`, {
+        keyframes: headTimes.map((tm, ki) => ({ time: tm, properties: projectHuman(edx + glanceOffsets[ki]!, edy, ki, 0.8), ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `eye-glint-${ei}`, 'circle', projectHuman(edx - 2, edy - 2, 0, 0.8), {
+        radius: round(1.5 * sc), fillColor: '#ffffff', strokeWidth: 0,
+      }, `${prefix}-eg-${ei}`, {
+        keyframes: headTimes.map((tm, ki) => ({ time: tm, properties: projectHuman(edx + glanceOffsets[ki]! - 2, edy - 2, ki, 0.8), ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) })),
+        loop: false, timeOffset: 0,
+      });
+
+      const ta0 = round(at + dur * 0.26, 3);
+      const taMid = round(at + dur * 0.295, 3);
+      const taEnd = round(at + dur * 0.33, 3);
+      const tb0 = round(at + dur * 0.55, 3);
+      const tbMid = round(at + dur * 0.60, 3);
+      const tbEnd = round(at + dur * 0.66, 3);
+      const lidMidPt = projectHuman(edx, edy, 2, 0.7);
+      element(out, slots, tag, `eyelid-${ei}`, 'rectangle', lidMidPt, {
+        width: round(19 * sc), height: round(19 * sc), cornerRadius: round(9.5 * sc),
+        fillColor: skin, strokeWidth: 0, opacity: 0,
+      }, `${prefix}-lid-${ei}`, {
+        keyframes: [
+          { time: t0, properties: { opacity: 0, scaleY: 0.1 } },
+          { time: ta0, properties: { opacity: 0, scaleY: 0.1 } },
+          { time: taMid, properties: { opacity: 0.98, scaleY: 1 }, easing: 'easeInOutSine' },
+          { time: taEnd, properties: { opacity: 0, scaleY: 0.1 }, easing: 'easeInOutSine' },
+          { time: tb0, properties: { opacity: 0, scaleY: 0.1 } },
+          { time: tbMid, properties: { opacity: 1, scaleY: 1 }, easing: 'easeInOutSine' },
+          { time: tbEnd, properties: { opacity: 0, scaleY: 0.1 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+      element(out, slots, tag, `eyelash-${ei}`, 'path', lidMidPt, {
+        segments: [[round(-8 * sc), 0], [0, round(4 * sc)], [round(8 * sc), 0]],
+        closed: false, smooth: true, strokeColor: hairCol, strokeWidth: 2.2, strokeCap: 'round', opacity: 0,
+      }, `${prefix}-lash-${ei}`, {
+        keyframes: [
+          { time: t0, properties: { opacity: 0 } },
+          { time: ta0, properties: { opacity: 0 } },
+          { time: taMid, properties: { opacity: 0.96 }, easing: 'easeInOutSine' },
+          { time: taEnd, properties: { opacity: 0 }, easing: 'easeInOutSine' },
+          { time: tb0, properties: { opacity: 0 } },
+          { time: tbMid, properties: { opacity: 1 }, easing: 'easeInOutSine' },
+          { time: tbEnd, properties: { opacity: 0 }, easing: 'easeInOutSine' },
+        ],
+        loop: false, timeOffset: 0,
+      });
+
+      const browTag = ei === 0 ? 'l' : 'r';
+      const browBaseY = expression === 'surprised' ? -18 : (expression === 'focused' || expression === 'determined' ? -13 : -15);
+      const browBaseRot = (expression === 'focused' || expression === 'determined') ? (ei === 0 ? 10 : -10) : (expression === 'happy' ? (ei === 0 ? -5 : 5) : 0);
+      element(out, slots, tag, `brow-${browTag}`, 'path', projectHuman(edx, browBaseY, 0, 0.72), {
+        segments: [[round(-9 * sc), round(2 * sc)], [0, round(-2 * sc)], [round(9 * sc), round(2 * sc)]],
+        closed: false, smooth: true, strokeColor: hairCol, strokeWidth: 2.8, strokeCap: 'round', rotation: browBaseRot,
+      }, `${prefix}-brow-${browTag}`, {
+        keyframes: headTimes.map((tm, ki) => {
+          const lift = ki === 1 || ki === 3 ? -2 : 0;
+          const pt = projectHuman(edx, browBaseY + lift, ki, 0.72);
+          return { time: tm, properties: { x: pt.x, y: pt.y, rotation: round(browBaseRot + headDegs[ki]! * 0.4, 1) }, ...(ki > 0 ? { easing: 'easeInOutSine' } : {}) };
+        }),
+        loop: false, timeOffset: 0,
+      });
+    });
+
+    // Articulated mouth (smile / surprise / focused / speech keyframes)
+    const mouthSegs = expression === 'surprised'
+      ? humanPts([[-7, -4], [7, -4], [8, 6], [-8, 6]])
+      : (expression === 'focused' || expression === 'determined')
+        ? humanPts([[-11, 1], [0, -1], [11, 1]])
+        : humanPts([[-13, -3], [0, 5], [13, -3]]);
+    const mouthClosed = expression === 'surprised';
+    element(out, slots, tag, 'mouth', 'path', projectHuman(0, 21, 0, 0.78), {
+      segments: mouthSegs,
+      closed: mouthClosed, smooth: true,
+      ...(mouthClosed ? { fillColor: '#7f1d1d', strokeColor: '#450a0a', strokeWidth: 1.5 } : { strokeColor: '#9f1239', strokeWidth: 2.8, strokeCap: 'round' }),
+    }, `${prefix}-mouth`, {
+      keyframes: headTimes.map((tm, ki) => {
+        const pt = projectHuman(0, 21, ki, 0.78);
+        const talkSy = action === 'talk' ? (ki % 2 === 1 ? 1.85 : 0.75) : (expression === 'surprised' ? 1.2 : (ki === 1 || ki === 3 ? 1.25 : 1));
+        const talkSx = action === 'talk' ? (ki % 2 === 1 ? 0.92 : 1.08) : 1;
+        return {
+          time: tm,
+          properties: { x: pt.x, y: pt.y, rotation: headDegs[ki]!, scaleX: talkSx, scaleY: talkSy },
+          ...(ki > 0 ? { easing: 'easeInOutSine' } : {}),
+        };
+      }),
+      loop: false, timeOffset: 0,
+    });
+
+    if (typeof p.title === 'string' && p.title) {
+      element(out, slots, tag, 'title', 'text', { x: 60, y: 44 }, {
+        content: p.title, fontSize: 28, fontWeight: 'bold', color: '#f8fafc', fontFamily, anchor: 'top-left', justification: 'left',
+      }, `${prefix}-title`, { keyframes: null, loop: false, timeOffset: 0 });
+    }
     return;
   }
 
@@ -4991,14 +5543,15 @@ function expandCharacterRig(
       pathData: `M ${round(pos.x + 280 * sc)} ${round(perchY - 12 * sc)} L ${round(pos.x + 365 * sc)} ${round(perchY - 56 * sc)}`,
       strokeColor: '#4e3524', strokeWidth: round(10 * sc), strokeCap: 'round', fillColor: null,
     }, `${prefix}-twig`, { keyframes: null, loop: false, timeOffset: 0 });
-    const leaves: Array<[number, number, string]> = [
-      [pos.x - 245 * sc, perchY + 2 * sc, scalePoly([[-14, 0], [0, -14], [14, -4], [4, 12]])],
-      [pos.x + 320 * sc, perchY - 36 * sc, scalePoly([[-12, -2], [6, -16], [16, 0], [0, 12]])],
-      [pos.x + 372 * sc, perchY - 54 * sc, scalePoly([[-10, -4], [8, -16], [14, 2], [-2, 10]])],
+    const leaves: Array<[number, number, Array<[number, number]>]> = [
+      [pos.x - 245 * sc, perchY + 2 * sc, [[-14, 0], [0, -14], [14, -4], [4, 12]]],
+      [pos.x + 320 * sc, perchY - 36 * sc, [[-12, -2], [6, -16], [16, 0], [0, 12]]],
+      [pos.x + 372 * sc, perchY - 54 * sc, [[-10, -4], [8, -16], [14, 2], [-2, 10]]],
     ];
-    leaves.forEach(([lx, ly, ld], li) => {
+    leaves.forEach(([lx, ly, pts], li) => {
       element(out, slots, tag, `leaf-${li}`, 'path', { x: round(lx), y: round(ly) }, {
-        pathData: ld, fillColor: '#2e7d47', strokeWidth: 0,
+        segments: pts.map(([px, py]) => [round(px * sc), round(py * sc)]),
+        closed: true, smooth: true, fillColor: '#2e7d47', strokeWidth: 0,
       }, `${prefix}-leaf-${li}`, { keyframes: null, loop: false, timeOffset: 0 });
     });
   }
@@ -5222,11 +5775,11 @@ function expandCharacterRig(
     });
   });
 
-  // Beak locked to head rotation with forward 2.5D parallax
+  // Beak locked to head rotation with forward 2.5D parallax (smooth curved silhouette)
   const beakStart = project(0, 18, 0, 1.0);
   element(out, slots, tag, 'beak', 'path', beakStart, {
-    pathData: scalePoly([[0, -10], [11, 2], [0, 18], [-11, 2]]),
-    fillColor: accent, strokeColor: '#78350f', strokeWidth: 1,
+    segments: smoothPts([[0, -11], [10, 0], [0, 17], [-10, 0]]),
+    closed: true, smooth: true, fillColor: accent, strokeColor: '#78350f', strokeWidth: 1,
   }, `${prefix}-beak`, {
     keyframes: headTimes.map((tm, ki) => {
       const pt = project(0, 18, headDegs[ki]!, 1.0);
@@ -5756,10 +6309,25 @@ function expandDesignComponent(
       const eyebrow = typeof p.eyebrow === 'string' ? p.eyebrow : '';
       const titleText = String(op.title ?? p.title ?? p.text ?? 'Title');
       const subtitleText = typeof p.subtitle === 'string' ? p.subtitle : '';
-      const heroFont = Math.max(42, Math.min(typo.heroSize, subtitleText ? 44 : 50));
+      const baseHero = Math.max(42, Math.min(typo.heroSize, subtitleText ? 44 : 50));
+      const availTitleW = Math.max(180, w - 16);
+      const heroFont = Math.max(26, Math.min(baseHero, Math.floor(availTitleW / Math.max(1, titleText.length * 0.55))));
       const bodyFont = Math.max(18, typo.bodySize);
       const tEnter0 = round(at, 3);
       const tEnter1 = round(at + 0.32, 3);
+      if ((p.imageUrl || p.media || p.videoUrl || p.backdropImage || p.overMedia === true || p.scrim === true) && p.scrim !== false) {
+        element(out, slots, tag, 'hdr-scrim', 'rectangle', { x: round(pos.x - 16), y: round(pos.y - 16) }, {
+          width: w + 32, height: h + 32, anchor: 'top-left', cornerRadius: 12,
+          fillColor: 'linear(180deg, rgba(10,14,24,0.72), rgba(10,14,24,0))', strokeWidth: 0, opacity: 0,
+        }, `${prefix}-scrim`, {
+          keyframes: [
+            { time: 0, properties: { opacity: 0 } },
+            ...(tEnter0 > 0.01 ? [{ time: tEnter0, properties: { opacity: 0 } }] : []),
+            { time: tEnter1, properties: { opacity: 1 }, easing: 'easeOutCubic' },
+          ],
+          loop: false, timeOffset: 0,
+        });
+      }
       if (eyebrow) {
         element(out, slots, tag, 'eyebrow', 'text', { x: pos.x, y: pos.y }, {
           content: eyebrow.toUpperCase(), fontSize: 13, fontWeight: '700', color: pal.accent,
@@ -5776,7 +6344,9 @@ function expandDesignComponent(
       const titleY = pos.y + (eyebrow ? 24 : 2);
       element(out, slots, tag, 'title', 'text', { x: pos.x, y: titleY }, {
         content: titleText, fontSize: heroFont, fontWeight: '800', color: pal.text,
-        anchor: 'top-left', justification: 'left', opacity: 0, ...fontOpt,
+        anchor: 'top-left', justification: 'left', maxWidth: availTitleW,
+        ...(p.wordWrap !== true ? { wordWrap: false } : {}),
+        opacity: 0, ...fontOpt,
       }, `${prefix}-title`, {
         keyframes: [
           { time: 0, properties: { opacity: 0 } },
@@ -5922,7 +6492,7 @@ function expandDesignComponent(
           at,
         },
       };
-      expandStepCards(out, slots, cmpOp, index, tag, cmpOp.params as Record<string, unknown>, resolvedReg.isDarkCanvas, true);
+      expandStepCards(out, slots, cmpOp, index, tag, cmpOp.params as Record<string, unknown>, resolvedReg.isDarkCanvas, true, ctx.canvasW, ctx.canvasH);
       return;
     }
     case 'pad_matrix':
@@ -6146,6 +6716,20 @@ function expandComposeGraph(
     return;
   }
 
+  const gRec = op as Record<string, unknown>;
+  const topBackdropImg = typeof (gRec['backdropImage'] ?? p.backdropImage ?? gRec['imageUrl'] ?? p.imageUrl) === 'string'
+    ? String(gRec['backdropImage'] ?? p.backdropImage ?? gRec['imageUrl'] ?? p.imageUrl)
+    : '';
+  const hasGraphMedia = Boolean(
+    topBackdropImg ||
+    gRec['media'] || p.media ||
+    rawComponents.some((c) => {
+      const ct = String(c.componentType ?? c.type ?? '').toLowerCase();
+      return ct === 'media' || ct === 'image' || ct === 'video' || ct === 'import_image' || ct === 'import_video' ||
+        Boolean(c.backdropImage ?? c.imageUrl ?? c.media ?? c.videoUrl);
+    }),
+  );
+
   if (!ctx.hasSetBackground) {
     out.push({
       type: 'set_background',
@@ -6154,6 +6738,17 @@ function expandComposeGraph(
     });
     ctx.hasSetBackground = true;
     ctx.isDarkCanvas = reg.isDarkCanvas;
+  }
+  if (topBackdropImg) {
+    slots.n++;
+    out.push({
+      type: 'import_image',
+      url: topBackdropImg,
+      position: [round(ctx.canvasW * 0.5), round(ctx.canvasH * 0.5)],
+      maxWidth: ctx.canvasW,
+      name: `${String(op.name ?? `graph${index}`)}-backdrop`,
+      _step: `${tag} backdrop media`,
+    });
   }
 
   const layoutInputs: DesignComponentLayoutInput[] = rawComponents.map((c, ci) => {
@@ -6262,6 +6857,13 @@ function expandComposeGraph(
       ...(rawComp.steps !== undefined ? { steps: rawComp.steps } : {}),
       ...(rawComp.callout !== undefined ? { callout: rawComp.callout } : {}),
       ...(rawComp.colors !== undefined ? { colors: rawComp.colors } : {}),
+      ...(rawComp.imageUrl !== undefined ? { imageUrl: rawComp.imageUrl } : {}),
+      ...(rawComp.backdropImage !== undefined ? { backdropImage: rawComp.backdropImage } : {}),
+      ...(rawComp.media !== undefined ? { media: rawComp.media } : {}),
+      ...(rawComp.videoUrl !== undefined ? { videoUrl: rawComp.videoUrl } : {}),
+      ...(rawComp.scrim !== undefined ? { scrim: rawComp.scrim } : {}),
+      ...(rawComp.wordWrap !== undefined ? { wordWrap: rawComp.wordWrap } : {}),
+      ...(hasGraphMedia ? { overMedia: true } : {}),
       ...cParams,
       at: compAt,
     };
@@ -6360,6 +6962,15 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
   const out: Op[] = [];
   const slots = { n: 0 };
   const userKeyframeOps = new Set<Op>();
+  const pendingAttachments: Array<{
+    childSlot: string;
+    sourceRef: string;
+    childPos: Pt | null;
+    targetRef: string;
+    explicitOffset?: [number, number];
+    pivotPt?: Pt;
+    relOp: Op;
+  }> = [];
   const foldTopLevelMacroParams = (rawOp: Op): Op => {
     const t = String(rawOp.type ?? '');
     if (!SELF_ANIM_MACROS.has(t) && t !== 'ridge_layer') return rawOp;
@@ -8461,12 +9072,12 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         return;
       }
       case 'step_cards': {
-        expandStepCards(out, slots, op, index, tag, props, isDarkCanvas, hasSetBackground);
+        expandStepCards(out, slots, op, index, tag, props, isDarkCanvas, hasSetBackground, canvasW, canvasH);
         return;
       }
       case 'spotlight_card': {
         const p = (op.params && typeof op.params === 'object' ? op.params : props) as Record<string, unknown>;
-        expandStepCards(out, slots, { ...op, params: { ...p, layout: 'spotlight' } }, index, tag, props, isDarkCanvas, hasSetBackground);
+        expandStepCards(out, slots, { ...op, params: { ...p, layout: 'spotlight' } }, index, tag, props, isDarkCanvas, hasSetBackground, canvasW, canvasH);
         return;
       }
       case 'compare_slide': {
@@ -8474,7 +9085,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         expandStepCards(
           out, slots,
           { ...op, params: { ...p, layout: String(op.layout ?? p.layout ?? 'editorial_table'), _fromCompareSlide: true } },
-          index, tag, props, isDarkCanvas, hasSetBackground,
+          index, tag, props, isDarkCanvas, hasSetBackground, canvasW, canvasH,
         );
         return;
       }
@@ -8711,19 +9322,105 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         out.push(kwOp);
         return;
       }
-      default:
+      default: {
         // A group or media import makes an item, so it takes a $N slot as a create does.
-        if (
+        const createsItem =
           op.type === 'create' ||
           op.type === 'group' ||
           op.type === 'import_image' ||
           op.type === 'import_svg' ||
           op.type === 'import_video' ||
-          (op.type === 'media' && (op.action === undefined || op.action === 'upload_video'))
-        ) {
-          slots.n++;
+          (op.type === 'media' && (op.action === undefined || op.action === 'upload_video'));
+        const itemSlot = createsItem ? slots.n++ : -1;
+        const rawProps = op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)
+          ? (op.properties as Record<string, unknown>)
+          : null;
+        const opRec = op as Record<string, unknown>;
+        const rawAttach = op.type === 'create'
+          ? (op.attachTo ?? opRec['attach_to'] ?? rawProps?.attachTo ?? rawProps?.attach_to)
+          : undefined;
+
+        if (rawAttach !== undefined && itemSlot >= 0) {
+          const cleanOp: Op = { ...op };
+          delete cleanOp.attachTo;
+          delete cleanOp.attach_to;
+          const cleanProps = rawProps ? { ...rawProps } : {};
+          delete cleanProps.attachTo;
+          delete cleanProps.attach_to;
+
+          let targetRef = '';
+          let explicitOffset: [number, number] | undefined;
+          let inheritRot = true;
+          let pivotPt: Pt | undefined;
+
+          if (typeof rawAttach === 'string' && rawAttach.trim()) {
+            targetRef = rawAttach.trim();
+          } else if (rawAttach && typeof rawAttach === 'object' && !Array.isArray(rawAttach)) {
+            const spec = rawAttach as Record<string, unknown>;
+            if (typeof spec.target === 'string' && spec.target.trim()) {
+              targetRef = spec.target.trim();
+            } else if (typeof spec.targetId === 'string' && spec.targetId.trim()) {
+              targetRef = spec.targetId.trim();
+            }
+            if (Array.isArray(spec.offset) && spec.offset.length >= 2) {
+              const ox = Number(spec.offset[0]);
+              const oy = Number(spec.offset[1]);
+              if (Number.isFinite(ox) && Number.isFinite(oy)) explicitOffset = [ox, oy];
+            } else if (spec.offset && typeof spec.offset === 'object') {
+              const oRec = spec.offset as Record<string, unknown>;
+              const ox = Number(oRec.x);
+              const oy = Number(oRec.y);
+              if (Number.isFinite(ox) && Number.isFinite(oy)) explicitOffset = [ox, oy];
+            }
+            if (typeof spec.inherit_rotation === 'boolean') inheritRot = spec.inherit_rotation;
+            else if (typeof spec.inheritRotation === 'boolean') inheritRot = spec.inheritRotation;
+            if (typeof spec.pivot === 'string' && spec.pivot.trim() && cleanProps.anchor === undefined) {
+              cleanProps.anchor = spec.pivot.trim();
+            } else if (Array.isArray(spec.pivot) && spec.pivot.length >= 2) {
+              const px = Number(spec.pivot[0]);
+              const py = Number(spec.pivot[1]);
+              if (Number.isFinite(px) && Number.isFinite(py)) pivotPt = { x: px, y: py };
+            }
+          }
+
+          if (Object.keys(cleanProps).length > 0 || rawProps !== null) {
+            cleanOp.properties = cleanProps;
+          }
+          out.push(cleanOp);
+
+          if (targetRef) {
+            const childName = typeof cleanProps.name === 'string' && cleanProps.name
+              ? cleanProps.name
+              : (typeof cleanOp.name === 'string' && cleanOp.name ? cleanOp.name : undefined);
+            const sourceRef = childName || `$${itemSlot}`;
+            const childPosRaw = cleanOp.position ?? (cleanProps.x !== undefined && cleanProps.y !== undefined ? { x: cleanProps.x, y: cleanProps.y } : undefined);
+            const childPos = childPosRaw !== undefined ? finitePoint(childPosRaw) ?? null : null;
+            const relOp: Op = {
+              type: 'relation',
+              sourceId: sourceRef,
+              targetId: targetRef,
+              relationType: 'attached_to',
+              relationOptions: {
+                offset: explicitOffset ?? [0, 0],
+                inherit_rotation: inheritRot,
+              },
+              _step: `${tag} attachTo`,
+            };
+            out.push(relOp);
+            pendingAttachments.push({
+              childSlot: `$${itemSlot}`,
+              sourceRef,
+              childPos,
+              targetRef,
+              explicitOffset,
+              pivotPt,
+              relOp,
+            });
+          }
+        } else {
+          out.push(op);
         }
-        out.push(op);
+      }
     }
   });
   const seedByRef = new Map<string, Record<string, unknown>>();
@@ -8749,12 +9446,23 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
       op.keyframes = fillKeyframePropertyGaps(op.keyframes, seed);
     }
   }
+  for (const pa of pendingAttachments) {
+    if (pa.explicitOffset) continue;
+    const tSeed = seedByRef.get(pa.targetRef);
+    const tx = typeof tSeed?.x === 'number' ? tSeed.x : undefined;
+    const ty = typeof tSeed?.y === 'number' ? tSeed.y : undefined;
+    const refPt = pa.childPos ?? pa.pivotPt;
+    if (refPt && tx !== undefined && ty !== undefined) {
+      const opts = pa.relOp.relationOptions as Record<string, unknown>;
+      opts.offset = [round(refPt.x - tx), round(refPt.y - ty)];
+    }
+  }
   return out;
 }
 
 /** True when any op is a macro, so the handler can say the batch was expanded. */
 export function hasBatchMacros(ops: readonly Op[]): boolean {
-  return ops.some((op) => [
+  return ops.some((op) => op.attachTo !== undefined || (op as Record<string, unknown>)['attach_to'] !== undefined || [
     'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
     'kpi_card', 'chart', 'wordmark', 'ridge_layer', 'flow_diagram',
     'parametric_plot', 'hud_meter', 'ui_transition', 'hardware_panel',

@@ -262,13 +262,51 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       renamed.push(`${at}.${from} → ${to}`);
     };
     for (const [from, to] of Object.entries(BATCH_OP_RENAMES[type] ?? {})) move(from, to);
+    if (type === 'create') {
+      move('attach_to', 'attachTo');
+      if (isObj(op.properties)) {
+        const props = { ...(op.properties as Record<string, unknown>) };
+        let movedAttach = false;
+        if (props.attachTo !== undefined) {
+          if (op.attachTo === undefined) {
+            op.attachTo = props.attachTo;
+            renamed.push(`${at}.properties.attachTo → attachTo`);
+          }
+          delete props.attachTo;
+          movedAttach = true;
+        }
+        if (props.attach_to !== undefined) {
+          if (op.attachTo === undefined) {
+            op.attachTo = props.attach_to;
+            renamed.push(`${at}.properties.attach_to → attachTo`);
+          }
+          delete props.attach_to;
+          movedAttach = true;
+        }
+        if (movedAttach) op.properties = props;
+      }
+    }
 
     if (ITEM_TYPE_ALIAS_OPS.has(type) && typeof op.itemType === 'string') {
-      const mapped = ITEM_TYPE_ALIASES[op.itemType];
-      if (mapped) {
+      if (op.itemType === 'light_cone' || op.itemType === 'light_ray') {
         const orig = op.itemType;
-        op.itemType = mapped;
-        renamed.push(`${at}.itemType "${orig}" → "${mapped}"`);
+        const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
+        if (props.shader === undefined) {
+          props.shader = typeof op.shader === 'string' ? op.shader : orig;
+        }
+        if (props.blendMode === undefined && op.blendMode === undefined) {
+          props.blendMode = 'screen';
+        }
+        op.itemType = 'shader';
+        op.properties = props;
+        renamed.push(`${at}.itemType "${orig}" → "shader" (shader: "${String(props.shader)}")`);
+      } else {
+        const mapped = ITEM_TYPE_ALIASES[op.itemType];
+        if (mapped) {
+          const orig = op.itemType;
+          op.itemType = mapped;
+          renamed.push(`${at}.itemType "${orig}" → "${mapped}"`);
+        }
       }
     }
 

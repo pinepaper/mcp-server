@@ -25,6 +25,11 @@ export const CREATE_KNOWN_KEYS: ReadonlySet<string> = new Set([
   'maxWidth', 'wrapWidth', 'wordWrap',
   // Shorthand shadow normalized to shadowColor/shadowBlur/shadowOffset before create().
   'shadow', 'shadowOffsetX', 'shadowOffsetY',
-  // Engine-native horizon water reflection pass (FxTool SceneDrawables.js) & volumetric sunbeams / wave_field shader keys.
+  // Engine-native horizon water reflection pass (FxTool SceneDrawables.js) & volumetric sunbeams / wave_field / light_cone shader keys.
   'reflect', 'waterReflect',
+  // Feathered optical light_cone & shader surface keys + short aliases (mapped for shader/field only)
+  'shader', 'shaderColor', 'shaderCoreColor', 'shaderRayColor',
+  'shaderOriginX', 'shaderOriginY', 'shaderAngle', 'shaderSpread',
+  'shaderFeather', 'shaderFalloff', 'shaderLength', 'shaderSpeed', 'shaderIntensity',
+  'originX', 'originY', 'angle', 'spread', 'feather', 'falloff', 'length', 'coreColor', 'rayColor', 'intensity', 'speed', 'color',
 ]);

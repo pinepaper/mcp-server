@@ -20,11 +20,25 @@ import {
   type CraftBounds,
 } from './craft-tools.js';
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
+import { inspectAssetMetadata, inspectAssetMetadataList } from '../utils/asset-metadata.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases, normalizeBatchTimelineOps } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
-import { auditBatchDesignDepth, inspectBatchDesignDepth } from './craft-audit.js';
+import {
+  auditBatchDesignDepth,
+  buildBatchCriticSummary,
+  computeSpatialAudit,
+  inspectBatchDesignDepth,
+  type BatchCriticSummary,
+  type SpatialAuditResult,
+  type SpatialBoxInput,
+  type SpatialCanvasInfo,
+  type SpatialJointGapRisk,
+  type SpatialLayoutItem,
+  type SpatialOverlapPair,
+  type SpatialSafeZoneViolation,
+} from './craft-audit.js';
 import {
   CreateItemInputSchema,
   ModifyItemInputSchema,
@@ -3211,6 +3225,15 @@ export interface BatchInlineDiagnostics {
   clippedIds: string[];
   heroMotionPct: number;
   frozenAfterSec: number | null;
+  canvas?: SpatialCanvasInfo;
+  heroOccupancyPct?: number;
+  emptyCanvasFlag?: boolean;
+  emptyPct?: number;
+  staticRigItems?: string[];
+  safeZoneViolations?: SpatialSafeZoneViolation[];
+  overlapPairs?: SpatialOverlapPair[];
+  jointGapRisks?: SpatialJointGapRisk[];
+  layoutSummary?: SpatialLayoutItem[];
 }
 
 const VERIFY_CANVAS_PRESETS: Record<string, [number, number]> = {
@@ -3576,6 +3599,7 @@ export function computeStaticBatchDiagnostics(
     clippedIds,
     heroMotionPct,
     frozenAfterSec,
+    ...(depthSummary.spatial ? depthSummary.spatial : {}),
   };
 }
 
@@ -3600,6 +3624,7 @@ async function computeInlineBatchDiagnostics(
   var cw = Number(sz && sz.width) || 1280, ch = Number(sz && sz.height) || 720;
   var clippedIds = [];
   var texts = [];
+  var boxes = [];
   for (var i = 0; i < all.length; i++) {
     var e = all[i];
     var it = e && (e.item || e);
@@ -3610,8 +3635,12 @@ async function computeInlineBatchDiagnostics(
     if (b.x < -2 || b.y < -2 || (b.x + b.width) > cw + 2 || (b.y + b.height) > ch + 2) {
       if (clippedIds.indexOf(id) === -1 && clippedIds.length < 12) clippedIds.push(id);
     }
+    var itemType = String(e.type || (it.className === 'PointText' ? 'text' : 'shape'));
     if ((e.type === 'text' || it.className === 'PointText') && it.opacity !== 0) {
       texts.push({ x: b.x, y: b.y, r: b.x + b.width, bot: b.y + b.height });
+    }
+    if (it.opacity !== 0 && itemType !== 'shader' && itemType !== 'field') {
+      boxes.push({ id: id, name: id, itemType: itemType, x: b.x, y: b.y, w: b.width, h: b.height, visible: true });
     }
   }
   var textOverlapCount = 0;
@@ -3622,7 +3651,7 @@ async function computeInlineBatchDiagnostics(
       if (ix > 8 && iy > 8) textOverlapCount++;
     }
   }
-  return { __ppVerifyProbe: true, clippedIds: clippedIds, textOverlapCount: textOverlapCount };
+  return { __ppVerifyProbe: true, cw: cw, ch: ch, clippedIds: clippedIds, textOverlapCount: textOverlapCount, boxes: boxes };
 })();`;
         const probe = await controller.executeCode(probeCode, false, { bypassGovernor: true });
         const pr = probe?.success && probe.result && typeof probe.result === 'object'
@@ -3636,6 +3665,44 @@ async function computeInlineBatchDiagnostics(
           diag.clippedIds = [...merged];
           if (typeof pr.textOverlapCount === 'number' && pr.textOverlapCount > diag.overlapCount) {
             diag.overlapCount = pr.textOverlapCount;
+          }
+          if (Array.isArray(pr.boxes) && pr.boxes.length > 0) {
+            const groupLinks: string[][] = [];
+            const attachedPairs: Array<[string, string]> = [];
+            for (const op of ops) {
+              if (!op || typeof op !== 'object') continue;
+              if (op.type === 'group' && Array.isArray(op.itemIds)) {
+                const ids = op.itemIds.filter((v): v is string => typeof v === 'string' && v.length > 0);
+                if (ids.length > 1) groupLinks.push(ids);
+              } else if (op.type === 'relation' && op.relationType === 'attached_to') {
+                const s = typeof op.sourceId === 'string' ? op.sourceId : '';
+                const t = typeof op.targetId === 'string' ? op.targetId : '';
+                if (s && t) attachedPairs.push([s, t]);
+              }
+            }
+            const liveSpatial = computeSpatialAudit(
+              typeof pr.cw === 'number' ? pr.cw : (diag.canvas?.width ?? 1280),
+              typeof pr.ch === 'number' ? pr.ch : (diag.canvas?.height ?? 720),
+              pr.boxes as SpatialBoxInput[],
+              { groupLinks, attachedPairs },
+            );
+            diag.canvas = liveSpatial.canvas;
+            diag.heroOccupancyPct = liveSpatial.heroOccupancyPct;
+            if (liveSpatial.emptyCanvasFlag) {
+              diag.emptyCanvasFlag = true;
+              diag.emptyPct = liveSpatial.emptyPct;
+            } else {
+              delete diag.emptyCanvasFlag;
+              delete diag.emptyPct;
+            }
+            if (liveSpatial.safeZoneViolations) diag.safeZoneViolations = liveSpatial.safeZoneViolations;
+            else delete diag.safeZoneViolations;
+            if (liveSpatial.overlapPairs) diag.overlapPairs = liveSpatial.overlapPairs;
+            else delete diag.overlapPairs;
+            if (liveSpatial.jointGapRisks) diag.jointGapRisks = liveSpatial.jointGapRisks;
+            else delete diag.jointGapRisks;
+            if (liveSpatial.layoutSummary) diag.layoutSummary = liveSpatial.layoutSummary;
+            else delete diag.layoutSummary;
           }
         }
       } catch {
@@ -4188,6 +4255,32 @@ async function handleToolCallInner(
 
       case 'pinepaper_lint_scene': {
         const input = LintSceneInputSchema.parse(args);
+        const requestedPaths = [
+          ...(Array.isArray(input.assetPaths) ? input.assetPaths : []),
+          ...(typeof input.assetPath === 'string' ? [input.assetPath] : []),
+        ];
+        const hasLiveFlags = input.eps !== undefined || input.cap !== undefined || input.withSource !== undefined;
+        if (input.only === 'assets' || (requestedPaths.length > 0 && !hasLiveFlags)) {
+          if (requestedPaths.length === 0) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, 'only: "assets" requires assetPaths or assetPath.', {}, { toolName: 'pinepaper_lint_scene' });
+          }
+          const inspected = await inspectAssetMetadataList(requestedPaths);
+          const errors = inspected.filter((a): a is { path: string; error: string } => 'error' in a);
+          const assets = inspected.filter((a): a is Exclude<typeof a, { error: string }> => !('error' in a));
+          if (errors.length === inspected.length) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, errors.map((e) => e.error).join('; '), { assetPaths: requestedPaths }, { toolName: 'pinepaper_lint_scene' });
+          }
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                success: true,
+                assets,
+                ...(errors.length ? { errors } : {}),
+              }),
+            }],
+          };
+        }
         const code = codeGenerator.generateLintScene(input);
         const lintRes = await executeOrGenerate(code, 'Lint scene (relational density)', options, 'pinepaper_lint_scene');
         if (env('PINEPAPER_VERBOSE') !== '1') {
@@ -4206,6 +4299,19 @@ async function handleToolCallInner(
 
       case 'pinepaper_media': {
         const input = MediaInputSchema.parse(args);
+        if (input.action === 'inspect_asset') {
+          const target = input.url;
+          if (!target) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, 'inspect_asset requires url (local asset path).', {}, { toolName: 'pinepaper_media' });
+          }
+          const meta = await inspectAssetMetadata(target);
+          if ('error' in meta) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, meta.error, { url: target }, { toolName: 'pinepaper_media' });
+          }
+          return {
+            content: [{ type: 'text', text: JSON.stringify({ success: true, action: 'inspect_asset', asset: meta }) }],
+          };
+        }
         // A LARGE data: URL GOES BESIDE THE CODE, for uploads. Bytes inlined
         // into the generated code past a size make the governor's transform
         // bail, taking the return value with it. Same threshold and route as import_image.
@@ -6191,6 +6297,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
+        const preResolvedAssetUrls = expanded
+          .filter((o) => o && typeof o === 'object' && ['import_image', 'import_svg', 'import_video', 'media'].includes(String(o.type)))
+          .map((o) => String((o as Record<string, unknown>).url ?? (o as Record<string, unknown>).filePath ?? ''))
+          .filter((u) => u && !/^https?:\/\//i.test(u) && !/^data:/i.test(u) && !/^__ppStage:/i.test(u))
+          .slice(0, 4);
+
         // Pre-resolve local/remote media assets for import_image, import_svg, and import_video batch ops,
         // staging >64 KB data URLs into window.__ppStage so app.runGenerated never bails on size.
         const stagedPayloads: Record<string, string> = {};
@@ -6606,6 +6718,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               options,
               exportSummary,
             );
+            let assetsSummary: BatchCriticSummary['assetsSummary'];
+            if (preResolvedAssetUrls.length > 0) {
+              const inspected = await inspectAssetMetadataList(preResolvedAssetUrls);
+              const validAssets = inspected
+                .filter((r): r is Exclude<typeof r, { error: string }> => !('error' in r))
+                .map((r) => ({ path: r.path, kind: r.kind, width: r.width, height: r.height, aspect: r.aspect }));
+              if (validAssets.length > 0) assetsSummary = validAssets;
+            }
+            const critic = buildBatchCriticSummary(
+              diagnostics.canvas ? (diagnostics as SpatialAuditResult) : undefined,
+              assetsSummary,
+            );
             if (parsedReply) {
               const target = (parsedReply.result && typeof parsedReply.result === 'object'
                 ? parsedReply.result
@@ -6614,6 +6738,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 target.export = exportSummary;
               }
               target.diagnostics = diagnostics;
+              target.critic = critic;
               if (craftHints.length > 0) {
                 target.craftHints = craftHints;
               }
@@ -6625,7 +6750,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             } else if (wantsVerify) {
               batchResult.content = [
                 ...(batchResult.content ?? []),
-                { type: 'text' as const, text: JSON.stringify({ diagnostics, ...(craftHints.length > 0 ? { craftHints } : {}) }) },
+                { type: 'text' as const, text: JSON.stringify({ diagnostics, critic, ...(craftHints.length > 0 ? { craftHints } : {}) }) },
               ];
             }
           }

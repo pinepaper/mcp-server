@@ -2471,12 +2471,13 @@ VIDEO EDITING:
 MAKE ONE LIKE THIS — a reference video's FORMAT, never its content:
 - analyze_reference: { id, thumbnails? } — the uploaded reference clip (upload_video it first) → cuts (to the frame), shots (length, colours), pacing, beat, and card: the same facts as plain text. Read the card before planning.
 - remake_from_reference: { texts, duration?, clear? } — builds a new piece on the last analysed reference: one card per shot, cut at its cut times, in each shot's colours, the headline popping on its beats. texts are YOUR words, one per shot. Nothing of the footage, its words or its sound is copied; the reference clip stays in the project muted. One undo step.
+- inspect_asset: { url } — read local image/SVG/GIF/video metadata (width, height, aspect, hasAlpha, animated, frameCount, durationSec, palette) without launching Chrome or burning vision tokens.
 
 EXAMPLE: { action: 'upload_video', url: 'https://…/clip.mp4', scale: 0.5, timeOffset: 1 }`,
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference'], description: "Media action" },
+        action: { type: 'string', enum: ['upload_video', 'upload_audio', 'list', 'remove', 'set_playback_rate', 'set_clip', 'split', 'add_transition', 'sequence', 'set_time_remap', 'speed_ramp', 'match_cut', 'apply_track_matte', 'stop_live_matte', 'remove_track_matte', 'analyze_reference', 'remake_from_reference', 'inspect_asset'], description: "Media action" },
         ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'sequence: the videos and images to place, in this order (item ids, media ids or names). Default: every video and image, in their current timeline order.' },
         imageSeconds: { type: 'number', exclusiveMinimum: 0, description: 'sequence: how long each image holds, in seconds.' },
         transition: { type: 'object', properties: { type: { type: 'string', enum: ['crossfade', 'dip'] }, seconds: { type: 'number', exclusiveMinimum: 0, maximum: 10 }, color: { type: 'string' } }, description: "add_transition: { type ('crossfade' default | 'dip'), seconds, color (dip) }." },
@@ -3708,14 +3709,16 @@ USE WHEN:
 - To discover which items SHOULD be related (labels on shapes, a badge on a card, stacked elements) but aren't
 - Before export, as a composition-quality gate
 
-PARAMS: { eps? (bounds-match tolerance px, default 4), cap? (max suggestions, default 20), only? ('edit'), withSource? (custom relation source, default false) }`,
+PARAMS: { eps? (bounds-match tolerance px, default 4), cap? (max suggestions, default 20), only? ('edit' | 'assets'), withSource? (custom relation source, default false), assetPaths? (local asset paths to inspect without Chrome), assetPath? (single local asset path) }`,
     inputSchema: {
       type: 'object',
       properties: {
         eps: { type: 'number', description: 'Bounds-match tolerance in px for structural-configuration detection (default 4).' },
         cap: { type: 'number', description: 'Max suggestions to return, ranked by confidence (default 20).' },
-        only: { type: 'string', enum: ['edit'], description: "'edit': return only the edit section (the ops that change this scene)." },
+        only: { type: 'string', enum: ['edit', 'assets'], description: "'edit': return only the edit section. 'assets': inspect assetPaths/assetPath without launching Chrome." },
         withSource: { type: 'boolean', description: "Include each custom relation's computeFunction / applyFunction source (default false)." },
+        assetPaths: { type: 'array', items: { type: 'string' }, description: 'Local asset file paths to inspect (dimensions, aspect, alpha, duration, palette) without launching Chrome.' },
+        assetPath: { type: 'string', description: 'Single local asset file path to inspect without launching Chrome.' },
       },
     },
   },
@@ -4417,7 +4420,7 @@ MODE 3 - HYBRID: Preset with keyframe override
 
 ANIMATION PRESETS:
 - wipeLeft/wipeRight/wipeUp/wipeDown: Directional reveals
-- iris/irisOut: Circle expands/shrinks from center
+- iris/irisOut: Circle expands/shrinks from center (or optional originX/originY / origin)
 - star/heart: Shape scales up
 - curtainHorizontal/curtainVertical: Opens from center
 - cinematic: Letterbox bars animate
@@ -4463,6 +4466,15 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
             easing: { type: 'string', enum: [...KEYFRAME_EASINGS], default: 'easeOut' },
             reversed: { type: 'boolean', description: 'Reverse animation (hide instead of reveal)', default: false },
             loop: { type: 'boolean', description: 'Loop the animation', default: false },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
         maskOptions: {
@@ -4471,6 +4483,15 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
           properties: {
             points: { type: 'number', description: 'Number of points (star mask)' },
             innerRadius: { type: 'number', description: 'Inner radius ratio (star mask)' },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
       },
@@ -4527,6 +4548,15 @@ PIVOT: a keyed rotation or scale turns the mask about the point it was drawn aro
           properties: {
             points: { type: 'number' },
             innerRadius: { type: 'number' },
+            originX: { type: 'number', description: 'Canvas px X origin for radial iris/irisOut masks' },
+            originY: { type: 'number', description: 'Canvas px Y origin for radial iris/irisOut masks' },
+            origin: {
+              oneOf: [
+                { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              ],
+              description: 'Origin [x, y] or {x, y} in canvas px for radial iris/irisOut masks',
+            },
           },
         },
       },
@@ -9475,6 +9505,27 @@ EXAMPLE — Animated sky scene with timed reveals:
                 description: 'For create: position {x, y} or [x, y]',
               },
               properties: { type: 'object', description: 'For create/modify: item properties' },
+              attachTo: {
+                oneOf: [
+                  { type: 'string' },
+                  {
+                    type: 'object',
+                    properties: {
+                      target: { type: 'string' },
+                      offset: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                      inheritRotation: { type: 'boolean' },
+                      inherit_rotation: { type: 'boolean' },
+                      pivot: {
+                        oneOf: [
+                          { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                          { type: 'string' },
+                        ],
+                      },
+                    },
+                  },
+                ],
+                description: 'For create: attach item to parent via attached_to relation ({ target, offset?, inheritRotation?, pivot? } or target string).',
+              },
               itemId: { type: 'string', description: 'Target item ID or $N reference' },
               // Group (combine composite-object parts into one entity)
               itemIds: { type: 'array', items: { type: 'string' }, description: 'For group: item IDs or $N refs to combine into one entity (the parts of a composite object).' },
