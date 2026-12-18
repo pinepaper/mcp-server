@@ -22,7 +22,7 @@ import {
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
-import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases } from '../types/code-generator.js';
+import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
@@ -230,7 +230,7 @@ import {
   validateRelationOptionKeys,
   detectBatchRelationOptionViolations,
 } from '../ontology/hints.js';
-import { compileBatchTimelines } from './timeline.js';
+import { compileBatchTimelines, mapGsapEase } from './timeline.js';
 import { cameraHandlers } from './handlers/camera.js';
 import { fontHandlers } from './handlers/font.js';
 import { designProofHandlers } from './handlers/design-proof.js';
@@ -333,7 +333,7 @@ export function markAudioDelivered(exportResult: unknown): void {
   if (Array.isArray(r.warnings)) r.warnings = r.warnings.filter(keep);
   if (r.fidelity && Array.isArray(r.fidelity.warnings)) r.fidelity.warnings = r.fidelity.warnings.filter(keep);
 }
-export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp']);
+export const ALWAYS_SAVE_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'pdf', 'wav', 'srt', 'vtt', 'scc', 'html5-ad', 'playable', 'png', 'jpg', 'webp', 'svg']);
 // Set against the CALLER's tool-result limit, not the bridge's: a result of a
 // few hundred thousand characters crosses the bridge but is rejected by the
 // client reading it, so the agent could not read its own verification step. A
@@ -1345,7 +1345,9 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     format: cleanResult.format,
     fileSize: cleanResult.fileSize,
     ...(video ? Object.fromEntries(DOCUMENTED_VIDEO_KEYS.filter((k) => video[k] !== undefined).map((k) => [k, video[k]])) : {}),
-    ...(video && video.frames !== undefined ? { frames: compactVideoFrames(video.frames) } : {}),
+    // A GIF merges repeated frames into longer delays, so the frames rendered are not the frames in the file;
+    // the file's count is the gif.frames below, and this one is named for what it is.
+    ...(video && video.frames !== undefined ? { [cleanResult.format === 'gif' ? 'renderedFrames' : 'frames']: compactVideoFrames(video.frames) } : {}),
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
@@ -1444,8 +1446,10 @@ async function finalizeSavedExportOutputs(
   const sc = res.structuredContent as Record<string, unknown>;
   let filePath = typeof sc.filePath === 'string' ? sc.filePath : null;
   if (!filePath) return res;
+  const origFilePath = filePath;
 
   let changedText = '';
+  let moved = false;
   if (resolvedOutTarget && resolve(resolvedOutTarget) !== resolve(filePath)) {
     const ok = await confineExportWrite(resolvedOutTarget);
     if (!ok.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `\nNOT MOVED: ${ok.error} The export stays at ${filePath}.` }] };
@@ -1453,6 +1457,7 @@ async function finalizeSavedExportOutputs(
     await unlink(filePath).catch(() => undefined);
     filePath = resolvedOutTarget;
     sc.filePath = resolvedOutTarget;
+    moved = true;
     changedText += `\nSavedTo: ${resolvedOutTarget}`;
   }
 
@@ -1476,8 +1481,19 @@ async function finalizeSavedExportOutputs(
   if (changedText && res.content && res.content[0] && res.content[0].type === 'text') {
     const t = res.content[0] as TextContent;
     t.text = resolvedOutTarget
-      ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`)}${changedText}`
+      // Every mention of the old path moves, the Result JSON's included: the file there no longer exists.
+      ? `${t.text.replace(/^File: [^\n]+/m, `File: ${filePath}`).split(origFilePath).join(filePath)}${changedText}`
       : `${t.text}${changedText}`;
+  }
+  if (moved && Array.isArray(res.content)) {
+    const origUri = exportFileLink(origFilePath).uri;
+    for (let i = 0; i < res.content.length; i++) {
+      const c = res.content[i] as { type?: string; uri?: string; size?: number };
+      if (c && c.type === 'resource_link' && c.uri === origUri) {
+        const size = typeof c.size === 'number' ? c.size : (typeof sc.fileSize === 'number' ? sc.fileSize : undefined);
+        res.content[i] = exportFileLink(filePath, size);
+      }
+    }
   }
   return res;
 }
@@ -1545,7 +1561,7 @@ export function compactExportStructured(cleanResult: Record<string, unknown>): R
         ...(hashes && hashes.length <= 8 ? { hashes } : hashes ? { hashesOmitted: hashes.length } : {}),
       };
     }
-    if (video.frames !== undefined) compactVideo.frames = compactVideoFrames(video.frames);
+    if (video.frames !== undefined) compactVideo[cleanResult.format === 'gif' ? 'renderedFrames' : 'frames'] = compactVideoFrames(video.frames);
     out.video = compactVideo;
   }
 
@@ -1618,6 +1634,70 @@ export function withEngineReport(result: CallToolResult, report: Record<string, 
   };
 }
 
+
+/**
+ * Normalize GSAP-style easing aliases (e.g. `power2.out`, `back.out`, `none`) to engine
+ * names (`easeOutCubic`, `easeOutBack`, `linear`) on keyframe_animate, counter, and
+ * camera_animates ops before validation/execution. Unknown/parameterized names are left
+ * untouched so explicit validation errors remain intact.
+ */
+export function normalizeEaseAlias(val: unknown): unknown {
+  if (typeof val !== 'string') return val;
+  const mapped = mapGsapEase(val);
+  return 'engine' in mapped ? mapped.engine : val;
+}
+
+/** A keyframe list's per-key easings, and a keys-by-column header's easing, normalized in place. */
+function normalizeTrackEasings(holder: Record<string, unknown>): void {
+  if (Array.isArray(holder.keyframes)) {
+    for (const kf of holder.keyframes) {
+      if (kf && typeof kf === 'object' && 'easing' in kf) {
+        (kf as Record<string, unknown>).easing = normalizeEaseAlias((kf as Record<string, unknown>).easing);
+      }
+    }
+  }
+  if (holder.keys && typeof holder.keys === 'object' && !Array.isArray(holder.keys)) {
+    const keys = holder.keys as Record<string, unknown>;
+    if (typeof keys.easing === 'string') keys.easing = normalizeEaseAlias(keys.easing);
+    else if (Array.isArray(keys.easing)) keys.easing = keys.easing.map((e) => normalizeEaseAlias(e));
+  }
+}
+
+/**
+ * GSAP aliases on every batch door that takes a keyframe easing: any op's keyframes / keys (keyframe_animate, a
+ * create with inline keyframes, ring / grid / orbit / stagger / patch), the op-level default easing of
+ * keyframe_animate and create_many, create_many's per-item keyframes, keys and easing, a create's counter, and
+ * camera_animates keys. Relation params other than camera_animates are left alone: moves_along_path has a
+ * vocabulary of its own (sine, pingpong). timeline maps its own `ease`.
+ */
+export function normalizeBatchEasingAliases(ops: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  if (!Array.isArray(ops)) return ops;
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue;
+    if (op.type === 'timeline') continue;
+    normalizeTrackEasings(op);
+    if ((op.type === 'keyframe_animate' || op.type === 'create_many') && 'easing' in op) {
+      op.easing = normalizeEaseAlias(op.easing);
+    }
+    if (op.type === 'create_many' && Array.isArray(op.items)) {
+      for (const item of op.items) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        normalizeTrackEasings(item as Record<string, unknown>);
+        if ('easing' in item) (item as Record<string, unknown>).easing = normalizeEaseAlias((item as Record<string, unknown>).easing);
+      }
+    }
+    if (op.type === 'create' && op.properties && typeof op.properties === 'object' && !Array.isArray(op.properties)) {
+      const counter = (op.properties as Record<string, unknown>).counter;
+      if (counter && typeof counter === 'object' && !Array.isArray(counter) && 'easing' in counter) {
+        (counter as Record<string, unknown>).easing = normalizeEaseAlias((counter as Record<string, unknown>).easing);
+      }
+    }
+    if (op.type === 'relation' && op.relationType === 'camera_animates' && op.relationOptions && typeof op.relationOptions === 'object') {
+      normalizeTrackEasings(op.relationOptions as Record<string, unknown>);
+    }
+  }
+  return ops;
+}
 
 /** The delivered file's audio, in the result and its words. */
 function audioDeliveryFields(d: AudioDelivery): Record<string, unknown> {
@@ -2348,43 +2428,27 @@ The code is ready to use. Each subsequent tool call will also generate code you 
         metadata: { browserConnected: false, autoConnectFailed: true, fallbackToCode: true },
       });
 
-      // FALLBACK: Return code for manual paste instead of failing
+      // The browser did not start.
       const errorMessage = connectError instanceof Error ? connectError.message : 'Unknown error';
       console.error(`[PinePaper] Browser connection failed: ${errorMessage}. Falling back to code-only mode.`);
 
+      // An error, not a success: nothing ran, and an agent reading isError:false would build on a canvas that is
+      // empty. The code stays in the reply so a person can still paste it into the studio by hand.
       return {
+        isError: true,
         content: [
           {
             type: 'text',
-            text: `⚠️ **Browser Connection Failed** - Falling back to code mode
+            text: `Not run: ${toolName} did nothing, because the browser could not start (${errorMessage}). The canvas is unchanged and no file was written.
 
-**Error:** ${errorMessage}
+Fix the browser and call ${toolName} again: install Google Chrome, or set PINEPAPER_CHROME_PATH to a Chrome, Chromium, Edge or Brave binary. For code you paste yourself, set PINEPAPER_EXECUTION_MODE=code.
 
-**Don't worry!** You can still use PinePaper by copying the code below and pasting it into the PinePaper Code Console.
-
-## How to use the code manually:
-
-1. Open **PinePaper Studio**: https://pinepaper.studio/editor?agent=1&mode=agent
-2. Click the **Code Console** button (</> icon) in the toolbar
-3. Paste the code below into the console
-4. Click **Run** to execute
-
----
-
-## Generated Code for: ${toolName}
+To run this one call by hand instead, open https://pinepaper.studio/editor?agent=1&mode=agent, open the Code Console (the </> button), and paste:
 
 \`\`\`javascript
 ${code}
 \`\`\`
-
----
-
-**${description}**
-
-💡 **Tip:** If browser connection keeps failing, check:
-- Is Chrome/Chromium installed?
-- Are there firewall restrictions?
-- Try setting \`headless: false\` in browser_connect to see the browser window`,
+`,
           },
         ],
       };
@@ -2842,6 +2906,8 @@ const IGNORED_ARGUMENT_HINTS: Readonly<Record<string, Readonly<Record<string, st
   pinepaper_modify_item: Object.fromEntries(['width', 'height', 'radius', 'color', 'fillColor', 'strokeColor', 'strokeWidth', 'content', 'fontSize', 'fontFamily', 'opacity', 'rotation', 'x', 'y', 'scale']
     .map((k) => [k, 'Changes go INSIDE properties: {…}; only itemId, properties and data are top-level.'])),
   pinepaper_agent_export: {
+    basename: 'The file name is outputPath (for example outputPath: "logo.svg"), relative to the export folder; without it the file is named pinepaper_auto_<time>.',
+    filename: 'The file name is outputPath (for example outputPath: "logo.svg"), relative to the export folder.',
     loop: 'There is no loop switch on export: a loop is seamless when the animation is keyed to the SAME state at t = 0 and at t = duration (the export stops one frame before duration, so no frame is doubled at the wrap). GIF exports already loop forever.',
     seamless: 'A seamless loop is keyed, not a switch: key the animation to the SAME state at t = 0 and at t = duration and export exactly that duration (the export stops one frame before duration, so nothing is doubled at the wrap). A GIF\'s play count is the loop parameter.',
   },
@@ -3164,6 +3230,8 @@ async function handleToolCallInner(
       case 'pinepaper_create_item': {
         // Track validation phase
         tracker.startTimer(`${baseTimerId}_validation`);
+        // Inline keyframes take the GSAP aliases keyframe_animate takes.
+        if (args && typeof args === 'object') normalizeBatchEasingAliases([args as Record<string, unknown>]);
         const input = CreateItemInputSchema.parse(args);
         const validationDuration = tracker.endTimer(`${baseTimerId}_validation`);
         tracker.recordMetric({
@@ -3201,6 +3269,10 @@ async function handleToolCallInner(
       }
 
       case 'pinepaper_modify_item': {
+        // atTime's easing takes the GSAP aliases keyframe_animate takes.
+        if (args && typeof args === 'object' && 'easing' in (args as Record<string, unknown>)) {
+          (args as Record<string, unknown>).easing = normalizeEaseAlias((args as Record<string, unknown>).easing);
+        }
         const input = ModifyItemInputSchema.parse(args);
 
         // Guard: reject animation properties — they don't work via modify
@@ -4258,6 +4330,11 @@ async function handleToolCallInner(
 
       case 'pinepaper_keyframe_animate': {
         // keys: the same keyframes by column; the rest of this path never sees them.
+        // Normalize GSAP ease aliases on standalone keyframe_animate before schema/column expansion.
+        if (args && typeof args === 'object') {
+          normalizeBatchEasingAliases([{ type: 'keyframe_animate', ...(args as Record<string, unknown>) }]);
+          if ('easing' in (args as Record<string, unknown>)) (args as Record<string, unknown>).easing = normalizeEaseAlias((args as Record<string, unknown>).easing);
+        }
         try {
           args = withKeyframeDefaults(args as Record<string, unknown>, 'pinepaper_keyframe_animate');
         } catch (e) {
@@ -5539,11 +5616,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
       }
 
       case 'pinepaper_agent_batch_execute': {
+        if (args && typeof args === 'object' && Array.isArray((args as Record<string, unknown>).operations)) {
+          normalizeBatchEasingAliases((args as Record<string, unknown>).operations as Array<Record<string, unknown>>);
+        }
         const input = AgentBatchExecuteInputSchema.parse(args);
         if (!input.operations) {
           return errorResult(ErrorCodes.VALIDATION_ERROR, 'Pass either operations or operationsFile.');
         }
-        const normalizedOps = normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>);
+        const normalizedOps = normalizeBatchLineAliases(
+          normalizeBatchEasingAliases(
+            normalizeBatchDashAliases(input.operations as Array<Record<string, unknown>>),
+          ),
+        );
         input.operations = normalizedOps as typeof input.operations;
         const batchOperations = normalizedOps;
         const execMode = options.executionMode ?? getExecutionMode();
@@ -5732,7 +5816,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'note' || k === 'warning' || k === 'warningCode') return typeof resObj[k] === 'string';
+                    if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
                     if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
                     if (k === 'font') {
@@ -5771,6 +5855,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     if (typeof resObj.note === 'string') pushNote(resObj.note);
                     if (!hasIgnoredProps && typeof resObj.warning === 'string') pushWarning(resObj.warning, resObj.itemId);
                   }
+                  if (typeof resObj.firstKeyWarning === 'string') {
+                    pushWarning({ code: 'first_key_warning', message: resObj.firstKeyWarning }, resObj.itemId);
+                  }
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);
                   if (Array.isArray(resObj.warnings)) {
@@ -5795,6 +5882,18 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (fontsLoaded.size > 0) {
                     resRecord.fontsLoaded = [...fontsLoaded];
+                  }
+                  batchReplyChanged = true;
+                }
+                // createdIds is said only when it holds more than itemIds (a generator's items): otherwise it repeats it.
+                if (Array.isArray(resRecord.createdIds)) {
+                  const made = resRecord.createdIds as unknown[];
+                  const slots = Array.isArray(resRecord.itemIds) ? resRecord.itemIds as unknown[] : [];
+                  if (made.length === slots.length && made.every((id, i) => id === slots[i])) {
+                    delete resRecord.createdIds;
+                  } else if (made.length > 40) {
+                    resRecord.createdIdsCount = made.length;
+                    resRecord.createdIds = [...made.slice(0, 12), '...', ...made.slice(-4)];
                   }
                   batchReplyChanged = true;
                 }
@@ -6073,6 +6172,51 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
         const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget);
         const bgExecMode = options.executionMode ?? getExecutionMode();
+        // Fast ~2s browser-native 2x2 preview contact sheet (skips full video encode)
+        if ((input.format === 'sheet' || input.contactSheetOnly === true) && !input.estimateOnly) {
+          const dur = Math.max(0.5, Number(input.duration ?? 4));
+          const times = [0.08, 0.34, 0.62, 0.88].map((f) => Number((f * dur).toFixed(2)));
+          const sheetInput = CaptureFramesInputSchema.parse({
+            times,
+            sheet: { columns: 2, tileWidth: 640, format: 'png' },
+          });
+          const sheetCode = codeGenerator.generateCaptureSheet(sheetInput);
+          if (bgExecMode === 'code' || !options.executeInBrowser) {
+            return executeOrGenerate(sheetCode, 'Preview contact sheet (4 frames)', options, 'pinepaper_agent_export');
+          }
+          const sheetCtl = options.browserController || getBrowserController();
+          if (!sheetCtl.connected) {
+            try { await sheetCtl.connect(); } catch { return executeOrGenerate(sheetCode, 'Preview contact sheet (4 frames)', options, 'pinepaper_agent_export'); }
+          }
+          const sheetRun = await sheetCtl.executeCode(sheetCode, false, { governorTimeoutMs: 60_000 });
+          const sheetVal = (sheetRun.result ?? {}) as { success?: boolean; error?: string; dataUrl?: string; width?: number; height?: number };
+          if (!sheetRun.success || sheetVal.success === false || typeof sheetVal.dataUrl !== 'string') {
+            return errorResult(ErrorCodes.EXECUTION_ERROR, sheetRun.error || sheetVal.error || 'Preview contact sheet capture failed', { code: sheetCode }, { toolName: 'pinepaper_agent_export' });
+          }
+          const saved = await saveExportToFile(sheetVal.dataUrl, 'png', 'sheet');
+          const moveTarget = resolvedOutTarget || resolvedSheetTarget;
+          const sheetRes: CallToolResult = {
+            content: [
+              { type: 'text' as const, text: `File: ${saved.filePath}\nPreviewSheet: 4 frames (${times.join(', ')}s) rendered in browser without video encode.` },
+              exportFileLink(saved.filePath, saved.fileSize),
+            ],
+            structuredContent: {
+              success: true,
+              format: 'sheet',
+              filePath: saved.filePath,
+              contactSheetPath: saved.filePath,
+              fileSize: saved.fileSize,
+              sampledTimes: times,
+              ...(sheetVal.width && sheetVal.height ? { dimensions: { width: sheetVal.width, height: sheetVal.height } } : {}),
+            },
+          };
+          const out = await finalizeSavedExportOutputs(sheetRes, input, moveTarget, null);
+          const scOut = out.structuredContent as Record<string, unknown> | undefined;
+          if (scOut && typeof scOut.filePath === 'string') {
+            scOut.contactSheetPath = scOut.filePath;
+          }
+          return out;
+        }
         // ONE EXPORT ON THE PAGE AT A TIME. A background job holds the studio page until its runner finishes; any
         // other export (background or not) would encode on the same page, so it is refused before anything starts.
         if (!options._backgroundRunner && !input.estimateOnly && bgExecMode !== 'code' && options.executeInBrowser) {
@@ -6593,7 +6737,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report));
           } catch (streamError) {
@@ -6697,7 +6841,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
-                  + gifLines(receipt, input.duration)
+                  + gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)
                   + lintLines(exportResult)
                   + `\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, fileSize)],

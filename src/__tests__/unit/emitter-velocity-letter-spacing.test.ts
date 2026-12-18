@@ -39,6 +39,13 @@ describe('emitter velocities', () => {
     expect(r.success).toBe(true);
     expect(r.warnings.join(' ')).toContain('count 3 with 1 velocities');
   });
+
+  it('discloses when angle or spread is paired with absolute velocities', () => {
+    const top = normalizeEmitterSpec({ count: 2, velocities: [[100, 0], [0, -100]], angle: 90, bursts: [{ t: 0, x: 0, y: 0 }] }).warnings;
+    expect(top.some((w) => w.includes('velocities are absolute screen-space') && w.includes('angle'))).toBe(true);
+    const perBurst = normalizeEmitterSpec({ bursts: [{ t: 0, x: 0, y: 0, count: 1, velocities: [[10, 0]], angle: 180, spread: 45 }] }).warnings;
+    expect(perBurst.some((w) => w.includes('angle / spread') && w.includes('had no effect'))).toBe(true);
+  });
 });
 
 describe('letterSpacing', () => {

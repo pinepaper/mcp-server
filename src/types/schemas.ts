@@ -16,6 +16,7 @@ import { z } from '../utils/zod.js';
  */
 const allowStaleBuildField = z.boolean().optional().describe('Export even if the studio page is on an old build (default: refused, nothing exported).');
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
+import { geometryProblems } from './geometry-check.js';
 import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
 import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES } from '../tools/engine-lists.js';
 
@@ -187,7 +188,10 @@ export const BezierEasingSchema = z.tuple([z.number(), z.number(), z.number(), z
     message: 'cubic-bezier x1 and x2 must be within 0..1 (y1 and y2 may exceed it for overshoot)',
   })
   .describe('Custom cubic-bezier [x1, y1, x2, y2]');
-export const KeyframeEasingSchema = z.union([EasingSchema, BezierEasingSchema]);
+export const KEYFRAME_EASING_ERROR = `is not an easing. Use one of: ${KEYFRAME_EASINGS.join(', ')}; a GSAP alias such as power2.out, back.out or none; or a cubic-bezier [x1, y1, x2, y2] with x1 and x2 within 0..1.`;
+export const KeyframeEasingSchema = z.union([EasingSchema, BezierEasingSchema], {
+  error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} ${KEYFRAME_EASING_ERROR}`,
+});
 
 /** JSON-Schema form of KeyframeEasingSchema, for tool definitions. */
 export const KEYFRAME_EASING_JSON_SCHEMA = {
@@ -738,6 +742,19 @@ export const MovesAlongPathEquationSchema = z.object({
   cy: z.number().optional().describe('Canvas origin y for the sampled curve (default 0)'),
 }).passthrough();
 
+export const PATH_FOLLOW_EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'sine', 'bounce', 'pingpong'] as const;
+
+/**
+ * A moves_along_path easing the relation does not have: the studio stores it and the path-follow falls back to
+ * linear without a word. Refused by name on add_relation and on a batch relation op.
+ */
+export function pathFollowEasingProblem(relationType: unknown, params: unknown): string | null {
+  if (relationType !== 'moves_along_path' || !params || typeof params !== 'object') return null;
+  const e = (params as Record<string, unknown>).easing;
+  if (e === undefined || (typeof e === 'string' && (PATH_FOLLOW_EASINGS as readonly string[]).includes(e))) return null;
+  return `moves_along_path easing ${JSON.stringify(e)} is not one it has. Use one of: ${PATH_FOLLOW_EASINGS.join(', ')} (a path-follow has its own set, not the keyframe easings).`;
+}
+
 export const MovesAlongPathParamsSchema = z.object({
   // path OR equation — one is required. equation overrides path when both are set.
   path:   z.array(z.union([
@@ -748,7 +765,7 @@ export const MovesAlongPathParamsSchema = z.object({
   speed:  z.number().optional().default(1).describe('Speed multiplier (1 ≈ 150 px/s)'),
   closed: z.boolean().optional().default(true).describe('Loop back to start at end of path'),
   phase:  z.number().optional().default(0).describe('Starting position along path (0–1)'),
-  easing: z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut', 'sine', 'bounce', 'pingpong']).optional().default('linear').describe('Motion curve mapping normalized time → progress along path'),
+  easing: z.enum(PATH_FOLLOW_EASINGS).optional().default('linear').describe('Motion curve mapping normalized time → progress along path'),
 });
 
 // pinepaper_equation_path input — creates a path ITEM from a math equation.
@@ -1348,6 +1365,9 @@ export const CreateItemInputSchema = z.object({
   screenSpace: ScreenSpaceSchema.optional(),
   stepTiming: StepTimingSchema.optional(),
   counter: CounterSchema.optional(),
+}).superRefine((v, ctx) => {
+  // A negative size, or a zero the studio replaces with its default, is refused by name (geometry-check.ts).
+  for (const m of geometryProblems(v.properties, v.itemType)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
 });
 
 // Light direction for 3D effects
@@ -1396,10 +1416,12 @@ export const ModifyItemInputSchema = z.object({
   properties: colorCheckedProps().describe('Properties to update'),
   data: ItemDataFlagsSchema.optional(),
   atTime: z.number().min(0).optional().describe('AUTO-KEY: write these properties as keyframes at this time (seconds) instead of a static edit — eased from the previous value, other keys kept.'),
-  easing: z.string().optional().describe('atTime: easing of the segment arriving at the new key (default linear).'),
+  easing: KeyframeEasingSchema.optional().describe('atTime: easing of the segment arriving at the new key (default linear): an engine easing name, a GSAP alias (power2.out) or a cubic-bezier [x1, y1, x2, y2].'),
   screenSpace: ScreenSpaceSchema.optional(),
   stepTiming: StepTimingSchema.optional(),
   counter: CounterSchema.optional(),
+}).superRefine((v, ctx) => {
+  for (const m of geometryProblems(v.properties)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
 });
 
 // Delete Item
@@ -1431,6 +1453,10 @@ export const AddRelationInputSchema = z.object({
   .refine((v) => !v.presetId || !v.relationType, {
     message: 'presetId cannot be combined with relationType — the preset decides its own type. Send one or the other.',
     path: ['relationType'],
+  })
+  .superRefine((v, ctx) => {
+    const problem = pathFollowEasingProblem(v.relationType, v.params);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params', 'easing'], message: problem });
   });
 
 // Remove Relation
@@ -1737,6 +1763,9 @@ export const ExportTrainingDataInputSchema = z.object({
 export const BatchCreateItemSchema = z.object({
   type: ItemTypeSchema.describe('Type of item to create'),
   params: z.record(z.string(), z.unknown()).describe('Item-specific parameters (position, properties, etc.)'),
+}).superRefine((v, ctx) => {
+  const nested = v.params.properties && typeof v.params.properties === 'object' ? v.params.properties as Record<string, unknown> : {};
+  for (const m of geometryProblems({ ...v.params, ...nested }, v.type)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
 });
 
 export type BatchCreateItem = z.infer<typeof BatchCreateItemSchema>;
@@ -1752,6 +1781,8 @@ export type BatchCreateInput = z.infer<typeof BatchCreateInputSchema>;
 export const BatchModifyItemSchema = z.object({
   itemId: z.string().describe('Registry ID of the item to modify'),
   params: z.record(z.string(), z.unknown()).describe('Properties to update on this item'),
+}).superRefine((v, ctx) => {
+  for (const m of geometryProblems(v.params)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
 });
 
 export type BatchModifyItem = z.infer<typeof BatchModifyItemSchema>;
@@ -2492,6 +2523,8 @@ export const AgentExportFormatSchema = z.enum([
   // CAPTIONS: text items staged with bornAt / ttl, as a subtitle file —
   // scc is CEA-608 (broadcast, 29.97 drop-frame).
   'srt', 'vtt', 'scc',
+  // FAST PREVIEW SHEET: 2x2 browser-captured contact sheet PNG without full video encode.
+  'sheet',
   // AUDIO-ONLY. The soundtrack on its own, with no frames rendered — so
   // platform dimensions, framing and quality do not apply to it, and no
   // platform preset resolves to it. It has to be asked for by name.
@@ -2755,12 +2788,36 @@ export const AgentBatchExecuteInputSchema = z.object({
         }
       }
     }
+    // A create op's inline keyframes reach the same emitter create_item's do, so their easings are held to the same
+    // schema (a name the table has, or a cubic-bezier).
+    if (op.type === 'create' && Array.isArray(op.keyframes)) {
+      op.keyframes.forEach((k, i) => {
+        if (k.easing === undefined) return;
+        const r = KeyframeEasingSchema.safeParse(k.easing);
+        if (!r.success) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['keyframes', i, 'easing'], message: r.error.issues[0]?.message ?? `easing ${KEYFRAME_EASING_ERROR}` });
+      });
+    }
+    if (op.type === 'relation') {
+      const problem = pathFollowEasingProblem(op.relationType, op.relationOptions ?? (op as Record<string, unknown>).params);
+      if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['relationOptions', 'easing'], message: problem });
+    }
+    // Sizes: the same refusal as create_item / modify_item. A create op folds its top-level keys into its
+    // properties (width / height there are set_canvas_size's, so only the other size keys are folded here).
+    if (op.type === 'create' || op.type === 'modify') {
+      const o = op as Record<string, unknown>;
+      const top: Record<string, unknown> = {};
+      if (op.type === 'create') {
+        for (const k of ['radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius', 'size', 'strokeWidth', 'fontSize']) if (o[k] !== undefined) top[k] = o[k];
+      }
+      const merged = { ...top, ...(op.properties ?? {}) };
+      for (const m of geometryProblems(merged, op.type === 'create' ? op.itemType : undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
+    }
   })).min(1).optional().describe('Array of operations to execute'),
   operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),
   clearCanvas: z.boolean().optional().describe('Clear the canvas before executing batch operations (resets item ids to item_1).'),
   export: z.lazy(() => AgentExportInputSchema).optional().describe('Optional immediate export after the batch succeeds with 0 failures.'),
   atomic: z.boolean().optional().default(true).describe('Rollback all operations on any failure'),
-  verbose: z.boolean().optional().describe('Return one result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every id; resultsOmitted counts them); failures and anything with a note are kept.'),
+  verbose: z.boolean().optional().describe('Return one result entry per operation. By default an entry that only echoes the id, type and position you sent is left out (itemIds lists every created and grouped id, createdIds adds what a generator drew; resultsOmitted counts them); failures and anything with a note are kept.'),
   skipValidation: z.boolean().optional().default(false).describe('Skip the ontology preflight that catches typos in itemType/relationType/effectType/generatorName before browser execution. Use only when intentionally passing experimental vocabulary values.'),
 }).superRefine((val, ctx) => {
   if (val.operations === undefined && val.operationsFile === undefined) {
@@ -2921,8 +2978,15 @@ export const AgentExportInputSchema = z.object({
     dpi: z.number().int().min(72).max(600).optional().describe('Rasterisation DPI (default: the quality tier\'s).'),
     pages: z.union([
       z.literal('scenes'),
-      z.array(z.union([z.string(), z.object({ sceneId: z.string(), width: z.number().positive(), height: z.number().positive() })])).min(1),
-    ]).optional().describe("Multi-page: 'scenes' = one page per saved scene in timeline order, or a list of scene ids — or {sceneId, width, height} to give a page its canvas size (scenes do not record one)."),
+      z.array(z.union([
+        z.string().min(1),
+        z.object({
+          sceneId: z.string().min(1).optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+        }),
+      ])).min(1),
+    ]).optional().describe("Multi-page: 'scenes' = one page per saved scene in timeline order, or a list of scene ids — or {sceneId, width, height} to give a page its canvas size (recorded scene dimensions apply when omitted)."),
   }).optional().describe('pdf only: print & document options.'),
   svg: z.object({
     mode: z.enum(['smil', 'css', 'static']).optional().describe("SVG animation mode: 'smil' (default), 'css', or 'static'."),
@@ -2967,6 +3031,7 @@ export const AgentExportInputSchema = z.object({
   audioCodec: z.enum(['any', 'aac']).optional().describe("mp4 only: 'aac' demands an AAC soundtrack. Where the browser has no AAC encoder (Chromium on Linux; macOS and Windows use the system encoder) the server re-encodes the Opus soundtrack to AAC with the user's own FFmpeg when it may run it (PINEPAPER_ALLOW_FFMPEG=1, or the Claude Desktop extension); otherwise the export is refused before its first frame with code audio_codec_unavailable instead of muxing Opus, which WhatsApp and many players reject. 'any' (the default) muxes Opus there and warns (audio_codec_opus, whatsappSafe: false). A silent MP4 is AAC everywhere. A current studio reads it; an older one ignores it."),
   outputPath: z.string().min(1).optional().describe('Relative filename or subpath inside the export folder (e.g. "output.mp4"). Moves the exported file there cleanly instead of keeping an auto-timestamped filename.'),
   contactSheet: z.union([z.boolean(), z.string().min(1)]).optional().describe('Video exports (mp4/webm/gif): generate a 2x2 4-frame contact sheet PNG for single-read inspection (true -> "<stem>_sheet.png", or a relative filename like "sheet.png" inside the export folder; requires PINEPAPER_ALLOW_FFMPEG=1).'),
+  contactSheetOnly: z.boolean().optional().describe('Fast ~2s preview: capture a 2x2 4-frame browser contact sheet PNG directly instead of encoding a full video.'),
   time: z.number().min(0).optional().describe('Stills only (png / jpg / webp / svg / pdf): render the scene at this time in seconds. Without it a still is taken at wherever the playhead happens to be, so two identical runs can differ.'),
   region: z.object({
     x: z.number(), y: z.number(),
@@ -3049,6 +3114,38 @@ export const AgentExportInputSchema = z.object({
     if (val.pdf !== undefined && val.format !== 'pdf') {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pdf'], message: "pdf options apply only to format: 'pdf'." });
     }
+    if (Array.isArray(val.pdf?.pages)) {
+      val.pdf!.pages.forEach((entry, idx) => {
+        if (entry && typeof entry === 'object') {
+          if (typeof entry.sceneId !== 'string' || !entry.sceneId.trim()) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['pdf', 'pages', idx, 'sceneId'],
+              message: `pdf.pages[${idx}]: sceneId is required when specifying a page object`,
+            });
+          }
+          if (entry.width === undefined && entry.height === undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['pdf', 'pages', idx, 'width'],
+              message: `pdf.pages[${idx}]: width and height are required when specifying an object page entry (or pass the bare sceneId string)`,
+            });
+          } else if (entry.width === undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['pdf', 'pages', idx, 'width'],
+              message: `pdf.pages[${idx}]: width is required when height is specified`,
+            });
+          } else if (entry.height === undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['pdf', 'pages', idx, 'height'],
+              message: `pdf.pages[${idx}]: height is required when width is specified`,
+            });
+          }
+        }
+      });
+    }
     if (val.region !== undefined && !['png', 'jpg', 'webp'].includes(String(val.format))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['region'], message: "region applies only to a still — format 'png', 'jpg' or 'webp'. It renders one image of that part of the canvas." });
     }
@@ -3065,7 +3162,7 @@ export const AgentExportInputSchema = z.object({
     // Same shape as the wav refusal below: a knob that cannot apply is said
     // once rather than accepted and dropped. png/svg/pdf carry no encode
     // target, so scaling them here would promise a resize that never happens.
-    if (val.fps !== undefined && !['mp4', 'webm', 'gif', 'apng', 'auto'].includes(String(val.format))) {
+    if (val.fps !== undefined && !val.contactSheetOnly && !['mp4', 'webm', 'gif', 'apng', 'sheet', 'auto'].includes(String(val.format))) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['fps'],

@@ -17,6 +17,9 @@ import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
+/** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
+export const SHADER_ITEM_NAMES: readonly string[] = ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room'];
+
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
 const RELATIONS_READBACK_CAP = 200;
@@ -135,6 +138,57 @@ export function normalizeBatchDashAliases<T extends ReadonlyArray<Record<string,
       return { ...op, tweens: nextTweens };
     }
     return op;
+  });
+  return (changed ? nextOps : ops) as T;
+}
+
+function rewriteLineCoordsRecord(v: unknown): unknown {
+  if (!isPlainRecord(v)) return v;
+  const x1 = v.x1, y1 = v.y1, x2 = v.x2, y2 = v.y2;
+  const hasStart = typeof x1 === 'number' && typeof y1 === 'number' && Number.isFinite(x1) && Number.isFinite(y1);
+  const hasEnd = typeof x2 === 'number' && typeof y2 === 'number' && Number.isFinite(x2) && Number.isFinite(y2);
+  if (!hasStart && !hasEnd) return v;
+  const copy: Record<string, unknown> = { ...v };
+  if (hasStart && copy.from === undefined) {
+    copy.from = [x1, y1];
+    delete copy.x1;
+    delete copy.y1;
+  }
+  if (hasEnd && copy.to === undefined) {
+    copy.to = [x2, y2];
+    delete copy.x2;
+    delete copy.y2;
+  }
+  return copy;
+}
+
+/**
+ * Normalize SVG-style {x1, y1, x2, y2} line endpoints into {from: [x1, y1], to: [x2, y2]}
+ * before batch preflight and create codegen so natural SVG line coordinates succeed on first pass.
+ */
+export function normalizeBatchLineAliases<T extends ReadonlyArray<Record<string, unknown>>>(ops: T): T {
+  let changed = false;
+  const nextOps = ops.map((op) => {
+    // create_many: the shared properties and each object item of a line, as a single create's properties.
+    if (isPlainRecord(op) && op.type === 'create_many' && Array.isArray(op.items)) {
+      const opIsLine = op.itemType === 'line';
+      const nextProps = opIsLine ? rewriteLineCoordsRecord(op.properties) : op.properties;
+      let itemsChanged = false;
+      const nextItems = op.items.map((it) => {
+        if (!isPlainRecord(it) || !(opIsLine || it.itemType === 'line')) return it;
+        const r = rewriteLineCoordsRecord(it);
+        if (r !== it) itemsChanged = true;
+        return r;
+      });
+      if (nextProps === op.properties && !itemsChanged) return op;
+      changed = true;
+      return { ...op, properties: nextProps, items: nextItems };
+    }
+    if (!isPlainRecord(op) || op.type !== 'create' || op.itemType !== 'line') return op;
+    const nextProps = rewriteLineCoordsRecord(op.properties);
+    if (nextProps === op.properties) return op;
+    changed = true;
+    return { ...op, properties: nextProps };
   });
   return (changed ? nextOps : ops) as T;
 }
@@ -693,7 +747,7 @@ function generateShadowCode(
   itemVarName: string,
   shadowColor?: string,
   shadowBlur?: number,
-  shadowOffset?: [number, number]
+  shadowOffset?: [number, number] | { x?: number; y?: number }
 ): string {
   const lines: string[] = [];
 
@@ -701,10 +755,17 @@ function generateShadowCode(
     lines.push(`${itemVarName}.shadowColor = ${jsLiteral(shadowColor)};`);
   }
   if (shadowBlur !== undefined) {
-    lines.push(`${itemVarName}.shadowBlur = ${shadowBlur};`);
+    const blur = Number(shadowBlur);
+    if (Number.isFinite(blur)) {
+      lines.push(`${itemVarName}.shadowBlur = ${blur};`);
+    }
   }
   if (shadowOffset) {
-    lines.push(`${itemVarName}.shadowOffset = new paper.Point(${shadowOffset[0]}, ${shadowOffset[1]});`);
+    const rawX = Array.isArray(shadowOffset) ? shadowOffset[0] : (shadowOffset.x ?? 0);
+    const rawY = Array.isArray(shadowOffset) ? shadowOffset[1] : (shadowOffset.y ?? 0);
+    const sx = Number.isFinite(Number(rawX)) ? Number(rawX) : 0;
+    const sy = Number.isFinite(Number(rawY)) ? Number(rawY) : 0;
+    lines.push(`${itemVarName}.shadowOffset = new paper.Point(${sx}, ${sy});`);
   }
 
   return lines.join('\n');
@@ -918,6 +979,14 @@ function generateCreateItemCode(
   // it still shows a readable, addressable plate rather than a hole, which is
   // why this does not call create('shader').
   if (itemType === 'shader' || itemType === 'field') {
+    // The studio draws a shader item only for the names in its shader table; any other name leaves an empty plate
+    // and says nothing over MCP, so it is refused here, naming the ones it draws.
+    if (itemType === 'shader') {
+      const shaderName = params.shader;
+      if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
+        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
+      }
+    }
     const plate: Record<string, unknown> = {
       x: position.x,
       y: position.y,
@@ -1080,7 +1149,7 @@ if (item) item.strokeColor = null;`;
     'item',
     shadowColor as string | undefined,
     shadowBlur as number | undefined,
-    shadowOffset as [number, number] | undefined
+    shadowOffset as [number, number] | { x?: number; y?: number } | undefined
   );
   if (shadowCode) {
     code += '\n' + shadowCode;
@@ -2711,6 +2780,24 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
     if (own.count !== undefined || own.sizes !== undefined) sizesShort(`bursts[${i}]`, own.count ?? out.count, own.sizes ?? out.sizes);
   });
+  // sizeBeside + velocities beside angle/spread disclosure.
+  const velAngleSeen = new Set<string>();
+  const velocitiesBesideAngle = (where: string, velocities: unknown, angle: unknown, spread: unknown) => {
+    if (!Array.isArray(velocities) || !velocities.length) return;
+    const ignored = [angle !== undefined ? 'angle' : '', spread !== undefined ? 'spread' : ''].filter(Boolean);
+    if (!ignored.length) return;
+    const sig = `${JSON.stringify(velocities)}|${JSON.stringify(angle)}|${JSON.stringify(spread)}`;
+    if (where !== 'spec' && velAngleSeen.has(sig)) return;
+    velAngleSeen.add(sig);
+    warnings.push(`${where}: velocities are absolute screen-space [vx, vy] vectors, so ${ignored.join(' / ')} does not rotate them and had no effect. Omit velocities to aim by angle, or rotate each [vx, vy] vector directly.`);
+  };
+  velocitiesBesideAngle('spec', out.velocities, out.angle, out.spread);
+  bursts.forEach((b, i) => {
+    const own = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+    if (own.velocities !== undefined || own.angle !== undefined || own.spread !== undefined) {
+      velocitiesBesideAngle(`bursts[${i}]`, own.velocities ?? out.velocities, own.angle ?? out.angle, own.spread ?? out.spread);
+    }
+  });
   // sizes WINS OVER size: with both, the range is never drawn.
   const sizeBeside = (where: string, size: unknown, sizes: unknown) => {
     if (size === undefined || !Array.isArray(sizes) || !sizes.length) return;
@@ -3597,9 +3684,33 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
       return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
     }
   }
-  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});${shaped ? `
+  // A GENERATOR'S OWN BACKDROP OVER THE CALLER'S PAGE. Most of the studio's generators declare a bgColor whose
+  // DEFAULT (set by the engine, FxTool's GeneratorRegistry) is an opaque dark colour, filled as a rectangle under the
+  // drawing. Over a background the caller chose, that rectangle covers it (the whole page, or a dark box the size of
+  // a region). So when the caller gave no bgColor, and either a region is given or the page has a colour of its own,
+  // the backdrop is left out (bgColor 'none') and the result says so. An explicit bgColor is always kept.
+  let __bgDefaulted = false;
+  if (__gp && __gp.bgColor === undefined && app.generatorRegistry && app.generatorRegistry.get) {
+    const __gdb = app.generatorRegistry.get(${jsLiteral(generatorName)});
+    if (__gdb && __gdb.params && __gdb.params.bgColor) {
+      let __page = '';
+      try { __page = String((app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '').trim().toLowerCase(); } catch (_) { __page = ''; }
+      const __pageOwn = !!__page && __page !== 'transparent' && __page !== 'none'
+        && ['#fff', '#ffffff', 'white', 'rgb(255, 255, 255)'].indexOf(__page) === -1;
+      if (${region ? 'true' : 'false'} || __pageOwn) { __gp.bgColor = 'none'; __bgDefaulted = true; }
+    }
+  }
+  // WHAT THE GENERATOR MADE, by id: the registry before and after. A batch's itemIds are its $N slots (create and
+  // group ops only), so these go in createdIds.
+  const __gIds = function () {
+    const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+    return (all || []).map(function (e) { return e && (e.itemId || e.id || (e.item && e.item.data && e.item.data.registryId)); }).filter(Boolean);
+  };
+  const __gBefore = __gIds();
+  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});
+  const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
-  return { success: true, generator: ${jsLiteral(generatorName)}, ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
+  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
 /**
@@ -4579,7 +4690,7 @@ export function missingEasingsJs(keyframes: ReadonlyArray<unknown>, extra = ''):
   return `  let __live = null;
   try { const __p = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (__p && Array.isArray(__p.easings) && __p.easings.length) __live = __p.easings; } catch (e) { __live = null; }
   const __missing = __live ? ${JSON.stringify(named)}.filter(function(n) { return __live.indexOf(n) === -1; }) : [];
-  if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.', missingEasings: __missing }; }`;
+  if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. It has: ' + __live.join(', ') + '.', missingEasings: __missing, availableEasings: __live }; }`;
 }
 
 /** Run `checks` (statements that may return a refusal) ahead of an emitted snippet, keeping it as synchronous as it was. */
@@ -4619,7 +4730,7 @@ function relationEasingGuardJs(relationType: unknown, params: unknown): string {
   const keys = Array.isArray(p.keyframes) ? p.keyframes as unknown[] : [];
   const named = [...new Set([...keys, { easing: p.easing }].map((k) => (k as { easing?: unknown } | null)?.easing).filter((e): e is string => typeof e === 'string'))];
   if (named.length === 0) return '';
-  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${jsLiteral(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${jsLiteral(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. pinepaper_get_available_easings lists the ones it has.'); })();\n`;
+  return `(function() { let l = null; try { const q = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (q && Array.isArray(q.easings) && q.easings.length) l = q.easings; } catch (e) { l = null; } const m = l ? ${jsLiteral(named)}.filter(function(n) { return l.indexOf(n) === -1; }) : []; if (m.length) throw new Error(${jsLiteral(relationType + ': this studio has no easing named ')} + m.join(', ') + '; nothing was written. It has: ' + l.join(', ') + '.'); })();\n`;
 }
 
 function relationEasingCheckJs(relationType: string, params: Record<string, unknown> | undefined): string {
@@ -7214,6 +7325,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // batch has made: picking it would silently shift every $N in a batch that
   // also creates.
   const itemIds = [];
+  // EVERY ITEM THE BATCH MADE, in op order: the creates and groups that hold $N slots, AND what a generator drew
+  // (its result's createdIds). itemIds stays the $N slot table: adding a generator's items there would shift every
+  // later $N.
+  const createdIds = [];
   const __createdPatterns = [];
   const __prevBatchIds = ((typeof window !== 'undefined' && window.__pinepaper_batch_item_ids) || []).slice();
   const __ref = function (n) {
@@ -7286,7 +7401,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
-        if (claims && result && result.itemId) itemIds.push(result.itemId);
+        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId); }
+        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); }
       }
     } catch (opError) {
       const r = _why(opError, 'operation ' + index + ' (' + type + ') threw with no message');
@@ -7343,7 +7459,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (typeof window !== 'undefined' && itemIds.length) {
       window.__pinepaper_batch_item_ids = itemIds;
     }
-    return { success, itemIds, results: _strip(results), operationCount: ${operations.length},
+    return { success, itemIds, createdIds, results: _strip(results), operationCount: ${operations.length},
       failedCount: _failed.length,
       ...(_failed.length ? Object.assign(_adviceOnce(_failed.map((r) => 'op ' + r.index + ': ' + r.error).join('; ')), { failures: _failures() }) : {}),
       canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) };
@@ -7359,7 +7475,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const _cs = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 };
     const __fails = _failures();
     const __reason = _why(e, 'the batch failed with no message');
-    return Object.assign({ success: false, itemIds, results: _strip(results), operationCount: ${operations.length},
+    return Object.assign({ success: false, itemIds, createdIds, results: _strip(results), operationCount: ${operations.length},
       failures: __fails.length ? __fails : [{ step: 'batch', itemId: null, reason: __reason }],
       canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }, ...((function () { const l = __ppLintNow(); return l.length ? { __ppLint: l } : {}; })()) }, _adviceOnce(__reason));
   }
@@ -7406,6 +7522,11 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
             opProps[k] = v;
           }
         }
+        // INLINE ANIMATION, AS create_item TAKES IT. animationType and keyframes are batch-wide field names (animate and
+        // keyframe_animate read them), so the merge above leaves them out, and a create op dropped them without a
+        // word: the item was made and never moved. create_item hands them to the same emitter in its properties.
+        if (op.animationType !== undefined && opProps.animationType === undefined) opProps.animationType = op.animationType;
+        if (op.keyframes !== undefined && opProps.keyframes === undefined) opProps.keyframes = op.keyframes;
         if (opProps.content === undefined && opProps.text !== undefined) {
           opProps.content = opProps.text;
         }
@@ -9039,7 +9160,8 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         // canvas only, so a deck of 8 saved scenes exported 1 page. Built here
         // the way exportPDF builds its one page — the engine's jsPDF, a frame
         // from captureFrameDataURL, the scene's own size at the canvas DPI —
-        // one scene at a time, and the scene the user was on is put back.
+        // one scene at a time, and the live canvas (including unsaved edits and
+        // original dimensions) is restored afterwards.
         {
           const SM = app.sceneManager;
           if (!SM || typeof SM.listScenes !== 'function' || typeof SM.loadScene !== 'function') {
@@ -9050,21 +9172,34 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           }
           const all = SM.listScenes();
           const wanted = ${JSON.stringify(pdfOpts.pages)};
-          // A page is { id, size? }. Scenes do not record their canvas size —
-          // their "dimensions" is the browser viewport and loadScene does not
-          // resize the canvas — so without a size every page is the current
-          // canvas.
+          const sceneDimsOf = function(sc) {
+            const d = sc && sc.dimensions;
+            return d && typeof d.width === 'number' && typeof d.height === 'number' && d.width > 0 && d.height > 0
+              ? { width: d.width, height: d.height } : null;
+          };
           const pageSpecs = wanted === 'scenes'
-            ? all.map(function(sc) { return { id: sc.id }; })
-            : wanted.map(function(w) { return typeof w === 'string' ? { id: w } : { id: w.sceneId, size: { width: w.width, height: w.height } }; });
+            ? all.map(function(sc) { return { id: sc.id, recDims: sceneDimsOf(sc) }; })
+            : wanted.map(function(w) {
+                const sid = typeof w === 'string' ? w : w.sceneId;
+                const sc = all.find(function(x) { return x && x.id === sid; });
+                const recDims = sceneDimsOf(sc);
+                return typeof w === 'string' ? { id: sid, recDims: recDims } : { id: sid, size: { width: w.width, height: w.height }, recDims: recDims };
+              });
           const ids = pageSpecs.map(function(p) { return p.id; });
-          const sized = pageSpecs.some(function(p) { return p.size; });
           const missing = ids.filter(function(id) { return !all.some(function(sc) { return sc.id === id; }); });
           if (!ids.length || missing.length) {
             result = { success: false, platform, format: 'pdf', error: ids.length ? 'no saved scene ' + missing.join(', ') + '. Saved: ' + all.map(function(sc) { return sc.id; }).join(', ') : 'there are no saved scenes — save each page with pinepaper_manage_scenes first.' }; break;
           }
           const back = SM.currentSceneId;
           const backSize = app.canvasSize ? { width: app.canvasSize.width, height: app.canvasSize.height } : null;
+          // SNAPSHOT UNSAVED LIVE CANVAS before loading scenes so unsaved edits and canvas size survive export.
+          let __liveSnap = null;
+          if (typeof app.loadScene === 'function' && (typeof app.exportTemplateExact === 'function' || typeof app.exportTemplate === 'function')) {
+            try {
+              const __exp = typeof app.exportTemplateExact === 'function' ? app.exportTemplateExact() : app.exportTemplate();
+              if (__exp && typeof __exp === 'object') __liveSnap = JSON.parse(JSON.stringify(__exp));
+            } catch (_) { __liveSnap = null; }
+          }
           const lib = await app.exportEngine._loadPDFLibraries();
           const targetDpi = ${pdfOpts.dpi ?? 'settings.dpi'};
           // JPEG pages: a PNG per page made a 3-slide deck 34 MB.
@@ -9085,6 +9220,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           };
           let doc = null;
           const pagesOut = [];
+          const __pageWarnings = [];
+          let __resizedAny = false;
+          let __anyUnsizedNoRec = false;
           // A SEARCHABLE TEXT LAYER PER PAGE: the
           // engine lays the loaded scene's text invisibly over the page box;
           // the per-page reports are summed into result.pdf.
@@ -9095,9 +9233,42 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             for (const spec of pageSpecs) {
               const id = spec.id;
               await SM.loadScene(id);
-              if (spec.size && typeof app.setCanvasSize === 'function') app.setCanvasSize({ width: spec.size.width, height: spec.size.height });
+              const preResizeSize = app.canvasSize ? { width: app.canvasSize.width, height: app.canvasSize.height } : backSize;
+              const srcDims = spec.recDims || preResizeSize;
+              const targetSize = spec.size || spec.recDims || null;
+              if (!spec.size && !spec.recDims) __anyUnsizedNoRec = true;
+              if (spec.size && srcDims && (Math.abs(spec.size.width - srcDims.width) > 1 || Math.abs(spec.size.height - srcDims.height) > 1)) {
+                const cropX = Math.max(0, Math.round(srcDims.width - spec.size.width));
+                const cropY = Math.max(0, Math.round(srcDims.height - spec.size.height));
+                const padX = Math.max(0, Math.round(spec.size.width - srcDims.width));
+                const padY = Math.max(0, Math.round(spec.size.height - srcDims.height));
+                const __parts = [
+                  cropX ? 'crops ' + cropX + ' px width' : '',
+                  cropY ? 'crops ' + cropY + ' px height' : '',
+                  padX ? 'pads ' + padX + ' px width' : '',
+                  padY ? 'pads ' + padY + ' px height' : '',
+                ].filter(Boolean);
+                __pageWarnings.push({
+                  code: 'pdf_page_size_mismatch',
+                  sceneId: id,
+                  message: 'page ' + id + ' was requested at ' + spec.size.width + 'x' + spec.size.height + ' px while scene ' + id + ' is ' + srcDims.width + 'x' + srcDims.height + ' px: PDF pages render 1:1 without scaling (' + __parts.join(', ') + ').'
+                });
+              }
+              if (targetSize && typeof app.setCanvasSize === 'function') {
+                app.setCanvasSize({ width: targetSize.width, height: targetSize.height });
+                __resizedAny = true;
+              }
               const cs = app.canvasSize || { width: app.canvasEl.width, height: app.canvasEl.height };
+              if (targetSize && (Math.abs(cs.width - targetSize.width) > 1 || Math.abs(cs.height - targetSize.height) > 1)) {
+                __pageWarnings.push({
+                  code: 'pdf_page_size_substituted',
+                  sceneId: id,
+                  message: 'requested page size ' + targetSize.width + 'x' + targetSize.height + ' px for ' + id + ' was substituted by canvas size ' + cs.width + 'x' + cs.height + ' px.'
+                });
+              }
               const dpi = (typeof app.getDPI === 'function' && app.getDPI()) || 96;
+              const reqWMM = (targetSize ? targetSize.width : cs.width) / dpi * 25.4;
+              const reqHMM = (targetSize ? targetSize.height : cs.height) / dpi * 25.4;
               const wMM = cs.width / dpi * 25.4, hMM = cs.height / dpi * 25.4;
               const orient = wMM > hMM ? 'landscape' : 'portrait';
               const png = app.captureFrameDataURL(Math.max(1, targetDpi / dpi));
@@ -9105,6 +9276,17 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               const __first = !doc;
               if (!doc) doc = new lib.jsPDF({ orientation: orient, unit: 'mm', format: [wMM, hMM] });
               else doc.addPage([wMM, hMM], orient);
+              const actualWMM = doc && doc.internal && doc.internal.pageSize && typeof doc.internal.pageSize.getWidth === 'function'
+                ? doc.internal.pageSize.getWidth() : wMM;
+              const actualHMM = doc && doc.internal && doc.internal.pageSize && typeof doc.internal.pageSize.getHeight === 'function'
+                ? doc.internal.pageSize.getHeight() : hMM;
+              if (reqWMM > 5080.5 || reqHMM > 5080.5 || Math.abs(reqWMM - actualWMM) > 0.5 || Math.abs(reqHMM - actualHMM) > 0.5) {
+                __pageWarnings.push({
+                  code: 'pdf_page_clamped',
+                  sceneId: id,
+                  message: 'page ' + id + ' (' + (Math.round(reqWMM * 10) / 10) + 'x' + (Math.round(reqHMM * 10) / 10) + ' mm) exceeded PDF 1.7 MediaBox limits (14400 pt / 5080 mm) or was clamped to ' + (Math.round(actualWMM * 10) / 10) + 'x' + (Math.round(actualHMM * 10) / 10) + ' mm.'
+                });
+              }
               // The scene's fonts. Once per document on an
               // engine whose repeat call re-registers over page 1's face; per
               // page (this page's scene) where the engine caches faces on the
@@ -9136,19 +9318,36 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               pagesOut.push({ sceneId: id, widthMM: Math.round(wMM * 10) / 10, heightMM: Math.round(hMM * 10) / 10 });
             }
           } finally {
-            if (sized && backSize && typeof app.setCanvasSize === 'function') { try { app.setCanvasSize(backSize); } catch (_) { /* best effort */ } }
-            if (back && typeof SM.loadScene === 'function') { try { await SM.loadScene(back); } catch (_) { /* reported by the page count */ } }
+            let __restoredLive = false;
+            if (__liveSnap && typeof app.loadScene === 'function') {
+              try {
+                await app.loadScene(__liveSnap);
+                __restoredLive = true;
+              } catch (_) { __restoredLive = false; }
+            }
+            if (!__restoredLive) {
+              if (back && typeof SM.loadScene === 'function') { try { await SM.loadScene(back); } catch (_) { /* reported by the page count */ } }
+              if (__liveSnap) {
+                __pageWarnings.push({
+                  code: 'pdf_live_canvas_restored_from_saved_scene',
+                  message: 'live canvas restoration threw after multi-page PDF export, so the saved scene was reloaded instead.'
+                });
+              }
+            }
+            if (backSize && typeof app.setCanvasSize === 'function') { try { app.setCanvasSize(backSize); } catch (_) { /* best effort */ } }
+            if (back && 'currentSceneId' in SM) { try { SM.currentSceneId = back; } catch (_) { /* best effort */ } }
           }
           const blob = doc.output('blob');
           const dataUrl = await blobToDataUrl(blob);
           result = { success: true, platform, format: 'pdf', data: dataUrl, mimeType: 'application/pdf', size: blob.size, pages: pagesOut.length, pageList: pagesOut,
+            ...(__pageWarnings.length ? { pdfPageWarnings: __pageWarnings } : {}),
             pdf: !__wantLayer ? { searchableText: false, reason: 'off' }
               : !__layer ? { searchableText: false, reason: 'this studio adds no text layer to multi-page PDFs' }
               : Object.assign({ searchableText: __tl.written > 0 || __tl.reasons.length < pagesOut.length, linesWritten: __tl.written, linesSkipped: __tl.skipped },
                   __tl.fonts ? { fonts: __tl.fonts } : {},
                   __tl.reasons.length ? { pagesWithoutLayer: __tl.reasons } : {},
                   __tl.written === 0 && __tl.reasons.length === pagesOut.length ? { reason: __tl.reasons.join('; ') } : {}) };
-          if (!sized) result.warning = 'every page used the current canvas size: saved scenes do not record theirs. To give a page its own size, pass pages as [{sceneId, width, height}, …].';
+          if (__anyUnsizedNoRec && !__resizedAny) result.warning = 'every page used the current canvas size: saved scenes do not record theirs. To give a page its own size, pass pages as [{sceneId, width, height}, …].';
         }
         break;` : ''}
         if (app.exportEngine && app.exportEngine.exportPDF) {
@@ -9352,6 +9551,11 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
       result.fidelity.warnings = (result.fidelity.warnings || []).concat(__pw);
       if (result.fidelity.note) delete result.fidelity.note;
     }
+  }
+  if (result && result.success && Array.isArray(result.pdfPageWarnings) && result.pdfPageWarnings.length) {
+    result.fidelity = result.fidelity || { warnings: [] };
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat(result.pdfPageWarnings);
+    if (result.fidelity.note) delete result.fidelity.note;
   }
   const __vr = __vx && __vx.lastVideoReport;
   if (result && result.success && __vr && typeof __vr === 'object') result.video = __vr;${webmAlpha ? `
@@ -15863,9 +16067,13 @@ ${guard}
   // first beat; the hold key at 0 would overwrite its key there. A track
   // of other properties (a colour) still needs the hold key.
   const __beatProps = ['x', 'y', 'scaleX', 'scaleY', 'scale', 'rotation', 'opacity', 'position'];
-  const __hasTrack = !!(__it.data && Array.isArray(__it.data.keyframes) && __it.data.keyframes.some(function (k) {
-    return Object.keys((k && k.properties) || {}).some(function (p) { return __beatProps.indexOf(p) >= 0; });
-  }));
+  const __prevAll = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes : [];
+  const __prevBeatKeys = __prevAll.filter(function (k) {
+    return k && typeof k.time === 'number' && Object.keys((k && k.properties) || {}).some(function (p) { return __beatProps.indexOf(p) >= 0; });
+  });
+  const __prevMin = __prevBeatKeys.reduce(function (m, k) { return Math.min(m, k.time); }, Infinity);
+  const __prevMax = __prevBeatKeys.reduce(function (m, k) { return Math.max(m, k.time); }, -Infinity);
+  const __hasTrack = __prevBeatKeys.length > 0;
   let __pose = null;
   let __poseErr = null;
   if (typeof app.poseAt === 'function') {
@@ -15885,16 +16093,19 @@ ${guard}
     __anchorWarnings.push('this studio does not report the character\\'s whole figure (app.poseAt feetBelow), so the beats are sized on the root item (the torso): default heights and arcs come out about a third of the figure\\'s, and a squash plants the torso, not the feet. Update the studio, or give height / arc in px.');
   }
   const __actor = __pose
-    ? { x: __pose.x, y: __pose.y, w: __pose.width, h: __pose.height, sx: __pose.scaleX || 1, sy: __pose.scaleY || 1, rot: isFinite(__pose.rotation) ? __pose.rotation : (__it.rotation || 0) + __baked, hasTrack: __hasTrack,
+    ? { x: __pose.x, y: __pose.y, w: __pose.width, h: __pose.height, sx: __pose.scaleX || 1, sy: __pose.scaleY || 1, rot: isFinite(__pose.rotation) ? __pose.rotation : (__it.rotation || 0) + __baked, hasTrack: __hasTrack, prevEnd: __hasTrack ? __prevMax : undefined,
         rollRadius: __pose.drawnHeight ? __pose.drawnHeight / 2 : undefined,
         // A character root: the whole figure's reach. width/height are the torso's.
         feetBelow: __pose.feetBelow, headAbove: __pose.headAbove, leftOf: __pose.leftOf, rightOf: __pose.rightOf, authoredHeight: __pose.authoredHeight }
     : { x: __it.position.x, y: __it.position.y,
       w: __b.width / (Math.abs(__sc.x) || 1), h: __b.height / (Math.abs(__sc.y) || 1),
-      sx: __sc.x || 1, sy: __sc.y || 1, rot: (__it.rotation || 0) + __baked, hasTrack: __hasTrack };
+      sx: __sc.x || 1, sy: __sc.y || 1, rot: (__it.rotation || 0) + __baked, hasTrack: __hasTrack, prevEnd: __hasTrack ? __prevMax : undefined };
   const __r = (${compileChoreography.toString()})(__actor, __frame, ${S(input.beats)});
   if (__r.error) { return { success: false, itemId: ${id}, error: __r.error }; }
-  const __prev = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes : [];
+  if (__hasTrack && __at0 < __prevMax - 1e-6 && __r.end > __prevMin + 1e-6) {
+    return { success: false, itemId: ${id}, error: 'beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); beats cannot overlap across calls. Start at or after ' + __prevMax + ' s, or pass all beats in one choreograph call.' };
+  }
+  const __prev = __prevAll;
   const __prevTimes = __prev.map(function (k) { return k && k.time; });
   const __ours = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'];
   const __other = __prev.reduce(function (acc, k) { Object.keys((k && k.properties) || {}).forEach(function (p) { if (__ours.indexOf(p) < 0 && acc.indexOf(p) < 0) acc.push(p); }); return acc; }, []);
@@ -19291,7 +19502,7 @@ return {
  * No duration is passed: addAnimation starts timeline playback when given one.
  * The result names each property's previous value and what was written.
  */
-export function generateAutoKeyCode(itemId: string, props: Record<string, unknown>, atTime: number, easing?: string): string {
+export function generateAutoKeyCode(itemId: string, props: Record<string, unknown>, atTime: number, easing?: string | readonly number[]): string {
   return `
 // Auto-key ${oneLine(itemId)} at ${oneLine(atTime)}s
 (function() {

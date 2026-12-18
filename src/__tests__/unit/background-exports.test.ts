@@ -117,7 +117,10 @@ describe('background exports & progress polling (Item #5)', () => {
       { action: 'result', exportId: startPayload.exportId },
       { executeInBrowser: true, browserController: mockController as never },
     );
-    expect((finalRes.content[0] as { text: string }).text).toContain('<svg');
+    const finalText = (finalRes.content[0] as { text: string }).text;
+    expect(finalText).toContain('File:');
+    expect(finalText).toContain('Format: svg');
+    expect(finalText).toContain('.svg');
   });
 });
 
