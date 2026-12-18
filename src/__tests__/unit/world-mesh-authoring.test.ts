@@ -160,10 +160,9 @@ describe('the tool stops advertising knobs that reach no pixel', () => {
     const props = (tool.inputSchema as { properties: Record<string, { description?: string }> }).properties;
     expect(props.object.description).toContain('IGNORED');
     expect(props.object.description).toContain('mesh path');
-    // And the three knobs FxTool deleted are not offered anywhere on the tool.
-    const whole = JSON.stringify(tool.inputSchema);
-    for (const gone of ['aoMapIntensity', 'normalScale', 'envMapIntensity']) {
-      expect(whole).not.toContain(gone);
+    // FxTool #783/#793 implemented real MeshPhysicalMaterial PBR maps/uniforms on the mesh path.
+    for (const live of ['aoMapIntensity', 'normalScale', 'envMapIntensity']) {
+      expect(props.material.description).toContain(live);
     }
     // The radians exception is stated where the field is, not only in prose.
     expect(props.mesh.description).toContain('RADIANS');

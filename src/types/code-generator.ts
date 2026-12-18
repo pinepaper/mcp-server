@@ -5154,7 +5154,7 @@ export function world3dSpecColors<T>(spec: T): T {
 /** A light or material spec with hex colours (color, emissive, sheenColor) converted; an array is left exactly as given. */
 function world3dHexColor(spec: Record<string, unknown> | undefined): Record<string, unknown> {
   const out = { ...(spec ?? {}) };
-  for (const key of ['color', 'emissive', 'sheenColor']) {
+  for (const key of ['color', 'emissive', 'sheenColor', 'attenuationColor', 'specularColor']) {
     if (typeof out[key] === 'string') out[key] = world3dColor(out[key]);
   }
   return out;
@@ -17607,6 +17607,499 @@ ${needWorld}
     use: 'The maps stay in the studio. To put this surface on a world mesh, pass proceduralMaterial: ' + JSON.stringify(m.preset) + ' in add_cloth.' };
 })();`.trim();
 
+      // --- Three.js parity: hierarchy, morphs, procedural 3D / CSG / graphs ---
+      case 'reparent_node':
+        return `
+// World3D: reparent a scene-graph node
+(function() {
+  // @engine-methods reparentWorldNode
+  if (typeof app.reparentWorldNode !== 'function') { return { success: false, error: 'app.reparentWorldNode unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.reparentWorldNode(${S(input.nodeId)}, ${S(input.parentId ?? null)}, ${S(input.keepWorldTransform !== undefined ? { keepWorldTransform: input.keepWorldTransform } : {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'reparent failed' }; }
+  return Object.assign({ success: true, action: 'reparent_node' }, r);
+})();`.trim();
+
+      case 'get_node_matrix':
+        return `
+// World3D: read world-space 4x4 matrix
+(function() {
+  // @engine-methods getWorldNodeMatrix
+  if (typeof app.getWorldNodeMatrix !== 'function') { return { success: false, error: 'app.getWorldNodeMatrix unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const m = app.getWorldNodeMatrix(${S(input.nodeId)});
+  if (!m) { return { success: false, error: 'node not found: ' + ${S(input.nodeId)} }; }
+  return { success: true, nodeId: ${S(input.nodeId)}, matrix: ArrayBuffer.isView(m) ? Array.from(m) : m };
+})();`.trim();
+
+      case 'get_node_position':
+        return `
+// World3D: read world-space position
+(function() {
+  // @engine-methods getWorldNodePosition
+  if (typeof app.getWorldNodePosition !== 'function') { return { success: false, error: 'app.getWorldNodePosition unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const p = app.getWorldNodePosition(${S(input.nodeId)});
+  if (!p) { return { success: false, error: 'node not found: ' + ${S(input.nodeId)} }; }
+  return { success: true, nodeId: ${S(input.nodeId)}, position: ArrayBuffer.isView(p) ? Array.from(p) : p };
+})();`.trim();
+
+      case 'set_mesh_morph_weights':
+        return `
+// World3D: set morph target weights (up to 64 blendshapes)
+(function() {
+  // @engine-methods setWorldMeshMorphWeights
+  if (typeof app.setWorldMeshMorphWeights !== 'function') { return { success: false, error: 'app.setWorldMeshMorphWeights unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.setWorldMeshMorphWeights(${S(input.meshId)}, ${S(input.weights ?? [])});
+  if (r === false || (r && r.ok === false)) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to set morph weights' }; }
+  return Object.assign({ success: true, meshId: ${S(input.meshId)} }, r && typeof r === 'object' ? r : {});
+})();`.trim();
+
+      case 'add_geometry_graph':
+      case 'add_material_graph':
+      case 'add_text3d':
+      case 'add_csg':
+      case 'add_convex_hull': {
+        const MAP: Record<string, [string, unknown, string]> = {
+          add_geometry_graph: ['addWorldGeometryGraph', input.graph ?? {}, 'geometry graph'],
+          add_material_graph: ['addWorldMaterialGraph', input.graph ?? {}, 'material graph'],
+          add_text3d: ['addWorldText3D', input.text3d ?? {}, '3D text'],
+          add_csg: ['addWorldCSG', input.csg ?? {}, 'CSG boolean'],
+          add_convex_hull: ['addWorldConvexHull', input.convexHull ?? {}, 'convex hull'],
+        };
+        const [fn, spec, what] = MAP[input.action]!;
+        return `
+// World3D: ${what}
+(function() {
+  // @engine-methods addWorldGeometryGraph addWorldMaterialGraph addWorldText3D addWorldCSG addWorldConvexHull
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  ${WORLD3D_SLIM_JS}
+  let r;
+  try { r = app.${fn}(${S(spec)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the world refused the ${what}' }; }
+  const out = __slim(r, 0);
+  return Object.assign({ success: true, action: ${S(input.action)} }, out && typeof out === 'object' ? out : { result: out });
+})();`.trim();
+      }
+
+      // --- Controls -----------------------------------------------------------
+      case 'enable_orbit_controls':
+        return `
+// World3D: enable OrbitControls
+(function() {
+  // @engine-methods enableWorldOrbitControls
+  if (typeof app.enableWorldOrbitControls !== 'function') { return { success: false, error: 'app.enableWorldOrbitControls unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.enableWorldOrbitControls(${S(input.controls ?? {})});
+  if (r && r.ok === false) { return { success: false, error: r.error || r.reason || 'could not enable orbit controls' }; }
+  return Object.assign({ success: true, action: 'enable_orbit_controls' }, r && typeof r === 'object' ? r : {});
+})();`.trim();
+
+      case 'disable_orbit_controls':
+        return `
+// World3D: disable OrbitControls
+(function() {
+  // @engine-methods disableWorldOrbitControls
+  if (typeof app.disableWorldOrbitControls !== 'function') { return { success: false, error: 'app.disableWorldOrbitControls unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, disabled: !!app.disableWorldOrbitControls() };
+})();`.trim();
+
+      case 'attach_transform_controls':
+        return `
+// World3D: attach TransformControls gizmo
+(function() {
+  // @engine-methods attachWorldTransformControls
+  if (typeof app.attachWorldTransformControls !== 'function') { return { success: false, error: 'app.attachWorldTransformControls unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.attachWorldTransformControls(${S(input.nodeId || input.meshId)}, ${S(input.controls ?? {})});
+  if (r === false || (r && r.ok === false)) { return { success: false, error: (r && (r.error || r.reason)) || 'could not attach transform controls' }; }
+  return Object.assign({ success: true, action: 'attach_transform_controls' }, r && typeof r === 'object' ? r : {});
+})();`.trim();
+
+      case 'detach_transform_controls':
+        return `
+// World3D: detach TransformControls gizmo
+(function() {
+  // @engine-methods detachWorldTransformControls
+  if (typeof app.detachWorldTransformControls !== 'function') { return { success: false, error: 'app.detachWorldTransformControls unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, detached: !!app.detachWorldTransformControls() };
+})();`.trim();
+
+      case 'set_transform_mode':
+        return `
+// World3D: set TransformControls mode
+(function() {
+  // @engine-methods setWorldTransformMode
+  if (typeof app.setWorldTransformMode !== 'function') { return { success: false, error: 'app.setWorldTransformMode unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.setWorldTransformMode(${S(input.transformMode)});
+  if (r === false || (r && r.ok === false)) { return { success: false, error: (r && (r.error || r.reason)) || 'invalid transform mode' }; }
+  return { success: true, mode: ${S(input.transformMode)} };
+})();`.trim();
+
+      // --- Scale & XR: LOD, chunked terrain, instanced meshes, WebXR ---------
+      case 'add_lod':
+        return `
+// World3D: add LOD controller
+(function() {
+  // @engine-methods addWorldLOD
+  if (typeof app.addWorldLOD !== 'function') { return { success: false, error: 'app.addWorldLOD unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.addWorldLOD(${S(input.id)}, ${S(input.lod ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to add LOD' }; }
+  return Object.assign({ success: true, action: 'add_lod' }, r);
+})();`.trim();
+
+      case 'add_lod_level':
+        return `
+// World3D: add LOD level
+(function() {
+  // @engine-methods addWorldLODLevel
+  if (typeof app.addWorldLODLevel !== 'function') { return { success: false, error: 'app.addWorldLODLevel unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.addWorldLODLevel(${S(input.id)}, ${S(input.nodeId || input.meshId)}, ${S(input.distance ?? 0)}, ${S(input.hysteresis ?? 0)});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to add LOD level' }; }
+  return Object.assign({ success: true, action: 'add_lod_level' }, r);
+})();`.trim();
+
+      case 'remove_lod':
+        return `
+// World3D: remove LOD controller
+(function() {
+  // @engine-methods removeWorldLOD
+  if (typeof app.removeWorldLOD !== 'function') { return { success: false, error: 'app.removeWorldLOD unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldLOD(${S(input.id)}) };
+})();`.trim();
+
+      case 'list_lods':
+        return `
+// World3D: list LOD controllers
+(function() {
+  // @engine-methods listWorldLODs
+  if (typeof app.listWorldLODs !== 'function') { return { success: false, error: 'app.listWorldLODs unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, lods: app.listWorldLODs() };
+})();`.trim();
+
+      case 'update_lods':
+        return `
+// World3D: update LOD visibility thresholds
+(function() {
+  // @engine-methods updateWorldLODs
+  if (typeof app.updateWorldLODs !== 'function') { return { success: false, error: 'app.updateWorldLODs unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  return { success: true, updated: app.updateWorldLODs(${S(input.cameraPos ?? null)}) };
+})();`.trim();
+
+      case 'enable_chunked_terrain':
+        return `
+// World3D: enable streaming ChunkedTerrain
+(function() {
+  // @engine-methods enableWorldChunkedTerrain
+  if (typeof app.enableWorldChunkedTerrain !== 'function') { return { success: false, error: 'app.enableWorldChunkedTerrain unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.enableWorldChunkedTerrain(${S(input.terrain ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to enable chunked terrain' }; }
+  return Object.assign({ success: true, action: 'enable_chunked_terrain' }, r);
+})();`.trim();
+
+      case 'disable_chunked_terrain':
+        return `
+// World3D: disable streaming ChunkedTerrain
+(function() {
+  // @engine-methods disableWorldChunkedTerrain
+  if (typeof app.disableWorldChunkedTerrain !== 'function') { return { success: false, error: 'app.disableWorldChunkedTerrain unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return Object.assign({ success: true, action: 'disable_chunked_terrain' }, app.disableWorldChunkedTerrain() || {});
+})();`.trim();
+
+      case 'chunked_terrain_status':
+        return `
+// World3D: ChunkedTerrain status
+(function() {
+  // @engine-methods getWorldChunkedTerrainStatus
+  if (typeof app.getWorldChunkedTerrainStatus !== 'function') { return { success: false, error: 'app.getWorldChunkedTerrainStatus unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return Object.assign({ success: true }, app.getWorldChunkedTerrainStatus() || {});
+})();`.trim();
+
+      case 'add_instanced_mesh':
+        return `
+// World3D: add InstancedMesh
+(function() {
+  // @engine-methods addWorldInstancedMesh
+  if (typeof app.addWorldInstancedMesh !== 'function') { return { success: false, error: 'app.addWorldInstancedMesh unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  ${WORLD3D_SLIM_JS}
+  const r = app.addWorldInstancedMesh(${S(input.id)}, ${S(input.instancedMesh ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to add instanced mesh' }; }
+  return Object.assign({ success: true, action: 'add_instanced_mesh' }, __slim(r, 0));
+})();`.trim();
+
+      case 'list_instanced_meshes':
+        return `
+// World3D: list InstancedMeshes
+(function() {
+  // @engine-methods listWorldInstancedMeshes
+  if (typeof app.listWorldInstancedMeshes !== 'function') { return { success: false, error: 'app.listWorldInstancedMeshes unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  ${WORLD3D_SLIM_JS}
+  return { success: true, instancedMeshes: __slim(app.listWorldInstancedMeshes() || [], 0) };
+})();`.trim();
+
+      case 'xr_status':
+        return `
+// World3D: WebXR status
+(function() {
+  // @engine-methods getWorldXRStatus
+  if (typeof app.getWorldXRStatus !== 'function') { return { success: false, error: 'app.getWorldXRStatus unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return Object.assign({ success: true }, app.getWorldXRStatus() || {});
+})();`.trim();
+
+      case 'enable_xr':
+        return `
+// World3D: toggle WebXR support
+(function() {
+  // @engine-methods enableWorldXR getWorldXRStatus
+  if (typeof app.enableWorldXR !== 'function') { return { success: false, error: 'app.enableWorldXR unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  const enabled = !!app.enableWorldXR(${S(input.enabled !== false)});
+  return { success: true, enabled, ...(typeof app.getWorldXRStatus === 'function' ? { status: app.getWorldXRStatus() } : {}) };
+})();`.trim();
+
+      // --- Multi-pass render graph, textures, ShaderMaterial, ThreeCompat ----
+      case 'create_render_target':
+        return `
+// World3D: create WebGLRenderTarget
+(function() {
+  // @engine-methods createWorldRenderTarget
+  if (typeof app.createWorldRenderTarget !== 'function') { return { success: false, error: 'app.createWorldRenderTarget unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.createWorldRenderTarget(${S(input.id)}, ${S(input.renderTarget ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to create render target' }; }
+  const rt = r.renderTarget && typeof r.renderTarget.toJSON === 'function' ? r.renderTarget.toJSON() : { id: r.id };
+  return { success: true, id: r.id, renderTarget: rt };
+})();`.trim();
+
+      case 'remove_render_target':
+        return `
+// World3D: remove WebGLRenderTarget
+(function() {
+  // @engine-methods removeWorldRenderTarget
+  if (typeof app.removeWorldRenderTarget !== 'function') { return { success: false, error: 'app.removeWorldRenderTarget unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldRenderTarget(${S(input.id)}) };
+})();`.trim();
+
+      case 'list_render_targets':
+        return `
+// World3D: list WebGLRenderTargets
+(function() {
+  // @engine-methods listWorldRenderTargets
+  if (typeof app.listWorldRenderTargets !== 'function') { return { success: false, error: 'app.listWorldRenderTargets unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, renderTargets: app.listWorldRenderTargets() || [] };
+})();`.trim();
+
+      case 'add_render_pass':
+      case 'add_scene_pass':
+      case 'add_simulation_pass':
+      case 'add_bloom_pass': {
+        const PASS_FN: Record<string, string> = {
+          add_render_pass: 'addWorldRenderPass',
+          add_scene_pass: 'addWorldScenePass',
+          add_simulation_pass: 'addWorldSimulationPass',
+          add_bloom_pass: 'addWorldBloomPass',
+        };
+        const fn = PASS_FN[input.action]!;
+        return `
+// World3D: ${input.action}
+(function() {
+  // @engine-methods addWorldRenderPass addWorldScenePass addWorldSimulationPass addWorldBloomPass
+  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.${fn}(${S(input.id)}, ${S(input.renderPass ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to add render pass' }; }
+  return { success: true, id: r.id, pass: r.pass };
+})();`.trim();
+      }
+
+      case 'remove_render_pass':
+        return `
+// World3D: remove render pass
+(function() {
+  // @engine-methods removeWorldRenderPass
+  if (typeof app.removeWorldRenderPass !== 'function') { return { success: false, error: 'app.removeWorldRenderPass unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldRenderPass(${S(input.id)}) };
+})();`.trim();
+
+      case 'list_render_passes':
+        return `
+// World3D: list render passes
+(function() {
+  // @engine-methods listWorldRenderPasses
+  if (typeof app.listWorldRenderPasses !== 'function') { return { success: false, error: 'app.listWorldRenderPasses unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, renderPasses: app.listWorldRenderPasses() || [] };
+})();`.trim();
+
+      case 'set_render_pipeline_mode':
+        return `
+// World3D: switch render pipeline mode
+(function() {
+  // @engine-methods setWorldRenderPipelineMode
+  if (typeof app.setWorldRenderPipelineMode !== 'function') { return { success: false, error: 'app.setWorldRenderPipelineMode unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.setWorldRenderPipelineMode(${S(input.pipelineMode)});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'invalid pipeline mode' }; }
+  return { success: true, mode: r.mode };
+})();`.trim();
+
+      case 'register_texture':
+        return `
+// World3D: register texture (DataTexture or CanvasTexture)
+(function() {
+  // @engine-methods registerWorldTexture
+  if (typeof app.registerWorldTexture !== 'function') { return { success: false, error: 'app.registerWorldTexture unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const __tSpec = ${S(input.texture ?? {})};
+  if (Array.isArray(__tSpec.data)) __tSpec.data = new Uint8Array(__tSpec.data);
+  const r = app.registerWorldTexture(${S(input.id)}, __tSpec);
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to register texture' }; }
+  return { success: true, id: r.id, texture: r.texture };
+})();`.trim();
+
+      case 'remove_texture':
+        return `
+// World3D: remove texture
+(function() {
+  // @engine-methods removeWorldTexture
+  if (typeof app.removeWorldTexture !== 'function') { return { success: false, error: 'app.removeWorldTexture unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldTexture(${S(input.id)}) };
+})();`.trim();
+
+      case 'list_textures':
+        return `
+// World3D: list registered textures
+(function() {
+  // @engine-methods listWorldTextures
+  if (typeof app.listWorldTextures !== 'function') { return { success: false, error: 'app.listWorldTextures unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, textures: app.listWorldTextures() || [] };
+})();`.trim();
+
+      case 'register_shader_material':
+        return `
+// World3D: register GLSL ShaderMaterial
+(function() {
+  // @engine-methods registerWorldShaderMaterial
+  if (typeof app.registerWorldShaderMaterial !== 'function') { return { success: false, error: 'app.registerWorldShaderMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.registerWorldShaderMaterial(${S(input.id)}, ${S(input.shaderMaterial ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to register shader material' }; }
+  return { success: true, id: r.id, material: r.material };
+})();`.trim();
+
+      case 'remove_shader_material':
+        return `
+// World3D: remove ShaderMaterial
+(function() {
+  // @engine-methods removeWorldShaderMaterial
+  if (typeof app.removeWorldShaderMaterial !== 'function') { return { success: false, error: 'app.removeWorldShaderMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldShaderMaterial(${S(input.id)}) };
+})();`.trim();
+
+      case 'list_shader_materials':
+        return `
+// World3D: list registered ShaderMaterials
+(function() {
+  // @engine-methods listWorldShaderMaterials
+  if (typeof app.listWorldShaderMaterials !== 'function') { return { success: false, error: 'app.listWorldShaderMaterials unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, materials: app.listWorldShaderMaterials() || [] };
+})();`.trim();
+
+      case 'add_three_mesh': {
+        const spec = (input.threeMesh ?? {}) as Record<string, unknown>;
+        const { geometry, material, ...opts } = spec;
+        return `
+// World3D: add ThreeCompat mesh
+(function() {
+  // @engine-methods addWorldThreeMesh
+  if (typeof app.addWorldThreeMesh !== 'function') { return { success: false, error: 'app.addWorldThreeMesh unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  ${WORLD3D_SLIM_JS}
+  let r;
+  try { r = app.addWorldThreeMesh(${S(input.id)}, ${S(geometry ?? {})}, ${S(material ?? {})}, ${S(opts)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to add ThreeCompat mesh' }; }
+  return Object.assign({ success: true, id: ${S(input.id)} }, __slim(r, 0));
+})();`.trim();
+      }
+
+      case 'update_mesh_attribute':
+        return `
+// World3D: update vertex attribute buffer on a custom mesh
+(function() {
+  // @engine-methods updateWorldMeshAttribute
+  if (typeof app.updateWorldMeshAttribute !== 'function') { return { success: false, error: 'app.updateWorldMeshAttribute unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const ok = !!app.updateWorldMeshAttribute(${S(input.meshId || input.id)}, ${S(input.attrName)}, new Float32Array(${S(input.attrData ?? [])}));
+  return { success: ok, meshId: ${S(input.meshId || input.id)}, attrName: ${S(input.attrName)} };
+})();`.trim();
+
+      // --- 2D <-> 3D Portal Compositor & Capability Discovery ---------------
+      case 'set_portal_mask':
+        return `
+// World3D: configure 2D <-> 3D portal mask compositor
+(function() {
+  // @engine-methods setWorldPortalMask
+  if (typeof app.setWorldPortalMask !== 'function') { return { success: false, error: 'app.setWorldPortalMask unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.setWorldPortalMask(${S(input.portalMask ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to set portal mask' }; }
+  return { success: true, portal: r.portal };
+})();`.trim();
+
+      case 'update_portal_mask':
+        return `
+// World3D: update 2D <-> 3D portal mask compositor
+(function() {
+  // @engine-methods updateWorldPortalMask
+  if (typeof app.updateWorldPortalMask !== 'function') { return { success: false, error: 'app.updateWorldPortalMask unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${needWorld}
+  const r = app.updateWorldPortalMask(${S(input.portalMask ?? {})});
+  if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'failed to update portal mask' }; }
+  return { success: true, portal: r.portal };
+})();`.trim();
+
+      case 'remove_portal_mask':
+        return `
+// World3D: remove 2D <-> 3D portal mask compositor
+(function() {
+  // @engine-methods removeWorldPortalMask
+  if (typeof app.removeWorldPortalMask !== 'function') { return { success: false, error: 'app.removeWorldPortalMask unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, removed: !!app.removeWorldPortalMask() };
+})();`.trim();
+
+      case 'get_portal_mask':
+        return `
+// World3D: get 2D <-> 3D portal mask state
+(function() {
+  // @engine-methods getWorldPortalMask
+  if (typeof app.getWorldPortalMask !== 'function') { return { success: false, error: 'app.getWorldPortalMask unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+  return { success: true, portal: app.getWorldPortalMask() };
+})();`.trim();
+
+      case 'list_world_capabilities':
+        return `
+// World3D: discover supported geometry, presets, postFX, controls, scale, Three.js parity & multi-pass capabilities
+(function() {
+  // @engine-methods listWorldGeometryTypes listWorldPresets listWorldPostFX listWorldControls listWorldScale listWorldThreeParity listWorldMultiPass
+  const call = function (name) { return typeof app[name] === 'function' ? app[name]() : []; };
+  return {
+    success: true,
+    geometryTypes: call('listWorldGeometryTypes'),
+    presets: call('listWorldPresets'),
+    postFX: call('listWorldPostFX'),
+    controls: call('listWorldControls'),
+    scale: call('listWorldScale'),
+    threeParity: call('listWorldThreeParity'),
+    multiPass: call('listWorldMultiPass'),
+  };
+})();`.trim();
+
       // --- Import -----------------------------------------------------------
       // Both importers THROW when there is no world, so both are guarded ahead.
       case 'import_obj':
@@ -18190,13 +18683,12 @@ ${guard('importLottie')}
 
       case 'export_glb':
         return `
-// Interchange: GLB of the perspective 3D objects
+// Interchange: GLB of perspective 3D objects or World3D meshes
 (async function() {
 ${guard('exportGLB')}
-  // exportGLB warns and bails when nothing perspective exists. The warning is
-  // stripped in production, so the precondition is checked here instead.
-  const has3d = app._initialized && app._initialized.has && app._initialized.has('threeD');
-  if (!has3d) { return { success: false, error: 'no perspective objects to export — create one with createObject3D first' }; }
+  const has3d = (app._initialized && app._initialized.has && app._initialized.has('threeD')) || !!app._world3d;
+  if (!has3d) { return { success: false, error: 'no 3D objects or World3D meshes to export — create one with createObject3D or pinepaper_world3d first' }; }
+  if (typeof app.ensureHeavyModules === 'function') { try { await app.ensureHeavyModules(); } catch (_) { /* checked below */ } }
   ${TO_DATA_URL_JS}
   const out = await app.exportGLB(${opts});
   if (!out) { return { success: false, error: 'GLB export produced nothing' }; }
