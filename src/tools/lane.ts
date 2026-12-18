@@ -172,6 +172,7 @@ Tips: NEVER add unrequested titles/text; set_background/fillColor take "#rrggbb"
             bitDepth: { type: 'number' },
             outputPath: { type: 'string' },
             contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+        contactSheetOnly: { type: 'boolean' },
           },
           additionalProperties: true,
         },
@@ -225,7 +226,7 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
     inputSchema: {
       type: 'object',
       properties: {
-        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf'] },
+        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf', 'sheet'] },
         platform: { type: 'string', enum: ['auto', '4k', 'youtube', 'instagram'] },
         resolution: { type: 'string', enum: ['720p', '1080p', '1440p', '4k'] },
         scale: { type: 'number' },
@@ -237,6 +238,7 @@ Video needs format, duration (duration defaults to 5 s), fps: {"format":"mp4","d
         perScene: { type: 'boolean' },
         outputPath: { type: 'string' },
         contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+        contactSheetOnly: { type: 'boolean' },
       },
       required: ['format'],
     },
@@ -340,7 +342,7 @@ export const STARTER_INSTRUCTIONS: string = `PinePaper Studio, starter profile: 
 ORDER OF WORK:
 1. pinepaper_agent_batch_execute: ONE call with the canvas size, the background, every item, their keyframes and any relations.
 2. pinepaper_lint_scene: check the scene before exporting (text running off the frame, unrelated items).
-3. pinepaper_agent_export: format, duration and fps for a video. It returns the file path and the file's sha256 (a small SVG comes back inline).
+3. pinepaper_agent_export: format, duration and fps for a video. It returns the file path and the file's sha256 (SVG is saved to a file like other formats).
 Use pinepaper_keyframe_animate to re-key one item afterwards, and pinepaper_pattern to move many named items with one declaration.
 MOTION THAT IS A FUNCTION OF TIME (a bob, a pulse, a sweep, a wave) is a time_expression relation op in the batch, not hundreds of keys.
 

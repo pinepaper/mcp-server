@@ -186,11 +186,11 @@ describe('wav reaches the file, not the response body', () => {
     // is the same bug.
     // png/jpg/webp: a 59 KB PNG is ~79k characters of base64, under the size
     // threshold and over a client's token limit, so size cannot decide it.
-    for (const f of ['mp4', 'webm', 'gif', 'pdf', 'wav', 'png', 'jpg', 'webp']) {
+    // svg too: an inline SVG put the whole document in the reply twice (text and structured), and outputPath was
+    // never applied to it.
+    for (const f of ['mp4', 'webm', 'gif', 'pdf', 'wav', 'png', 'jpg', 'webp', 'svg']) {
       expect(ALWAYS_SAVE_FORMATS.has(f), `${f} would be returned inline`).toBe(true);
     }
-    // And svg stays out: it is text, and small enough to read in place.
-    expect(ALWAYS_SAVE_FORMATS.has('svg')).toBe(false);
   });
 
   it('gets a .wav extension rather than falling through to the raw format', () => {

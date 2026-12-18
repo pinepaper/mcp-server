@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main 6b51c0fc1e9f4f3d74e4e42a3fc1ae4e16c49f05
+ * Source: FxTool origin/main 80dafa5a1235de85f0a7e8954df14068b0abf50b
  *   js/PinePaper.js + 5 shape modules
- * sha256: 5bb3b334c252aff6
+ * sha256: 1f320c4e699a0a86
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so
@@ -20,6 +20,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   '_ppColorRefused',
   'alias',
   'alignment',
+  'ambientHold',
   'anchor',
   'angle',
   'angles',
@@ -44,9 +45,11 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'dataURL',
   'dir',
   'direction',
+  'feather',
   'fillColor',
   'fillOpacity',
   'fit',
+  'flap',
   'fontFamily',
   'fontSize',
   'fontStyle',
@@ -71,6 +74,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'letterSpacing',
   'lifetime',
   'lineHeight',
+  'minVisibleChars',
   'monoline',
   'motionBlur',
   'name',
@@ -84,8 +88,10 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'radius',
   'radius1',
   'radius2',
+  'reflect',
   'relationBehavior',
   'relight',
+  'revealMode',
   'rgbSplit',
   'rotation',
   'scale',
@@ -104,6 +110,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'size',
   'smooth',
   'smoothing',
+  'softHalo',
   'soundSpec',
   'spacing',
   'speed',
@@ -115,6 +122,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'strokeJoin',
   'strokePosition',
   'strokeWidth',
+  'sustain',
   'tailDirection',
   'tailSize',
   'targetActor',
@@ -127,8 +135,14 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'timeOffset',
   'to',
   'ttl',
+  'typewriterOnce',
+  'typewriterOptions',
+  'typewriterSpeed',
   'visible',
+  'waterReflect',
   'width',
+  'wingFlap',
+  'wordSnap',
   'wordSpacing',
   'x',
   'y',
@@ -169,6 +183,7 @@ export const NORMALIZE_PARAM_READS: readonly string[] = Object.freeze([
  */
 export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'alias',
+  'ambientHold',
   'anchor',
   'animPivot',
   'animationIntensity',
@@ -186,6 +201,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'dashArray',
   'dashOffset',
   'direction',
+  'feather',
   'fillColor',
   'fillOpacity',
   'fit',
@@ -214,6 +230,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'paintedMedium',
   'palette',
   'pathData',
+  'reflect',
   'relationBehavior',
   'relight',
   'rgbSplit',
@@ -227,12 +244,14 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'shadowColor',
   'shadowOffset',
   'smoothing',
+  'softHalo',
   'src',
   'staggerDelay',
   'stepTiming',
   'strokeColor',
   'strokePosition',
   'strokeWidth',
+  'sustain',
   'textAlign',
   'textColor',
   'textDecoration',
@@ -244,6 +263,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'trimStart',
   'ttl',
   'visible',
+  'waterReflect',
   'width',
   'wordSpacing',
   'x',

@@ -39,6 +39,14 @@ const MODIFY_NOT_PROPERTIES = new Set(['type', 'itemId', 'properties', 'position
 type Op = Record<string, unknown>;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
+const ITEM_TYPE_ALIAS_OPS = new Set(['create', 'create_many', 'ring', 'grid', 'orbit']);
+
+export const ITEM_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  rect: 'rectangle',
+  rounded_rect: 'rectangle',
+  roundedRect: 'rectangle',
+});
+
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
@@ -55,6 +63,15 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       renamed.push(`${at}.${from} → ${to}`);
     };
     for (const [from, to] of Object.entries(BATCH_OP_RENAMES[type] ?? {})) move(from, to);
+
+    if (ITEM_TYPE_ALIAS_OPS.has(type) && typeof op.itemType === 'string') {
+      const mapped = ITEM_TYPE_ALIASES[op.itemType];
+      if (mapped) {
+        const orig = op.itemType;
+        op.itemType = mapped;
+        renamed.push(`${at}.itemType "${orig}" → "${mapped}"`);
+      }
+    }
 
     // A `_` key in a relation's parameters is the studio's working state, never a parameter (the engine drops them all at
     // its own save boundary). An update op writes what it is given into the live relation, and the engine only fills an
