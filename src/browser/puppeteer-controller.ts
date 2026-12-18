@@ -800,7 +800,18 @@ async function loadPuppeteer(): Promise<{
   }
   if (full) {
     return {
-      launch: (opts) => full.mod.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : {}) }),
+      launch: async (opts) => {
+        try {
+          return await full.mod.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : {}) });
+        } catch (e) {
+          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          // A puppeteer upgrade moves the browser build it looks for; until that build is downloaded, every launch
+          // fails, so name the command that fetches it.
+          throw new Error(explicitExe
+            ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
+            : `The canvas tools could not start puppeteer's browser (${why}). Run \`npx puppeteer browsers install chrome-headless-shell\` to download the build puppeteer${full.version ? ' ' + full.version : ''} expects, install Google Chrome, or set PINEPAPER_CHROME_PATH, then retry.`);
+        }
+      },
       connect: (opts) => full.mod.default.connect(opts),
     };
   }

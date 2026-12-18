@@ -194,3 +194,69 @@ describe('the figure, not its centre, is checked against the frame (including wh
     expect(r.warnings!.join(' ')).not.toContain('with the default');
   });
 });
+
+describe('choreograph gap-glide, cross-call flush handoff, overlap guard & timing disclosures', () => {
+  const BALL = { x: 200, y: 760, w: 80, h: 80, sx: 1, sy: 1, rot: 0 };
+  const FRAME = { x: 0, y: 0, width: 1920, height: 1080 };
+  function fakeApp(prev: Array<Record<string, any>> = []) {
+    const item: Record<string, any> = { position: { x: 200, y: 760 }, bounds: { width: 80, height: 80 }, scaling: { x: 1, y: 1 }, rotation: 0, data: { keyframes: prev.slice() } };
+    return {
+      item,
+      getItemById: (id: string) => (id === 'item_1' ? item : null),
+      getCanvasSize: () => ({ width: 1920, height: 1080 }),
+      addAnimation: (_id: string, keys: Array<Record<string, any>>, opts?: { mode?: string }) => {
+        if (opts?.mode === 'merge') {
+          const byT = new Map<number, Record<string, any>>();
+          for (const k of item.data.keyframes) byT.set(k.time, k);
+          for (const k of keys) byT.set(k.time, k);
+          item.data.keyframes = [...byT.values()].sort((a, b) => a.time - b.time);
+        } else {
+          item.data.keyframes = item.data.keyframes.concat(keys);
+        }
+      },
+    };
+  }
+  const run = (input: unknown, app: Record<string, any>) => {
+    const code = codeGenerator.generateChoreograph(ChoreographInputSchema.parse(input));
+    return new Function('app', `return ${code.replace(/^(\s*\/\/.*\n)+/, '')}`)(app) as Record<string, any>;
+  };
+
+  it('uses hold easing on same-call enter/drop after an inter-beat gap so it does not glide across the gap', () => {
+    const r = compileChoreography(BALL, FRAME, [
+      { at: 0, verb: 'hop', duration: 0.7, to: [960, 760] },
+      { at: 2.7, verb: 'enter', from: 'left', duration: 0.8, to: [960, 760] },
+    ]);
+    const enterStart = r.keyframes!.find((k) => Math.abs(k.time - 2.7) < 1e-3)!;
+    expect(enterStart.easing).toBe('hold');
+  });
+
+  it('offsets cross-call flush handoff to +0.001s with hold easing so roll ending key is never overwritten', () => {
+    const app = fakeApp();
+    const r1 = run({ itemId: 'item_1', beats: [{ at: 0, verb: 'roll', duration: 4, to: [960, 760] }] }, app);
+    expect(r1.success).toBe(true);
+    const r2 = run({ itemId: 'item_1', beats: [{ at: 4, verb: 'enter', from: 'left', duration: 0.8, to: [500, 760] }] }, app);
+    expect(r2.success).toBe(true);
+    const at4 = app.item.data.keyframes.find((k: { time: number }) => k.time === 4);
+    const at4001 = app.item.data.keyframes.find((k: { time: number }) => k.time === 4.001);
+    expect(at4.properties.x).toBe(960);
+    expect(at4001.easing).toBe('hold');
+    expect(at4001.properties.x).toBeLessThan(0);
+  });
+
+  it('refuses cross-call overlapping beats without stranding the actor', () => {
+    const app = fakeApp();
+    expect(run({ itemId: 'item_1', beats: [{ at: 0, verb: 'hop', duration: 1, to: [600, 760] }] }, app).success).toBe(true);
+    const countBefore = app.item.data.keyframes.length;
+    const overlap = run({ itemId: 'item_1', beats: [{ at: 0.5, verb: 'squash' }] }, app);
+    expect(overlap.success).toBe(false);
+    expect(overlap.error).toContain('overlapping the existing track');
+    expect(app.item.data.keyframes.length).toBe(countBefore);
+  });
+
+  it('discloses bounce +0.22s settle and peek 2*duration+hold span when duration is given', () => {
+    const b = compileChoreography(BALL, FRAME, [{ at: 0, verb: 'bounce', duration: 1 }]);
+    expect(b.warnings!.some((w) => w.includes('settles 0.22 s after duration 1 s'))).toBe(true);
+    const p = compileChoreography(BALL, FRAME, [{ at: 0, verb: 'peek', duration: 2, hold: 1 }]);
+    expect(p.warnings!.some((w) => w.includes('occupying 5 s total'))).toBe(true);
+  });
+});

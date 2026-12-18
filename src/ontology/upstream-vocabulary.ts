@@ -4,9 +4,9 @@
  * FxTool's ITEM_TYPE_MAP and type classes (anchor, description, parentType,
  * mcpTool, mcpAction), read from the loaded module.
  *
- * Source: FxTool origin/main 04fd530b774c0fe74f7e018369d97afc2ad91814
+ * Source: FxTool origin/main 80dafa5a1235de85f0a7e8954df14068b0abf50b
  *   js/ontology/Vocabulary.js
- * sha256: 9e919102ea105056
+ * sha256: f342fa5f870ba9a3
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -85,6 +85,8 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
   "unclassified": "pp:Unclassified",
   "video": "pp:VideoClip",
   "voronoiraster": "pp:VoronoiField",
+  "world-bloom-pass": "pp:BloomPass",
+  "world-buffer-geometry": "pp:BufferGeometry",
   "world-camera": "pp:WorldCamera",
   "world-character": "pp:WorldCharacter",
   "world-environment": "pp:WorldEnvironment",
@@ -95,7 +97,16 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
   "world-material-graph": "pp:MaterialShaderGraph",
   "world-mesh": "pp:ShaderMesh",
   "world-object": "pp:WorldObject",
-  "world-postfx": "pp:PostFXStack"
+  "world-portal-mask": "pp:PortalMask",
+  "world-postfx": "pp:PostFXStack",
+  "world-render-pass": "pp:RenderPass",
+  "world-render-target": "pp:RenderTarget",
+  "world-scene-pass": "pp:ScenePass",
+  "world-shader-material": "pp:ShaderMaterial",
+  "world-simulation-pass": "pp:SimulationPass",
+  "world-sphere-geometry": "pp:SphereGeometry",
+  "world-texture": "pp:Texture",
+  "world-tube-geometry": "pp:TubeGeometry"
 });
 
 export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.freeze({
@@ -161,6 +172,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Rectangular extent mark (bar, column, histogram bin) Length from a common baseline is the most accurately-read encoding there is, which is why bars beat pie for comparison. The baseline must be zero or the lengths lie.",
     "parentType": "pp:MarkType"
   },
+  "pp:BloomPass": {
+    "anchor": null,
+    "description": "Three.js UnrealBloomPass-aligned multi-stage separable HDR Bloom and ACES filmic tone-mapping post-processing pass for World3D optical caustics and specular halation.",
+    "parentType": "pp:RenderPass"
+  },
   "pp:BlueprintPass": {
     "anchor": null,
     "description": "Technical CAD and architectural blueprint render pass combining depth-normal Sobel edges, ink contour weights, and grid paper.",
@@ -200,6 +216,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:ScatterPlot",
     "mcpTool": "pinepaper_create_chart",
     "mcpAction": "create"
+  },
+  "pp:BufferGeometry": {
+    "anchor": null,
+    "description": "Three.js-compatible multi-attribute BufferGeometry container supporting arbitrary named Float32Array attributes, dynamic vertex updates, CatmullRomCurve3 lofts, ribbons, tubes, spheres, and lathes.",
+    "parentType": "pp:ShaderMesh"
   },
   "pp:BumpNormalNode": {
     "anchor": null,
@@ -285,6 +306,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": null,
     "description": "A renowned, instrument-agnostic frequency-ratio pattern (major, minor, dom7, maj7, min7, sus2/4, dim, aug, power) named over a root note; expands deterministically to N pp:Tone partials. \"Name it, the engine computes the frequencies\" — a weak model supplies root+kind, not Hz.",
     "parentType": "pp:Sound"
+  },
+  "pp:ChunkedTerrain": {
+    "anchor": null,
+    "description": "Infinite streaming chunk terrain sharing WorldTerrain fbm height evaluation across seam-free chunk boundaries with distance-ring LOD segmentation and unbounded actor traversal.",
+    "parentType": "pp:WorldTerrain"
   },
   "pp:Circle": {
     "anchor": "wd:Q17278",
@@ -655,6 +681,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Instancing distribution node generating stride-6 GPU instance matrices across grids, circles, spirals, Fibonacci spheres, or mesh vertices.",
     "parentType": "pp:GeometryNode"
   },
+  "pp:InstancedMesh": {
+    "anchor": null,
+    "description": "Three.js-aligned InstancedMesh controller exposing setMatrixAt, getMatrixAt, setColorAt, count, and needsUpdate backed by a single GPU instanced draw call in World3D.",
+    "parentType": "pp:ShaderMesh"
+  },
   "pp:IntroScene": {
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured for title reveals, openers, and intro presentation hooks.",
@@ -671,6 +702,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": null,
     "description": "Interactive time-series kinematics chart displaying position, velocity, and acceleration curves synchronized with 3D world playback.",
     "parentType": "pp:CanvasElement"
+  },
+  "pp:LOD": {
+    "anchor": null,
+    "description": "Three.js-aligned Level-of-Detail (LOD) controller selecting mesh detail levels by camera distance with hysteresis to prevent popping and automatic per-frame updates.",
+    "parentType": "pp:WorldObject"
   },
   "pp:LayeredSeries": {
     "description": "Series overlaid with transparency Preserves each series' own baseline, but overlapping fills obscure one another; best with two or three.",
@@ -738,12 +774,12 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:MeshModifierNode": {
     "anchor": null,
-    "description": "Procedural mesh modifier node in GeometryNodes (Transform, Join, ShadeSmooth, Subdivide, Bevel, Displace, Bend, Taper, Twist, Mirror, Linear/Radial/Grid Arrays).",
+    "description": "Procedural mesh modifier node in GeometryNodes (Transform, Join, ShadeSmooth, Subdivide, Bevel, Displace, Bend, Taper, Twist, Mirror, Linear/Radial/Grid Arrays, CSGBoolean, ConvexHull).",
     "parentType": "pp:GeometryNode"
   },
   "pp:MeshPrimitiveNode": {
     "anchor": null,
-    "description": "Parametric 3D mesh generator node in GeometryNodes (Box, Sphere, Icosphere, Cylinder, Cone, Torus, TorusKnot, Capsule, Plane, Ring, Tube, Lathe, Extrude, Loft).",
+    "description": "Parametric 3D mesh generator node in GeometryNodes (Box, Sphere, Icosphere, Cylinder, Cone, Torus, TorusKnot, Capsule, Plane, Ring, Tube, Lathe, Extrude, Loft, Text3D).",
     "parentType": "pp:GeometryNode"
   },
   "pp:MotionScene": {
@@ -882,6 +918,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:CanvasShape",
     "mcpTool": "pinepaper_create_item"
   },
+  "pp:PortalMask": {
+    "anchor": null,
+    "description": "2D-to-3D smooth-union metaball optical portal uniting 2D canvas ink and vector artwork with World3D refracted living geometry, directional contact shadows, and animated water caustics.",
+    "parentType": "pp:RenderPass"
+  },
   "pp:Pose": {
     "anchor": null,
     "description": "Named bone-angle map saved on a skeleton, addressable by id. Multiple poses per skeleton form a pose library.",
@@ -902,7 +943,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:PostFXStack": {
     "anchor": null,
-    "description": "Linear HDR RGBA16F WebGL2 post-processing pipeline featuring SSAO contact ambient occlusion, 3-stage Gaussian bloom, depth of field, ACES Filmic tone mapping, and FXAA 3.11.",
+    "description": "Linear HDR RGBA16F WebGL2 post-processing pipeline featuring SSAO contact ambient occlusion, 3-stage Gaussian bloom, depth of field, selectable toneMapping (ACES Filmic, AgX, Reinhard, linear), and FXAA 3.11.",
     "parentType": "pp:CanvasElement"
   },
   "pp:Precomp": {
@@ -969,6 +1010,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Show correlation between variables (how do they relate?) Favours scatter plots. Beware of implying causation from a visible correlation — the chart cannot distinguish them.",
     "parentType": "pp:AnalyticalTask"
   },
+  "pp:RenderPass": {
+    "anchor": null,
+    "description": "Ordered custom fullscreen GLSL ES 3.00 post-processing or shader pass reading named RenderTargets, Paper2D, or World3D textures with Three.js-familiar uniforms.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:RenderTarget": {
+    "anchor": null,
+    "description": "Three.js WebGLRenderTarget-aligned offscreen GPU framebuffer texture (width, height, float/clamp options) for multi-pass World3D shading and refraction.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:RevoluteJoint": {
     "anchor": null,
     "description": "Hinge joint — bodies pivot around a shared anchor point with optional motor and angle limits.",
@@ -1002,6 +1053,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Single scheduled action inside a pp:SceneScript. Concrete subtypes are the composable character verbs (move/jump/crouch/idle/custom). All actions accept a duration (seconds) at the SceneScript level controlling how long they remain active.",
     "parentType": "pp:Concept"
   },
+  "pp:ScenePass": {
+    "anchor": null,
+    "description": "Multi-pass World3D scene render pass rendering layer-filtered BufferGeometry meshes with per-pass ShaderMaterials or overrideMaterials and perspective or orthographic cameras into a RenderTarget.",
+    "parentType": "pp:RenderPass"
+  },
   "pp:SceneScript": {
     "anchor": null,
     "description": "Time-orchestrated container of character actions on a timeline. Loops, plays at variable speed, seekable.",
@@ -1020,6 +1076,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:NetworkShape",
     "mcpTool": "pinepaper_create_diagram_shape"
   },
+  "pp:ShaderMaterial": {
+    "anchor": null,
+    "description": "Three.js-compatible GLSL ES 3.00 ShaderMaterial holding vertex and fragment shaders, wrapped uniforms, custom textures, blending modes, depth state, and passMaterial variants.",
+    "parentType": "pp:WorldMaterial"
+  },
   "pp:ShaderMathNode": {
     "anchor": null,
     "description": "Scalar, Vector3, MapRange, and Clamp math operator node inside MaterialShaderGraph matching Blender Shader Math and Three.js TSL nodes.",
@@ -1027,7 +1088,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:ShaderMesh": {
     "anchor": "wd:Q1154597",
-    "description": "Geometry in a 3D world drawn by an author-supplied vertex and fragment program. Unlike pp:WorldObject, which is a box with a colour, its SHAPE and its SHADING are both the author's: vertices and triangles supplied as data, transformed by a vertex program that may displace them per frame. A registry citizen under its own id, so relations can target it — anchor a label to a procedural surface, or drive its uniforms from an event. INSTANCED when created with `instances`: one mesh drawn N times in one draw call, each copy six floats [x, y, z, scale, rotY, variant] (scale > 0 — the default program reads 0 as unbound and draws it full size). app.setWorldMeshInstances rewrites the copies; app.setWorldMeshInstanceDriver moves them on the SCENE clock — per-channel expressions in t, i, n, col, row, cols, rows, u, v, d and the base values, or keyframes [{t, instances}] — inside renderAt, so it scrubs and exports frame-exact; app.addWorldBoxField lays a cols × rows field of boxes (BoxGeometry) as one instanced mesh (a pin-art board: motion y = A*sin(d*k - t*w)). The on-device assistant reaches all three through its pinepaper_world3d tool (cube_field, set_mesh_instances, animate_mesh_instances); the server MCP tool does not expose them yet. Neither the geometry nor a driver is persisted.",
+    "description": "Geometry in a 3D world drawn by an author-supplied vertex and fragment program. Unlike pp:WorldObject, which is a box with a colour, its SHAPE and its SHADING are both the author's: vertices and triangles supplied as data, transformed by a vertex program that may displace them per frame. A registry citizen under its own id, so relations can target it — anchor a label to a procedural surface, or drive its uniforms from an event. INSTANCED when created with `instances`: one mesh drawn N times in one draw call, each copy six floats [x, y, z, scale, rotY, variant] (scale > 0 — the default program reads 0 as unbound and draws it full size). app.setWorldMeshInstances rewrites the copies; app.setWorldMeshInstanceDriver moves them on the SCENE clock — per-channel expressions in t, i, n, col, row, cols, rows, u, v, d and the base values, or keyframes [{t, instances}] — inside renderAt, so it scrubs and exports frame-exact; app.addWorldBoxField lays a cols × rows field of boxes (BoxGeometry) as one instanced mesh (a pin-art board: motion y = A*sin(d*k - t*w)). Exports cleanly to glTF (.glb), OpenUSD (.usda/.usdz), and video/image surfaces.",
     "parentType": "pp:WorldObject"
   },
   "pp:ShaderNode": {
@@ -1045,6 +1106,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:Concept",
     "mcpTool": "pinepaper_rigging",
     "mcpAction": "save_shape_key"
+  },
+  "pp:SimulationPass": {
+    "anchor": null,
+    "description": "Ping-pong dual-RenderTarget iterative GPU solver pass advancing custom GLSL PDEs such as heightfield water ripples, caustic advection, and wicking fields deterministically across frames.",
+    "parentType": "pp:RenderPass"
   },
   "pp:SingleSeries": {
     "description": "One data series displayed alone The clearest option; add a second series only when the comparison is the point.",
@@ -1069,6 +1135,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:SpatialTask": {
     "description": "Show geographic distribution (where?) Favours a map, but only when LOCATION is the variable; when it is merely an attribute, a bar chart usually reads better than a map.",
     "parentType": "pp:AnalyticalTask"
+  },
+  "pp:SphereGeometry": {
+    "anchor": null,
+    "description": "Three.js-compatible UV SphereGeometry with seam-continuous normals and spherical UVs for sculpted eyes, droplets, and volumetric spheres.",
+    "parentType": "pp:BufferGeometry"
   },
   "pp:SpotLight": {
     "anchor": null,
@@ -1176,6 +1247,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Data-positioned text mark (word cloud, label) The only mark that states its value exactly rather than encoding it — use it where precision beats comparison, and sparingly, because text does not scan.",
     "parentType": "pp:MarkType"
   },
+  "pp:Texture": {
+    "anchor": null,
+    "description": "Three.js-compatible GPU texture source backed by CanvasTexture, typed DataTexture, or RenderTarget output with configurable wrap, filter, and mipmap parameters.",
+    "parentType": "pp:CanvasElement"
+  },
   "pp:TimingCurve": {
     "anchor": null,
     "description": "A per-segment cubic-bezier ease { o:{x,y}, i:{x,y} } from [0,0]→[1,1] with y UNCLAMPED, so overshoot/anticipation are representable — a Disney timing/spacing chart as data. Schema-aligned with the LLM timing-deformation-graph spec (Lottie o/i tangents). Overrides the named ease on a pose keyframe.",
@@ -1207,6 +1283,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A closed three-sided shape. Beyond `width`/`height` it accepts `kind` — right, equilateral, isosceles, obtuse, acute, scalene — or an explicit `angles` array, so the shape can be specified by its geometry rather than by computing vertices. Angles that nearly sum to 180 are normalised rather than refused.",
     "parentType": "pp:CanvasShape",
     "mcpTool": "pinepaper_create_item"
+  },
+  "pp:TubeGeometry": {
+    "anchor": null,
+    "description": "Three.js-compatible tapered spline TubeGeometry extruded along a CatmullRomCurve3 path with seam-stitched normals for whiskers, tendrils, and calligraphic stems.",
+    "parentType": "pp:BufferGeometry"
   },
   "pp:TunnelField": {
     "anchor": "wd:Q44377",
@@ -1279,7 +1360,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:WorldCamera": {
     "anchor": null,
-    "description": "Addressable 3D camera node in a World3D stage supporting perspective and orthographic lenses, target tracking, zoom, near/far clipping, and DoF focus distance.",
+    "description": "Addressable 3D camera node in a World3D stage supporting perspective and orthographic lenses, target tracking, interactive OrbitControls, zoom, near/far clipping, and DoF focus distance.",
     "parentType": "pp:CanvasElement"
   },
   "pp:WorldCharacter": {
@@ -1296,7 +1377,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:WorldGroup": {
     "anchor": null,
-    "description": "Hierarchical 3D Object3D transform container grouping World3D meshes and sub-groups with inherited position, rotation, and scale.",
+    "description": "Hierarchical 3D Object3D transform container grouping World3D meshes, lights, cameras, and sub-groups with inherited position, rotation, scale, runtime reparentNode/attach, and scene-graph traversal.",
     "parentType": "pp:WorldObject"
   },
   "pp:WorldLight": {
@@ -1306,7 +1387,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:WorldMaterial": {
     "anchor": null,
-    "description": "A named, SHARED physically-based surface description referenced by many world objects: one node, many users, so a single edit restyles all of them. Carries diffuse colour, emissive, metalness, roughness, clearcoat, clearcoatRoughness, sheenColor, sheenRoughness, plus refractive transmission, IOR, thickness, and opacity backed by back-to-front sorted transparency, chromatic dispersion, and RoomEnvironment studio IBL in World3D. Supports both flat PBR uniform blocks and programmable procedural GLSL node materials via pp:MaterialShaderGraph.",
+    "description": "A named, SHARED physically-based surface description matching Three.js MeshPhysicalMaterial nomenclature so models reuse standard 3D concepts directly: diffuse color, map, normalMap, normalScale, metallicRoughnessMap, aoMap, aoMapIntensity, emissive, emissiveMap, emissiveIntensity, envMapIntensity, metalness, roughness, clearcoat, clearcoatRoughness, sheenColor, sheenRoughness, transmission, ior, thickness, anisotropy, subsurface, iridescence, and opacity backed by back-to-front sorted transparency, chromatic dispersion, and RoomEnvironment / HDRI studio IBL in World3D. Supports flat PBR uniform blocks, glTF/OpenUSD round-trip, and programmable procedural GLSL node materials via pp:MaterialShaderGraph.",
     "parentType": "pp:CanvasElement"
   },
   "pp:WorldObject": {
@@ -1318,7 +1399,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   },
   "pp:WorldTerrain": {
     "anchor": "wd:Q271669",
-    "description": "The heightfield a world is built on — seed, size, amplitude and relief. One height function serves both the mesh and collision.",
+    "description": "The heightfield a world is built on — seed, size, amplitude and relief. One height function serves both the mesh and collision; also supports optional infinite streaming chunk terrain via pp:ChunkedTerrain.",
     "parentType": "pp:CanvasElement"
   },
   "pp:XPBDCloth": {
@@ -1329,6 +1410,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:XPBDSoftBody": {
     "anchor": null,
     "description": "Extended position-based dynamics volumetric tetrahedral soft body with hydrostatic volume preservation and ground collision.",
+    "parentType": "pp:CanvasElement"
+  },
+  "pp:XRManager": {
+    "anchor": null,
+    "description": "WebGLRenderer.xr-aligned WebXR coordinator managing immersive VR/AR session lifecycle, reference spaces, stereo per-eye frame dispatch, and graceful unsupported fallback.",
     "parentType": "pp:CanvasElement"
   },
   "pp:actionCrouch": {

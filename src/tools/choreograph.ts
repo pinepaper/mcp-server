@@ -31,6 +31,8 @@ export interface ChoreoActor {
   rot: number;                   // base authored rotation, degrees
   /** The actor already has a track keying the beat properties (x, y, scale, rotation, opacity) that these beats MERGE into. */
   hasTrack?: boolean;
+  /** End time (seconds) of the actor's existing beat-property track, for cross-call gap-glide & flush guards. */
+  prevEnd?: number;
   /** The radius a roll turns on: the DRAWN radius of a picture, not its box. */
   rollRadius?: number;
   /**
@@ -163,14 +165,21 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const own = verb === 'hop' || verb === 'bounce' || verb === 'drop' ? 'height' : verb === 'fly' ? 'arc' : verb === 'squash' || verb === 'peek' ? 'amount' : '';
         warnings.push('beat ' + i + ' (' + verb + '): intensity is read only by shake (its amplitude in px), so it changed nothing here' + (own ? '; size this beat with ' + own : ''));
       }
+      const prevT = started ? t : (typeof actor.prevEnd === 'number' && isFinite(actor.prevEnd) ? actor.prevEnd : null);
+      const hasGap = prevT !== null && at > prevT + 1e-3;
+      const isFlush = prevT !== null && Math.abs(at - prevT) <= 1e-3;
+      // Hold across any gap or flush handoff so a teleporting entrance (enter/pop/peek/ground-drop)
+      // never interpolates backward or overwrites the preceding beat's landing key.
+      const startEase = (hasGap || isFlush) ? 'hold' : 'linear';
       t = at;
       started = true;
       if (verb === 'pop') {
         const d = +b.duration || 0.5;
+        const t0 = isFlush && d > 0.01 ? r3(at + 0.001) : t;
         // From 1%, not 0: the studio passes a character root's scale on to its parts, and a part scaled to 0
         // cannot be scaled back (its matrix is singular), so the head and limbs would never come back. At opacity 0 the 1%
         // start is invisible either way.
-        squashTo(1); s.fx = 0.01; s.fy = 0.01; s.op = 0; key(t, 'linear');
+        squashTo(1); s.fx = 0.01; s.fy = 0.01; s.op = 0; key(t0, startEase);
         ev(t, 'pop', 0.8);
         s.fx = 1.15; s.fy = 1.15; s.op = 1; key(t + d * 0.6, 'easeOut');
         s.fx = 1; s.fy = 1; key(t + d, 'easeInOut');
@@ -184,7 +193,8 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         // jump (fly → drop).
         const airborne = s.y < land.y - H / 4;
         if (!airborne) { s.x = land.x; s.y = frame.y - below - H / 2; }
-        squashTo(airborne ? 1 : 1.15); s.op = 1; key(t, 'linear');
+        const t0 = !airborne && isFlush && d > 0.01 ? r3(at + 0.001) : t;
+        squashTo(airborne ? 1 : 1.15); s.op = 1; key(t0, airborne ? 'linear' : startEase);
         s.x = land.x; s.y = land.y; squashTo(1.15); key(t + d * 0.7, 'easeIn');
         ev(t + d * 0.72, 'contact', 1);
         squashTo(0.7); key(t + d * 0.78, 'easeOut');
@@ -231,6 +241,9 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         squashTo(0.82); key(t + 0.06, 'easeOut');
         squashTo(1); key(t + 0.22, 'easeInOut');
         t += 0.22;
+        if (b.duration !== undefined) {
+          warnings.push('beat ' + i + ' (bounce): settles 0.22 s after duration ' + (+b.duration) + ' s, ending at ' + r3(t) + ' s.');
+        }
       } else if (verb === 'roll') {
         const d = +b.duration || 1;
         if (!to) throw new Error('beat ' + i + ': roll needs to: [x, y]');
@@ -274,11 +287,16 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const off = offEdge(edge, anchor);
         const showX = edge === 'left' ? off.x + W * amount : edge === 'right' ? off.x - W * amount : off.x;
         const showY = edge === 'top' ? off.y + H * amount : edge === 'bottom' ? off.y - H * amount : off.y;
-        s.x = off.x; s.y = off.y; squashTo(1); s.op = 1; key(t, 'linear');
+        const span = d * 2 + hold;
+        const t0 = isFlush && span > 0.01 ? r3(at + 0.001) : t;
+        s.x = off.x; s.y = off.y; squashTo(1); s.op = 1; key(t0, startEase);
         s.x = showX; s.y = showY; key(t + d, 'easeOut');
         key(t + d + hold, 'linear');
-        s.x = off.x; s.y = off.y; key(t + d * 2 + hold, 'easeIn');
-        t += d * 2 + hold;
+        s.x = off.x; s.y = off.y; key(t + span, 'easeIn');
+        t += span;
+        if (b.duration !== undefined) {
+          warnings.push('beat ' + i + ' (peek): duration ' + d + ' s is each slide (in and out) plus hold ' + hold + ' s, occupying ' + r3(span) + ' s total (ending at ' + r3(t) + ' s).');
+        }
       } else if (verb === 'shake') {
         const d = +b.duration || 0.4;
         const amp = b.intensity !== undefined ? +b.intensity : dflt(i, verb, 'intensity', Math.max(2, W * 0.08), "8% of the actor's width, in px (at least 2)");
@@ -301,7 +319,8 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const d = +b.duration || 0.8;
         const dest = to || { x: s.x, y: s.y };
         const off = offEdge(b.from || 'left', dest);
-        s.x = off.x; s.y = off.y; squashTo(1); s.op = 1; key(t, 'linear');
+        const t0 = isFlush && d > 0.01 ? r3(at + 0.001) : t;
+        s.x = off.x; s.y = off.y; squashTo(1); s.op = 1; key(t0, startEase);
         ev(t, 'whoosh', 0.6);
         const ox = (dest.x - off.x) * 0.06, oy = (dest.y - off.y) * 0.06;
         s.x = dest.x + ox; s.y = dest.y + oy; key(t + d * 0.75, 'easeOut');    // overshoot

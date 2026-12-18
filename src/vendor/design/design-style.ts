@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
  * Source:    mcp-cloud/src/services/content-recipes.ts (DesignStyle union only)
- * sha256:    5eb3a6ae9cdc30739180900fbaa2bedf954acfb1cc5e55a42ce6c6ed9b4804ca
+ * sha256:    9e62b13911775c9829909cc499b799f16b20f7e24bfa1a85110a632666276d9a
  * Generator: scripts/sync-design-systems.mjs
  *
  * Edit the TypeScript upstream and re-run the generator. A hand edit here is
@@ -53,10 +53,12 @@ export type DesignStyle =
   | "stick_figure"
   | "omni_flash_realism"
   | "omni_flash_animation"
-  | "hybrid_mixed_media";
+  | "hybrid_mixed_media"
+  | "nano_banana_studio"
+  | "nano_banana_layered";
 
 
-/** The same 42 styles as DATA, so a runtime list cannot drift from the type. */
+/** The same 44 styles as DATA, so a runtime list cannot drift from the type. */
 export const DESIGN_STYLES: readonly DesignStyle[] = Object.freeze([
   'minimal',
   'editorial',
@@ -100,4 +102,6 @@ export const DESIGN_STYLES: readonly DesignStyle[] = Object.freeze([
   'omni_flash_realism',
   'omni_flash_animation',
   'hybrid_mixed_media',
+  'nano_banana_studio',
+  'nano_banana_layered',
 ]);

@@ -4,21 +4,21 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 6b51c0fc1e9f4f3d74e4e42a3fc1ae4e16c49f05
+ * Source: FxTool origin/main 80dafa5a1235de85f0a7e8954df14068b0abf50b
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
- *   js/FilterSystem.js  sha256: c8c3a4439c15a866
+ *   js/FilterSystem.js  sha256: c970f246795cfee7
  *   js/core/Provenance.js  sha256: 27e4d8becfa382c8
  *   js/core/StyledScene.js  sha256: 550fd9b58b7f5d87
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: dea477ed81ff9357
- *   js/core/AnimationDriver.js  sha256: 7078b97cc943da25
- *   js/PinePaper.js  sha256: d7b658ba593e9192
+ *   js/RelationRegistry.js  sha256: 3bdd6cf2270a335d
+ *   js/core/AnimationDriver.js  sha256: 5bb1d33e97600745
+ *   js/PinePaper.js  sha256: ba7ce1c51de899ea
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
- *   js/GeneratorRegistry.js  sha256: 123d9b046a8355cd
+ *   js/GeneratorRegistry.js  sha256: 921f6cd13ab52eb1
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
  */
@@ -484,7 +484,7 @@ export const DESIGN_MEDIA_APPLY: Readonly<Record<string, string>> = Object.freez
   oil: 'applyOilWash',
 });
 
-/** 23 filters: everything FilterSystem.js registers. */
+/** 24 filters: everything FilterSystem.js registers. */
 export const FILTER_TYPES = [
   'grayscale',
   'sepia',
@@ -509,6 +509,7 @@ export const FILTER_TYPES = [
   'deband',
   'fog',
   'roughen',
+  'water_ripple',
 ] as const;
 
 /** Numeric parameter ranges per filter, [min, max], as the engine registers them. */
@@ -536,6 +537,7 @@ export const FILTER_PARAM_RANGES: Readonly<Record<string, Readonly<Record<string
   deband: { strength: [0, 4], threshold: [1, 16], range: [4, 128] },
   fog: { frequencyX: [0.001, 0.2], frequencyY: [0.001, 0.2], octaves: [1, 6], density: [0.1, 3], blur: [0, 30], seed: [0, 99999] },
   roughen: { scale: [0, 80], frequencyX: [0.002, 0.25], frequencyY: [0.002, 0.25], octaves: [1, 5], blur: [0, 20], seed: [0, 99999] },
+  water_ripple: { amplitude: [0, 40], frequency: [0.01, 0.4], speed: [0, 10], blur: [0, 12], stripHeight: [1, 8] },
 });
 
 /** 5 kinds: LINEAGE_KINDS, what provenance record accepts. */
@@ -765,7 +767,7 @@ export const ANIMATION_ORIGINS = [
   'bottomRight',
 ] as const;
 
-/** 11 option keys app.animate reads (PinePaper.animate + checkAnimationOptions). */
+/** 17 option keys app.animate reads (PinePaper.animate + checkAnimationOptions). */
 export const ANIMATION_OPTION_KEYS: readonly string[] = Object.freeze([
   'animationDelay',
   'animationIntensity',
@@ -775,9 +777,15 @@ export const ANIMATION_OPTION_KEYS: readonly string[] = Object.freeze([
   'animationWaveform',
   'duration',
   'keyframes',
+  'minVisibleChars',
+  'revealMode',
   'staggerDelay',
   'timeUnits',
+  'typewriterOnce',
+  'typewriterOptions',
+  'typewriterSpeed',
   'units',
+  'wordSnap',
 ]);
 
 /** One line per filter: the engine's own description and parameter ranges. */
@@ -805,4 +813,5 @@ export const FILTER_DOCS: Readonly<Record<string, string>> = Object.freeze({
   deband: "Edge-preserving multi-radius gradient anti-banding filter — strength 0..4, default 1.5; threshold 1..16, default 4; range 4..128, default 32",
   fog: "Volumetric fractal mist and cloud wisps — color (color), default #f4d6a8; frequencyX 0.001..0.2, default 0.007; frequencyY 0.001..0.2, default 0.028; octaves 1..6, default 4; density 0.1..3, default 1.0; blur 0..30, default 4; seed 0..99999, default 11",
   roughen: "Organic brushwork and edge displacement via fractal turbulence — scale 0..80, default 10; frequencyX 0.002..0.25, default 0.035; frequencyY 0.002..0.25, default 0.045; octaves 1..5, default 3; blur 0..20, default 0; seed 0..99999, default 7",
+  water_ripple: "Time-driven liquid horizontal wave distortion for water reflections — amplitude 0..40, default 9; frequency 0.01..0.4, default 0.085; speed 0..10, default 2.4; blur 0..12, default 0.5; stripHeight 1..8, default 3",
 });
