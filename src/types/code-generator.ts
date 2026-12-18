@@ -22,7 +22,7 @@ import { parseGradientString, type ParsedRadialGeometry } from './gradient-short
  * shader path returns nothing for them) and the cloud renderer has no port of them yet. Lift a name here
  * only once both draw it, or the item renders blank and the reply still says it was created.
  */
-export const SHADERS_NOT_DRAWN: readonly string[] = ['sunbeams', 'wave_field'];
+export const SHADERS_NOT_DRAWN: readonly string[] = ['sunbeams', 'wave_field', 'light_cone', 'light_ray'];
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included, less SHADERS_NOT_DRAWN. */
 export const SHADER_ITEM_NAMES: readonly string[] = ENGINE_SHADER_NAMES.filter((n) => !SHADERS_NOT_DRAWN.includes(n));
@@ -883,11 +883,16 @@ function generateShadowCode(
     lines.push(`${itemVarName}.shadowColor = ${jsLiteral(shadowColor)};`);
   }
   if (shadowBlur !== undefined) {
-    lines.push(`${itemVarName}.shadowBlur = ${shadowBlur};`);
+    const blur = Number(shadowBlur);
+    if (Number.isFinite(blur)) {
+      lines.push(`${itemVarName}.shadowBlur = ${blur};`);
+    }
   }
   if (shadowOffset) {
-    const sx = Array.isArray(shadowOffset) ? shadowOffset[0] : (shadowOffset.x ?? 0);
-    const sy = Array.isArray(shadowOffset) ? shadowOffset[1] : (shadowOffset.y ?? 0);
+    const rawX = Array.isArray(shadowOffset) ? shadowOffset[0] : (shadowOffset.x ?? 0);
+    const rawY = Array.isArray(shadowOffset) ? shadowOffset[1] : (shadowOffset.y ?? 0);
+    const sx = Number.isFinite(Number(rawX)) ? Number(rawX) : 0;
+    const sy = Number.isFinite(Number(rawY)) ? Number(rawY) : 0;
     lines.push(`${itemVarName}.shadowOffset = new paper.Point(${sx}, ${sy});`);
   }
 
