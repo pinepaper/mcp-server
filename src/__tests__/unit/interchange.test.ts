@@ -40,7 +40,7 @@ describe('the preconditions the engine only writes to a stripped console', () =>
   it('GLB checks for perspective objects BEFORE calling, and names the fix', () => {
     const code = gen({ action: 'export_glb' });
     expect(code).toContain("has('threeD')");
-    expect(code).toContain('no perspective objects to export');
+    expect(code).toContain('no 3D objects or World3D meshes to export');
     expect(code).toContain('createObject3D');
   });
 
