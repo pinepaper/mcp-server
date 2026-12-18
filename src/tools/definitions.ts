@@ -3059,7 +3059,7 @@ EXPORTS ARE FILES. Each export is written to a file in the export directory and 
 EXPORT:
 - export_lottie: { options?: { fps?, duration? (s), includeRelations? } } → a .json Lottie file
 - export_dotlottie: { options?: { fps?, duration? (s), id?, loop?, autoplay? } } → a .lottie file (the zipped Lottie plus manifest)
-- export_glb: { } → a .glb file of the PERSPECTIVE 3D objects (createObject3D). Refused when there are none. It does not export world3d meshes, which are a separate renderer.
+- export_glb: { } → a .glb file of the perspective 3D objects (createObject3D) or active World3D scene meshes (the world3d tool). Refused when neither exists.
 - export_bvh: { skeletonId (required), options?: { fps? } } → a .bvh file of that skeleton's motion. Refused when nothing is rigged.
 - export_png_sequence: { options?: { duration (s), fps, width?, height?, transparent? } } → a .zip of one PNG per frame. PASS duration and fps: the studio does not size the sequence to the scene, and the result's defaultsUsed says when its own default length was used. To encode the frames into an MP4 that repeats, use your own FFmpeg (the server does not provide it): ffmpeg -framerate <fps> -i frame_%05d.png -c:v libx264 -pix_fmt yuv420p -crf 18 -threads 1 out.mp4
 
@@ -3342,7 +3342,7 @@ NAVIGATION, PICKING, CAMERA:
 
 LOOK — image-based lighting and a post-processing stack:
 - set_env_map: { envMap: 'studio_softbox' | 'pro_studio_cyc' | 'warm_loft' | 'outdoor_sky' | 'neon_stage' | { preset, intensity?, rotation? (RADIANS), backdrop? (also show it as the sky) } | false } — lights every PBR surface from a procedural environment.
-- set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, inkOutline? } | false } — merged into what is set; returns the whole stack.
+- set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, toneMapping? ('aces'|'agx'|'reinhard'|'none'), inkOutline? } | false } — merged into what is set; returns the whole stack.
 - procedural_material: { materialPreset: 'brushed_metal' | 'anodized_grain' | 'carbon_fiber' | 'leatherette' | 'walnut_wood' | 'optical_engraving' | 'silk_weave', materialOptions? } → the bake's size and uniforms. The textures stay in the studio: on a cloth, pass simulation.proceduralMaterial with the preset name.
 
 SIMULATIONS — each takes { simulation: {…} } and returns the studio's id and stats; positions and sizes in world units:
@@ -3367,11 +3367,19 @@ PHYSICS — narrow by design: spheres and capsules under gravity colliding with 
 - impulse: { bodyId, vector: [x, y, z] } · set_velocity: { bodyId, vector: [x, y, z] }
 - step_physics: { dt (seconds) } → { contacts, removed } · remove_body: { bodyId } · list_bodies: {} → { bodies }
 
+THREE.JS PARITY, SCALE, MULTI-PASS & PORTAL COMPOSITOR:
+- Hierarchy & morphs: reparent_node { nodeId, parentId?, keepWorldTransform? } · get_node_matrix { nodeId } · get_node_position { nodeId } · set_mesh_morph_weights { meshId, weights }
+- Procedural 3D & graphs: add_geometry_graph { graph } · add_material_graph { graph } · add_text3d { text3d } · add_csg { csg } · add_convex_hull { convexHull }
+- Controls: enable_orbit_controls { controls? } · disable_orbit_controls · attach_transform_controls { nodeId | meshId, controls? } · detach_transform_controls · set_transform_mode { transformMode }
+- Scale & XR: add_lod { id, lod? } · add_lod_level { id, nodeId | meshId, distance?, hysteresis? } · remove_lod { id } · list_lods · update_lods { cameraPos? } · enable_chunked_terrain { terrain? } · disable_chunked_terrain · chunked_terrain_status · add_instanced_mesh { id, instancedMesh? } · list_instanced_meshes · xr_status · enable_xr { enabled? }
+- Multi-pass render graph & shaders: create_render_target { id, renderTarget? } · remove_render_target { id } · list_render_targets · add_render_pass / add_scene_pass / add_simulation_pass / add_bloom_pass { id, renderPass? } · remove_render_pass { id } · list_render_passes · set_render_pipeline_mode { pipelineMode: 'default'|'graph' } · register_texture { id, texture? } · remove_texture { id } · list_textures · register_shader_material { id, shaderMaterial? } · remove_shader_material { id } · list_shader_materials · add_three_mesh { id, threeMesh } · update_mesh_attribute { meshId | id, attrName, attrData }
+- 2D <-> 3D portal compositor: set_portal_mask / update_portal_mask { portalMask } · remove_portal_mask · get_portal_mask · list_world_capabilities
+
 RECIPE — a character walking through a forest: create {spec:'forest'} → import/rig a character on the canvas → add_actor {sprite: itemId, live: true} → set_camera {mode:'follow', target} → drive set_actor_pose over time (or let the built-in character control walk).`,
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types', 'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider', 'blueprint_overlay', 'procedural_material'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it.' },
+        action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types', 'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider', 'blueprint_overlay', 'procedural_material', 'reparent_node', 'get_node_matrix', 'get_node_position', 'set_mesh_morph_weights', 'add_geometry_graph', 'add_material_graph', 'add_text3d', 'add_csg', 'add_convex_hull', 'enable_orbit_controls', 'disable_orbit_controls', 'attach_transform_controls', 'detach_transform_controls', 'set_transform_mode', 'add_lod', 'add_lod_level', 'remove_lod', 'list_lods', 'update_lods', 'enable_chunked_terrain', 'disable_chunked_terrain', 'chunked_terrain_status', 'add_instanced_mesh', 'list_instanced_meshes', 'xr_status', 'enable_xr', 'create_render_target', 'remove_render_target', 'list_render_targets', 'add_render_pass', 'remove_render_pass', 'list_render_passes', 'add_scene_pass', 'add_simulation_pass', 'add_bloom_pass', 'set_render_pipeline_mode', 'register_texture', 'remove_texture', 'list_textures', 'register_shader_material', 'remove_shader_material', 'list_shader_materials', 'add_three_mesh', 'update_mesh_attribute', 'set_portal_mask', 'update_portal_mask', 'remove_portal_mask', 'get_portal_mask', 'list_world_capabilities'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it; also exposes Three.js parity, LOD, ChunkedTerrain, InstancedMesh, XR, custom ShaderMaterial, multi-pass render graph, and 2D<->3D portal compositor.' },
         spec: {
           anyOf: [{ type: 'string' }, { type: 'object' }],
           description: "create: preset id ('forest'|'snowMountain'|'field'|'jungle') or a full spec object.",
@@ -3399,12 +3407,12 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         meshId: { type: 'string', description: 'The mesh id: remove_mesh, set_mesh_instances, animate_mesh_instances, mesh clips. On cube_field it names the new field (generated if omitted).' },
         light: { type: 'object', description: 'add_light / set_light: { id?, x?, y?, z?, color? (hex or linear [r, g, b], may exceed 1), intensity?, range? }. At most 8 point lights; the ninth is refused by name because the shader array is fixed-size.' },
         lightId: { type: 'string', description: 'set_light / remove_light: the light id.' },
-        material: { type: 'object', description: 'add_material / set_material: colours (color, emissive, sheenColor) take hex or [r, g, b] in 0..1. { id?, color?, emissive?, metalness?, roughness?, emissiveIntensity?, clearcoat?, clearcoatRoughness?, sheenColor?, sheenRoughness? }. A shared surface — one edit restyles every object using it. metalness/roughness render on the mesh path only.' },
+        material: { type: 'object', description: 'add_material / set_material: MeshPhysicalMaterial surface (hex or [r,g,b] in 0..1). Supports id, color, emissive, emissiveIntensity, metalness, roughness, opacity, doubleSided, envMapIntensity, normalMap, normalScale, metallicRoughnessMap, aoMap, aoMapIntensity, emissiveMap, emissiveMapStrength, alphaMap, clearcoat, clearcoatRoughness, transmission, ior, thickness, attenuationColor, attenuationDistance, dispersion, iridescence, iridescenceIOR, iridescenceThickness, specularIntensity, specularColor, sheenColor, sheenRoughness, anisotropy, anisotropyRotation.' },
         materialId: { type: 'string', description: 'set_material / remove_material: the material id.' },
         constraint: { type: 'object', additionalProperties: false, required: ['node', 'type'], properties: { node: { type: 'string' }, type: { type: 'string', enum: ['tracks_to_world', 'copies_transform_world', 'child_of_world', 'follows_path_world', 'limits_transform_world'] }, target: { type: ['string', 'null'] }, params: { type: 'object' } }, description: 'add_constraint: { node, type, target?, params? }. node and target are world node ids (actor, object, mesh, light, group or camera). tracks_to_world, copies_transform_world and child_of_world need a target; follows_path_world and limits_transform_world take none.' },
         constraintId: { type: 'string', description: 'remove_constraint: the id add_constraint returned.' },
         envMap: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string', enum: ['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none'] }, { type: 'object', additionalProperties: false, properties: { preset: { type: 'string', enum: ['studio_softbox', 'pro_studio_cyc', 'warm_loft', 'outdoor_sky', 'neon_stage', 'none'] }, intensity: { type: 'number', minimum: 0 }, rotation: { type: 'number', description: 'RADIANS' }, backdrop: { type: 'boolean' } } }], description: "set_env_map: a preset name, { preset, intensity, rotation (RADIANS), backdrop }, or false / 'none' to remove it." },
-        postFx: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, ao: { type: 'number', minimum: 0 }, bloom: { type: 'number', minimum: 0 }, exposure: { type: 'number', minimum: 0 }, vignette: { type: 'number', minimum: 0 }, dof: { type: 'number', minimum: 0 }, focusDist: { type: 'number', minimum: 0 }, focusRange: { type: 'number', minimum: 0 }, ssr: { type: 'number', minimum: 0 }, inkOutline: { anyOf: [{ type: 'boolean' }, { type: 'object' }] } } }], description: 'set_post_fx: merged into the current stack; false turns it off.' },
+        postFx: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, ao: { type: 'number', minimum: 0 }, bloom: { type: 'number', minimum: 0 }, exposure: { type: 'number', minimum: 0 }, vignette: { type: 'number', minimum: 0 }, dof: { type: 'number', minimum: 0 }, focusDist: { type: 'number', minimum: 0 }, focusRange: { type: 'number', minimum: 0 }, ssr: { type: 'number', minimum: 0 }, toneMapping: { type: 'string', enum: ['aces', 'agx', 'reinhard', 'none'] }, inkOutline: { anyOf: [{ type: 'boolean' }, { type: 'object' }] } } }], description: 'set_post_fx: merged into the current stack; false turns it off.' },
         simulation: { type: 'object', description: 'add_cloth / add_soft_body / add_thermal_mesh / add_gas: the spec (see SIMULATIONS above).' },
         collider: { type: 'object', required: ['min', 'max'], properties: { min: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, max: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, description: 'add_collider: a solid box in world units.' },
         overlay: { type: 'object', description: "blueprint_overlay: { theme? ('drafting_paper' | 'blueprint_cyan'), drawFrame?, drawGrid?, showLabels?, callouts?: [{ number?, label?, sublabel?, point: [x, y, z], radius? }], titleBlock?: { title?, subtitle?, drawingNo?, scale?, revision?, projection? }, name? }" },
@@ -3438,6 +3446,33 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         keyframes: { type: 'array', items: { type: 'object', properties: { t: { type: 'number', minimum: 0 }, instances: { type: 'array', items: { type: 'array', items: { type: 'number' } } } }, required: ['t', 'instances'] }, description: 'cube_field / animate_mesh_instances: whole-field poses, each with every copy.' },
         loop: { type: 'boolean', description: 'cube_field / animate_mesh_instances: repeat the keyframes.' },
         objectId: { type: 'string', description: 'remove_object: object id.' },
+        id: { type: 'string', description: 'Resource id for LOD, InstancedMesh, RenderTarget, RenderPass, ScenePass, SimulationPass, BloomPass, Texture, ShaderMaterial, or ThreeMesh actions.' },
+        nodeId: { type: 'string', description: 'World node id for reparent_node, get_node_matrix, get_node_position, attach_transform_controls, or add_lod_level.' },
+        parentId: { type: ['string', 'null'], description: 'reparent_node: new parent node id, or null for scene root.' },
+        keepWorldTransform: { type: 'boolean', description: 'reparent_node: preserve world-space transform when changing parent.' },
+        weights: { type: 'array', items: { type: 'number' }, description: 'set_mesh_morph_weights: morphTargetInfluences array.' },
+        graph: { type: 'object', description: 'add_geometry_graph / add_material_graph: node graph spec.' },
+        text3d: { type: 'object', description: 'add_text3d: extruded 3D text spec.' },
+        csg: { type: 'object', description: 'add_csg: CSG boolean spec ({ op, a, b, ... }).' },
+        convexHull: { type: 'object', description: 'add_convex_hull: watertight 3D convex hull spec ({ points, ... }).' },
+        controls: { type: 'object', description: 'enable_orbit_controls / attach_transform_controls options.' },
+        transformMode: { type: 'string', enum: ['translate', 'rotate', 'scale'], description: 'set_transform_mode: gizmo mode.' },
+        lod: { type: 'object', description: 'add_lod: LOD controller options.' },
+        distance: { type: 'number', description: 'add_lod_level: camera distance threshold in world units.' },
+        hysteresis: { type: 'number', description: 'add_lod_level: hysteresis margin in world units.' },
+        cameraPos: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'update_lods: camera position [x, y, z].' },
+        terrain: { type: 'object', description: 'enable_chunked_terrain: streaming chunk terrain spec.' },
+        instancedMesh: { type: 'object', description: 'add_instanced_mesh: Three.js InstancedMesh spec.' },
+        enabled: { type: 'boolean', description: 'enable_xr: enable or disable WebXR support.' },
+        renderTarget: { type: 'object', description: 'create_render_target: WebGLRenderTarget options.' },
+        renderPass: { type: 'object', description: 'add_render_pass / add_scene_pass / add_simulation_pass / add_bloom_pass spec.' },
+        pipelineMode: { type: 'string', enum: ['default', 'graph'], description: 'set_render_pipeline_mode: default or graph.' },
+        texture: { type: 'object', description: 'register_texture: DataTexture or CanvasTexture spec.' },
+        shaderMaterial: { type: 'object', description: 'register_shader_material: GLSL ShaderMaterial spec.' },
+        threeMesh: { type: 'object', description: 'add_three_mesh: { geometry, material?, ...opts }.' },
+        attrName: { type: 'string', description: 'update_mesh_attribute: vertex attribute name.' },
+        attrData: { type: 'array', items: { type: 'number' }, description: 'update_mesh_attribute: flat float array.' },
+        portalMask: { type: 'object', description: 'set_portal_mask / update_portal_mask: 2D <-> 3D portal compositor spec.' },
       },
       required: ['action'],
     },
@@ -8752,7 +8787,7 @@ ACTIONS:
     point:       { type: 'point', x, y, z? (120), radius? (400), color?, intensity? (1), specular? (32) }
     directional: { type: 'directional', dir: [dx, dy, dz], color?, intensity? }   [0, 0, -1] faces the viewer
   Coordinates are export-frame px; colours are '#rrggbb' or [r, g, b]. ambient default 0.2, strength (normal-map) default 2.
-  The result reports cost: the pass runs on the CPU, about 0.42 s per 1080p frame, so a 10 s MP4 at 30 fps takes about 2 minutes longer.
+  The result reports cost (GPU-accelerated WebGL2/WebGPU DepthRelightingPass where available, with CPU fallback ~0.42 s per 1080p frame).
 - get: the current rig.
 - clear: remove it.
 - list_lights: the light types.

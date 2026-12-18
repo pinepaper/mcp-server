@@ -3907,7 +3907,7 @@ export const QueryCapabilitiesInputSchema = z.object({
   kind: z.union([
     z.string(),
     z.array(z.string()),
-  ]).optional().describe("Filter by capability kind: 'style'|'effect'|'deform'|'entrance'|'animation'|'generator'|'collage'|'palette'|'mask'|'cutout'|'relation'"),
+  ]).optional().describe("Filter by capability kind: 'style'|'effect'|'deform'|'entrance'|'animation'|'generator'|'collage'|'palette'|'mask'|'cutout'|'relation'|'world3dGeometry'|'world3dPreset'|'world3dPostFX'|'world3dControls'|'world3dScale'|'world3dMultiPass'|'world3dThreeParity'"),
   mood: z.union([
     z.string(),
     z.array(z.string()),
@@ -5208,9 +5208,10 @@ export type DesignMediumInput = z.infer<typeof DesignMediumInputSchema>;
 
 /**
  * pinepaper_relight — a lighting pass over the 3D world layer.
- * CPU-backed; normals from the world's luminance (no depth). Applied in the
- * preview and in PNG / PDF / MP4 / WebM; not GIF / APNG; not saved with the
- * project. Lights are validated by the engine, which names every error.
+ * GPU-accelerated (WebGL2/WebGPU DepthRelightingPass) with CPU fallback;
+ * normals from the world's luminance/depth. Applied in the preview and in
+ * PNG / PDF / MP4 / WebM; not GIF / APNG; not saved with the project. Lights
+ * are validated by the engine, which names every error.
  */
 const RelightColorSchema = z.union([z.string(), z.tuple([z.number(), z.number(), z.number()])]);
 export const RelightInputSchema = z.object({
@@ -5354,9 +5355,10 @@ export const ChoreographInputSchema = z.object({
 export type ChoreographInput = z.infer<typeof ChoreographInputSchema>;
 
 /**
- * pinepaper_shader_graph — validated JSON pixel graphs, CPU-backed.
- * Linear chains only; the engine names every error (unknown type, duplicate,
- * dangling edge, cycle, branching).
+ * pinepaper_shader_graph — validated JSON pixel graphs, GPU-accelerated
+ * (WebGL2/WebGPU) where supported with CPU fallback. Linear chains only; the
+ * engine names every error (unknown type, duplicate, dangling edge, cycle,
+ * branching).
  */
 const ShaderGraphJsonSchema = z.object({
   id: z.string().optional(),
@@ -5505,6 +5507,24 @@ export const World3DInputSchema = z.object({
     'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types',
     'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider',
     'blueprint_overlay', 'procedural_material',
+    // Three.js parity: hierarchy, morphs, procedural 3D / CSG / graphs, controls
+    'reparent_node', 'get_node_matrix', 'get_node_position', 'set_mesh_morph_weights',
+    'add_geometry_graph', 'add_material_graph', 'add_text3d', 'add_csg', 'add_convex_hull',
+    'enable_orbit_controls', 'disable_orbit_controls', 'attach_transform_controls', 'detach_transform_controls', 'set_transform_mode',
+    // Scale & XR: LOD, chunked terrain, instanced meshes, WebXR
+    'add_lod', 'add_lod_level', 'remove_lod', 'list_lods', 'update_lods',
+    'enable_chunked_terrain', 'disable_chunked_terrain', 'chunked_terrain_status',
+    'add_instanced_mesh', 'list_instanced_meshes', 'xr_status', 'enable_xr',
+    // Multi-pass render graph, textures, ShaderMaterial, ThreeCompat meshes & attributes
+    'create_render_target', 'remove_render_target', 'list_render_targets',
+    'add_render_pass', 'remove_render_pass', 'list_render_passes',
+    'add_scene_pass', 'add_simulation_pass', 'add_bloom_pass', 'set_render_pipeline_mode',
+    'register_texture', 'remove_texture', 'list_textures',
+    'register_shader_material', 'remove_shader_material', 'list_shader_materials',
+    'add_three_mesh', 'update_mesh_attribute',
+    // 2D <-> 3D portal compositor & engine capability discovery
+    'set_portal_mask', 'update_portal_mask', 'remove_portal_mask', 'get_portal_mask',
+    'list_world_capabilities',
   ])
     .describe("'create' (a preset world) · 'describe' (every parameter with type/range — CALL THIS before configure) · 'configure' (live deep-merge patch, schema-validated) · actor ops · 'set_camera' (follow|fixed|orbit) · object ops · 'remove_world' · MESH AUTHORING: 'extrude_path' / 'lathe_path' turn a canvas path into real geometry, 'list_meshes', 'remove_mesh' · 'add_light' / 'set_light' / 'remove_light' / 'list_lights' (at most 8 point lights) · 'add_material' / 'set_material' / 'remove_material' / 'list_materials'"),
   spec: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("create: a preset id ('forest', 'snowMountain', …) or a full world spec object."),
@@ -5572,11 +5592,35 @@ export const World3DInputSchema = z.object({
     metalness: z.number().min(0).max(1).optional().describe('0 dielectric → 1 metal.'),
     roughness: z.number().min(0).max(1).optional().describe('0 mirror → 1 fully diffuse. Floored at 0.045: a true zero is a numerically unstable mirror.'),
     emissiveIntensity: z.number().min(0).optional().describe('Scales `emissive` before the frame is built, so it reaches every path that draws emissive.'),
+    opacity: z.number().min(0).max(1).optional().describe('Material opacity (0..1).'),
+    doubleSided: z.boolean().optional().describe('Render both front and back faces.'),
+    envMapIntensity: z.number().min(0).optional().describe('IBL environment lighting multiplier.'),
+    normalMap: z.string().optional().describe('Registered texture id or data URL for tangent-space normal map.'),
+    normalScale: z.number().optional().describe('Normal map bump strength (default 1.0).'),
+    metallicRoughnessMap: z.string().optional().describe('Registered texture id or data URL for glTF metallicRoughness map (B=metalness, G=roughness).'),
+    aoMap: z.string().optional().describe('Registered texture id or data URL for ambient occlusion map (R channel).'),
+    aoMapIntensity: z.number().min(0).optional().describe('Ambient occlusion map strength (default 1.0).'),
+    emissiveMap: z.string().optional().describe('Registered texture id or data URL for emissive colour map.'),
+    emissiveMapStrength: z.number().min(0).optional().describe('Multiplier for emissiveMap contribution (default 1.0).'),
+    alphaMap: z.string().optional().describe('Registered texture id or data URL for alpha opacity mask (R channel).'),
     clearcoat: z.number().min(0).max(1).optional().describe('A lacquer layer over the base — car paint, varnished wood.'),
     clearcoatRoughness: z.number().min(0).max(1).optional().describe("The coat's own roughness. NOT floored like the base, so a mirror-smooth lacquer stays expressible."),
+    transmission: z.number().min(0).max(1).optional().describe('Screen-space transmission/refraction weight (0 opaque → 1 glass).'),
+    ior: z.number().min(1).max(2.5).optional().describe('Index of refraction (default 1.5 glass).'),
+    thickness: z.number().min(0).optional().describe('Transmissive volume thickness for Beer-Lambert attenuation.'),
+    attenuationColor: z.union([z.string(), z.array(z.number()).length(3)]).optional().describe('Beer-Lambert volume absorption tint: hex or [r, g, b] in 0..1.'),
+    attenuationDistance: z.number().positive().optional().describe('Mean free path distance before attenuationColor dominates.'),
+    dispersion: z.number().min(0).optional().describe('Chromatic refractive dispersion strength (default 0.0).'),
+    iridescence: z.number().min(0).max(1).optional().describe('Thin-film iridescence weight (0..1).'),
+    iridescenceIOR: z.number().min(1).max(2.5).optional().describe('Thin-film layer index of refraction (default 1.3).'),
+    iridescenceThickness: z.number().min(0).optional().describe('Thin-film thickness in nanometres (default 380).'),
+    specularIntensity: z.number().min(0).max(1).optional().describe('Dielectric specular weight (default 1.0).'),
+    specularColor: z.union([z.string(), z.array(z.number()).length(3)]).optional().describe('Dielectric F0 specular tint: hex or [r, g, b] in 0..1.'),
     sheenColor: z.union([z.string(), z.array(z.number()).length(3)]).optional().describe('Retroreflective sheen colour — cloth, velvet: hex or [r, g, b] in 0..1.'),
     sheenRoughness: z.number().min(0).max(1).optional().describe('How broad the sheen lobe is.'),
-  }).optional().describe("add_material / set_material: a NAMED, SHARED surface referenced by many objects, so one edit restyles all of them. metalness and roughness reach the shader on the MESH path only. There are no aoMapIntensity / normalScale / envMapIntensity knobs: each scales a map that does not exist, and a knob that scales nothing is worse than a missing one."),
+    anisotropy: z.number().min(0).max(1).optional().describe('Anisotropic highlight strength (0..1).'),
+    anisotropyRotation: z.number().optional().describe('Anisotropic tangent rotation in RADIANS.'),
+  }).optional().describe("add_material / set_material: a NAMED, SHARED MeshPhysicalMaterial surface referenced by many objects, so one edit restyles all of them. Supports clearcoat, sheen, transmission, dispersion, iridescence, anisotropy, and PBR texture maps on the mesh path."),
   materialId: z.string().optional().describe('set_material / remove_material: the material id.'),
   constraint: z.object({
     node: z.string().min(1).describe('The world node the rule moves: an actor, object, mesh, light, group or camera id.'),
@@ -5600,6 +5644,7 @@ export const World3DInputSchema = z.object({
     ao: z.number().min(0).optional(), bloom: z.number().min(0).optional(), exposure: z.number().min(0).optional(),
     vignette: z.number().min(0).optional(), dof: z.number().min(0).optional(), focusDist: z.number().min(0).optional(),
     focusRange: z.number().min(0).optional(), ssr: z.number().min(0).optional(),
+    toneMapping: z.enum(['aces', 'agx', 'reinhard', 'none']).optional(),
     inkOutline: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional(),
   }).strict()]).optional().describe('set_post_fx: the 3D post-processing stack, merged into what is set; false turns it off.'),
   simulation: z.record(z.string(), z.unknown()).optional().describe("add_cloth / add_soft_body / add_thermal_mesh / add_gas: the simulation's spec (see the action list)."),
@@ -5659,6 +5704,35 @@ export const World3DInputSchema = z.object({
     instances: z.array(z.array(z.number())).describe('Every copy at that time, six numbers each. Each key must describe the same number of copies as the mesh has.'),
   })).optional().describe('cube_field / animate_mesh_instances: whole-field poses the copies move between.'),
   loop: z.boolean().optional().describe('cube_field / animate_mesh_instances: repeat the keyframes.'),
+
+  // --- Three.js parity, PBR, Multi-Pass Render Graph & Portal Compositor ----
+  id: z.string().optional().describe('Resource id for LOD, InstancedMesh, RenderTarget, RenderPass, ScenePass, SimulationPass, BloomPass, Texture, ShaderMaterial, or ThreeMesh actions.'),
+  nodeId: z.string().optional().describe('World node id for reparent_node, get_node_matrix, get_node_position, attach_transform_controls, or add_lod_level.'),
+  parentId: z.string().nullable().optional().describe('reparent_node: new parent node id, or null to attach to scene root.'),
+  keepWorldTransform: z.boolean().optional().describe('reparent_node: preserve world-space transform when changing parent (Three.js attach parity).'),
+  weights: z.array(z.number()).optional().describe('set_mesh_morph_weights: morphTargetInfluences array (up to 64 blendshapes).'),
+  graph: z.record(z.string(), z.unknown()).optional().describe('add_geometry_graph / add_material_graph: node graph spec.'),
+  text3d: z.record(z.string(), z.unknown()).optional().describe('add_text3d: extruded 3D text spec ({ text, size?, depth?, bevelEnabled?, ... }).'),
+  csg: z.record(z.string(), z.unknown()).optional().describe('add_csg: CSG boolean spec ({ op: "union"|"subtract"|"intersect", a, b, ... }).'),
+  convexHull: z.record(z.string(), z.unknown()).optional().describe('add_convex_hull: watertight 3D convex hull spec ({ points, ... }).'),
+  controls: z.record(z.string(), z.unknown()).optional().describe('enable_orbit_controls / attach_transform_controls options.'),
+  transformMode: z.enum(['translate', 'rotate', 'scale']).optional().describe('set_transform_mode: gizmo mode.'),
+  lod: z.record(z.string(), z.unknown()).optional().describe('add_lod: LOD controller options.'),
+  distance: z.number().optional().describe('add_lod_level: camera distance threshold in world units.'),
+  hysteresis: z.number().optional().describe('add_lod_level: hysteresis margin in world units.'),
+  cameraPos: z.array(z.number()).length(3).optional().describe('update_lods: optional camera position override [x, y, z].'),
+  terrain: z.record(z.string(), z.unknown()).optional().describe('enable_chunked_terrain: streaming chunk terrain spec.'),
+  instancedMesh: z.record(z.string(), z.unknown()).optional().describe('add_instanced_mesh: Three.js InstancedMesh spec ({ count, geometryType?, ... }).'),
+  enabled: z.boolean().optional().describe('enable_xr: enable or disable WebXR support.'),
+  renderTarget: z.record(z.string(), z.unknown()).optional().describe('create_render_target: WebGLRenderTarget options ({ width?, height?, float?, ... }).'),
+  renderPass: z.record(z.string(), z.unknown()).optional().describe('add_render_pass / add_scene_pass / add_simulation_pass / add_bloom_pass spec.'),
+  pipelineMode: z.enum(['default', 'graph']).optional().describe('set_render_pipeline_mode: switch between default and multi-pass graph renderer.'),
+  texture: z.record(z.string(), z.unknown()).optional().describe('register_texture: DataTexture ({ data, width, height, ... }) or CanvasTexture spec.'),
+  shaderMaterial: z.record(z.string(), z.unknown()).optional().describe('register_shader_material: GLSL ShaderMaterial spec ({ vertexShader?, fragmentShader?, uniforms?, ... }).'),
+  threeMesh: z.record(z.string(), z.unknown()).optional().describe('add_three_mesh: { geometry, material?, ...opts } using ThreeCompat BufferGeometry / TubeGeometry / SphereGeometry.'),
+  attrName: z.string().optional().describe('update_mesh_attribute: vertex attribute name (e.g. "position", "normal", "uv").'),
+  attrData: z.array(z.number()).optional().describe('update_mesh_attribute: flat float array written as Float32Array.'),
+  portalMask: z.record(z.string(), z.unknown()).optional().describe('set_portal_mask / update_portal_mask: 2D <-> 3D portal compositor spec.'),
 })
   .refine((v) => v.action !== 'animate_mesh_instances' || !!v.meshId, { message: 'animate_mesh_instances requires meshId: the instanced mesh to drive (cube_field returns it)', path: ['meshId'] })
   .refine((v) => !(v.motion && v.keyframes), { message: 'give motion OR keyframes, not both: they would write the same copies', path: ['keyframes'] })
@@ -5701,7 +5775,21 @@ export const World3DInputSchema = z.object({
   .refine((v) => !['impulse', 'set_velocity'].includes(v.action) || !!v.vector, { message: 'this action requires vector', path: ['vector'] })
   .refine((v) => v.action !== 'step_physics' || v.dt !== undefined, { message: 'step_physics requires dt', path: ['dt'] })
   .refine((v) => v.action !== 'line_of_sight' || (!!v.from && !!v.to), { message: 'line_of_sight requires from and to', path: ['from'] })
-  .refine((v) => v.action !== 'set_mesh_instances' || (!!v.meshId && !!v.instances), { message: 'set_mesh_instances requires meshId and instances', path: ['meshId'] });
+  .refine((v) => v.action !== 'set_mesh_instances' || (!!v.meshId && !!v.instances), { message: 'set_mesh_instances requires meshId and instances', path: ['meshId'] })
+  .refine((v) => !['reparent_node', 'get_node_matrix', 'get_node_position'].includes(v.action) || !!v.nodeId, { message: 'this action requires nodeId', path: ['nodeId'] })
+  .refine((v) => v.action !== 'set_mesh_morph_weights' || (!!v.meshId && !!v.weights), { message: 'set_mesh_morph_weights requires meshId and weights', path: ['meshId'] })
+  .refine((v) => !['add_geometry_graph', 'add_material_graph'].includes(v.action) || !!v.graph, { message: 'this action requires graph', path: ['graph'] })
+  .refine((v) => v.action !== 'add_text3d' || !!v.text3d, { message: 'add_text3d requires text3d', path: ['text3d'] })
+  .refine((v) => v.action !== 'add_csg' || !!v.csg, { message: 'add_csg requires csg', path: ['csg'] })
+  .refine((v) => v.action !== 'add_convex_hull' || !!v.convexHull, { message: 'add_convex_hull requires convexHull', path: ['convexHull'] })
+  .refine((v) => v.action !== 'attach_transform_controls' || !!(v.nodeId || v.meshId), { message: 'attach_transform_controls requires nodeId or meshId', path: ['nodeId'] })
+  .refine((v) => v.action !== 'set_transform_mode' || !!v.transformMode, { message: 'set_transform_mode requires transformMode', path: ['transformMode'] })
+  .refine((v) => !['add_lod', 'add_lod_level', 'remove_lod', 'add_instanced_mesh', 'create_render_target', 'remove_render_target', 'add_render_pass', 'remove_render_pass', 'add_scene_pass', 'add_simulation_pass', 'add_bloom_pass', 'register_texture', 'remove_texture', 'register_shader_material', 'remove_shader_material', 'add_three_mesh'].includes(v.action) || !!v.id, { message: 'this action requires id', path: ['id'] })
+  .refine((v) => v.action !== 'add_lod_level' || !!(v.nodeId || v.meshId), { message: 'add_lod_level requires nodeId or meshId', path: ['nodeId'] })
+  .refine((v) => v.action !== 'set_render_pipeline_mode' || !!v.pipelineMode, { message: 'set_render_pipeline_mode requires pipelineMode', path: ['pipelineMode'] })
+  .refine((v) => v.action !== 'add_three_mesh' || !!v.threeMesh, { message: 'add_three_mesh requires threeMesh', path: ['threeMesh'] })
+  .refine((v) => v.action !== 'update_mesh_attribute' || (!!(v.meshId || v.id) && !!v.attrName && !!v.attrData), { message: 'update_mesh_attribute requires meshId (or id), attrName, and attrData', path: ['attrName'] })
+  .refine((v) => !['set_portal_mask', 'update_portal_mask'].includes(v.action) || !!v.portalMask, { message: 'this action requires portalMask', path: ['portalMask'] });
 export type World3DInput = z.infer<typeof World3DInputSchema>;
 
 /**
