@@ -90,9 +90,9 @@ export function capabilityRefusal(capability: Capability, what: string): string 
  */
 export function securityBoundaryNotice(): string {
   const on = (c: Capability) => (capabilityAllowed(c) ? 'ON' : 'OFF');
-  return `SECURITY BOUNDARY (set by the person running this server; no tool call can change it):
-- Running JavaScript you write is ${on('code')} on this server (${CAPABILITY_SWITCH.code}=1 turns it on): ${CODE_GATED_TOOLS.join(', ')}.
-- Reading files from disk outside the export folder is ${on('localFiles')} (${CAPABILITY_SWITCH.localFiles}=1 turns it on). URLs and the export folder always work.
-- Running the user's own FFmpeg is ${ffmpegAllowed() ? 'ON' : 'OFF'} (${FFMPEG_SWITCH}=1 turns it on; the user installs FFmpeg themselves, PinePaper provides none; the Claude Desktop extension runs it without the switch). It re-encodes an Opus soundtrack to AAC, joins perScene and parallel segments, holds a bitrate cap and reads a saved video back.
-When a switch is OFF, build with the other tools. If the user needs one of these, tell them which switch to set in their MCP client config (or the Claude Desktop extension's settings) and to restart the server; do not retry the call.`;
+  return `SECURITY BOUNDARY (set by host; no tool call can change it):
+- JavaScript you write is ${on('code')} (${CAPABILITY_SWITCH.code}=1): ${CODE_GATED_TOOLS.join(', ')}.
+- Local disk files outside export dir (${CAPABILITY_SWITCH.localFiles}=1): ${on('localFiles')}.
+- Host FFmpeg (${FFMPEG_SWITCH}=1; on in Claude Desktop extension): ${ffmpegAllowed() ? 'ON' : 'OFF'}.
+When OFF, use built-in tools; do not retry — tell the user which switch to set and to restart the server.`;
 }
