@@ -1008,6 +1008,31 @@ describe('PinePaperCodeGenerator', () => {
       expect(code).toContain('animationDelay: 0.5');
     });
 
+    it('emits multi-loop animations array and capability check when 2+ loops are passed', () => {
+      const code = codeGenerator.generateAnimate({
+        itemId: 'x1',
+        animations: ['bounce', 'pulse'],
+        speed: 1,
+      });
+      expect(code).toContain('animations: ["bounce","pulse"]');
+      expect(code).toContain('__sm.getLoops');
+      expect(code).toContain('predates multi-loop support');
+    });
+
+    it('deduplicates animationType + animations and collapses 1-element animations to single-loop', () => {
+      const single = codeGenerator.generateAnimate({ itemId: 'x1', animations: ['bounce'], speed: 1 });
+      expect(single).toContain('animationType: "bounce"');
+      expect(single).not.toContain('animations: [');
+
+      const deduped = codeGenerator.generateAnimate({
+        itemId: 'x1',
+        animationType: 'scrollLeft',
+        animations: ['scrollLeft', 'bounce'],
+        speed: 1,
+      });
+      expect(deduped).toContain('animations: ["scrollLeft","bounce"]');
+    });
+
     it('create-time animationIntensity/animationDelay land on the item', () => {
       const code = codeGenerator.generateCreateItem({
         itemType: 'circle',

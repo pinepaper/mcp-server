@@ -4116,7 +4116,7 @@ return { success: true, itemId: id };
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Apply a simple LOOP animation to an item. These are continuous animations that repeat infinitely.
+    description: `Apply one or more simple LOOP animations to an item. These are continuous animations that repeat infinitely and compose alongside existing keyframes. Pass animationType for a single loop, or animations (array) to run multiple concurrent loops together.
 
 USE WHEN:
 - "make it pulse" → animationType: pulse
@@ -4160,7 +4160,13 @@ There is NO 'slide'. An unknown type is stored and then ignored — the item sit
         animationType: {
           type: 'string',
           enum: [...ANIMATION_TYPES],
-          description: 'Type of animation',
+          description: 'Type of animation (omit when passing animations array)',
+        },
+        animations: {
+          type: 'array',
+          items: { type: 'string', enum: [...ANIMATION_TYPES] },
+          minItems: 1,
+          description: 'Apply multiple concurrent loop animations simultaneously (e.g. ["bounce", "pulse", "scrollLeft"]). Composes alongside existing keyframes.',
         },
         speed: {
           type: 'number',
@@ -4177,7 +4183,7 @@ There is NO 'slide'. An unknown type is stored and then ignored — the item sit
         waveform: { type: 'string', enum: [...ANIMATION_WAVEFORMS], description: 'ripple / undulate: the shape of one cycle (default sine).' },
         origin: { type: 'string', enum: [...ANIMATION_ORIGINS], description: 'ripple / undulate on a group: where the wave starts (default center).' },
       },
-      required: ['itemId', 'animationType'],
+      required: ['itemId'],
     },
   },
 
