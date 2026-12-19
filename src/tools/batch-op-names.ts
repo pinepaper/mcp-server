@@ -158,6 +158,30 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       type = 'create';
       renamed.push(`${at}.type "${orig}" → create(${op.itemType})`);
     }
+    if (type === 'timeline' && Array.isArray(op.tweens)) {
+      op.tweens = op.tweens.map((rawTw, ti) => {
+        if (!isObj(rawTw)) return rawTw;
+        const tw: Op = { ...rawTw };
+        const from = isObj(tw.from) ? { ...tw.from } : null;
+        const vars = isObj(tw.vars) ? { ...tw.vars } : null;
+        const objs: Op[] = [from, vars, tw].filter((x): x is Op => x !== null);
+        const hasScale = objs.some((o) => o.scale !== undefined);
+        const hasAxisScale = objs.some((o) => o.scaleX !== undefined || o.scaleY !== undefined);
+        if (hasScale && hasAxisScale) {
+          for (const o of objs) {
+            if (o.scale !== undefined) {
+              if (o.scaleX === undefined) o.scaleX = o.scale;
+              if (o.scaleY === undefined) o.scaleY = o.scale;
+              delete o.scale;
+            }
+          }
+          if (from) tw.from = from;
+          if (vars) tw.vars = vars;
+          renamed.push(`${at}.tweens[${ti}].scale → scaleX/scaleY`);
+        }
+        return tw;
+      });
+    }
     if (type === 'keyframe_animate' && op.keys !== undefined && op.keyframes !== undefined) {
       if (Array.isArray(op.keyframes) && op.keyframes.length > 0) {
         delete op.keys;
