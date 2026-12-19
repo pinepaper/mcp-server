@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD 6c726254315e6b76cc8444e7bc6f02950e6b05ed
- * sha256:    11c1de77733cab0c148740b499115e2a404e94110eeba221c9139d28949e4b13   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD 8208c6a9b54c7631a9db447d842bcdfabeb76df6
+ * sha256:    cd127c93c51e3734592e7ad8cdc9302ff0de24986d838af9fc7ca46697050c73   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1827 names, from FxTool/js/PinePaper.js. */
+/** 1828 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -327,6 +327,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _latexMathPromise: 'property',
   _liftGuidesForExport: 'method',
   _lines: 'property',
+  _lintTextReadability: 'method',
   _loadedMediaFile: 'method',
   _loadHeavyByKey: 'method',
   _loadLatexMath: 'method',

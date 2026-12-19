@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool HEAD 6c726254315e6b76cc8444e7bc6f02950e6b05ed
+ * Source: FxTool HEAD 8208c6a9b54c7631a9db447d842bcdfabeb76df6
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,9 +14,9 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: 8b1e61397dc70dc0
+ *   js/RelationRegistry.js  sha256: 35dcb7730049fa01
  *   js/core/AnimationDriver.js  sha256: 5bb1d33e97600745
- *   js/PinePaper.js  sha256: 11c1de77733cab0c
+ *   js/PinePaper.js  sha256: cd127c93c51e3734
  *   js/ItemAuraSystem.js  sha256: aed884788a635c29
  *   js/GeneratorRegistry.js  sha256: 8760d9d923eb5433
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
@@ -684,7 +684,7 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   points_at: ['offset_angle', 'signal', 'smoothing'],
   reacts_to_audio: ['attack', 'base', 'beatsPerBar', 'colorFrom', 'colorTo', 'decay', 'feature', 'gain', 'halfLife', 'inPoint', 'loop', 'onsets', 'outPoint', 'peak', 'property', 'source', 'start', 'threshold'],
   repels: ['force', 'maxDistance', 'minDistance', 'returnSpeed', 'signal'],
-  ribbon_trail: ['blendMode', 'color', 'maxPoints', 'maxWidth', 'minDistance', 'minWidth', 'offsetX', 'offsetY', 'opacity', 'shadowBlur', 'shadowColor', 'smooth', 'taper', 'width'],
+  ribbon_trail: ['blendMode', 'color', 'inherit_rotation', 'localOffset', 'maxPoints', 'maxWidth', 'minDistance', 'minWidth', 'offset', 'offsetX', 'offsetY', 'opacity', 'shadowBlur', 'shadowColor', 'smooth', 'taper', 'velocityWidth', 'width'],
   ring_forming: ['center', 'delay', 'duration', 'easing', 'hold', 'loop', 'members', 'phase', 'radius', 'radiusY', 'spin', 'spread', 'stagger'],
   soundtrack_cue: ['anchor', 'at', 'beat', 'bpm', 'duration', 'gain', 'loop', 'note', 'offset', 'sound'],
   staggered_with: ['amount', 'axis', 'count', 'delay', 'distributeEase', 'duration', 'effect', 'from', 'grid', 'index', 'stagger'],

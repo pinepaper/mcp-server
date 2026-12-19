@@ -1,3 +1,5 @@
+import { parseGradientString } from '../../types/gradient-shorthand.js';
+import { resolveOklchColor } from '../../types/css-color.js';
 import { describe, expect, test } from 'bun:test';
 import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
 import { findBadItemRefs } from '../../cli/batch-refs.js';
@@ -148,5 +150,62 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     const op = (norm.args.operations as Array<Record<string, unknown>>)[0];
     expect(op.groupName).toBe('rig');
     expect(op.name).toBeUndefined();
+  });
+
+  test('oklch gradient shorthand resolves perceptually with gamut mapping and promotes 14 craft/typography flat props', () => {
+    expect(resolveOklchColor('oklch(0.65 0.4 150)')).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(resolveOklchColor('#123456')).toBe('#123456');
+    const g = parseGradientString('linear(180deg, oklch(0.32 0.1 255), oklch(0.78 0.15 75))');
+    expect(g).not.toBeNull();
+    expect(g!.stops.length).toBe(6);
+    expect(g!.stops[0]!.color).toMatch(/^#[0-9a-f]{6}$/i);
+
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        {
+          type: 'create',
+          itemType: 'rectangle',
+          position: [100, 100],
+          width: 200,
+          height: 120,
+          glass: { blur: 18 },
+          motionBlur: { samples: 6 },
+          rgbSplit: { amount: 2 },
+          waterReflect: { y: 200 },
+          relight: { intensity: 0.4 },
+          paintedMedium: { medium: 'ink' },
+          goo: { radius: 8 },
+          stepTiming: 2,
+          counter: { to: 100 },
+        },
+        {
+          type: 'create',
+          itemType: 'text',
+          position: [100, 100],
+          content: 'SPECIMEN',
+          wordSpacing: 4,
+          textTransform: 'uppercase',
+          textDecoration: 'underline',
+          justify: true,
+        },
+      ],
+    });
+    const ops = norm.args.operations as Array<{ properties: Record<string, unknown> }>;
+    for (const k of ['glass', 'motionBlur', 'rgbSplit', 'waterReflect', 'relight', 'paintedMedium', 'goo', 'stepTiming', 'counter']) {
+      expect(ops[0]!.properties[k]).toBeDefined();
+    }
+    for (const k of ['wordSpacing', 'textTransform', 'textDecoration', 'justify']) {
+      expect(ops[1]!.properties[k]).toBeDefined();
+    }
+  });
+
+  test('direct toolkit stays <= 3,600 B and contains zero Tailwind cliché hex anchoring', () => {
+    const directTools = applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct');
+    const total = DIRECT_INSTRUCTIONS + JSON.stringify(directTools);
+    expect(Buffer.byteLength(total, 'utf8')).toBeLessThanOrEqual(3600);
+    expect(total).not.toMatch(/#0f172a|#1e293b|#38bdf8|#f472b6/i);
+    expect(total).toContain('oklch(');
+    expect(total).toContain('glass');
+    expect(total).toContain('localOffset');
   });
 });
