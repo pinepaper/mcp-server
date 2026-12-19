@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool HEAD d16514162b5441411fb8dff704cddacbb0043f70
+ * Source: FxTool HEAD b3ff9907c57cfecb2cffb144a23f6934ae80b434
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,7 +14,7 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: 56253fbdbb6fb851
+ *   js/RelationRegistry.js  sha256: 81a6a2e0d154b9c3
  *   js/core/AnimationDriver.js  sha256: 5bb1d33e97600745
  *   js/PinePaper.js  sha256: 2a50904ef48c9492
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
@@ -684,7 +684,7 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   points_at: ['offset_angle', 'signal', 'smoothing'],
   reacts_to_audio: ['attack', 'base', 'beatsPerBar', 'colorFrom', 'colorTo', 'decay', 'feature', 'gain', 'halfLife', 'inPoint', 'loop', 'onsets', 'outPoint', 'peak', 'property', 'source', 'start', 'threshold'],
   repels: ['force', 'maxDistance', 'minDistance', 'returnSpeed', 'signal'],
-  ribbon_trail: ['maxPoints', 'maxWidth', 'minDistance', 'minWidth', 'offsetX', 'offsetY', 'smooth', 'taper'],
+  ribbon_trail: ['blendMode', 'color', 'maxPoints', 'maxWidth', 'minDistance', 'minWidth', 'offsetX', 'offsetY', 'opacity', 'shadowBlur', 'shadowColor', 'smooth', 'taper', 'width'],
   ring_forming: ['center', 'delay', 'duration', 'easing', 'hold', 'loop', 'members', 'phase', 'radius', 'radiusY', 'spin', 'spread', 'stagger'],
   soundtrack_cue: ['anchor', 'at', 'beat', 'bpm', 'duration', 'gain', 'loop', 'note', 'offset', 'sound'],
   staggered_with: ['amount', 'axis', 'count', 'delay', 'distributeEase', 'duration', 'effect', 'from', 'grid', 'index', 'stagger'],
