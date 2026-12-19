@@ -7335,7 +7335,9 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   const __ref = function (n) {
     if (itemIds[n] !== undefined) return itemIds[n];
     const prev = __prevBatchIds[n];
-    throw new Error('$' + n + ' is item number ' + n + ' THIS batch made (create and group ops are numbered, in op order, from $0), and it has made ' + itemIds.length + ' so far.'
+    const slots = itemIds.length ? ' Available slots: ' + itemIds.slice(0, 12).map(function(id, i) { return '$' + i + '=' + id; }).join(', ') + (itemIds.length > 12 ? ', ...' : '') + '.' : '';
+    throw new Error('$' + n + ' is item number ' + n + ' THIS batch made (create, group, and import_image/svg/video ops are numbered, in op order, from $0), and it has made ' + itemIds.length + ' so far.'
+      + slots
       + (prev ? ' In the previous batch $' + n + ' was ' + prev + ' — pass that id instead.' : ' Put the ops that make it first, or pass the item id.'));
   };
   // A failure names the item, not the "$1" that addressed it; the ref as written when the batch never made it.
@@ -7844,7 +7846,14 @@ if (typeof paper !== 'undefined' && paper && paper.Path) {
   });
   ${gradAssign}
   ${gradVar}.locked = true;
-  ${gradVar}.sendToBack();
+  if (app.backgroundLayer) {
+    app.backgroundLayer.insertChild(0, ${gradVar});
+    if (app._blendBgRect && app._blendBgRect.parent === app.backgroundLayer) {
+      ${gradVar}.insertAbove(app._blendBgRect);
+    }
+  } else {
+    ${gradVar}.sendToBack();
+  }
 }
 return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
 `;
@@ -8002,7 +8011,12 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
       }
 
       case 'add_filter': {
-        const ft = String(op.filterType || 'blur');
+        const ao = op as Record<string, unknown>;
+        const rawFt = ao.filterType ?? ao.filter ?? ao.name ?? ao.effect;
+        if (typeof rawFt !== 'string' || !rawFt.trim()) {
+          return `return { success: false, error: 'add_filter requires filterType (e.g. "vignette", "blur", "noise", "fog", "water_ripple", "roughen").' };`;
+        }
+        const ft = rawFt.trim();
         const FILTER_VALID_KEYS: Record<string, string[]> = {
           grayscale: ['intensity'], sepia: ['intensity'], brightness: ['value'], contrast: ['value'],
           saturation: ['value'], invert: ['intensity'], blur: ['radius'],
@@ -8020,6 +8034,13 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
         const rawParams: Record<string, unknown> = (op.params && typeof op.params === 'object' && !Array.isArray(op.params))
           ? { ...(op.params as Record<string, unknown>) }
           : {};
+        const FILTER_ENVELOPE_KEYS = new Set(['type', 'filterType', 'filter', 'name', 'effect', 'itemId', 'itemIds', 'layer', 'namePattern', 'targetId', 'params', '_step', 'id']);
+        const flatAllowed = new Set([...(FILTER_VALID_KEYS[ft] ?? []), 'amount', 'strength', 'blur', 'stdDeviation']);
+        for (const k of Object.keys(ao)) {
+          if (!FILTER_ENVELOPE_KEYS.has(k) && flatAllowed.has(k) && ao[k] !== undefined && rawParams[k] === undefined) {
+            rawParams[k] = ao[k];
+          }
+        }
         const filterWarnings: string[] = [];
         if (ft === 'noise') {
           if (rawParams.amount !== undefined && rawParams.intensity === undefined) {

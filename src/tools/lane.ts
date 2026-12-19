@@ -91,11 +91,11 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 {"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
-Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props.
+Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props. 1 track/item: timeline OR keyframe_animate (not both). $N slots: create/group/import_*.
 Media (local files under --allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): {"type":"import_image","url":"assets/pic.png","position":{"x":640,"y":360},"maxWidth":1280} (also GIF), import_svg (vector), import_video (fit:"cover"). Never put src on shape create.
 Visuals: fillColor/bg take "#hex", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)" for soft glows/halos; properties.id sets item id; blendMode:"screen"|"multiply"|"overlay", shadowBlur/shadowColor, dashArray/trimEnd(0→1), curved path (pathData omit pos, or segments+smooth), execute_generator(drawGrid/drawBokeh).
 Filters (exact params): blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}. Avoid slow CPU filters.
-Relations: ribbon_trail (smooth tapered path trailing target), path_wave (pure f(t) path wave, target null), time_expression (x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path.
+Relations: ribbon_trail({maxPoints,maxWidth,minWidth,taper,smooth}; style via source path fillColor/strokeColor), path_wave(null), time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path.
 Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,
     inputSchema: {
       type: 'object',

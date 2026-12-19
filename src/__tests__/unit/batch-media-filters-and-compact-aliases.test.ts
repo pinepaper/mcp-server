@@ -88,6 +88,33 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
     expect(js).toContain('unknown param(s) bogusKey');
   });
 
+  it('inserts gradient set_background into backgroundLayer above _blendBgRect so imported media stays visible', () => {
+    const js = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'set_background', backgroundColor: 'linear(180deg,#0b0d12,#1a1d24)' }],
+    });
+    expect(js).toContain('app.backgroundLayer.insertChild(0, __bgGradRect)');
+    expect(js).toContain('__bgGradRect.insertAbove(app._blendBgRect)');
+  });
+
+  it('normalizes add_filter {filter, intensity, radius} flat aliases and refuses missing filterType instead of defaulting to blur', () => {
+    const { args } = normalizeBatchOperationNames({
+      operations: [{ type: 'add_filter', filter: 'vignette', intensity: 0.35, radius: 0.9 }],
+    });
+    const op0 = (args.operations as Array<Record<string, unknown>>)[0];
+    expect(op0).toMatchObject({ type: 'add_filter', filterType: 'vignette', params: { intensity: 0.35, radius: 0.9 } });
+    expect(AgentBatchOperationSchema.safeParse(op0).success).toBe(true);
+
+    const js = codeGenerator.generateAgentBatchExecute({ operations: [op0 as never] });
+    expect(js).toContain('app.filterSystem.addFilter("vignette", {"intensity":0.35,"radius":0.9})');
+    expect(js).not.toContain('addFilter("blur"');
+
+    const jsMissing = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'add_filter', params: { intensity: 0.3 } } as never],
+    });
+    expect(jsMissing).toContain('add_filter requires filterType');
+    expect(jsMissing).not.toContain('addFilter("blur"');
+  });
+
   it('keeps MCP lane wire footprint dramatically smaller than before and covers media + new relations', () => {
     const serialized = JSON.stringify(LANE_TOOL_NAMES.map((n) => ({ name: n, ...LANE_TOOLS[n] })));
     expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
