@@ -308,6 +308,63 @@ describe('handleToolCall', () => {
       const text = (result.content[0] as { type: string; text: string }).text;
       expect(text).toContain('"rotate"');
     });
+
+    it('should generate multi-loop code when animations array has 2+ loops', async () => {
+      const result = await handleToolCall('pinepaper_animate', {
+        itemId: 'item_1',
+        animations: ['bounce', 'pulse'],
+      });
+
+      expect(result.isError).toBeFalsy();
+      const text = (result.content[0] as { type: string; text: string }).text;
+      expect(text).toContain('animations: ["bounce","pulse"]');
+      expect(text).toContain('app.animationStateMachine');
+      expect(text).toContain('predates multi-loop support');
+    });
+
+    it('should emit single-loop code for single-item animations array', async () => {
+      const result = await handleToolCall('pinepaper_animate', {
+        itemId: 'item_1',
+        animations: ['bounce'],
+      });
+
+      expect(result.isError).toBeFalsy();
+      const text = (result.content[0] as { type: string; text: string }).text;
+      expect(text).toContain('animationType: "bounce"');
+      expect(text).not.toContain('animations: [');
+    });
+
+    it('should deduplicate animationType and animations preserving order', async () => {
+      const result = await handleToolCall('pinepaper_animate', {
+        itemId: 'item_1',
+        animationType: 'scrollLeft',
+        animations: ['scrollLeft', 'bounce'],
+      });
+
+      expect(result.isError).toBeFalsy();
+      const text = (result.content[0] as { type: string; text: string }).text;
+      expect(text).toContain('animations: ["scrollLeft","bounce"]');
+    });
+
+    it('should reject when neither animationType nor animations is provided', async () => {
+      const result = await handleToolCall('pinepaper_animate', {
+        itemId: 'item_1',
+      });
+
+      expect(result.isError).toBe(true);
+    });
+
+    it('should support animations array on batch execute animate op', async () => {
+      const result = await handleToolCall('pinepaper_agent_batch_execute', {
+        operations: [
+          { type: 'animate', itemId: 'item_1', animations: ['bounce', 'scrollLeft'] },
+        ],
+      });
+
+      expect(result.isError).toBeFalsy();
+      const text = (result.content[0] as { type: string; text: string }).text;
+      expect(text).toContain('animations: ["bounce","scrollLeft"]');
+    });
   });
 
   describe('pinepaper_keyframe_animate', () => {

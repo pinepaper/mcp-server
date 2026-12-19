@@ -3210,14 +3210,24 @@ const relations = results.map(r => ({
  */
 function generateAnimateCode(
   itemId: string,
-  animationType: SimpleAnimationType,
+  animationType: SimpleAnimationType | undefined,
   speed: number,
   intensity?: number,
   delay?: number,
   waveform?: string,
-  origin?: string
+  origin?: string,
+  animations?: SimpleAnimationType[]
 ): string {
   const ID = jsLiteral(itemId); // caller text: a quoted literal, never spliced raw
+  const loops: SimpleAnimationType[] = [];
+  if (animationType !== undefined && !loops.includes(animationType)) loops.push(animationType);
+  if (Array.isArray(animations)) {
+    for (const entry of animations) {
+      if (!loops.includes(entry)) loops.push(entry);
+    }
+  }
+  const primaryType = loops[0] ?? animationType ?? 'pulse';
+  const isMulti = loops.length >= 2;
   const extra =
     (intensity !== undefined ? `,\n  animationIntensity: ${intensity}` : '') +
     (delay !== undefined ? `,\n  animationDelay: ${delay}` : '') +
@@ -3228,15 +3238,34 @@ function generateAnimateCode(
   const optionCheck = waveform === undefined && origin === undefined ? '' : `
   const __unset = [${waveform !== undefined ? `['waveform', 'animationWaveform', ${jsLiteral(waveform)}]` : ''}${waveform !== undefined && origin !== undefined ? ', ' : ''}${origin !== undefined ? `['origin', 'animationOrigin', ${jsLiteral(origin)}]` : ''}]
     .filter(function (o) { return !item.data || item.data[o[1]] !== o[2]; }).map(function (o) { return o[0]; });
-  if (__unset.length) out.warning = __unset.join(' and ') + ' did not take: this studio predates field-motion options (or refused the value), so the wave runs as sine from the centre. Update the studio.';`;
+  if (__unset.length) __warnings.push(__unset.join(' and ') + ' did not take: this studio predates field-motion options (or refused the value), so the wave runs as sine from the centre. Update the studio.');`;
+  const multiCheck = !isMulti ? '' : `
+  const __sm = app.animationStateMachine;
+  const __rid = (item.data && (item.data.registryId ?? item.data.id)) ?? item.id;
+  const __applied = __sm && typeof __sm.getLoops === 'function' ? __sm.getLoops(__rid) : null;
+  if (!Array.isArray(__applied) || __applied.length < ${loops.length}) {
+    __warnings.push('Multi-loop animations did not take: this studio predates multi-loop support (PR #804), so only a single loop or none may run. Update/reload the studio.');
+  }`;
+  const warningBlock = (optionCheck || multiCheck)
+    ? `
+  const __warnings = [];${optionCheck}${multiCheck}
+  if (__warnings.length) out.warning = __warnings.join(' ');`
+    : '';
+  const animatePayload = isMulti
+    ? `animations: ${JSON.stringify(loops)}`
+    : `animationType: ${jsLiteral(primaryType)}`;
+  const returnFields = isMulti
+    ? `{ success: true, itemId: ${ID}, animationType: ${jsLiteral(primaryType)}, animations: ${JSON.stringify(loops)} }`
+    : `{ success: true, itemId: ${ID}, animationType: ${jsLiteral(primaryType)} }`;
+  const headerLabel = isMulti ? loops.join(' + ') : primaryType;
   return `
-// Apply ${oneLine(animationType)} animation to ${ID}
+// Apply ${oneLine(headerLabel)} animation to ${ID}
 const item = app.getItemById(${ID});
 if (!item) {
   throw new Error('Item not found: ' + ${ID});
 }
 app.animate(item, {
-  animationType: ${jsLiteral(animationType)},
+  ${animatePayload},
   animationSpeed: ${speed}${extra}
 });
 
@@ -3254,7 +3283,7 @@ app.animate(item, {
       known: r.known,
     };
   }
-  const out = { success: true, itemId: ${ID}, animationType: ${jsLiteral(animationType)} };${optionCheck}
+  const out = ${returnFields};${warningBlock}
   return out;
 })();
 `.trim();
@@ -5548,7 +5577,8 @@ export class PinePaperCodeGenerator {
       validated.intensity,
       validated.delay,
       validated.waveform,
-      validated.origin
+      validated.origin,
+      validated.animations
     );
   }
 
@@ -7514,7 +7544,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         const opProps = { ...(op.properties || {}) } as Record<string, unknown>;
         const batchKeys = new Set([
           'type', 'itemType', 'position', 'properties', 'screenSpace', 'stepTiming', 'counter',
-          'itemId', 'itemIds', 'groupName', 'animationType', 'animationOptions',
+          'itemId', 'itemIds', 'groupName', 'animationType', 'animations', 'animationOptions',
           'sourceId', 'targetId', 'relationType', 'relationOptions',
           'backgroundColor', 'generatorName', 'generatorParams', 'generatorRegion',
           'width', 'height', 'preset', 'keyframes', 'duration', 'loop',
@@ -7646,16 +7676,35 @@ return __r;
 `;
       }
 
-      case 'animate':
+      case 'animate': {
         const animItemRef = batchRef(op.itemId);
         const animOpts = JSON.stringify(op.animationOptions || {});
+        const animLoops: string[] = [];
+        if (op.animationType !== undefined && !animLoops.includes(String(op.animationType))) {
+          animLoops.push(String(op.animationType));
+        }
+        if (Array.isArray(op.animations)) {
+          for (const entry of op.animations) {
+            const s = String(entry);
+            if (!animLoops.includes(s)) animLoops.push(s);
+          }
+        }
+        const isMultiAnim = animLoops.length >= 2;
+        const primaryAnim = animLoops[0] ?? String(op.animationType);
+        const animPayload = isMultiAnim
+          ? `animations: ${JSON.stringify(animLoops)}`
+          : `animationType: ${JSON.stringify(primaryAnim)}`;
+        const animReturn = isMultiAnim
+          ? `animationType: ${JSON.stringify(primaryAnim)}, animations: ${JSON.stringify(animLoops)}`
+          : `animationType: ${JSON.stringify(primaryAnim)}`;
         return `
 const targetId = ${animItemRef};
 const item = app.getItemById(targetId);
 if (!item) throw new Error('Item not found: ' + targetId);
-app.animate(item, { animationType: ${JSON.stringify(String(op.animationType))}, ...${animOpts} });
-return { itemId: targetId, animationType: ${JSON.stringify(String(op.animationType))}${(() => { const w = animationOptionWarning(op.animationOptions); return w ? `, ignoredOptions: ${jsLiteral(unreadKeys(ANIMATION_OPTION_KEYS, op.animationOptions))}, warning: ${jsLiteral(w)}` : ''; })()} };
+app.animate(item, { ${animPayload}, ...${animOpts} });
+return { itemId: targetId, ${animReturn}${(() => { const w = animationOptionWarning(op.animationOptions); return w ? `, ignoredOptions: ${jsLiteral(unreadKeys(ANIMATION_OPTION_KEYS, op.animationOptions))}, warning: ${jsLiteral(w)}` : ''; })()} };
 `;
+      }
 
       case 'relation': {
         if (String(op.relationType) === 'camera_animates') {
