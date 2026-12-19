@@ -25,5 +25,6 @@ Aliases: `size`,`bg`,`add`,`many`,`kf`,`rel`,`mod`,`filt`,`img`,`svg`,`vid`; `[x
 - `timeline`: `{"defaults":{"ease":"power2.out"},"tweens":[{"to":"d-*","from":{"opacity":0},"vars":{"opacity":1},"at":0.2,"stagger":0.08}]}`
 - `relation`: `camera_animates,ribbon_trail({maxPoints,maxWidth,minWidth,taper,smooth}),path_wave(null),time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd),orbits,follows,moves_along_path`
 - `add_filter`: `blur:{radius},fog:{color,frequencyX,frequencyY,blur},roughen:{scale,frequencyX,frequencyY},water_ripple:{amplitude,frequency,speed},noise:{intensity,refresh},vignette:{intensity,radius}`
-- Glows: `radial(ellipse closest-side at 50% 40%,#hex,transparent)`, `blendMode:"screen"|"multiply"|"overlay"`, `execute_generator` (`drawGrid/drawBokeh`). No unrequested text.
-- MCP lane: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`).
+- Glows: `radial(ellipse closest-side at 50% 40%,#hex,transparent)`, `blendMode`, `execute_generator` (`drawGrid/drawBokeh`).
+- Water/PBR: `itemType:"pond"|"lake"|"ocean"|"liquid"` (`ior,caustics,ripples,clarity,foam,edgeFeather`).
+- Lane: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["review", "pinepaper_capture_frames"]`).

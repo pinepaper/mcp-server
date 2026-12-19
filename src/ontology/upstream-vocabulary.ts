@@ -4,9 +4,9 @@
  * FxTool's ITEM_TYPE_MAP and type classes (anchor, description, parentType,
  * mcpTool, mcpAction), read from the loaded module.
  *
- * Source: FxTool HEAD d16514162b5441411fb8dff704cddacbb0043f70
+ * Source: FxTool HEAD 25cafeb36071fb27df61090389c1cb79a6fffb94
  *   js/ontology/Vocabulary.js
- * sha256: 6564dcd8a45bc2ff
+ * sha256: 5b6e43548cceb640
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -182,6 +182,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Technical CAD and architectural blueprint render pass combining depth-normal Sobel edges, ink contour weights, and grid paper.",
     "parentType": "pp:Concept"
   },
+  "pp:BodyOfWater": {
+    "anchor": "schema:BodyOfWater",
+    "description": "Physically-based animated body of water rendered with Schlick Fresnel (ior 1.333), Beer-Lambert depth absorption, Voronoi caustics, and GGX sun reflections.",
+    "parentType": "pp:ProceduralField"
+  },
   "pp:Bone": {
     "anchor": null,
     "description": "One segment of a skeleton: a joint position, a length and an angle, with children starting at its tip. Rotating a bone rotates everything below it — which is forward kinematics, and why a rig is authored root-first.",
@@ -233,6 +238,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:CompositionPattern",
     "mcpTool": "pinepaper_compose",
     "mcpAction": "set_treatment"
+  },
+  "pp:Canal": {
+    "anchor": "schema:Canal",
+    "description": "Calm channeled water surface with soft directional ripples and Fresnel reflections.",
+    "parentType": "pp:BodyOfWater"
   },
   "pp:CanvasContainer": {
     "anchor": null,
@@ -708,6 +718,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Three.js-aligned Level-of-Detail (LOD) controller selecting mesh detail levels by camera distance with hysteresis to prevent popping and automatic per-frame updates.",
     "parentType": "pp:WorldObject"
   },
+  "pp:Lake": {
+    "anchor": "schema:LakeBodyOfWater",
+    "description": "Calm reflective alpine/inland lake surface with elongated wind swells, sky mirror Fresnel, and gentle shoreline absorption.",
+    "parentType": "pp:BodyOfWater"
+  },
   "pp:LayeredSeries": {
     "description": "Series overlaid with transparency Preserves each series' own baseline, but overlapping fills obscure one another; best with two or three.",
     "parentType": "pp:CompositionMode"
@@ -733,6 +748,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:LineMark": {
     "description": "Connected trajectory mark (line, step, spline) Connecting points asserts CONTINUITY between them, so it is wrong for unordered categories no matter how good it looks.",
     "parentType": "pp:MarkType"
+  },
+  "pp:LiquidPBRMaterial": {
+    "anchor": "schema:Substance",
+    "description": "High-IOR specular or metallic liquid PBR material (mercury, chrome, molten glass, oil film).",
+    "parentType": "pp:PBRMaterial"
+  },
+  "pp:LiquidSurface": {
+    "anchor": "schema:Substance",
+    "description": "General reflective liquid surface (mercury, oil, amber, glass-like fluid) with tunable IOR, roughness, metalness, and capillary waves.",
+    "parentType": "pp:ProceduralField"
   },
   "pp:LocalStore": {
     "anchor": null,
@@ -804,6 +829,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Band-limited continuous noise: smooth between lattice points, random at them. The difference from a hash is interpolation — a hash is discontinuous everywhere, so it reads as static; a noise node reads as cloud, smoke or flow.",
     "parentType": "pp:ShaderNode"
   },
+  "pp:Ocean": {
+    "anchor": "schema:OceanBodyOfWater",
+    "description": "Open ocean surface with choppy multi-directional swells, Beer-Lambert deep indigo absorption, crest foam, and GGX solar sparkle.",
+    "parentType": "pp:BodyOfWater"
+  },
   "pp:OceanField": {
     "anchor": "wd:Q9430",
     "description": "Animated water surface with depth-graded colour and a sun glint. Anchored to the ocean as a thing, so a walk can compose over it — a boat ON an ocean is a relation between two nodes, which it cannot be if the water is only a property of the canvas.",
@@ -834,6 +864,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "schema:VisualArtwork",
     "description": "Motion scene configured for call-to-action, summaries, and closing presentation frames.",
     "parentType": "pp:MotionScene"
+  },
+  "pp:PBRMaterial": {
+    "anchor": "schema:Material",
+    "description": "Physically-based material specification carrying Cook-Torrance GGX roughness, metalness, IOR, transmission, attenuation, iridescence, clearcoat, and procedural normal maps.",
+    "parentType": "pp:WorldMaterial"
   },
   "pp:PDESolver": {
     "anchor": null,
@@ -917,6 +952,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A regular N-sided shape defined by `sides` (3 or more) and `radius` — every side and interior angle equal. Choose pp:Path when the outline is irregular; a polygon cannot express one, and forcing it produces a shape that silently ignores the vertices you meant.",
     "parentType": "pp:CanvasShape",
     "mcpTool": "pinepaper_create_item"
+  },
+  "pp:Pond": {
+    "anchor": "schema:Pond",
+    "description": "Top-down clear shallow pond surface with concentric rain/koi ripples, jade Beer-Lambert absorption, and bright submerged Voronoi caustics.",
+    "parentType": "pp:BodyOfWater"
   },
   "pp:PortalMask": {
     "anchor": null,
@@ -1032,6 +1072,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "A character whose parts are bound to a skeleton, so a pose or a walk cycle drives the artwork. Anchored on skeletal animation — the technique that defines it.",
     "parentType": "pp:CharacterAsset"
   },
+  "pp:River": {
+    "anchor": "schema:RiverBodyOfWater",
+    "description": "Flowing freshwater river surface with directional current ripples, shallow caustics, and specular glints.",
+    "parentType": "pp:BodyOfWater"
+  },
   "pp:SaaSLaunchScene": {
     "anchor": "schema:SoftwareApplication",
     "description": "Product/app UI feature launch with glassmorphic cards and metric counters.",
@@ -1063,6 +1108,11 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Time-orchestrated container of character actions on a timeline. Loops, plays at variable speed, seekable.",
     "parentType": "pp:Concept",
     "mcpTool": "pinepaper_create_scene"
+  },
+  "pp:Sea": {
+    "anchor": "schema:SeaBodyOfWater",
+    "description": "Coastal sea surface with rhythmic swells, teal shallows, and soft foam crests.",
+    "parentType": "pp:BodyOfWater"
   },
   "pp:SequenceConnector": {
     "anchor": null,
@@ -1338,6 +1388,16 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "wd:Q757267",
     "description": "Cellular partition of the plane by nearest feature point. The anchor is the Voronoi diagram itself, the mathematics the image IS rather than a lookalike.",
     "parentType": "pp:ProceduralField"
+  },
+  "pp:WaterPBRMaterial": {
+    "anchor": "schema:Substance",
+    "description": "Transmissive dielectric PBR material calibrated for water bodies (ior 1.333, low roughness, Beer-Lambert attenuation, clearcoat Fresnel).",
+    "parentType": "pp:PBRMaterial"
+  },
+  "pp:Waterfall": {
+    "anchor": "schema:Waterfall",
+    "description": "Cascading turbulent water sheet with mist foam and high-speed capillary shimmer.",
+    "parentType": "pp:BodyOfWater"
   },
   "pp:WeldJoint": {
     "anchor": null,
