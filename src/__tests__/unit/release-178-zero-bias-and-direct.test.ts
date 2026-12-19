@@ -1,0 +1,143 @@
+import { describe, expect, test } from 'bun:test';
+import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { findBadItemRefs } from '../../cli/batch-refs.js';
+import { DEFAULT_TOOLKIT, TOOLKIT_PROFILES_LIST, getToolsForToolkit } from '../../tools/toolkits.js';
+import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOLS, applyLane } from '../../tools/lane.js';
+import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { codeGenerator, SHADER_ITEM_NAMES } from '../../types/code-generator.js';
+import { OntologyCompiler } from '../../ontology/ontology-compiler.js';
+import { buildDefinitionValidatorContext } from '../../ontology/ontology-validator.js';
+import { resolveMediaSource } from '../../tools/handlers.js';
+
+describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct toolkit', () => {
+  test('DEFAULT_TOOLKIT remains minimal and direct profile fits <= 3,600 B total wire payload', () => {
+    expect(DEFAULT_TOOLKIT).toBe('minimal');
+    expect(TOOLKIT_PROFILES_LIST).toContain('direct');
+    const directTools = getToolsForToolkit(PINEPAPER_TOOLS, 'direct');
+    expect(directTools.map((t) => t.name)).toEqual([...DIRECT_TOOL_NAMES]);
+    const payloadBytes = Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8');
+    expect(payloadBytes).toBeLessThanOrEqual(3600);
+  });
+
+  test('batch normalizer lifts flat time_expression keys and expands multi-property maps', () => {
+    const res1 = normalizeBatchOperationNames({
+      operations: [
+        { type: 'relation', sourceId: '$0', relationType: 'time_expression', prop: 'rotation', expr: 'sin(t)*15' },
+        { type: 'relation', sourceId: '$0', relationType: 'time_expression', relationOptions: { x: '640+20*sin(t)', y: '360+10*cos(t)' } },
+      ],
+    });
+    const ops = res1.args.operations as Array<Record<string, unknown>>;
+    expect(ops.length).toBe(3);
+    expect(ops[0].relationOptions).toEqual({ property: 'rotation', expression: 'sin(t)*15' });
+    expect(ops[1].relationOptions).toEqual({ property: 'x', expression: '640+20*sin(t)' });
+    expect(ops[2].relationOptions).toEqual({ property: 'y', expression: '360+10*cos(t)' });
+  });
+
+  test('batch normalizer routes GIF/image assets from import_video to import_image and resolveMediaSource hints import_image', async () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'import_video', url: './assets/anim.gif', position: [300, 300], fit: 'contain' },
+      ],
+    });
+    const op = (norm.args.operations as Array<Record<string, unknown>>)[0];
+    expect(op.type).toBe('import_image');
+
+    const badData = await resolveMediaSource('data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+    expect('error' in badData && badData.error.includes('import_image')).toBe(true);
+    const badFile = await resolveMediaSource('/tmp/demo.gif');
+    expect('error' in badFile && badFile.error.includes('import_image')).toBe(true);
+  });
+
+  test('batch normalizer promotes create_many flat props and derives line centroids', () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        {
+          type: 'create_many',
+          itemType: 'line',
+          name: 'seg',
+          strokeColor: '#38bdf8',
+          strokeWidth: 2,
+          items: [{ from: [0, 0], to: [100, 0] }],
+        },
+      ],
+    });
+    const op = (norm.args.operations as Array<Record<string, unknown>>)[0];
+    expect((op.properties as Record<string, unknown>).strokeColor).toBe('#38bdf8');
+    expect((op.items as Array<Record<string, unknown>>)[0].position).toEqual([50, 0]);
+  });
+
+  test('batch-refs counts media imports as $N slots', () => {
+    const bad = findBadItemRefs([
+      { type: 'import_image', url: './a.png' },
+      { type: 'import_svg', url: './b.svg' },
+      { type: 'import_video', url: './c.mp4' },
+      { type: 'modify', itemId: '$2', properties: { opacity: 0.5 } },
+    ]);
+    expect(bad).toEqual([]);
+  });
+
+  test('schema:Substance is never coerced to liquid shader and caustics is optical screen overlay', () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create', itemType: 'schema:Substance', position: [100, 100] },
+        { type: 'create', itemType: 'caustics', position: [200, 200] },
+      ],
+    });
+    const ops = norm.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0].itemType).toBe('schema:Substance');
+    expect(ops[1].itemType).toBe('shader');
+    expect((ops[1].properties as Record<string, unknown>).shader).toBe('caustics');
+    expect((ops[1].properties as Record<string, unknown>).behind).toBe(false);
+    expect(SHADER_ITEM_NAMES).toContain('caustics');
+
+    const compiled = new OntologyCompiler({ placement: 'derived' }).compile({
+      'pp:nodes': [
+        { '@id': 'a', '@type': 'pp:Rectangle', 'pp:x': 100, 'pp:y': 100 },
+        { '@id': 'b', '@type': 'pp:Rectangle', 'pp:x': 999, 'pp:y': 999 },
+        { '@id': 'bone1', '@type': 'pp:Bone' },
+      ],
+      'pp:edges': [
+        { from: 'b', to: 'a', relation: 'below' },
+      ],
+    });
+    expect(compiled.scene.items.map((i) => i.id)).toEqual(['a', 'b']);
+    const bItem = compiled.scene.items.find((i) => i.id === 'b')!;
+    expect(bItem.x).toBeUndefined();
+  });
+
+  test('batch codegen indexes createdIds[], shader name, and groupName into __byName', () => {
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'shader', position: { x: 640, y: 360 }, properties: { shader: 'caustics', name: 'beam' } },
+        { type: 'group', itemIds: ['$0'], groupName: 'rig' },
+        { type: 'modify', itemId: 'beam', properties: { opacity: 0.7 } },
+        { type: 'modify', itemId: 'rig', properties: { rotation: 10 } },
+      ],
+    } as never);
+    expect(code).toContain('item.data.name = "beam"');
+    expect(code).toContain('result.createdIds');
+    expect(code).toContain('it.data.groupName === s');
+  });
+
+  test('ontology validator populates getRule params from synced RELATION_PARAM_KEYS', () => {
+    const ctx = buildDefinitionValidatorContext({ data: { items: [], relations: [] } });
+    const rule = ctx.getRule('attached_to');
+    expect(rule).not.toBeNull();
+    expect(Object.keys(rule!.params)).toContain('offset');
+    expect(Object.keys(rule!.params)).toContain('inherit_rotation');
+  });
+
+  test('lane and direct descriptions contain zero prescribed water/sunset/1-fix bias', () => {
+    const all = [
+      LANE_INSTRUCTIONS,
+      DIRECT_INSTRUCTIONS,
+      JSON.stringify(LANE_TOOLS),
+      JSON.stringify(applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct')),
+    ].join('\n');
+    expect(all).not.toMatch(/ALWAYS use 1 op shader/i);
+    expect(all).not.toMatch(/max 1 fix/i);
+    expect(all).not.toMatch(/never sed -i/i);
+    expect(all).not.toMatch(/post-sunset/i);
+    expect(all).not.toMatch(/sheet\.png/i);
+  });
+});

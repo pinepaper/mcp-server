@@ -399,6 +399,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'hashFrame',
   'instantiateOntology',
   'isPageTransparent',
+  'itemRegistry.forEach',
   'itemRegistry.get',
   'itemRegistry.rebind',
   'itemRegistry.remove',

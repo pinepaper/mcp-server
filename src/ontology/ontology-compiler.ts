@@ -39,6 +39,9 @@ const LAKE_DEFAULTS: Record<string, unknown> = { shader: 'lake', shaderStyle: 'p
 const POND_DEFAULTS: Record<string, unknown> = { shader: 'pond', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.09, clarity: 0.78, caustics: 1.05, foam: 0.04, ripples: 0.95 };
 const OCEAN_DEFAULTS: Record<string, unknown> = { shader: 'ocean', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.11, clarity: 0.30, caustics: 0.25, foam: 0.65, ripples: 0.05 };
 const LIQUID_DEFAULTS: Record<string, unknown> = { shader: 'liquid', shaderStyle: 'pbr', behind: true, ior: 1.48, roughness: 0.06, metalness: 0.35, clarity: 0.45, caustics: 0.35, foam: 0.0, ripples: 0.55 };
+const CAUSTICS_DEFAULTS: Record<string, unknown> = { shader: 'caustics', behind: false, blendMode: 'screen', opacity: 0.85, intensity: 1.0, dispersion: 0.25 };
+
+const STRUCTURE_TYPES = new Set(['pp:Skeleton', 'pp:Bone', 'pp:Joint', 'pp:RigConstraint', 'pp:IKChain']);
 
 const SCHEMA_CONCEPT_DEFAULTS: Record<string, Record<string, unknown>> = {
   'schema:BodyOfWater': WATER_DEFAULTS,
@@ -57,8 +60,8 @@ const SCHEMA_CONCEPT_DEFAULTS: Record<string, Record<string, unknown>> = {
   'pp:Waterfall': { ...WATER_DEFAULTS, foam: 0.85, chop: 1.45 },
   'schema:Canal': { ...LAKE_DEFAULTS, ripples: 0.35 },
   'pp:Canal': { ...LAKE_DEFAULTS, ripples: 0.35 },
-  'schema:Substance': LIQUID_DEFAULTS,
   'pp:LiquidSurface': LIQUID_DEFAULTS,
+  'pp:CausticsField': CAUSTICS_DEFAULTS,
 };
 
 // Inverse maps (pp:IRI → runtime). ITEM_TYPE_MAP is not injective; the FIRST runtime
@@ -114,15 +117,19 @@ interface ParsedNode {
 export interface OntologyCompilerOptions {
   canvas?: { width: number; height: number };
   defaultGeometry?: Record<string, { width: number; height: number }>;
+  /** 'authored' keeps explicit node coordinates (default); 'derived' drops non-root coords so structural edges place them. */
+  placement?: 'derived' | 'authored';
 }
 
 export class OntologyCompiler {
   private canvas: { width: number; height: number };
   private defaultGeometry: Record<string, { width: number; height: number }>;
+  private placement: 'derived' | 'authored';
 
   constructor(opts: OntologyCompilerOptions = {}) {
     this.canvas = opts.canvas || { width: 1080, height: 1080 };
     this.defaultGeometry = { ...DEFAULT_GEOMETRY, ...(opts.defaultGeometry || {}) };
+    this.placement = opts.placement === 'derived' ? 'derived' : 'authored';
   }
 
   compile(doc: any): CompileResult {
@@ -133,6 +140,12 @@ export class OntologyCompiler {
 
     const nodes = this._readNodes(doc, diag);
     const edges = this._readEdges(doc, nodes, diag);
+    const nonRoots = new Set<string>();
+    if (this.placement === 'derived') {
+      for (const e of edges) {
+        if (STRUCTURAL_RELATIONS.has(e.type)) nonRoots.add(e.from);
+      }
+    }
     const positions = this._placeRoots(nodes, edges, diag);
 
     const items: CompiledItem[] = [];
@@ -145,7 +158,8 @@ export class OntologyCompiler {
         width: n.geom.width != null ? n.geom.width : g.width,
         height: n.geom.height != null ? n.geom.height : g.height,
       };
-      const pos = (n.geom.x != null && n.geom.y != null) ? { x: n.geom.x, y: n.geom.y } : positions.get(id);
+      const useAuthored = !nonRoots.has(id) && n.geom.x != null && n.geom.y != null;
+      const pos = useAuthored ? { x: n.geom.x!, y: n.geom.y! } : (nonRoots.has(id) ? undefined : positions.get(id));
       if (pos) { item.x = pos.x; item.y = pos.y; }
       items.push(item);
     }
@@ -165,6 +179,10 @@ export class OntologyCompiler {
       const id = stripNodePrefix(n['@id'] != null ? n['@id'] : n.id) as string | undefined;
       if (id == null) { diag('warning', 'NODE_NO_ID', 'node without @id/id skipped'); continue; }
       const ppType = n['@type'] || n.type;
+      if (typeof ppType === 'string' && STRUCTURE_TYPES.has(ppType)) {
+        diag('info', 'STRUCTURE_NODE_SKIPPED', `structural node "${ppType}" skipped as drawable item`, { node: id });
+        continue;
+      }
       let runtimeType = INV_ITEM_TYPE[ppType];
       const props: Record<string, unknown> = {};
       const conceptDef = typeof ppType === 'string' ? SCHEMA_CONCEPT_DEFAULTS[ppType] : undefined;
@@ -209,7 +227,7 @@ export class OntologyCompiler {
     };
 
     for (const e of (doc['pp:edges'] || doc.edges || [])) {
-      const ppType = e['@type'] || e.type;
+      const ppType = e['@type'] || e.type || e.relation;
       let rel = INV_RELATION_TYPE[ppType];
       if (!rel && RELATION_TYPE_MAP[ppType]) rel = ppType; // tolerate a runtime name given directly
       if (!rel) { diag('warning', 'UNKNOWN_EDGE', `unknown edge type "${ppType}" skipped`); continue; }

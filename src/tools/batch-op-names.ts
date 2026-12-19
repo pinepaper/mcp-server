@@ -14,8 +14,8 @@
 /** Op-level renames: the standalone tool's name → the batch op's name. */
 export const BATCH_OP_RENAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   set_background: Object.freeze({ value: 'backgroundColor', color: 'backgroundColor' }),
-  relation: Object.freeze({ params: 'relationOptions' }),
-  apply_effect: Object.freeze({ params: 'effectParams' }),
+  relation: Object.freeze({ params: 'relationOptions', options: 'relationOptions' }),
+  apply_effect: Object.freeze({ params: 'effectParams', options: 'effectParams' }),
   apply_mask: Object.freeze({ preset: 'maskPreset', options: 'maskOptions' }),
   execute_generator: Object.freeze({ params: 'generatorParams', region: 'generatorRegion' }),
 });
@@ -64,7 +64,24 @@ export const COMPACT_OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.
   vid: 'import_video',
 });
 
-const TARGET_ALIAS_OPS = new Set(['keyframe_animate', 'modify', 'add_filter', 'apply_effect', 'delete']);
+const TARGET_ALIAS_OPS = new Set(['keyframe_animate', 'modify', 'add_filter', 'apply_effect', 'delete', 'animate', 'apply_mask', 'pattern']);
+const RELATION_FLAT_OPTION_KEYS = new Set([
+  'property', 'prop', 'expression', 'expr', 'formula', 'baseValue', 'base', 'signal',
+  'startTime', 'endTime', 'window', 'autoRemove', 'radius', 'speed', 'direction', 'phase', 'phaseDegrees',
+  'offset', 'offsetX', 'offsetY', 'inherit_rotation', 'inherit_scale', 'pivot', 'parentPivot',
+  'angleOffset', 'rotationOffset', 'offset_angle', 'smoothing', 'strength', 'distance', 'damp',
+]);
+const TIME_EXPR_PROPS = new Set([
+  'x', 'y', 'rotation', 'opacity', 'scale', 'scaleX', 'scaleY', 'strokeWidth', 'trimEnd',
+]);
+const RELATION_OPTION_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  expr: 'expression',
+  formula: 'expression',
+  prop: 'property',
+  base: 'baseValue',
+});
+const IMAGE_EXT_RE = /\.(gif|webp|apng|png|jpe?g)(?:[?#].*)?$/i;
+const IMAGE_DATA_RE = /^data:image\//i;
 const FILTER_ENVELOPE_KEYS = new Set(['type', 'filterType', 'filter', 'name', 'effect', 'itemId', 'itemIds', 'layer', 'namePattern', 'params', '_step', 'id']);
 const FILTER_FLAT_PARAM_KEYS = new Set([
   'intensity', 'value', 'radius', 'amount', 'strength', 'blur', 'stdDeviation',
@@ -82,7 +99,7 @@ const MEDIA_LIFT_KEYS = [
 const DIRECT_SHAPE_OP_TYPES = new Set([
   'rectangle', 'rect', 'rounded_rect', 'roundedrect', 'circle', 'ellipse', 'text', 'path', 'star',
   'triangle', 'polygon', 'line', 'arc', 'hexagon', 'diamond', 'arrow', 'heart',
-  'shader', 'pond', 'lake', 'ocean', 'liquid', 'water',
+  'shader', 'caustics', 'pond', 'lake', 'ocean', 'liquid', 'water',
 ]);
 const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_svg' | 'import_video'>> = Object.freeze({
   image: 'import_image',
@@ -93,7 +110,9 @@ const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_sv
   mp4: 'import_video',
 });
 
-const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; shaderStyle?: string }>> = Object.freeze({
+const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; shaderStyle?: string; behind?: boolean }>> = Object.freeze({
+  caustics: { shader: 'caustics', behind: false },
+  'pp:causticsfield': { shader: 'caustics', behind: false },
   pond: { shader: 'pond' },
   'schema:pond': { shader: 'pond' },
   'pp:pond': { shader: 'pond' },
@@ -120,7 +139,6 @@ const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; sha
   'pp:canal': { shader: 'water', shaderStyle: 'pbr' },
   liquid: { shader: 'liquid' },
   'pp:liquidsurface': { shader: 'liquid' },
-  'schema:substance': { shader: 'liquid' },
 });
 
 const FLAT_CREATE_PROP_KEYS = new Set([
@@ -128,11 +146,11 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'color', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
   'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
   'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
-  'anchor', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
+  'anchor', 'pivot', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
   'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'visible', 'trimStart', 'trimEnd',
   'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
   'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
-  'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather',
+  'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather', 'dispersion',
   'shallowColor', 'deepColor', 'skyColor', 'glintColor', 'behind',
 ]);
 
@@ -140,8 +158,72 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
   const dropped: string[] = [];
-  const operations = (args.operations as unknown[]).map((raw, i) => {
-    if (!isObj(raw)) return raw;
+  const normalizeTrackArray = (arr: unknown[], atPath: string): unknown[] =>
+    arr.map((rawKf, ki) => {
+      if (!isObj(rawKf)) return rawKf;
+      const kf: Op = { ...rawKf };
+      if (kf.t !== undefined && kf.time === undefined) {
+        kf.time = kf.t;
+        delete kf.t;
+        renamed.push(`${atPath}[${ki}].t → time`);
+      }
+      const props: Op = isObj(kf.properties) ? { ...kf.properties } : {};
+      let moved = false;
+      for (const k of Object.keys(kf)) {
+        if (k === 'time' || k === 'easing' || k === 'properties' || k === 'ease' || kf[k] === undefined) continue;
+        if (props[k] === undefined) {
+          props[k] = kf[k];
+          delete kf[k];
+          moved = true;
+          renamed.push(`${atPath}[${ki}].${k} → properties.${k}`);
+        }
+      }
+      if (moved || !isObj(kf.properties)) kf.properties = props;
+      if (kf.ease !== undefined && kf.easing === undefined) {
+        kf.easing = kf.ease;
+        delete kf.ease;
+        renamed.push(`${atPath}[${ki}].ease → easing`);
+      }
+      return kf;
+    });
+  const expandMixedScaleInTrack = (arr: unknown[], atPath: string): unknown[] => {
+    const hasScale = arr.some((k) => isObj(k) && isObj(k.properties) && (k.properties as Op).scale !== undefined);
+    const hasAxis = arr.some((k) => isObj(k) && isObj(k.properties) && ((k.properties as Op).scaleX !== undefined || (k.properties as Op).scaleY !== undefined));
+    if (!hasScale || !hasAxis) return arr;
+    renamed.push(`${atPath}.scale → scaleX/scaleY`);
+    return arr.map((rawKf) => {
+      if (!isObj(rawKf) || !isObj(rawKf.properties)) return rawKf;
+      const p: Op = { ...(rawKf.properties as Op) };
+      if (p.scale !== undefined) {
+        if (p.scaleX === undefined) p.scaleX = p.scale;
+        if (p.scaleY === undefined) p.scaleY = p.scale;
+        delete p.scale;
+      }
+      return { ...rawKf, properties: p };
+    });
+  };
+  const deriveShapeCentroid = (item: Op, shapeType: string): { x: number; y: number } | null => {
+    const low = shapeType.toLowerCase();
+    if (low === 'line' && item.from !== undefined && item.to !== undefined) {
+      const f = Array.isArray(item.from) ? { x: Number(item.from[0]), y: Number(item.from[1]) } : (isObj(item.from) ? { x: Number(item.from.x), y: Number(item.from.y) } : null);
+      const t = Array.isArray(item.to) ? { x: Number(item.to[0]), y: Number(item.to[1]) } : (isObj(item.to) ? { x: Number(item.to.x), y: Number(item.to.y) } : null);
+      if (f && t && Number.isFinite(f.x) && Number.isFinite(f.y) && Number.isFinite(t.x) && Number.isFinite(t.y)) {
+        return { x: (f.x + t.x) / 2, y: (f.y + t.y) / 2 };
+      }
+    }
+    if (low === 'path' && Array.isArray(item.segments) && item.segments.length > 0) {
+      let sx = 0, sy = 0, n = 0;
+      for (const seg of item.segments) {
+        const px = Array.isArray(seg) ? Number(seg[0]) : (isObj(seg) ? Number(seg.x) : NaN);
+        const py = Array.isArray(seg) ? Number(seg[1]) : (isObj(seg) ? Number(seg.y) : NaN);
+        if (Number.isFinite(px) && Number.isFinite(py)) { sx += px; sy += py; n++; }
+      }
+      if (n > 0) return { x: sx / n, y: sy / n };
+    }
+    return null;
+  };
+  const operations = (args.operations as unknown[]).flatMap((raw, i): unknown[] => {
+    if (!isObj(raw)) return [raw];
     const op: Op = { ...raw };
     const rawType = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
@@ -210,7 +292,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           if (src !== undefined) mediaOp.url = String(src);
           if (mTarget === 'import_svg' && svgStr !== undefined) mediaOp.svgString = String(svgStr);
           const pick = (k: string) => (op[k] !== undefined ? op[k] : p[k]);
-          for (const k of ['maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint']) {
+          for (const k of ['id', 'maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset']) {
             const v = pick(k);
             if (v !== undefined) mediaOp[k] = v;
           }
@@ -218,7 +300,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           if (mediaOp.maxHeight === undefined && pick('height') !== undefined) mediaOp.maxHeight = pick('height');
           if (op._step !== undefined) mediaOp._step = op._step;
           renamed.push(`${at}.create(${op.itemType}) → ${mTarget}`);
-          return mediaOp;
+          return [mediaOp];
         }
       }
       const sTarget = CREATE_SHADER_SHORTHAND_MAP[op.itemType.toLowerCase()];
@@ -229,14 +311,16 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           nextProps.shaderStyle = sTarget.shaderStyle;
         }
         const hasEdgeFeather = nextProps.edgeFeather !== undefined || op.edgeFeather !== undefined;
-        if (nextProps.behind === undefined && op.behind === undefined) nextProps.behind = !hasEdgeFeather;
+        if (nextProps.behind === undefined && op.behind === undefined) {
+          nextProps.behind = sTarget.behind !== undefined ? sTarget.behind : !hasEdgeFeather;
+        }
         renamed.push(`${at}.create(${op.itemType}) → shader(${sTarget.shader})`);
         op.itemType = 'shader';
         op.properties = nextProps;
       }
     }
-    // src / filePath → url on media batch ops
-    if (MEDIA_OP_TYPES.has(type)) {
+    // src / filePath → url on media batch ops, and auto-route image/GIF files from import_video → import_image
+    if (MEDIA_OP_TYPES.has(type) || (type === 'media' && (op.action === undefined || op.action === 'upload_video'))) {
       if (op.url === undefined && op.src !== undefined) {
         op.url = op.src;
         delete op.src;
@@ -246,6 +330,13 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         op.url = op.filePath;
         delete op.filePath;
         renamed.push(`${at}.filePath → url`);
+      }
+      if ((type === 'import_video' || type === 'media') && typeof op.url === 'string' && (IMAGE_EXT_RE.test(op.url.trim()) || IMAGE_DATA_RE.test(op.url.trim()))) {
+        const origType = type;
+        op.type = 'import_image';
+        if (type === 'media') delete op.action;
+        type = 'import_image';
+        renamed.push(`${at}.type "${origType}" → "import_image" (image/GIF asset)`);
       }
       if (isObj(op.properties)) {
         const mp = op.properties;
@@ -290,7 +381,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (op._step !== undefined) normalized._step = op._step;
       if (op.id !== undefined) normalized.id = op.id;
       renamed.push(`${at}.type "${type}" → relation(camera_animates)`);
-      return normalized;
+      return [normalized];
     }
     const move = (from: string, to: string) => {
       if (op[from] === undefined || op[to] !== undefined) return;
@@ -372,6 +463,82 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       }
       if (changed) op.properties = props;
     }
+    if (type === 'relation') {
+      const rOpts: Op = isObj(op.relationOptions) ? { ...op.relationOptions } : {};
+      let rChanged = false;
+      for (const k of Object.keys(op)) {
+        if (!RELATION_FLAT_OPTION_KEYS.has(k) || op[k] === undefined) continue;
+        const target = RELATION_OPTION_ALIASES[k] ?? k;
+        if (rOpts[target] === undefined) {
+          rOpts[target] = op[k];
+          delete op[k];
+          renamed.push(`${at}.${k} → relationOptions.${target}`);
+          rChanged = true;
+        }
+      }
+      for (const [alias, canon] of Object.entries(RELATION_OPTION_ALIASES)) {
+        if (rOpts[alias] !== undefined && rOpts[canon] === undefined) {
+          rOpts[canon] = rOpts[alias];
+          delete rOpts[alias];
+          renamed.push(`${at}.relationOptions.${alias} → relationOptions.${canon}`);
+          rChanged = true;
+        }
+      }
+      if (rChanged || isObj(op.relationOptions)) {
+        op.relationOptions = rOpts;
+      }
+      // Multi-property time_expression shorthand: { x: "640+20*sin(t)", y: "360+10*cos(t)" }
+      if (op.relationType === 'time_expression' && isObj(op.relationOptions) && op.relationOptions.property === undefined && op.relationOptions.expression === undefined) {
+        const ro = op.relationOptions;
+        const propEntries = Object.entries(ro).filter(([k, v]) => TIME_EXPR_PROPS.has(k) && typeof v === 'string' && v.trim().length > 0);
+        if (propEntries.length > 0) {
+          const extras: Op = {};
+          for (const [k, v] of Object.entries(ro)) {
+            if (!TIME_EXPR_PROPS.has(k)) extras[k] = v;
+          }
+          renamed.push(`${at}.relationOptions.{${propEntries.map(([k]) => k).join(',')}} → ${propEntries.length} time_expression op(s)`);
+          return propEntries.map(([prop, expr]) => ({
+            ...op,
+            relationOptions: { ...extras, property: prop, expression: expr },
+          }));
+        }
+      }
+    }
+    if (type === 'keyframe_animate' && Array.isArray(op.keyframes)) {
+      op.keyframes = expandMixedScaleInTrack(normalizeTrackArray(op.keyframes, `${at}.keyframes`), `${at}.keyframes`);
+    }
+    if (type === 'create' && Array.isArray(op.keyframes)) {
+      op.keyframes = expandMixedScaleInTrack(normalizeTrackArray(op.keyframes, `${at}.keyframes`), `${at}.keyframes`);
+    }
+    if (type === 'create_many') {
+      const props: Op = isObj(op.properties) ? { ...op.properties } : {};
+      let cmChanged = false;
+      for (const k of Object.keys(op)) {
+        if (!FLAT_CREATE_PROP_KEYS.has(k) || k === 'name' || op[k] === undefined || props[k] !== undefined) continue;
+        props[k] = op[k];
+        delete op[k];
+        renamed.push(`${at}.${k} → properties.${k}`);
+        cmChanged = true;
+      }
+      if (cmChanged) op.properties = props;
+      if (Array.isArray(op.items) && typeof op.itemType === 'string') {
+        op.items = op.items.map((rawIt, ii) => {
+          if (!isObj(rawIt)) return rawIt;
+          const it: Op = { ...rawIt };
+          if (it.position === undefined && it.x === undefined && it.y === undefined) {
+            const c = deriveShapeCentroid(it, String(op.itemType));
+            if (c) {
+              it.position = [c.x, c.y];
+              renamed.push(`${at}.items[${ii}].position derived from geometry`);
+            }
+          }
+          if (Array.isArray(it.keyframes)) {
+            it.keyframes = expandMixedScaleInTrack(normalizeTrackArray(it.keyframes, `${at}.items[${ii}].keyframes`), `${at}.items[${ii}].keyframes`);
+          }
+          return it;
+        });
+      }
+    }
     if (type === 'modify') {
       const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
       let changed = false;
@@ -384,7 +551,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       }
       if (changed) op.properties = props;
     }
-    return op;
+    return [op];
   });
   return renamed.length || dropped.length ? { args: { ...args, operations }, renamed, dropped } : { args, renamed, dropped };
 }

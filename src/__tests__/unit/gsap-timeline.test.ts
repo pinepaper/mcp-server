@@ -411,7 +411,7 @@ describe('timeline: end to end', () => {
     ] } });
     expect(ok.isError, JSON.stringify(ok.content).slice(0, 400)).toBeFalsy();
     const text = JSON.stringify(ok.content);
-    expect(text).toContain('app.addAnimation(__id');
+    expect(text).toContain('app.addAnimation(__tlId');
     expect(text).toContain('easeInOutCubic');
     const bad = await client.callTool({ name: 'pinepaper_agent_batch_execute', arguments: { operations: [
       { type: 'create', itemType: 'circle', position: { x: 300, y: 300 }, properties: { radius: 40, name: 'dot' } },

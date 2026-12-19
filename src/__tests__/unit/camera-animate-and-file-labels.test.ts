@@ -77,7 +77,7 @@ describe("audioCodec 'aac' does not rest on the studio's word alone", () => {
 
 describe('the connect notice', () => {
   it('says the Desktop extension runs FFmpeg without the switch', () => {
-    expect(securityBoundaryNotice()).toContain('the Claude Desktop extension runs it without the switch');
+    expect(securityBoundaryNotice()).toContain('on in Claude Desktop extension');
   });
 });
 

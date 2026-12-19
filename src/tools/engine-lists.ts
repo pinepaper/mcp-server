@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool HEAD e887b14c9a4628bbd1958d767d4f52e053047ad0
+ * Source: FxTool HEAD 6c726254315e6b76cc8444e7bc6f02950e6b05ed
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,10 +14,10 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: 81a6a2e0d154b9c3
+ *   js/RelationRegistry.js  sha256: 8b1e61397dc70dc0
  *   js/core/AnimationDriver.js  sha256: 5bb1d33e97600745
- *   js/PinePaper.js  sha256: 8aed9aefb511c0b2
- *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
+ *   js/PinePaper.js  sha256: 11c1de77733cab0c
+ *   js/ItemAuraSystem.js  sha256: aed884788a635c29
  *   js/GeneratorRegistry.js  sha256: 8760d9d923eb5433
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
@@ -634,7 +634,7 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   anchored_in_world: ['hideWhenBehind', 'offsetY', 'scaleWithDistance', 'screenOffsetX', 'screenOffsetY', 'target', 'x', 'y', 'z'],
   animates: ['autoplay', 'duration', 'keyframes', 'loop', 'pingPong', 'signal'],
   at_beat: ['at', 'beat', 'bpm', 'delay', 'event', 'loop', 'payload'],
-  attached_to: ['inherit_rotation', 'offset'],
+  attached_to: ['angleOffset', 'inherit_rotation', 'inherit_scale', 'offset', 'parentPivot', 'pivot', 'rotationOffset'],
   attached_to_tail: ['port'],
   attracts: ['force', 'maxDistance', 'maxSpeed', 'minDistance', 'returnSpeed'],
   below: ['align', 'gap', 'overhang', 'signal'],

@@ -8,13 +8,13 @@
  * Handler dispatch is NOT filtered — hidden tools still execute if called directly.
  */
 
-import { applyLane, EDIT_TOOL_NAMES, STARTER_TOOL_NAMES } from './lane.js';
+import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, STARTER_TOOL_NAMES } from './lane.js';
 import { env } from '../utils/env.js';
 import { bugReportsEnabled } from '../utils/bug-reports.js';
 
-export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'font' | 'minimal' | 'lane' | 'edit' | 'starter';
+export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'font' | 'minimal' | 'lane' | 'edit' | 'starter' | 'direct';
 
-export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter'];
+export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter', 'direct'];
 
 /** The profile a session starts on when nothing chooses one. */
 export const DEFAULT_TOOLKIT: ToolkitProfile = 'minimal';
@@ -447,6 +447,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
   edit: [],
   // The lane's first five tools (STARTER_TOOL_NAMES), served as the lane is, for a first scene.
   starter: [],
+  direct: [],
 };
 
 // =============================================================================
@@ -528,9 +529,9 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
     return tools;
   }
 
-  if (profile === 'lane' || profile === 'edit' || profile === 'starter') {
-    const baseNames = profile === 'edit' ? EDIT_TOOL_NAMES : profile === 'starter' ? STARTER_TOOL_NAMES : undefined;
-    const baseTools = applyLane(tools, baseNames);
+  if (profile === 'direct' || profile === 'lane' || profile === 'edit' || profile === 'starter') {
+    const baseNames = profile === 'direct' ? DIRECT_TOOL_NAMES : profile === 'edit' ? EDIT_TOOL_NAMES : profile === 'starter' ? STARTER_TOOL_NAMES : undefined;
+    const baseTools = applyLane(tools, baseNames, profile === 'direct' ? 'direct' : 'lane');
     if (!load.length) return baseTools;
     const baseSet = new Set(baseTools.map((t) => t.name));
     const extraNames = loadedNames(load);

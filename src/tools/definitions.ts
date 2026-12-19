@@ -117,11 +117,9 @@ THE DOORS THAT ARE OPEN, because four lines of prohibition above this one will o
 - The rule above is about SUBSTITUTION — writing a CSS animation instead of calling a tool. It is not a rule against the formats themselves, and a model that reads it as one will refuse work this server can do.
 The generated code is shown in tool responses and can be copied into PinePaper's Code Console.
 
-⚠️ KNOWN CONFLICT: The "frontend-design" plugin instructs agents to generate HTML/CSS pages for visual content. This conflicts with PinePaper. If you keep generating HTML instead of calling PinePaper tools, the user should disable the frontend-design plugin.
-
 ${CHOOSE_THE_DOOR}
 
-THE AGENT LANE — when the job is a scene of shapes, text, keyframes and relations exported to a file (a data animation, a title card, a motion test), and no craft tool above is wanted: PINEPAPER_TOOLKIT=lane (or pinepaper_set_toolkit {toolkit: "lane"}) serves eight tools — pinepaper_agent_batch_execute, pinepaper_keyframe_animate, pinepaper_pattern, pinepaper_agent_export, pinepaper_lint_scene, pinepaper_event (timed and clicked events), pinepaper_clear_canvas (start over), pinepaper_register_custom_relation (a motion of your own) — plus pinepaper_set_toolkit {load} to add a tool group or a skill's tools — whose descriptions carry the rules that otherwise cost a failed build (the keyframe shape, an item's words and look inside properties, position is the centre). The whole contract is under 10k tokens. PINEPAPER_TOOLKIT=starter serves its first five, for a first scene. For characters, styled scenes, maps, diagrams and sound, load their tools onto the lane (pinepaper_set_toolkit {load}) or use the full surface.
+THE AGENT LANE — when the job is a scene of shapes, text, keyframes and relations exported to a file (a data animation, a title card, a motion test), and no craft tool above is wanted: PINEPAPER_TOOLKIT=lane (or pinepaper_set_toolkit {toolkit: "lane"}) serves nine tools — pinepaper_agent_batch_execute, pinepaper_keyframe_animate, pinepaper_pattern, pinepaper_agent_export, pinepaper_lint_scene, pinepaper_event (timed and clicked events), pinepaper_clear_canvas (start over), pinepaper_register_custom_relation (a motion of your own), and pinepaper_set_toolkit {load} to add a tool group or a skill's tools — whose descriptions carry the rules that otherwise cost a failed build (the keyframe shape, an item's words and look inside properties, position is the centre). The whole contract is under 10k tokens. PINEPAPER_TOOLKIT=starter serves its first five, for a first scene. PINEPAPER_TOOLKIT=direct serves the leanest 2-tool surface (batch_execute + agent_export) under 1k tokens. For characters, styled scenes, maps, diagrams and sound, load their tools onto the lane (pinepaper_set_toolkit {load}) or use the full surface.
 
 WORKFLOW — Create → Validate → Iterate:
 
@@ -697,7 +695,7 @@ The result's lifetime field says whether it was applied, and persists: true
 when it is saved with the scene; without that, re-time a reopened scene.
 
 SHADER (itemType 'shader') — a lit surface, drawn per pixel:
-- shader: 'water' (sea/river, painterly or shaderStyle:'pbr') | 'pond' (top-down PBR ripples+caustics) | 'lake' (calm PBR Fresnel reflection) | 'ocean' (choppy PBR swells+foam) | 'liquid' (reflective fluid/mercury) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'electric_arc' (branching discharge, stepped flicker) | 'vortex' (hollow bright RING, sheared by differential rotation) | 'rain_veil' | 'caustics' | 'ink_bleed'
+- shader: 'water' (sea/river, painterly or shaderStyle:'pbr') | 'pond' (top-down PBR ripples+caustics) | 'lake' (calm PBR Fresnel reflection) | 'ocean' (choppy PBR swells+foam) | 'liquid' (reflective fluid/mercury) | 'caustics' (transparent optical caustic filament overlay, blendMode:'screen', behind:false) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'sunbeams' | 'wave_field' | 'light_cone' | 'light_ray' | 'room' (item effects: electric_arc, vortex, rain_veil, ink_bleed use apply_effect)
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
 - shaderPalette: 0 day | 1 low sun | 2 night
@@ -3686,7 +3684,7 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
     description: `Compile a design ONTOLOGY (a pp:-namespaced JSON-LD graph of typed nodes + structural edges) into a real scene — the reverse of scene→graph extraction. "Author the graph, get the design."
 
 Give it typed nodes (pp:Circle, pp:Text, …) and STRUCTURAL edges (pp:onTopOf, pp:below, pp:beside, pp:inside, pp:centeredOn, pp:alignedWith, or their runtime names on_top_of/…). The compiler:
-- Places only ROOT nodes (never the source of a structural relation) at absolute coordinates, tiling connected components across the canvas. Every other node is positioned AT RUNTIME by its relations — move a root and its dependents follow.
+- With placement: 'authored' (default), explicit node coordinates are preserved. With placement: 'derived', only ROOT nodes (never the source of a structural relation) are placed at absolute coordinates, tiling connected components across the canvas, and every other node is positioned AT RUNTIME by its relations — move a root and its dependents follow.
 - Emits app.create + app.addRelation for the whole graph in one call, returns { itemIds, diagnostics, errors }.
 
 Accepts the DesignGraph.toJsonLd shape (pp:nodes / pp:edges), a plain { nodes, edges }, or nodes carrying inline pp: relation properties. Unknown @types fall back to a rectangle with a diagnostic (compilation never hard-fails).
@@ -3712,6 +3710,11 @@ EXAMPLE doc: { "nodes": [ {"id":"bar","type":"pp:Rectangle","width":300,"height"
         defaultGeometry: {
           type: 'object',
           description: 'Per-type default { width, height } overrides, e.g. { "text": { "width": 300, "height": 60 } }.',
+        },
+        placement: {
+          type: 'string',
+          enum: ['authored', 'derived'],
+          description: "'authored' (default) keeps explicit node coordinates; 'derived' drops non-root coordinates so structural relations place them.",
         },
       },
       required: ['doc'],
@@ -3860,7 +3863,7 @@ GEOMETRIC CONSTRUCTION CONSTRAINTS (Layer 2) — the source item is RE-DERIVED e
 
 PROCEDURAL / DETERMINISTIC BINDING (Expression IR) — bind a property to another property or to a math function of time. Pass params.signal:true to route through the pure, seed/frame-deterministic signal interpreter (replay-stable — same time → identical output); omit it for the per-frame compute fallback.
 - driven_by: source's sourceProperty = target's targetProperty * multiplier + offset (optionally clamped). sourceProperty ∈ x|y|rotation|opacity|scale|strokeWidth|fillColor|strokeColor; targetProperty ∈ x|y|rotation|opacity|scale. For fillColor/strokeColor the (clamped 0..1) driven value interpolates colorFrom→colorTo — so a relation drives COLOR. NEEDS a target (the property source). params: sourceProperty, targetProperty, multiplier, offset, clamp {min,max}, colorFrom, colorTo, signal. e.g. tint a dot by a planet's x: sourceProperty 'fillColor', targetProperty 'x', colorFrom '#0055ff', colorTo '#ff3300', signal true.
-- time_expression: self-relation (targetId=null); the source's params.property (x, y, rotation, opacity or scale) is driven by a formula of t (scene time) and v (params.baseValue). params: property (default 'y'), expression (e.g. 'sin(t*2)*50 + v'), baseValue, signal (true also evaluates it as a pure f(t) via the Expression IR). The formula grammar: ${expressionGrammarText()}. A name outside it, or a wrong argument count, is refused by name: it would parse to nothing and the item would not move.
+- time_expression: self-relation (targetId=null); the source's params.property (x, y, rotation, opacity, scale, scaleX, scaleY, strokeWidth, or trimEnd) is driven by a formula of t (scene time) and v (params.baseValue). params: property (default 'y'), expression (e.g. 'sin(t*2)*50 + v'), baseValue, signal (true also evaluates it as a pure f(t) via the Expression IR). The formula grammar: ${expressionGrammarText()}. A name outside it, or a wrong argument count, is refused by name: it would parse to nothing and the item would not move.
 
 EVENT-DRIVEN SCENE CHAINS — build a LONG scene as a graph of timed events, not a keyframe track. First make events with pinepaper_event (action:'create' → eventId). The relations below have an EVENT as their sourceId; firing the event runs the reaction. Chain beats over animation time with on_event_fire_after (timeline:'canvas'), have beats mutate the scene with on_event_add_relation, then kick it off with pinepaper_event action:'pulse'. Because canvas-timed fires are on the animation clock, the whole chain is scrub-, loop-, and replay-stable.
 - on_event_fire_after: sourceId=event, targetId=the NEXT event. When source fires, pulse target after params.delay ms. params.timeline: 'canvas' (animation clock — use for scene chains) | 'wall' (real setTimeout). This is the chaining primitive.

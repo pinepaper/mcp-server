@@ -909,27 +909,13 @@ export class DesignGraph {
     sem.hasRigging = hasRigging;
     sem.hasMasking = hasMasks;
 
-    // --- mood / audience / intent from category + tags ---
-    const categoryDefaults: Record<string, { mood: string[]; audience: string[]; intent: string }> = {
-      'social-media': { mood: ['energetic', 'bold'], audience: ['creators', 'marketers'], intent: 'sell' },
-      'business':     { mood: ['professional', 'elegant'], audience: ['business'], intent: 'inform' },
-      'education':    { mood: ['calm', 'inspiring'], audience: ['students'], intent: 'teach' },
-      'creative':     { mood: ['inspiring', 'elegant'], audience: ['creators'], intent: 'inspire' },
-      'tech':         { mood: ['futuristic', 'bold'], audience: ['developers'], intent: 'demonstrate' },
-      'meme':         { mood: ['playful', 'energetic'], audience: ['general'], intent: 'entertain' },
-      'global':       { mood: ['warm', 'festive'], audience: ['multilingual', 'general'], intent: 'celebrate' },
-      'indigenous':   { mood: ['warm', 'solemn'], audience: ['indigenous', 'general'], intent: 'celebrate' },
-      'seasonal':     { mood: ['festive', 'warm'], audience: ['general'], intent: 'celebrate' },
-      'masking':      { mood: ['dramatic', 'elegant'], audience: ['creators'], intent: 'demonstrate' },
-      'scenes':       { mood: ['dramatic', 'inspiring'], audience: ['creators'], intent: 'demonstrate' },
-      'diagrams':     { mood: ['professional', 'calm'], audience: ['business', 'students'], intent: 'inform' },
-      'maps':         { mood: ['professional', 'calm'], audience: ['business'], intent: 'inform' },
-      'advanced':     { mood: ['futuristic', 'bold'], audience: ['developers', 'creators'], intent: 'demonstrate' },
-    };
-    const catDefaults = categoryDefaults[template.category || ''] || { mood: ['calm'], audience: ['general'], intent: 'inform' };
-    sem.mood = catDefaults.mood;
-    sem.audience = catDefaults.audience;
-    sem.intent = catDefaults.intent;
+    // --- mood / audience / intent from explicit template semantics only ---
+    const explicitSem = template.semantics && typeof template.semantics === 'object' ? template.semantics as Record<string, unknown> : null;
+    sem.mood = explicitSem && Array.isArray(explicitSem.mood) ? explicitSem.mood as string[] : [];
+    sem.audience = explicitSem && Array.isArray(explicitSem.audience) ? explicitSem.audience as string[] : [];
+    sem.intent = explicitSem && typeof explicitSem.intent === 'string' && explicitSem.intent.trim()
+      ? explicitSem.intent.trim()
+      : undefined;
 
     // --- visualStyle heuristic ---
     const styles: string[] = [];
@@ -1038,7 +1024,7 @@ export class DesignGraph {
       audienceSim = this._jaccardArray(semA.audience, semB.audience);
       platformsSim = this._jaccardArray(semA.platforms, semB.platforms);
 
-      intentSim = (semA.intent && semA.intent === semB.intent) ? 1.0 : 0.0;
+      intentSim = ((!semA.intent && !semB.intent) || (semA.intent === semB.intent)) ? 1.0 : 0.0;
       contentSim = (semA.contentType && semA.contentType === semB.contentType) ? 1.0 : 0.0;
 
       const complexityOrder = ['static', 'simple', 'moderate', 'complex', 'advanced'];

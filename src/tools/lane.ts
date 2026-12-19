@@ -1,7 +1,6 @@
 /**
- * THE AGENT LANE (PINEPAPER_TOOLKIT=lane): eight tools that build, animate, pattern, export and check a scene, give it
- * timed or clicked events, and start it over, plus pinepaper_set_toolkit to load more tools onto it, with
- * the lessons an agent otherwise learns by failing folded into the descriptions of the tools they belong to.
+ * THE AGENT LANE (PINEPAPER_TOOLKIT=lane): nine tools that build, animate, pattern, export and check a scene, give it
+ * timed or clicked events, start it over, register custom relations, and load more tools onto it via pinepaper_set_toolkit.
  *
  * Why it exists: an agent given the default surface loads ~170 tool schemas and can still need a
  * separate lessons file to build a simple titled animation — the keyframe shape, the words of a text going in
@@ -41,11 +40,11 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,fillColor,strokeColor,strokeWidth,width,height,radius,fontSize,trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): 1-call build + export.
-1. Compose inline ops or write ./scene.batch.json.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}}.
-3. Inspect sheet.png once; stop if clean (max 1 fix pass). Use pinepaper_event for events, pinepaper_clear_canvas to reset.
-No unrequested text. Units: px(top-left,y down), s, deg. Relations (ribbon_trail,path_wave,camera_animates,time_expression) for continuous motion. More tools: pinepaper_set_toolkit {"load":["map"]}.`;
+export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): build, animate, inspect, export scenes.
+1. Pass operations or operationsFile in pinepaper_agent_batch_execute (clearCanvas:true resets first; export renders in the same call).
+2. Inspect output or pinepaper_lint_scene; iterate with modify/delete or a revised batch.
+Use pinepaper_event for events, pinepaper_clear_canvas to reset.
+Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). Relations for continuous motion. Extra groups: pinepaper_set_toolkit {"load":["map","diagram"]}.`;
 
 interface LaneTool {
   description: string;
@@ -53,8 +52,10 @@ interface LaneTool {
 }
 
 const POSITION = {
-  type: 'object',
-  properties: { x: { type: 'number' }, y: { type: 'number' } },
+  oneOf: [
+    { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+    { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  ],
 };
 
 const KEYFRAMES = {
@@ -74,30 +75,33 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `One-call batch (operations or operationsFile:"scene.batch.json"). "$0","$1",… index create and group ops (plus import_* and create_many) in order; itemId also accepts item name.
+    description: `Run ops in order (operations or operationsFile). "$0","$1",… index create and group ops (+ import_*, create_many); itemId also takes item name; properties.id sets item id.
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#0f172a,#1e293b)"}
 {"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#ffffff","anchor":"top-left","name":"title"}}
-{"type":"create","itemType":"circle","position":{"x":300,"y":400},"properties":{"radius":40,"color":"#22d3ee","name":"dot"}}
-{"type":"create","itemType":"rectangle","position":{"x":260,"y":600},"properties":{"width":120,"height":240,"color":"#38bdf8","anchor":"bottom-left","name":"bar-1"}}
-{"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430],[860,490],[1280,440],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
-{"type":"create","itemType":"shader","position":{"x":640,"y":520},"properties":{"shader":"lake","width":1280,"height":400,"caustics":0.85,"clarity":0.72,"shallowColor":"#22c1b8","deepColor":"#063960"}}
-{"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60,"color":"#f472b6"}]}
+{"type":"create","itemType":"rectangle","position":[260,600],"properties":{"width":120,"height":240,"color":"#38bdf8","anchor":"bottom-left","pivot":"bottom","name":"bar-0"}}
+{"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430],[860,490]],"closed":false,"smooth":true,"strokeColor":"#38bdf8","strokeWidth":4,"name":"curve"}}
+{"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60}]}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.5,"stagger":0.15}]}
+{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.1}]}
+{"type":"relation","sourceId":"$0","targetId":null,"relationType":"time_expression","relationOptions":{"property":"rotation","expression":"sin(t*2)*15"}}
+{"type":"relation","sourceId":"$1","targetId":"$0","relationType":"attached_to","relationOptions":{"offset":[0,40],"inherit_rotation":true,"angleOffset":0}}
 {"type":"pattern","action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
-{"type":"relation","sourceId":"$1","targetId":"$2","relationType":"orbits","relationOptions":{"radius":180,"speed":0.2}}
-{"type":"relation","sourceId":"camera","relationType":"camera_animates","relationOptions":{"keyframes":[{"time":0,"zoom":1,"focus":[640,360]},{"time":4,"zoom":1.05,"focus":[650,355]}],"duration":4}}
-{"type":"modify","itemId":"item_3","properties":{"color":"#f472b6"}}
+{"type":"modify","itemId":"title","properties":{"color":"#f472b6"}}
 {"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
-Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} timeline x/y are OFFSETS from position (0=rest, e.g. from:{y:40},vars:{y:0}). 1 track/item: timeline OR keyframe_animate. Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props.
-Media (--allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): import_image (url,maxWidth,fit), import_svg, import_video (fit:"cover").
-Visuals: "#hex", "linear(180deg,#a,#b)", "radial(ellipse closest-side at 50% 40%, #a, transparent)"; blendMode, shadowBlur, dashArray/trimEnd, curved pathData/segments+smooth, drawGrid/drawBokeh.
-Water/PBR: ALWAYS use 1 op shader:"pond"|"lake"|"ocean"|"liquid" instead of fake dots/ellipses (caustics,clarity,ior,ripples,foam,edgeFeather:0.03=lens/basin).
-Filters: blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}.
-Relations: ribbon_trail, path_wave, time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path. Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,
+Rules:
+- position {x,y} goes at the op's top level; position is the item's CENTRE (also accepts [x,y]; anchor aligns edges; pivot sets rotation hinge).
+- ${KEYFRAME_RULE}
+- KF/time_expression x/y = abs coords; timeline x/y = rest offsets (0=rest). One track/item. create_many names 0-based (name-0,name-1,…).
+- Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid; flat props promoted.
+- Media (PINEPAPER_ALLOW_LOCAL_FILES=1): import_image (png/jpg/webp/gif; url,maxWidth,fit), import_svg, import_video (mp4/webm/mov; fit).
+- Shaders (itemType:"shader"): optical caustics (blendMode:"screen",behind:false,dispersion,scale,edgeFeather); water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+- Paint: "#rrggbb", "linear(deg,#a,#b)", "radial(ellipse closest-side at 50% 40%, #a, transparent)", blendMode, shadow*, dashArray, trimEnd.
+- Offline fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
+- Filters: blur:{radius},fog:{color,frequencyX,frequencyY,blur},roughen:{scale,frequencyX,frequencyY},water_ripple:{amplitude,frequency,speed},noise:{intensity,refresh},vignette:{intensity,radius},deband:{strength,threshold,range}.
+- Relations: time_expression(x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),ribbon_trail,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -106,7 +110,7 @@ Relations: ribbon_trail, path_wave, time_expression(x,y,rotation,opacity,scale,s
           items: {
             type: 'object',
             properties: {
-              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'create_many', 'modify', 'delete', 'group', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'add_filter', 'apply_effect', 'import_image', 'import_svg', 'import_video', 'media'] },
+              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'create_many', 'modify', 'delete', 'group', 'animate', 'apply_mask', 'play_timeline', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'add_filter', 'apply_effect', 'import_image', 'import_svg', 'import_video', 'media'] },
               width: { type: 'number' },
               height: { type: 'number' },
               preset: { type: 'string' },
@@ -344,7 +348,7 @@ MOTION THAT IS A FUNCTION OF TIME (a bob, a pulse, a sweep, a wave) is a time_ex
 UNITS: pixels, top-left origin, y down; time in seconds; angles in degrees; colours as "#rrggbb".
 Every call acts on the live canvas at once: re-sending a batch ADDS its items again, so delete them first to replay it.
 Report a tool error as it is; do not write HTML or other code instead of these tools.
-Events, starting over and custom relations are in the eight-tool lane, PINEPAPER_TOOLKIT=lane. For characters, styled scenes, maps, diagrams or sound, the full surface is PINEPAPER_TOOLKIT=agent.`;
+Events, starting over and custom relations are in the nine-tool lane, PINEPAPER_TOOLKIT=lane. For characters, styled scenes, maps, diagrams or sound, the full surface is PINEPAPER_TOOLKIT=agent.`;
 
 /** The lane's batch and lint descriptions, without the tools this profile leaves out. */
 const STARTER_DESCRIPTIONS: Partial<Record<string, string>> = {
@@ -375,15 +379,56 @@ Units: pixels, top-left origin, y down; seconds; degrees. atomic (default true):
 
 const EDIT_DESCRIPTIONS: Partial<Record<string, string>> = { pinepaper_agent_batch_execute: EDIT_BATCH_DESCRIPTION };
 
-export function applyLane<T extends ToolLike>(tools: T[], names: readonly string[] = LANE_TOOL_NAMES): T[] {
+/** Opt-in ultra-lean 2-tool surface (PINEPAPER_TOOLKIT=direct): batch build + export under <= 3,600 B total. */
+export const DIRECT_TOOL_NAMES = [
+  'pinepaper_agent_batch_execute',
+  'pinepaper_agent_export',
+] as const;
+
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y = absolute center; timeline x/y = rest offset (0=rest). create_many names 0-based (name-0..). time_expression: {property,expression}.`;
+
+export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
+  pinepaper_agent_batch_execute: `Run batch ops (operations or operationsFile). "$0".. and item names address created items. Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid. Flat props OK. KF={time,properties:{...}} (absolute x/y); timeline x/y=offset from rest. create_many names name-0.. . import_image handles png/jpg/webp/gif; import_svg handles svg; import_video handles mp4/webm/mov. time_expression uses {property,expression} (x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd). pivot sets rotation hinge; attached_to supports inherit_rotation+angleOffset. Shaders: caustics (transparent overlay, screen), water, pond, lake, ocean, liquid, room, light_cone. Optional clearCanvas + export run in same call.`,
+  pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
+};
+
+export const DIRECT_SCHEMAS: Readonly<Partial<Record<string, Record<string, unknown>>>> = {
+  pinepaper_agent_batch_execute: {
+    type: 'object',
+    properties: {
+      operations: { type: 'array', items: { type: 'object' } },
+      operationsFile: { type: 'string' },
+      clearCanvas: { type: 'boolean' },
+      export: { type: 'object' },
+      atomic: { type: 'boolean' },
+    },
+  },
+  pinepaper_agent_export: {
+    type: 'object',
+    properties: {
+      format: { type: 'string' },
+      duration: { type: 'number' },
+      fps: { type: 'number' },
+      time: { type: 'number' },
+      outputPath: { type: 'string' },
+      contactSheet: { oneOf: [{ type: 'boolean' }, { type: 'string' }] },
+      contactSheetOnly: { type: 'boolean' },
+    },
+    required: ['format'],
+  },
+};
+
+export function applyLane<T extends ToolLike>(tools: T[], names: readonly string[] = LANE_TOOL_NAMES, mode: 'lane' | 'direct' = 'lane'): T[] {
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const overrides = names === EDIT_TOOL_NAMES ? EDIT_DESCRIPTIONS : names === STARTER_TOOL_NAMES ? STARTER_DESCRIPTIONS : {};
+  const overrides = mode === 'direct' ? DIRECT_DESCRIPTIONS : names === EDIT_TOOL_NAMES ? EDIT_DESCRIPTIONS : names === STARTER_TOOL_NAMES ? STARTER_DESCRIPTIONS : {};
+  const schemaOverrides = mode === 'direct' ? DIRECT_SCHEMAS : {};
   const out: T[] = [];
   for (const name of names as readonly (typeof LANE_TOOL_NAMES)[number][]) {
     const tool = byName.get(name);
     if (!tool) continue;
     const description = overrides[name] || LANE_TOOLS[name].description;
-    out.push({ ...tool, description, inputSchema: LANE_TOOLS[name].inputSchema } as T);
+    const inputSchema = schemaOverrides[name] || LANE_TOOLS[name].inputSchema;
+    out.push({ ...tool, description, inputSchema } as T);
   }
   return out;
 }

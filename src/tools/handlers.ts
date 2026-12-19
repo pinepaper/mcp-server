@@ -559,7 +559,14 @@ const MAX_MEDIA_BYTES = 48 * 1024 * 1024;
 
 export async function resolveMediaSource(input: string): Promise<{ src: string } | { error: string }> {
   const raw = input.trim();
-  if (/^data:/i.test(raw)) return { src: raw };
+  if (/^data:/i.test(raw)) {
+    const mimeMatch = /^data:([^;,]+)/i.exec(raw);
+    const mime = (mimeMatch?.[1] ?? '').toLowerCase();
+    if (mime.startsWith('image/')) {
+      return { error: `received "${mime}" data URL, which is an image/GIF asset — use import_image (pinepaper_import_image) instead of import_video.` };
+    }
+    return { src: raw };
+  }
   const tooBig = (what: string, n: number) => ({
     error: `${what} is ${(n / 1024 / 1024).toFixed(1)} MB, above the ${MAX_MEDIA_BYTES / 1024 / 1024} MB upload cap for this tool. Trim or re-encode it, or upload it in the studio itself.`,
   });
@@ -578,6 +585,9 @@ export async function resolveMediaSource(input: string): Promise<{ src: string }
     const extType = MEDIA_MIME[extname(new URL(raw).pathname).toLowerCase()];
     if (!type || type === 'application/octet-stream' || type === 'binary/octet-stream') type = extType ?? type;
     if (type === 'application/ogg') type = 'audio/ogg';
+    if (type.startsWith('image/')) {
+      return { error: `${raw} served "${type}", which is an image/GIF asset — use import_image (pinepaper_import_image) instead of import_video.` };
+    }
     if (!/^(audio|video)\//.test(type)) {
       return { error: `${raw} served "${type || 'no content-type'}", not audio or video. A URL that returns an HTML page around the file will do this — link the file itself.` };
     }
@@ -587,8 +597,12 @@ export async function resolveMediaSource(input: string): Promise<{ src: string }
   }
 
   const asked = raw.startsWith('file://') ? fileURLToPath(raw) : raw;
-  const type = MEDIA_MIME[extname(asked).toLowerCase()];
+  const extLow = extname(asked).toLowerCase();
+  const type = MEDIA_MIME[extLow];
   if (!type) {
+    if (['.gif', '.png', '.jpg', '.jpeg', '.webp', '.apng', '.svg'].includes(extLow)) {
+      return { error: `"${input}" is an image/GIF asset (${extLow}) — use import_image (pinepaper_import_image) or import_svg instead of import_video.` };
+    }
     return { error: `"${input}" is neither an http(s) URL, a data: URL, nor a path to an audio/video file. Recognised extensions: ${Object.keys(MEDIA_MIME).join(', ')}.` };
   }
   const confined = await confineAssetPath(asked);
@@ -2972,7 +2986,7 @@ async function nestedIgnoredFor(toolName: string, args: Record<string, unknown>)
  */
 export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
   '*': ['_step'],
-  keyframe_animate: ['params', 'timeUnits', 'timeOffset', 'clipInPoint', 'clipOutPoint'],
+  keyframe_animate: ['params', 'timeUnits', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'keys', 'easing'],
   timeline: ['repeat', 'yoyo', 'anchor'],
 };
 /**
@@ -2984,6 +2998,8 @@ export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
 export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   modify: ['itemId', 'position', 'properties'],
   animate: ['animationOptions', 'animationType', 'itemId'],
+  keyframe_animate: ['append', 'duration', 'easingAt', 'id', 'itemId', 'keyframes', 'loop', 'mode', 'params', 'properties', 'timeOffset', 'timeUnits'],
+  play_timeline: ['action', 'duration', 'loop', 'time'],
   relation: ['relationOptions', 'relationType', 'sourceId', 'targetId', 'update'],
   delete: ['itemId'],
   group: ['groupName', 'itemIds'],
@@ -4172,14 +4188,32 @@ async function handleToolCallInner(
       // RELATION TOOLS
       // -----------------------------------------------------------------------
       case 'pinepaper_add_relation': {
-        // A relation registered with register_custom_relation this session is
-        // a valid type here, though the enum does not list it. Only those
-        // names; an unknown one is still refused.
-        const rt = (args as { relationType?: unknown }).relationType;
+        // Lift flat relation option keys (e.g. property/expression/baseValue/pivot/angleOffset) before closed Zod parse strips them.
+        const rawRelArgs = (args && typeof args === 'object' ? { ...(args as Record<string, unknown>) } : {}) as Record<string, unknown>;
+        const liftedParams: Record<string, unknown> = (rawRelArgs.params && typeof rawRelArgs.params === 'object' && !Array.isArray(rawRelArgs.params))
+          ? { ...(rawRelArgs.params as Record<string, unknown>) }
+          : (rawRelArgs.options && typeof rawRelArgs.options === 'object' && !Array.isArray(rawRelArgs.options)
+            ? { ...(rawRelArgs.options as Record<string, unknown>) }
+            : {});
+        delete rawRelArgs.options;
+        const FLAT_REL_KEYS = ['property', 'prop', 'expression', 'expr', 'formula', 'baseValue', 'base', 'signal', 'startTime', 'endTime', 'window', 'autoRemove', 'radius', 'speed', 'direction', 'phase', 'phaseDegrees', 'offset', 'offsetX', 'offsetY', 'inherit_rotation', 'inherit_scale', 'pivot', 'parentPivot', 'angleOffset', 'rotationOffset', 'offset_angle', 'smoothing', 'strength', 'distance'];
+        const REL_ALIAS: Record<string, string> = { expr: 'expression', formula: 'expression', prop: 'property', base: 'baseValue' };
+        let relLifted = false;
+        for (const k of FLAT_REL_KEYS) {
+          if (rawRelArgs[k] === undefined) continue;
+          const tk = REL_ALIAS[k] ?? k;
+          if (liftedParams[tk] === undefined) {
+            liftedParams[tk] = rawRelArgs[k];
+            delete rawRelArgs[k];
+            relLifted = true;
+          }
+        }
+        if (relLifted || Object.keys(liftedParams).length > 0) rawRelArgs.params = liftedParams;
+        const rt = rawRelArgs.relationType;
         // The schema's refinements check presence, not which type, so a custom
         // name is validated with a built-in stand-in and then put back.
         const isCustom = typeof rt === 'string' && CUSTOM_RELATION_NAMES.has(rt);
-        const input = AddRelationInputSchema.parse(isCustom ? { ...args, relationType: 'orbits' } : args);
+        const input = AddRelationInputSchema.parse(isCustom ? { ...rawRelArgs, relationType: 'orbits' } : rawRelArgs);
         if (isCustom) (input as { relationType?: string }).relationType = rt as string;
         if (!isCustom && input.relationType && input.params && typeof input.params === 'object') {
           const isGlob = typeof input.sourceId === 'string' && input.sourceId.includes('*');
