@@ -14959,13 +14959,36 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    */
   private groupCodeBody(idsArrayExpr: string, nameExpr: string): string {
     return `
-  if (!app.groupManager) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
+  const hasGM = !!(app.groupManager && typeof app.groupManager.createGroup === 'function' && typeof app.groupManager.addItemsToGroup === 'function');
+  if (!hasGM && typeof app.createGroupItem !== 'function') return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const ids = (${idsArrayExpr}).filter(function(x) { return x != null; });
   const items = ids.map(function(id) { return app.getItemById(id); }).filter(Boolean);
   if (!items.length) return { success: false, error: 'No valid items to group (check the ids / $N refs)' };
-  const group = app.groupManager.createGroup(${nameExpr});
-  if (!group) return { success: false, error: 'Failed to create group' };
-  app.groupManager.addItemsToGroup(items, group);
+  let group;
+  if (hasGM) {
+    group = app.groupManager.createGroup(${nameExpr});
+    if (!group) return { success: false, error: 'Failed to create group' };
+    app.groupManager.addItemsToGroup(items, group);
+  } else {
+    // Headless /render/index.html fallback: mirrors GroupManager.addItemsToGroup
+    // using app.createGroupItem (built into PinePaper.js for agent/headless mode).
+    group = app.createGroupItem({ name: ${nameExpr} });
+    if (!group) return { success: false, error: 'Failed to create group' };
+    const gidMark = group.data && group.data.groupId;
+    const markChild = function(el) {
+      el.data = el.data || {};
+      el.data.isGroupChild = true;
+      if (gidMark) el.data.parentGroupId = gidMark;
+      if (el.children) el.children.forEach(markChild);
+    };
+    items.forEach(function(item) {
+      if (item.parent === group) return;
+      const globalPos = item.position && typeof item.position.clone === 'function' ? item.position.clone() : item.position;
+      if (typeof group.addChild === 'function') group.addChild(item);
+      markChild(item);
+      if (globalPos !== undefined) item.position = globalPos;
+    });
+  }
   if (app.historyManager) app.historyManager.saveState();
   const groupId = (group.data && (group.data.registryId || group.data.groupId)) || null;
   // itemId too: every other create answers itemId, and a
@@ -14999,9 +15022,11 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       return `
 // Ungroup ${oneLine(input.groupId || '')}
 (function() {
-  if (!app.groupManager) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
+  const hasGM = !!(app.groupManager && typeof app.groupManager.ungroupAll === 'function');
+  const fallbackParent = app.textItemGroup || app.textLayer;
+  if (!app.groupManager && !fallbackParent) return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const gid = ${idExpr};
-  const group = app.getItemById(gid) || (app.groupManager.getGroupById ? app.groupManager.getGroupById(gid) : null);
+  const group = app.getItemById(gid) || (app.groupManager && app.groupManager.getGroupById ? app.groupManager.getGroupById(gid) : null);
   if (!group) return { success: false, error: 'Group not found: ' + gid };
   // A FOREGROUND GENERATOR'S OUTPUT (a chat thread, a phone frame) is a generator composition, not a user group:
   // the studio releases it into ordinary items through releaseParts (what Ungroup / app.ungroupSelection does).
@@ -15014,7 +15039,36 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     const ids = (r.items || []).map(function (it) { return it && it.data && (it.data.registryId || it.data.id); }).filter(Boolean);
     return { success: true, ungrouped: true, groupId: gid, generator: true, itemIds: ids, count: ids.length };
   }
-  app.groupManager.ungroupAll(group);
+  if (hasGM) {
+    app.groupManager.ungroupAll(group);
+  } else {
+    // Headless /render/index.html fallback: mirrors GroupManager.ungroupAll
+    const children = Array.isArray(group.children) ? group.children.slice() : [];
+    const stripClip = function(el) {
+      try { if (el.clipMask) el.clipMask = false; } catch (e) {}
+      if (el.children) el.children.forEach(stripClip);
+    };
+    const clearFlags = function(el) {
+      if (el.data) {
+        delete el.data.isGroupChild;
+        delete el.data.parentGroupId;
+      }
+      if (el.children) el.children.forEach(clearFlags);
+    };
+    children.forEach(function(item) {
+      const globalPos = item.position && typeof item.position.clone === 'function' ? item.position.clone() : item.position;
+      stripClip(item);
+      if (typeof fallbackParent.addChild === 'function') fallbackParent.addChild(item);
+      if (globalPos !== undefined) item.position = globalPos;
+      clearFlags(item);
+    });
+    if (!group.children || group.children.length === 0) {
+      if (app.itemRegistry && typeof app.itemRegistry.remove === 'function') {
+        try { app.itemRegistry.remove(group); } catch (e) {}
+      }
+      if (typeof group.remove === 'function') group.remove();
+    }
+  }
   if (app.historyManager) app.historyManager.saveState();
   return { success: true, ungrouped: true, groupId: gid };
 })();`.trim();
