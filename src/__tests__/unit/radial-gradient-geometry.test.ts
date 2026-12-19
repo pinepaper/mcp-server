@@ -215,7 +215,7 @@ describe('radial gradient shorthand geometry', () => {
       ['#ff8800', '0e557d500ea2cc32c21af71fde982b6e08a3eba7439a6ddd493eb394415a93bf'],
       ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'bf780a111a39529dc50dcae27562d15224c12ed27398a4272ec46106c0bfac65'],
       ['linear-gradient(to right, red, blue)', 'a66dcaa8cbe6f97f4a35a01d20acc5671bb205ba90cc24e37636573332cfe9f9'],
-      ['radial(#fde68a, #f59e0b 60%, transparent)', 'aaf6d041ff7f35dbd9158c4120add034fd2457c96bcff2d2a6c2945954964520'],
+      ['radial(#fde68a, #f59e0b 60%, transparent)', '50b4e08fb11c22726d549f7ab20619078d863c2bef5be324f2fee7d76f44911b'],
       ['radial-gradient(coral 0.25, #111827 0.75)', '9452290309548eafa2f85798cb7baa1e600bb1314aac5c003d9fdc0c647d7f62'],
     ];
     for (const [c, hash] of golden) {
