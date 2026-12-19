@@ -87,4 +87,39 @@ describe('gradient-shorthand', () => {
     expect(batchJs).toContain('radial: true');
     expect(batchJs).toContain('_radialOrtho');
   });
+
+  it('resolves transparent gradient stops to nearest opaque stop RGB with alpha 0', () => {
+    const gen = new PinePaperCodeGenerator();
+    const sunHalo = gen.generateCreateItem({
+      itemType: 'circle',
+      position: { x: 930, y: 130 },
+      properties: { radius: 260, fillColor: 'radial(circle, #fffbe6, transparent)' },
+    });
+    expect(sunHalo).toContain('rgba(255, 251, 230, 0)');
+    expect(sunHalo).not.toContain('"transparent"');
+
+    const leading = gen.generateCreateItem({
+      itemType: 'rectangle',
+      position: { x: 640, y: 640 },
+      properties: { width: 1280, height: 160, fillColor: 'linear(180deg, transparent, #f5e4b8)' },
+    });
+    expect(leading).toContain('rgba(245, 228, 184, 0)');
+    expect(leading).not.toContain('"transparent"');
+
+    const whiteGlow = gen.generateCreateItem({
+      itemType: 'circle',
+      position: { x: 640, y: 360 },
+      properties: { radius: 120, fillColor: 'radial(circle, white, transparent)' },
+    });
+    expect(whiteGlow).toContain('rgba(255, 255, 255, 0)');
+    expect(whiteGlow).not.toContain('"transparent"');
+
+    const threeStop = gen.generateCreateItem({
+      itemType: 'circle',
+      position: { x: 640, y: 360 },
+      properties: { radius: 120, fillColor: 'radial(#fde68a, #f59e0b 60%, transparent)' },
+    });
+    expect(threeStop).toContain('rgba(245, 158, 11, 0)');
+    expect(threeStop).not.toContain('"transparent"');
+  });
 });
