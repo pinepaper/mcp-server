@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 96654c7ba116b678656ec361bbd7add7bbc6063b
- * sha256:    ba7ce1c51de899eac7fe9d48f51b1599b11346266764e9da9b5ab65302968b93   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD d16514162b5441411fb8dff704cddacbb0043f70
+ * sha256:    2a50904ef48c9492f2ef1095e5878db6a18a42acf85a4054282061e92d51beb6   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity

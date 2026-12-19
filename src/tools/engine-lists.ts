@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 80dafa5a1235de85f0a7e8954df14068b0abf50b
+ * Source: FxTool HEAD d16514162b5441411fb8dff704cddacbb0043f70
  *   js/core/KeyframeInterpolator.js  sha256: 72ae4fe3c83f0177
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,9 +14,9 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: 3bdd6cf2270a335d
+ *   js/RelationRegistry.js  sha256: 56253fbdbb6fb851
  *   js/core/AnimationDriver.js  sha256: 5bb1d33e97600745
- *   js/PinePaper.js  sha256: ba7ce1c51de899ea
+ *   js/PinePaper.js  sha256: 2a50904ef48c9492
  *   js/ItemAuraSystem.js  sha256: 17b7a397cfbbdb9c
  *   js/GeneratorRegistry.js  sha256: 921f6cd13ab52eb1
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
@@ -627,7 +627,7 @@ export const EXPRESSION_CONSTANTS = [
   'TAU',
 ] as const;
 
-/** 65 relation rules: the params each declares or reads (RelationRegistry.js). A key outside its list is never read. */
+/** 67 relation rules: the params each declares or reads (RelationRegistry.js). A key outside its list is never read. */
 export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   after: ['chainVisibility', 'delay', 'offset'],
   aligned_with: ['axis', 'offset', 'signal'],
@@ -679,10 +679,12 @@ export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = 
   on_top_of: ['align', 'gap', 'overhang', 'signal'],
   orbits: ['direction', 'phase', 'phaseDegrees', 'radius', 'speed'],
   parallax: ['depth', 'origin'],
+  path_wave: ['amplitude', 'axis', 'cycles', 'phase', 'pinEnd', 'pinStart', 'smooth', 'speed'],
   phase_wave: ['amplitude', 'decay', 'delay', 'delta', 'direction', 'duration', 'members', 'period', 'phase', 'phaseStep', 'property', 'wavelength'],
   points_at: ['offset_angle', 'signal', 'smoothing'],
   reacts_to_audio: ['attack', 'base', 'beatsPerBar', 'colorFrom', 'colorTo', 'decay', 'feature', 'gain', 'halfLife', 'inPoint', 'loop', 'onsets', 'outPoint', 'peak', 'property', 'source', 'start', 'threshold'],
   repels: ['force', 'maxDistance', 'minDistance', 'returnSpeed', 'signal'],
+  ribbon_trail: ['maxPoints', 'maxWidth', 'minDistance', 'minWidth', 'offsetX', 'offsetY', 'smooth', 'taper'],
   ring_forming: ['center', 'delay', 'duration', 'easing', 'hold', 'loop', 'members', 'phase', 'radius', 'radiusY', 'spin', 'spread', 'stagger'],
   soundtrack_cue: ['anchor', 'at', 'beat', 'bpm', 'duration', 'gain', 'loop', 'note', 'offset', 'sound'],
   staggered_with: ['amount', 'axis', 'count', 'delay', 'distributeEase', 'duration', 'effect', 'from', 'grid', 'index', 'stagger'],
