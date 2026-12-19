@@ -239,7 +239,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       'Aliases: `size,bg,add,many,kf,rel,mod,filt,img,svg,vid`; `[x,y]`|`{x,y}` pos; flat props; `itemId`: `$N`|name.',
       '- `size`: `{"type":"set_canvas_size","width":1280,"height":720}` · `bg`: `{"type":"bg","color":"linear(180deg,#0f172a,#1e293b)"}`',
       '- `create`: `{"type":"create","itemType":"rectangle","position":[640,360],"width":200,"height":80,"color":"#38bdf8","cornerRadius":12,"pivot":"center"}` (`text,circle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart`)',
-      '- `path`: `pathData` or `segments+closed+smooth`; `blendMode,shadowBlur,dashArray,trimEnd`. `create_many`: 0-based `name-0`, `name-1`, … . `group`: `itemIds,groupName`.',
+      '- `path`: `pathData` or `segments+closed+smooth`; `blendMode,shadowBlur,dashArray,trimEnd`. `create_many`: 0-based `name-0`,…. `group`: `{"type":"group","itemIds":["$0"],"groupName":"g"}`.',
       '- Media: `import_image` (png/jpg/webp/gif; `url,maxWidth,fit`), `import_svg`, `import_video` (mp4/webm/mov; `fit`).',
       '- `kf` (abs coords): `{"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[200,500],"easing":"easeOut"}}`',
       '- `timeline` (`x`/`y` = rest offsets, `0`=rest): `{"defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"y":40},"vars":{"y":0},"at":0.2,"stagger":0.08}]}`',
