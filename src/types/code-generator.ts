@@ -18,7 +18,12 @@ import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
-export const SHADER_ITEM_NAMES: readonly string[] = ['water', 'liquid_metal', 'heatmap', 'gem_smoke', 'room', 'raymarched_room', 'ray_marched_room'];
+export const SHADER_ITEM_NAMES: readonly string[] = [
+  'water', 'pond', 'lake', 'ocean', 'liquid',
+  'liquid_metal', 'heatmap', 'gem_smoke',
+  'sunbeams', 'wave_field', 'light_cone', 'light_ray',
+  'room', 'raymarched_room', 'ray_marched_room',
+];
 
 /** A value spliced into a generated `//` comment, on one line: a line break in caller text would end the comment and run the rest as code. */
 /** How many relations pinepaper_lint_scene lists back; past it the result says how many there are. */
@@ -995,7 +1000,11 @@ function generateCreateItemCode(
     return `
 // ${oneLine(itemType)} — a render-time surface: a plate tagged with what to draw over it.
 const item = app.create('rectangle', ${JSON.stringify(plate, null, 2)});
-if (item && item.data) { item.data.renderAs = ${JSON.stringify(itemType)}; item.data.renderParams = ${JSON.stringify(params)}; }
+if (item && item.data) {
+  item.data.renderAs = ${JSON.stringify(itemType)};
+  item.data.renderParams = ${JSON.stringify(params)};
+  if (typeof app._adoptRenderSurface === 'function') app._adoptRenderSurface(item);
+}
 // The snippet's value is its last statement's, which was the assignment above:
 // the caller got renderParams back and no itemId to address the item by.
 // ONE outer paren pair: the governor's wrapTrailingReturn reads a top-level

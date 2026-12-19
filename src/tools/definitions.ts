@@ -184,7 +184,7 @@ change; leave the dense decorative bulk unregistered.
 
 Shapes: circle, rectangle, star, ellipse, triangle, polygon, line, arc, path, pentagon, hexagon, diamond, arrow, heart
 Surfaces (render-time, evaluated per pixel — not shapes): shader, field
-  shader: a lit surface — water, liquid_metal, heatmap, gem_smoke. Set behind:true to put it UNDER the art, which is what scenery wants.
+  shader: a lit surface — water, pond, lake, ocean, liquid, liquid_metal, heatmap, gem_smoke. Set behind:true to put it UNDER the art, which is what scenery wants.
   field:  one expression, many marks — xExpr/yExpr/count, re-evaluated every frame against t.
   Both draw in the studio (live, stills, every export) and in a cloud render.
 Text: text (content, fontSize, fontFamily, color, fontWeight)
@@ -634,7 +634,7 @@ These are not shapes. A shape is built as an item and drawn from its geometry; a
 surface has no geometry — it is evaluated, per pixel or per sample, as each frame
 is drawn. Use them for things a vector cannot be: an open sea, a drifting field
 of marks, a lit material.
-- shader: pick one of water | liquid_metal | heatmap | gem_smoke, give it width
+- shader: pick one of water | pond | lake | ocean | liquid | liquid_metal | heatmap | gem_smoke, give it width
   and height, and set behind:true to place it UNDER the vector art — which is
   what scenery wants, a sea the boats float ON rather than a sheen over them.
 - field: xExpr/yExpr/count draw many marks from one expression, re-evaluated
@@ -697,7 +697,7 @@ The result's lifetime field says whether it was applied, and persists: true
 when it is saved with the scene; without that, re-time a reopened scene.
 
 SHADER (itemType 'shader') — a lit surface, drawn per pixel:
-- shader: 'water' (open sea, lit swell) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'electric_arc' (branching discharge, stepped flicker) | 'vortex' (hollow bright RING, sheared by differential rotation) | 'rain_veil' | 'caustics' | 'ink_bleed'
+- shader: 'water' (sea/river, painterly or shaderStyle:'pbr') | 'pond' (top-down PBR ripples+caustics) | 'lake' (calm PBR Fresnel reflection) | 'ocean' (choppy PBR swells+foam) | 'liquid' (reflective fluid/mercury) | 'liquid_metal' (chrome) | 'heatmap' (thermal halo) | 'gem_smoke' (smoke) | 'electric_arc' (branching discharge, stepped flicker) | 'vortex' (hollow bright RING, sheared by differential rotation) | 'rain_veil' | 'caustics' | 'ink_bleed'
 - width, height: the quad it fills
 - shaderIntensity: 0..2, the effect's amplitude (water: chop)
 - shaderPalette: 0 day | 1 low sun | 2 night
@@ -3343,7 +3343,7 @@ NAVIGATION, PICKING, CAMERA:
 LOOK — image-based lighting and a post-processing stack:
 - set_env_map: { envMap: 'studio_softbox' | 'pro_studio_cyc' | 'warm_loft' | 'outdoor_sky' | 'neon_stage' | { preset, intensity?, rotation? (RADIANS), backdrop? (also show it as the sky) } | false } — lights every PBR surface from a procedural environment.
 - set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, toneMapping? ('aces'|'agx'|'reinhard'|'none'), inkOutline? } | false } — merged into what is set; returns the whole stack.
-- procedural_material: { materialPreset: 'brushed_metal' | 'anodized_grain' | 'carbon_fiber' | 'leatherette' | 'walnut_wood' | 'optical_engraving' | 'silk_weave', materialOptions? } → the bake's size and uniforms. The textures stay in the studio: on a cloth, pass simulation.proceduralMaterial with the preset name.
+- procedural_material: { materialPreset: 'brushed_metal' | 'anodized_grain' | 'carbon_fiber' | 'leatherette' | 'walnut_wood' | 'optical_engraving' | 'silk_weave' | 'water_surface' | 'pond_water' | 'lake_water' | 'liquid_metal', materialOptions? } → the bake's size and uniforms. The textures stay in the studio: on a cloth, pass simulation.proceduralMaterial with the preset name.
 
 SIMULATIONS — each takes { simulation: {…} } and returns the studio's id and stats; positions and sizes in world units:
 - add_cloth: { id?, width?, height?, cols? / rows? (or segX / segY), position? / x, y, z, orientation? ('vertical' default | 'horizontal'), mass?, color?, proceduralMaterial? (a preset name) } — a cloth patch that drapes and collides.
@@ -3416,7 +3416,7 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         simulation: { type: 'object', description: 'add_cloth / add_soft_body / add_thermal_mesh / add_gas: the spec (see SIMULATIONS above).' },
         collider: { type: 'object', required: ['min', 'max'], properties: { min: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, max: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, description: 'add_collider: a solid box in world units.' },
         overlay: { type: 'object', description: "blueprint_overlay: { theme? ('drafting_paper' | 'blueprint_cyan'), drawFrame?, drawGrid?, showLabels?, callouts?: [{ number?, label?, sublabel?, point: [x, y, z], radius? }], titleBlock?: { title?, subtitle?, drawingNo?, scale?, revision?, projection? }, name? }" },
-        materialPreset: { type: 'string', enum: ['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave'], description: 'procedural_material: the surface to bake.' },
+        materialPreset: { type: 'string', enum: ['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave', 'water_surface', 'pond_water', 'lake_water', 'liquid_metal'], description: 'procedural_material: the surface to bake.' },
         materialOptions: { type: 'object', description: 'procedural_material: bake options, such as size and colour.' },
         source: { type: 'string', description: 'import_obj: the OBJ file TEXT. import_gltf: the .gltf JSON TEXT, buffers embedded (a URL, data: URI or path is not fetched; .glb is not supported here).' },
         importOptions: { type: 'object', description: 'import_obj / import_gltf: placement and scale options, passed through.' },
