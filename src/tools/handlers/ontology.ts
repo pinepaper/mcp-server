@@ -16,6 +16,7 @@
 
 import type { CallToolResult } from '../../mcp/index.js';
 import { errorResult, executeOrGenerate, type HandlerOptions } from '../handlers.js';
+import { ENGINE_EFFECT_TYPES } from '../engine-lists.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import {
   AnalyzeDesignInputSchema,
@@ -149,7 +150,7 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         break;
       }
       case 'list_effects': {
-        result = ['sparkle', 'blast', 'smoke', 'fire', 'rain', 'snow', 'confetti', 'ripple', 'glow', 'electric'];
+        result = [...ENGINE_EFFECT_TYPES];
         break;
       }
       case 'list_patterns': {

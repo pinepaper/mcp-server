@@ -40,9 +40,9 @@ describe('the switch', () => {
   });
   it('the agent is told the state on connect, and that the user installs FFmpeg', () => {
     setFfmpegAllowed(false);
-    expect(securityBoundaryNotice()).toMatch(/Running the user's own FFmpeg is OFF \(PINEPAPER_ALLOW_FFMPEG=1/);
+    expect(securityBoundaryNotice()).toMatch(/Host FFmpeg \(PINEPAPER_ALLOW_FFMPEG=1;.*?\): OFF\./);
     setFfmpegAllowed(true);
-    expect(securityBoundaryNotice()).toContain("Running the user's own FFmpeg is ON");
+    expect(securityBoundaryNotice()).toMatch(/Host FFmpeg \(PINEPAPER_ALLOW_FFMPEG=1;.*?\): ON\./);
   });
   it('no tool takes it as an argument', () => {
     for (const t of PINEPAPER_TOOLS) expect(Object.keys((t.inputSchema as { properties?: object }).properties ?? {}).join(' ')).not.toMatch(/ffmpeg/i);

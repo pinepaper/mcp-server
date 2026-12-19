@@ -160,7 +160,22 @@ export const cameraHandlers: Record<string, CameraHandler> = {
     const delay = (args.delay as number) ?? 0;
     const fov = (args.fov as number) ?? 60;
 
-    const keyframesStr = JSON.stringify(keyframes);
+    const normEase = (e: unknown): unknown => {
+      if (typeof e !== 'string') return e;
+      const k = e.trim().toLowerCase().replace(/[()]/g, '').replace(/\s+/g, '');
+      const map: Record<string, string> = {
+        none: 'linear', 'power1.out': 'easeOut', 'power2.out': 'easeOut', 'power3.out': 'easeOutCubic',
+        'power1.in': 'easeIn', 'power2.in': 'easeIn', 'power3.in': 'easeInCubic',
+        'power1.inout': 'easeInOut', 'power2.inout': 'easeInOut', 'power3.inout': 'easeInOutCubic',
+        'back.out': 'easeOutBack', 'bounce.out': 'easeOutBounce', 'elastic.out': 'elastic',
+      };
+      return map[k] ?? e;
+    };
+    const normKeyframes = keyframes.map((k) => {
+      const ko = k as Record<string, unknown>;
+      return ko.easing !== undefined ? { ...k, easing: normEase(ko.easing) as typeof k.easing } : k;
+    });
+    const keyframesStr = JSON.stringify(normKeyframes);
     const relParams: Record<string, unknown> = { keyframes: JSON.parse(keyframesStr), duration, loop, delay, fov };
     const relParamsStr = JSON.stringify(relParams);
     // pitch / yaw: FxTool f116b6ad renders them (a per-frame projection, into
@@ -178,7 +193,7 @@ export const cameraHandlers: Record<string, CameraHandler> = {
       ? `easing ${JSON.stringify(lastEasing)} is on the last camera keyframe, where it has no effect: a camera keyframe's easing shapes the move LEAVING it, and nothing leaves the last one. Put it on the keyframe the move starts from.`
       : null;
     const code = `(function() {
-${missingEasingsJs(keyframes)}
+${missingEasingsJs(normKeyframes)}
   const tiltRenders = !!(app.relationRegistry && typeof app.relationRegistry.cameraTilt === 'function');
   const r = app.camera && app.camera.animate ? app.camera.animate(${keyframesStr}, ${duration}, ${loop}, ${delay}, { fov: ${fov} }) : app.addRelation('camera', 'camera', 'camera_animates', ${relParamsStr});
   return Object.assign({ success: r !== false, keyframes: ${keyframes.length}, tiltRenders: tiltRenders },

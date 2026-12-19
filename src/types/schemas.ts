@@ -4973,6 +4973,7 @@ export const InstantiateOntologyInputSchema = z.object({
     width: z.number(),
     height: z.number(),
   })).optional().describe('Per-type default { width, height } overrides (e.g. { text: { width: 300, height: 60 } }).'),
+  placement: z.enum(['authored', 'derived']).optional().describe("Placement mode: 'authored' (default) preserves explicit node coordinates; 'derived' drops non-root coordinates so structural edges position them."),
 });
 export type InstantiateOntologyInput = z.infer<typeof InstantiateOntologyInputSchema>;
 

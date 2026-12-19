@@ -574,14 +574,14 @@ export const ITEM_TYPE_MAP: Record<string, string> = {
 // only this port has are kept.
 Object.assign(ITEM_TYPE_MAP, UPSTREAM_ITEM_TYPE_MAP);
 for (const [k, t] of Object.entries(UPSTREAM_TYPES)) {
-  if (!PP_VOCABULARY.types[k]) {
-    PP_VOCABULARY.types[k] = {
-      description: t.description ?? k,
-      ...(t.parentType ? { parentType: t.parentType } : {}),
-      ...(t.anchor !== undefined ? { anchor: t.anchor } : {}),
-      ...(t.mcpTool ? { mcpTool: t.mcpTool } : {}),
-    };
-  }
+  const prev = PP_VOCABULARY.types[k];
+  PP_VOCABULARY.types[k] = {
+    ...(prev ?? {}),
+    description: prev?.description ?? t.description ?? k,
+    ...(t.parentType ? { parentType: t.parentType } : prev?.parentType ? { parentType: prev.parentType } : {}),
+    ...(t.anchor !== undefined ? { anchor: t.anchor } : prev?.anchor !== undefined ? { anchor: prev.anchor } : {}),
+    ...(t.mcpTool ? { mcpTool: t.mcpTool } : prev?.mcpTool ? { mcpTool: prev.mcpTool } : {}),
+  };
 }
 
 /** Maps ShapeLibrary shapeType strings to specific pp: diagram shape types. */
