@@ -51,10 +51,12 @@ const EXPECTED_SKILLS = [
   'pinepaper-storyboarding-and-multi-scene',
   'pinepaper-hand-drawn-and-morph-explainers',
   'pinepaper-design-review-and-accessibility',
+  'pinepaper-editorial-explainer',
+  'pinepaper-storybook-rune',
 ];
 
 describe('Skills over MCP catalog', () => {
-  it('exposes 18 MIT-licensed Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
+  it('exposes 20 MIT-licensed Agent-Skills-compliant SKILL.md bundles with valid frontmatter and SHA-256 digests', () => {
     const skills = listSkillsMetadata();
     expect(skills.map((s) => s.name)).toEqual(EXPECTED_SKILLS);
 
