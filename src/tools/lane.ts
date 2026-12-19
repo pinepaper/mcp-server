@@ -95,7 +95,7 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} timeline x/y are OFFSETS from position (0=rest, e.g. from:{y:40},vars:{y:0}). 1 track/item: timeline OR keyframe_animate. Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props.
 Media (--allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): import_image (url,maxWidth,fit), import_svg, import_video (fit:"cover").
 Visuals: "#hex", "linear(180deg,#a,#b)", "radial(ellipse closest-side at 50% 40%, #a, transparent)"; blendMode, shadowBlur, dashArray/trimEnd, curved pathData/segments+smooth, drawGrid/drawBokeh.
-Water/PBR: 1 op shader:"pond"|"lake"|"ocean"|"liquid" (caustics,clarity,ior,ripples,foam,edgeFeather:0.03=lens/basin).
+Water/PBR: ALWAYS use 1 op shader:"pond"|"lake"|"ocean"|"liquid" instead of fake dots/ellipses (caustics,clarity,ior,ripples,foam,edgeFeather:0.03=lens/basin).
 Filters: blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}.
 Relations: ribbon_trail, path_wave, time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path. Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,
     inputSchema: {
