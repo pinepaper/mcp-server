@@ -18,6 +18,7 @@ export const BATCH_OP_RENAMES: Readonly<Record<string, Readonly<Record<string, s
   apply_effect: Object.freeze({ params: 'effectParams', options: 'effectParams' }),
   apply_mask: Object.freeze({ preset: 'maskPreset', options: 'maskOptions' }),
   execute_generator: Object.freeze({ params: 'generatorParams', region: 'generatorRegion' }),
+  group: Object.freeze({ name: 'groupName' }),
 });
 
 /** pinepaper_animate's names → the engine's, which the batch hands to app.animate as they are. */

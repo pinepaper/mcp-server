@@ -140,4 +140,13 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(all).not.toMatch(/post-sunset/i);
     expect(all).not.toMatch(/sheet\.png/i);
   });
+
+  test('group op aliases name -> groupName', () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [{ type: 'group', name: 'rig', itemIds: ['$0'] }],
+    });
+    const op = (norm.args.operations as Array<Record<string, unknown>>)[0];
+    expect(op.groupName).toBe('rig');
+    expect(op.name).toBeUndefined();
+  });
 });
