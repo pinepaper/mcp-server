@@ -13,6 +13,7 @@
 
 /** Op-level renames: the standalone tool's name → the batch op's name. */
 export const BATCH_OP_RENAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
+  set_background: Object.freeze({ value: 'backgroundColor', color: 'backgroundColor' }),
   relation: Object.freeze({ params: 'relationOptions' }),
   apply_effect: Object.freeze({ params: 'effectParams' }),
   apply_mask: Object.freeze({ preset: 'maskPreset', options: 'maskOptions' }),
@@ -73,6 +74,16 @@ const FILTER_FLAT_PARAM_KEYS = new Set([
   'density', 'scale', 'amplitude', 'frequency', 'speed', 'stripHeight',
 ]);
 const MEDIA_OP_TYPES = new Set(['import_image', 'import_svg', 'import_video']);
+const MEDIA_LIFT_KEYS = [
+  'name', 'opacity', 'blendMode', 'scale', 'rotation', 'maxWidth', 'maxHeight', 'width', 'height',
+  'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset',
+  'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset',
+] as const;
+const DIRECT_SHAPE_OP_TYPES = new Set([
+  'rectangle', 'rect', 'rounded_rect', 'roundedrect', 'circle', 'ellipse', 'text', 'path', 'star',
+  'triangle', 'polygon', 'line', 'arc', 'hexagon', 'diamond', 'arrow', 'heart',
+  'shader', 'pond', 'lake', 'ocean', 'liquid', 'water',
+]);
 const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_svg' | 'import_video'>> = Object.freeze({
   image: 'import_image',
   img: 'import_image',
@@ -135,10 +146,26 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     const rawType = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
     const shortMapped = COMPACT_OP_TYPE_ALIASES[rawType];
-    const type = shortMapped ?? rawType;
+    let type = shortMapped ?? rawType;
     if (shortMapped) {
       op.type = shortMapped;
       renamed.push(`${at}.type "${rawType}" → "${shortMapped}"`);
+    }
+    if (DIRECT_SHAPE_OP_TYPES.has(type.toLowerCase())) {
+      const orig = type;
+      op.type = 'create';
+      op.itemType = typeof op.itemType === 'string' && op.itemType ? op.itemType : orig;
+      type = 'create';
+      renamed.push(`${at}.type "${orig}" → create(${op.itemType})`);
+    }
+    if (type === 'keyframe_animate' && op.keys !== undefined && op.keyframes !== undefined) {
+      if (Array.isArray(op.keyframes) && op.keyframes.length > 0) {
+        delete op.keys;
+        renamed.push(`${at}.keys dropped (keyframes provided)`);
+      } else {
+        delete op.keyframes;
+        renamed.push(`${at}.keyframes dropped (keys provided)`);
+      }
     }
     // target → itemId alias for action ops
     if (TARGET_ALIAS_OPS.has(type) && op.target !== undefined && op.itemId === undefined && typeof op.target === 'string') {
@@ -195,6 +222,31 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         op.url = op.filePath;
         delete op.filePath;
         renamed.push(`${at}.filePath → url`);
+      }
+      if (isObj(op.properties)) {
+        const mp = op.properties;
+        for (const k of MEDIA_LIFT_KEYS) {
+          if (mp[k] !== undefined && op[k] === undefined) {
+            op[k] = mp[k];
+            delete mp[k];
+            renamed.push(`${at}.properties.${k} → ${k}`);
+          }
+        }
+        if (Object.keys(mp).length === 0) {
+          delete op.properties;
+        }
+      }
+      if (type === 'import_image' || type === 'import_svg') {
+        if (op.maxWidth === undefined && op.width !== undefined) {
+          op.maxWidth = op.width;
+          delete op.width;
+          renamed.push(`${at}.width → maxWidth`);
+        }
+        if (op.maxHeight === undefined && op.height !== undefined) {
+          op.maxHeight = op.height;
+          delete op.height;
+          renamed.push(`${at}.height → maxHeight`);
+        }
       }
     }
     // Standalone pinepaper_camera_animate alias → canonical batch relation(camera_animates)

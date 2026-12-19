@@ -1,6 +1,6 @@
 ---
 name: pinepaper-motion-graphics-batch
-description: "Single-call broadcast motion graphics: procedural studio backdrops, editorial glass cards, staggered kinetic typography, glow passes, and MP4 verification."
+description: "Broadcast motion graphics craft: backdrops, staggered type, glows, PBR water."
 compatibility: "PinePaper MCP >=1.7.0"
 metadata:
   version: "1.0.0"
@@ -9,13 +9,8 @@ metadata:
 ---
 
 # PinePaper Motion Graphics Batch
-
-## When to use
-- Product launches, KPI title cards, kinetic lower-thirds, and editorial promos built in minimal round-trips.
-
-## Studio Workflow & Art Direction
-1. Load tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator", "pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_camera_animate", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
-2. Start with depth: draw a soft atmospheric field (`pinepaper_execute_generator` e.g. `drawGrid` / `drawBokeh`) over a dark linear or radial gradient backdrop inside `pinepaper_agent_batch_execute`.
-3. Prompt fidelity & craft: `>= 60px` outer margins, `justification:"left"`/`anchor:"top-left"` on left labels (no unrequested text on scenic prompts). Use `import_image`/`import_svg`/`import_video` for media, `itemType:"pond"|"lake"|"ocean"|"liquid"` (WebGL2 PBR water/caustics/ripples/mercury; `edgeFeather:0.03` for circular lenses/basins), `radial(circle,#hex,transparent)` for soft glows/halos, `blendMode` (`screen`/`multiply`/`overlay`), `shadowBlur`, `dashArray`/`trimEnd`, curved `pathData`/`segments+smooth`, `ribbon_trail({maxPoints,maxWidth,minWidth,taper,smooth}`)/`path_wave`/`time_expression`, 1 track/item (`timeline` OR `keyframe_animate`), `$N` counts `create`/`group`/`import_*`, and Skia `add_filter` (`blur:{radius}`, `fog`, `roughen`, `water_ripple`, `noise`, `vignette`).
-4. Choreograph motion with `timeline` (`stagger` + `back.out`/`power2.out`) inside `pinepaper_agent_batch_execute` (or `pinepaper_stagger`), `create_many`, subtle `pinepaper_camera_animate` zoom, and `pinepaper_apply_effect` (`glow`, `size: 1.15–1.35`, `intensity: 0.35–0.55`).
-5. Verify peak settle frame and motion via `pinepaper_capture_frames` before export.
+- Extra tools: `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_execute_generator", "pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_camera_animate", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
+- Layout: `>=60px` margins, `anchor:"top-left"` on left labels, no unrequested text.
+- Look: gradient + `drawGrid`/`drawBokeh`, `radial(...,transparent)` glows, `blendMode`, `shadowBlur`, `dashArray`/`trimEnd`, curved paths, PBR water (`pond|lake|ocean|liquid`, `edgeFeather:0.03` for lenses), `import_*`.
+- Motion: `timeline` `x`/`y` are OFFSETS (`0`=rest); `stagger`, `ribbon_trail`/`path_wave`/`time_expression`, `camera_animates`.
+- Check `sheet.png` once; stop if clean.

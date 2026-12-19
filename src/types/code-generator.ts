@@ -4708,7 +4708,10 @@ ${itemSettersApplyJs(s, '__sid', '__res')}
  * with a quote in it broke the batch's syntax.
  */
 export function batchRef(raw: string | undefined): string {
-  return typeof raw === 'string' && /^\$\d+$/.test(raw) ? `__ref(${raw.slice(1)})` : JSON.stringify(String(raw));
+  if (typeof raw === 'string' && /^\$\d+$/.test(raw)) return `__ref(${raw.slice(1)})`;
+  const s = String(raw);
+  if (!raw || s === 'camera' || /^item_\d+$/.test(s)) return JSON.stringify(s);
+  return `__id(${JSON.stringify(s)})`;
 }
 
 /**
@@ -7380,6 +7383,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     // Timeline ops compile here, on the server: the handler refuses a batch whose timeline does not compile before
     // anything runs; a direct caller gets the op's own failure instead.
     const timelines = compileBatchTimelines(operations as never);
+    const isNamedRef = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && !/^\$\d+$/.test(v) && !/^item_\d+$/.test(v) && v !== 'camera' && !v.includes('*');
+    const hasNamedRef = (operations as Array<Record<string, unknown>>).some((o) =>
+      isNamedRef(o.itemId) || isNamedRef(o.sourceId) || isNamedRef(o.targetId) || (Array.isArray(o.itemIds) && o.itemIds.some(isNamedRef))
+    );
 
     let code = `
 // Batch execute ${oneLine(operations.length)} operations
@@ -7405,7 +7412,23 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // (its result's createdIds). itemIds stays the $N slot table: adding a generator's items there would shift every
   // later $N.
   const createdIds = [];
-  const __createdPatterns = [];
+  const __createdPatterns = [];${timelines.plans.size > 0 ? '\n  try { if (typeof window !== \'undefined\') window.__ppBatchUsedTimeline = true; } catch (_) {}' : ''}${hasNamedRef ? `
+  const __byName = Object.create(null);
+  const __id = function (s) {
+    if (typeof s !== 'string' || !s) return s;
+    if (app.getItemById && app.getItemById(s)) return s;
+    if (__byName[s]) return __byName[s];
+    if (app.itemRegistry && typeof app.itemRegistry.forEach === 'function') {
+      let hit = null;
+      app.itemRegistry.forEach(function (v, k) {
+        if (hit) return;
+        const it = v && (v.item || v);
+        if (it && it.data && it.data.name === s) hit = k;
+      });
+      if (hit) return hit;
+    }
+    return s;
+  };` : ''}
   const __prevBatchIds = ((typeof window !== 'undefined' && window.__pinepaper_batch_item_ids) || []).slice();
   const __ref = function (n) {
     if (itemIds[n] !== undefined) return itemIds[n];
@@ -7479,7 +7502,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
-        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId); }
+        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId);${hasNamedRef ? ' try { const __it = app.getItemById && app.getItemById(result.itemId); const __nm = (__it && __it.data && __it.data.name) || (result && result.name); if (typeof __nm === \'string\' && __nm) __byName[__nm] = result.itemId; } catch (_) {}' : ''} }
         else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); }
       }
     } catch (opError) {
@@ -8731,8 +8754,13 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   function textOverflow() {
     try {
       const rep = (typeof app.textOverflowReport === 'function' && app.textOverflowReport()) || [];
+      const __tlHint = typeof window !== 'undefined' && window.__ppBatchUsedTimeline === true;
       return rep.slice(0, 10).map(function(o) {
-        return { code: 'text_overflow', message: (o.id || 'a text item') + ' (' + JSON.stringify(String(o.content || '').slice(0, 40)) + '): ' + (o.reason || 'overflows'), items: [o.id] };
+        const __rsn = o.reason || 'overflows';
+        const __extra = __tlHint && String(__rsn).indexOf('off the canvas') >= 0
+          ? ' — note: timeline x/y are relative offsets from position (0=rest)'
+          : '';
+        return { code: 'text_overflow', message: (o.id || 'a text item') + ' (' + JSON.stringify(String(o.content || '').slice(0, 40)) + '): ' + __rsn + __extra, items: [o.id] };
       });
     } catch (e) { return []; }
   }
