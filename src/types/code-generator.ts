@@ -663,6 +663,71 @@ function generateRadialGeometryCode(
 }
 
 /**
+ * Resolve CSS `transparent` (and `rgba(0,0,0,0)`) stops to the nearest opaque stop's RGB with alpha 0.
+ * Matches FxTool's own `_resolveColor()` rule so direct Paper.js gradient assignments never read
+ * `'transparent'` as opaque black or interpolate glows/halos through muddy grey.
+ */
+function parseStopRgbaForFade(color: string): { r: number; g: number; b: number; a: number; zeroTrans: boolean } | null {
+  const s = color.trim().toLowerCase();
+  if (s === 'transparent') return { r: 0, g: 0, b: 0, a: 0, zeroTrans: true };
+  if (s === 'white') return { r: 255, g: 255, b: 255, a: 1, zeroTrans: false };
+  if (s === 'black') return { r: 0, g: 0, b: 0, a: 1, zeroTrans: false };
+  const hex3 = s.match(/^#([0-9a-f]{3,4})$/i);
+  if (hex3) {
+    const h = hex3[1]!;
+    const r = parseInt(h[0]! + h[0]!, 16);
+    const g = parseInt(h[1]! + h[1]!, 16);
+    const b = parseInt(h[2]! + h[2]!, 16);
+    const a = h.length === 4 ? parseInt(h[3]! + h[3]!, 16) / 255 : 1;
+    return { r, g, b, a, zeroTrans: a === 0 && r === 0 && g === 0 && b === 0 };
+  }
+  const hex6 = s.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i);
+  if (hex6) {
+    const h = hex6[1]!;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    const a = hex6[2] ? parseInt(hex6[2], 16) / 255 : 1;
+    return { r, g, b, a, zeroTrans: a === 0 && r === 0 && g === 0 && b === 0 };
+  }
+  const rgbM = s.match(/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+  if (rgbM) {
+    const r = Math.round(Number(rgbM[1]));
+    const g = Math.round(Number(rgbM[2]));
+    const b = Math.round(Number(rgbM[3]));
+    const a = rgbM[4] !== undefined ? Number(rgbM[4]) : 1;
+    return { r, g, b, a, zeroTrans: a === 0 && r === 0 && g === 0 && b === 0 };
+  }
+  return null;
+}
+
+function resolveTransparentGradientStops(
+  stops: ReadonlyArray<{ color: string; offset: number }>
+): Array<{ color: string; offset: number }> {
+  const parsed = stops.map(s => parseStopRgbaForFade(s.color));
+  if (!parsed.some(p => p?.zeroTrans)) return stops as Array<{ color: string; offset: number }>;
+  return stops.map((s, i) => {
+    const pc = parsed[i];
+    if (!pc || !pc.zeroTrans) return s;
+    let best: { r: number; g: number; b: number; a: number } | null = null;
+    let bestDist = Infinity;
+    for (let j = 0; j < stops.length; j++) {
+      const pj = parsed[j];
+      if (!pj || !(pj.a > 0)) continue;
+      const d = Math.abs(stops[j]!.offset - s.offset);
+      if (d < bestDist) {
+        bestDist = d;
+        best = pj;
+      }
+    }
+    return {
+      color: best ? `rgba(${best.r}, ${best.g}, ${best.b}, 0)` : 'rgba(0, 0, 0, 0)',
+      offset: s.offset,
+    };
+  });
+}
+
+/**
  * Generate Paper.js gradient code for a fill color
  */
 function generateGradientCode(
@@ -671,7 +736,8 @@ function generateGradientCode(
   position: { x: number; y: number },
   propertyName: 'fillColor' | 'strokeColor' = 'fillColor'
 ): string {
-  const { type, stops, origin, destination, angle } = gradient as Gradient & { angle?: number };
+  const { type, stops: rawStops, origin, destination, angle } = gradient as Gradient & { angle?: number };
+  const stops = resolveTransparentGradientStops(rawStops);
   const stopsCode = stops.map(s => `[${jsLiteral(s.color)}, ${s.offset}]`).join(', ');
 
   const geometry = type === 'radial' && !origin && !destination ? radialGeometryOf(gradient) : null;
