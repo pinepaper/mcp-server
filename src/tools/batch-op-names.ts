@@ -153,6 +153,9 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
   'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather', 'dispersion',
   'shallowColor', 'deepColor', 'skyColor', 'glintColor', 'behind',
+  'glass', 'motionBlur', 'rgbSplit', 'waterReflect', 'reflect', 'relight',
+  'paintedMedium', 'goo', 'stepTiming', 'counter',
+  'wordSpacing', 'textTransform', 'textDecoration', 'justify',
 ]);
 
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
