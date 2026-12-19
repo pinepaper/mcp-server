@@ -1228,7 +1228,8 @@ const __scale = (function(it) {
     code += `\nlet __lifetime = null;${emitLifetime('item', properties.bornAt, createTtl)}`;
   }
 
-  // Ensure item is visible above backgrounds/generators
+  // Ensure item exists and is visible above backgrounds/generators
+  code += `\nif (!item) { throw new Error('create returned empty item for ' + ${jsLiteral(itemType)}); }`;
   code += `\nif (item.bringToFront) item.bringToFront();`;
 
   // selectable / isDraggable / isDecorative live on item.data, not in params.
@@ -7259,7 +7260,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       // and leave the second five without keyframes. A `group` MAKES an item
       // (the group), so it claims a slot too: [create, create, group,
       // keyframe_animate "$2"] keys the group.
-      const claimsItemSlot = op.type === 'create' || op.type === 'group';
+      const claimsItemSlot = op.type === 'create' || op.type === 'group' || op.type === 'import_image' || op.type === 'import_svg' || op.type === 'import_video' || (op.type === 'media' && ((op as Record<string, unknown>).action === undefined || (op as Record<string, unknown>).action === 'upload_video'));
       // The item this op acts on, for a failure's itemId: its own id field, else what its result names.
       const o = op as Record<string, unknown>;
       const opItem = [o.itemId, o.targetId, o.sourceId, o.id].find((v) => typeof v === 'string') ?? null;
@@ -7831,8 +7832,61 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
       }
 
       case 'add_filter': {
-        const ft = op.filterType || 'blur';
-        const fp = JSON.stringify(op.params || {});
+        const ft = String(op.filterType || 'blur');
+        const FILTER_VALID_KEYS: Record<string, string[]> = {
+          grayscale: ['intensity'], sepia: ['intensity'], brightness: ['value'], contrast: ['value'],
+          saturation: ['value'], invert: ['intensity'], blur: ['radius'],
+          noise: ['intensity', 'monochrome', 'grainSize', 'refresh', 'seed', 'blend'],
+          vignette: ['intensity', 'radius', 'color', 'falloff'], vintage: ['intensity'],
+          colorOverlay: ['color', 'intensity', 'blendMode'], sharpen: ['intensity'], emboss: ['intensity'],
+          posterize: ['levels'], hsl: ['hue', 'saturation', 'lightness'],
+          colorTint: ['intensity', 'color', 'blendMode'], edgeDetect: ['strength'],
+          halftoneDots: ['size', 'angle'], halftoneCMYK: ['size'], dither: ['levels', 'pixelSize'],
+          deband: ['strength', 'threshold', 'range'],
+          fog: ['color', 'frequencyX', 'frequencyY', 'octaves', 'density', 'blur', 'seed'],
+          roughen: ['scale', 'frequencyX', 'frequencyY', 'octaves', 'blur', 'seed'],
+          water_ripple: ['amplitude', 'frequency', 'speed', 'blur', 'stripHeight'],
+        };
+        const rawParams: Record<string, unknown> = (op.params && typeof op.params === 'object' && !Array.isArray(op.params))
+          ? { ...(op.params as Record<string, unknown>) }
+          : {};
+        const filterWarnings: string[] = [];
+        if (ft === 'noise') {
+          if (rawParams.amount !== undefined && rawParams.intensity === undefined) {
+            const amt = Number(rawParams.amount);
+            rawParams.intensity = Number.isFinite(amt) ? (amt > 0 && amt <= 1 ? Math.round(amt * 1000) / 10 : amt) : amt;
+            filterWarnings.push(`add_filter("noise"): normalized "amount" → "intensity": ${String(rawParams.intensity)}`);
+            delete rawParams.amount;
+          }
+          if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
+            rawParams.intensity = rawParams.strength;
+            filterWarnings.push(`add_filter("noise"): normalized "strength" → "intensity"`);
+            delete rawParams.strength;
+          }
+        } else if (ft === 'blur') {
+          for (const alias of ['amount', 'blur', 'stdDeviation']) {
+            if (rawParams[alias] !== undefined && rawParams.radius === undefined) {
+              rawParams.radius = rawParams[alias];
+              filterWarnings.push(`add_filter("blur"): normalized "${alias}" → "radius"`);
+              delete rawParams[alias];
+            }
+          }
+        } else if (ft === 'vignette') {
+          if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
+            rawParams.intensity = rawParams.strength;
+            filterWarnings.push(`add_filter("vignette"): normalized "strength" → "intensity"`);
+            delete rawParams.strength;
+          }
+        }
+        const validKeys = FILTER_VALID_KEYS[ft];
+        if (validKeys) {
+          const validSet = new Set(validKeys);
+          const badKeys = Object.keys(rawParams).filter((k) => !validSet.has(k));
+          if (badKeys.length > 0) {
+            filterWarnings.push(`add_filter("${ft}"): unknown param(s) ${badKeys.join(', ')} (valid: ${validKeys.join(', ')})`);
+          }
+        }
+        const fp = JSON.stringify(rawParams);
         const hasLayer = op.layer !== undefined;
         const hasItem = op.itemId !== undefined;
         const hasItems = Array.isArray(op.itemIds) && op.itemIds.length > 0;
@@ -7850,7 +7904,7 @@ const _fTarget = ${hasAnyTarget ? `{
 const filterId = _fTarget
   ? app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp}, _fTarget)
   : app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp});
-return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fTarget' : ''} };
+return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fTarget' : ''}${filterWarnings.length > 0 ? `, warnings: ${jsLiteral(filterWarnings)}` : ''} };
 `;
       }
 
@@ -7885,6 +7939,117 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
           params: op.params,
           window: op.window,
         });
+      }
+
+      case 'import_image': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : undefined);
+        const imgCode = this.generateImportImage({
+          url: String(ao.url ?? ''),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.maxWidth !== undefined ? { maxWidth: Number(ao.maxWidth) } : {}),
+          ...(ao.maxHeight !== undefined ? { maxHeight: Number(ao.maxHeight) } : {}),
+          ...(ao.mask !== undefined ? { mask: ao.mask as 'circle' | 'rounded' | 'hexagon' | 'star' } : {}),
+          ...(ao.smoothing !== undefined ? { smoothing: ao.smoothing as 'off' | 'low' | 'medium' | 'high' } : {}),
+          ...(ao.maxEdge !== undefined ? { maxEdge: ao.maxEdge as number | 'native' } : {}),
+          ...(ao.nativeSize !== undefined ? { nativeSize: Boolean(ao.nativeSize) } : {}),
+          ...(ao.name !== undefined ? { name: String(ao.name) } : {}),
+          ...(ao.opacity !== undefined ? { opacity: Number(ao.opacity) } : {}),
+          ...(ao.blendMode !== undefined ? { blendMode: ao.blendMode as any } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.rotation !== undefined ? { rotation: Number(ao.rotation) } : {}),
+          ...(ao.loop !== undefined ? { loop: Boolean(ao.loop) } : {}),
+          ...(ao.imageStart !== undefined ? { imageStart: Number(ao.imageStart) } : {}),
+        });
+        return `return await ${imgCode}`;
+      }
+
+      case 'import_svg': {
+        const ao = op as Record<string, unknown>;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : { x: 400, y: 300 });
+        const scale = ao.scale !== undefined ? Number(ao.scale) : 1.0;
+        const svgCode = this.generateImportSVG(
+          typeof ao.svgString === 'string' ? ao.svgString : undefined,
+          typeof ao.svgString === 'string' ? undefined : (typeof ao.url === 'string' ? ao.url : undefined),
+          pos,
+          Number.isFinite(scale) && scale > 0 ? scale : 1.0,
+          ao.source === 'figma' ? 'figma' : undefined,
+        );
+        const svgName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const svgOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        const maxW = ao.scale === undefined && ao.maxWidth !== undefined && Number.isFinite(Number(ao.maxWidth)) && Number(ao.maxWidth) > 0 ? Number(ao.maxWidth) : null;
+        const maxH = ao.scale === undefined && ao.maxHeight !== undefined && Number.isFinite(Number(ao.maxHeight)) && Number(ao.maxHeight) > 0 ? Number(ao.maxHeight) : null;
+        const fitJs = (maxW !== null || maxH !== null)
+          ? `const __si = app.getItemById(__svgRes.itemId); if (__si && __si.bounds && __si.bounds.width > 0 && __si.bounds.height > 0) { const __sx = ${maxW !== null ? `${maxW} / __si.bounds.width` : 'Infinity'}; const __sy = ${maxH !== null ? `${maxH} / __si.bounds.height` : 'Infinity'}; const __fs = Math.min(__sx, __sy); if (Number.isFinite(__fs) && __fs > 0 && Math.abs(__fs - 1) > 0.01) __si.scale(__fs); }`
+          : '';
+        return `
+const __svgRes = await ${svgCode};
+if (__svgRes && __svgRes.itemId) {
+  ${fitJs}
+  ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
+  ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
+}
+return __svgRes;`.trim();
+      }
+
+      case 'import_video':
+      case 'media': {
+        const ao = op as Record<string, unknown>;
+        const act = (typeof ao.action === 'string' && ao.action ? ao.action : 'upload_video') as any;
+        const rawPos = ao.position;
+        const pos = Array.isArray(rawPos)
+          ? { x: Number(rawPos[0] ?? 640), y: Number(rawPos[1] ?? 360) }
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 640), y: Number((rawPos as Record<string, unknown>).y ?? 360) } : undefined);
+        const mediaInput: any = {
+          action: act,
+          ...(ao.url !== undefined ? { url: String(ao.url) } : {}),
+          ...(pos ? { position: pos } : {}),
+          ...(ao.scale !== undefined ? { scale: Number(ao.scale) } : {}),
+          ...(ao.fit !== undefined ? { fit: ao.fit } : {}),
+          ...(ao.timeOffset !== undefined ? { timeOffset: Number(ao.timeOffset) } : {}),
+          ...(ao.clipInPoint !== undefined ? { clipInPoint: Number(ao.clipInPoint) } : {}),
+          ...(ao.clipOutPoint !== undefined ? { clipOutPoint: Number(ao.clipOutPoint) } : {}),
+          ...(ao.id !== undefined ? { id: String(ao.id) } : (ao.itemId !== undefined ? { id: String(ao.itemId) } : {})),
+          ...(ao.inPoint !== undefined ? { inPoint: Number(ao.inPoint) } : {}),
+          ...(ao.outPoint !== undefined ? { outPoint: Number(ao.outPoint) } : {}),
+          ...(ao.at !== undefined ? { at: Number(ao.at) } : {}),
+          ...(ao.rate !== undefined ? { rate: Number(ao.rate) } : {}),
+          ...(ao.segments !== undefined ? { segments: ao.segments } : {}),
+          ...(ao.remapTrack !== undefined ? { remapTrack: ao.remapTrack } : {}),
+          ...(ao.matteItemId !== undefined ? { matteItemId: String(ao.matteItemId) } : {}),
+          ...(ao.channel !== undefined ? { channel: ao.channel } : {}),
+          ...(ao.invert !== undefined ? { invert: Boolean(ao.invert) } : {}),
+          ...(ao.strength !== undefined ? { strength: Number(ao.strength) } : {}),
+          ...(ao.hideMatte !== undefined ? { hideMatte: Boolean(ao.hideMatte) } : {}),
+          ...(ao.live !== undefined ? { live: Boolean(ao.live) } : {}),
+          ...(ao.fromItemId !== undefined ? { fromItemId: String(ao.fromItemId) } : {}),
+          ...(ao.toItemId !== undefined ? { toItemId: String(ao.toItemId) } : {}),
+          ...(ao.transition !== undefined ? { transition: ao.transition } : {}),
+          ...(ao.ids !== undefined ? { ids: ao.ids } : {}),
+          ...(ao.imageSeconds !== undefined ? { imageSeconds: Number(ao.imageSeconds) } : {}),
+        };
+        let mCode = this.generateMedia(mediaInput);
+        mCode = mCode.replace(/\b__ref\b/g, '__mediaRef');
+        mCode = mCode.replace(/"\$(\d+)"/g, (_m, n) => `__ref(${n})`);
+        const vidName = typeof ao.name === 'string' && ao.name ? ao.name : null;
+        const vidOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        if (act === 'upload_video') {
+          return `
+const __mRes = await ${mCode};
+const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.media.id)) || (__mRes && __mRes.itemId) || null;
+if (__vidId) {
+  ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
+  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${JSON.stringify(vidName)}; if (__ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } } catch (_) {}` : ''}
+}
+return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
+        }
+        return `return await ${mCode};`;
       }
 
       default:

@@ -5614,6 +5614,19 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // Opt-out via skipValidation: true when the caller knows what they're
         // doing (e.g. experimental vocabulary).
         if (!input.skipValidation) {
+          for (let ci = 0; ci < batchOperations.length; ci++) {
+            const cop = batchOperations[ci] as Record<string, unknown>;
+            if (cop.type !== 'create') continue;
+            const cProps = (cop.properties && typeof cop.properties === 'object' ? cop.properties : {}) as Record<string, unknown>;
+            const mediaKey = ['src', 'imageUrl', 'videoUrl'].find((k) => cProps[k] !== undefined || cop[k] !== undefined);
+            if (mediaKey) {
+              return errorResult(
+                ErrorCodes.VALIDATION_ERROR,
+                `operations[${ci}]: cannot load media (${mediaKey}) on create itemType "${String(cop.itemType ?? '')}". Use {"type":"import_image","url":"..."}, {"type":"import_svg","url":"..."}, or {"type":"import_video","url":"..."} instead.`,
+                { path: `operations[${ci}].properties.${mediaKey}`, itemType: cop.itemType },
+              );
+            }
+          }
           // A create_many item gets the checks a create gets, reported at its own path.
           const { ops, paths } = batchPreflightView(batchOperations as ReadonlyArray<Record<string, unknown>>);
           // A relation registered with register_custom_relation this session is a valid relationType, as in add_relation.
@@ -5704,6 +5717,85 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
+        const stagedPayloads: Record<string, string> = {};
+        const exportDir = getExportDir();
+        const resolveBatchAssetInput = async (rawUrl: string): Promise<string> => {
+          const t = rawUrl.trim();
+          if (!t || /^(https?:|data:|__ppStage:)/i.test(t) || isAbsolute(t) || t.startsWith('file://')) return t;
+          try { await stat(t); return t; } catch { /* not in cwd */ }
+          if (exportDir) {
+            const candidate = join(exportDir, t);
+            try { await stat(candidate); return candidate; } catch { /* not in exportDir */ }
+          }
+          return t;
+        };
+        const stageImageUrl = async (rawUrl: string, keyTag: string, opIndex: number) => {
+          const resolved = await resolveImageSource(await resolveBatchAssetInput(rawUrl));
+          if ('error' in resolved) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+            const sk = `${keyTag}_${Date.now().toString(36)}`;
+            stagedPayloads[sk] = resolved.src;
+            return { ok: true as const, src: `__ppStage:${sk}` };
+          }
+          return { ok: true as const, src: resolved.src };
+        };
+        const stageSvgText = async (rawUrl: string, opIndex: number) => {
+          let sText: string;
+          const u = await resolveBatchAssetInput(rawUrl);
+          if (/^https?:/i.test(u)) {
+            try {
+              const res = await safeFetch(u);
+              if (!res.ok) return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `the server refused ${rawUrl} — HTTP ${res.status}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+              sText = await res.text();
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.EXECUTION_ERROR, `could not reach ${rawUrl}: ${e instanceof Error ? e.message : String(e)}`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          } else {
+            const rawLocal = u.startsWith('file://') ? fileURLToPath(u) : u;
+            const confined = await confineAssetPath(rawLocal);
+            if ('error' in confined) return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, confined.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            try {
+              sText = await readFile(confined.path, 'utf8');
+            } catch (e) {
+              return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `could not read "${confined.path}": ${e instanceof Error ? e.message : String(e)}`, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+            }
+          }
+          if (/(?:xlink:)?href\s*=\s*["']https?:/i.test(sText)) {
+            sText = (await inlineSvgImages(sText)).svg;
+          }
+          if (sText.length > MAX_SVG_TEXT) {
+            return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, `The SVG is ${sText.length} characters; max is ${MAX_SVG_TEXT}.`, { opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          return { ok: true as const, svgString: stripSvgForRecord(sText) };
+        };
+        for (let bi = 0; bi < (input.operations?.length ?? 0); bi++) {
+          const mop = input.operations![bi] as Record<string, unknown>;
+          const mType = String(mop.type || '');
+          if (mType === 'import_image' && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const r = await stageImageUrl(mop.url, `batch_img_${bi}`, bi);
+            if (!r.ok) return r.err;
+            mop.url = r.src;
+          } else if (mType === 'import_svg' && typeof mop.svgString !== 'string' && typeof mop.url === 'string') {
+            const r = await stageSvgText(mop.url, bi);
+            if (!r.ok) return r.err;
+            mop.svgString = r.svgString;
+            delete mop.url;
+          } else if ((mType === 'import_video' || (mType === 'media' && (mop.action === undefined || mop.action === 'upload_video'))) && typeof mop.url === 'string' && !mop.url.startsWith('__ppStage:')) {
+            const resolved = await resolveMediaSource(await resolveBatchAssetInput(mop.url));
+            if ('error' in resolved) {
+              return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: mop.url, opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+            }
+            if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+              const sk = `batch_vid_${bi}_${Date.now().toString(36)}`;
+              stagedPayloads[sk] = resolved.src;
+              mop.url = `__ppStage:${sk}`;
+            } else {
+              mop.url = resolved.src;
+            }
+          }
+        }
         const rawBatchCode = codeGenerator.generateAgentBatchExecute(input);
         const code = input.clearCanvas === true && execMode === 'code'
           ? `app.clearCanvas();\n${rawBatchCode}`
@@ -5731,8 +5823,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        const batchResult = await executeOrGenerate(code, description,
-          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options, 'pinepaper_agent_batch_execute');
+        const batchResult = await executeOrGenerate(
+          code,
+          description,
+          input.atomic !== false ? { ...options, rollbackCreatedOnFailure: true } : options,
+          'pinepaper_agent_batch_execute',
+          Object.keys(stagedPayloads).length > 0 ? stagedPayloads : undefined,
+        );
 
         // SHORT REPLIES (#43): a 21-op batch answered with one entry per op, and for a plain create that entry only
         // echoed the id, type and position the caller had sent (itemIds already lists the ids). Kept: failures, and

@@ -49,6 +49,41 @@ export const ITEM_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze
 
 const CAMERA_OPTION_KEYS = ['keyframes', 'duration', 'loop', 'easing', 'zoom', 'focus', 'pan', 'tilt', 'pitch', 'yaw', 'mode', 'easingFunction'] as const;
 
+export const COMPACT_OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  size: 'set_canvas_size',
+  bg: 'set_background',
+  add: 'create',
+  many: 'create_many',
+  kf: 'keyframe_animate',
+  rel: 'relation',
+  mod: 'modify',
+  filt: 'add_filter',
+  img: 'import_image',
+  svg: 'import_svg',
+  vid: 'import_video',
+});
+
+const TARGET_ALIAS_OPS = new Set(['keyframe_animate', 'modify', 'add_filter', 'apply_effect', 'delete']);
+const MEDIA_OP_TYPES = new Set(['import_image', 'import_svg', 'import_video']);
+const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_svg' | 'import_video'>> = Object.freeze({
+  image: 'import_image',
+  img: 'import_image',
+  gif: 'import_image',
+  svg: 'import_svg',
+  video: 'import_video',
+  mp4: 'import_video',
+});
+
+const FLAT_CREATE_PROP_KEYS = new Set([
+  'width', 'height', 'radius', 'radius1', 'radius2', 'points', 'sides',
+  'color', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
+  'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
+  'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
+  'anchor', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
+  'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'visible', 'trimStart', 'trimEnd',
+  'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
+]);
+
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
@@ -56,8 +91,58 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   const operations = (args.operations as unknown[]).map((raw, i) => {
     if (!isObj(raw)) return raw;
     const op: Op = { ...raw };
-    const type = typeof op.type === 'string' ? op.type : 'create';
+    const rawType = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
+    const shortMapped = COMPACT_OP_TYPE_ALIASES[rawType];
+    const type = shortMapped ?? rawType;
+    if (shortMapped) {
+      op.type = shortMapped;
+      renamed.push(`${at}.type "${rawType}" → "${shortMapped}"`);
+    }
+    // target → itemId alias for action ops
+    if (TARGET_ALIAS_OPS.has(type) && op.target !== undefined && op.itemId === undefined && typeof op.target === 'string') {
+      op.itemId = op.target;
+      delete op.target;
+      renamed.push(`${at}.target → itemId`);
+    }
+    // Auto-normalize create { itemType: 'image'|'gif'|'svg'|'video', src|url|svgString } → import_image/svg/video
+    if (type === 'create' && typeof op.itemType === 'string') {
+      const mTarget = CREATE_MEDIA_TYPE_MAP[op.itemType.toLowerCase()];
+      if (mTarget) {
+        const p = isObj(op.properties) ? op.properties : {};
+        const src = op.url ?? op.src ?? op.filePath ?? p.url ?? p.src ?? p.filePath;
+        const svgStr = op.svgString ?? p.svgString;
+        if (src !== undefined || (mTarget === 'import_svg' && svgStr !== undefined)) {
+          const mediaOp: Op = { type: mTarget };
+          if (op.position !== undefined) mediaOp.position = op.position;
+          if (src !== undefined) mediaOp.url = String(src);
+          if (mTarget === 'import_svg' && svgStr !== undefined) mediaOp.svgString = String(svgStr);
+          const pick = (k: string) => (op[k] !== undefined ? op[k] : p[k]);
+          for (const k of ['maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint']) {
+            const v = pick(k);
+            if (v !== undefined) mediaOp[k] = v;
+          }
+          if (mediaOp.maxWidth === undefined && pick('width') !== undefined) mediaOp.maxWidth = pick('width');
+          if (mediaOp.maxHeight === undefined && pick('height') !== undefined) mediaOp.maxHeight = pick('height');
+          if (op._step !== undefined) mediaOp._step = op._step;
+          renamed.push(`${at}.create(${op.itemType}) → ${mTarget}`);
+          return mediaOp;
+        }
+      }
+    }
+    // src / filePath → url on media batch ops
+    if (MEDIA_OP_TYPES.has(type)) {
+      if (op.url === undefined && op.src !== undefined) {
+        op.url = op.src;
+        delete op.src;
+        renamed.push(`${at}.src → url`);
+      }
+      if (op.url === undefined && op.filePath !== undefined) {
+        op.url = op.filePath;
+        delete op.filePath;
+        renamed.push(`${at}.filePath → url`);
+      }
+    }
     // Standalone pinepaper_camera_animate alias → canonical batch relation(camera_animates)
     if (type === 'camera_animate' || type === 'camera_animates') {
       const baseOpts = isObj(op.relationOptions)
@@ -126,6 +211,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (changed) op.animationOptions = opts;
     }
 
+    if (type === 'create') {
+      const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
+      let changed = false;
+      for (const k of Object.keys(op)) {
+        if (!FLAT_CREATE_PROP_KEYS.has(k) || op[k] === undefined || props[k] !== undefined) continue;
+        props[k] = op[k];
+        delete op[k];
+        renamed.push(`${at}.${k} → properties.${k}`);
+        changed = true;
+      }
+      if (changed) op.properties = props;
+    }
     if (type === 'modify') {
       const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
       let changed = false;
