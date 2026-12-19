@@ -70,6 +70,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
     'pinepaper_agent_start_job',
     'pinepaper_agent_end_job',
     'pinepaper_agent_reset',
+    'pinepaper_build_scene',
     'pinepaper_agent_batch_execute',
     'pinepaper_agent_export',
     'pinepaper_export_store',

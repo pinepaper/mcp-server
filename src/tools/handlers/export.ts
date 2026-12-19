@@ -11,7 +11,7 @@ import { readFile, writeFile, mkdir, stat } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confineAssetPath } from '../../utils/asset-paths.js';
-import { executeOrGenerate, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
+import { executeOrGenerate, getLocalizedSuccessMessage, getExportDir, errorResult, handleToolCall, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
 import { exportFileLink } from '../../utils/export-dir.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ExportSvgInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
@@ -95,6 +95,18 @@ export const exportHandlers: Record<string, ExportHandler> = {
 
   pinepaper_export_scene: async (args, options) => {
     const input = ExportSceneInputSchema.parse(args ?? {});
+    if (input.format !== undefined) {
+      const exportArgs: Record<string, unknown> = { format: input.format };
+      if (input.duration !== undefined) exportArgs.duration = input.duration;
+      if (input.fps !== undefined) exportArgs.fps = input.fps;
+      if (input.quality !== undefined) exportArgs.quality = input.quality;
+      if (input.transparent !== undefined) exportArgs.transparent = input.transparent;
+      if (input.platform !== undefined) exportArgs.platform = input.platform;
+      if (input.outputPath !== undefined) exportArgs.outputPath = input.outputPath;
+      if (input.contactSheet !== undefined) exportArgs.contactSheet = input.contactSheet;
+      if (input.allowStaleBuild !== undefined) exportArgs.allowStaleBuild = input.allowStaleBuild;
+      return handleToolCall('pinepaper_agent_export', exportArgs, options);
+    }
     if (input.listProjects === true) {
       const projects = await listSceneProjects();
       return {

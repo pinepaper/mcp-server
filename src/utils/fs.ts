@@ -12,6 +12,7 @@
 import {
   promises,
   accessSync,
+  appendFileSync,
   constants,
   copyFileSync,
   createReadStream,
@@ -32,6 +33,7 @@ import {
 
 export {
   accessSync,
+  appendFileSync,
   constants,
   copyFileSync,
   createReadStream,

@@ -30,7 +30,7 @@
 
 PinePaper MCP Server enables AI assistants to create and animate graphics in [PinePaper Studio](https://pinepaper.studio) via the Model Context Protocol (MCP). Works with any AI that supports MCP tool calling (Claude, GPT, Gemini, local models, etc.).
 
-The server exposes **184 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
+The server exposes **185 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
 
 - Create geometric shapes, text collages, diagrams, and data charts
 - Apply 37+ character-level text effects and 28+ vertex deformation presets
@@ -2854,7 +2854,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 ## Toolkits & Token Budget
 
-184 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
+185 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
 
 **Toolkit profiles** (`PINEPAPER_TOOLKIT`):
 
@@ -3052,7 +3052,7 @@ Generate instruction/code pairs for LLM fine-tuning:
 
 ## Tools Reference
 
-All 184 tools, grouped by the tag used for toolkit filtering.
+All 185 tools, grouped by the tag used for toolkit filtering.
 
 ### Canvas (`canvas`)
 | Tool | Description |
@@ -3307,7 +3307,7 @@ All 184 tools, grouped by the tag used for toolkit filtering.
 | Tool | Description |
 |------|-------------|
 | `pinepaper_export_svg` | Export animated SVG |
-| `pinepaper_export_scene` | Export the scene: a summary, or a restorable project file (`full: true`) |
+| `pinepaper_export_scene` | Export media when `format` is set (`png`, `svg`, `mp4`, `webm`, `gif`, `pdf`, `sheet`, etc.), or a summary / restorable project file (`full: true`) |
 | `pinepaper_import_scene` | Restore a scene from a full export file |
 | `pinepaper_place_on_surface` | Put a UI onto a screen in a photo |
 | `pinepaper_export_training_data` | Export LLM training pairs |
@@ -3321,6 +3321,7 @@ All 184 tools, grouped by the tag used for toolkit filtering.
 | `pinepaper_agent_start_job` | Start a content creation job session |
 | `pinepaper_agent_end_job` | End job with summary and recommendations |
 | `pinepaper_agent_reset` | Quick canvas reset without page refresh |
+| `pinepaper_build_scene` | Build or replace an animated scene in one declarative call (flat or nested items, relations, duration, optional code/export) |
 | `pinepaper_agent_batch_execute` | Execute multiple operations in batch |
 | `pinepaper_interchange` | Lottie, dotLottie, GLB, BVH, PNG sequence |
 | `pinepaper_agent_export` | Smart export with platform auto-detection |
@@ -3599,6 +3600,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_VERBOSITY` | Description verbosity (`verbose`/`compact`/`minimal`) | `compact` |
 | `PINEPAPER_TOOL_VERBOSITY` | Deprecated alias for `PINEPAPER_VERBOSITY` | unset |
 | `PINEPAPER_METRICS_ENABLED` | Enable performance metrics tracking | `true` |
+| `PINEPAPER_TELEMETRY` | Set to `0` / `false` / `off` / `no` to disable optional telemetry log writes and hosted studio analytics bridging (also respects `DO_NOT_TRACK=1`) | `1` |
+| `PINEPAPER_TELEMETRY_LOG` | Optional file path to append JSONL agent tool-call records (`ts`, `sessionId`, `surface`, `toolkit`, `toolName`, `ok`, `durationMs`, `format`) | unset |
 | `PINEPAPER_METRICS_RETENTION` | Max metrics to retain in memory | `1000` |
 | `PINEPAPER_SCREENSHOT_MODE` | Screenshot mode (`on_request`/`always`/`never`) | `on_request` |
 | `PINEPAPER_WAIT_UNTIL` | What a navigation waits for (`load`/`domcontentloaded`/`networkidle0`/`networkidle2`) | `domcontentloaded` |

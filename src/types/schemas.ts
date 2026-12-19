@@ -2976,6 +2976,27 @@ export const AgentBatchExecuteInputSchema = z.object({
 export type AgentBatchExecuteInput = z.infer<typeof AgentBatchExecuteInputSchema>;
 
 /**
+ * Declarative one-call scene builder input schema (exact WebMCP parity).
+ * Accepts flat or nested item/relation specs and compiles them to canonical
+ * `pinepaper_agent_batch_execute` operations.
+ */
+export const BuildSceneInputSchema = z.object({
+  clear: z.boolean().optional().default(true).describe('Clear existing canvas before building (default true).'),
+  width: z.number().int().min(100).max(16384).optional().describe('Canvas width in px (pair with height).'),
+  height: z.number().int().min(100).max(16384).optional().describe('Canvas height in px (pair with width).'),
+  background: z.string().optional().describe('Canvas background color (hex, CSS color, or gradient shorthand).'),
+  duration: z.number().positive().optional().describe('Timeline duration in seconds; starts playback when set.'),
+  loop: z.boolean().optional().default(true).describe('Loop timeline playback when duration is set (default true).'),
+  items: z.array(z.record(z.string(), z.unknown())).optional().describe('Flat or nested item specs (itemType/type, x, y, position, properties, content/text, fill/fillColor, stroke/strokeColor, keyframes, animationType, entrance).'),
+  relations: z.array(z.record(z.string(), z.unknown())).optional().describe('Behavioral relation specs (sourceId/from, targetId/to, relationType/relation, relationOptions/params).'),
+  code: z.string().optional().describe('Optional custom PinePaper/Paper.js JavaScript run after items and relations are created.'),
+  export: z.lazy(() => AgentExportInputSchema).optional().describe('Optional immediate export options forwarded after building the scene.'),
+  verify: z.boolean().optional().describe('Run fast inline layout and motion diagnostics after building.'),
+}).describe('Declarative one-call scene builder input');
+
+export type BuildSceneInput = z.infer<typeof BuildSceneInputSchema>;
+
+/**
  * Max duration for GIF exports, in seconds.
  *
  * MP4/WebM are codec-bounded — the encoder is handed a target bitrate picked from
@@ -4976,6 +4997,14 @@ export const PlaceOnSurfaceInputSchema = z.object({
 
 export const ExportSceneInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
+  format: z.union([AgentExportFormatSchema, z.literal('auto')]).optional().describe('When set, renders and exports media (png, svg, mp4, webm, gif, pdf, jpg, webp, apng, sheet, etc.) via pinepaper_agent_export instead of returning a JSON scene summary.'),
+  duration: z.number().min(0.5).max(VIDEO_MAX_DURATION_S).optional().describe('Video or GIF duration in seconds when format is set.'),
+  fps: z.union([z.number().min(1).max(120), z.string()]).optional().describe('Frames per second for video or GIF when format is set.'),
+  quality: z.enum(['draft', 'standard', 'high']).optional().describe('Quality tier (draft | standard | high) when format is set.'),
+  transparent: z.boolean().optional().describe('Keep transparent background for PNG/WebP/APNG/WebM when format is set.'),
+  platform: z.enum([...AgentPlatformSchema.options, 'auto']).optional().describe('Optional platform dimension preset when format is set.'),
+  outputPath: z.string().min(1).optional().describe('Relative filename or subpath inside the export folder when format is set.'),
+  contactSheet: z.union([z.boolean(), z.string().min(1)]).optional().describe('Optional 2x2 preview contact sheet for video exports when format is set.'),
   full: z.boolean().optional().describe('Save a RESTORABLE project document to a file (keyframes, relations, rigging, scene chains), not the summary. Restore it with pinepaper_import_scene.'),
   name: z.string().optional().describe('full: a name recorded in the document.'),
   projectId: z.string().optional().describe('Save into the persistent project store (PINEPAPER_SCENE_DIR, default ~/.pinepaper/scenes) under this key so later sessions can restore by projectId. Implies full: true. 1-96 characters of A-Z a-z 0-9 . _ - (not starting or ending with . or -); any other id is refused, not rewritten. With PINEPAPER_SCENE_DIR unset, the first save asks the person to allow the default folder; without a Yes nothing is written.'),

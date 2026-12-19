@@ -170,7 +170,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Export ---
   pinepaper_export_svg: 'Export canvas as SVG (SMIL/CSS/static, textToPath outlines, or parity audit); for Lottie JSON/.lottie locally use pinepaper_interchange.',
   pinepaper_export_training_data: 'Export instruction/code pairs for LLM training.',
-  pinepaper_export_scene: 'Scene summary; full: true saves a restorable project file; projectId saves it in the scene store (first save may ask). {full?, name?, projectId?, description?, listProjects?}',
+  pinepaper_export_scene: 'Export media when format is set (png|svg|mp4|webm|gif|pdf…); else summary or save (full: true). {format?, duration?, fps?, quality?, full?, projectId?, listProjects?}',
   pinepaper_look: "Restyle an item / subtree / the scene as a look (8-bit, blueprint, ink sketch…). action: list|describe (fidelity!)|apply {look, target}|remove|get|grid.",
   pinepaper_original_character: 'Original characters from a base (person|robot|cat|bird|blob) + variant. action: bases|describe (read first)|random {base, seed}|create {base, variant, at}.',
   pinepaper_morph_sequence: 'One element through N states, no cuts: {itemId, states:[{at, to | shape}], camera?: true (rides the morphs), sound?: true}.',
@@ -205,6 +205,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_agent_start_job: 'Start job. description: user prompt (gets design tips). clearCanvas: true, canvasPreset: instagram|youtube|tiktok. Returns canvasSize.',
   pinepaper_agent_end_job: 'End job and get summary with screenshot.',
   pinepaper_agent_reset: 'Quick canvas reset without page refresh.',
+  pinepaper_build_scene: 'Build/replace a scene in one declarative call (flat or nested items, relations, code/export). {clear?, width?, height?, background?, items?, relations?, duration?, code?, export?}',
   pinepaper_agent_batch_execute: 'Primitive ops in ONE call: canvas, items, keyframes ("$0","$1"), relations, masks, effects, play_timeline (REQUIRED). Styled scenes, characters, titles: their own tools first.',
   pinepaper_agent_export: 'Export video, stills, apng, ads, captions or wav (format enum). platform: instagram|tiktok|youtube|twitter. framing: canvas|camera. scale 0.1-1. background: true→exportId. Fail: export_store list.',
   pinepaper_export_store: 'Recover held exports & poll background exports. action: list|save|release|status|result|cancel (most need exportId).',

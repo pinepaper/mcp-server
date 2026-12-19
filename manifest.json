@@ -742,6 +742,10 @@
       "description": "Quick canvas reset without full page refresh"
     },
     {
+      "name": "pinepaper_build_scene",
+      "description": "Build/replace a scene in one declarative call (flat or nested items, relations, code/export). {clear?, width?, height?, background?, items?, relations?, duration?, code?, export?}"
+    },
+    {
       "name": "pinepaper_agent_batch_execute",
       "description": "Execute multiple operations in a single batch for optimal performance"
     },

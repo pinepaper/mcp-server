@@ -58,6 +58,7 @@ import {
 } from './tools/toolkits.js';
 import type { ToolkitProfile } from './tools/toolkits.js';
 import { handleToolCall, ExecutionMode, getExecutionMode, withTiming } from './tools/handlers.js';
+import { recordAgentToolCall, bridgeToolCallToStudioAnalytics } from './metrics/agent-telemetry.js';
 import { getBrowserController, BROWSER_TIME } from './browser/puppeteer-controller.js';
 import { setLogServer } from './utils/mcp-log.js';
 import { startProgress } from './utils/progress.js';
@@ -6170,6 +6171,13 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
           server.sendToolListChanged().catch(() => {});
         }
         const already = (input.load ?? []).filter((n) => before.has(n));
+        recordAgentToolCall({
+          toolName: name,
+          ok: true,
+          durationMs: 0,
+          toolkit: effectiveToolkit,
+          surface: 'mcp_stdio',
+        });
         return {
           content: [{
             type: 'text' as const,
@@ -6230,9 +6238,35 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
             }
           },
         }) as CallToolResult;
+      } catch (err) {
+        const telemetryEvent = {
+          toolName: name,
+          ok: false,
+          durationMs: Date.now() - callStarted,
+          toolkit: effectiveToolkit,
+          surface: 'mcp_stdio',
+          format: typeof args?.format === 'string' ? args.format : undefined,
+        };
+        recordAgentToolCall(telemetryEvent);
+        if (executeInBrowser && executionMode !== 'code' && controller) {
+          bridgeToolCallToStudioAnalytics(controller, telemetryEvent);
+        }
+        throw err;
       } finally {
         if (stopProgress) stopProgress();
         signal?.removeEventListener('abort', onAbort);
+      }
+      const telemetryEvent = {
+        toolName: name,
+        ok: Boolean(result && !result.isError),
+        durationMs: Date.now() - callStarted,
+        toolkit: effectiveToolkit,
+        surface: 'mcp_stdio',
+        format: typeof args?.format === 'string' ? args.format : undefined,
+      };
+      recordAgentToolCall(telemetryEvent);
+      if (executeInBrowser && executionMode !== 'code' && controller) {
+        bridgeToolCallToStudioAnalytics(controller, telemetryEvent);
       }
       if (signal?.aborted) {
         throw new McpError(ErrorCode.RequestTimeout, 'Request cancelled');

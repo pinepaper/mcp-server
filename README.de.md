@@ -19,7 +19,7 @@
 
 PinePaper MCP Server ermöglicht es KI-Assistenten, Grafiken und Bewegungsvideos in [PinePaper Studio](https://pinepaper.studio) über MCP zu erstellen, in der Vorschau anzuzeigen und zu rendern. Funktioniert mit jedem AI-Client, der MCP-Toolaufrufe unterstützt (Claude, GPT, Gemini, Codex, Cursor, lokale Modelle usw.).
 
-Exposes **184 Tools** über Zeichnung, Animation, Diagramme, Karten, 3D, Physik, Bildbearbeitung, Datenvisualisierung und Export:
+Exposes **185 Tools** über Zeichnung, Animation, Diagramme, Karten, 3D, Physik, Bildbearbeitung, Datenvisualisierung und Export:
 
 - **Vektorformen, Typografie und Fahrzeuge**: geometrische primitive, buchstabencollagen, textilgewebe, sashikostiche, knoten und markenkits
 - **Deklarative Animationen & Timelines**: verhaltensbeziehungen (`orbits`, `follows`, `morphs_to`), Keyframes und Staffeln
@@ -85,6 +85,6 @@ Fragen Sie Ihre AI:
 
 ## Mehr
 
-Siehe [English README](README.md) für die vollständige 184-Tool-Referenz, Toolkit-Token-Anleitung und Beziehungskatalog. Lesen Sie `pinepaper://docs/agent-guide` oder `skills/` für Agenten-Workflows.
+Siehe [English README](README.md) für die vollständige 185-Tool-Referenz, Toolkit-Token-Anleitung und Beziehungskatalog. Lesen Sie `pinepaper://docs/agent-guide` oder `skills/` für Agenten-Workflows.
 
 MIT Lizenz · [pinepaper.studio](https://pinepaper.studio)

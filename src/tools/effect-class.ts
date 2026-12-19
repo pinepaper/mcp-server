@@ -39,6 +39,7 @@ export const TOOL_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze({
   pinepaper_import_asset: 'mutates',
   pinepaper_batch_create: 'mutates',
   pinepaper_batch_modify: 'mutates',
+  pinepaper_build_scene: 'mutates',
   pinepaper_create_grid: 'mutates',
   pinepaper_geometry: 'unchecked',                // creates an item only when asked
   pinepaper_equation_path: 'mutates',

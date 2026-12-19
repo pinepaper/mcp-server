@@ -25,6 +25,7 @@ import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases, normalizeBatchTimelineOps } from '../types/code-generator.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
+import { compileBuildSceneToBatch } from './build-scene.js';
 import {
   auditBatchDesignDepth,
   buildBatchCriticSummary,
@@ -138,6 +139,7 @@ import {
   AgentEndJobInputSchema,
   AgentResetInputSchema,
   AgentBatchExecuteInputSchema,
+  BuildSceneInputSchema,
   AgentBatchOperationSchema,
   AgentExportInputSchema,
   ExportStoreInputSchema,
@@ -6172,6 +6174,54 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         return executeOrGenerate(code, description, options, 'pinepaper_agent_reset');
       }
 
+      case 'pinepaper_build_scene': {
+        const input = BuildSceneInputSchema.parse(args ?? {});
+        const { operations } = compileBuildSceneToBatch(input);
+        const execMode = options.executionMode ?? getExecutionMode();
+        const hasCode = Boolean(input.code && input.code.trim());
+
+        if (operations.length === 0 && !hasCode) {
+          if (input.clear !== false) {
+            return handleToolCall('pinepaper_clear_canvas', {}, options);
+          }
+          return errorResult(
+            ErrorCodes.VALIDATION_ERROR,
+            'Pass items, relations, canvas dimensions/background, or code to build a scene.',
+            {},
+            { toolName: 'pinepaper_build_scene' },
+          );
+        }
+
+        if (operations.length > 0 && !hasCode) {
+          return handleToolCall('pinepaper_agent_batch_execute', {
+            operations,
+            clearCanvas: input.clear !== false,
+            ...(input.export ? { export: input.export } : {}),
+            ...(input.verify !== undefined ? { verify: input.verify } : {}),
+          }, options);
+        }
+
+        if (operations.length > 0) {
+          const batchRes = await handleToolCall('pinepaper_agent_batch_execute', {
+            operations,
+            clearCanvas: input.clear !== false,
+            ...(input.verify !== undefined ? { verify: input.verify } : {}),
+          }, options);
+          if (batchRes.isError) return batchRes;
+        } else if (input.clear !== false && execMode !== 'code' && options.executeInBrowser) {
+          const clearRes = await handleToolCall('pinepaper_clear_canvas', {}, options);
+          if (clearRes.isError) return clearRes;
+        }
+
+        const codeRes = await handleToolCall('pinepaper_execute_custom_code', { code: input.code }, options);
+        if (codeRes.isError) return codeRes;
+
+        if (input.export) {
+          return handleToolCall('pinepaper_agent_export', input.export as Record<string, unknown>, options);
+        }
+        return codeRes;
+      }
+
       case 'pinepaper_agent_batch_execute': {
         if (args && typeof args === 'object' && Array.isArray((args as Record<string, unknown>).operations)) {
           normalizeBatchEasingAliases((args as Record<string, unknown>).operations as Array<Record<string, unknown>>);
@@ -8078,6 +8128,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             'pinepaper_agent_end_job',
             'pinepaper_agent_reset',
             'pinepaper_agent_batch_execute',
+            'pinepaper_build_scene',
             'pinepaper_agent_export',
             'pinepaper_agent_analyze',
             // Letter collage tools

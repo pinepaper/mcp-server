@@ -23,6 +23,7 @@ import { ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MED
 import {
   EffectTypeSchema,
   AgentExportFormatSchema,
+  AgentPlatformSchema,
   RelationTypeSchema,
   SimpleAnimationTypeSchema,
   EasingSchema,
@@ -8458,22 +8459,43 @@ OUTPUT FORMAT:
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Export the scene: a SUMMARY for inspection by default, or with full: true a RESTORABLE project document saved to a file.
+    description: `Export the current scene: pass \`format\` to render/export media (exact WebMCP parity with pinepaper.studio), or omit \`format\` for a scene summary or restorable project document (\`full: true\`, \`projectId\`).
 
-SUMMARY (default) — for reading the scene, not for saving it:
+MEDIA EXPORT (when \`format\` is set) — delegates cleanly to pinepaper_agent_export:
+- Supports png, svg, mp4, webm, gif, pdf, jpg, webp, apng, sheet, wav, srt, vtt, scc, html5-ad, playable (or 'auto').
+- Accepts duration, fps, quality (draft|standard|high), transparent, platform, outputPath, contactSheet.
+
+SUMMARY (default, no \`format\`) — for reading the scene, not for saving it:
 - items (id, type, position, bounds, active window), relations, decorative items, backgroundColor, canvasSize
 - It does NOT carry keyframe tracks, rigging or scene chains, so a scene rebuilt from it has no motion. The result says so (note).
 
-FULL (full: true) — to save work and restore it later:
+FULL (\`full: true\`, no \`format\`) — to save work and restore it later:
 - The engine's own project document (relations, keyframes, rigging, connectors, scene chains, animation config), written to a file because it can be megabytes.
 - Returns filePath, bytes and counts (items, animated items, keyframes, relations). Restore with pinepaper_import_scene { path } and compare the counts.
 
 USE WHEN:
+- format set — exporting rendered media (PNG, SVG, MP4, WebM, GIF, PDF, sheet, etc.)
 - full: true — saving a scene to come back to, a backup, a hand-off to another session
 - summary — debugging composition, checking what is on the canvas`,
     inputSchema: {
       type: 'object',
       properties: {
+        format: {
+          type: 'string',
+          enum: [...AgentExportFormatSchema.options, 'auto'],
+          description: 'When set, renders and exports media (png, svg, mp4, webm, gif, pdf, jpg, webp, apng, sheet, etc.) via pinepaper_agent_export instead of returning a JSON scene summary.',
+        },
+        duration: { type: 'number', description: 'Video or GIF duration in seconds when format is set.' },
+        fps: { type: ['number', 'string'], description: 'Frames per second for video or GIF when format is set.' },
+        quality: { type: 'string', enum: ['draft', 'standard', 'high'], description: 'Quality tier (draft | standard | high) when format is set.' },
+        transparent: { type: 'boolean', description: 'Keep transparent background for PNG/WebP/APNG/WebM when format is set.' },
+        platform: {
+          type: 'string',
+          enum: [...AgentPlatformSchema.options, 'auto'],
+          description: 'Optional platform dimension preset when format is set.',
+        },
+        outputPath: { type: 'string', description: 'Relative filename or subpath inside the export folder when format is set.' },
+        contactSheet: { type: ['boolean', 'string'], description: 'Optional 2x2 preview contact sheet for video exports when format is set.' },
         full: { type: 'boolean', description: 'Save a restorable project document to a file instead of returning the summary.' },
         name: { type: 'string', description: 'full: a name recorded in the document.' },
         projectId: { type: 'string', description: 'Persistent project key under PINEPAPER_SCENE_DIR (~/.pinepaper/scenes by default). Implies full: true and allows cross-session restore by projectId.' },
@@ -9366,6 +9388,49 @@ EXAMPLES:
           type: 'boolean',
           description: 'Keep existing background generator/color',
         },
+      },
+    },
+  },
+
+  {
+    name: 'pinepaper_build_scene',
+    annotations: {
+      title: 'Build Scene (Declarative)',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    description: `Build or replace an animated scene in one declarative call — exact parity with PinePaper WebMCP on pinepaper.studio.
+
+Accepts both flat (WebMCP / declarative-style) and nested PinePaper item and relation specs and compiles them to canonical batch operations in one shot:
+- Items: { itemType/type, x, y, position, properties, content/text, fill/fillColor, stroke/strokeColor, id, name, keyframes, animationType, animationOptions, entrance }
+- Relations: { sourceId/from, targetId/to, relationType/relation, relationOptions/params }
+- Optional entrance presets synthesize 2-keyframe animations automatically: fadeIn, fadeInUp, fadeInDown, fadeInLeft, fadeInRight, popIn, scaleIn (or { preset, duration, delay }).
+- Optional code runs custom PinePaper / Paper.js JavaScript after items and relations are created.
+- Optional export forwards straight to pinepaper_agent_export once the build succeeds.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clear: { type: 'boolean', description: 'Clear existing canvas before building (default true).' },
+        width: { type: 'number', description: 'Canvas width in px (pair with height).' },
+        height: { type: 'number', description: 'Canvas height in px (pair with width).' },
+        background: { type: 'string', description: 'Canvas background color (hex, CSS color, or gradient shorthand).' },
+        duration: { type: 'number', description: 'Timeline duration in seconds; starts playback when set.' },
+        loop: { type: 'boolean', description: 'Loop timeline playback when duration is set (default true).' },
+        items: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Flat or nested item specs (itemType/type, x, y, position, properties, content/text, fill/fillColor, stroke/strokeColor, keyframes, animationType, entrance).',
+        },
+        relations: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Behavioral relation specs (sourceId/from, targetId/to, relationType/relation, relationOptions/params).',
+        },
+        code: { type: 'string', description: 'Optional custom PinePaper/Paper.js JavaScript run after items and relations are created.' },
+        export: { type: 'object', description: 'Optional immediate export options forwarded after building the scene.' },
+        verify: { type: 'boolean', description: 'Run fast inline layout and motion diagnostics after building.' },
       },
     },
   },

@@ -67,7 +67,8 @@ describe('token optimization via built-in Agent Skills', () => {
   it('keeps minimal+compact and minimal+minimal wire schemas tightly bounded', () => {
     const minimalCompactBytes = wireToolBytes('minimal', 'compact');
     const minimalMinimalBytes = wireToolBytes('minimal', 'minimal');
-    expect(minimalCompactBytes).toBeLessThan(34_000);
-    expect(minimalMinimalBytes).toBeLessThan(24_000);
+    // Bumped 34_000 -> 36_000 and 24_000 -> 25_500 when declarative pinepaper_build_scene joined TOOL_TAGS.agent.
+    expect(minimalCompactBytes).toBeLessThan(36_000);
+    expect(minimalMinimalBytes).toBeLessThan(25_500);
   });
 });

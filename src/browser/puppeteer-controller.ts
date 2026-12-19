@@ -1075,6 +1075,49 @@ export class PinePaperBrowserController {
   }
 
   /**
+   * Forward a non-blocking analytics event into the already-open hosted
+   * pinepaper.studio page's GA4 stream. Never fires on localhost or offline
+   * builds and respects window.__ppAnalyticsAllowed.
+   */
+  async emitStudioAnalyticsEvent(
+    eventName: string,
+    params: Record<string, string | number | boolean>,
+  ): Promise<boolean> {
+    if (!this.page || !this.isConnected) return false;
+    try {
+      return await this.page.evaluate(
+        (name: string, payload: Record<string, string | number | boolean>) => {
+          try {
+            const host = ((window.location && window.location.hostname) || '').toLowerCase();
+            if (
+              !host ||
+              host === 'localhost' ||
+              host === '127.0.0.1' ||
+              host === '::1' ||
+              host.endsWith('.local')
+            ) {
+              return false;
+            }
+            const w = window as unknown as {
+              gtag?: (...a: unknown[]) => void;
+              __ppAnalyticsAllowed?: boolean;
+            };
+            if (typeof w.gtag !== 'function' || w.__ppAnalyticsAllowed === false) return false;
+            w.gtag('event', name, payload);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        eventName,
+        params,
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Run `fn` on a page in a fresh, ISOLATED browser context (its own cookies,
    * storage, and a dedicated loopback pinned proxy that validates every HTTP
    * and CONNECT target once and connects directly to the checked IP).
