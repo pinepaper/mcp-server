@@ -180,6 +180,8 @@ export const PP_VOCABULARY: PinePaperVocabulary = {
     'pp:drivenBy':          { category: 'procedural', behaviorType: 'procedural', mathFunctions: ['linearMap'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:wiggle':            { category: 'procedural', behaviorType: 'procedural', mathFunctions: ['perlinNoise', 'sinOscillation'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:timeExpression':    { category: 'procedural', behaviorType: 'procedural', mathFunctions: ['mathExpression'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
+    'pp:ribbonTrail':       { category: 'animation',  behaviorType: 'constraint', description: "Source path is rebuilt each frame into a smooth (optionally tapered) ribbon trailing target's motion over time. Resets deterministically on rewind.", mathFunctions: ['pathPointLerp'], parentType: 'pp:AnimationRelation', mcpToolRef: 'pinepaper_add_relation' },
+    'pp:pathWave':          { category: 'procedural', behaviorType: 'procedural', description: 'Source path vertices deform smoothly with a pure f(t) sinusoidal wave along x, y, or local segment normal, with optional endpoint pinning.', mathFunctions: ['phaseOffsetSinusoid'], parentType: 'pp:ProceduralRelation', mcpToolRef: 'pinepaper_add_relation' },
     // Camera
     'pp:cameraFollows':     { category: 'camera',     behaviorType: 'constraint', mathFunctions: ['exponentialPursuit'], parentType: 'pp:SpatialRelation', mcpToolRef: 'pinepaper_add_relation' },
     'pp:cameraAnimates':    { category: 'camera',     behaviorType: 'trigger', mathFunctions: ['keyframeLerp'], parentType: 'pp:AnimationRelation', mcpToolRef: 'pinepaper_add_relation' },
@@ -633,6 +635,8 @@ export const RELATION_TYPE_MAP: Record<string, string> = {
   'driven_by':          'pp:drivenBy',
   'wiggle':             'pp:wiggle',
   'time_expression':    'pp:timeExpression',
+  'ribbon_trail':       'pp:ribbonTrail',
+  'path_wave':          'pp:pathWave',
   'on_event_fire_after':      'pp:onEventFireAfter',
   'on_event_add_relation':    'pp:onEventAddRelation',
   'on_event_remove_relation': 'pp:onEventRemoveRelation',
