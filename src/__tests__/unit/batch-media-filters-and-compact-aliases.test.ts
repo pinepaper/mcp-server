@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { compileBatchTimelines } from '../../tools/timeline.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { AgentBatchExecuteInputSchema, AgentBatchOperationSchema } from '../../types/schemas.js';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -113,6 +114,20 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
     });
     expect(jsMissing).toContain('add_filter requires filterType');
     expect(jsMissing).not.toContain('addFilter("blur"');
+  });
+
+  it('resolves named timeline targets cleanly after import_image/svg/video without shifting $N slots or false collisions', () => {
+    const ops = [
+      { type: 'import_image', url: 'data:image/png;base64,AA==', name: 'hero' },
+      { type: 'import_image', url: 'data:image/gif;base64,AA==', name: 'seal' },
+      { type: 'create', itemType: 'text', properties: { content: 'NOCTURNE', name: 'title' } },
+      { type: 'keyframe_animate', itemId: '$0', keys: { time: [0, 1], opacity: [0, 1] } },
+      { type: 'timeline', tweens: [{ to: 'title', from: { opacity: 0 }, vars: { opacity: 1 }, duration: 0.6 }] },
+    ];
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+    const plan = compiled.plans.get(4);
+    expect(plan?.tracks.map((t) => t.target)).toEqual(['$2']);
   });
 
   it('keeps MCP lane wire footprint dramatically smaller than before and covers media + new relations', () => {
