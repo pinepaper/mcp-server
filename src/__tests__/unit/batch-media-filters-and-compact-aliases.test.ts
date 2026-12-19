@@ -175,4 +175,19 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
     expect(js).toContain('"item_1"');
     expect(js).not.toContain('__id("item_1")');
   });
+
+  it('expands scale to scaleX/scaleY when a timeline tween mixes both forms', () => {
+    const res = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], properties: { radius: 20, name: 'orb' } },
+        { type: 'timeline', tweens: [{ to: 'orb', from: { scale: 0.5 }, vars: { scaleX: 1.2, scaleY: 0.8 }, duration: 0.5 }] },
+      ],
+    });
+    const ops = res.args.operations as Array<Record<string, unknown>>;
+    const tw = (ops[1]!.tweens as Array<Record<string, unknown>>)[0]!;
+    expect(tw.from).toEqual({ scaleX: 0.5, scaleY: 0.5 });
+    expect(tw.vars).toEqual({ scaleX: 1.2, scaleY: 0.8 });
+    const compiled = compileBatchTimelines(ops);
+    expect(compiled.errors).toEqual([]);
+  });
 });
