@@ -23,7 +23,12 @@ function slotsMade(op: Record<string, unknown>): number {
   switch (op.type) {
     case 'create':
     case 'group':
+    case 'import_image':
+    case 'import_svg':
+    case 'import_video':
       return 1;
+    case 'media':
+      return op.action === undefined || op.action === 'upload_video' ? 1 : 0;
     case 'ring':
       return Math.max(0, whole(op.count, 12));
     case 'grid':

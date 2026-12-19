@@ -471,7 +471,11 @@ export interface ExecuteResult {
  * for a false not-ready, which costs the whole timeout.
  */
 export function pinePaperIsReady(): boolean {
-  const w = window as unknown as Record<string, { create?: unknown; itemRegistry?: unknown } | undefined>;
+  const w = window as unknown as Record<string, { create?: unknown; itemRegistry?: unknown } | undefined> & {
+    __ppHeadlessRender?: boolean;
+    __ppRenderInfo?: unknown;
+  };
+  if (w.__ppHeadlessRender && !w.__ppRenderInfo) return false;
   return [w.app, w.PinePaper, w.pinepaper].some(
     (api) => !!api && typeof api.create === 'function' && !!api.itemRegistry,
   );

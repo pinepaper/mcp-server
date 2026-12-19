@@ -12,6 +12,7 @@
  */
 
 import { ITEM_TYPE_MAP, RELATION_TYPE_MAP, PP_VOCABULARY } from './vocabulary.js';
+import { RELATION_PARAM_KEYS } from '../tools/engine-lists.js';
 import { KEYFRAME_EASINGS } from '../types/schemas.js';
 
 export const SEVERITY = { ERROR: 'error', WARNING: 'warning', HINT: 'hint' } as const;
@@ -598,7 +599,14 @@ export function buildDefinitionValidatorContext(definition: any): ValidatorConte
     getItem: (id: string) => byId.get(id)?.item ?? null,
     getAllItems: () => entries,
     hasItemType: (t: string) => isKnownItemType(t),
-    getRule: (name: string) => (isKnownRelationType(name) ? { params: {} } : null),
+    getRule: (name: string) => {
+      if (!isKnownRelationType(name)) return null;
+      const keys = (RELATION_PARAM_KEYS as Readonly<Record<string, readonly string[]>>)[name];
+      if (!keys) return { params: {} };
+      const params: ValidatorRule['params'] = {};
+      for (const k of keys) params[k] = {};
+      return { params };
+    },
   };
 }
 

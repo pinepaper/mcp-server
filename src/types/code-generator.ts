@@ -19,7 +19,7 @@ import { parseGradientString, type ParsedRadialGeometry } from './gradient-short
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
 export const SHADER_ITEM_NAMES: readonly string[] = [
-  'water', 'pond', 'lake', 'ocean', 'liquid',
+  'water', 'pond', 'lake', 'ocean', 'liquid', 'caustics',
   'liquid_metal', 'heatmap', 'gem_smoke',
   'sunbeams', 'wave_field', 'light_cone', 'light_ray',
   'room', 'raymarched_room', 'ray_marched_room',
@@ -1024,6 +1024,7 @@ function generateCreateItemCode(
     else if (fillColor !== undefined) eqOpts.color = fillColor;
     if (typeof properties.displayMode === 'boolean') eqOpts.displayMode = properties.displayMode;
     if (typeof properties.id === 'string') eqOpts.id = properties.id;
+    if (typeof properties.name === 'string' && properties.name.trim()) eqOpts.name = properties.name.trim();
     // ONE ASYNC FUNCTION, LIKE EVERY OTHER EMITTER. With the governor off, or on a studio that has none, the code is
     // sent as a plain script, where a bare top-level `await` is a SyntaxError.
     return `
@@ -1035,7 +1036,7 @@ function generateCreateItemCode(
   const __eqRes = await app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
   const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
   return __eqId
-    ? { itemId: __eqId, type: 'equation', latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
+    ? { itemId: __eqId, type: 'equation',${typeof eqOpts.name === 'string' ? ` name: ${JSON.stringify(eqOpts.name)},` : ''} latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
     : { success: false, error: 'app.createEquation did not create an equation item.' };
 })();`.trim();
   }
@@ -1055,7 +1056,7 @@ function generateCreateItemCode(
     if (itemType === 'shader') {
       const shaderName = params.shader;
       if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
-        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil, caustics and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
+        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
     const plate: Record<string, unknown> = {
@@ -1066,11 +1067,13 @@ function generateCreateItemCode(
       fillColor: (params.fillColor as string) ?? (params.fill as string) ?? '#334155',
     };
     if (params.id) plate.id = params.id;
+    if (typeof params.name === 'string' && params.name.trim()) plate.name = params.name.trim();
     if (params.opacity != null) plate.opacity = params.opacity;
     return `
 // ${oneLine(itemType)} — a render-time surface: a plate tagged with what to draw over it.
 const item = app.create('rectangle', ${JSON.stringify(plate, null, 2)});
 if (item && item.data) {
+  ${typeof plate.name === 'string' ? `item.data.name = ${JSON.stringify(plate.name)};` : ''}
   item.data.renderAs = ${JSON.stringify(itemType)};
   item.data.renderParams = ${JSON.stringify(params)};
   if (typeof app._adoptRenderSurface === 'function') app._adoptRenderSurface(item);
@@ -1081,7 +1084,7 @@ if (item && item.data) {
 // \`}\` as a statement end, so a bare ternary of object literals is not wrapped
 // and its value is lost.
 ((item && item.data)
-  ? { itemId: item.data.registryId, type: ${JSON.stringify(itemType)}, position: { x: ${position.x}, y: ${position.y} } }
+  ? { itemId: item.data.registryId, type: ${JSON.stringify(itemType)},${typeof plate.name === 'string' ? ` name: ${JSON.stringify(plate.name)},` : ''} position: { x: ${position.x}, y: ${position.y} } }
   : { success: false, error: 'the plate for this ' + ${jsLiteral(itemType)} + ' was not created.' });`;
   }
 
@@ -3804,9 +3807,10 @@ const item = app.getItemById(${ID});
 if (!item) {
   throw new Error('Item not found: ' + ${ID});
 }
-app.applyEffect(item, ${jsLiteral(effectType)}, ${JSON.stringify(params, null, 2)});
-
-({ success: true, itemId: ${ID}, effectType: ${jsLiteral(effectType)} });
+const __effRes = app.applyEffect(item, ${jsLiteral(effectType)}, ${JSON.stringify(params, null, 2)});
+(__effRes && typeof __effRes === 'object' && (__effRes.success === false || __effRes.ok === false)
+  ? { success: false, itemId: ${ID}, effectType: ${jsLiteral(effectType)}, error: __effRes.error || __effRes.reason || 'applyEffect refused' }
+  : { success: true, itemId: ${ID}, effectType: ${jsLiteral(effectType)} });
 `.trim();
 }
 
@@ -4141,16 +4145,23 @@ app.setBackgroundColor(${jsLiteral(color)});
 /**
  * Template for canvas size
  */
-const PRESET_4K_ALIASES: Record<string, string> = {
+const PRESET_CANVAS_ALIASES: Record<string, string> = {
   '4k': 'uhd-4k-16x9',
   uhd: 'uhd-4k-16x9',
   '3840x2160': 'uhd-4k-16x9',
   'youtube-4k': 'uhd-4k-16x9',
   '4k-portrait': 'dooh-4k-portrait',
+  instagram: 'instagram-post',
+  youtube: 'youtube-thumbnail',
+  tiktok: 'instagram-reel',
+  twitter: 'twitter-post',
+  a4: 'a4-portrait',
+  letter: 'us-letter',
 };
 
 function resolveCanvasSizePresetArg(preset: string): string {
-  return PRESET_4K_ALIASES[preset] || preset;
+  const key = preset.trim().toLowerCase();
+  return PRESET_CANVAS_ALIASES[key] || PRESET_CANVAS_ALIASES[preset] || preset;
 }
 
 function generateSetCanvasSizeCode(
@@ -6592,8 +6603,8 @@ results.error = 'refused ' + results.relationsRefused.length + ' relation(s): ' 
 // Add relation: ${oneLine(source)} ${oneLine(type)} ${oneLine(target)}
 (function() {
   const sourceId = nameToId[${jsLiteral(source)}];
-  const targetId = nameToId[${jsLiteral(target)}];
-  if (sourceId && targetId) {
+  const targetId = ${target == null ? 'null' : `nameToId[${jsLiteral(target)}]`};
+  if (sourceId && (${target == null ? 'true' : 'targetId'})) {
     const params = ${paramsStr};
     ${eventNameResolveJs(type, 'params')}
     // A refused relation is not listed as made.
@@ -7384,9 +7395,24 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     // anything runs; a direct caller gets the op's own failure instead.
     const timelines = compileBatchTimelines(operations as never);
     const isNamedRef = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && !/^\$\d+$/.test(v) && !/^item_\d+$/.test(v) && v !== 'camera' && !v.includes('*');
-    const hasNamedRef = (operations as Array<Record<string, unknown>>).some((o) =>
-      isNamedRef(o.itemId) || isNamedRef(o.sourceId) || isNamedRef(o.targetId) || (Array.isArray(o.itemIds) && o.itemIds.some(isNamedRef))
-    );
+    const hasNamedRef = (operations as Array<Record<string, unknown>>).some((o) => {
+      if (isNamedRef(o.itemId) || isNamedRef(o.sourceId) || isNamedRef(o.targetId) || (Array.isArray(o.itemIds) && o.itemIds.some(isNamedRef))) return true;
+      if (o.type === 'pattern' && o.members) {
+        if (Array.isArray(o.members) && o.members.some(isNamedRef)) return true;
+        if (typeof o.members === 'object' && !Array.isArray(o.members)) {
+          const m = o.members as { ids?: unknown; refs?: unknown };
+          if ((Array.isArray(m.ids) && m.ids.some(isNamedRef)) || (Array.isArray(m.refs) && m.refs.some(isNamedRef))) return true;
+        }
+      }
+      if (o.type === 'media' && (isNamedRef(o.fromItemId) || isNamedRef(o.toItemId) || isNamedRef(o.matteItemId) || (Array.isArray(o.ids) && o.ids.some(isNamedRef)))) return true;
+      if (o.type === 'timeline' && Array.isArray(o.tweens)) {
+        return o.tweens.some((tw) => {
+          const to = tw && typeof tw === 'object' ? (tw as { to?: unknown }).to : undefined;
+          return Array.isArray(to) ? to.some(isNamedRef) : isNamedRef(to);
+        });
+      }
+      return false;
+    });
 
     let code = `
 // Batch execute ${oneLine(operations.length)} operations
@@ -7423,7 +7449,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       app.itemRegistry.forEach(function (v, k) {
         if (hit) return;
         const it = v && (v.item || v);
-        if (it && it.data && it.data.name === s) hit = k;
+        if (it && ((it.data && (it.data.name === s || it.data.groupName === s)) || it.name === s || (v && v.name === s))) hit = k;
       });
       if (hit) return hit;
     }
@@ -7502,8 +7528,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
-        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId);${hasNamedRef ? ' try { const __it = app.getItemById && app.getItemById(result.itemId); const __nm = (__it && __it.data && __it.data.name) || (result && result.name); if (typeof __nm === \'string\' && __nm) __byName[__nm] = result.itemId; } catch (_) {}' : ''} }
-        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); }
+        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId);${hasNamedRef ? ' try { const __it = app.getItemById && app.getItemById(result.itemId); const __nm = (__it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name)) || (result && (result.name || result.groupName)); if (typeof __nm === \'string\' && __nm) __byName[__nm] = result.itemId; } catch (_) {}' : ''} }
+        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) ${hasNamedRef ? `{ if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); try { const __it = app.getItemById && app.getItemById(__cid); const __nm = __it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name); if (typeof __nm === 'string' && __nm) __byName[__nm] = __cid; } catch (_) {} }` : `if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid);`} }
       }
     } catch (opError) {
       const r = _why(opError, 'operation ' + index + ' (' + type + ') threw with no message');
@@ -7518,7 +7544,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     operations.forEach((op, index) => {
       const opCode = op.type === 'timeline'
         ? (timelines.plans.has(index)
-          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : JSON.stringify(t)))
+          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : (hasNamedRef && isNamedRef(t) ? `__id(${JSON.stringify(t)})` : JSON.stringify(t))))
           : `return { success: false, error: ${JSON.stringify(timelines.errors.filter((e) => e.path.startsWith(`operations[${index}]`)).map((e) => `${e.path}: ${e.message}`).join('; ') || 'the timeline did not compile')} };`)
         : this.generateBatchOperationCode(op, index, mergePlan);
       // $N variable references are documented as "items CREATED in earlier
@@ -8241,6 +8267,7 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
           ...(pos ? { position: pos } : {}),
           ...(ao.maxWidth !== undefined ? { maxWidth: Number(ao.maxWidth) } : {}),
           ...(ao.maxHeight !== undefined ? { maxHeight: Number(ao.maxHeight) } : {}),
+          ...(ao.fit !== undefined ? { fit: ao.fit as 'contain' | 'cover' | 'none' } : {}),
           ...(ao.mask !== undefined ? { mask: ao.mask as 'circle' | 'rounded' | 'hexagon' | 'star' } : {}),
           ...(ao.smoothing !== undefined ? { smoothing: ao.smoothing as 'off' | 'low' | 'medium' | 'high' } : {}),
           ...(ao.maxEdge !== undefined ? { maxEdge: ao.maxEdge as number | 'native' } : {}),
@@ -8252,6 +8279,9 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
           ...(ao.rotation !== undefined ? { rotation: Number(ao.rotation) } : {}),
           ...(ao.loop !== undefined ? { loop: Boolean(ao.loop) } : {}),
           ...(ao.imageStart !== undefined ? { imageStart: Number(ao.imageStart) } : {}),
+          ...(ao.shadowColor !== undefined ? { shadowColor: String(ao.shadowColor) } : {}),
+          ...(ao.shadowBlur !== undefined ? { shadowBlur: Number(ao.shadowBlur) } : {}),
+          ...(ao.shadowOffset !== undefined ? { shadowOffset: Array.isArray(ao.shadowOffset) ? [Number(ao.shadowOffset[0]) || 0, Number(ao.shadowOffset[1]) || 0] as [number, number] : [Number((ao.shadowOffset as { x?: unknown }).x) || 0, Number((ao.shadowOffset as { y?: unknown }).y) || 0] as [number, number] } : {}),
         });
         return `return await ${imgCode}`;
       }
@@ -15283,7 +15313,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   // itemId too: every other create answers itemId, and a
   // group is an item every other tool addresses by that id. In a batch it
   // claims the next $N slot, as a create does.
-  return { success: true, groupId: groupId, itemId: groupId, groupName: group.data && group.data.groupName, itemCount: items.length };`;
+  return { success: true, groupId: groupId, itemId: groupId, name: group.data && group.data.groupName, groupName: group.data && group.data.groupName, itemCount: items.length };`;
   }
 
   /**
@@ -15637,6 +15667,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const { ops, diagnostics } = new OntologyCompiler({
       canvas: input.canvas,
       defaultGeometry: input.defaultGeometry,
+      ...(input.placement ? { placement: input.placement } : {}),
     }).compile(input.doc);
     // A fire_if the doc declares is checked before anything is built: refused, the whole document is, with every reason.
     const specProblems = ops
@@ -15660,7 +15691,12 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // awaitImages: the studio decorates a raster (fit, keyframes, mask) on its
     // 'load' event and re-runs its finalize steps when the last one lands; a
     // tool call that screenshots next wants that to have happened.
-    const engineOptsJson = JSON.stringify({ canvas: input.canvas, defaultGeometry: input.defaultGeometry, awaitImages: true });
+    const engineOptsJson = JSON.stringify({
+      canvas: input.canvas,
+      defaultGeometry: input.defaultGeometry,
+      ...(input.placement ? { placement: input.placement } : {}),
+      awaitImages: true,
+    });
     return `
 // Instantiate ontology → scene (${oneLine(ops.filter((o) => o.op === 'create').length)} items, ${oneLine(ops.filter((o) => o.op === 'addRelation').length)} relations)
 (async function() {
