@@ -1478,13 +1478,17 @@ export const QueryRelationsInputSchema = z.object({
 // Animate Item
 export const AnimateItemInputSchema = z.object({
   itemId: z.string().describe('Registry ID of the item'),
-  animationType: SimpleAnimationTypeSchema,
+  animationType: SimpleAnimationTypeSchema.optional(),
+  animations: z.array(SimpleAnimationTypeSchema).min(1).optional().describe('Apply multiple concurrent loop animations simultaneously (e.g. ["bounce", "pulse", "scrollLeft"]). Composes alongside existing keyframes.'),
   speed: z.number().optional().default(1).describe('Animation speed multiplier'),
   intensity: z.number().optional().describe('Animation amplitude (animationIntensity): 0.1 = ±10%, 0.2 = ±20% (default 0.15). Drives pulse/wobble/bounce/breathe amplitude and is now honored by SVG/SMIL/widget export.'),
   delay: z.number().optional().describe('Animation start delay in seconds (animationDelay).'),
   waveform: z.enum(ANIMATION_WAVEFORMS).optional().describe('ripple / undulate: the shape of one cycle (animationWaveform; default sine).'),
   origin: z.enum(ANIMATION_ORIGINS).optional().describe('ripple / undulate on a group: where the wave starts (animationOrigin; default center).'),
-});
+}).refine(
+  (v) => v.animationType !== undefined || (Array.isArray(v.animations) && v.animations.length > 0),
+  { message: 'Provide either animationType or a non-empty animations array.' }
+);
 
 // Keyframe Animate
 export const KeyframeAnimateInputSchema = z.object({
@@ -2656,6 +2660,7 @@ export const AgentBatchOperationSchema = z.object({
   clipRadius: z.number().min(0).optional().describe('Optional corner radius for clipRect on a "group" operation.'),
   // Animate operation fields
   animationType: z.string().optional().describe('Animation type for animate operations'),
+  animations: z.array(SimpleAnimationTypeSchema).min(1).optional().describe('Multiple concurrent loop animations for animate operations'),
   animationOptions: z.record(z.string(), z.unknown()).optional().describe('Animation options'),
   // Relation operation fields
   sourceId: z.string().optional().describe('Source item ID for relations; a name pattern ("dot-*") binds every item named like it, in name order, each with index and count in its params'),

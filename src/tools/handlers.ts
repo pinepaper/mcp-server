@@ -3002,7 +3002,7 @@ export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
  */
 export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   modify: ['itemId', 'position', 'properties'],
-  animate: ['animationOptions', 'animationType', 'itemId'],
+  animate: ['animationOptions', 'animationType', 'animations', 'itemId'],
   relation: ['relationOptions', 'relationType', 'sourceId', 'targetId', 'update'],
   delete: ['itemId'],
   group: ['clipRadius', 'clipRect', 'groupName', 'itemIds', 'pivot'],
@@ -4829,8 +4829,15 @@ async function handleToolCallInner(
       case 'pinepaper_animate': {
         const input = AnimateItemInputSchema.parse(args);
         const code = codeGenerator.generateAnimate(input);
+        const loops: string[] = [];
+        if (input.animationType !== undefined && !loops.includes(input.animationType)) loops.push(input.animationType);
+        if (Array.isArray(input.animations)) {
+          for (const entry of input.animations) {
+            if (!loops.includes(entry)) loops.push(entry);
+          }
+        }
         const description = getLocalizedSuccessMessage(i18n, 'animationApplied', {
-          animationType: input.animationType,
+          animationType: loops.length >= 2 ? loops.join(' + ') : (loops[0] ?? input.animationType),
           itemId: input.itemId,
         });
         return executeOrGenerate(code, description, options, 'pinepaper_animate');
