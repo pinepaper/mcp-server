@@ -81,6 +81,7 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 {"type":"create","itemType":"circle","position":{"x":300,"y":400},"properties":{"radius":40,"color":"#22d3ee","name":"dot"}}
 {"type":"create","itemType":"rectangle","position":{"x":260,"y":600},"properties":{"width":120,"height":240,"color":"#38bdf8","anchor":"bottom-left","name":"bar-1"}}
 {"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430],[860,490],[1280,440],[1280,720],[0,720]],"closed":true,"smooth":true,"fillColor":"#2d5a4c","name":"hill"}}
+{"type":"create","itemType":"shader","position":{"x":640,"y":520},"properties":{"shader":"lake","width":1280,"height":400,"caustics":0.85,"clarity":0.72,"shallowColor":"#22c1b8","deepColor":"#063960"}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60,"color":"#f472b6"}]}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
 {"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.5,"stagger":0.15}]}
@@ -94,7 +95,7 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props. 1 track/item: timeline OR keyframe_animate (not both). $N slots: create/group/import_*.
 Media (local files under --allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): {"type":"import_image","url":"assets/pic.png","position":{"x":640,"y":360},"maxWidth":1280} (also GIF), import_svg (vector), import_video (fit:"cover"). Never put src on shape create.
 Visuals: fillColor/bg take "#hex", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)" for soft glows/halos; properties.id sets item id; blendMode:"screen"|"multiply"|"overlay", shadowBlur/shadowColor, dashArray/trimEnd(0→1), curved path (pathData omit pos, or segments+smooth), execute_generator(drawGrid/drawBokeh).
-Water/PBR: itemType:"pond"|"lake"|"ocean"|"liquid"|"water" (or "schema:Pond"/"schema:LakeBodyOfWater") creates an animated WebGL2 PBR surface (ior,caustics,ripples,clarity,foam,shallowColor,deepColor,edgeFeather).
+Water/PBR: ALWAYS use 1 op itemType:"pond"|"lake"|"ocean"|"liquid"|"water" (or "schema:Pond"/"schema:LakeBodyOfWater") instead of fake dot/ellipse water; params ior,caustics,ripples,clarity,foam,shallowColor,deepColor,metalness,roughness,edgeFeather(0.03=crisp circle lens/basin,0.2=soft pond,auto behind:false).
 Filters (exact params): blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}. Avoid slow CPU filters.
 Relations: ribbon_trail({maxPoints,maxWidth,minWidth,taper,smooth}; style via source path fillColor/strokeColor), path_wave(null), time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path.
 Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,

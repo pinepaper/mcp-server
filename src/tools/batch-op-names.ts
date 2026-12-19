@@ -177,7 +177,8 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         if (sTarget.shaderStyle && nextProps.shaderStyle === undefined && op.shaderStyle === undefined) {
           nextProps.shaderStyle = sTarget.shaderStyle;
         }
-        if (nextProps.behind === undefined && op.behind === undefined) nextProps.behind = true;
+        const hasEdgeFeather = nextProps.edgeFeather !== undefined || op.edgeFeather !== undefined;
+        if (nextProps.behind === undefined && op.behind === undefined) nextProps.behind = !hasEdgeFeather;
         renamed.push(`${at}.create(${op.itemType}) → shader(${sTarget.shader})`);
         op.itemType = 'shader';
         op.properties = nextProps;

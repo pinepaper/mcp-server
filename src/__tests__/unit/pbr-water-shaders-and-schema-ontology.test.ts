@@ -25,7 +25,7 @@ describe('PBR water/liquid shaders & Schema.org DesignGraph concepts (MCP caller
     const ops = res.args.operations as Array<Record<string, any>>;
     expect(ops[0].itemType).toBe('shader');
     expect(ops[0].properties.shader).toBe('pond');
-    expect(ops[0].properties.behind).toBe(true);
+    expect(ops[0].properties.behind).toBe(false);
     expect(ops[0].properties.ior).toBeCloseTo(1.333, 3);
     expect(ops[0].properties.caustics).toBe(1.1);
     expect(ops[0].properties.ripples).toBe(0.9);
@@ -33,11 +33,13 @@ describe('PBR water/liquid shaders & Schema.org DesignGraph concepts (MCP caller
 
     expect(ops[1].itemType).toBe('shader');
     expect(ops[1].properties.shader).toBe('lake');
+    expect(ops[1].properties.behind).toBe(true);
     expect(ops[1].properties.shallowColor).toBe('#1f7a8c');
     expect(ops[1].properties.deepColor).toBe('#041c32');
 
     expect(ops[2].itemType).toBe('shader');
     expect(ops[2].properties.shader).toBe('liquid');
+    expect(ops[2].properties.behind).toBe(true);
     expect(ops[2].properties.metalness).toBe(0.85);
     expect(ops[2].properties.roughness).toBe(0.06);
   });
@@ -89,6 +91,6 @@ describe('PBR water/liquid shaders & Schema.org DesignGraph concepts (MCP caller
     const skillBytes = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md')).byteLength;
     expect(skillBytes).toBeLessThanOrEqual(2600);
     const laneBytes = Buffer.byteLength(JSON.stringify(LANE_TOOLS), 'utf8');
-    expect(laneBytes).toBeLessThanOrEqual(13100);
+    expect(laneBytes).toBeLessThanOrEqual(13500);
   });
 });
