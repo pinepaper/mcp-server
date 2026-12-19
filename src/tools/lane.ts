@@ -41,11 +41,11 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,fillColor,strokeColor,strokeWidth,width,height,radius,fontSize,trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): 1-call scene build + export.
-1. Compose inline ops or write ./scene.batch.json (skip mcp.json/bin checks).
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}} (no extra clear/lint/ffprobe/ls).
+export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): 1-call build + export.
+1. Compose inline ops or write ./scene.batch.json.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:"sheet.png"}}.
 3. Inspect sheet.png once; stop if clean (max 1 fix pass). Use pinepaper_event for events, pinepaper_clear_canvas to reset.
-No unrequested text/titles. Units: px(top-left,y down), s, deg. Use relation ops (ribbon_trail,path_wave,camera_animates,time_expression, or pinepaper_register_custom_relation under PINEPAPER_ALLOW_CODE=1) for continuous motion. More tools: pinepaper_set_toolkit {"load":["map"]}.`;
+No unrequested text. Units: px(top-left,y down), s, deg. Relations (ribbon_trail,path_wave,camera_animates,time_expression) for continuous motion. More tools: pinepaper_set_toolkit {"load":["map"]}.`;
 
 interface LaneTool {
   description: string;
@@ -74,7 +74,7 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Run ops in ONE call (operations or operationsFile:"scene.batch.json"). "$0","$1",… index create and group ops (plus import_* and create_many) in order.
+    description: `One-call batch (operations or operationsFile:"scene.batch.json"). "$0","$1",… index create and group ops (plus import_* and create_many) in order; itemId also accepts item name.
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#0f172a,#1e293b)"}
 {"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#ffffff","anchor":"top-left","name":"title"}}
@@ -92,13 +92,12 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 {"type":"add_filter","filterType":"blur","params":{"radius":8},"namePattern":"p-*"}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
-Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props. 1 track/item: timeline OR keyframe_animate (not both). $N slots: create/group/import_*.
-Media (local files under --allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): {"type":"import_image","url":"assets/pic.png","position":{"x":640,"y":360},"maxWidth":1280} (also GIF), import_svg (vector), import_video (fit:"cover"). Never put src on shape create.
-Visuals: fillColor/bg take "#hex", "linear(180deg,#a,#b)", or "radial(ellipse closest-side at 50% 40%, #a, transparent)" for soft glows/halos; properties.id sets item id; blendMode:"screen"|"multiply"|"overlay", shadowBlur/shadowColor, dashArray/trimEnd(0→1), curved path (pathData omit pos, or segments+smooth), execute_generator(drawGrid/drawBokeh).
-Water/PBR: ALWAYS use 1 op itemType:"pond"|"lake"|"ocean"|"liquid"|"water" (or "schema:Pond"/"schema:LakeBodyOfWater") instead of fake dot/ellipse water; params ior,caustics,ripples,clarity,foam,shallowColor,deepColor,metalness,roughness,edgeFeather(0.03=crisp circle lens/basin,0.2=soft pond,auto behind:false).
-Filters (exact params): blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}. Avoid slow CPU filters.
-Relations: ribbon_trail({maxPoints,maxWidth,minWidth,taper,smooth}; style via source path fillColor/strokeColor), path_wave(null), time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path.
-Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,
+Rules: position {x,y} goes at the op's top level; position is the item's CENTRE (use anchor:"top-left" etc.). ${KEYFRAME_RULE} timeline x/y are OFFSETS from position (0=rest, e.g. from:{y:40},vars:{y:0}). 1 track/item: timeline OR keyframe_animate. Aliases: size/bg/add/many/kf/rel/mod/filt/img/svg/vid, [x,y] pos, flat props.
+Media (--allow-local-files or PINEPAPER_ALLOW_LOCAL_FILES=1): import_image (url,maxWidth,fit), import_svg, import_video (fit:"cover").
+Visuals: "#hex", "linear(180deg,#a,#b)", "radial(ellipse closest-side at 50% 40%, #a, transparent)"; blendMode, shadowBlur, dashArray/trimEnd, curved pathData/segments+smooth, drawGrid/drawBokeh.
+Water/PBR: 1 op shader:"pond"|"lake"|"ocean"|"liquid" (caustics,clarity,ior,ripples,foam,edgeFeather:0.03=lens/basin).
+Filters: blur:{radius}, fog:{color,frequencyX,frequencyY,blur}, roughen:{scale,frequencyX,frequencyY}, water_ripple:{amplitude,frequency,speed}, noise:{intensity,refresh}, vignette:{intensity,radius}.
+Relations: ribbon_trail, path_wave, time_expression(x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd), orbits, follows, attached_to, points_at, moves_along_path. Events: on_event_set_visibility/color/property, on_click_fire, on_pointer_enter_fire, on_key_fire.`,
     inputSchema: {
       type: 'object',
       properties: {

@@ -139,4 +139,40 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
       expect(desc).toContain(tok);
     }
   });
+
+  it('normalizes bg.value/color, direct shape op types, dual keys/keyframes, and media properties', () => {
+    const res = normalizeBatchOperationNames({
+      operations: [
+        { type: 'bg', value: 'linear(180deg,#000,#111)' },
+        { type: 'rectangle', position: [100, 100], width: 50, height: 50 },
+        { type: 'keyframe_animate', itemId: '$0', keys: { time: [0, 1], opacity: [0, 1] }, keyframes: [{ time: 0, properties: { opacity: 0 } }] },
+        { type: 'import_image', url: './assets/a.png', width: 640, height: 360, properties: { name: 'photo', opacity: 0.9 } },
+      ],
+    });
+    const ops = res.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]).toEqual({ type: 'set_background', backgroundColor: 'linear(180deg,#000,#111)' });
+    expect(ops[1]).toMatchObject({ type: 'create', itemType: 'rectangle', properties: { width: 50, height: 50 } });
+    expect(ops[2]).toMatchObject({ type: 'keyframe_animate', itemId: '$0' });
+    expect(ops[2]!.keys).toBeUndefined();
+    expect(ops[2]!.keyframes).toBeDefined();
+    expect(ops[3]).toMatchObject({ type: 'import_image', url: './assets/a.png', maxWidth: 640, maxHeight: 360, name: 'photo', opacity: 0.9 });
+    expect(ops[3]!.properties).toBeUndefined();
+  });
+
+  it('resolves named itemId via __byName/__id while keeping item_1 and $0 unchanged', () => {
+    const js = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'rectangle', position: { x: 100, y: 100 }, properties: { width: 40, height: 40, name: 'photo' } },
+        { type: 'add_filter', filterType: 'vignette', itemId: 'photo', params: { intensity: 0.4, radius: 0.8 } },
+        { type: 'modify', itemId: 'photo', properties: { opacity: 0.8 } },
+        { type: 'modify', itemId: '$0', properties: { opacity: 0.9 } },
+        { type: 'modify', itemId: 'item_1', properties: { opacity: 1 } },
+      ],
+    });
+    expect(js).toContain('const __byName = Object.create(null);');
+    expect(js).toContain('__id("photo")');
+    expect(js).toContain('__ref(0)');
+    expect(js).toContain('"item_1"');
+    expect(js).not.toContain('__id("item_1")');
+  });
 });
