@@ -64,6 +64,14 @@ export const COMPACT_OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.
 });
 
 const TARGET_ALIAS_OPS = new Set(['keyframe_animate', 'modify', 'add_filter', 'apply_effect', 'delete']);
+const FILTER_ENVELOPE_KEYS = new Set(['type', 'filterType', 'filter', 'name', 'effect', 'itemId', 'itemIds', 'layer', 'namePattern', 'params', '_step', 'id']);
+const FILTER_FLAT_PARAM_KEYS = new Set([
+  'intensity', 'value', 'radius', 'amount', 'strength', 'blur', 'stdDeviation',
+  'monochrome', 'grainSize', 'refresh', 'seed', 'blend', 'color', 'falloff',
+  'blendMode', 'levels', 'hue', 'saturation', 'lightness', 'size', 'angle',
+  'pixelSize', 'threshold', 'range', 'frequencyX', 'frequencyY', 'octaves',
+  'density', 'scale', 'amplitude', 'frequency', 'speed', 'stripHeight',
+]);
 const MEDIA_OP_TYPES = new Set(['import_image', 'import_svg', 'import_video']);
 const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_svg' | 'import_video'>> = Object.freeze({
   image: 'import_image',
@@ -211,6 +219,25 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (changed) op.animationOptions = opts;
     }
 
+    if (type === 'add_filter') {
+      for (const alias of ['filter', 'name', 'effect']) {
+        if (op.filterType === undefined && typeof op[alias] === 'string' && op[alias]) {
+          op.filterType = op[alias];
+          delete op[alias];
+          renamed.push(`${at}.${alias} → filterType`);
+        }
+      }
+      const fparams: Record<string, unknown> = isObj(op.params) ? { ...op.params } : {};
+      let fChanged = false;
+      for (const k of Object.keys(op)) {
+        if (FILTER_ENVELOPE_KEYS.has(k) || !FILTER_FLAT_PARAM_KEYS.has(k) || op[k] === undefined || fparams[k] !== undefined) continue;
+        fparams[k] = op[k];
+        delete op[k];
+        renamed.push(`${at}.${k} → params.${k}`);
+        fChanged = true;
+      }
+      if (fChanged) op.params = fparams;
+    }
     if (type === 'create') {
       const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
       let changed = false;
