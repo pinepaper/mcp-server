@@ -7175,7 +7175,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (itemIds[n] !== undefined) return itemIds[n];
     const prev = __prevBatchIds[n];
     const slots = itemIds.length ? ' Available slots: ' + itemIds.slice(0, 12).map(function(id, i) { return '$' + i + '=' + id; }).join(', ') + (itemIds.length > 12 ? ', ...' : '') + '.' : '';
-    throw new Error('$' + n + ' is item number ' + n + ' THIS batch made (create, group, and import_image/svg/video ops are numbered, in op order, from $0), and it has made ' + itemIds.length + ' so far.'
+    throw new Error('$' + n + ' is item number ' + n + ' THIS batch made (create and group ops are numbered (plus import_image/svg/video), in op order, from $0), and it has made ' + itemIds.length + ' so far.'
       + slots
       + (prev ? ' In the previous batch $' + n + ' was ' + prev + ' — pass that id instead.' : ' Put the ops that make it first, or pass the item id.'));
   };
@@ -7851,7 +7851,7 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
 
       case 'add_filter': {
         const ao = op as Record<string, unknown>;
-        const rawFt = ao.filterType ?? ao.filter ?? ao.name ?? ao.effect;
+        const rawFt = op.filterType ?? ao.filter ?? ao.name ?? ao.effect;
         if (typeof rawFt !== 'string' || !rawFt.trim()) {
           return `return { success: false, error: 'add_filter requires filterType (e.g. "vignette", "blur", "noise", "fog", "water_ripple", "roughen").' };`;
         }
