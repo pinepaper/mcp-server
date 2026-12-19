@@ -9,7 +9,7 @@
  * commas inside stops never split arguments prematurely).
  */
 
-import { isCssColor } from './css-color.js';
+import { isCssColor, expandOklchStops } from './css-color.js';
 
 export const MAX_GRADIENT_STRING_LENGTH = 512;
 
@@ -279,7 +279,8 @@ function parseGradientDetailed(value: string): { gradient: ParsedGradientShortha
     });
   }
 
-  return { gradient: { type, ...(angle !== undefined ? { angle } : {}), stops, ...(geometry ? { geometry } : {}) } };
+  const resolvedStops = expandOklchStops(stops, 4);
+  return { gradient: { type, ...(angle !== undefined ? { angle } : {}), stops: resolvedStops, ...(geometry ? { geometry } : {}) } };
 }
 
 /**
