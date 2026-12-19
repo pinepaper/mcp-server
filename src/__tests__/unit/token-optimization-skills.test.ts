@@ -17,9 +17,9 @@ function wireToolBytes(profile: ToolkitProfile, verbosity: 'verbose' | 'compact'
 }
 
 describe('token optimization via built-in Agent Skills', () => {
-  it('keeps all 18 built-in skills compact (<= 2,600 bytes each)', () => {
+  it('keeps all 20 built-in skills compact (<= 2,600 bytes each)', () => {
     const skills = listSkillsMetadata();
-    expect(skills).toHaveLength(18);
+    expect(skills).toHaveLength(20);
     for (const meta of skills) {
       expect(meta.byteSize).toBeLessThanOrEqual(2600);
       expect(meta.byteSize).toBeGreaterThan(200);
@@ -61,7 +61,7 @@ describe('token optimization via built-in Agent Skills', () => {
 
     expect(approxTokens(JSON.stringify(PINEPAPER_TOOLS))).toBeGreaterThan(10_000);
     expect(fullVerboseTokens).toBeGreaterThan(10_000);
-    expect(savingsTable.length).toBe(18);
+    expect(savingsTable.length).toBe(20);
   });
 
   it('keeps minimal+compact and minimal+minimal wire schemas tightly bounded', () => {
