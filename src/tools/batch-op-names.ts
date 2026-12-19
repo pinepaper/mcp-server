@@ -47,6 +47,8 @@ export const ITEM_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze
   roundedRect: 'rectangle',
 });
 
+const CAMERA_OPTION_KEYS = ['keyframes', 'duration', 'loop', 'easing', 'zoom', 'focus', 'pan', 'tilt', 'pitch', 'yaw', 'mode', 'easingFunction'] as const;
+
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
@@ -56,6 +58,25 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     const op: Op = { ...raw };
     const type = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
+    // Standalone pinepaper_camera_animate alias → canonical batch relation(camera_animates)
+    if (type === 'camera_animate' || type === 'camera_animates') {
+      const baseOpts = isObj(op.relationOptions)
+        ? { ...op.relationOptions }
+        : (isObj(op.params) ? { ...op.params } : (isObj(op.options) ? { ...op.options } : {}));
+      for (const k of CAMERA_OPTION_KEYS) {
+        if (op[k] !== undefined && baseOpts[k] === undefined) baseOpts[k] = op[k];
+      }
+      const normalized: Op = {
+        type: 'relation',
+        sourceId: 'camera',
+        relationType: 'camera_animates',
+        relationOptions: baseOpts,
+      };
+      if (op._step !== undefined) normalized._step = op._step;
+      if (op.id !== undefined) normalized.id = op.id;
+      renamed.push(`${at}.type "${type}" → relation(camera_animates)`);
+      return normalized;
+    }
     const move = (from: string, to: string) => {
       if (op[from] === undefined || op[to] !== undefined) return;
       op[to] = op[from];

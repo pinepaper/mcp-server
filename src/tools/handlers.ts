@@ -5752,6 +5752,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   'filter', 'filterType', 'effectType',
                   'relationId', 'sourceId', 'targetId', 'relationType', 'patternId',
                   'created', 'count', 'updated',
+                  'groupId', 'groupName', 'itemCount',
                 ]);
                 const trackEcho = new Set(['replaced', 'previousKeys', 'appended', 'count', 'keyframeCount', 'note']);
                 const noteCounts = new Map<string, number>();
@@ -5878,6 +5879,39 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 }
                 if (batchReplyChanged) {
                   batchResult.content = [{ type: 'text', text: env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj) }, ...batchResult.content.slice(1)];
+                }
+              } else {
+                // Error reply compaction: a failed op inside a 100+ op batch previously echoed every
+                // succeeded op's raw result and full itemIds array (20KB+ back into LLM context).
+                const errObj = obj as { error?: { details?: { result?: Record<string, unknown> } } };
+                const errRes = errObj.error?.details?.result;
+                if (errRes && typeof errRes === 'object') {
+                  let errChanged = false;
+                  if (Array.isArray(errRes.results) && errRes.results.length > 0) {
+                    const errResults = errRes.results as Array<{ success?: boolean; result?: unknown }>;
+                    const failedOnly = errResults.filter((e) => e && e.success === false);
+                    if (failedOnly.length < errResults.length) {
+                      errRes.resultsOmitted = errResults.length - failedOnly.length;
+                      errRes.results = failedOnly.slice(0, 10);
+                      errChanged = true;
+                    }
+                  }
+                  if (Array.isArray(errRes.itemIds) && errRes.itemIds.length > 20) {
+                    const ids = errRes.itemIds as unknown[];
+                    errRes.itemIdsCount = ids.length;
+                    errRes.itemIdsOmitted = ids.length - 8;
+                    errRes.itemIds = [...ids.slice(0, 5), '...', ...ids.slice(-3)];
+                    errChanged = true;
+                  }
+                  if (Array.isArray(errRes.createdIds) && errRes.createdIds.length > 20) {
+                    const cids = errRes.createdIds as unknown[];
+                    errRes.createdIdsCount = cids.length;
+                    errRes.createdIds = [...cids.slice(0, 5), '...', ...cids.slice(-3)];
+                    errChanged = true;
+                  }
+                  if (errChanged) {
+                    batchResult.content = [{ type: 'text', text: env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj) }, ...batchResult.content.slice(1)];
+                  }
                 }
               }
             } catch { /* not a JSON reply (code mode, an error): as it was */ }
