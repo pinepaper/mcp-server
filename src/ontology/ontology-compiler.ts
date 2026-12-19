@@ -29,9 +29,37 @@ const DEFAULT_GEOMETRY: Record<string, { width: number; height: number }> = {
   line: { width: 100, height: 2 },
   text: { width: 200, height: 40 },
   image: { width: 200, height: 200 },
+  shader: { width: 640, height: 360 },
   group: { width: 100, height: 100 },
 };
 const FALLBACK_GEOMETRY = { width: 100, height: 100 };
+
+const WATER_DEFAULTS: Record<string, unknown> = { shader: 'water', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.08, clarity: 0.52, caustics: 0.55, foam: 0.20, ripples: 0.25 };
+const LAKE_DEFAULTS: Record<string, unknown> = { shader: 'lake', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.055, clarity: 0.62, caustics: 0.42, foam: 0.06, ripples: 0.20 };
+const POND_DEFAULTS: Record<string, unknown> = { shader: 'pond', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.09, clarity: 0.78, caustics: 1.05, foam: 0.04, ripples: 0.95 };
+const OCEAN_DEFAULTS: Record<string, unknown> = { shader: 'ocean', shaderStyle: 'pbr', behind: true, ior: 1.333, roughness: 0.11, clarity: 0.30, caustics: 0.25, foam: 0.65, ripples: 0.05 };
+const LIQUID_DEFAULTS: Record<string, unknown> = { shader: 'liquid', shaderStyle: 'pbr', behind: true, ior: 1.48, roughness: 0.06, metalness: 0.35, clarity: 0.45, caustics: 0.35, foam: 0.0, ripples: 0.55 };
+
+const SCHEMA_CONCEPT_DEFAULTS: Record<string, Record<string, unknown>> = {
+  'schema:BodyOfWater': WATER_DEFAULTS,
+  'pp:BodyOfWater': WATER_DEFAULTS,
+  'schema:LakeBodyOfWater': LAKE_DEFAULTS,
+  'pp:Lake': LAKE_DEFAULTS,
+  'schema:Pond': POND_DEFAULTS,
+  'pp:Pond': POND_DEFAULTS,
+  'schema:OceanBodyOfWater': OCEAN_DEFAULTS,
+  'pp:Ocean': OCEAN_DEFAULTS,
+  'schema:SeaBodyOfWater': OCEAN_DEFAULTS,
+  'pp:Sea': OCEAN_DEFAULTS,
+  'schema:RiverBodyOfWater': WATER_DEFAULTS,
+  'pp:River': WATER_DEFAULTS,
+  'schema:Waterfall': { ...WATER_DEFAULTS, foam: 0.85, chop: 1.45 },
+  'pp:Waterfall': { ...WATER_DEFAULTS, foam: 0.85, chop: 1.45 },
+  'schema:Canal': { ...LAKE_DEFAULTS, ripples: 0.35 },
+  'pp:Canal': { ...LAKE_DEFAULTS, ripples: 0.35 },
+  'schema:Substance': LIQUID_DEFAULTS,
+  'pp:LiquidSurface': LIQUID_DEFAULTS,
+};
 
 // Inverse maps (pp:IRI → runtime). ITEM_TYPE_MAP is not injective; the FIRST runtime
 // key for each IRI wins as the canonical inverse (matches FxTool).
@@ -57,6 +85,7 @@ export interface CompiledItem {
   height: number;
   x?: number;
   y?: number;
+  [prop: string]: unknown;
 }
 export interface CompiledRelation {
   from: string;
@@ -79,6 +108,7 @@ interface ParsedNode {
   runtimeType: string;
   detected: boolean;
   geom: { width?: number; height?: number; x?: number; y?: number };
+  props: Record<string, unknown>;
 }
 
 export interface OntologyCompilerOptions {
@@ -111,6 +141,7 @@ export class OntologyCompiler {
       const item: CompiledItem = {
         id,
         type: n.runtimeType,
+        ...n.props,
         width: n.geom.width != null ? n.geom.width : g.width,
         height: n.geom.height != null ? n.geom.height : g.height,
       };
@@ -135,6 +166,14 @@ export class OntologyCompiler {
       if (id == null) { diag('warning', 'NODE_NO_ID', 'node without @id/id skipped'); continue; }
       const ppType = n['@type'] || n.type;
       let runtimeType = INV_ITEM_TYPE[ppType];
+      const props: Record<string, unknown> = {};
+      const conceptDef = typeof ppType === 'string' ? SCHEMA_CONCEPT_DEFAULTS[ppType] : undefined;
+      if (conceptDef) {
+        if (!runtimeType) runtimeType = 'shader';
+        for (const [k, v] of Object.entries(conceptDef)) {
+          props[k] = n[`pp:${k}`] !== undefined ? n[`pp:${k}`] : (n[k] !== undefined ? n[k] : v);
+        }
+      }
       let detected = false;
       if (!runtimeType) {
         if (typeof ppType === 'string' && ppType.startsWith('pp:Detected')) {
@@ -154,7 +193,7 @@ export class OntologyCompiler {
       if (h != null) geom.height = h;
       if (x != null) geom.x = x;
       if (y != null) geom.y = y;
-      nodes.set(id, { id, ppType, runtimeType, detected, geom });
+      nodes.set(id, { id, ppType, runtimeType, detected, geom, props });
     }
     return nodes;
   }

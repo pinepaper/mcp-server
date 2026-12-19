@@ -5701,7 +5701,7 @@ export const World3DInputSchema = z.object({
     }).passthrough()).optional(),
     titleBlock: z.record(z.string(), z.unknown()).optional(),
   }).passthrough().optional().describe('blueprint_overlay: a drafting overlay drawn on the canvas over the world.'),
-  materialPreset: z.enum(['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave']).optional().describe('procedural_material: which surface to bake.'),
+  materialPreset: z.enum(['brushed_metal', 'anodized_grain', 'carbon_fiber', 'leatherette', 'walnut_wood', 'optical_engraving', 'silk_weave', 'water_surface', 'pond_water', 'lake_water', 'liquid_metal']).optional().describe('procedural_material: which surface to bake.'),
   materialOptions: z.record(z.string(), z.unknown()).optional().describe('procedural_material: options for the bake, such as size and colour.'),
 
   // --- Import ---------------------------------------------------------------

@@ -82,6 +82,36 @@ const CREATE_MEDIA_TYPE_MAP: Readonly<Record<string, 'import_image' | 'import_sv
   mp4: 'import_video',
 });
 
+const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; shaderStyle?: string }>> = Object.freeze({
+  pond: { shader: 'pond' },
+  'schema:pond': { shader: 'pond' },
+  'pp:pond': { shader: 'pond' },
+  lake: { shader: 'lake' },
+  'schema:lakebodyofwater': { shader: 'lake' },
+  'pp:lake': { shader: 'lake' },
+  ocean: { shader: 'ocean' },
+  sea: { shader: 'ocean' },
+  'schema:oceanbodyofwater': { shader: 'ocean' },
+  'schema:seabodyofwater': { shader: 'ocean' },
+  'pp:ocean': { shader: 'ocean' },
+  'pp:sea': { shader: 'ocean' },
+  water: { shader: 'water', shaderStyle: 'pbr' },
+  river: { shader: 'water', shaderStyle: 'pbr' },
+  waterfall: { shader: 'water', shaderStyle: 'pbr' },
+  canal: { shader: 'water', shaderStyle: 'pbr' },
+  'schema:bodyofwater': { shader: 'water', shaderStyle: 'pbr' },
+  'schema:riverbodyofwater': { shader: 'water', shaderStyle: 'pbr' },
+  'schema:waterfall': { shader: 'water', shaderStyle: 'pbr' },
+  'schema:canal': { shader: 'water', shaderStyle: 'pbr' },
+  'pp:bodyofwater': { shader: 'water', shaderStyle: 'pbr' },
+  'pp:river': { shader: 'water', shaderStyle: 'pbr' },
+  'pp:waterfall': { shader: 'water', shaderStyle: 'pbr' },
+  'pp:canal': { shader: 'water', shaderStyle: 'pbr' },
+  liquid: { shader: 'liquid' },
+  'pp:liquidsurface': { shader: 'liquid' },
+  'schema:substance': { shader: 'liquid' },
+});
+
 const FLAT_CREATE_PROP_KEYS = new Set([
   'width', 'height', 'radius', 'radius1', 'radius2', 'points', 'sides',
   'color', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
@@ -90,6 +120,9 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'anchor', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
   'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'visible', 'trimStart', 'trimEnd',
   'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
+  'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
+  'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather',
+  'shallowColor', 'deepColor', 'skyColor', 'glintColor', 'behind',
 ]);
 
 export function normalizeBatchOperationNames(args: Record<string, unknown>): { args: Record<string, unknown>; renamed: string[]; dropped: string[] } {
@@ -136,6 +169,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           renamed.push(`${at}.create(${op.itemType}) → ${mTarget}`);
           return mediaOp;
         }
+      }
+      const sTarget = CREATE_SHADER_SHORTHAND_MAP[op.itemType.toLowerCase()];
+      if (sTarget) {
+        const nextProps: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
+        if (nextProps.shader === undefined) nextProps.shader = sTarget.shader;
+        if (sTarget.shaderStyle && nextProps.shaderStyle === undefined && op.shaderStyle === undefined) {
+          nextProps.shaderStyle = sTarget.shaderStyle;
+        }
+        if (nextProps.behind === undefined && op.behind === undefined) nextProps.behind = true;
+        renamed.push(`${at}.create(${op.itemType}) → shader(${sTarget.shader})`);
+        op.itemType = 'shader';
+        op.properties = nextProps;
       }
     }
     // src / filePath → url on media batch ops
