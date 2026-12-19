@@ -141,6 +141,7 @@ on_top_of
 orbits
 parallax
 part_of
+path_wave
 phase_wave
 points_at
 pose_layer
@@ -148,6 +149,7 @@ reacts_to
 reacts_to_audio
 repels
 restores_from
+ribbon_trail
 ring_forming
 says
 soundtrack_cue

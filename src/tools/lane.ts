@@ -74,7 +74,7 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Run ops in ONE call (operations or operationsFile:"scene.batch.json"). "$0","$1",… index create, group, import_*, and create_many ops in order (a group is numbered).
+    description: `Run ops in ONE call (operations or operationsFile:"scene.batch.json"). "$0","$1",… index create and group ops (plus import_* and create_many) in order.
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#0f172a,#1e293b)"}
 {"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#ffffff","anchor":"top-left","name":"title"}}
