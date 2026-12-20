@@ -310,7 +310,7 @@ describe('facade methods exist too', () => {
     // place. Pinned by checking the probe set is small and specific rather
     // than swallowing the facade surface.
     const probed = probedFacadeMethods();
-    expect(probed.size).toBeLessThan(25);
+    expect(probed.size).toBeLessThan(20);
     for (const entry of probed) expect(entry).toContain('.');
   });
 
