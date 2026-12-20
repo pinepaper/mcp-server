@@ -927,14 +927,15 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     );
     expect(res.isError).toBeFalsy();
     const text = (res.content?.[0] as { text: string }).text;
-    const warnIdx = text.indexOf('\n\nWARNING:');
-    expect(warnIdx).toBeGreaterThan(0);
-    const parsed = JSON.parse(text.slice(0, warnIdx)) as {
-      result: { export?: { success: boolean; filePath?: string; format?: string } };
+    const parsed = JSON.parse(text) as {
+      result: {
+        export?: { success: boolean; filePath?: string; format?: string };
+        warnings?: Array<{ code?: string; message?: string }>;
+      };
     };
     expect(parsed.result.export?.success).toBe(true);
     expect(parsed.result.export?.format).toBe('mp4');
     expect(parsed.result.export?.filePath?.endsWith('/oob_export_out.mp4')).toBe(true);
-    expect(text.slice(warnIdx)).toContain('positioned outside canvas bounds');
+    expect(parsed.result.warnings?.some((w) => w.code === 'out_of_bounds' && (w.message ?? '').includes('positioned outside canvas bounds'))).toBe(true);
   });
 });

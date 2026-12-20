@@ -211,6 +211,44 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       return { ...rawKf, properties: p };
     });
   };
+  const normalizeLineSvgCoords = (target: Op, atPath: string, container?: Op): boolean => {
+    const src = container ?? target;
+    const x1 = src.x1;
+    const y1 = src.y1;
+    const x2 = src.x2;
+    const y2 = src.y2;
+    if (
+      typeof x1 !== 'number' || !Number.isFinite(x1)
+      || typeof y1 !== 'number' || !Number.isFinite(y1)
+      || typeof x2 !== 'number' || !Number.isFinite(x2)
+      || typeof y2 !== 'number' || !Number.isFinite(y2)
+    ) return false;
+    const hasFrom = target.from !== undefined || (isObj(target.properties) && target.properties.from !== undefined);
+    const hasTo = target.to !== undefined || (isObj(target.properties) && target.properties.to !== undefined);
+    if (hasFrom || hasTo) return false;
+    if (container) {
+      container.from = [x1, y1];
+      container.to = [x2, y2];
+      delete container.x1;
+      delete container.y1;
+      delete container.x2;
+      delete container.y2;
+    } else {
+      const nextProps: Op = isObj(target.properties) ? { ...target.properties } : {};
+      nextProps.from = [x1, y1];
+      nextProps.to = [x2, y2];
+      target.properties = nextProps;
+      delete target.x1;
+      delete target.y1;
+      delete target.x2;
+      delete target.y2;
+    }
+    if (target.position === undefined && target.x === undefined && target.y === undefined) {
+      target.position = [(x1 + x2) / 2, (y1 + y2) / 2];
+    }
+    renamed.push(`${atPath}.x1/y1/x2/y2 → from/to`);
+    return true;
+  };
   const deriveShapeCentroid = (item: Op, shapeType: string): { x: number; y: number } | null => {
     const low = shapeType.toLowerCase();
     if (low === 'line' && item.from !== undefined && item.to !== undefined) {
@@ -584,6 +622,13 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (fChanged) op.params = fparams;
     }
     if (type === 'create') {
+      const isLine = typeof op.itemType === 'string' && op.itemType.toLowerCase() === 'line';
+      if (isLine) {
+        if (!normalizeLineSvgCoords(op, at) && isObj(op.properties)) {
+          const pCopy: Op = { ...op.properties };
+          if (normalizeLineSvgCoords(op, `${at}.properties`, pCopy)) op.properties = pCopy;
+        }
+      }
       const props: Record<string, unknown> = isObj(op.properties) ? { ...op.properties } : {};
       let changed = false;
       for (const k of Object.keys(op)) {
@@ -695,9 +740,16 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         op.properties = props;
       }
       if (Array.isArray(op.items) && typeof op.itemType === 'string') {
+        const isLineMany = op.itemType.toLowerCase() === 'line';
         op.items = op.items.map((rawIt, ii) => {
           if (!isObj(rawIt)) return rawIt;
           const it: Op = { ...rawIt };
+          if (isLineMany) {
+            if (!normalizeLineSvgCoords(it, `${at}.items[${ii}]`, it) && isObj(it.properties)) {
+              const pCopy: Op = { ...it.properties };
+              if (normalizeLineSvgCoords(it, `${at}.items[${ii}].properties`, pCopy)) it.properties = pCopy;
+            }
+          }
           if (it.position === undefined && it.x === undefined && it.y === undefined) {
             const c = deriveShapeCentroid(it, String(op.itemType));
             if (c) {
@@ -783,8 +835,30 @@ export function dropPrivateRelationParams(toolName: string, args: Record<string,
 
 export const RENAMED_ARGUMENTS_META_KEY = 'pinepaper.studio/renamedArguments';
 
+/**
+ * Collapse repetitive per-index alias rewrite entries when a batch emits more
+ * than `threshold` entries. Singletons keep their exact concrete path; patterns
+ * that repeat carry an explicit `(N×)` count so nothing is hidden silently.
+ */
+export function compactRenamedArguments(renamed: readonly string[], threshold = 16): string[] {
+  if (renamed.length <= threshold) return [...renamed];
+  const counts = new Map<string, { first: string; count: number }>();
+  for (const entry of renamed) {
+    const pattern = entry.replace(/\[\d+\]/g, '[*]');
+    const existing = counts.get(pattern);
+    if (existing) existing.count += 1;
+    else counts.set(pattern, { first: entry, count: 1 });
+  }
+  const out: string[] = [];
+  for (const [pattern, info] of counts.entries()) {
+    out.push(info.count === 1 ? info.first : `${pattern} (${info.count}×)`);
+  }
+  return out;
+}
+
 /** The reply's line for what was translated, so a name that changed never changes in silence. */
 export function renamedArgumentsNote(renamed: string[]): string {
-  const shown = renamed.slice(0, 20);
-  return `Read under the batch op's own names: ${shown.join(', ')}${renamed.length > shown.length ? ` (and ${renamed.length - shown.length} more)` : ''}.`;
+  const compacted = compactRenamedArguments(renamed);
+  const shown = compacted.slice(0, 20);
+  return `Read under the batch op's own names: ${shown.join(', ')}${compacted.length > shown.length ? ` (and ${compacted.length - shown.length} more)` : ''}.`;
 }

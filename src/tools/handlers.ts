@@ -7,7 +7,8 @@
  */
 
 import { SCENE_MOTION_PROBE_JS, frozenOutputCheck } from './frozen-output.js';
-import { dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
+import { compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
+import { lintForegroundOverText } from './scene-geometry-lint.js';
 import { findBadItemRefs } from '../cli/batch-refs.js';
 import { nestedIgnoredPaths } from './nested-ignored.js';
 import {
@@ -3193,15 +3194,19 @@ export async function handleToolCall(
   if (ignored) result.content = [...(result.content ?? []), { type: 'text' as const, text: ignored.note }];
   // What only the run can tell: an option or property the op's own warning named. Its sentence is already in the reply.
   const ignoredPaths = [...new Set([...(ignored?.ignored ?? []), ...reportedIgnoredPaths(toolName, args, result, expandedOpCount)])];
+  const isVerboseBatch = toolName === 'pinepaper_agent_batch_execute' && !!(args && typeof args === 'object' && (args as { verbose?: unknown }).verbose === true);
+  const reportedRenamed = (env('PINEPAPER_VERBOSE') === '1' || isVerboseBatch)
+    ? renamed
+    : compactRenamedArguments(renamed);
   if (ignoredPaths.length) result._meta = { ...(result._meta ?? {}), [IGNORED_ARGUMENTS_META_KEY]: ignoredPaths };
-  if (renamed.length) result._meta = { ...(result._meta ?? {}), [RENAMED_ARGUMENTS_META_KEY]: renamed };
+  if (reportedRenamed.length) result._meta = { ...(result._meta ?? {}), [RENAMED_ARGUMENTS_META_KEY]: reportedRenamed };
   // IN THE REPLY'S OWN JSON. A client that has structuredContent reads that, and it is built from the first block
   // alone, so a list riding only in a later block or in _meta never reached it. A reply that is not JSON keeps a line.
   // A refused request applied nothing: "translated" and "dropped" would read as applied there. (Ignored arguments are still
   // true of a refusal: they had no effect.)
   const rejected = replyWasRejected(result);
   const folded = withReplyFields(result, {
-    ...(renamed.length && !rejected ? { translatedArguments: renamed } : {}),
+    ...(reportedRenamed.length && !rejected ? { translatedArguments: reportedRenamed } : {}),
     ...(dropped.length && !rejected ? { droppedArguments: dropped } : {}),
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
@@ -3209,7 +3214,7 @@ export async function handleToolCall(
     ...(ffmpegNotAsked?.length ? { ffmpegNotInstalled: ffmpegNotInstalledNote(ffmpegNotAsked) } : {}),
   });
   if (!folded) {
-    const lines = rejected ? [] : [...(renamed.length ? [renamedArgumentsNote(renamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
+    const lines = rejected ? [] : [...(reportedRenamed.length ? [renamedArgumentsNote(reportedRenamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
     if (ffmpegNotAsked?.length) lines.push(ffmpegNotInstalledNote(ffmpegNotAsked));
     if (lines.length) result.content = [...(result.content ?? []), { type: 'text' as const, text: lines.join(' ') }];
   }
@@ -5885,7 +5890,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const description = `Batch executed ${batchOperations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
           + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
 
-        // Check for out-of-bounds items before execution
+        // Check for out-of-bounds items before execution (handles both {x,y} and [x,y] positions)
         let boundsWarning = '';
         const sizeOp = batchOperations.find((op: any) => op.type === 'set_canvas_size');
         if (sizeOp) {
@@ -5894,14 +5899,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const oobItems: string[] = [];
           expanded.forEach((op: any, idx: number) => {
             if (op.type === 'create' && op.position) {
-              const { x, y } = op.position;
-              if (x < 0 || y < 0 || x > cw || y > ch) {
-                oobItems.push(`op[${idx}] ${op.itemType || 'item'} at (${x},${y})`);
+              const px = Array.isArray(op.position) ? Number(op.position[0]) : Number(op.position.x);
+              const py = Array.isArray(op.position) ? Number(op.position[1]) : Number(op.position.y);
+              if (Number.isFinite(px) && Number.isFinite(py) && (px < 0 || py < 0 || px > cw || py > ch)) {
+                oobItems.push(`op[${idx}] ${op.itemType || 'item'} at (${px},${py})`);
               }
             }
           });
           if (oobItems.length > 0) {
-            boundsWarning = `\n\nWARNING: ${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.join(', ')}. Items may be clipped or invisible.`;
+            boundsWarning = `${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.join(', ')}. Items may be clipped or invisible.`;
           }
         }
 
@@ -5937,7 +5943,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ]);
                 const trackEcho = new Set(['replaced', 'previousKeys', 'appended', 'count', 'keyframeCount', 'note']);
                 const noteCounts = new Map<string, number>();
-                const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
+                const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[]; sampleTimes?: number[] }>();
+                const timelineSummaries: Array<{ duration: unknown; trackCount: number }> = [];
                 const fontsLoaded = new Set<string>();
                 const kept: Array<{ success?: boolean; result?: unknown }> = [];
                 const rigSkeletons = new Map<string, { ref?: string; skeletonId: string; sockets?: Record<string, string> }>();
@@ -5989,16 +5996,29 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   const message = typeof w === 'string'
                     ? w
                     : (typeof wObj?.message === 'string' ? wObj.message : JSON.stringify(w));
-                  const groupKey = code ? `${code}|${message}` : message;
+                  let sampleTime: number | undefined;
+                  let groupKey = code ? `${code}|${message}` : message;
+                  if (code === 'first_key_warning') {
+                    const m = /at time ([0-9.]+)/.exec(message);
+                    if (m) {
+                      const tNum = Number(m[1]);
+                      if (Number.isFinite(tNum)) sampleTime = tNum;
+                    }
+                    groupKey = `${code}|${message.replace(/at time [0-9.]+/, 'at time <t>')}`;
+                  }
                   const itemId = typeof wObj?.itemId === 'string' ? wObj.itemId : (typeof fallbackItemId === 'string' ? fallbackItemId : undefined);
                   let g = warningGroups.get(groupKey);
                   if (!g) {
-                    g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [] };
+                    g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [], ...(sampleTime !== undefined ? { sampleTimes: [] } : {}) };
                     warningGroups.set(groupKey, g);
                   }
                   g.count += 1;
                   if (itemId && g.sampleItemIds.length < 5 && !g.sampleItemIds.includes(itemId)) {
                     g.sampleItemIds.push(itemId);
+                  }
+                  if (sampleTime !== undefined) {
+                    if (!g.sampleTimes) g.sampleTimes = [];
+                    if (g.sampleTimes.length < 5 && !g.sampleTimes.includes(sampleTime)) g.sampleTimes.push(sampleTime);
                   }
                 };
                 for (const e of results) {
@@ -6026,11 +6046,28 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                         && Object.keys(tr as Record<string, unknown>).every((tk) => trackEcho.has(tk))
                         && ((tr as { note?: unknown }).note === undefined || typeof (tr as { note?: unknown }).note === 'string');
                     }
+                    if (k === 'timeline') {
+                      const tl = resObj.timeline;
+                      if (!tl || typeof tl !== 'object' || Array.isArray(tl)) return false;
+                      const tlRec = tl as { tracks?: unknown };
+                      if (!Array.isArray(tlRec.tracks)) return false;
+                      return tlRec.tracks.every((t) => {
+                        if (!t || typeof t !== 'object') return true;
+                        const trObj = t as Record<string, unknown>;
+                        return trObj.error === undefined && trObj.warning === undefined;
+                      });
+                    }
                     return false;
                   });
                   if (!canCompact) {
                     kept.push(e);
                     continue;
+                  }
+                  if (resObj.timeline && typeof resObj.timeline === 'object' && !Array.isArray(resObj.timeline)) {
+                    const tl = resObj.timeline as { duration?: unknown; tracks?: unknown[] };
+                    if (Array.isArray(tl.tracks)) {
+                      timelineSummaries.push({ duration: tl.duration, trackCount: tl.tracks.length });
+                    }
                   }
                   if (resObj.font && typeof resObj.font === 'object') {
                     const fam = (resObj.font as { family?: unknown }).family;
@@ -6064,7 +6101,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 }
                 const resRecord = obj.result as Record<string, unknown>;
                 let batchReplyChanged = false;
-                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0 || sawRigging) {
+                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0 || sawRigging || timelineSummaries.length > 0) {
                   resRecord.results = kept;
                   resRecord.resultsOmitted = results.length - kept.length;
                   if (noteCounts.size > 0) {
@@ -6076,7 +6113,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                       message: g.message,
                       count: g.count,
                       ...(g.sampleItemIds.length ? { sampleItemIds: g.sampleItemIds } : {}),
+                      ...(g.sampleTimes && g.sampleTimes.length ? { sampleTimes: g.sampleTimes } : {}),
                     }));
+                  }
+                  if (timelineSummaries.length === 1) {
+                    resRecord.timeline = timelineSummaries[0];
+                  } else if (timelineSummaries.length > 1) {
+                    resRecord.timelines = timelineSummaries;
                   }
                   if (fontsLoaded.size > 0) {
                     resRecord.fontsLoaded = [...fontsLoaded];
@@ -6111,6 +6154,20 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   resRecord.itemIds = [...ids.slice(0, 12), '...', ...ids.slice(-4)];
                   batchReplyChanged = true;
                 }
+                const geoLint = lintForegroundOverText(expanded as ReadonlyArray<Record<string, unknown>>);
+                if (geoLint.length > 0) {
+                  const outerObj = obj as Record<string, unknown>;
+                  const existingLint = Array.isArray(outerObj.lintWarnings) ? outerObj.lintWarnings : [];
+                  const seenLint = new Set(existingLint.map((w) => {
+                    const wr = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
+                    return `${String(wr.code ?? '')}|${String(wr.itemId ?? '')}|${String(wr.textId ?? '')}`;
+                  }));
+                  const additions = geoLint.filter((w) => !seenLint.has(`${w.code}|${w.itemId}|${w.textId}`));
+                  if (additions.length > 0) {
+                    outerObj.lintWarnings = [...existingLint, ...additions];
+                    batchReplyChanged = true;
+                  }
+                }
                 if (batchReplyChanged) {
                   batchResult.content = [{ type: 'text', text: env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj) }, ...batchResult.content.slice(1)];
                 }
@@ -6126,7 +6183,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     const failedOnly = errResults.filter((e) => e && e.success === false);
                     if (failedOnly.length < errResults.length) {
                       const errNoteCounts = new Map<string, number>();
-                      const errWarningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
+                      const errWarningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[]; sampleTimes?: number[] }>();
                       const pushErrNote = (msg: string) => errNoteCounts.set(msg, (errNoteCounts.get(msg) ?? 0) + 1);
                       const pushErrWarning = (w: unknown, fallbackItemId?: unknown) => {
                         const wObj = w && typeof w === 'object' ? (w as Record<string, unknown>) : null;
@@ -6134,16 +6191,29 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                         const message = typeof w === 'string'
                           ? w
                           : (typeof wObj?.message === 'string' ? wObj.message : JSON.stringify(w));
-                        const groupKey = code ? `${code}|${message}` : message;
+                        let sampleTime: number | undefined;
+                        let groupKey = code ? `${code}|${message}` : message;
+                        if (code === 'first_key_warning') {
+                          const m = /at time ([0-9.]+)/.exec(message);
+                          if (m) {
+                            const tNum = Number(m[1]);
+                            if (Number.isFinite(tNum)) sampleTime = tNum;
+                          }
+                          groupKey = `${code}|${message.replace(/at time [0-9.]+/, 'at time <t>')}`;
+                        }
                         const itemId = typeof wObj?.itemId === 'string' ? wObj.itemId : (typeof fallbackItemId === 'string' ? fallbackItemId : undefined);
                         let g = errWarningGroups.get(groupKey);
                         if (!g) {
-                          g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [] };
+                          g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [], ...(sampleTime !== undefined ? { sampleTimes: [] } : {}) };
                           errWarningGroups.set(groupKey, g);
                         }
                         g.count += 1;
                         if (itemId && g.sampleItemIds.length < 5 && !g.sampleItemIds.includes(itemId)) {
                           g.sampleItemIds.push(itemId);
+                        }
+                        if (sampleTime !== undefined) {
+                          if (!g.sampleTimes) g.sampleTimes = [];
+                          if (g.sampleTimes.length < 5 && !g.sampleTimes.includes(sampleTime)) g.sampleTimes.push(sampleTime);
                         }
                       };
                       for (const e of errResults) {
@@ -6185,6 +6255,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                           message: g.message,
                           count: g.count,
                           ...(g.sampleItemIds.length ? { sampleItemIds: g.sampleItemIds } : {}),
+                          ...(g.sampleTimes && g.sampleTimes.length ? { sampleTimes: g.sampleTimes } : {}),
                         }))];
                       }
                       errRes.resultsOmitted = errResults.length - failedOnly.length;
@@ -6248,7 +6319,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
                 ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
                 ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
-                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length ? { lintWarnings: sc.lintWarnings } : {}),
+                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length && (
+                  !parsedReply
+                  || !Array.isArray(parsedReply.lintWarnings)
+                  || JSON.stringify(sc.lintWarnings) !== JSON.stringify(parsedReply.lintWarnings)
+                ) ? { lintWarnings: sc.lintWarnings } : {}),
                 ...(sc?.video ? { video: sc.video } : {}),
               };
             if (expRes.isError) batchResult.isError = true;
@@ -6266,11 +6341,23 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        // Append bounds warning if any (after JSON export summary injection)
+        // Fold bounds warning into JSON warnings array when possible so JSON.parse stays valid.
         if (boundsWarning && batchResult.content && batchResult.content.length > 0) {
           const firstContent = batchResult.content[0] as TextContent;
           if (firstContent.type === 'text') {
-            firstContent.text += boundsWarning;
+            try {
+              const parsed = JSON.parse(firstContent.text) as Record<string, unknown>;
+              const target = (parsed.result && typeof parsed.result === 'object'
+                ? parsed.result
+                : parsed) as Record<string, unknown>;
+              const existingWarns = Array.isArray(target.warnings) ? target.warnings : [];
+              target.warnings = [...existingWarns, { code: 'out_of_bounds', message: boundsWarning, count: 1 }];
+              firstContent.text = env('PINEPAPER_VERBOSE') === '1'
+                ? JSON.stringify(parsed, null, 2)
+                : JSON.stringify(parsed);
+            } catch {
+              firstContent.text += `\n\nWARNING: ${boundsWarning}`;
+            }
           }
         }
 

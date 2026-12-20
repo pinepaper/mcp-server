@@ -10,7 +10,8 @@ import { buildCapabilityReport, type CapabilityReport, type ExportTarget } from 
 import { confineManifestPath } from '../safe-path.js';
 import { detectBatchPropertyTypos, detectBatchRelationOptionViolations, validateBatchVocabulary } from '../../ontology/hints.js';
 import { BatchMacroError, batchPreflightView, expandBatchMacros } from '../../tools/batch-macros.js';
-import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { compactRenamedArguments, normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
 import { PATTERN_KINDS } from '../../tools/engine-lists.js';
 import { batchOpIgnoredPaths, CUSTOM_RELATION_NAMES, handleToolCall, normalizeBatchEasingAliases } from '../../tools/handlers.js';
 import { normalizeBatchDashAliases, normalizeBatchLineAliases } from '../../types/code-generator.js';
@@ -223,6 +224,9 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
         findings.push({ stage: 'offline', severity: 'error', path: e.path, message: e.message });
       }
     }
+    for (const w of lintForegroundOverText(expanded)) {
+      findings.push({ stage: 'offline', severity: 'warning', path: w.itemId, message: `[${w.code}] ${w.message}` });
+    }
   } catch (e) {
     findings.push({
       stage: 'offline',
@@ -277,7 +281,8 @@ export function collectLoadNotes(summary: unknown): string[] {
     seen.add(v);
     const o = v as Record<string, unknown>;
     if (Array.isArray(o.translatedArguments)) {
-      for (const t of o.translatedArguments) if (typeof t === 'string') notes.push(`The Studio rewrote ${t}`);
+      const strings = o.translatedArguments.filter((t): t is string => typeof t === 'string');
+      for (const t of compactRenamedArguments(strings)) notes.push(`The Studio rewrote ${t}`);
     }
     if (Array.isArray(o.results)) {
       o.results.forEach((r, i) => {
