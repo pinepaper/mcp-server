@@ -350,15 +350,23 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(letterCode).toContain('app.setCanvasSize("letter-portrait")');
     expect(youtubeCode).toContain('app.setCanvasSize("youtube")');
 
-    // 2. hold: true & interpolation: 'hold' survive batch schema parse and codegen.
-    const holdOp = AgentBatchOperationSchema.parse({
-      type: 'keyframe_animate',
-      itemId: 'hero',
-      keyframes: [
-        { time: 0, properties: { opacity: 0 }, hold: true, interpolation: 'hold', leadIn: 0.2 },
-        { time: 1, properties: { opacity: 1 }, enterDuration: 0.3 },
-      ],
+    // 2. hold: true & interpolation: 'hold' survive normalizeBatchOperationNames AND batch schema parse/codegen at top level.
+    const holdNorm = normalizeBatchOperationNames({
+      operations: [{
+        type: 'keyframe_animate',
+        itemId: 'hero',
+        keyframes: [
+          { time: 0, properties: { opacity: 0 }, hold: true, interpolation: 'hold', leadIn: 0.2 },
+          { time: 1, properties: { opacity: 1 }, enterDuration: 0.3 },
+        ],
+      }],
     });
+    const normHoldKf = ((holdNorm.args.operations as Array<Record<string, unknown>>)[0]!.keyframes as Array<Record<string, unknown>>)[0]!;
+    expect(normHoldKf.hold).toBe(true);
+    expect(normHoldKf.interpolation).toBe('hold');
+    expect(normHoldKf.leadIn).toBe(0.2);
+    expect((normHoldKf.properties as Record<string, unknown>).hold).toBeUndefined();
+    const holdOp = AgentBatchOperationSchema.parse((holdNorm.args.operations as Array<Record<string, unknown>>)[0]!);
     expect((holdOp.keyframes![0] as Record<string, unknown>).hold).toBe(true);
     expect((holdOp.keyframes![0] as Record<string, unknown>).interpolation).toBe('hold');
     expect((holdOp.keyframes![0] as Record<string, unknown>).leadIn).toBe(0.2);
