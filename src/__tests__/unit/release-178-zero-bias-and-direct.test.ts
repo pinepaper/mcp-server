@@ -208,4 +208,47 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(total).toContain('glass');
     expect(total).toContain('localOffset');
   });
+
+  test('__id is always declared when batchRef emits __id(...) while $N/item_1 batches omit it', () => {
+    const withNamed = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], properties: { name: 'a', radius: 20 } },
+        { type: 'modify', itemId: 'a*', properties: { opacity: 0.5 } },
+        { type: 'apply_mask', targetId: 'hero', maskType: 'circle' },
+      ] as never,
+    });
+    expect(withNamed).toContain('const __id = function');
+
+    const withPositionalOnly = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], properties: { radius: 20 } },
+        { type: 'modify', itemId: '$0', properties: { opacity: 0.5 } },
+      ] as never,
+    });
+    expect(withPositionalOnly).not.toContain('const __id = function');
+    expect(withPositionalOnly).not.toContain('__id(');
+  });
+
+  test('fill radial shorthand expands to gradient and op/keys aliases normalize cleanly', () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        { op: 'size', width: 1280, height: 720 },
+        { op: 'add', type: 'rectangle', position: [640, 360], width: 1280, height: 720, fill: 'radial(ellipse closest-side at 40% 45%,#1b2433,#07090d)' },
+        { type: 'keyframe_animate', target: 't1', keys: [{ time: 0, x: 100 }, { time: 1, x: 200 }] },
+      ],
+    });
+    const ops = norm.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.type).toBe('set_canvas_size');
+    expect(ops[1]!.type).toBe('create');
+    expect(ops[1]!.itemType).toBe('rectangle');
+    expect((ops[1]!.properties as Record<string, unknown>).fillColor).toBe('radial(ellipse closest-side at 40% 45%,#1b2433,#07090d)');
+    expect(ops[2]!.itemId).toBe('t1');
+    expect(ops[2]!.keys).toBeUndefined();
+    expect(Array.isArray(ops[2]!.keyframes)).toBe(true);
+
+    const js = codeGenerator.generateAgentBatchExecute({ operations: [ops[1]] as never });
+    expect(js).not.toContain('"fillColor": "radial(');
+    expect(js).not.toContain('"fill": "radial(');
+    expect(js).toContain('radial');
+  });
 });

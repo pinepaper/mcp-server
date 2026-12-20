@@ -390,15 +390,15 @@ export const DIRECT_TOOL_NAMES = [
 export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). __ppLint reports advisory APCA contrast & busy-backdrop warnings.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Run ops in order (operations|operationsFile; optional clearCanvas,export,atomic). "$0".. and item names address created items; group accepts name or groupName; create_many names 0-based (name-0..). Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid; flat props promoted.
+  pinepaper_agent_batch_execute: `Run ops in order (operations|operationsFile in cwd, never /tmp; optional clearCanvas,export,atomic). "$0".. and names address items; group takes name|groupName; create_many names 0-based (name-0..). Use "type" (size,bg,add,many,kf,rel,mod,filt,img,svg,vid); flat props promoted.
 Items: text,circle,rectangle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader. Paths: pathData(M/C/Q/L/Z)|segments+closed+smooth,strokeCap,dashArray,trimEnd(0..1).
 Color/paint: oklch(L C H [/ a]),oklab(...),hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode(screen|lighter|multiply|overlay|soft-light),shadowBlur/shadowColor/shadowOffset,anchor,pivot(top|bottom|left|right|center|[dx,dy]).
 Craft passes (create/modify): glass:{blur,tint,tintOpacity,edgeHighlight,noise},motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter.
 Typography: letterSpacing,wordSpacing,textTransform,textDecoration,justify. Offline fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
 Filters/masks/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none" keeps backdrop).
-Shaders(itemType:"shader"): optical caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+Shaders(itemType:"shader"): optical caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal(PBR chrome; shaderStyle:"aura" for silhouette)|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 Media: import_image(png/jpg/webp/gif;url,maxWidth,fit),import_svg,import_video(mp4/webm/mov;fit).
-Motion/relations: keyframe_animate(abs coords,keys|{time,properties}),timeline(rest offsets,stagger),pattern(phase_wave|stagger|ring|orbit),relation: time_expression({property,expression} for x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),attached_to(offset,inherit_rotation,angleOffset,pivot),ribbon_trail(localOffset,inherit_rotation,velocityWidth,maxPoints,maxWidth,minWidth,taper,smooth,color,blendMode),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates.`,
+Motion/relations: keyframe_animate(abs coords, keyframes:[{time,properties}] | keys:{time:[...],x:[...]}),timeline(rest offsets,stagger),pattern(phase_wave|stagger|ring|orbit),relation: time_expression({property,expression} for x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),attached_to(offset,inherit_rotation,angleOffset,pivot),ribbon_trail(localOffset,inherit_rotation,velocityWidth,maxPoints,maxWidth,minWidth,taper,smooth,color,blendMode),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates.`,
   pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
 };
 
