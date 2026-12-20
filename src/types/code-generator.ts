@@ -881,6 +881,11 @@ function generateCreateItemCode(
 // Create ${oneLine(itemType)} — refused: an id later calls could not address
 ({ success: false, error: ${jsLiteral(`properties.id ${JSON.stringify(properties.id)} has a quote, backslash or line break, so later calls could not address the item. Nothing was made. Use letters, digits, spaces, - and _ (e.g. "bobs-hat").`)} });`.trim();
   }
+  // Normalize CSS-style `fill` alias before gradient parsing so `fill: "radial(...)"` is always expanded.
+  if (properties.fill !== undefined && properties.fillColor === undefined && properties.color === undefined) {
+    const { fill: fillVal, ...rest } = properties;
+    properties = { ...rest, fillColor: fillVal };
+  }
   // Colour objects and compact CSS gradient strings ("linear(180deg,#a,#b)") are gradient specs: normalised, or refused by name.
   for (const key of ['color', 'fillColor', 'strokeColor']) {
     const v = properties[key];
@@ -2035,6 +2040,11 @@ function generateModifyItemCode(
   const modTypography = typographyRequest(restProperties);
   const modFillOpacity = restProperties.fillOpacity !== undefined;
   const modStrokePos = takeStrokePosition(restProperties, true);
+  if (restProperties.fill !== undefined && restProperties.fillColor === undefined && restProperties.color === undefined) {
+    restProperties.fillColor = restProperties.fill;
+    delete restProperties.fill;
+    aliased.add('fill');
+  }
   const modGradients: Array<{ prop: 'fillColor' | 'strokeColor'; grad: Gradient }> = [];
   for (const key of ['color', 'fillColor', 'strokeColor'] as const) {
     const v = restProperties[key];
@@ -7244,6 +7254,16 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       return false;
     });
 
+    // Pre-compute op bodies before emitting the wrapper header so __byName/__id is always declared whenever any op emits __id(...).
+    const opCodes = operations.map((op, index) => (
+      op.type === 'timeline'
+        ? (timelines.plans.has(index)
+          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : (hasNamedRef && isNamedRef(t) ? `__id(${JSON.stringify(t)})` : JSON.stringify(t))))
+          : `return { success: false, error: ${JSON.stringify(timelines.errors.filter((e) => e.path.startsWith(`operations[${index}]`)).map((e) => `${e.path}: ${e.message}`).join('; ') || 'the timeline did not compile')} };`)
+        : this.generateBatchOperationCode(op, index, mergePlan)
+    ));
+    const needsNamedRef = hasNamedRef || opCodes.some((c) => c.includes('__id('));
+
     let code = `
 // Batch execute ${oneLine(operations.length)} operations
 (async function() {
@@ -7268,7 +7288,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // (its result's createdIds). itemIds stays the $N slot table: adding a generator's items there would shift every
   // later $N.
   const createdIds = [];
-  const __createdPatterns = [];${timelines.plans.size > 0 ? '\n  try { if (typeof window !== \'undefined\') window.__ppBatchUsedTimeline = true; } catch (_) {}' : ''}${hasNamedRef ? `
+  const __createdPatterns = [];${timelines.plans.size > 0 ? '\n  try { if (typeof window !== \'undefined\') window.__ppBatchUsedTimeline = true; } catch (_) {}' : ''}${needsNamedRef ? `
   const __byName = Object.create(null);
   const __id = function (s) {
     if (typeof s !== 'string' || !s) return s;
@@ -7358,8 +7378,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         ${isAtomic ? "const e = new Error(failed); e.itemId = itemId; e.__older = old; throw e;" : "results.push(Object.assign({ index, success: false, step, itemId, reason: failed, error: failed }, old ? {} : { result }, _olderFields(old), old && old.advice ? { __advice: old.advice } : {})); success = false;"}
       } else {
         results.push({ index, success: true, result });
-        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId);${hasNamedRef ? ' try { const __it = app.getItemById && app.getItemById(result.itemId); const __nm = (__it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name)) || (result && (result.name || result.groupName)); if (typeof __nm === \'string\' && __nm) __byName[__nm] = result.itemId; } catch (_) {}' : ''} }
-        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) ${hasNamedRef ? `{ if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); try { const __it = app.getItemById && app.getItemById(__cid); const __nm = __it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name); if (typeof __nm === 'string' && __nm) __byName[__nm] = __cid; } catch (_) {} }` : `if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid);`} }
+        if (claims && result && result.itemId) { itemIds.push(result.itemId); createdIds.push(result.itemId);${needsNamedRef ? ' try { const __it = app.getItemById && app.getItemById(result.itemId); const __nm = (__it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name)) || (result && (result.name || result.groupName)); if (typeof __nm === \'string\' && __nm) __byName[__nm] = result.itemId; } catch (_) {}' : ''} }
+        else if (result && Array.isArray(result.createdIds)) { for (const __cid of result.createdIds) ${needsNamedRef ? `{ if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid); try { const __it = app.getItemById && app.getItemById(__cid); const __nm = __it && ((__it.data && (__it.data.name || __it.data.groupName)) || __it.name); if (typeof __nm === 'string' && __nm) __byName[__nm] = __cid; } catch (_) {} }` : `if (createdIds.indexOf(__cid) === -1) createdIds.push(__cid);`} }
       }
     } catch (opError) {
       const r = _why(opError, 'operation ' + index + ' (' + type + ') threw with no message');
@@ -7372,11 +7392,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
 `;
 
     operations.forEach((op, index) => {
-      const opCode = op.type === 'timeline'
-        ? (timelines.plans.has(index)
-          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : (hasNamedRef && isNamedRef(t) ? `__id(${JSON.stringify(t)})` : JSON.stringify(t))))
-          : `return { success: false, error: ${JSON.stringify(timelines.errors.filter((e) => e.path.startsWith(`operations[${index}]`)).map((e) => `${e.path}: ${e.message}`).join('; ') || 'the timeline did not compile')} };`)
-        : this.generateBatchOperationCode(op, index, mergePlan);
+      const opCode = opCodes[index]!;
       // $N variable references are documented as "items CREATED in earlier
       // operations" — only `create` results may extend the itemIds array.
       // animate/keyframe_animate/modify/delete also return { itemId } (the

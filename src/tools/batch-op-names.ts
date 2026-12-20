@@ -144,7 +144,7 @@ const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; sha
 
 const FLAT_CREATE_PROP_KEYS = new Set([
   'width', 'height', 'radius', 'radius1', 'radius2', 'points', 'sides',
-  'color', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
+  'color', 'fill', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
   'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
   'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
   'anchor', 'pivot', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
@@ -229,8 +229,21 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   const operations = (args.operations as unknown[]).flatMap((raw, i): unknown[] => {
     if (!isObj(raw)) return [raw];
     const op: Op = { ...raw };
-    const rawType = typeof op.type === 'string' ? op.type : 'create';
     const at = `operations[${i}]`;
+    if (typeof op.op === 'string') {
+      if ((op.op === 'add' || op.op === 'create') && typeof op.type === 'string' && DIRECT_SHAPE_OP_TYPES.has(op.type.toLowerCase())) {
+        const shapeType = op.type;
+        op.itemType = typeof op.itemType === 'string' && op.itemType ? op.itemType : shapeType;
+        op.type = 'create';
+        delete op.op;
+        renamed.push(`${at}.op "${op.itemType}" → create(${op.itemType})`);
+      } else if (op.type === undefined) {
+        op.type = op.op;
+        delete op.op;
+        renamed.push(`${at}.op → type`);
+      }
+    }
+    const rawType = typeof op.type === 'string' ? op.type : 'create';
     const shortMapped = COMPACT_OP_TYPE_ALIASES[rawType];
     let type = shortMapped ?? rawType;
     if (shortMapped) {
@@ -267,6 +280,11 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         }
         return tw;
       });
+    }
+    if (type === 'keyframe_animate' && Array.isArray(op.keys) && op.keyframes === undefined) {
+      op.keyframes = op.keys;
+      delete op.keys;
+      renamed.push(`${at}.keys → keyframes`);
     }
     if (type === 'keyframe_animate' && op.keys !== undefined && op.keyframes !== undefined) {
       if (Array.isArray(op.keyframes) && op.keyframes.length > 0) {
@@ -508,6 +526,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         }
       }
     }
+    if (type === 'create' || type === 'modify') {
+      if (op.fill !== undefined && op.fillColor === undefined && op.color === undefined) {
+        op.fillColor = op.fill;
+        delete op.fill;
+        renamed.push(`${at}.fill → fillColor`);
+      } else if (isObj(op.properties) && op.properties.fill !== undefined && op.properties.fillColor === undefined && op.properties.color === undefined) {
+        const nextProps: Op = { ...op.properties, fillColor: op.properties.fill };
+        delete nextProps.fill;
+        op.properties = nextProps;
+        renamed.push(`${at}.properties.fill → properties.fillColor`);
+      }
+    }
     if (type === 'keyframe_animate' && Array.isArray(op.keyframes)) {
       op.keyframes = expandMixedScaleInTrack(normalizeTrackArray(op.keyframes, `${at}.keyframes`), `${at}.keyframes`);
     }
@@ -524,7 +554,14 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.${k} → properties.${k}`);
         cmChanged = true;
       }
-      if (cmChanged) op.properties = props;
+      if (cmChanged) {
+        if (props.fill !== undefined && props.fillColor === undefined && props.color === undefined) {
+          props.fillColor = props.fill;
+          delete props.fill;
+          renamed.push(`${at}.properties.fill → properties.fillColor`);
+        }
+        op.properties = props;
+      }
       if (Array.isArray(op.items) && typeof op.itemType === 'string') {
         op.items = op.items.map((rawIt, ii) => {
           if (!isObj(rawIt)) return rawIt;
