@@ -7392,7 +7392,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
    */
   generateAgentBatchExecute(input: AgentBatchExecuteInput): string {
     const validated = AgentBatchExecuteInputSchema.parse(input);
-    const { atomic } = validated;
+    const { atomic, clearCanvas } = validated;
     if (!validated.operations || validated.operations.length === 0) {
       throw new Error('generateAgentBatchExecute requires resolved operations');
     }
@@ -7440,7 +7440,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
 
     let code = `
 // Batch execute ${oneLine(operations.length)} operations
-(async function() {
+(async function() {${clearCanvas === true ? `\n  {\n    ${generateClearCanvasCode().replace(/\n/g, '\n    ')}\n  }` : ''}
   // An op's own verdict. Deliberately narrow, matching the server-side rule:
   // only an explicit success:false or ok:false is a failure, because most ops
   // return a bare value (an id, a count) and treating a missing field as
@@ -16787,9 +16787,12 @@ ${guard}
       sx: __sc.x || 1, sy: __sc.y || 1, rot: (__it.rotation || 0) + __baked, hasTrack: __hasTrack, prevEnd: __hasTrack ? __prevMax : undefined };
   const __r = (${compileChoreography.toString()})(__actor, __frame, ${S(input.beats)});
   if (__r.error) { return { success: false, itemId: ${id}, error: __r.error }; }
-  if (__hasTrack && __at0 < __prevMax - 1e-6 && __r.end > __prevMin + 1e-6) {
+  const __overlaps = __hasTrack && __at0 < __prevMax - 1e-6 && __r.end > __prevMin + 1e-6;
+  ${input.onOverlap === 'refuse'
+    ? `if (__overlaps) {
     return { success: false, itemId: ${id}, error: 'beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); beats cannot overlap across calls. Start at or after ' + __prevMax + ' s, or pass all beats in one choreograph call.' };
-  }
+  }`
+    : ''}
   const __prev = __prevAll;
   const __prevTimes = __prev.map(function (k) { return k && k.time; });
   const __ours = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'];
@@ -16797,6 +16800,11 @@ ${guard}
   app.addAnimation(${id}, __r.keyframes, { duration: Math.max(__r.end, __prev.reduce(function (m, k) { return Math.max(m, (k && k.time) || 0); }, 0)), loop: false, mode: 'merge', timeUnits: 'seconds' });
   const __now = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes.map(function (k) { return k && k.time; }) : [];
   const __warnings = __anchorWarnings.concat(__r.warnings || []);
+  ${input.onOverlap !== 'refuse'
+    ? `if (__overlaps) {
+    __warnings.push('beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); merged into the existing track. Pass onOverlap: "refuse" to reject overlapping calls.');
+  }`
+    : ''}
   if (__prevTimes.length && !__prevTimes.every(function (t) { return __now.indexOf(t) >= 0; })) {
     __warnings.push('this studio replaced the existing track of the actor (' + __prevTimes.length + ' key(s)) instead of merging: put the other keys in after choreographing.');
   }
