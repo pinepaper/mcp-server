@@ -196,9 +196,11 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     for (const k of ['glass', 'motionBlur', 'rgbSplit', 'waterReflect', 'relight', 'paintedMedium', 'goo', 'stepTiming', 'counter']) {
       expect(ops[0]!.properties[k]).toBeDefined();
     }
-    for (const k of ['wordSpacing', 'textTransform', 'textDecoration', 'justify']) {
+    for (const k of ['wordSpacing', 'textTransform', 'textDecoration']) {
       expect(ops[1]!.properties[k]).toBeDefined();
     }
+    expect(ops[1]!.properties.justification).toBe('justify');
+    expect(ops[1]!.properties.justify).toBeUndefined();
   });
 
   test('direct toolkit stays <= 3,600 B and contains zero Tailwind cliché hex anchoring', () => {

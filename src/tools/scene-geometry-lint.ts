@@ -6,10 +6,11 @@
  */
 
 export interface GeometryLintWarning {
-  code: 'FOREGROUND_OVER_TEXT';
+  code: 'FOREGROUND_OVER_TEXT' | 'PATH_OCCLUDED';
   severity: 'warning';
   itemId: string;
-  textId: string;
+  textId?: string;
+  pathId?: string;
   time: number | null;
   message: string;
 }
@@ -78,11 +79,116 @@ interface ShapeSample {
 
 interface ShapeItem {
   id: string;
+  itemType: string;
   zIndex: number;
   order: number;
   rx: number;
   ry: number;
   samples: ShapeSample[];
+}
+
+interface PathItem {
+  id: string;
+  zIndex: number;
+  order: number;
+  points: Array<{ x: number; y: number }>;
+}
+
+function hasVisibleStroke(props: Op, op: Op): boolean {
+  const raw = props.strokeColor ?? op.strokeColor;
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw === 'string') {
+    const low = raw.trim().toLowerCase();
+    if (!low || low === 'none' || low === 'transparent' || low === 'rgba(0,0,0,0)') return false;
+    if (/^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(low)) return false;
+  }
+  const sw = numOrUndef(props.strokeWidth ?? op.strokeWidth) ?? 2;
+  return sw >= 2;
+}
+
+function parsePathSamples(props: Op, op: Op): Array<{ x: number; y: number }> {
+  const rawSegs = props.segments ?? op.segments;
+  const pts: Array<{ x: number; y: number }> = [];
+  if (Array.isArray(rawSegs)) {
+    for (const seg of rawSegs) {
+      if (Array.isArray(seg) && seg.length >= 2) {
+        const x = numOrUndef(seg[0]);
+        const y = numOrUndef(seg[1]);
+        if (x !== undefined && y !== undefined) pts.push({ x, y });
+      } else if (isObj(seg)) {
+        const p = isObj(seg.point) ? seg.point : seg;
+        const x = numOrUndef(p.x);
+        const y = numOrUndef(p.y);
+        if (x !== undefined && y !== undefined) pts.push({ x, y });
+      }
+    }
+  } else {
+    const pd = props.pathData ?? op.pathData;
+    if (typeof pd === 'string' && pd.trim()) {
+      const tokens = pd.match(/[MLCSQTHVZmlcsqthvz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
+      let cmd = '';
+      let i = 0;
+      let cx = 0;
+      let cy = 0;
+      const readNum = (): number | undefined => {
+        const tok = tokens[i++];
+        if (tok === undefined) return undefined;
+        const n = Number(tok);
+        return Number.isFinite(n) ? n : undefined;
+      };
+      while (i < tokens.length) {
+        if (/^[A-Za-z]$/.test(tokens[i]!)) cmd = tokens[i++]!;
+        if (cmd === 'M' || cmd === 'L' || cmd === 'T') {
+          const x = readNum();
+          const y = readNum();
+          if (x === undefined || y === undefined) break;
+          pts.push({ x, y });
+          cx = x; cy = y;
+          if (cmd === 'M') cmd = 'L';
+        } else if (cmd === 'H') {
+          const x = readNum();
+          if (x === undefined) break;
+          pts.push({ x, y: cy });
+          cx = x;
+        } else if (cmd === 'V') {
+          const y = readNum();
+          if (y === undefined) break;
+          pts.push({ x: cx, y });
+          cy = y;
+        } else if (cmd === 'C') {
+          const x1 = readNum(), y1 = readNum(), x2 = readNum(), y2 = readNum(), x = readNum(), y = readNum();
+          if ([x1, y1, x2, y2, x, y].some((n) => n === undefined)) break;
+          pts.push({ x: (cx + 3 * x1! + 3 * x2! + x!) / 8, y: (cy + 3 * y1! + 3 * y2! + y!) / 8 });
+          pts.push({ x: x!, y: y! });
+          cx = x!; cy = y!;
+        } else if (cmd === 'S' || cmd === 'Q') {
+          const x1 = readNum(), y1 = readNum(), x = readNum(), y = readNum();
+          if ([x1, y1, x, y].some((n) => n === undefined)) break;
+          pts.push({ x: (cx + 2 * x1! + x!) / 4, y: (cy + 2 * y1! + y!) / 4 });
+          pts.push({ x: x!, y: y! });
+          cx = x!; cy = y!;
+        } else if (cmd === 'Z' || cmd === 'z') {
+          break;
+        } else {
+          i++;
+        }
+      }
+    }
+  }
+  if (pts.length < 3) return [];
+  const dense: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < pts.length; i++) {
+    const cur = pts[i]!;
+    if (i > 0) {
+      const prev = pts[i - 1]!;
+      for (let s = 1; s < 5; s++) {
+        const t = s / 5;
+        dense.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t });
+      }
+    }
+    dense.push(cur);
+  }
+  return dense;
 }
 
 function registerAliases(map: Map<string, string>, id: string, aliases: Array<unknown>): void {
@@ -98,6 +204,7 @@ export function lintForegroundOverText(
   try {
     const texts: TextItem[] = [];
     const shapes = new Map<string, ShapeItem>();
+    const paths = new Map<string, PathItem>();
     const aliases = new Map<string, string>();
     const shapeLastXY = new Map<string, { x: number; y: number }>();
     let createSeq = 0;
@@ -122,6 +229,18 @@ export function lintForegroundOverText(
 
         const visible = props.visible ?? op.visible;
         if (visible === false) continue;
+
+        if (itemType === 'path') {
+          const closed = props.closed ?? op.closed;
+          const opVal = numOrUndef(props.opacity ?? op.opacity);
+          if (closed === true || (opVal !== undefined && opVal < 0.35) || !hasVisibleStroke(props, op)) continue;
+          const pts = parsePathSamples(props, op);
+          if (pts.length >= 3) {
+            const zIndex = numOrUndef(props.zIndex ?? op.zIndex) ?? 0;
+            paths.set(id, { id, zIndex, order: i, points: pts });
+          }
+          continue;
+        }
 
         const xy = readXY(op, props);
         if (!xy) continue;
@@ -162,12 +281,28 @@ export function lintForegroundOverText(
           const ry = radius !== undefined ? Math.abs(radius) : (height !== undefined ? Math.abs(height) / 2 : rx);
           // Skip full-frame backdrop/scrim overlays.
           if (rx * 2 >= 900 && ry * 2 >= 500) continue;
-          const item: ShapeItem = { id, zIndex, order: i, rx, ry, samples: [{ t: null, x: xy.x, y: xy.y }] };
+          const item: ShapeItem = { id, itemType, zIndex, order: i, rx, ry, samples: [{ t: null, x: xy.x, y: xy.y }] };
           shapes.set(id, item);
           shapeLastXY.set(id, { x: xy.x, y: xy.y });
           if (Array.isArray(op.keyframes)) {
             appendKeyframeSamples(item, op.keyframes, shapeLastXY.get(id)!);
           }
+        }
+      } else if (type === 'modify') {
+        const rawTarget = typeof op.itemId === 'string' ? op.itemId : (typeof op.target === 'string' ? op.target : '');
+        const resolved = aliases.get(rawTarget) ?? rawTarget;
+        const props = isObj(op.properties) ? op.properties : {};
+        const xy = readXY(op, props);
+        if (!xy) continue;
+        const shape = shapes.get(resolved);
+        if (shape) {
+          shape.samples[0] = { t: null, x: xy.x, y: xy.y };
+          shapeLastXY.set(resolved, { x: xy.x, y: xy.y });
+        }
+        const txt = texts.find((t) => t.id === resolved);
+        if (txt) {
+          txt.cx = xy.x;
+          txt.cy = xy.y;
         }
       } else if (type === 'keyframe_animate') {
         const rawTarget = typeof op.itemId === 'string' ? op.itemId : (typeof op.target === 'string' ? op.target : '');
@@ -183,7 +318,7 @@ export function lintForegroundOverText(
       }
     }
 
-    if (texts.length === 0 || shapes.size === 0) return [];
+    if ((texts.length === 0 && paths.size === 0) || shapes.size === 0) return [];
 
     const warnings: GeometryLintWarning[] = [];
     const seen = new Set<string>();
@@ -210,6 +345,33 @@ export function lintForegroundOverText(
           message: `"${shape.id}" is drawn above text "${text.label}" and overlaps it${at}; lower its zIndex or route it clear of the text.`,
         });
         if (warnings.length >= MAX_WARNINGS) return warnings;
+      }
+      if (shape.itemType === 'rectangle' && shape.rx >= 50 && shape.ry >= 30) {
+        const base = shape.samples[0]!;
+        for (const path of paths.values()) {
+          const strictlyAbove = shape.zIndex > path.zIndex || (shape.zIndex === path.zIndex && shape.order > path.order);
+          if (!strictlyAbove) continue;
+          const key = `path|${shape.id}|${path.id}`;
+          if (seen.has(key)) continue;
+          let hits = 0;
+          for (const pt of path.points) {
+            if (Math.abs(pt.x - base.x) < shape.rx - 4 && Math.abs(pt.y - base.y) < shape.ry - 4) {
+              hits += 1;
+            }
+          }
+          if (hits >= 2) {
+            seen.add(key);
+            warnings.push({
+              code: 'PATH_OCCLUDED',
+              severity: 'warning',
+              itemId: shape.id,
+              pathId: path.id,
+              time: null,
+              message: `"${shape.id}" covers path "${path.id}" (${hits} points hidden behind it); route the path clear of the card or adjust zIndex.`,
+            });
+            if (warnings.length >= MAX_WARNINGS) return warnings;
+          }
+        }
       }
     }
     return warnings;
