@@ -7,8 +7,8 @@
  */
 
 import { SCENE_MOTION_PROBE_JS, frozenOutputCheck } from './frozen-output.js';
-import { compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
-import { lintForegroundOverText } from './scene-geometry-lint.js';
+import { collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
+import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
 import { findBadItemRefs } from '../cli/batch-refs.js';
 import { nestedIgnoredPaths } from './nested-ignored.js';
 import {
@@ -1393,6 +1393,7 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
       ? { fidelity: cleanResult.fidelity }
       : {}),
     ...(Array.isArray(lintWarnings) && lintWarnings.length ? { lintWarnings } : {}),
+    ...(typeof cleanResult.actionRequired === 'string' && cleanResult.actionRequired ? { actionRequired: cleanResult.actionRequired } : {}),
   };
   return JSON.stringify(summary);
 }
@@ -6174,9 +6175,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   resRecord.itemIds = [...ids.slice(0, 12), '...', ...ids.slice(-4)];
                   batchReplyChanged = true;
                 }
+                const rigBatchWarnings = collectBatchRiggingWarnings(expanded as ReadonlyArray<Record<string, unknown>>);
+                if (rigBatchWarnings.length > 0) {
+                  const existingWarns = Array.isArray(resRecord.warnings) ? resRecord.warnings : [];
+                  resRecord.warnings = [...existingWarns, ...rigBatchWarnings];
+                  batchReplyChanged = true;
+                }
+                const outerObj = obj as Record<string, unknown>;
                 const geoLint = lintForegroundOverText(expanded as ReadonlyArray<Record<string, unknown>>);
                 if (geoLint.length > 0) {
-                  const outerObj = obj as Record<string, unknown>;
                   const existingLint = Array.isArray(outerObj.lintWarnings) ? outerObj.lintWarnings : [];
                   const seenLint = new Set(existingLint.map((w) => {
                     const wr = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
@@ -6187,6 +6194,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     outerObj.lintWarnings = [...existingLint, ...additions];
                     batchReplyChanged = true;
                   }
+                }
+                const occNotice = buildOcclusionNotice(Array.isArray(outerObj.lintWarnings) ? outerObj.lintWarnings : []);
+                if (occNotice) {
+                  outerObj.actionRequired = occNotice;
+                  batchReplyChanged = true;
                 }
                 if (batchReplyChanged) {
                   batchResult.content = [{ type: 'text', text: env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj) }, ...batchResult.content.slice(1)];
@@ -6352,6 +6364,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ? parsedReply.result
                 : parsedReply) as Record<string, unknown>;
               target.export = exportSummary;
+              const combinedOcc = [
+                ...(Array.isArray(parsedReply.lintWarnings) ? parsedReply.lintWarnings : []),
+                ...(Array.isArray(sc?.lintWarnings) ? sc.lintWarnings : []),
+                ...(Array.isArray((sc?.fidelity as { warnings?: unknown[] } | undefined)?.warnings)
+                  ? (sc!.fidelity as { warnings: unknown[] }).warnings
+                  : []),
+              ];
+              const occNotice = buildOcclusionNotice(combinedOcc);
+              if (occNotice) parsedReply.actionRequired = occNotice;
               if (first && first.type === 'text') {
                 first.text = env('PINEPAPER_VERBOSE') === '1'
                   ? JSON.stringify(parsedReply, null, 2)
@@ -7234,7 +7255,26 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const fileSize = 'bytes' in receipt ? receipt.bytes : savedSize;
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap) };
+            const exportOccSources = [
+              ...(Array.isArray((exportResult as { lintWarnings?: unknown }).lintWarnings)
+                ? (exportResult as { lintWarnings: unknown[] }).lintWarnings
+                : []),
+              ...(Array.isArray((exportResult as { fidelity?: { warnings?: unknown[] } }).fidelity?.warnings)
+                ? (exportResult as { fidelity: { warnings: unknown[] } }).fidelity.warnings
+                : []),
+            ];
+            const exportOccNotice = buildOcclusionNotice(exportOccSources);
+            const cleanResult = {
+              ...exportResult,
+              data: undefined,
+              filePath,
+              fileSize,
+              file: receipt,
+              ...(exportOccNotice ? { actionRequired: exportOccNotice } : {}),
+              ...audioDeliveryFields(delivery),
+              ...studioEncoderFields(studioEnc),
+              ...bitrateCapFields(cap),
+            };
             // A mix that dropped sounds wrote a perfectly good file that is
             // missing tracks. It rides the SUCCESS path, which is exactly why
             // it has to be said out loud here rather than left in the JSON.
@@ -7248,6 +7288,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   // The studio's own warning on a saved file (a GIF over its maxBytes budget) goes in the words,
                   // not only inside the Result JSON below.
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')
+                  + (exportOccNotice ? `Notice: ${exportOccNotice}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
                   + gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)

@@ -6,6 +6,7 @@
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
 import { createVideoContactSheet, sha256OfFile } from '../../tools/export-file-receipt.js';
+import { buildOcclusionNotice } from '../../tools/scene-geometry-lint.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
@@ -395,6 +396,10 @@ export const renderCommand: CliCommand = {
               : []),
           ],
         };
+        const fidelityWarnings = Array.isArray((dataObj as { fidelity?: { warnings?: unknown[] } }).fidelity?.warnings)
+          ? (dataObj as { fidelity: { warnings: unknown[] } }).fidelity.warnings
+          : [];
+        const actionRequired = buildOcclusionNotice([...receiptData.lintWarnings, ...fidelityWarnings]);
         return {
           ok: true as const,
           outputPath: finalPath,
@@ -406,6 +411,7 @@ export const renderCommand: CliCommand = {
           frameDigest: receipt.frameDigest,
           frames: receipt.frames,
           warning: dataObj.warning,
+          ...(actionRequired ? { actionRequired } : {}),
           ...renderReceipt(receiptData),
           loadMs: loaded.loadMs,
           exportMs,
@@ -438,6 +444,7 @@ export const renderCommand: CliCommand = {
       console.log(`  Time:   load ${result.loadMs} ms, export ${result.exportMs} ms`);
       if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
+      if ('actionRequired' in result && result.actionRequired) console.error(`  Notice: ${result.actionRequired}`);
       return 0;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

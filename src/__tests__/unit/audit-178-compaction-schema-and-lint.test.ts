@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
-import { lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
+import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
+import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
 import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOLS, applyLane } from '../../tools/lane.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -206,7 +206,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(warnings[0]!.code).toBe('FOREGROUND_OVER_TEXT');
     expect(warnings[0]!.itemId).toBe('orb_hit');
     expect(warnings[0]!.textId).toBe('lbl');
-    expect(warnings[0]!.time).toBe(1);
+    expect(warnings[0]!.time!).toBeCloseTo(0.6969, 3);
   });
 
   it('maps unambiguous action -> type only when type is omitted and leaves pattern/play_timeline intact', () => {
@@ -385,5 +385,119 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
       },
     ]);
     expect(clearWarnings).toEqual([]);
+  });
+
+  it('normalizes text -> properties.content on create/create_many and lints raw text field', () => {
+    const { args, renamed } = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create', itemType: 'text', position: [100, 100], text: 'NODE A' },
+        { type: 'create', itemType: 'text', position: [200, 100], properties: { text: 'NODE B' } },
+        {
+          type: 'create_many',
+          itemType: 'text',
+          name: 'lbl',
+          items: [{ x: 100, y: 200, text: 'ITEM 1' }, { x: 200, y: 200, properties: { text: 'ITEM 2' } }],
+        },
+      ],
+    });
+    const ops = args.operations as Array<Record<string, any>>;
+    expect(ops[0]!.properties.content).toBe('NODE A');
+    expect(ops[1]!.properties.content).toBe('NODE B');
+    expect(ops[2]!.items[0].content).toBe('ITEM 1');
+    expect(ops[2]!.items[1].properties.content).toBe('ITEM 2');
+    expect(renamed.some((r) => r.includes('text → properties.content'))).toBe(true);
+
+    const rawLint = lintForegroundOverText([
+      { type: 'create', itemType: 'text', name: 't1', position: [200, 300], text: 'STEP ONE', fontSize: 22 },
+      { type: 'create', itemType: 'circle', name: 'marker', position: [200, 300], radius: 10, fillColor: '#fff', zIndex: 10 },
+    ]);
+    expect(rawLint.some((w) => w.code === 'FOREGROUND_OVER_TEXT' && w.itemId === 'marker' && w.textId === 't1')).toBe(true);
+  });
+
+  it('uses exact Liang-Barsky segment-vs-AABB intersection for moving foreground shapes', () => {
+    const multiHit = lintForegroundOverText([
+      { type: 'create', itemType: 'text', properties: { name: 'a', content: 'ALPHA', fontSize: 20 }, position: [300, 300] },
+      { type: 'create', itemType: 'text', properties: { name: 'b', content: 'BETA', fontSize: 20 }, position: [500, 300] },
+      { type: 'create', itemType: 'text', properties: { name: 'c', content: 'GAMMA', fontSize: 20 }, position: [700, 300] },
+      {
+        type: 'create',
+        itemType: 'circle',
+        position: [100, 300],
+        properties: { name: 'runner', radius: 10, fillColor: '#fff', zIndex: 5 },
+      },
+      {
+        type: 'keyframe_animate',
+        itemId: 'runner',
+        keyframes: [
+          { time: 0, properties: { x: 100, y: 300 } },
+          { time: 4, properties: { x: 900, y: 300 } },
+        ],
+      },
+    ]);
+    expect(multiHit.map((w) => w.textId)).toEqual(['a', 'b', 'c']);
+    expect(multiHit[0]!.time!).toBeGreaterThan(0.5);
+    expect(multiHit[0]!.time!).toBeLessThan(1.0);
+    expect(multiHit[1]!.time!).toBeGreaterThan(multiHit[0]!.time!);
+    expect(multiHit[2]!.time!).toBeGreaterThan(multiHit[1]!.time!);
+
+    const clearLane = lintForegroundOverText([
+      { type: 'create', itemType: 'text', properties: { name: 'a', content: 'ALPHA', fontSize: 20 }, position: [300, 300] },
+      { type: 'create', itemType: 'circle', position: [100, 220], properties: { name: 'runner', radius: 10, fillColor: '#fff', zIndex: 5 } },
+      { type: 'keyframe_animate', itemId: 'runner', keyframes: [{ time: 0, properties: { x: 100, y: 220 } }, { time: 2, properties: { x: 500, y: 220 } }] },
+    ]);
+    expect(clearLane).toEqual([]);
+
+    const hiddenSpan = lintForegroundOverText([
+      { type: 'create', itemType: 'text', properties: { name: 'a', content: 'ALPHA', fontSize: 20 }, position: [300, 300] },
+      { type: 'create', itemType: 'circle', position: [100, 300], properties: { name: 'runner', radius: 10, fillColor: '#fff', zIndex: 5 } },
+      { type: 'keyframe_animate', itemId: 'runner', keyframes: [{ time: 0, properties: { x: 100, y: 300, opacity: 0 } }, { time: 2, properties: { x: 500, y: 300, opacity: 1 } }] },
+    ]);
+    expect(hiddenSpan).toEqual([]);
+  });
+
+  it('collectBatchRiggingWarnings warns on repeated move_root calls without mutating ops', () => {
+    const ops = [
+      { type: 'rigging', action: 'move_root', skeletonId: '$sk0', keyframes: [{ t: 0, x: 10, y: 20 }] },
+      { type: 'rigging', action: 'move_root', skeletonId: '$sk0', keyframes: [{ t: 1, x: 30, y: 40 }] },
+      { type: 'rigging', action: 'move_root', skeletonId: '$sk1', keyframes: [{ t: 0, x: 0, y: 0 }] },
+    ];
+    const warns = collectBatchRiggingWarnings(ops);
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.code).toBe('move_root_overwritten');
+    expect(warns[0]!.skeletonId).toBe('$sk0');
+    expect(warns[0]!.count).toBe(2);
+    expect(ops).toHaveLength(3);
+    expect(collectBatchRiggingWarnings([ops[0]!, ops[2]!])).toEqual([]);
+  });
+
+  it('codeGenerator warns on unknown top-level render_limbs keys and lists live skeletons when missing', () => {
+    const badRlCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'rigging', action: 'render_limbs', skeletonId: 'skeleton_1', color: '#ff0000', limbs: [{ bones: ['torso'] }] } as any,
+      ],
+    });
+    expect(badRlCode).toContain('render_limbs_unknown_keys');
+    expect(badRlCode).toContain('R.renderLimbs(__skId, {})');
+    expect(badRlCode).toContain('live skeletons:');
+    expect(badRlCode).toContain('use "$sk0"');
+
+    const okRlCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'rigging', action: 'render_limbs', skeletonId: '$sk0', style: { color: '#ffffff' } } as any,
+      ],
+    });
+    expect(okRlCode).not.toContain('render_limbs_unknown_keys');
+  });
+
+  it('buildOcclusionNotice returns factual notice only for occlusion warnings', () => {
+    expect(buildOcclusionNotice([{ code: 'TEXT_LOW_CONTRAST', itemId: 't1' }])).toBeUndefined();
+    const notice = buildOcclusionNotice([
+      { code: 'FOREGROUND_OVER_TEXT', itemId: 'dot', textId: 'lbl1', time: 1.234 },
+      { code: 'PATH_OCCLUDED', itemId: 'card', pathId: 'line1', time: null },
+    ]);
+    expect(notice).toBeDefined();
+    expect(notice).toContain('if unintended');
+    expect(notice).toContain('FOREGROUND_OVER_TEXT dot→lbl1@1.23s');
+    expect(notice).toContain('PATH_OCCLUDED card→line1');
   });
 });
