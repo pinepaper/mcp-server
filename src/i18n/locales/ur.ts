@@ -304,15 +304,96 @@ export const ur: TranslationKeys = {
       },
     },
     // Diagram Tools
-    pinepaper_create_diagram_shape: { name: 'ڈایاگرام شکل بنائیں', description: '' },
-    pinepaper_connect: { name: 'آئٹمز جوڑیں', description: '' },
-    pinepaper_connect_ports: { name: 'پورٹس جوڑیں', description: '' },
-    pinepaper_add_ports: { name: 'پورٹس شامل کریں', description: '' },
-    pinepaper_auto_layout: { name: 'خودکار ترتیب', description: '' },
-    pinepaper_get_diagram_shapes: { name: 'ڈایاگرام شکلیں حاصل کریں', description: '' },
-    pinepaper_update_connector: { name: 'کنیکٹر اپ ڈیٹ کریں', description: '' },
-    pinepaper_remove_connector: { name: 'کنیکٹر ہٹائیں', description: '' },
-    pinepaper_diagram_mode: { name: 'ڈایاگرام موڈ', description: '' },
+    pinepaper_create_diagram_shape: {
+      name: 'ڈایاگرام شکل بنائیں',
+      description: 'فلو چارٹ، UML اور نیٹ ورک ڈایاگرام کے لیے کینوس پر ڈایاگرام شکل بنائیں۔',
+      params: {
+        shapeType: 'بنانے کے لیے ڈایاگرام شکل کی قسم',
+        position: 'کینوس پر پوزیشن',
+        width: 'شکل کی چوڑائی پکسلز میں',
+        height: 'شکل کی اونچائی پکسلز میں',
+        label: 'شکل کے اندر ٹیکسٹ لیبل',
+        style: 'بصری اسٹائل کے اختیارات',
+      },
+    },
+    pinepaper_connect: {
+      name: 'آئٹمز جوڑیں',
+      description: 'ڈایاگرام شکلوں کے درمیان لکیریں یا تیر کھینچنے کے لیے دو آئٹمز کو اسمارٹ کنیکٹر سے جوڑیں۔',
+      params: {
+        sourceItemId: 'ماخذ آئٹم کی رجسٹری ID',
+        targetItemId: 'ہدف آئٹم کی رجسٹری ID',
+        routing: 'کنیکٹر راؤٹنگ اسٹائل (orthogonal, direct, curved)',
+        lineColor: 'لکیر کا رنگ',
+        lineWidth: 'لکیر کی موٹائی پکسلز میں',
+        lineStyle: 'لکیر کا انداز (solid, dashed, dotted)',
+        headStyle: 'ہدف پر تیر کے سرے کا انداز',
+        tailStyle: 'ماخذ پر تیر کا انداز',
+        label: 'کنیکٹر پر ٹیکسٹ لیبل',
+      },
+    },
+    pinepaper_connect_ports: {
+      name: 'پورٹس جوڑیں',
+      description: 'درست کنٹرول کے لیے دو مخصوص پورٹس کو آپس میں جوڑیں۔',
+      params: {
+        sourceItemId: 'ماخذ آئٹم کی رجسٹری ID',
+        sourcePort: 'ماخذ آئٹم پر پورٹ کی پوزیشن',
+        targetItemId: 'ہدف آئٹم کی رجسٹری ID',
+        targetPort: 'ہدف آئٹم پر پورٹ کی پوزیشن',
+        config: 'کنیکٹر کنفیگریشن کے اختیارات',
+      },
+    },
+    pinepaper_add_ports: {
+      name: 'پورٹس شامل کریں',
+      description: 'کنیکٹرز کو منسلک کرنے کے لیے موجودہ آئٹم پر کنکشن پورٹس شامل کریں۔',
+      params: {
+        itemId: 'جس آئٹم میں پورٹس شامل کرنی ہیں اس کی رجسٹری ID',
+        portType: 'پورٹ کنفیگریشن کی قسم',
+        ports: 'کسٹم پورٹ کی تعریفیں',
+        count: 'پاتھ کی قسم کے لیے پورٹس کی تعداد',
+      },
+    },
+    pinepaper_auto_layout: {
+      name: 'خودکار ترتیب',
+      description: 'لے آؤٹ الگورتھم کا استعمال کرتے ہوئے ڈایاگرام آئٹمز کو خودکار طور پر ترتیب دیں۔',
+      params: {
+        layoutType: 'استعمال کرنے کے لیے لے آؤٹ الگورتھم',
+        itemIds: 'ترتیب دینے کے لیے مخصوص آئٹمز',
+        options: 'لے آؤٹ کے مخصوص اختیارات',
+      },
+    },
+    pinepaper_get_diagram_shapes: {
+      name: 'ڈایاگرام شکلیں حاصل کریں',
+      description: 'دستیاب ڈایاگرام شکلوں اور ان کی خصوصیات کی فہرست حاصل کریں۔',
+      params: {
+        category: 'زمرے کے لحاظ سے فلٹر کریں (flowchart, uml, network, basic)',
+      },
+    },
+    pinepaper_update_connector: {
+      name: 'کنیکٹر اپ ڈیٹ کریں',
+      description: 'موجودہ کنیکٹر کا اسٹائل یا لیبل اپ ڈیٹ کریں۔',
+      params: {
+        connectorId: 'اپ ڈیٹ کرنے کے لیے کنیکٹر کی ID',
+        style: 'اپ ڈیٹ کرنے کے لیے اسٹائل خصوصیات',
+        label: 'نیا لیبل ٹیکسٹ',
+        labelPosition: 'پاتھ پر لیبل کی پوزیشن (0-1)',
+      },
+    },
+    pinepaper_remove_connector: {
+      name: 'کنیکٹر ہٹائیں',
+      description: 'کینوس سے کنیکٹر ہٹائیں۔',
+      params: {
+        connectorId: 'ہٹانے کے لیے کنیکٹر کی ID',
+      },
+    },
+    pinepaper_diagram_mode: {
+      name: 'ڈایاگرام موڈ',
+      description: 'انٹرایکٹو ایڈیٹنگ کے لیے ڈایاگرام موڈ کنٹرول کریں (activate, deactivate, toggle, setMode)۔',
+      params: {
+        action: 'انجام دینے کے لیے کارروائی',
+        mode: 'ٹول موڈ (setMode کے لیے)',
+        shapeType: 'شیپ موڈ کے لیے شکل کی قسم',
+      },
+    },
   },
 
   errors: {

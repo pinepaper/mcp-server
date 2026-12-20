@@ -304,15 +304,96 @@ NOTAÐU ÞEGAR:
       },
     },
     // Diagram Tools
-    pinepaper_create_diagram_shape: { name: 'Búa til línuritsform', description: '' },
-    pinepaper_connect: { name: 'Tengja hluti', description: '' },
-    pinepaper_connect_ports: { name: 'Tengja höfn', description: '' },
-    pinepaper_add_ports: { name: 'Bæta við höfnum', description: '' },
-    pinepaper_auto_layout: { name: 'Sjálfvirk uppröðun', description: '' },
-    pinepaper_get_diagram_shapes: { name: 'Sækja línuritsform', description: '' },
-    pinepaper_update_connector: { name: 'Uppfæra tengi', description: '' },
-    pinepaper_remove_connector: { name: 'Fjarlægja tengi', description: '' },
-    pinepaper_diagram_mode: { name: 'Línuritsstilling', description: '' },
+    pinepaper_create_diagram_shape: {
+      name: 'Búa til línuritsform',
+      description: 'Búa til línuritsform á striga fyrir flæðirit, UML-rit og netrit.',
+      params: {
+        shapeType: 'Tegund línuritsforms sem á að búa til',
+        position: 'Staðsetning á striga',
+        width: 'Breidd forms í dílum',
+        height: 'Hæð forms í dílum',
+        label: 'Textamerking inni í formi',
+        style: 'Sjónrænir stílvarmöguleikar',
+      },
+    },
+    pinepaper_connect: {
+      name: 'Tengja hluti',
+      description: 'Tengja tvo hluti með snjalltengi til að teikna línur eða örvar á milli línuritsforma.',
+      params: {
+        sourceItemId: 'Skráningar-ID upprunahlutar',
+        targetItemId: 'Skráningar-ID markhlutar',
+        routing: 'Leiða-stíll tengis (orthogonal, direct, curved)',
+        lineColor: 'Litur línu',
+        lineWidth: 'Breidd línu í dílum',
+        lineStyle: 'Línustíll (solid, dashed, dotted)',
+        headStyle: 'Stíll örvaodds við markhlut',
+        tailStyle: 'Stíll örvarenda við upprunahlut',
+        label: 'Textamerking á tengi',
+      },
+    },
+    pinepaper_connect_ports: {
+      name: 'Tengja höfn',
+      description: 'Tengja tvö tiltekin tengihöfn á hlutum fyrir nákvæma stýringu.',
+      params: {
+        sourceItemId: 'Skráningar-ID upprunahlutar',
+        sourcePort: 'Staðsetning tengihafnar á upprunahlut',
+        targetItemId: 'Skráningar-ID markhlutar',
+        targetPort: 'Staðsetning tengihafnar á markhlut',
+        config: 'Stillingarmöguleikar tengis',
+      },
+    },
+    pinepaper_add_ports: {
+      name: 'Bæta við höfnum',
+      description: 'Bæta tengihöfnum við núverandi hlut sem festipunktar fyrir tengi.',
+      params: {
+        itemId: 'Skráningar-ID hlutar sem fær höfn',
+        portType: 'Tegund hafnastillingar',
+        ports: 'Sérsniðnar hafnaskilgreiningar',
+        count: 'Fjöldi hafna fyrir slóðategund',
+      },
+    },
+    pinepaper_auto_layout: {
+      name: 'Sjálfvirk uppröðun',
+      description: 'Raða línuritshlutum sjálfkrafa með uppröðunaralgrími.',
+      params: {
+        layoutType: 'Uppröðunaralgrím sem á að nota',
+        itemIds: 'Tilteknir hlutir sem á að raða',
+        options: 'Stillingar fyrir uppröðun',
+      },
+    },
+    pinepaper_get_diagram_shapes: {
+      name: 'Sækja línuritsform',
+      description: 'Sækja lista yfir tiltæk línuritsform og eiginleika þeirra.',
+      params: {
+        category: 'Sía eftir flokki (flowchart, uml, network, basic)',
+      },
+    },
+    pinepaper_update_connector: {
+      name: 'Uppfæra tengi',
+      description: 'Uppfæra stíl eða textamerkingu á núverandi tengi.',
+      params: {
+        connectorId: 'ID tengis sem á að uppfæra',
+        style: 'Stíleiginleikar sem á að uppfæra',
+        label: 'Nýr merkingartexti',
+        labelPosition: 'Staðsetning merkingar á slóð (0-1)',
+      },
+    },
+    pinepaper_remove_connector: {
+      name: 'Fjarlægja tengi',
+      description: 'Fjarlægja tengi af striga.',
+      params: {
+        connectorId: 'ID tengis sem á að fjarlægja',
+      },
+    },
+    pinepaper_diagram_mode: {
+      name: 'Línuritsstilling',
+      description: 'Stýra línuritsstillingu fyrir gagnvirka klippingu (activate, deactivate, toggle, setMode).',
+      params: {
+        action: 'Aðgerð sem á að framkvæma',
+        mode: 'Tólstilling (fyrir setMode)',
+        shapeType: 'Tegund forms fyrir formstillingu',
+      },
+    },
   },
 
   errors: {
