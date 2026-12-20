@@ -1170,6 +1170,20 @@ if (item && item.data) {
   if (num(properties.scaleY) !== undefined) createScale.scaleY = num(properties.scaleY);
   const hasCreateScale = Object.keys(createScale).length > 0;
   const SCALE_KEYS = ['scale', 'scaleX', 'scaleY'];
+  // TRIM AT CREATE. create() does not read trimStart / trimEnd / trimOffset, so a path created
+  // trimmed (e.g. trimEnd: 0 for draw-on) would draw full length and emit ignored_properties.
+  // Strip them from app.create() params and apply via app.modifyItem right after create.
+  const createTrim: { trimStart?: number; trimEnd?: number; trimOffset?: number } = {};
+  const trimNum = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : undefined;
+  for (const tk of ['trimStart', 'trimEnd', 'trimOffset'] as const) {
+    const tv = trimNum(properties[tk]);
+    if (tv !== undefined) {
+      createTrim[tk] = tv;
+      delete params[tk];
+    }
+  }
+  const hasCreateTrim = Object.keys(createTrim).length > 0;
+  const TRIM_KEYS = ['trimStart', 'trimEnd', 'trimOffset'];
   // VISIBLE AT CREATE. create() does not read visible, so a shape made hidden (a morph target, a reveal) would be
   // drawn. A boolean is applied to the item right after create.
   const createVisible = typeof properties.visible === 'boolean' ? properties.visible : undefined;
@@ -1177,7 +1191,7 @@ if (item && item.data) {
   // read them, so they are applied to the item's shadowOffset right after create, merged with a shadowOffset pair if one is also given.
   const finiteOf = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : undefined;
   const createShadowX = finiteOf(properties.shadowOffsetX), createShadowY = finiteOf(properties.shadowOffsetY);
-  const ignored = Object.keys(properties).filter((k) => !(k === 'shadowOffsetX' && createShadowX !== undefined) && !(k === 'shadowOffsetY' && createShadowY !== undefined)).filter((k) => !(k === 'visible' && createVisible !== undefined)).filter((k) => !(hasCreateScale && SCALE_KEYS.includes(k) && num(properties[k]) !== undefined)).filter((k) => itemType === 'text'
+  const ignored = Object.keys(properties).filter((k) => !(k === 'shadowOffsetX' && createShadowX !== undefined) && !(k === 'shadowOffsetY' && createShadowY !== undefined)).filter((k) => !(k === 'visible' && createVisible !== undefined)).filter((k) => !(hasCreateScale && SCALE_KEYS.includes(k) && num(properties[k]) !== undefined)).filter((k) => !(hasCreateTrim && TRIM_KEYS.includes(k) && trimNum(properties[k]) !== undefined)).filter((k) => itemType === 'text'
     ? (!CREATE_KNOWN_KEYS.has(k) && !textOnly(k) && !(DIRECTION_KEYS as readonly string[]).includes(k))
       || (k === 'letterSpacing' && letterSpacingCss(properties[k]) === undefined)
     : !CREATE_KNOWN_KEYS.has(k) || textOnly(k))
@@ -1275,6 +1289,12 @@ const __scale = (function(it) {
   const s = it.scaling || { x: 1, y: 1 };
   return { applied: true, x: s.x, y: s.y };
 })(item);`;
+  }
+  if (hasCreateTrim) {
+    code += `
+if (item && item.data && typeof app.modifyItem === 'function') {
+  app.modifyItem(item.data.registryId, ${jsLiteral(createTrim)});
+}`;
   }
 
   if (itemType === 'text') code += emitTextStyle('item', properties);
