@@ -671,6 +671,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       if (fChanged) op.params = fparams;
     }
     if (type === 'create') {
+      const isText = typeof op.itemType === 'string' && op.itemType.toLowerCase() === 'text';
       const isLine = typeof op.itemType === 'string' && op.itemType.toLowerCase() === 'line';
       if (isLine) {
         if (!normalizeLineSvgCoords(op, at) && isObj(op.properties)) {
@@ -686,6 +687,19 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         delete op[k];
         renamed.push(`${at}.${k} → properties.${k}`);
         changed = true;
+      }
+      if (isText) {
+        if (props.content === undefined && typeof props.text === 'string') {
+          props.content = props.text;
+          delete props.text;
+          renamed.push(`${at}.properties.text → properties.content`);
+          changed = true;
+        } else if (props.content === undefined && typeof op.text === 'string') {
+          props.content = op.text;
+          delete op.text;
+          renamed.push(`${at}.text → properties.content`);
+          changed = true;
+        }
       }
       if (normalizePropertyAliases(props, `${at}.properties`)) changed = true;
       if (changed) op.properties = props;
@@ -772,6 +786,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       op.keyframes = expandMixedScaleInTrack(normalizeTrackArray(op.keyframes, `${at}.keyframes`), `${at}.keyframes`);
     }
     if (type === 'create_many') {
+      const isTextMany = typeof op.itemType === 'string' && op.itemType.toLowerCase() === 'text';
       const props: Op = isObj(op.properties) ? { ...op.properties } : {};
       let cmChanged = false;
       for (const k of Object.keys(op)) {
@@ -780,6 +795,19 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         delete op[k];
         renamed.push(`${at}.${k} → properties.${k}`);
         cmChanged = true;
+      }
+      if (isTextMany) {
+        if (props.content === undefined && typeof props.text === 'string') {
+          props.content = props.text;
+          delete props.text;
+          renamed.push(`${at}.properties.text → properties.content`);
+          cmChanged = true;
+        } else if (props.content === undefined && typeof op.text === 'string') {
+          props.content = op.text;
+          delete op.text;
+          renamed.push(`${at}.text → properties.content`);
+          cmChanged = true;
+        }
       }
       if (normalizePropertyAliases(props, `${at}.properties`)) cmChanged = true;
       if (cmChanged) {
@@ -796,9 +824,21 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           if (!isObj(rawIt)) return rawIt;
           const it: Op = { ...rawIt };
           normalizePropertyAliases(it, `${at}.items[${ii}]`);
+          if (isTextMany && it.content === undefined && typeof it.text === 'string') {
+            it.content = it.text;
+            delete it.text;
+            renamed.push(`${at}.items[${ii}].text → content`);
+          }
           if (isObj(it.properties)) {
             const pCopy: Op = { ...it.properties };
-            if (normalizePropertyAliases(pCopy, `${at}.items[${ii}].properties`)) it.properties = pCopy;
+            let pChanged = normalizePropertyAliases(pCopy, `${at}.items[${ii}].properties`);
+            if (isTextMany && pCopy.content === undefined && typeof pCopy.text === 'string') {
+              pCopy.content = pCopy.text;
+              delete pCopy.text;
+              renamed.push(`${at}.items[${ii}].properties.text → properties.content`);
+              pChanged = true;
+            }
+            if (pChanged) it.properties = pCopy;
           }
           if (isLineMany) {
             if (!normalizeLineSvgCoords(it, `${at}.items[${ii}]`, it) && isObj(it.properties)) {
@@ -865,6 +905,43 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     return [op];
   });
   return renamed.length || dropped.length ? { args: { ...args, operations }, renamed, dropped } : { args, renamed, dropped };
+}
+
+export interface BatchRiggingWarning {
+  code: 'move_root_overwritten';
+  skeletonId: string;
+  count: number;
+  message: string;
+}
+
+/**
+ * Pure advisory check mirroring engine replace semantics for rigging root tracks.
+ * Never mutates or merges operations.
+ */
+export function collectBatchRiggingWarnings(
+  operations: ReadonlyArray<Record<string, unknown>>,
+): BatchRiggingWarning[] {
+  const counts = new Map<string, number>();
+  for (const op of operations) {
+    if (!isObj(op)) continue;
+    if (op.type !== 'rigging' || op.action !== 'move_root') continue;
+    const rawId = typeof op.skeletonId === 'string' && op.skeletonId.trim()
+      ? op.skeletonId.trim()
+      : (typeof op.skeleton === 'string' && op.skeleton.trim() ? op.skeleton.trim() : '$sk0');
+    counts.set(rawId, (counts.get(rawId) ?? 0) + 1);
+  }
+  const warnings: BatchRiggingWarning[] = [];
+  for (const [skeletonId, count] of counts.entries()) {
+    if (count > 1) {
+      warnings.push({
+        code: 'move_root_overwritten',
+        skeletonId,
+        count,
+        message: `move_root was called ${count} times for ${skeletonId}; each call replaces the previous root track — pass all [{t,x,y}] keyframes in one move_root call.`,
+      });
+    }
+  }
+  return warnings;
 }
 
 /** The same rule for the other tools that take a relation's parameters from the caller. */

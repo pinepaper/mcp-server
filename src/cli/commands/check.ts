@@ -10,8 +10,8 @@ import { buildCapabilityReport, type CapabilityReport, type ExportTarget } from 
 import { confineManifestPath } from '../safe-path.js';
 import { detectBatchPropertyTypos, detectBatchRelationOptionViolations, validateBatchVocabulary } from '../../ontology/hints.js';
 import { BatchMacroError, batchPreflightView, expandBatchMacros } from '../../tools/batch-macros.js';
-import { compactRenamedArguments, normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
-import { lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
+import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
 import { PATTERN_KINDS } from '../../tools/engine-lists.js';
 import { batchOpIgnoredPaths, CUSTOM_RELATION_NAMES, handleToolCall, normalizeBatchEasingAliases } from '../../tools/handlers.js';
 import { normalizeBatchDashAliases, normalizeBatchLineAliases } from '../../types/code-generator.js';
@@ -226,6 +226,9 @@ export function runOfflineChecks(input: ResolvedSceneInput, opts: OfflineCheckOp
     }
     for (const w of lintForegroundOverText(expanded)) {
       findings.push({ stage: 'offline', severity: 'warning', path: w.itemId, message: `[${w.code}] ${w.message}` });
+    }
+    for (const w of collectBatchRiggingWarnings(expanded)) {
+      findings.push({ stage: 'offline', severity: 'warning', path: w.skeletonId, message: `[${w.code}] ${w.message}` });
     }
   } catch (e) {
     findings.push({
@@ -450,6 +453,12 @@ export const checkCommand: CliCommand = {
     const errors = findings.filter((f) => f.severity === 'error');
     const warnings = findings.filter((f) => f.severity === 'warning');
     const suggestions = findings.filter((f) => f.severity === 'suggestion');
+    const actionRequired = buildOcclusionNotice(
+      warnings.map((w) => {
+        const m = /^\[(FOREGROUND_OVER_TEXT|TEXT_OCCLUDED|PATH_OCCLUDED)\]\s*/.exec(w.message);
+        return m ? { code: m[1], itemId: w.path, message: w.message } : w;
+      }),
+    );
     const ok = errors.length === 0;
 
     if (parsed.json) {
@@ -462,6 +471,7 @@ export const checkCommand: CliCommand = {
         warningCount: warnings.length,
         suggestionCount: suggestions.length,
         findings,
+        ...(actionRequired ? { actionRequired } : {}),
         ...(capabilityReport ? { capabilityReport } : {}),
         ...(mediaAvSync ? { mediaAvSync } : {}),
         ...(liveValidate ? { validate: liveValidate } : {}),
@@ -479,6 +489,7 @@ export const checkCommand: CliCommand = {
       const loc = f.path ? `${f.path}: ` : '';
       console.log(formatCheckLine(f.severity === 'error' ? 'FAIL' : f.severity === 'suggestion' ? 'INFO' : 'WARN', f.stage, `${loc}${f.message}`));
     }
+    if (actionRequired) console.error(`\nNotice: ${actionRequired}`);
     return ok ? 0 : 1;
   },
 };

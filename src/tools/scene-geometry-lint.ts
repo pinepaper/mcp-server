@@ -77,6 +77,15 @@ interface ShapeSample {
   y: number;
 }
 
+interface ShapeSegment {
+  t0: number;
+  t1: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 interface ShapeItem {
   id: string;
   itemType: string;
@@ -85,6 +94,61 @@ interface ShapeItem {
   rx: number;
   ry: number;
   samples: ShapeSample[];
+  segments: ShapeSegment[];
+}
+
+/**
+ * Exact Liang-Barsky slab intersection test between a linear segment and an axis-aligned box.
+ * Returns the earliest entry parameter u in [0, 1], or null if disjoint.
+ */
+function segmentIntersectsAABB(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+): number | null {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let tMin = 0;
+  let tMax = 1;
+  const eps = 1e-6;
+
+  if (Math.abs(dx) < eps) {
+    if (x0 <= minX || x0 >= maxX) return null;
+  } else {
+    let tx1 = (minX - x0) / dx;
+    let tx2 = (maxX - x0) / dx;
+    if (tx1 > tx2) {
+      const tmp = tx1;
+      tx1 = tx2;
+      tx2 = tmp;
+    }
+    if (tx1 > tMin) tMin = tx1;
+    if (tx2 < tMax) tMax = tx2;
+    if (tMin >= tMax - eps) return null;
+  }
+
+  if (Math.abs(dy) < eps) {
+    if (y0 <= minY || y0 >= maxY) return null;
+  } else {
+    let ty1 = (minY - y0) / dy;
+    let ty2 = (maxY - y0) / dy;
+    if (ty1 > ty2) {
+      const tmp = ty1;
+      ty1 = ty2;
+      ty2 = tmp;
+    }
+    if (ty1 > tMin) tMin = ty1;
+    if (ty2 < tMax) tMax = ty2;
+    if (tMin >= tMax - eps) return null;
+  }
+
+  if (tMin > 1 || tMax < 0 || tMin >= tMax - eps) return null;
+  return Math.max(0, Math.min(1, tMin));
 }
 
 interface PathItem {
@@ -247,7 +311,7 @@ export function lintForegroundOverText(
         const zIndex = numOrUndef(props.zIndex ?? op.zIndex) ?? 0;
 
         if (itemType === 'text') {
-          const rawContent = String(props.content ?? op.content ?? '').trim();
+          const rawContent = String(props.content ?? props.text ?? op.content ?? op.text ?? '').trim();
           if (!rawContent) continue;
           const fontSize = Math.max(8, numOrUndef(props.fontSize ?? op.fontSize) ?? 24);
           const w = Math.max(24, rawContent.length * fontSize * 0.52) * 0.85;
@@ -281,7 +345,7 @@ export function lintForegroundOverText(
           const ry = radius !== undefined ? Math.abs(radius) : (height !== undefined ? Math.abs(height) / 2 : rx);
           // Skip full-frame backdrop/scrim overlays.
           if (rx * 2 >= 900 && ry * 2 >= 500) continue;
-          const item: ShapeItem = { id, itemType, zIndex, order: i, rx, ry, samples: [{ t: null, x: xy.x, y: xy.y }] };
+          const item: ShapeItem = { id, itemType, zIndex, order: i, rx, ry, samples: [{ t: null, x: xy.x, y: xy.y }], segments: [] };
           shapes.set(id, item);
           shapeLastXY.set(id, { x: xy.x, y: xy.y });
           if (Array.isArray(op.keyframes)) {
@@ -330,18 +394,34 @@ export function lintForegroundOverText(
         if (seen.has(key)) continue;
         const padX = Math.min(shape.rx, 24);
         const padY = Math.min(shape.ry, 18);
-        const hit = shape.samples.find(
-          (s) => Math.abs(s.x - text.cx) < text.halfW + padX && Math.abs(s.y - text.cy) < text.halfH + padY,
+        const minX = text.cx - (text.halfW + padX);
+        const maxX = text.cx + (text.halfW + padX);
+        const minY = text.cy - (text.halfH + padY);
+        const maxY = text.cy + (text.halfH + padY);
+        let hitTime: number | null | undefined;
+        const pointHit = shape.samples.find(
+          (s) => s.x > minX && s.x < maxX && s.y > minY && s.y < maxY,
         );
-        if (!hit) continue;
+        if (pointHit) {
+          hitTime = pointHit.t;
+        } else {
+          for (const seg of shape.segments) {
+            const u = segmentIntersectsAABB(seg.x0, seg.y0, seg.x1, seg.y1, minX, maxX, minY, maxY);
+            if (u !== null) {
+              hitTime = seg.t0 + u * (seg.t1 - seg.t0);
+              break;
+            }
+          }
+        }
+        if (hitTime === undefined) continue;
         seen.add(key);
-        const at = hit.t !== null ? ` at t=${Math.round(hit.t * 100) / 100}s` : '';
+        const at = hitTime !== null ? ` at t=${Math.round(hitTime * 100) / 100}s` : '';
         warnings.push({
           code: 'FOREGROUND_OVER_TEXT',
           severity: 'warning',
           itemId: shape.id,
           textId: text.id,
-          time: hit.t,
+          time: hitTime,
           message: `"${shape.id}" is drawn above text "${text.label}" and overlaps it${at}; lower its zIndex or route it clear of the text.`,
         });
         if (warnings.length >= MAX_WARNINGS) return warnings;
@@ -380,10 +460,38 @@ export function lintForegroundOverText(
   }
 }
 
+const OCCLUSION_CODES = new Set(['FOREGROUND_OVER_TEXT', 'TEXT_OCCLUDED', 'PATH_OCCLUDED']);
+
+/**
+ * Build a concise, factual notice summarizing occlusion warnings without forcing retry loops
+ * when an overlap is intentional (e.g., cursor/highlight overlays).
+ */
+export function buildOcclusionNotice(warnings: ReadonlyArray<unknown>): string | undefined {
+  const occ: Array<Record<string, unknown>> = [];
+  for (const raw of warnings) {
+    if (!isObj(raw)) continue;
+    const code = typeof raw.code === 'string' ? raw.code : '';
+    if (OCCLUSION_CODES.has(code)) occ.push(raw);
+  }
+  if (occ.length === 0) return undefined;
+  const samples: string[] = [];
+  for (const w of occ.slice(0, 4)) {
+    const code = String(w.code);
+    const id = typeof w.itemId === 'string' ? w.itemId : (Array.isArray(w.items) && typeof w.items[0] === 'string' ? w.items[0] : 'item');
+    const target = typeof w.textId === 'string'
+      ? `→${w.textId}`
+      : (typeof w.pathId === 'string' ? `→${w.pathId}` : (typeof w.occludedBy === 'string' ? `←${w.occludedBy}` : ''));
+    const t = typeof w.time === 'number' && Number.isFinite(w.time) ? `@${Math.round(w.time * 100) / 100}s` : '';
+    samples.push(`${code} ${id}${target}${t}`);
+  }
+  return `${occ.length} occlusion overlap(s) detected (${samples.join('; ')}); if unintended, lower the overlapping shape/connector zIndex behind opaque containers or route clear of text.`;
+}
+
 function appendKeyframeSamples(shape: ShapeItem, kfs: unknown[], fallback: { x: number; y: number }): void {
   let prevX = fallback.x;
   let prevY = fallback.y;
   let prevT: number | null = null;
+  let prevOpacity: number | undefined;
   for (const raw of kfs) {
     if (!isObj(raw)) continue;
     const t = numOrUndef(raw.time ?? raw.t) ?? null;
@@ -391,19 +499,18 @@ function appendKeyframeSamples(shape: ShapeItem, kfs: unknown[], fallback: { x: 
     const opVal = numOrUndef(props.opacity);
     const x = numOrUndef(props.x) ?? prevX;
     const y = numOrUndef(props.y) ?? prevY;
-    if (opVal !== undefined && opVal === 0) {
-      prevX = x;
-      prevY = y;
-      prevT = t;
-      continue;
+    const hidden = opVal !== undefined && opVal === 0;
+    const prevHidden = prevOpacity !== undefined && prevOpacity === 0;
+    if (prevT !== null && t !== null && (x !== prevX || y !== prevY) && !hidden && !prevHidden) {
+      shape.segments.push({ t0: prevT, t1: t, x0: prevX, y0: prevY, x1: x, y1: y });
     }
-    if (prevT !== null && t !== null && (x !== prevX || y !== prevY)) {
-      shape.samples.push({ t: (prevT + t) / 2, x: (prevX + x) / 2, y: (prevY + y) / 2 });
+    if (!hidden) {
+      shape.samples.push({ t, x, y });
     }
-    shape.samples.push({ t, x, y });
     prevX = x;
     prevY = y;
     prevT = t;
+    if (opVal !== undefined) prevOpacity = opVal;
   }
 }
 
@@ -417,23 +524,23 @@ function appendColumnarSamples(shape: ShapeItem, keys: Op, fallback: { x: number
   let prevX = fallback.x;
   let prevY = fallback.y;
   let prevT: number | null = null;
+  let prevOpacity: number | undefined;
   for (let i = 0; i < n; i++) {
     const t = numOrUndef(times[i]) ?? null;
     const x = numOrUndef(xs[i]) ?? prevX;
     const y = numOrUndef(ys[i]) ?? prevY;
     const opVal = numOrUndef(ops[i]);
-    if (opVal !== undefined && opVal === 0) {
-      prevX = x;
-      prevY = y;
-      prevT = t;
-      continue;
+    const hidden = opVal !== undefined && opVal === 0;
+    const prevHidden = prevOpacity !== undefined && prevOpacity === 0;
+    if (prevT !== null && t !== null && (x !== prevX || y !== prevY) && !hidden && !prevHidden) {
+      shape.segments.push({ t0: prevT, t1: t, x0: prevX, y0: prevY, x1: x, y1: y });
     }
-    if (prevT !== null && t !== null && (x !== prevX || y !== prevY)) {
-      shape.samples.push({ t: (prevT + t) / 2, x: (prevX + x) / 2, y: (prevY + y) / 2 });
+    if (!hidden) {
+      shape.samples.push({ t, x, y });
     }
-    shape.samples.push({ t, x, y });
     prevX = x;
     prevY = y;
     prevT = t;
+    if (opVal !== undefined) prevOpacity = opVal;
   }
 }
