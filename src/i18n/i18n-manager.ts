@@ -2,7 +2,7 @@
  * i18n Manager
  *
  * Handles internationalization for the PinePaper MCP Server.
- * Supports all 41 locales from PinePaper Studio.
+ * Supports all 51 locales from PinePaper Studio.
  */
 
 import {
@@ -55,6 +55,7 @@ const LOCALE_MODULES: Record<SupportedLocale, () => Promise<Record<string, unkno
   'id': () => import('./locales/id.js'),
   'ms': () => import('./locales/ms.js'),
   'tl': () => import('./locales/tl.js'),
+  'fil': () => import('./locales/fil.js'),
   'hi': () => import('./locales/hi.js'),
   'bn': () => import('./locales/bn.js'),
   'ta': () => import('./locales/ta.js'),
@@ -64,6 +65,7 @@ const LOCALE_MODULES: Record<SupportedLocale, () => Promise<Record<string, unkno
   'kn': () => import('./locales/kn.js'),
   'ml': () => import('./locales/ml.js'),
   'pa': () => import('./locales/pa.js'),
+  'ur': () => import('./locales/ur.js'),
   'ar': () => import('./locales/ar.js'),
   'he': () => import('./locales/he.js'),
   'fa': () => import('./locales/fa.js'),
@@ -76,6 +78,14 @@ const LOCALE_MODULES: Record<SupportedLocale, () => Promise<Record<string, unkno
   'el': () => import('./locales/el.js'),
   'hu': () => import('./locales/hu.js'),
   'ro': () => import('./locales/ro.js'),
+  'is': () => import('./locales/is.js'),
+  'chp': () => import('./locales/chp.js'),
+  'cr': () => import('./locales/cr.js'),
+  'crg': () => import('./locales/crg.js'),
+  'iu': () => import('./locales/iu.js'),
+  'mic': () => import('./locales/mic.js'),
+  'moh': () => import('./locales/moh.js'),
+  'oj': () => import('./locales/oj.js'),
 };
 
 // =============================================================================
@@ -237,19 +247,20 @@ export class I18nManager {
 
     // Find first supported locale
     for (const { locale } of locales) {
-      // Exact match
-      if (SUPPORTED_LOCALES.includes(locale as SupportedLocale)) {
-        return locale as SupportedLocale;
+      // Exact match (case-insensitive for tags like 'zh-cn' or 'pt-br')
+      const exact = SUPPORTED_LOCALES.find((l) => l.toLowerCase() === locale.toLowerCase());
+      if (exact) {
+        return exact;
       }
 
       // Language-only match (e.g., 'en-US' -> 'en')
-      const lang = locale.split('-')[0];
+      const lang = locale.split('-')[0].toLowerCase();
       if (SUPPORTED_LOCALES.includes(lang as SupportedLocale)) {
         return lang as SupportedLocale;
       }
 
       // Regional variant match (e.g., 'zh' -> 'zh-CN')
-      const variant = SUPPORTED_LOCALES.find((l) => l.startsWith(lang + '-'));
+      const variant = SUPPORTED_LOCALES.find((l) => l.toLowerCase().startsWith(lang + '-'));
       if (variant) {
         return variant;
       }

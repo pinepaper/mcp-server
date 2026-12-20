@@ -9,6 +9,27 @@
  */
 
 import { TranslationKeys } from '../types.js';
+import { en } from './en.js';
+
+/**
+ * Merge tool overrides onto the English baseline so every locale has complete,
+ * non-empty tool names, descriptions, and parameter descriptions.
+ */
+function mergeTools(overrides?: TranslationKeys['tools']): TranslationKeys['tools'] {
+  const merged: TranslationKeys['tools'] = {};
+  for (const [toolName, enTool] of Object.entries(en.tools)) {
+    const ov = overrides?.[toolName];
+    const params = enTool.params || ov?.params
+      ? { ...(enTool.params ?? {}), ...(ov?.params ?? {}) }
+      : undefined;
+    merged[toolName] = {
+      name: ov?.name?.trim() ? ov.name : enTool.name,
+      description: ov?.description?.trim() ? ov.description : enTool.description,
+      ...(params ? { params } : {}),
+    };
+  }
+  return merged;
+}
 
 /**
  * Creates a base translation with common tool descriptions.
@@ -17,171 +38,7 @@ import { TranslationKeys } from '../types.js';
  */
 export function createBaseTranslation(overrides: Partial<TranslationKeys>): TranslationKeys {
   const base: TranslationKeys = {
-    tools: {
-      // Tool descriptions are intentionally kept in English
-      // for optimal AI/LLM understanding and consistency
-      pinepaper_create_item: {
-        name: overrides.tools?.pinepaper_create_item?.name || 'Create Item',
-        description: `Create an item on the PinePaper canvas.
-
-USE WHEN:
-- User wants to add text, shapes, or graphics to the canvas
-- Creating new visual elements (circles, stars, rectangles, etc.)
-- Starting a new scene or composition
-
-ITEM TYPES:
-- text: Text content with font styling
-- circle: Circular shape with radius
-- star: Star shape with inner/outer radius
-- rectangle: Rectangle with width/height
-- triangle: Triangular shape
-- polygon: Regular polygon with N sides
-- ellipse: Oval shape
-- path: Custom path with segments or SVG data
-- line: Line between two points
-- arc: Curved arc through three points`,
-      },
-      pinepaper_modify_item: {
-        name: overrides.tools?.pinepaper_modify_item?.name || 'Modify Item',
-        description: `Modify an existing item's properties.
-
-USE WHEN:
-- Changing color, size, position of an existing item
-- Updating text content
-- Adjusting styling properties`,
-      },
-      pinepaper_delete_item: {
-        name: overrides.tools?.pinepaper_delete_item?.name || 'Delete Item',
-        description: `Delete an item from the canvas.
-
-USE WHEN:
-- Removing unwanted items
-- Clearing specific elements
-- Cleaning up the scene`,
-      },
-      pinepaper_add_relation: {
-        name: overrides.tools?.pinepaper_add_relation?.name || 'Add Relation',
-        description: `Create a behavior relationship between two items. Relations are the PRIMARY way to add animation in PinePaper.
-
-RELATION TYPES:
-- orbits: Circular motion around target
-- follows: Move toward target with smoothing
-- attached_to: Fixed offset from target
-- maintains_distance: Stay fixed distance from target
-- points_at: Rotate to face target
-- mirrors: Mirror position across axis
-- parallax: Move relative by depth
-- bounds_to: Stay within bounds`,
-      },
-      pinepaper_remove_relation: {
-        name: overrides.tools?.pinepaper_remove_relation?.name || 'Remove Relation',
-        description: 'Remove a relationship between items.',
-      },
-      pinepaper_query_relations: {
-        name: overrides.tools?.pinepaper_query_relations?.name || 'Query Relations',
-        description: 'Query relationships for an item.',
-      },
-      pinepaper_animate: {
-        name: overrides.tools?.pinepaper_animate?.name || 'Animate',
-        description: `Apply a simple LOOP animation to an item.
-
-ANIMATION TYPES: pulse, rotate, bounce, fade, wobble, slide, typewriter`,
-      },
-      pinepaper_keyframe_animate: {
-        name: overrides.tools?.pinepaper_keyframe_animate?.name || 'Keyframe Animation',
-        description: 'Apply keyframe-based animation with precise timing.',
-      },
-      pinepaper_play_timeline: {
-        name: overrides.tools?.pinepaper_play_timeline?.name || 'Play Timeline',
-        description: 'Control keyframe animation playback.',
-      },
-      pinepaper_execute_generator: {
-        name: overrides.tools?.pinepaper_execute_generator?.name || 'Execute Generator',
-        description: 'Execute a background generator to create procedural patterns.',
-      },
-      pinepaper_list_generators: {
-        name: overrides.tools?.pinepaper_list_generators?.name || 'List Generators',
-        description: 'Get a list of all available background generators.',
-      },
-      pinepaper_apply_effect: {
-        name: overrides.tools?.pinepaper_apply_effect?.name || 'Apply Effect',
-        description: 'Apply a visual effect to an item.',
-      },
-      pinepaper_get_items: {
-        name: overrides.tools?.pinepaper_get_items?.name || 'Get Items',
-        description: 'Get all or filtered items from the canvas.',
-      },
-      pinepaper_get_relation_stats: {
-        name: overrides.tools?.pinepaper_get_relation_stats?.name || 'Get Relation Stats',
-        description: 'Get statistics about active relations in the scene.',
-      },
-      pinepaper_set_background_color: {
-        name: overrides.tools?.pinepaper_set_background_color?.name || 'Set Background Color',
-        description: 'Set the canvas background color.',
-      },
-      pinepaper_set_canvas_size: {
-        name: overrides.tools?.pinepaper_set_canvas_size?.name || 'Set Canvas Size',
-        description: 'Change the canvas dimensions.',
-      },
-      pinepaper_export_svg: {
-        name: overrides.tools?.pinepaper_export_svg?.name || 'Export SVG',
-        description: 'Export the scene as animated SVG.',
-      },
-      pinepaper_export_training_data: {
-        name: overrides.tools?.pinepaper_export_training_data?.name || 'Export Training Data',
-        description: 'Export relation data as training pairs for LLM fine-tuning.',
-      },
-
-      // Diagram Tools
-      pinepaper_create_diagram_shape: {
-        name: overrides.tools?.pinepaper_create_diagram_shape?.name || 'Create Diagram Shape',
-        description: `Create a diagram shape on the canvas. Shapes for flowcharts, UML, network diagrams.
-
-SHAPE TYPES:
-- Flowchart: process, decision, terminal, data, document, database, preparation
-- UML: uml-class, uml-usecase, uml-actor
-- Network: cloud, server
-- Basic: rectangle, circle, triangle, star`,
-      },
-      pinepaper_connect: {
-        name: overrides.tools?.pinepaper_connect?.name || 'Connect Items',
-        description: `Connect two items with a smart connector. Draw lines/arrows between diagram shapes.
-
-ROUTING: orthogonal (right-angle), direct (straight), curved`,
-      },
-      pinepaper_connect_ports: {
-        name: overrides.tools?.pinepaper_connect_ports?.name || 'Connect Specific Ports',
-        description: 'Connect two specific ports on items with precise control.',
-      },
-      pinepaper_add_ports: {
-        name: overrides.tools?.pinepaper_add_ports?.name || 'Add Ports to Item',
-        description: 'Add connection ports to an existing item. Ports are anchor points for connectors.',
-      },
-      pinepaper_auto_layout: {
-        name: overrides.tools?.pinepaper_auto_layout?.name || 'Auto Layout',
-        description: `Automatically arrange diagram items using a layout algorithm.
-
-LAYOUTS: hierarchical, force-directed, tree, radial, grid`,
-      },
-      pinepaper_get_diagram_shapes: {
-        name: overrides.tools?.pinepaper_get_diagram_shapes?.name || 'Get Diagram Shapes',
-        description: 'Get a list of available diagram shapes with their properties.',
-      },
-      pinepaper_update_connector: {
-        name: overrides.tools?.pinepaper_update_connector?.name || 'Update Connector',
-        description: 'Update the style or label of an existing connector.',
-      },
-      pinepaper_remove_connector: {
-        name: overrides.tools?.pinepaper_remove_connector?.name || 'Remove Connector',
-        description: 'Remove a connector from the canvas.',
-      },
-      pinepaper_diagram_mode: {
-        name: overrides.tools?.pinepaper_diagram_mode?.name || 'Diagram Mode',
-        description: `Control the diagram mode for interactive editing.
-
-ACTIONS: activate, deactivate, toggle, setMode`,
-      },
-    },
+    tools: mergeTools(overrides.tools),
 
     errors: {
       itemNotFound: overrides.errors?.itemNotFound || 'Item not found: {{itemId}}',

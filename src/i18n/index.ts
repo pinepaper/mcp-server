@@ -2,7 +2,7 @@
  * i18n Module
  *
  * Internationalization support for PinePaper MCP Server.
- * Supports 41 locales matching PinePaper Studio.
+ * Supports 51 locales matching PinePaper Studio.
  */
 
 export * from './types.js';

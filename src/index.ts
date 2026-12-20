@@ -7,7 +7,7 @@
  * 1. Local (stdio): For Claude Desktop and local AI agents
  * 2. Cloud (SSE/HTTP): For cloud-hosted premium features (future)
  *
- * Supports i18n for 41 locales matching PinePaper Studio.
+ * Supports i18n for 51 locales matching PinePaper Studio.
  */
 
 import { Server } from './mcp/index.js';

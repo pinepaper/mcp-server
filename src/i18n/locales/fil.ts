@@ -304,15 +304,96 @@ GAMITIN KAPAG:
       },
     },
     // Diagram Tools
-    pinepaper_create_diagram_shape: { name: 'Lumikha ng hugis ng dayagram', description: '' },
-    pinepaper_connect: { name: 'Ikonekta ang mga item', description: '' },
-    pinepaper_connect_ports: { name: 'Ikonekta ang mga port', description: '' },
-    pinepaper_add_ports: { name: 'Magdagdag ng mga port', description: '' },
-    pinepaper_auto_layout: { name: 'Auto na layout', description: '' },
-    pinepaper_get_diagram_shapes: { name: 'Kunin ang mga hugis ng dayagram', description: '' },
-    pinepaper_update_connector: { name: 'I-update ang connector', description: '' },
-    pinepaper_remove_connector: { name: 'Alisin ang connector', description: '' },
-    pinepaper_diagram_mode: { name: 'Mode ng dayagram', description: '' },
+    pinepaper_create_diagram_shape: {
+      name: 'Lumikha ng hugis ng dayagram',
+      description: 'Lumikha ng hugis ng dayagram sa canvas para sa mga flowchart, UML, at network diagram.',
+      params: {
+        shapeType: 'Uri ng hugis ng dayagram na lilikhain',
+        position: 'Posisyon sa canvas',
+        width: 'Lapad ng hugis sa pixels',
+        height: 'Taas ng hugis sa pixels',
+        label: 'Label na teksto sa loob ng hugis',
+        style: 'Mga opsyon sa biswal na estilo',
+      },
+    },
+    pinepaper_connect: {
+      name: 'Ikonekta ang mga item',
+      description: 'Ikonekta ang dalawang item gamit ang smart connector upang gumuhit ng mga linya o palaso.',
+      params: {
+        sourceItemId: 'Registry ID ng pinagmulang item',
+        targetItemId: 'Registry ID ng target na item',
+        routing: 'Estilo ng ruta ng connector (orthogonal, direct, curved)',
+        lineColor: 'Kulay ng linya',
+        lineWidth: 'Kapal ng linya sa pixels',
+        lineStyle: 'Estilo ng linya (solid, dashed, dotted)',
+        headStyle: 'Estilo ng ulo ng palaso sa target',
+        tailStyle: 'Estilo ng palaso sa pinagmulan',
+        label: 'Label na teksto sa connector',
+      },
+    },
+    pinepaper_connect_ports: {
+      name: 'Ikonekta ang mga port',
+      description: 'Ikonekta ang dalawang partikular na port sa mga item para sa eksaktong kontrol.',
+      params: {
+        sourceItemId: 'Registry ID ng pinagmulang item',
+        sourcePort: 'Posisyon ng port sa pinagmulang item',
+        targetItemId: 'Registry ID ng target na item',
+        targetPort: 'Posisyon ng port sa target na item',
+        config: 'Mga opsyon sa configuration ng connector',
+      },
+    },
+    pinepaper_add_ports: {
+      name: 'Magdagdag ng mga port',
+      description: 'Magdagdag ng mga connection port sa isang umiiral na item bilang anchor ng mga connector.',
+      params: {
+        itemId: 'Registry ID ng item na lalagyan ng mga port',
+        portType: 'Uri ng configuration ng port',
+        ports: 'Mga custom na depinisyon ng port',
+        count: 'Bilang ng mga port para sa path type',
+      },
+    },
+    pinepaper_auto_layout: {
+      name: 'Auto na layout',
+      description: 'Awtomatikong ayusin ang mga item ng dayagram gamit ang algorithm ng layout.',
+      params: {
+        layoutType: 'Algorithm ng layout na gagamitin',
+        itemIds: 'Mga partikular na item na aayusin',
+        options: 'Mga opsyon na partikular sa layout',
+      },
+    },
+    pinepaper_get_diagram_shapes: {
+      name: 'Kunin ang mga hugis ng dayagram',
+      description: 'Kumuha ng listahan ng mga magagamit na hugis ng dayagram at ng kanilang mga katangian.',
+      params: {
+        category: 'I-filter ayon sa kategorya (flowchart, uml, network, basic)',
+      },
+    },
+    pinepaper_update_connector: {
+      name: 'I-update ang connector',
+      description: 'I-update ang estilo o label ng isang umiiral na connector.',
+      params: {
+        connectorId: 'ID ng connector na ia-update',
+        style: 'Mga katangian ng estilo na ia-update',
+        label: 'Bagong teksto ng label',
+        labelPosition: 'Posisyon ng label sa kahabaan ng path (0-1)',
+      },
+    },
+    pinepaper_remove_connector: {
+      name: 'Alisin ang connector',
+      description: 'Alisin ang isang connector mula sa canvas.',
+      params: {
+        connectorId: 'ID ng connector na aalisin',
+      },
+    },
+    pinepaper_diagram_mode: {
+      name: 'Mode ng dayagram',
+      description: 'Kontrolin ang diagram mode para sa interactive na pag-edit (activate, deactivate, toggle, setMode).',
+      params: {
+        action: 'Aksyon na isasagawa',
+        mode: 'Tool mode (para sa aksyong setMode)',
+        shapeType: 'Uri ng hugis para sa shape mode',
+      },
+    },
   },
 
   errors: {
