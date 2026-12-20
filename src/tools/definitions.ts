@@ -8761,7 +8761,7 @@ BEATS run one after another: [{ at, verb, ...params }]. Positions are the actor'
 - enter { from (edge), to? }: slides in from an edge with an overshoot.   exit { edge }: a small anticipation, then away off that edge.
 Each verb has a default duration; pass duration to change it.
 
-WHAT IT RETURNS: keyframes written, the duration, and where the actor ends (and whether that is on screen). Beats that overlap, an unknown verb, or roll / fly without a destination are refused by name.
+WHAT IT RETURNS: keyframes written, the duration, and where the actor ends (and whether that is on screen). Beats that overlap inside one call, an unknown verb, or roll / fly without a destination are refused by name. A cross-call overlap merges with a warning by default (1.7.7 behavior); pass onOverlap: "refuse" to reject overlapping calls without changing the track.
 
 ACTORS: a shape, a group, an imported SVG character, a photo cut-out — anything with one transform. Its own scale and rotation are kept (a beat squashes relative to them). A figure placed by pinepaper_character is several parts with their own tracks and no single transform, so choreograph its parts' group only if you grouped a STATIC figure; otherwise direct it with character beats.
 
@@ -8775,6 +8775,7 @@ EXAMPLE — a ball comes to life and crosses the frame:
       type: 'object',
       properties: {
         itemId: { type: 'string', description: 'The actor (any item with one transform).' },
+        onOverlap: { type: 'string', enum: ['merge', 'refuse'], description: 'Cross-call track overlap handling: "merge" (default, warns) or "refuse" (rejects without changing the track).' },
         sound: { description: "true, or {pop?, whoosh?, contact?, shake? (catalogue name or false), gain? 0..1}: a sound on every pop, launch, landing and shake.", oneOf: [{ type: 'boolean' }, { type: 'object', additionalProperties: true }] },
         beats: {
           type: 'array',

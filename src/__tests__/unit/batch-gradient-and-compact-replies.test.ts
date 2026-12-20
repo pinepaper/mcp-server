@@ -716,7 +716,7 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
       connected: true,
       executeCode: async (code: string) => {
         executedCodes.push(code);
-        if (code.includes('agent_clear') || code.includes('clearCanvas')) {
+        if (!code.includes('// Batch execute') && (code.includes('agent_clear') || code.includes('clearCanvas'))) {
           return { success: true, result: { cleared: true } };
         }
         if (code.includes('exportVideo') || code.includes('exportForPlatform') || code.includes('quickExport')) {
@@ -762,7 +762,8 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
     expect(parsed.result.export?.success).toBe(true);
     expect(parsed.result.export?.format).toBe('mp4');
     expect(parsed.result.export?.filePath?.endsWith('/single_call_out.mp4')).toBe(true);
-    expect(executedCodes.length).toBeGreaterThanOrEqual(3);
+    expect(executedCodes.length).toBeGreaterThanOrEqual(2);
+    expect(executedCodes.some((c) => c.includes('// Batch execute') && c.includes('app.clearCanvas()'))).toBe(true);
   });
 
   it('normalizeBatchDashAliases rewrites strokeDashArray/strokeDashOffset to dashArray/dashOffset across ops while leaving explicit keys untouched', () => {
@@ -882,7 +883,7 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
       connected: true,
       connect: async () => undefined,
       executeCode: async (code: string) => {
-        if (code.includes('agent_clear') || code.includes('clearCanvas')) {
+        if (!code.includes('// Batch execute') && (code.includes('agent_clear') || code.includes('clearCanvas'))) {
           return { success: true, result: { cleared: true } };
         }
         if (code.includes('exportVideo') || code.includes('exportForPlatform') || code.includes('quickExport')) {

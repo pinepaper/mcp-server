@@ -243,11 +243,19 @@ describe('choreograph gap-glide, cross-call flush handoff, overlap guard & timin
     expect(at4001.properties.x).toBeLessThan(0);
   });
 
-  it('refuses cross-call overlapping beats without stranding the actor', () => {
+  it('merges cross-call overlapping beats by default with a warning (1.7.7 behavior)', () => {
+    const app = fakeApp();
+    expect(run({ itemId: 'item_1', beats: [{ at: 0, verb: 'hop', duration: 1, to: [600, 760] }] }, app).success).toBe(true);
+    const overlap = run({ itemId: 'item_1', beats: [{ at: 0.5, verb: 'squash' }] }, app);
+    expect(overlap.success).toBe(true);
+    expect(Array.isArray(overlap.warnings) && overlap.warnings.some((w: string) => w.includes('overlapping the existing track') && w.includes('onOverlap: "refuse"'))).toBe(true);
+  });
+
+  it('refuses cross-call overlapping beats when onOverlap is "refuse"', () => {
     const app = fakeApp();
     expect(run({ itemId: 'item_1', beats: [{ at: 0, verb: 'hop', duration: 1, to: [600, 760] }] }, app).success).toBe(true);
     const countBefore = app.item.data.keyframes.length;
-    const overlap = run({ itemId: 'item_1', beats: [{ at: 0.5, verb: 'squash' }] }, app);
+    const overlap = run({ itemId: 'item_1', beats: [{ at: 0.5, verb: 'squash' }], onOverlap: 'refuse' }, app);
     expect(overlap.success).toBe(false);
     expect(overlap.error).toContain('overlapping the existing track');
     expect(app.item.data.keyframes.length).toBe(countBefore);

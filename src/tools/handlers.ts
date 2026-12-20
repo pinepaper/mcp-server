@@ -8,6 +8,7 @@
 
 import { SCENE_MOTION_PROBE_JS, frozenOutputCheck } from './frozen-output.js';
 import { dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
+import { findBadItemRefs } from '../cli/batch-refs.js';
 import { nestedIgnoredPaths } from './nested-ignored.js';
 import {
   CRAFT_FRAME_JS,
@@ -5646,10 +5647,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         input.operations = normalizedOps as typeof input.operations;
         const batchOperations = normalizedOps;
         const execMode = options.executionMode ?? getExecutionMode();
-        if (input.clearCanvas === true && execMode !== 'code' && options.executeInBrowser) {
-          const clearRes = await handleToolCall('pinepaper_clear_canvas', {}, options);
-          if (clearRes.isError) return clearRes;
-        }
+        const isBrowserClearPending = input.clearCanvas === true && execMode !== 'code' && options.executeInBrowser && !options.deferred;
 
         // Ontology preflight — catch typos in itemType/relationType/
         // effectType/generatorName before generating JS, so the LLM gets a
@@ -5747,6 +5745,16 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (e instanceof BatchMacroError) return errorResult(ErrorCodes.VALIDATION_ERROR, e.message, {}, { toolName: 'pinepaper_agent_batch_execute' });
           throw e;
         }
+        if (!input.skipValidation) {
+          const badRefs = findBadItemRefs(expanded as ReadonlyArray<Record<string, unknown>>);
+          if (badRefs.length > 0) {
+            return errorResult(
+              ErrorCodes.VALIDATION_ERROR,
+              `Batch preflight rejected ${badRefs.length} invalid reference${badRefs.length > 1 ? 's' : ''}; nothing was run: ${badRefs.map((b) => `${b.path}: ${b.message}`).join(' ')}`,
+              badRefs,
+            );
+          }
+        }
         // A timeline op compiles on the server: a tween it cannot honour is refused by name here, before the canvas is
         // touched (skipValidation does not bypass it — there is nothing to send for a tween that did not compile).
         if (expanded.some((op) => op.type === 'timeline')) {
@@ -5839,10 +5847,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             }
           }
         }
-        const rawBatchCode = codeGenerator.generateAgentBatchExecute(input);
-        const code = input.clearCanvas === true && execMode === 'code'
-          ? `app.clearCanvas();\n${rawBatchCode}`
-          : rawBatchCode;
+        if (isBrowserClearPending) {
+          const controller = options.browserController || getBrowserController();
+          if (controller.connected && typeof (controller as { reloadIfStale?: unknown }).reloadIfStale === 'function') {
+            try { await (controller as unknown as { reloadIfStale(): Promise<unknown> }).reloadIfStale(); } catch { /* ignore */ }
+          }
+        }
+        const code = codeGenerator.generateAgentBatchExecute(input);
         const description = `Batch executed ${batchOperations.length} operations${input.atomic !== false ? ' (atomic)' : ''}`
           + (expanded.length !== batchOperations.length ? ` (${expanded.length} after expanding ring / grid / orbit / stagger / create_many)` : '');
 
@@ -5893,12 +5904,56 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   'relationId', 'sourceId', 'targetId', 'relationType', 'patternId',
                   'created', 'count', 'updated',
                   'groupId', 'groupName', 'itemCount',
+                  'action', 'skeletonId', 'ref', 'boneId', 'name', 'chainId', 'poseId',
+                  'shapeKeyId', 'time', 'keys', 'groundY', 'targetItemId', 'sockets',
                 ]);
                 const trackEcho = new Set(['replaced', 'previousKeys', 'appended', 'count', 'keyframeCount', 'note']);
                 const noteCounts = new Map<string, number>();
                 const warningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
                 const fontsLoaded = new Set<string>();
                 const kept: Array<{ success?: boolean; result?: unknown }> = [];
+                const rigSkeletons = new Map<string, { ref?: string; skeletonId: string; sockets?: Record<string, string> }>();
+                const rigBones: Record<string, Record<string, string>> = {};
+                const rigChains: Array<{ skeletonId: string; chainId: string; targetItemId?: string }> = [];
+                const rigPoses: Array<{ skeletonId: string; poseId: string }> = [];
+                const rigShapeKeys: Array<{ skeletonId: string; shapeKeyId: string }> = [];
+                let sawRigging = false;
+                const recordRigging = (resObj: Record<string, unknown>) => {
+                  const act = typeof resObj.action === 'string' ? resObj.action : '';
+                  const skId = typeof resObj.skeletonId === 'string' ? resObj.skeletonId : '';
+                  if (!act || !skId) return;
+                  if (act === 'create_skeleton') {
+                    sawRigging = true;
+                    const cur = rigSkeletons.get(skId) ?? { skeletonId: skId };
+                    if (typeof resObj.ref === 'string') cur.ref = resObj.ref;
+                    rigSkeletons.set(skId, cur);
+                  } else if (act === 'render_limbs') {
+                    sawRigging = true;
+                    const cur = rigSkeletons.get(skId) ?? { skeletonId: skId };
+                    if (resObj.sockets && typeof resObj.sockets === 'object' && !Array.isArray(resObj.sockets)) {
+                      cur.sockets = resObj.sockets as Record<string, string>;
+                    }
+                    rigSkeletons.set(skId, cur);
+                  } else if (act === 'add_bone' && typeof resObj.boneId === 'string') {
+                    sawRigging = true;
+                    const bKey = typeof resObj.name === 'string' && resObj.name ? resObj.name : resObj.boneId;
+                    if (!rigBones[skId]) rigBones[skId] = {};
+                    rigBones[skId][bKey] = resObj.boneId;
+                  } else if ((act === 'create_ik_chain' || act === 'plants_on' || act === 'reaches_for') && typeof resObj.chainId === 'string') {
+                    sawRigging = true;
+                    rigChains.push({
+                      skeletonId: skId,
+                      chainId: resObj.chainId,
+                      ...(typeof resObj.targetItemId === 'string' ? { targetItemId: resObj.targetItemId } : {}),
+                    });
+                  } else if (act === 'save_pose' && typeof resObj.poseId === 'string') {
+                    sawRigging = true;
+                    rigPoses.push({ skeletonId: skId, poseId: resObj.poseId });
+                  } else if (act === 'save_shape_key' && typeof resObj.shapeKeyId === 'string') {
+                    sawRigging = true;
+                    rigShapeKeys.push({ skeletonId: skId, shapeKeyId: resObj.shapeKeyId });
+                  }
+                };
                 const pushNote = (msg: string) => noteCounts.set(msg, (noteCounts.get(msg) ?? 0) + 1);
                 const pushWarning = (w: unknown, fallbackItemId?: unknown) => {
                   const wObj = w && typeof w === 'object' ? (w as Record<string, unknown>) : null;
@@ -5926,6 +5981,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   const resObj = e.result as Record<string, unknown>;
                   const nonEchoKeys = Object.keys(resObj).filter((k) => !echo.has(k));
                   if (nonEchoKeys.length === 0) {
+                    recordRigging(resObj);
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
@@ -5976,10 +6032,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   if (Array.isArray(resObj.warnings)) {
                     for (const w of resObj.warnings) pushWarning(w, resObj.itemId);
                   }
+                  recordRigging(resObj);
                 }
                 const resRecord = obj.result as Record<string, unknown>;
                 let batchReplyChanged = false;
-                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0) {
+                if (kept.length < results.length || noteCounts.size > 0 || warningGroups.size > 0 || fontsLoaded.size > 0 || sawRigging) {
                   resRecord.results = kept;
                   resRecord.resultsOmitted = results.length - kept.length;
                   if (noteCounts.size > 0) {
@@ -5995,6 +6052,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (fontsLoaded.size > 0) {
                     resRecord.fontsLoaded = [...fontsLoaded];
+                  }
+                  if (sawRigging) {
+                    const rigSummary: Record<string, unknown> = {};
+                    if (rigSkeletons.size > 0) rigSummary.skeletons = [...rigSkeletons.values()];
+                    if (Object.keys(rigBones).length > 0) rigSummary.bones = rigBones;
+                    if (rigChains.length > 0) rigSummary.chains = rigChains;
+                    if (rigPoses.length > 0) rigSummary.poses = rigPoses;
+                    if (rigShapeKeys.length > 0) rigSummary.shapeKeys = rigShapeKeys;
+                    resRecord.rigging = rigSummary;
                   }
                   batchReplyChanged = true;
                 }
