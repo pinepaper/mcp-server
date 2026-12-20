@@ -446,4 +446,75 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(JSON.stringify(parsed.error.details.result.warnings)).toContain('kept warn');
     expect(JSON.stringify(parsed.error.details.result.warnings)).toContain('nested warn');
   });
+
+  test('batch rigging/rig codegen awaits ensureRigging, converts degrees, resolves $sk0/bone names, warns on pivot without anchor, and accepts zIndex keyframes', async () => {
+    const { AgentBatchOperationSchema } = await import('../../types/schemas.js');
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'rig', action: 'create_skeleton', name: 'hero', rootPosition: [640, 380] },
+        { type: 'rig', action: 'add_bone', skeletonId: '$sk0', name: 'upperArm', length: 70, angle: 90 },
+        { type: 'create', itemType: 'rectangle', position: [640, 380], width: 16, height: 70, pivot: 'top', name: 'arm' },
+        { type: 'create', itemType: 'rectangle', position: [640, 380], width: 16, height: 70, pivot: 'top', anchor: 'top', name: 'anchoredArm' },
+        { type: 'rig', action: 'attach_item', skeletonId: '$sk0', boneId: 'upperArm', itemId: '$0', attachPoint: 1, offset: [0, 4], inheritRotation: false },
+        { type: 'rig', action: 'skin_path', skeletonId: '$sk0', itemId: 'arm', boneIds: ['upperArm'] },
+        { type: 'rig', action: 'create_ik_chain', skeletonId: '$sk0', boneIds: ['upperArm', 'forearm'], solverType: 'two_bone' },
+        { type: 'rig', action: 'set_ik_target', skeletonId: '$sk0', chainId: 'ik_1', targetItemId: 'anchoredArm' },
+        { type: 'rig', action: 'add_pose_keyframe', skeletonId: '$sk0', time: 1, pose: { upperArm: 90 }, easing: 'easeInOut' },
+        { type: 'rig', action: 'move_root', skeletonId: '$sk0', keyframes: [{ t: 0, x: 400, y: 380 }, { t: 2, x: 880, y: 320 }] },
+        { type: 'rig', action: 'add_secondary_motion', skeletonId: '$sk0', boneNames: ['tail1', 'tail2'] },
+        { type: 'keyframe_animate', itemId: 'arm', keyframes: [{ time: 0, properties: { zIndex: 1 } }, { time: 1, properties: { zIndex: 4 } }] },
+      ],
+    });
+    const ops = norm.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.type).toBe('rigging');
+    // Validate every op passes AgentBatchOperationSchema.
+    for (const o of ops) {
+      expect(AgentBatchOperationSchema.safeParse(o).success).toBe(true);
+    }
+    const code = codeGenerator.generateAgentBatchExecute({ operations: ops as never });
+    expect(code).toContain('const __skRefs = []');
+    expect(code).toContain('await app.ensureRigging()');
+    expect(code).toContain('__skRef("$sk0")');
+    expect(code).toContain('"angleDegrees":90');
+    expect(code).toContain('"offset":[0,4]');
+    expect(code).toContain('"inheritRotation":false');
+    expect(code).toContain('R.skinPath(');
+    expect(code).toContain('R.createIKChain(');
+    expect(code).toContain('R.setIKTarget(');
+    expect(code).toContain('__id("anchoredArm")');
+    expect(code).toContain(String(Math.PI / 2).slice(0, 8));
+    expect(code).toContain('const __by = {}, __byName = {};');
+    expect(code).toContain('R.moveRoot(');
+    expect(code).toContain('R.addSecondaryMotion(');
+    expect(code).toContain('"zIndex":4');
+    // Advisory pivot-without-anchor warning emitted on 'arm' only, not on 'anchoredArm'.
+    expect(code.match(/sets rotation pivot only while position remains center/g)?.length).toBe(1);
+
+    // Byte budgets remain strictly within caps.
+    const directTools = applyLane(PINEPAPER_TOOLS as never, DIRECT_TOOL_NAMES, 'direct');
+    const laneTools = applyLane(PINEPAPER_TOOLS as never);
+    expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
+    expect(Buffer.byteLength(JSON.stringify(laneTools), 'utf8')).toBeLessThanOrEqual(21500);
+    expect(Buffer.byteLength(LANE_INSTRUCTIONS + JSON.stringify(LANE_TOOLS), 'utf8')).toBeLessThanOrEqual(21500);
+  });
+
+  test('direct keyframe_animate { id } declares __id, and add_filter refuses name/effect without filterType', () => {
+    const kfCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], properties: { name: 'hero', radius: 15 } },
+        { type: 'keyframe_animate', id: 'hero', keyframes: [{ time: 0, properties: { opacity: 0.2 } }, { time: 1, properties: { opacity: 1 } }] },
+      ] as never,
+    });
+    expect(kfCode).toContain('const __id = function');
+    expect(kfCode).toContain('__id("hero")');
+
+    const filtEff = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'add_filter', effect: 'vignette' } as never],
+    });
+    const filtName = codeGenerator.generateAgentBatchExecute({
+      operations: [{ type: 'add_filter', name: 'vignette' } as never],
+    });
+    expect(filtEff).toContain('add_filter requires filterType');
+    expect(filtName).toContain('add_filter requires filterType');
+  });
 });

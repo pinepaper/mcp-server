@@ -182,4 +182,49 @@ describe('the reply carries what was changed or ignored in its own JSON', () => 
     expect(json.droppedArguments).toBeUndefined();
     expect(json.ignoredArguments).toBeUndefined();
   });
+
+  it('hoists synced top-level relation params while keeping unknown keys ignored', async () => {
+    const out = normalizeBatchOperationNames({
+      operations: [
+        { type: 'rel', relation: 'ribbon_trail', sourceId: 'wrist', targetId: null, color: '#ff8899', maxPoints: 40, taper: true, smooth: true, localOffset: [12, 0] },
+        { type: 'relation', relationType: 'path_wave', sourceId: 'cape', cycles: 3, axis: 'normal', pinStart: true, relationOptions: { cycles: 5 }, bogusKey: 9 },
+      ],
+    });
+    const ops = out.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.type).toBe('relation');
+    expect(ops[0]!.relationOptions).toEqual({ color: '#ff8899', maxPoints: 40, taper: true, smooth: true, localOffset: [12, 0] });
+    expect(out.renamed).toEqual(expect.arrayContaining([
+      'operations[0].color → relationOptions.color',
+      'operations[0].maxPoints → relationOptions.maxPoints',
+      'operations[0].taper → relationOptions.taper',
+      'operations[0].smooth → relationOptions.smooth',
+      'operations[0].localOffset → relationOptions.localOffset',
+      'operations[1].axis → relationOptions.axis',
+      'operations[1].pinStart → relationOptions.pinStart',
+    ]));
+    // Explicit relationOptions wins on conflict and unknown key is NOT hoisted.
+    expect((ops[1]!.relationOptions as Record<string, unknown>).cycles).toBe(5);
+    expect((ops[1]!.relationOptions as Record<string, unknown>).bogusKey).toBeUndefined();
+    expect(ops[1]!.bogusKey).toBe(9);
+  });
+
+  it('hoists strictly from RELATION_PARAM_KEYS[relationType] (orbits rejects name/duration/color) and maps keyframe_animate id -> itemId', () => {
+    const out = normalizeBatchOperationNames({
+      operations: [
+        { type: 'relation', relationType: 'orbits', sourceId: 'moon', targetId: 'earth', radius: 90, name: 'x', duration: 3, color: '#ffffff' },
+        { type: 'keyframe_animate', id: 'hero', keyframes: [{ time: 0, properties: { opacity: 0 } }] },
+        { type: 'add_filter', effect: 'vignette' },
+        { type: 'add_filter', name: 'vignette' },
+      ],
+    });
+    const ops = out.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.relationOptions).toEqual({ radius: 90 });
+    expect(ops[0]!.name).toBe('x');
+    expect(ops[0]!.duration).toBe(3);
+    expect(ops[0]!.color).toBe('#ffffff');
+    expect(ops[1]!.itemId).toBe('hero');
+    expect(ops[1]!.id).toBeUndefined();
+    expect(ops[2]!.filterType).toBeUndefined();
+    expect(ops[3]!.filterType).toBeUndefined();
+  });
 });

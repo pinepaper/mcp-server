@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD 9fc7544b7b29656948fdf70bc7a37df34ed0a659
- * sha256:    a94bb430c09effabcda521c2a60c6b9671c99ddef7d3ef6b1b901005ac74c436   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit HEAD c7628c8daf12509da7fc948afc07ff23c5056324
+ * sha256:    4494eadb7ea3fdbdfd1effa64a2d0cafe71ee1346a3cc5c23f87857f77246c82   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1828 names, from FxTool/js/PinePaper.js. */
+/** 1830 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -571,6 +571,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _syncFlipRotationOffset: 'method',
   _syncPatterns: 'method',
   _syncRenderHooks: 'method',
+  _syncZIndexSiblings: 'method',
   _takeOffTrackMattes: 'method',
   _teardownStaticCache: 'method',
   _templateContainerRecord: 'method',
@@ -637,6 +638,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _writeRasterPixels: 'method',
   _writeTrimDash: 'method',
   _zoomClusterHidden: 'property',
+  _zOrderSeq: 'property',
   a11yAuditor: 'bootstrap',
   a11yShadowTree: 'bootstrap',
   a11yStudioUI: 'bootstrap',

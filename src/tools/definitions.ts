@@ -3602,6 +3602,9 @@ ACTIONS:
 - stop_pose_sequence: { skeletonId } — stops the playing pose sequence; joints go back to their poses / rest. Refused (a no-op, not a fault) when nothing was playing.
 - apply_pose_transition: { skeletonId, transitionName, poseIdMap? ({ transitionPoseName: savedPoseId }) } — plays a named stock transition (walk, run, flap …; list_pose_libraries returns the names). It plays poses BY NAME, so load_pose_library first; poseIdMap is built from list_poses by name when omitted.
 - stop_root_track: { skeletonId } — stops a move_root locomotion track; the figure stays where it is. Refused (a no-op) when no track was running.
+- set_ik_target: { skeletonId, chainId, targetItemId } — bind an IK chain target to a canvas item (id or name).
+- apply_bone_angles: { skeletonId, boneAngles ({ boneIdOrName: angleDeg }) } — apply relative bone angles immediately in degrees.
+- apply_rig_preset: { preset, name?, options? } → { skeletonId, bones, boneMap } — build a preset skeleton (humanoid, quadruped, bird, fish).
 - list_shape_keys: { skeletonId } → { shapeKeys: [{ id, name }], count }
 - load_shape_key: { skeletonId, shapeKeyId, weight? (0..1, default 1) } — blends the attached items toward a shape key saved with save_shape_key.
 
@@ -3609,7 +3612,7 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create_skeleton', 'add_bone', 'attach_item', 'create_ik_chain', 'add_pose_keyframe', 'set_target_path', 'save_pose', 'save_shape_key', 'import_bvh', 'retarget_bvh', 'import_spine', 'list_skeletons', 'list_bones', 'list_pose_libraries', 'load_pose_library', 'list_poses', 'load_pose', 'interpolate_poses', 'play_pose_sequence', 'stop_pose_sequence', 'stitch_poses', 'apply_pose_transition', 'auto_walk', 'auto_breath', 'auto_idle', 'auto_jump', 'move_root', 'stop_root_track', 'add_secondary_motion', 'skin_path', 'bake_animation', 'list_shape_keys', 'load_shape_key'], description: 'Rigging operation' },
+        action: { type: 'string', enum: ['create_skeleton', 'add_bone', 'attach_item', 'create_ik_chain', 'set_ik_target', 'add_pose_keyframe', 'apply_bone_angles', 'apply_rig_preset', 'set_target_path', 'save_pose', 'save_shape_key', 'import_bvh', 'retarget_bvh', 'import_spine', 'list_skeletons', 'list_bones', 'list_pose_libraries', 'load_pose_library', 'list_poses', 'load_pose', 'interpolate_poses', 'play_pose_sequence', 'stop_pose_sequence', 'stitch_poses', 'apply_pose_transition', 'auto_walk', 'auto_breath', 'auto_idle', 'auto_jump', 'move_root', 'stop_root_track', 'add_secondary_motion', 'skin_path', 'bake_animation', 'list_shape_keys', 'load_shape_key'], description: 'Rigging operation' },
         bvhText: { type: 'string', description: 'import_bvh / retarget_bvh: the .bvh file contents.' },
         spineJson: { type: 'string', description: 'import_spine: the Spine JSON export, as a string.' },
         view: { type: 'string', enum: ['side', 'front'], description: 'import_bvh: 3D→2D projection plane. CMU walks read best from the side (default).' },
@@ -3646,6 +3649,11 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
         flexibility: { type: 'number', description: '0 rigid…1 flexible — add_bone.' },
         segments: { type: 'number', description: 'Curve segments (0 auto) — add_bone.' },
         attachPoint: { type: 'number', description: 'Along-bone 0 joint…1 tip (0.5) — attach_item.' },
+        offset: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'Local [dx, dy] offset from bone point — attach_item.' },
+        inheritRotation: { type: 'boolean', description: 'Inherit bone delta rotation (default true) — attach_item.' },
+        targetItemId: { type: 'string', description: 'Target item id or name — set_ik_target.' },
+        preset: { type: 'string', description: 'Rig preset name — apply_rig_preset.' },
+        boneAngles: { type: 'object', additionalProperties: { type: 'number' }, description: '{ boneIdOrName: angleDeg } — apply_bone_angles.' },
         boneIds: { type: 'array', items: { type: 'string' }, description: 'Ordered bone ids (≥2) — create_ik_chain.' },
         solverType: { type: 'string', enum: ['fabrik', 'two_bone', 'ccd'], description: 'IK solver (fabrik) — create_ik_chain.' },
         iterations: { type: 'number', description: 'Solver iterations (10) — create_ik_chain.' },
@@ -9481,7 +9489,7 @@ EXAMPLE — Animated sky scene with timed reveals:
             properties: {
               type: {
                 type: 'string',
-                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern', 'import_image', 'import_svg', 'import_video', 'media'],
+                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many', 'timeline', 'pattern', 'import_image', 'import_svg', 'import_video', 'media', 'rigging'],
                 description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup
@@ -9530,6 +9538,10 @@ EXAMPLE — Animated sky scene with timed reveals:
                     time: { type: 'number' },
                     properties: { type: 'object' },
                     easing: { type: 'string' },
+                    t: { type: 'number' },
+                    x: { type: 'number' },
+                    y: { type: 'number' },
+                    ease: { type: 'string' },
                   },
                 },
                 description: 'For keyframe_animate: [{time, properties, easing}], or send keys instead',
@@ -9573,13 +9585,50 @@ EXAMPLE — Animated sky scene with timed reveals:
               },
               layer: { type: 'string', description: 'For add_filter: optional target layer name/id' },
               namePattern: { type: 'string', description: 'For add_filter: glob matching item names (e.g. "p-*")' },
-              // Timeline & Pattern action
+              // Timeline, Pattern & Rigging action
               action: {
                 type: 'string',
-                enum: ['play', 'stop', 'seek', 'create', 'modify', 'remove'],
-                description: 'For play_timeline (play, stop, seek) or pattern (create, modify, remove; defaults to create)',
+                description: 'For play_timeline (play, stop, seek), pattern (create, modify, remove), or rigging (create_skeleton, add_bone, attach_item, detach_item, skin_path, create_ik_chain, set_ik_target, set_target_path, add_pose_keyframe, apply_bone_angles, play_pose_sequence, move_root, add_secondary_motion, apply_rig_preset, save_pose, load_pose, save_shape_key, load_shape_key, auto_breath, auto_idle, auto_walk, auto_jump)',
               },
-              time: { type: 'number', description: 'For play_timeline seek: time in seconds' },
+              time: { type: 'number', description: 'For play_timeline seek or rigging add_pose_keyframe: time in seconds' },
+              // Rigging fields
+              skeletonId: { type: 'string' },
+              rootPosition: { type: ['object', 'array'] },
+              parentBoneId: { type: 'string' },
+              boneId: { type: 'string' },
+              boneIds: { type: 'array' },
+              boneNames: { type: 'array' },
+              length: { type: 'number' },
+              angle: { type: 'number' },
+              flexibility: { type: 'number' },
+              segments: { type: 'number' },
+              attachPoint: { type: 'number' },
+              offset: { type: 'array' },
+              inheritRotation: { type: 'boolean' },
+              chainId: { type: 'string' },
+              solverType: { type: 'string', enum: ['fabrik', 'two_bone', 'ccd'] },
+              iterations: { type: 'number' },
+              tolerance: { type: 'number' },
+              strength: { type: 'number' },
+              poleVector: { type: ['object', 'array'] },
+              pose: { type: ['string', 'object'] },
+              boneAngles: { type: 'object' },
+              favor: { type: 'number' },
+              breakdown: { type: 'boolean' },
+              curve: { type: 'array' },
+              boneOffsets: { type: 'object' },
+              movingHold: { type: 'boolean' },
+              holdDrift: { type: 'number' },
+              waypoints: { type: 'array' },
+              targetItemId: { type: 'string' },
+              sequence: { type: 'array' },
+              poseId: { type: 'string' },
+              poseIdA: { type: 'string' },
+              poseIdB: { type: 'string' },
+              t: { type: 'number' },
+              shapeKeyId: { type: 'string' },
+              weight: { type: 'number' },
+              options: { type: 'object' },
               // Macros
               count: { type: 'integer', minimum: 1, maximum: 200, description: 'ring: how many items (default 12)' },
               center: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, description: 'ring: the centre {x, y} (default 400, 300)' },
@@ -9838,7 +9887,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         bitrate: { type: 'integer', minimum: 100000, maximum: 200000000, description: 'mp4 / webm: target bits/s, replacing the quality-derived one. The browser encoder treats it as a CEILING; result.video.achievedBitrate is what it produced.' },
         enforceBitrate: { type: 'boolean', description: "mp4 only, with bitrate: make bitrate a hard cap. Forwards browser-side quantizer ceiling probing where supported, and where the server may run the user's own FFmpeg (PINEPAPER_ALLOW_FFMPEG=1, or the Claude Desktop extension, with ffmpeg on PATH) re-encodes an over-cap MP4 with ffmpeg (libx264, audio copied). Elsewhere result.bitrateCap says why not." },
         boundedEffects: { anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['decompose'] }], description: "mp4 / webm: opt-in faster effects/4K rendering (up to ~4-6/255 channel tolerance). true tightens effect buffer bounds to item + shadow reach; 'decompose' also splits blend+shadow into two faster passes. Needs a studio that has it: on one that does not, the export is the ordinary render and fidelity.warnings carries bounded_effects_not_applied." },
-        layerCache: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string', enum: ['exact', 'layers'] }], description: "mp4 / webm: how the studio reuses work between frames. Omit for the default, 'exact': a frame is reused only when provably identical to one already drawn, so frames and frameDigest equal the cache-off export. 'layers': reuses drawn layers and composes them again; faster on some scenes, pixels may differ by a few levels where layers overlap. false: cache off. Used by every page of a parallel or per-scene export. Studio builds that predate it ignore it; result.layerCache.requested is what was asked, not what the studio did." },
+        layerCache: { anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string', enum: ['exact', 'layers'] }], description: "mp4 / webm: frame cache ('exact' default, 'layers' faster, false off); studios that predate it ignore it." },
         minBitrate: { type: 'integer', minimum: 100000, maximum: 200000000, description: 'mp4 / webm: a floor; a miss is a fidelity warning naming the re-encode a delivery spec needs.' },
         bitrateMode: { type: 'string', enum: ['constant', 'variable'], description: "mp4 / webm: 'constant' (the default with broadcast) or 'variable'. A browser H.264 encoder may not hold 'constant' (Chromium's software encoder does not: the file comes out as with 'variable'); the result then says bitrate_not_honoured." },
         quantizer: { type: 'integer', minimum: 0, maximum: 63, description: "mp4 / webm: a fixed quality instead of a bitrate (H.264 0-51, VP9 0-63; lower is better and bigger). A deterministic export already uses one (23 for H.264). Lower it when faint, fine detail (thin low-contrast lines, soft gradients) holds or freezes between frames in the file: the encoder skips blocks it judges unchanged at the default. Not with bitrate, minBitrate, bitrateMode or broadcast. The receipt's video.quantizer says what was used. Where the encoder has no quantizer mode for the codec it is not used, and the result says quantizer_not_applied." },
@@ -9878,7 +9927,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         },
         region: {
           type: 'object',
-          description: 'png / jpg / webp only: export just this part of the canvas (canvas coordinates, x/y = TOP-LEFT) — carousel slices, crops. Output is the region\'s own size unless outputWidth/outputHeight say otherwise; a different aspect is cropped about the region\'s centre (the reply\'s croppedTo says to what), never stretched and never filled from outside the region. SMALL ASSETS (emotes, badges, favicons): design at 2-4x on a canvas of at least 100 px, then export the whole board as a region with the small outputWidth/outputHeight — e.g. a 112x112 canvas, region {x:0, y:0, width:112, height:112, outputWidth:28, outputHeight:28}.',
+          description: 'png / jpg / webp crop region in canvas px ({x,y top-left,width,height,outputWidth?,outputHeight?}).',
           properties: {
             x: { type: 'number' }, y: { type: 'number' },
             width: { type: 'number', exclusiveMinimum: 0 }, height: { type: 'number', exclusiveMinimum: 0 },

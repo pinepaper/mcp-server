@@ -4214,7 +4214,10 @@ async function handleToolCallInner(
 
       case 'pinepaper_rigging': {
         const input = RiggingInputSchema.parse(args);
-        const code = codeGenerator.generateRigging(input);
+        const rawCode = codeGenerator.generateRigging(input);
+        const code = (options.browserController && (options.executeInBrowser ?? true) && (options.executionMode ?? getExecutionMode()) !== 'code')
+          ? `(async function() { if (typeof app.ensureRigging === 'function') await app.ensureRigging(); return await (${rawCode.replace(/^\/\/[^\n]*\n/, '').replace(/;\s*$/, '')}); })();`
+          : rawCode;
         return executeOrGenerate(code, `Rigging: ${input.action}`, options, 'pinepaper_rigging');
       }
 

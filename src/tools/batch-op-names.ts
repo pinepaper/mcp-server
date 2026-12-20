@@ -11,6 +11,8 @@
  * wins when both are given: the other one is left in place, where the ignored-argument check reports it.
  */
 
+import { RELATION_PARAM_KEYS } from './engine-lists.js';
+
 /** Op-level renames: the standalone tool's name → the batch op's name. */
 export const BATCH_OP_RENAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   set_background: Object.freeze({ value: 'backgroundColor', color: 'backgroundColor' }),
@@ -63,18 +65,16 @@ export const COMPACT_OP_TYPE_ALIASES: Readonly<Record<string, string>> = Object.
   img: 'import_image',
   svg: 'import_svg',
   vid: 'import_video',
+  rig: 'rigging',
 });
 
 const TARGET_ALIAS_OPS = new Set(['keyframe_animate', 'modify', 'add_filter', 'apply_effect', 'delete', 'animate', 'apply_mask', 'pattern']);
-const RELATION_FLAT_OPTION_KEYS = new Set([
-  'property', 'prop', 'expression', 'expr', 'formula', 'baseValue', 'base', 'signal',
-  'startTime', 'endTime', 'window', 'autoRemove', 'radius', 'speed', 'direction', 'phase', 'phaseDegrees',
-  'offset', 'offsetX', 'offsetY', 'inherit_rotation', 'inherit_scale', 'pivot', 'parentPivot',
-  'angleOffset', 'rotationOffset', 'offset_angle', 'smoothing', 'strength', 'distance', 'damp',
-  'maxPoints', 'minDistance', 'maxWidth', 'minWidth', 'width', 'taper', 'smooth', 'localOffset',
-  'velocityWidth', 'color', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor',
-  'amplitude', 'frequency', 'wavelength',
+const RELATION_ENVELOPE_KEYS = new Set([
+  'type', 'op', 'relationType', 'relation', 'sourceId', 'source', 'from',
+  'targetId', 'target', 'to', 'relationOptions', 'params', 'options',
+  'update', 'id', 'itemId', '_step',
 ]);
+const UNIVERSAL_RELATION_WINDOW_KEYS = new Set(['startTime', 'endTime', 'window', 'autoRemove']);
 const TIME_EXPR_PROPS = new Set([
   'x', 'y', 'rotation', 'opacity', 'scale', 'scaleX', 'scaleY', 'strokeWidth', 'trimEnd',
 ]);
@@ -150,7 +150,7 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'color', 'fill', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
   'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
   'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
-  'anchor', 'pivot', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
+  'anchor', 'pivot', 'zIndex', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
   'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'visible', 'trimStart', 'trimEnd',
   'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
   'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
@@ -371,11 +371,16 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.keyframes dropped (keys provided)`);
       }
     }
-    // target → itemId alias for action ops
+    // target / id → itemId alias for action ops (pattern keeps its own id).
     if (TARGET_ALIAS_OPS.has(type) && op.target !== undefined && op.itemId === undefined && typeof op.target === 'string') {
       op.itemId = op.target;
       delete op.target;
       renamed.push(`${at}.target → itemId`);
+    }
+    if (type !== 'pattern' && TARGET_ALIAS_OPS.has(type) && op.id !== undefined && op.itemId === undefined && typeof op.id === 'string') {
+      op.itemId = op.id;
+      delete op.id;
+      renamed.push(`${at}.id → itemId`);
     }
     // Auto-normalize create { itemType: 'image'|'gif'|'svg'|'video', src|url|svgString } → import_image/svg/video
     if (type === 'create' && typeof op.itemType === 'string') {
@@ -544,7 +549,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     }
 
     if (type === 'add_filter') {
-      for (const alias of ['filter', 'effect']) {
+      for (const alias of ['filter']) {
         if (op.filterType === undefined && typeof op[alias] === 'string' && op[alias]) {
           op.filterType = op[alias];
           delete op[alias];
@@ -576,14 +581,22 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     }
     if (type === 'relation') {
       const rOpts: Op = isObj(op.relationOptions) ? { ...op.relationOptions } : {};
+      const relType = typeof op.relationType === 'string' ? op.relationType : '';
+      const knownRelParams = relType ? RELATION_PARAM_KEYS[relType] : undefined;
       let rChanged = false;
       for (const k of Object.keys(op)) {
-        if (!RELATION_FLAT_OPTION_KEYS.has(k) || op[k] === undefined) continue;
-        const target = RELATION_OPTION_ALIASES[k] ?? k;
-        if (rOpts[target] === undefined) {
-          rOpts[target] = op[k];
+        if (RELATION_ENVELOPE_KEYS.has(k) || op[k] === undefined) continue;
+        const aliasTarget = RELATION_OPTION_ALIASES[k];
+        const canon = aliasTarget ?? k;
+        const inEngineList = Array.isArray(knownRelParams) && knownRelParams.includes(canon);
+        const isAllowed = inEngineList
+          || UNIVERSAL_RELATION_WINDOW_KEYS.has(k)
+          || (relType === 'time_expression' && TIME_EXPR_PROPS.has(k));
+        if (!isAllowed) continue;
+        if (rOpts[canon] === undefined) {
+          rOpts[canon] = op[k];
           delete op[k];
-          renamed.push(`${at}.${k} → relationOptions.${target}`);
+          renamed.push(`${at}.${k} → relationOptions.${canon}`);
           rChanged = true;
         }
       }

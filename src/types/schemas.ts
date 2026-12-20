@@ -2606,6 +2606,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many',
   'timeline', 'pattern',
   'import_image', 'import_svg', 'import_video', 'media',
+  'rigging',
 ]).describe('Type of batch operation');
 
 /**
@@ -2648,15 +2649,23 @@ export const AgentBatchOperationSchema = z.object({
   height: z.number().min(100).max(16384).optional().describe('Canvas height for set_canvas_size (100-16384)'),
   preset: z.string().optional().describe('Canvas preset for set_canvas_size (e.g. instagram, youtube)'),
   // Keyframe animate fields
-  keyframes: z.array(z.object({
-    time: z.number(),
-    properties: z.record(z.string(), z.unknown()),
-    easing: z.string().optional(),
-    hold: z.boolean().optional(),
-    interpolation: z.string().optional(),
-    leadIn: z.number().optional(),
-    enterDuration: z.number().optional(),
-  }).passthrough()).optional().describe('Keyframes for keyframe_animate [{time, properties, easing, hold?}]'),
+  keyframes: z.array(z.union([
+    z.object({
+      time: z.number(),
+      properties: z.record(z.string(), z.unknown()),
+      easing: z.string().optional(),
+      hold: z.boolean().optional(),
+      interpolation: z.string().optional(),
+      leadIn: z.number().optional(),
+      enterDuration: z.number().optional(),
+    }).passthrough(),
+    z.object({
+      t: z.number(),
+      x: z.number(),
+      y: z.number(),
+      ease: z.string().optional(),
+    }),
+  ])).optional().describe('Keyframes for keyframe_animate [{time, properties, easing, hold?}] or rigging move_root [{t, x, y, ease?}]'),
   duration: z.number().optional().describe('Duration in seconds for keyframe_animate, play_timeline, or create_many'),
   easing: z.string().optional().describe('create_many: default easing for inline motion (default "linear"). keyframe_animate: the easing of every key that names none.'),
   loop: z.boolean().optional().describe('Loop for keyframe_animate, play_timeline, or create_many'),
@@ -2677,8 +2686,46 @@ export const AgentBatchOperationSchema = z.object({
   defaults: z.record(z.string(), z.unknown()).optional().describe('timeline: {ease, duration} for every tween that does not give its own'),
   labels: z.record(z.string(), z.number()).optional().describe('timeline: {name: seconds}, for at: "name" or "name+=0.5"'),
   // Play timeline fields
-  action: z.string().optional().describe('Timeline action for play_timeline (play, stop, seek)'),
-  time: z.number().optional().describe('Seek time for play_timeline'),
+  action: z.string().optional().describe('Action for play_timeline (play, stop, seek) or rigging (create_skeleton, add_bone, attach_item, skin_path, create_ik_chain, set_ik_target, add_pose_keyframe, apply_bone_angles, play_pose_sequence, move_root, add_secondary_motion, etc.)'),
+  time: z.number().optional().describe('Seek time for play_timeline or keyframe time (s) for rigging add_pose_keyframe'),
+  // Rigging operation fields
+  skeletonId: z.string().optional().describe('rigging: skeleton id, name, or $sk0 batch ref'),
+  rootPosition: PositionSchema.optional().describe('rigging create_skeleton: root position {x,y} or [x,y]'),
+  parentBoneId: z.string().optional().describe('rigging add_bone: parent bone id or name'),
+  boneId: z.string().optional().describe('rigging attach_item/detach_item: bone id or name'),
+  boneIds: z.array(z.string()).optional().describe('rigging create_ik_chain/skin_path: ordered bone ids or names'),
+  boneNames: z.array(z.string()).optional().describe('rigging add_secondary_motion: ordered bone names'),
+  length: z.number().positive().optional().describe('rigging add_bone: bone length px'),
+  angle: z.number().optional().describe('rigging add_bone: relative rest angle in degrees'),
+  flexibility: z.number().min(0).max(1).optional().describe('rigging add_bone: 0 rigid .. 1 flexible'),
+  segments: z.union([z.number().int().min(0), z.array(z.unknown())]).optional().describe('rigging add_bone curve segments, or media speed ramp segments'),
+  attachPoint: z.number().min(0).max(1).optional().describe('rigging attach_item: 0=joint .. 1=tip (default 0.5)'),
+  offset: z.tuple([z.number(), z.number()]).optional().describe('rigging attach_item: local [dx, dy] offset from bone point'),
+  inheritRotation: z.boolean().optional().describe('rigging attach_item: inherit bone delta rotation (default true)'),
+  chainId: z.string().optional().describe('rigging set_ik_target/set_target_path: IK chain id'),
+  solverType: z.enum(['fabrik', 'two_bone', 'ccd']).optional().describe('rigging create_ik_chain: IK solver'),
+  iterations: z.number().int().positive().optional().describe('rigging create_ik_chain: solver iterations'),
+  tolerance: z.number().positive().optional().describe('rigging create_ik_chain: solver tolerance px'),
+  strength: z.number().optional().describe('rigging create_ik_chain strength 0..1, or media matte strength'),
+  poleVector: PositionSchema.optional().describe('rigging create_ik_chain: pole vector hint'),
+  pose: z.union([z.string(), z.record(z.string(), z.number())]).optional().describe('rigging add_pose_keyframe: saved pose id or {bone: angleDeg} map'),
+  boneAngles: z.record(z.string(), z.number()).optional().describe('rigging apply_bone_angles: {bone: angleDeg} map'),
+  favor: z.number().min(-1).max(1).optional().describe('rigging add_pose_keyframe: breakdown spacing bias -1..1'),
+  breakdown: z.boolean().optional().describe('rigging add_pose_keyframe: mark breakdown pose'),
+  curve: z.array(z.number()).optional().describe('rigging add_pose_keyframe: cubic-bezier [x1,y1,x2,y2]'),
+  boneOffsets: z.record(z.string(), z.number()).optional().describe('rigging add_pose_keyframe: per-bone lag 0..0.95'),
+  movingHold: z.boolean().optional().describe('rigging add_pose_keyframe: drift held pose'),
+  holdDrift: z.number().optional().describe('rigging add_pose_keyframe: drift fraction'),
+  waypoints: z.array(z.record(z.string(), z.unknown())).optional().describe('rigging set_target_path: waypoints'),
+  targetItemId: z.string().optional().describe('rigging set_ik_target: target item id, name, or $N ref'),
+  sequence: z.array(z.record(z.string(), z.unknown())).optional().describe('rigging play_pose_sequence: pose keys'),
+  poseId: z.string().optional().describe('rigging load_pose: saved pose id'),
+  poseIdA: z.string().optional().describe('rigging interpolate_poses: first pose id'),
+  poseIdB: z.string().optional().describe('rigging interpolate_poses: second pose id'),
+  t: z.number().optional().describe('rigging interpolate_poses: blend 0..1'),
+  shapeKeyId: z.string().optional().describe('rigging load_shape_key: shape key id'),
+  weight: z.number().optional().describe('rigging load_shape_key: blend weight 0..1'),
+  options: z.record(z.string(), z.unknown()).optional().describe('rigging: pass-through options'),
   // The same keyframes by column (batch-macros.ts): checked there, so a malformed one is refused by name.
   keys: z.unknown().optional().describe('keyframe_animate, ring, grid, stagger: the keyframes by column instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. A null means that key does not set that property. time may be {step, count, from?} for evenly spaced keys.'),
   items: z.array(z.unknown()).optional().describe('create_many: [x, y], [x, y, vx, vy] (with duration), or {x, y, vx?, vy?, keys?, …what differs from properties}'),
@@ -2732,12 +2779,10 @@ export const AgentBatchOperationSchema = z.object({
   rate: z.number().positive().optional().describe('media: playback rate'),
   muted: z.boolean().optional().describe('media: mute audio track'),
   volume: z.number().min(0).optional().describe('media: audio volume'),
-  segments: z.array(z.unknown()).optional().describe('media: speed ramp segments'),
   remapTrack: z.array(z.unknown()).optional().describe('media: time remap track'),
   matteItemId: z.string().optional().describe('media: matte item ID'),
   channel: z.string().optional().describe('media: matte channel'),
   invert: z.boolean().optional().describe('media: invert matte'),
-  strength: z.number().optional().describe('media: matte strength'),
   hideMatte: z.boolean().optional().describe('media: hide matte source'),
   live: z.boolean().optional().describe('media: live mode'),
   fromItemId: z.string().optional().describe('media: transition source item'),
@@ -2837,7 +2882,7 @@ export const AgentBatchExecuteInputSchema = z.object({
     // schema (a name the table has, or a cubic-bezier).
     if (op.type === 'create' && Array.isArray(op.keyframes)) {
       op.keyframes.forEach((k, i) => {
-        if (k.easing === undefined) return;
+        if (!('easing' in k) || k.easing === undefined) return;
         const r = KeyframeEasingSchema.safeParse(k.easing);
         if (!r.success) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['keyframes', i, 'easing'], message: r.error.issues[0]?.message ?? `easing ${KEYFRAME_EASING_ERROR}` });
       });
@@ -6251,6 +6296,7 @@ export const RiggingInputSchema = z.object({
     'move_root', 'stop_root_track',
     'add_secondary_motion', 'skin_path', 'bake_animation',
     'list_shape_keys', 'load_shape_key',
+    'set_ik_target', 'apply_bone_angles', 'apply_rig_preset',
   ]).describe('Rigging operation'),
   // ── Pose motion ────────────────────────────────────────────────────────
   poseId: z.string().optional().describe('Saved pose id — load_pose.'),
@@ -6333,6 +6379,11 @@ export const RiggingInputSchema = z.object({
   segments: z.number().int().min(0).optional().describe('Curve segments (0 = auto) — add_bone.'),
   // attach_item
   attachPoint: z.number().min(0).max(1).optional().describe('Position along bone 0=joint…1=tip (default 0.5) — attach_item.'),
+  offset: z.tuple([z.number(), z.number()]).optional().describe('Local [dx, dy] offset from bone attachment point — attach_item.'),
+  inheritRotation: z.boolean().optional().describe('Inherit bone delta rotation (default true) — attach_item.'),
+  targetItemId: z.string().optional().describe('Target canvas item id or name — set_ik_target.'),
+  preset: z.string().optional().describe('Rig preset name (e.g. humanoid, quadruped, bird) — apply_rig_preset.'),
+  boneAngles: z.record(z.string(), z.number()).optional().describe('Inline { boneIdOrName: angleDeg } map — apply_bone_angles.'),
   // create_ik_chain
   boneIds: z.array(z.string()).min(2).optional().describe('Ordered bone ids (≥2) — create_ik_chain.'),
   solverType: z.enum(['fabrik', 'two_bone', 'ccd']).optional().describe('IK solver (default fabrik) — create_ik_chain.'),
@@ -6360,7 +6411,7 @@ export const RiggingInputSchema = z.object({
   loop: z.boolean().optional().describe('Cycle the path — set_target_path.'),
 })
   // Listing ALL skeletons or pose libraries needs no skeleton.
-  .refine((v) => ['create_skeleton', 'import_bvh', 'import_spine', 'list_skeletons', 'list_pose_libraries'].includes(v.action) || !!v.skeletonId, { message: 'this action requires skeletonId', path: ['skeletonId'] })
+  .refine((v) => ['create_skeleton', 'apply_rig_preset', 'import_bvh', 'import_spine', 'list_skeletons', 'list_pose_libraries'].includes(v.action) || !!v.skeletonId, { message: 'this action requires skeletonId', path: ['skeletonId'] })
   .refine((v) => v.action !== 'add_bone' || v.skeletonId != null, { message: 'add_bone requires skeletonId', path: ['skeletonId'] })
   .refine((v) => v.action !== 'attach_item' || (!!v.boneId && !!v.itemId), { message: 'attach_item requires boneId and itemId', path: ['boneId'] })
   .refine((v) => v.action !== 'create_ik_chain' || (!!v.boneIds && v.boneIds.length >= 2), { message: 'create_ik_chain requires boneIds (≥2)', path: ['boneIds'] })

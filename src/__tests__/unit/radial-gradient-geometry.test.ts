@@ -210,7 +210,9 @@ describe('radial gradient shorthand geometry', () => {
   });
 
   it('gives byte-identical code for colours, linear shorthands, radial shorthands without geometry and gradient objects', () => {
-    // sha256 of the code generated before radial geometry for the same operations (the batch wrapper now also collects createdIds).
+    // sha256 goldens updated deliberately for two 1.7.8 codegen changes since 3dceff11:
+    //   1) 1eabb5ca: batch wrapper collects createdIds[] for all created items
+    //   2) ed4b0d9b: transparent gradient stops resolve to nearest opaque stop RGB
     const golden: Array<[unknown, string]> = [
       ['#ff8800', '0e557d500ea2cc32c21af71fde982b6e08a3eba7439a6ddd493eb394415a93bf'],
       ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'bf780a111a39529dc50dcae27562d15224c12ed27398a4272ec46106c0bfac65'],
