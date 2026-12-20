@@ -177,7 +177,9 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       const props: Op = isObj(kf.properties) ? { ...kf.properties } : {};
       let moved = false;
       for (const k of Object.keys(kf)) {
-        if (k === 'time' || k === 'easing' || k === 'properties' || k === 'ease' || kf[k] === undefined) continue;
+        if (k === 'time' || k === 'easing' || k === 'properties' || k === 'ease'
+          || k === 'hold' || k === 'interpolation' || k === 'leadIn' || k === 'enterDuration'
+          || kf[k] === undefined) continue;
         if (props[k] === undefined) {
           props[k] = kf[k];
           delete kf[k];
