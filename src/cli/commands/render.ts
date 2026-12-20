@@ -81,6 +81,25 @@ const STILL_FORMATS = new Set(['png', 'pdf', 'jpg', 'jpeg', 'webp']);
  * build drew it, whether the file repeats byte for byte, and every warning the export raised. The command used to
  * print the hash and drop these, so a script could not tell which build made a file or that a warning had been raised.
  */
+function mergeLintWarnings(
+  target: Array<{ code?: string; message: string }>,
+  raw: unknown,
+): void {
+  if (!Array.isArray(raw)) return;
+  const seen = new Set(target.map((w) => `${w.code ?? ''}|${w.message}`));
+  for (const item of raw) {
+    if (typeof item === 'string' && item) {
+      const k = `|${item}`;
+      if (!seen.has(k)) { seen.add(k); target.push({ message: item }); }
+    } else if (item && typeof item === 'object' && typeof (item as { message?: unknown }).message === 'string') {
+      const { code, message } = item as { code?: unknown; message: string };
+      const c = typeof code === 'string' ? code : undefined;
+      const k = `${c ?? ''}|${message}`;
+      if (!seen.has(k)) { seen.add(k); target.push(c ? { code: c, message } : { message }); }
+    }
+  }
+}
+
 export function renderReceipt(data: Record<string, unknown> | null | undefined): {
   studioBuild?: string;
   liveBuild?: string;
@@ -91,14 +110,11 @@ export function renderReceipt(data: Record<string, unknown> | null | undefined):
   const video = (d.video ?? {}) as Record<string, unknown>;
   const fidelity = (d.fidelity ?? {}) as { warnings?: unknown };
   const warnings: Array<{ code?: string; message: string }> = [];
-  for (const w of Array.isArray(fidelity.warnings) ? fidelity.warnings : []) {
-    if (typeof w === 'string') warnings.push({ message: w });
-    else if (w && typeof w === 'object' && typeof (w as { message?: unknown }).message === 'string') {
-      const { code, message } = w as { code?: unknown; message: string };
-      warnings.push(typeof code === 'string' ? { code, message } : { message });
-    }
+  mergeLintWarnings(warnings, fidelity.warnings);
+  mergeLintWarnings(warnings, d.lintWarnings);
+  if (typeof d.warning === 'string' && d.warning) {
+    mergeLintWarnings(warnings, [d.warning]);
   }
-  if (typeof d.warning === 'string' && d.warning) warnings.push({ message: d.warning });
   return {
     ...(typeof d.studioBuild === 'string' ? { studioBuild: d.studioBuild } : {}),
     ...(typeof d.liveBuild === 'string' ? { liveBuild: d.liveBuild } : {}),
@@ -368,6 +384,17 @@ export const renderCommand: CliCommand = {
           if (sheetRes.ok) contactSheetPath = sheetRes.sheetPath;
           else contactSheetWarning = sheetRes.reason;
         }
+        const receiptData = {
+          ...(dataObj as Record<string, unknown>),
+          lintWarnings: [
+            ...(Array.isArray((loaded.summary as { lintWarnings?: unknown } | null)?.lintWarnings)
+              ? (loaded.summary as { lintWarnings: unknown[] }).lintWarnings
+              : []),
+            ...(Array.isArray((dataObj as { lintWarnings?: unknown }).lintWarnings)
+              ? (dataObj as { lintWarnings: unknown[] }).lintWarnings
+              : []),
+          ],
+        };
         return {
           ok: true as const,
           outputPath: finalPath,
@@ -379,7 +406,7 @@ export const renderCommand: CliCommand = {
           frameDigest: receipt.frameDigest,
           frames: receipt.frames,
           warning: dataObj.warning,
-          ...renderReceipt(dataObj as Record<string, unknown>),
+          ...renderReceipt(receiptData),
           loadMs: loaded.loadMs,
           exportMs,
         };
