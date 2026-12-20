@@ -4766,7 +4766,7 @@ export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]
       __bl.forEach(function (b) { __by[b.id] = b; if (b.name) __byName[b.name] = b; if (b.parentBoneId) (__kids[b.parentBoneId] = __kids[b.parentBoneId] || []).push(b.id); });
       const __resBone = function (id) { return __by[id] || __byName[id] || null; };
       const __carries = function (id, seen) { const b = __by[id]; if (!b || seen[id]) return false; seen[id] = true; return (b.attachedItemIds || []).length > 0 || (__kids[id] || []).some(function (k) { return __carries(k, seen); }); };
-      const __asked = ${JSON.stringify([...new Set(boneIds)])};
+      const __asked = ${JSON.stringify([...new Set(boneIds)].filter((k) => k !== 'yaw' && k !== '__yaw' && k !== 'rootRotation' && k !== '__rootRot' && k !== 'boneScales'))};
       const __unknown = __asked.filter(function (id) { return !__resBone(id); });
       if (__unknown.length) __poseWarnings.push({ code: 'pose_bone_unknown', bones: __unknown, message: __unknown.join(', ') + (__unknown.length > 1 ? ' are not bones' : ' is not a bone') + ' of this skeleton, so ' + (__unknown.length > 1 ? 'their angles were' : 'its angle was') + ' not applied. list_bones gives the ids.' });
       let __skinned = false;
@@ -8446,6 +8446,7 @@ return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
           'apply_bone_angles', 'play_pose_sequence', 'move_root', 'add_secondary_motion',
           'apply_rig_preset', 'save_pose', 'load_pose', 'save_shape_key', 'load_shape_key',
           'auto_breath', 'auto_idle', 'auto_walk', 'auto_jump',
+          'render_limbs', 'set_ground_plane', 'plants_on', 'reaches_for',
         ]);
         if (!allowed.has(act)) {
           return `return { success: false, action: ${JSON.stringify(act)}, error: 'unsupported batch rigging action: ' + ${JSON.stringify(act)} };`;
@@ -8454,7 +8455,7 @@ return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
         const itemExpr = ao.itemId !== undefined ? batchRef(String(ao.itemId)) : 'null';
         const targetItemExpr = ao.targetItemId !== undefined ? batchRef(String(ao.targetItemId)) : 'null';
         const degMapToRad = (m: unknown) => (m && typeof m === 'object' && !Array.isArray(m))
-          ? Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([k, v]) => [k, (Number(v) * Math.PI) / 180]))
+          ? Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([k, v]) => [k, k === 'boneScales' ? v : (Number(v) * Math.PI) / 180]))
           : m;
         const guard = `const __ensureRig = (async function() { return typeof app.ensureRigging === 'function' ? await app.ensureRigging() : app.riggingSystem; });`;
         const rigBody = (inner: string) => `return (async function() { ${guard}\nconst R = await __ensureRig();\nif (!R) return { success: false, action: ${JSON.stringify(act)}, error: 'app.riggingSystem unavailable' };\n${inner} })();`;
@@ -8484,6 +8485,8 @@ return Object.assign({ success: true, action: 'apply_rig_preset' }, __pr, __pr.s
             ...(deg !== undefined && Number.isFinite(deg) ? { angleDegrees: deg, angle: (deg * Math.PI) / 180 } : {}),
             ...(ao.flexibility !== undefined ? { flexibility: Number(ao.flexibility) } : {}),
             ...(ao.segments !== undefined ? { segments: Number(ao.segments) } : {}),
+            ...(ao.side !== undefined ? { side: Number(ao.side) } : {}),
+            ...(ao.socketOffset !== undefined ? { socketOffset: Number(ao.socketOffset) } : {}),
           };
           return rigBody(`const __skId = ${skExpr};
 const __bId = R.addBone(__skId, ${JSON.stringify(cfg)});
@@ -8563,7 +8566,9 @@ return { success: true, action: 'set_target_path', skeletonId: __skId, chainId: 
             ...(ao.holdDrift !== undefined ? { holdDrift: Number(ao.holdDrift) } : {}),
           };
           const poseArg = typeof ao.pose === 'string' ? ao.pose : degMapToRad(ao.pose);
-          const warnKeys = ao.pose && typeof ao.pose === 'object' && !Array.isArray(ao.pose) ? Object.keys(ao.pose as Record<string, unknown>) : [];
+          const warnKeys = ao.pose && typeof ao.pose === 'object' && !Array.isArray(ao.pose)
+            ? Object.keys(ao.pose as Record<string, unknown>).filter((k) => k !== 'yaw' && k !== '__yaw' && k !== 'rootRotation' && k !== '__rootRot' && k !== 'boneScales')
+            : [];
           return rigBody(`const __skId = ${skExpr};
 const __ok = R.addPoseKeyframe(__skId, ${Number(ao.time ?? 0)}, ${JSON.stringify(poseArg)}, ${JSON.stringify(ao.easing ?? 'linear')}, ${JSON.stringify(opts)});
 if (!__ok) return { success: false, action: 'add_pose_keyframe', error: 'addPoseKeyframe failed for ' + __skId };
@@ -8600,6 +8605,40 @@ return { success: true, action: 'play_pose_sequence', skeletonId: __skId, keys: 
 const __ok = R.moveRoot(__skId, ${JSON.stringify(ao.keyframes || [])}, ${JSON.stringify(ao.options || {})});
 if (!__ok) return { success: false, action: 'move_root', error: 'moveRoot failed (need non-empty keyframes [{t,x,y}])' };
 return { success: true, action: 'move_root', skeletonId: __skId };`);
+        }
+        if (act === 'render_limbs') {
+          return rigBody(`const __skId = ${skExpr};
+const __res = R.renderLimbs(__skId, ${JSON.stringify(ao.style || ao.options || {})});
+if (!__res) return { success: false, action: 'render_limbs', error: 'renderLimbs failed for ' + __skId };
+return { success: true, action: 'render_limbs', skeletonId: __skId, count: __res.count, sockets: __res.sockets };`);
+        }
+        if (act === 'set_ground_plane') {
+          const gpOpts = Object.assign(
+            {},
+            ao.options && typeof ao.options === 'object' ? ao.options : {},
+            ao.footBones !== undefined ? { footBones: ao.footBones } : {},
+            ao.footRadius !== undefined ? { footRadius: Number(ao.footRadius) } : {},
+            ao.mode !== undefined ? { mode: ao.mode } : {},
+          );
+          const gy = ao.groundY === null ? null : (ao.groundY !== undefined ? Number(ao.groundY) : null);
+          return rigBody(`const __skId = ${skExpr};
+const __ok = R.setGroundPlane(__skId, ${JSON.stringify(gy)}, ${JSON.stringify(gpOpts)});
+if (!__ok) return { success: false, action: 'set_ground_plane', error: 'setGroundPlane failed for ' + __skId };
+return { success: true, action: 'set_ground_plane', skeletonId: __skId, groundY: ${JSON.stringify(gy)} };`);
+        }
+        if (act === 'plants_on') {
+          return rigBody(`const __skId = ${skExpr};
+const __tId = ${targetItemExpr !== 'null' ? targetItemExpr : itemExpr};
+const __cId = R.plantsOn(__skId, ${JSON.stringify(String(ao.shinBoneId || ao.boneId || ''))}, __tId, ${JSON.stringify(ao.options || {})});
+if (!__cId) return { success: false, action: 'plants_on', error: 'plantsOn failed' };
+return { success: true, action: 'plants_on', skeletonId: __skId, chainId: __cId, targetItemId: __tId };`);
+        }
+        if (act === 'reaches_for') {
+          return rigBody(`const __skId = ${skExpr};
+const __tId = ${targetItemExpr !== 'null' ? targetItemExpr : itemExpr};
+const __cId = R.reachesFor(__skId, ${JSON.stringify(String(ao.endBoneId || ao.boneId || ''))}, __tId, ${JSON.stringify(ao.options || {})});
+if (!__cId) return { success: false, action: 'reaches_for', error: 'reachesFor failed' };
+return { success: true, action: 'reaches_for', skeletonId: __skId, chainId: __cId, targetItemId: __tId };`);
         }
         if (act === 'add_secondary_motion') {
           return rigBody(`const __skId = ${skExpr};
@@ -19897,6 +19936,31 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (!r || r.ok === false) { return { success: false, action: 'apply_rig_preset', error: (r && (r.reason || r.error)) || 'applyRigPreset failed' }; }
   return Object.assign({ success: true, action: 'apply_rig_preset' }, r);
 })();`.trim();
+      case 'render_limbs':
+        return wrap('Rigging: render tapered limbs',
+          `  const r = R.renderLimbs(${S(input.skeletonId)}, ${S(input.style ?? input.options ?? {})});
+  if (app.historyManager) app.historyManager.saveState();
+  if (!r) { return { success: false, action: 'render_limbs', error: "no such skeleton or Paper canvas unavailable for render_limbs on " + ${S(input.skeletonId)} }; }
+  return Object.assign({ success: true, action: 'render_limbs' }, r);`);
+      case 'set_ground_plane':
+        return wrap('Rigging: set ground plane',
+          `  const opts = ${S(Object.assign({}, input.options ?? {}, input.footBones !== undefined ? { footBones: input.footBones } : {}, input.footRadius !== undefined ? { footRadius: input.footRadius } : {}, input.mode !== undefined ? { mode: input.mode } : {}))};
+  const ok = R.setGroundPlane(${S(input.skeletonId)}, ${S(input.groundY ?? null)}, opts);
+  if (app.historyManager) app.historyManager.saveState();
+  if (!ok) { return { success: false, action: 'set_ground_plane', error: "no such skeleton or invalid groundY for set_ground_plane on " + ${S(input.skeletonId)} }; }
+  return { success: true, action: 'set_ground_plane', skeletonId: ${S(input.skeletonId)}, groundY: ${S(input.groundY ?? null)} };`);
+      case 'plants_on':
+        return wrap('Rigging: plants on',
+          `  const cId = R.plantsOn(${S(input.skeletonId)}, ${S(input.shinBoneId ?? input.boneId)}, ${S(input.targetItemId ?? input.itemId)}, ${S(input.options ?? {})});
+  if (app.historyManager) app.historyManager.saveState();
+  if (!cId) { return { success: false, action: 'plants_on', error: "no such skeleton, bone, or target item for plants_on. list_bones gives valid bone names" }; }
+  return { success: true, action: 'plants_on', skeletonId: ${S(input.skeletonId)}, chainId: cId };`);
+      case 'reaches_for':
+        return wrap('Rigging: reaches for',
+          `  const cId = R.reachesFor(${S(input.skeletonId)}, ${S(input.endBoneId ?? input.boneId)}, ${S(input.targetItemId ?? input.itemId)}, ${S(input.options ?? {})});
+  if (app.historyManager) app.historyManager.saveState();
+  if (!cId) { return { success: false, action: 'reaches_for', error: "no such skeleton, bone, or target item for reaches_for. list_bones gives valid bone names" }; }
+  return { success: true, action: 'reaches_for', skeletonId: ${S(input.skeletonId)}, chainId: cId };`);
       case 'create_ik_chain': {
         const config = S({
           boneIds: input.boneIds,

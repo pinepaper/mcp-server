@@ -103,7 +103,7 @@ Rules:
 - Gen/FX: execute_generator(bgColor:"none"), add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
 - Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
 - Rel: time_expression,ribbon_trail(self:sourceId:"<mover>",targetId:null;localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color),spring_follow,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.
-- Rigging(rigging|rig): create_skeleton($sk0),add_bone,attach_item(attachPoint,offset,inheritRotation),skin_path,create_ik_chain,set_ik_target,add_pose_keyframe(deg),move_root([{t,x,y}]),add_secondary_motion. zIndex keys reorder z-indexed siblings.`,
+- Rigging(rigging|rig): create_skeleton($sk0),add_bone,render_limbs(style),set_ground_plane(groundY),plants_on,reaches_for,attach_item,skin_path,create_ik_chain,set_ik_target,add_pose_keyframe(deg),move_root([{t,x,y,yaw?,rotation?,grounded?}]),add_secondary_motion. zIndex keys reorder z-indexed siblings.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -398,7 +398,7 @@ FX/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint
 Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal(shaderStyle:"aura")|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 Media: import_image(url,maxWidth,fit),import_svg,import_video(fit).
 Motion/rel: kf(abs,zIndex),timeline({duration,tweens}),pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
-Rig(rigging|rig): create_skeleton($sk0),add_bone,attach_item(attachPoint,offset),skin_path,create_ik_chain,set_ik_target,add_pose_keyframe(deg),move_root([{t,x,y}]),add_secondary_motion.`,
+Rig(rigging|rig): create_skeleton($sk0),add_bone,render_limbs,set_ground_plane(groundY),plants_on,reaches_for,attach_item,skin_path,add_pose_keyframe(deg),move_root([{t,x,y,yaw?,rotation?,grounded?}]).`,
   pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
 };
 
