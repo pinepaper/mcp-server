@@ -206,4 +206,69 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(warnings[0]!.textId).toBe('lbl');
     expect(warnings[0]!.time).toBe(1);
   });
+
+  it('maps unambiguous action -> type only when type is omitted and leaves pattern/play_timeline intact', () => {
+    const out = normalizeBatchOperationNames({
+      operations: [
+        { action: 'size', width: 1280, height: 720 },
+        { action: 'create', itemType: 'circle', position: [100, 100], radius: 20 },
+        { type: 'pattern', action: 'create', id: 'p1', kind: 'phase_wave' },
+        { type: 'play_timeline', action: 'play' },
+        { action: 'create', id: 'no_item_type' },
+      ],
+    });
+    const ops = out.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.type).toBe('set_canvas_size');
+    expect(ops[0]!.action).toBeUndefined();
+    expect(ops[1]!.type).toBe('create');
+    expect(ops[1]!.action).toBeUndefined();
+    expect(ops[2]!.type).toBe('pattern');
+    expect(ops[2]!.action).toBe('create');
+    expect(ops[3]!.type).toBe('play_timeline');
+    expect(ops[3]!.action).toBe('play');
+    expect(ops[4]!.type).toBeUndefined();
+    expect(ops[4]!.action).toBe('create');
+    expect(out.renamed).toContain('operations[0].action → type');
+    expect(out.renamed).toContain('operations[1].action → type');
+  });
+
+  it('compacts repeated per-item governor warnings and engineWarnings below 1.5 KB while preserving singletons', async () => {
+    const warnings = [
+      ...Array.from({ length: 19 }, (_, i) => (
+        `addAnimation on item_${i + 7}: easing 'easeInOut' is on the FIRST key, where it shapes nothing (an easing shapes the move ARRIVING at its key). Put it on the next key, or pass { easingAt: 'departure' } to read every easing as the move LEAVING its key.`
+      )),
+      'singleton custom warning on item_99',
+    ];
+    const engineWarnings = [
+      ...Array.from({ length: 19 }, (_, i) => ({
+        message: `addAnimation on item_${i + 7}: easing 'easeInOut' is on the FIRST key, where it shapes nothing (an easing shapes the move ARRIVING at its key). Put it on the next key, or pass { easingAt: 'departure' } to read every easing as the move LEAVING its key.`,
+        code: 'keyframe_first_easing_unused',
+      })),
+      { message: 'unique engine notice', code: 'unique_notice' },
+    ];
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({
+        success: true,
+        result: { success: true, itemIds: [], results: [] },
+        report: { warnings, engineWarnings },
+      }),
+    };
+    const r = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: [{ type: 'create', itemType: 'circle', position: [100, 100], properties: { radius: 10 } }] },
+      { executeInBrowser: true, browserController: controller as never, executionMode: 'puppeteer' as const, staleBuildChecked: true },
+    );
+    const parsed = JSON.parse((r.content?.[0] as { text: string }).text);
+    const govBytes = Buffer.byteLength(JSON.stringify(parsed.governor), 'utf8');
+    expect(govBytes).toBeLessThan(1500);
+    expect(parsed.governor.warnings).toHaveLength(2);
+    expect(parsed.governor.warnings[0]).toContain('(+18 similar)');
+    expect(parsed.governor.warnings[1]).toBe('singleton custom warning on item_99');
+    expect(parsed.governor.engineWarnings).toHaveLength(2);
+    expect(parsed.governor.engineWarnings[0].repeatCount).toBe(19);
+    expect(parsed.governor.engineWarnings[0].sampleItemIds).toEqual(['item_7', 'item_8', 'item_9', 'item_10', 'item_11']);
+    expect(parsed.governor.engineWarnings[1]).toEqual({ message: 'unique engine notice', code: 'unique_notice' });
+  });
 });

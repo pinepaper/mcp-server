@@ -1165,29 +1165,49 @@ function withSessionNote(
 export const RECEIPTS_META_KEY = 'pinepaper.studio/receipts';
 
 function compactStringWarnings(warnings: unknown[]): unknown[] {
-  const seen = new Set<string>();
-  const out: unknown[] = [];
+  const counts = new Map<string, { first: unknown; count: number; distinct: Set<string> }>();
   for (const w of warnings) {
-    const key = String(w);
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(w);
+    const raw = String(w);
+    const key = raw.replace(/\bitem_\d+\b/g, 'item_*');
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.distinct.add(raw);
+    } else {
+      counts.set(key, { first: w, count: 1, distinct: new Set([raw]) });
     }
   }
-  return out;
+  return [...counts.values()].map(({ first, count, distinct }) => (
+    distinct.size > 1 ? `${String(first)} (+${count - 1} similar)` : first
+  ));
 }
 
 function compactEngineWarnings(engineWarnings: unknown[]): Array<Record<string, unknown>> {
-  const counts = new Map<string, { first: Record<string, unknown>; count: number }>();
+  const counts = new Map<string, { first: Record<string, unknown>; count: number; sampleItemIds: string[] }>();
   for (const raw of engineWarnings) {
     if (!raw || typeof raw !== 'object') continue;
     const obj = raw as Record<string, unknown>;
-    const key = `${String(obj.code ?? obj.kind ?? '')}|${String(obj.message ?? '')}|${JSON.stringify(obj.droppedProperties ?? '')}`;
+    const msgStr = String(obj.message ?? '');
+    const normMsg = msgStr.replace(/\bitem_\d+\b/g, 'item_*');
+    const key = `${String(obj.code ?? obj.kind ?? '')}|${normMsg}|${JSON.stringify(obj.droppedProperties ?? '')}`;
+    const itemId = typeof obj.itemId === 'string' && obj.itemId
+      ? obj.itemId
+      : (/\b(item_\d+)\b/.exec(msgStr)?.[1] ?? undefined);
     const existing = counts.get(key);
-    if (existing) existing.count++;
-    else counts.set(key, { first: obj, count: 1 });
+    if (existing) {
+      existing.count += 1;
+      if (itemId && existing.sampleItemIds.length < 5 && !existing.sampleItemIds.includes(itemId)) {
+        existing.sampleItemIds.push(itemId);
+      }
+    } else {
+      counts.set(key, { first: obj, count: 1, sampleItemIds: itemId ? [itemId] : [] });
+    }
   }
-  return [...counts.values()].map(({ first, count }) => (count > 1 ? { ...first, repeatCount: count } : first));
+  return [...counts.values()].map(({ first, count, sampleItemIds }) => (
+    count > 1
+      ? { ...first, repeatCount: count, ...(sampleItemIds.length > 1 ? { sampleItemIds } : {}) }
+      : first
+  ));
 }
 
 function compactLargeRelationEntry(entry: unknown): { value: unknown; changed: boolean } {

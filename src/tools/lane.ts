@@ -391,7 +391,7 @@ export const DIRECT_TOOL_NAMES = [
 export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y=abs center; timeline x/y=offset. Craft: layer backdrop (radial/grid via create_many/vignette), hierarchy, active-state kf (trimStart/End,dashOffset,shadowBlur); use operationsFile for rich scenes, inspect contact sheet. __ppLint flags contrast/overlaps.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Run ops (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0.. Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
+  pinepaper_agent_batch_execute: `Op: {"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0..
 Shapes: create({itemType,position:[x,y],properties:{...}}) text,circle,rectangle,ellipse,star,triangle,polygon,line({from:[x,y],to:[x,y]}),arc,path(pathData|segments+closed+smooth,dashArray,dashOffset,trimStart,trimEnd),hexagon,diamond,arrow,heart,shader.
 Color: oklch(L C H),oklab,hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode,shadow*,anchor,pivot,zIndex.
 Craft: glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter. Type: letterSpacing,wordSpacing,textTransform,textDecoration,justify. Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
