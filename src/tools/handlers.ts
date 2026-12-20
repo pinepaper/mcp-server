@@ -2902,6 +2902,12 @@ export const HIDDEN_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
  * listing. Shrink-only, held exact by nested-ignored-coverage.test.ts; publishing one means deleting it here.
  */
 export const NESTED_HIDDEN: Readonly<Record<string, readonly string[]>> = {
+  pinepaper_agent_batch_execute: [
+    'operations[].keyframes[].enterDuration',
+    'operations[].keyframes[].hold',
+    'operations[].keyframes[].interpolation',
+    'operations[].keyframes[].leadIn',
+  ],
   pinepaper_create_item: ['keyframes[].hold', 'keyframes[].interpolation'],
   pinepaper_create_scene: ['animations[].startTime'],
   pinepaper_keyframe_animate: ['keyframes[].hold', 'keyframes[].interpolation'],
@@ -6022,6 +6028,68 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     const errResults = errRes.results as Array<{ success?: boolean; result?: unknown }>;
                     const failedOnly = errResults.filter((e) => e && e.success === false);
                     if (failedOnly.length < errResults.length) {
+                      const errNoteCounts = new Map<string, number>();
+                      const errWarningGroups = new Map<string, { code?: string; message: string; count: number; sampleItemIds: string[] }>();
+                      const pushErrNote = (msg: string) => errNoteCounts.set(msg, (errNoteCounts.get(msg) ?? 0) + 1);
+                      const pushErrWarning = (w: unknown, fallbackItemId?: unknown) => {
+                        const wObj = w && typeof w === 'object' ? (w as Record<string, unknown>) : null;
+                        const code = typeof wObj?.code === 'string' ? wObj.code : undefined;
+                        const message = typeof w === 'string'
+                          ? w
+                          : (typeof wObj?.message === 'string' ? wObj.message : JSON.stringify(w));
+                        const groupKey = code ? `${code}|${message}` : message;
+                        const itemId = typeof wObj?.itemId === 'string' ? wObj.itemId : (typeof fallbackItemId === 'string' ? fallbackItemId : undefined);
+                        let g = errWarningGroups.get(groupKey);
+                        if (!g) {
+                          g = { ...(code ? { code } : {}), message, count: 0, sampleItemIds: [] };
+                          errWarningGroups.set(groupKey, g);
+                        }
+                        g.count += 1;
+                        if (itemId && g.sampleItemIds.length < 5 && !g.sampleItemIds.includes(itemId)) {
+                          g.sampleItemIds.push(itemId);
+                        }
+                      };
+                      for (const e of errResults) {
+                        if (!e || e.success === false || !e.result || typeof e.result !== 'object') continue;
+                        const rObj = e.result as Record<string, unknown>;
+                        const hasIgn = Array.isArray(rObj.ignoredProperties) && rObj.ignoredProperties.length > 0;
+                        if (hasIgn) {
+                          const msg = typeof rObj.warning === 'string'
+                            ? rObj.warning
+                            : `ignoredProperties: ${(rObj.ignoredProperties as unknown[]).join(', ')}`;
+                          pushErrWarning({ code: 'ignored_properties', message: msg }, rObj.itemId);
+                        }
+                        if (typeof rObj.warningCode === 'string') {
+                          const msg = typeof rObj.note === 'string'
+                            ? rObj.note
+                            : (typeof rObj.warning === 'string' ? rObj.warning : rObj.warningCode);
+                          pushErrWarning({ code: rObj.warningCode, message: msg }, rObj.itemId);
+                        } else {
+                          if (typeof rObj.note === 'string') pushErrNote(rObj.note);
+                          if (!hasIgn && typeof rObj.warning === 'string') pushErrWarning(rObj.warning, rObj.itemId);
+                        }
+                        if (typeof rObj.firstKeyWarning === 'string') {
+                          pushErrWarning({ code: 'first_key_warning', message: rObj.firstKeyWarning }, rObj.itemId);
+                        }
+                        const tr = rObj.track as { note?: string } | undefined;
+                        if (tr && typeof tr.note === 'string') pushErrNote(tr.note);
+                        if (Array.isArray(rObj.warnings)) {
+                          for (const w of rObj.warnings) pushErrWarning(w, rObj.itemId);
+                        }
+                      }
+                      if (errNoteCounts.size > 0) {
+                        const existingNotes = Array.isArray(errRes.notes) ? errRes.notes : [];
+                        errRes.notes = [...existingNotes, ...[...errNoteCounts.entries()].map(([note, count]) => ({ note, count }))];
+                      }
+                      if (errWarningGroups.size > 0) {
+                        const existingWarns = Array.isArray(errRes.warnings) ? errRes.warnings : [];
+                        errRes.warnings = [...existingWarns, ...[...errWarningGroups.values()].map((g) => ({
+                          ...(g.code ? { code: g.code } : {}),
+                          message: g.message,
+                          count: g.count,
+                          ...(g.sampleItemIds.length ? { sampleItemIds: g.sampleItemIds } : {}),
+                        }))];
+                      }
                       errRes.resultsOmitted = errResults.length - failedOnly.length;
                       errRes.results = failedOnly.slice(0, 10);
                       errChanged = true;

@@ -384,11 +384,24 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         const svgStr = op.svgString ?? p.svgString;
         if (src !== undefined || (mTarget === 'import_svg' && svgStr !== undefined)) {
           const mediaOp: Op = { type: mTarget };
-          if (op.position !== undefined) mediaOp.position = op.position;
+          const pick = (k: string) => (op[k] !== undefined ? op[k] : p[k]);
+          if (op.position !== undefined) {
+            mediaOp.position = op.position;
+          } else if (p.position !== undefined) {
+            mediaOp.position = p.position;
+          } else {
+            const px = pick('x');
+            const py = pick('y');
+            if ((typeof px === 'number' && Number.isFinite(px)) || (typeof py === 'number' && Number.isFinite(py))) {
+              mediaOp.position = {
+                x: typeof px === 'number' && Number.isFinite(px) ? px : 400,
+                y: typeof py === 'number' && Number.isFinite(py) ? py : 300,
+              };
+            }
+          }
           if (src !== undefined) mediaOp.url = String(src);
           if (mTarget === 'import_svg' && svgStr !== undefined) mediaOp.svgString = String(svgStr);
-          const pick = (k: string) => (op[k] !== undefined ? op[k] : p[k]);
-          for (const k of ['id', 'maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset']) {
+          for (const k of ['id', 'maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset', 'keyframes', 'keys', 'animationType', 'duration', 'easing']) {
             const v = pick(k);
             if (v !== undefined) mediaOp[k] = v;
           }
@@ -529,7 +542,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
     }
 
     if (type === 'add_filter') {
-      for (const alias of ['filter', 'name', 'effect']) {
+      for (const alias of ['filter', 'effect']) {
         if (op.filterType === undefined && typeof op[alias] === 'string' && op[alias]) {
           op.filterType = op[alias];
           delete op[alias];
