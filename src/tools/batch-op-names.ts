@@ -408,12 +408,20 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           }
           if (src !== undefined) mediaOp.url = String(src);
           if (mTarget === 'import_svg' && svgStr !== undefined) mediaOp.svgString = String(svgStr);
-          for (const k of ['id', 'maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset', 'keyframes', 'keys', 'animationType', 'duration', 'easing']) {
+          for (const k of ['id', 'maxWidth', 'maxHeight', 'scale', 'rotation', 'opacity', 'blendMode', 'name', 'fit', 'loop', 'mask', 'smoothing', 'maxEdge', 'nativeSize', 'imageStart', 'source', 'timeOffset', 'clipInPoint', 'clipOutPoint', 'shadowBlur', 'shadowColor', 'shadowOffset', 'zIndex', 'anchor', 'pivot', 'keyframes', 'keys', 'animationType', 'duration', 'easing']) {
             const v = pick(k);
             if (v !== undefined) mediaOp[k] = v;
           }
           if (mediaOp.maxWidth === undefined && pick('width') !== undefined) mediaOp.maxWidth = pick('width');
           if (mediaOp.maxHeight === undefined && pick('height') !== undefined) mediaOp.maxHeight = pick('height');
+          if (Array.isArray(mediaOp.keys) && mediaOp.keyframes === undefined) {
+            mediaOp.keyframes = mediaOp.keys;
+            delete mediaOp.keys;
+            renamed.push(`${at}.keys → keyframes`);
+          }
+          if (Array.isArray(mediaOp.keyframes)) {
+            mediaOp.keyframes = expandMixedScaleInTrack(normalizeTrackArray(mediaOp.keyframes, `${at}.keyframes`), `${at}.keyframes`);
+          }
           if (op._step !== undefined) mediaOp._step = op._step;
           renamed.push(`${at}.create(${op.itemType}) → ${mTarget}`);
           return [mediaOp];
@@ -478,6 +486,14 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           delete op.height;
           renamed.push(`${at}.height → maxHeight`);
         }
+      }
+      if (Array.isArray(op.keys) && op.keyframes === undefined) {
+        op.keyframes = op.keys;
+        delete op.keys;
+        renamed.push(`${at}.keys → keyframes`);
+      }
+      if (Array.isArray(op.keyframes)) {
+        op.keyframes = expandMixedScaleInTrack(normalizeTrackArray(op.keyframes, `${at}.keyframes`), `${at}.keyframes`);
       }
     }
     // Standalone pinepaper_camera_animate alias → canonical batch relation(camera_animates)
@@ -585,12 +601,14 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       const knownRelParams = relType ? RELATION_PARAM_KEYS[relType] : undefined;
       let rChanged = false;
       for (const k of Object.keys(op)) {
-        if (RELATION_ENVELOPE_KEYS.has(k) || op[k] === undefined) continue;
-        const aliasTarget = RELATION_OPTION_ALIASES[k];
+        const isNumericWindowBound = (k === 'from' || k === 'to') && typeof op[k] === 'number' && Number.isFinite(op[k]);
+        if ((RELATION_ENVELOPE_KEYS.has(k) && !isNumericWindowBound) || op[k] === undefined) continue;
+        const aliasTarget = isNumericWindowBound ? (k === 'from' ? 'startTime' : 'endTime') : RELATION_OPTION_ALIASES[k];
         const canon = aliasTarget ?? k;
         const inEngineList = Array.isArray(knownRelParams) && knownRelParams.includes(canon);
         const isAllowed = inEngineList
           || UNIVERSAL_RELATION_WINDOW_KEYS.has(k)
+          || isNumericWindowBound
           || (relType === 'time_expression' && TIME_EXPR_PROPS.has(k));
         if (!isAllowed) continue;
         if (rOpts[canon] === undefined) {
@@ -599,6 +617,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           renamed.push(`${at}.${k} → relationOptions.${canon}`);
           rChanged = true;
         }
+      }
+      if (typeof rOpts.from === 'number' && Number.isFinite(rOpts.from) && rOpts.startTime === undefined) {
+        rOpts.startTime = rOpts.from;
+        delete rOpts.from;
+        renamed.push(`${at}.relationOptions.from → relationOptions.startTime`);
+        rChanged = true;
+      }
+      if (typeof rOpts.to === 'number' && Number.isFinite(rOpts.to) && rOpts.endTime === undefined) {
+        rOpts.endTime = rOpts.to;
+        delete rOpts.to;
+        renamed.push(`${at}.relationOptions.to → relationOptions.endTime`);
+        rChanged = true;
       }
       for (const [alias, canon] of Object.entries(RELATION_OPTION_ALIASES)) {
         if (rOpts[alias] !== undefined && rOpts[canon] === undefined) {
@@ -680,6 +710,35 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           }
           return it;
         });
+      }
+    }
+    if (type === 'rigging') {
+      const rigAct = typeof op.action === 'string' ? op.action : '';
+      if (op.skeletonId === undefined && typeof op.skeleton === 'string') {
+        op.skeletonId = op.skeleton;
+        delete op.skeleton;
+        renamed.push(`${at}.skeleton → skeletonId`);
+      }
+      if (op.boneId === undefined && typeof op.bone === 'string') {
+        op.boneId = op.bone;
+        delete op.bone;
+        renamed.push(`${at}.bone → boneId`);
+      }
+      if (rigAct === 'add_bone' && op.parentBoneId === undefined && typeof op.parent === 'string') {
+        op.parentBoneId = op.parent;
+        delete op.parent;
+        renamed.push(`${at}.parent → parentBoneId`);
+      }
+      if ((rigAct === 'set_ik_target' || rigAct === 'plants_on' || rigAct === 'reaches_for')
+        && op.targetItemId === undefined && typeof op.target === 'string') {
+        op.targetItemId = op.target;
+        delete op.target;
+        renamed.push(`${at}.target → targetItemId`);
+      }
+      if (rigAct === 'move_root' && op.keyframes === undefined && Array.isArray(op.keys)) {
+        op.keyframes = op.keys;
+        delete op.keys;
+        renamed.push(`${at}.keys → keyframes`);
       }
     }
     if (type === 'modify') {

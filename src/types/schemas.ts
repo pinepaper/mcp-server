@@ -5454,6 +5454,7 @@ export const ChoreographInputSchema = z.object({
     contact: ChoreoSoundName.optional(), shake: ChoreoSoundName.optional(),
     gain: z.number().min(0).max(1).optional(),
   }).strict()]).optional().describe("true: a sound on every pop, launch, landing and shake, its loudness following the motion (a bounce's contacts get quieter as it decays). An object picks the sound per moment by catalogue name (an SFX such as beep, pop, whoosh or zap, a drum such as kick, snare, clap, tabla-na or djembe-tone, or one you defined; list_percussion and list_sfx name them all), false to leave one silent, and gain 0..1. Placed on the timeline, baked into video and render_soundtrack."),
+  onOverlap: z.enum(['merge', 'refuse']).optional().describe('How to handle beats whose span overlaps an existing keyframe track on this actor: "merge" (default, merges with a warning) or "refuse" (rejects without modifying the track).'),
 });
 export type ChoreographInput = z.infer<typeof ChoreographInputSchema>;
 

@@ -13,6 +13,7 @@ export interface BadItemRef {
 }
 
 const REF = /^\$(\d+)$/;
+const SK_REF = /^\$sk(\d+)$/;
 
 function whole(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : fallback;
@@ -45,7 +46,7 @@ function slotsMade(op: Record<string, unknown>): number {
 /** [path suffix, value] of every field of an op that names an item, so a `$N` in it can be checked. */
 function itemRefFields(op: Record<string, unknown>): Array<[string, unknown]> {
   const out: Array<[string, unknown]> = [];
-  for (const key of ['itemId', 'sourceId', 'targetId']) {
+  for (const key of ['itemId', 'sourceId', 'targetId', 'targetItemId']) {
     if (op[key] !== undefined) out.push([key, op[key]]);
   }
   if (Array.isArray(op.itemIds)) op.itemIds.forEach((v, i) => out.push([`itemIds[${i}]`, v]));
@@ -76,6 +77,7 @@ function itemRefFields(op: Record<string, unknown>): Array<[string, unknown]> {
 export function findBadItemRefs(ops: ReadonlyArray<Record<string, unknown>>): BadItemRef[] {
   const bad: BadItemRef[] = [];
   let made = 0;
+  let skeletonsMade = 0;
   ops.forEach((op, index) => {
     if (!op || typeof op !== 'object') return;
     for (const [suffix, value] of itemRefFields(op)) {
@@ -91,7 +93,24 @@ export function findBadItemRefs(ops: ReadonlyArray<Record<string, unknown>>): Ba
         });
       }
     }
+    if (op.type === 'rigging' && typeof op.skeletonId === 'string') {
+      const skm = SK_REF.exec(op.skeletonId);
+      if (skm) {
+        const sn = Number(skm[1]);
+        if (sn >= skeletonsMade) {
+          bad.push({
+            path: `operations[${index}].skeletonId`,
+            message:
+              `$sk${sn} is skeleton number ${sn} THIS batch made (create_skeleton and apply_rig_preset ops are numbered, in op order, from $sk0), and it has made ${skeletonsMade} so far. `
+              + 'Put create_skeleton or apply_rig_preset first, or pass the skeleton id.',
+          });
+        }
+      }
+    }
     made += slotsMade(op);
+    if (op.type === 'rigging' && (op.action === 'create_skeleton' || op.action === 'apply_rig_preset')) {
+      skeletonsMade += 1;
+    }
   });
   return bad;
 }
