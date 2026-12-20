@@ -342,13 +342,13 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     const { isGradientString } = await import('../../types/gradient-shorthand.js');
     const { handleToolCall } = await import('../../tools/handlers.js');
 
-    // 1. Canvas presets: tiktok stays 'tiktok', letter maps to 'letter-portrait', youtube stays 'youtube'.
+    // 1. Canvas presets: tiktok stays 'tiktok', youtube maps to 'full-hd-1080p' (1920x1080), letter maps to 'letter-portrait'.
     const tiktokCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'tiktok' }] as never });
     const letterCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'letter' }] as never });
     const youtubeCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'youtube' }] as never });
     expect(tiktokCode).toContain('app.setCanvasSize("tiktok")');
     expect(letterCode).toContain('app.setCanvasSize("letter-portrait")');
-    expect(youtubeCode).toContain('app.setCanvasSize("youtube")');
+    expect(youtubeCode).toContain('app.setCanvasSize("full-hd-1080p")');
 
     // 2. hold: true & interpolation: 'hold' survive normalizeBatchOperationNames AND batch schema parse/codegen at top level.
     const holdNorm = normalizeBatchOperationNames({

@@ -4164,6 +4164,9 @@ const PRESET_CANVAS_ALIASES: Record<string, string> = {
   '4k-portrait': 'dooh-4k-portrait',
   instagram: 'instagram-post',
   twitter: 'twitter-post',
+  youtube: 'full-hd-1080p',
+  linkedin: 'linkedin-post',
+  web: 'hd-720p',
   a4: 'a4-portrait',
   letter: 'letter-portrait',
 };
