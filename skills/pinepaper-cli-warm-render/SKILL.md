@@ -19,7 +19,7 @@ Aliases: `size,bg,add,many,kf,rel,mod,filt,img,svg,vid`; `[x,y]`|`{x,y}` pos; fl
 - Craft passes: `glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter`. Type: `letterSpacing,wordSpacing,textTransform,textDecoration,justify`.
 - Media: `import_image` (png/jpg/webp/gif; `url,maxWidth,fit`), `import_svg`, `import_video` (mp4/webm/mov; `fit`).
 - `kf` (abs coords): `keys:{time,x,y,easing}` or `keyframes`. `timeline` (rest offsets): `defaults,tweens`.
-- `rel`: `time_expression` (`x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd`), `attached_to`, `ribbon_trail` (`localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth`), `spring_follow`, `points_at`, `path_wave`, `camera_animates`, `orbits`, `follows`, `moves_along_path`.
+- `rel`: `time_expression` (`x,y,rotation,opacity,scale,scaleX,scaleY,strokeWidth,trimEnd`), `attached_to`, `ribbon_trail` (self: `sourceId:"<mover>",targetId:null`; `localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color`), `spring_follow`, `points_at`, `path_wave`, `camera_animates`, `orbits`, `follows`, `moves_along_path`.
 - `filt`: `blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint`. Gen: `execute_generator` (`bgColor:"none"` keeps backdrop).
 - `shader` items: optical `caustics` (`screen,behind:false,dispersion,scale,edgeFeather`), `water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room`.
 - Offline fonts: `Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy`. Optional groups: `load: ["map"]`.
