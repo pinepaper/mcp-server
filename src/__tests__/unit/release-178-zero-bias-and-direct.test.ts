@@ -517,4 +517,34 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(filtEff).toContain('add_filter requires filterType');
     expect(filtName).toContain('add_filter requires filterType');
   });
+
+  test('batch rigging supports render_limbs, set_ground_plane, plants_on, reaches_for, move_root yaw/rotation/grounded, and ribbon_trail minSpeed hoisting', async () => {
+    const { AgentBatchExecuteInputSchema } = await import('../../types/schemas.js');
+    const ops = [
+      { type: 'rig', action: 'create_skeleton', name: 'hero', rootPosition: [400, 300] },
+      { type: 'rig', action: 'add_bone', skeletonId: '$sk0', name: 'pelvis', length: 1, angle: -90 },
+      { type: 'rig', action: 'add_bone', skeletonId: '$sk0', parentBoneId: 'pelvis', name: 'thighL', length: 70, angle: 180 },
+      { type: 'rig', action: 'add_bone', skeletonId: '$sk0', parentBoneId: 'thighL', name: 'shinL', length: 70, angle: 0 },
+      { type: 'rig', action: 'render_limbs', skeletonId: '$sk0', style: { color: '#111827', accent: '#dc2626', headband: true } },
+      { type: 'rig', action: 'set_ground_plane', skeletonId: '$sk0', groundY: 568, footRadius: 6, mode: 'clamp' },
+      { type: 'rig', action: 'plants_on', skeletonId: '$sk0', shinBoneId: 'shinL', targetItemId: 'floorAnchor' },
+      { type: 'rig', action: 'reaches_for', skeletonId: '$sk0', endBoneId: 'shinL', targetItemId: 'kickTarget' },
+      { type: 'rig', action: 'move_root', skeletonId: '$sk0', keyframes: [{ t: 0, x: 400, y: 300, yaw: 0, rotation: 0, grounded: true }, { t: 1, x: 520, y: 220, yaw: 180, rotation: -360, grounded: false }] },
+      { type: 'rig', action: 'add_pose_keyframe', skeletonId: '$sk0', time: 0.5, pose: { shinL: 15, yaw: 90, rootRotation: 180 } },
+      { type: 'rel', relationType: 'ribbon_trail', sourceId: 'hero_shinL_tip', targetId: null, minSpeed: 420, fadeRate: 3, from: 0.2, to: 1.5 },
+    ];
+    const norm = normalizeBatchOperationNames({ operations: ops as never });
+    const parsed = AgentBatchExecuteInputSchema.parse(norm.args);
+    const code = codeGenerator.generateAgentBatchExecute(parsed as never);
+    expect(code).toContain('R.renderLimbs(');
+    expect(code).toContain('R.setGroundPlane(');
+    expect(code).toContain('R.plantsOn(');
+    expect(code).toContain('R.reachesFor(');
+    expect(code).toContain('"yaw":180');
+    expect(code).toContain('"rotation":-360');
+    expect(code).toContain('"grounded":false');
+    expect(code).toContain('["shinL"].filter');
+    expect(code).toContain('"minSpeed":420');
+    expect(code).toContain('"fadeRate":3');
+  });
 });

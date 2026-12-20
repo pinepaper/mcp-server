@@ -120,7 +120,7 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // poseAt is not on this list because choreograph calls app.poseAt: the
   // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
-  StickInputSchema: ['trouser', 'withHair', 'groundY', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
+  StickInputSchema: ['trouser', 'withHair', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
   WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels', 'labelColor'],
   GlobeEnableInputSchema: ['momentum', 'showOcean'],
   TourItemInputSchema: ['dwell'],

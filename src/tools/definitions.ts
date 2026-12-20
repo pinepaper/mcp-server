@@ -3605,6 +3605,10 @@ ACTIONS:
 - set_ik_target: { skeletonId, chainId, targetItemId } — bind an IK chain target to a canvas item (id or name).
 - apply_bone_angles: { skeletonId, boneAngles ({ boneIdOrName: angleDeg }) } — apply relative bone angles immediately in degrees.
 - apply_rig_preset: { preset, name?, options? } → { skeletonId, bones, boneMap } — build a preset skeleton (humanoid, quadruped, bird, fish).
+- render_limbs: { skeletonId, style? } → { count, sockets } — auto-render tapered capsules, torso, head, headband/sash, and named tip sockets directly from solved FK.
+- set_ground_plane: { skeletonId, groundY, footBones?, footRadius?, mode? } — clamp/pin feet to a floor y.
+- plants_on: { skeletonId, shinBoneId, targetItemId, options? } — two-bone IK foot plant.
+- reaches_for: { skeletonId, endBoneId, targetItemId, options? } — two-bone IK reach.
 - list_shape_keys: { skeletonId } → { shapeKeys: [{ id, name }], count }
 - load_shape_key: { skeletonId, shapeKeyId, weight? (0..1, default 1) } — blends the attached items toward a shape key saved with save_shape_key.
 
@@ -3612,7 +3616,7 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create_skeleton', 'add_bone', 'attach_item', 'create_ik_chain', 'set_ik_target', 'add_pose_keyframe', 'apply_bone_angles', 'apply_rig_preset', 'set_target_path', 'save_pose', 'save_shape_key', 'import_bvh', 'retarget_bvh', 'import_spine', 'list_skeletons', 'list_bones', 'list_pose_libraries', 'load_pose_library', 'list_poses', 'load_pose', 'interpolate_poses', 'play_pose_sequence', 'stop_pose_sequence', 'stitch_poses', 'apply_pose_transition', 'auto_walk', 'auto_breath', 'auto_idle', 'auto_jump', 'move_root', 'stop_root_track', 'add_secondary_motion', 'skin_path', 'bake_animation', 'list_shape_keys', 'load_shape_key'], description: 'Rigging operation' },
+        action: { type: 'string', enum: ['create_skeleton', 'add_bone', 'attach_item', 'create_ik_chain', 'set_ik_target', 'add_pose_keyframe', 'apply_bone_angles', 'apply_rig_preset', 'render_limbs', 'set_ground_plane', 'plants_on', 'reaches_for', 'set_target_path', 'save_pose', 'save_shape_key', 'import_bvh', 'retarget_bvh', 'import_spine', 'list_skeletons', 'list_bones', 'list_pose_libraries', 'load_pose_library', 'list_poses', 'load_pose', 'interpolate_poses', 'play_pose_sequence', 'stop_pose_sequence', 'stitch_poses', 'apply_pose_transition', 'auto_walk', 'auto_breath', 'auto_idle', 'auto_jump', 'move_root', 'stop_root_track', 'add_secondary_motion', 'skin_path', 'bake_animation', 'list_shape_keys', 'load_shape_key'], description: 'Rigging operation' },
         bvhText: { type: 'string', description: 'import_bvh / retarget_bvh: the .bvh file contents.' },
         spineJson: { type: 'string', description: 'import_spine: the Spine JSON export, as a string.' },
         view: { type: 'string', enum: ['side', 'front'], description: 'import_bvh: 3D→2D projection plane. CMU walks read best from the side (default).' },
@@ -3654,6 +3658,16 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
         targetItemId: { type: 'string', description: 'Target item id or name — set_ik_target.' },
         preset: { type: 'string', description: 'Rig preset name — apply_rig_preset.' },
         boneAngles: { type: 'object', additionalProperties: { type: 'number' }, description: '{ boneIdOrName: angleDeg } — apply_bone_angles.' },
+        style: { type: 'object', description: 'Style — render_limbs.' },
+        groundY: { type: 'number', description: 'Floor y — set_ground_plane.' },
+        footBones: { type: 'array', items: { type: 'string' }, description: 'Foot bone names — set_ground_plane.' },
+        footRadius: { type: 'number', description: 'Foot radius px — set_ground_plane.' },
+        shinBoneId: { type: 'string', description: 'Shin bone — plants_on.' },
+        endBoneId: { type: 'string', description: 'End bone — reaches_for.' },
+        boneScales: { type: 'object', additionalProperties: { type: 'number' }, description: 'Per-bone length scales.' },
+        mode: { type: 'string', description: 'clamp | pin — set_ground_plane.' },
+        side: { type: 'number', description: '-1 L | 0 | +1 R — add_bone.' },
+        socketOffset: { type: 'number', description: 'Lateral socket offset px — add_bone.' },
         boneIds: { type: 'array', items: { type: 'string' }, description: 'Ordered bone ids (≥2) — create_ik_chain.' },
         solverType: { type: 'string', enum: ['fabrik', 'two_bone', 'ccd'], description: 'IK solver (fabrik) — create_ik_chain.' },
         iterations: { type: 'number', description: 'Solver iterations (10) — create_ik_chain.' },
@@ -9541,6 +9555,9 @@ EXAMPLE — Animated sky scene with timed reveals:
                     t: { type: 'number' },
                     x: { type: 'number' },
                     y: { type: 'number' },
+                    yaw: { type: 'number' },
+                    rotation: { type: 'number' },
+                    grounded: { type: 'boolean' },
                     ease: { type: 'string' },
                   },
                 },
@@ -9588,7 +9605,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               // Timeline, Pattern & Rigging action
               action: {
                 type: 'string',
-                description: 'For play_timeline (play, stop, seek), pattern (create, modify, remove), or rigging (create_skeleton, add_bone, attach_item, detach_item, skin_path, create_ik_chain, set_ik_target, set_target_path, add_pose_keyframe, apply_bone_angles, play_pose_sequence, move_root, add_secondary_motion, apply_rig_preset, save_pose, load_pose, save_shape_key, load_shape_key, auto_breath, auto_idle, auto_walk, auto_jump)',
+                description: 'Action for play_timeline (play|stop|seek), pattern, or rigging (create_skeleton, add_bone, render_limbs, set_ground_plane, plants_on, reaches_for, attach_item, skin_path, add_pose_keyframe, move_root, etc.)',
               },
               time: { type: 'number', description: 'For play_timeline seek or rigging add_pose_keyframe: time in seconds' },
               // Rigging fields
@@ -9628,6 +9645,15 @@ EXAMPLE — Animated sky scene with timed reveals:
               t: { type: 'number' },
               shapeKeyId: { type: 'string' },
               weight: { type: 'number' },
+              style: { type: 'object' },
+              groundY: { type: 'number' },
+              footBones: { type: 'array' },
+              footRadius: { type: 'number' },
+              shinBoneId: { type: 'string' },
+              endBoneId: { type: 'string' },
+              boneScales: { type: 'object' },
+              side: { type: 'number' },
+              socketOffset: { type: 'number' },
               options: { type: 'object' },
               // Macros
               count: { type: 'integer', minimum: 1, maximum: 200, description: 'ring: how many items (default 12)' },
@@ -9902,17 +9928,17 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
             orientation: { type: 'string', enum: ['portrait', 'landscape'] },
             bleed: { type: 'number', minimum: 0, maximum: 20 },
             trimMarks: { type: 'boolean' },
-            searchableText: { type: 'boolean', description: 'Default true where the studio supports it: an invisible text layer over the artwork, so the PDF is selectable, searchable and screen-readable. Lines no font in the PDF can carry (older studios have only a built-in Latin font) are drawn but left out, and fidelity says how many and which fonts could not be embedded. Multi-page (pages) exports get it per page on studios that support it. false omits it. result.pdf reports linesWritten / linesSkipped.' },
-            vectorText: { type: 'boolean', description: 'Render real PDF vector text alongside artwork where fonts are embedded.' },
-            embedFonts: { type: 'boolean', description: 'Embed registered or bundled TTF fonts directly into the PDF instead of outlines only.' },
-            perScene: { type: 'boolean', description: 'Export saved scenes as a multi-page PDF (alias for pages: "scenes").' },
-            hyperlinks: { type: 'boolean', description: 'Add clickable PDF link annotations for URL text or explicit links.' },
-            tagged: { type: 'boolean', description: 'Write PDF document structure/bookmark outline entries for accessibility.' },
-            pdfA: { type: 'boolean', description: 'Embed PDF/A archival XMP / OutputIntent metadata.' },
-            metadata: { type: 'object', description: 'Document info metadata: { title?, author?, subject?, keywords?, lang? }.' },
-            links: { type: 'array', description: 'Explicit clickable link annotations [{ url, x, y, width, height, page? }]; url must be http, https, mailto or tel.' },
+            searchableText: { type: 'boolean', description: 'Default true: invisible searchable text layer.' },
+            vectorText: { type: 'boolean', description: 'Vector text where fonts embed.' },
+            embedFonts: { type: 'boolean', description: 'Embed TTF fonts.' },
+            perScene: { type: 'boolean', description: 'Alias for pages: "scenes".' },
+            hyperlinks: { type: 'boolean', description: 'Clickable link annotations.' },
+            tagged: { type: 'boolean', description: 'PDF structure/bookmark outline.' },
+            pdfA: { type: 'boolean', description: 'PDF/A XMP metadata.' },
+            metadata: { type: 'object', description: '{ title?, author?, subject?, keywords?, lang? }.' },
+            links: { type: 'array', description: '[{ url, x, y, width, height, page? }] (http/https/mailto/tel).' },
             dpi: { type: 'integer', minimum: 72, maximum: 600 },
-            pages: { anyOf: [{ type: 'string', enum: ['scenes'] }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { sceneId: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' } }, required: ['sceneId', 'width', 'height'] }] }, minItems: 1 }], description: "Multi-page PDF: 'scenes' = one page per saved scene (the scenes tool's save action) in timeline order, or an ordered list of scene ids. Saved scenes do NOT record their canvas size, so every page uses the current canvas size unless you give it: {sceneId, width, height} (pixels) per page. Pages are embedded as JPEG at the quality tier's compression." },
+            pages: { anyOf: [{ type: 'string', enum: ['scenes'] }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { sceneId: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' } }, required: ['sceneId', 'width', 'height'] }] }, minItems: 1 }], description: "Multi-page PDF: 'scenes' or ordered scene ids / {sceneId, width, height} (JPEG per page)." },
           },
         },
         svg: {
