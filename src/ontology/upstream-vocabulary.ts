@@ -4,9 +4,9 @@
  * FxTool's ITEM_TYPE_MAP and type classes (anchor, description, parentType,
  * mcpTool, mcpAction), read from the loaded module.
  *
- * Source: FxTool HEAD 6c726254315e6b76cc8444e7bc6f02950e6b05ed
+ * Source: FxTool HEAD 8dac66391fa8a6cb78b4f03d84e6c7e64b33ad36
  *   js/ontology/Vocabulary.js
- * sha256: 5a19b514630b3a8e
+ * sha256: e704f8afafa6ac84
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.

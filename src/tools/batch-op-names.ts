@@ -286,6 +286,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.op → type`);
       }
     }
+    if (op.type === undefined && typeof op.action === 'string') {
+      const UNAMBIGUOUS_ACTION_OPS = new Set([
+        'size', 'bg', 'add', 'many', 'kf', 'rel', 'mod', 'filt', 'img', 'svg', 'vid', 'rig',
+        'set_canvas_size', 'set_background', 'keyframe_animate', 'relation', 'timeline',
+        'add_filter', 'apply_effect', 'import_image', 'import_svg', 'import_video', 'rigging',
+      ]);
+      if (UNAMBIGUOUS_ACTION_OPS.has(op.action) || (op.action === 'create' && typeof op.itemType === 'string')) {
+        op.type = op.action;
+        delete op.action;
+        renamed.push(`${at}.action → type`);
+      }
+    }
     const rawType = typeof op.type === 'string' ? op.type : 'create';
     const shortMapped = COMPACT_OP_TYPE_ALIASES[rawType];
     let type = shortMapped ?? rawType;
