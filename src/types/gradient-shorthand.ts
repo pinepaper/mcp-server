@@ -94,6 +94,12 @@ function parseAngleToken(token: string): number | null {
       if (Number.isFinite(val)) return val;
     }
   }
+  // PinePaper shorthand extension: accept bare finite numeric degrees (e.g. linear(180, #a, #b)).
+  // Standard CSS requires the `deg` unit for non-zero angles.
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(lower)) {
+    const val = Number(lower);
+    if (Number.isFinite(val)) return val;
+  }
   return null;
 }
 

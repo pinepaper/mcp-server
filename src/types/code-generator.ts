@@ -4163,11 +4163,9 @@ const PRESET_CANVAS_ALIASES: Record<string, string> = {
   'youtube-4k': 'uhd-4k-16x9',
   '4k-portrait': 'dooh-4k-portrait',
   instagram: 'instagram-post',
-  youtube: 'youtube-thumbnail',
-  tiktok: 'instagram-reel',
   twitter: 'twitter-post',
   a4: 'a4-portrait',
-  letter: 'us-letter',
+  letter: 'letter-portrait',
 };
 
 function resolveCanvasSizePresetArg(preset: string): string {
@@ -8307,6 +8305,20 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
           ...(ao.shadowBlur !== undefined ? { shadowBlur: Number(ao.shadowBlur) } : {}),
           ...(ao.shadowOffset !== undefined ? { shadowOffset: Array.isArray(ao.shadowOffset) ? [Number(ao.shadowOffset[0]) || 0, Number(ao.shadowOffset[1]) || 0] as [number, number] : [Number((ao.shadowOffset as { x?: unknown }).x) || 0, Number((ao.shadowOffset as { y?: unknown }).y) || 0] as [number, number] } : {}),
         });
+        const imgKfs = Array.isArray(ao.keyframes) && ao.keyframes.length > 0 ? ao.keyframes : null;
+        if (imgKfs) {
+          const kfOpts = {
+            ...(typeof ao.duration === 'number' && Number.isFinite(ao.duration) ? { duration: ao.duration } : {}),
+            ...(typeof ao.loop === 'boolean' ? { loop: ao.loop } : {}),
+            timeUnits: 'seconds',
+          };
+          return `
+const __imgRes = await ${imgCode};
+if (__imgRes && __imgRes.itemId && typeof app.addAnimation === 'function') {
+  try { app.addAnimation(__imgRes.itemId, ${JSON.stringify(imgKfs)}, ${JSON.stringify(kfOpts)}); } catch (_) {}
+}
+return __imgRes;`.trim();
+        }
         return `return await ${imgCode}`;
       }
 
@@ -8331,12 +8343,19 @@ return { success: true, action: 'seek', time: ${op.time || 0} };
         const fitJs = (maxW !== null || maxH !== null)
           ? `const __si = app.getItemById(__svgRes.itemId); if (__si && __si.bounds && __si.bounds.width > 0 && __si.bounds.height > 0) { const __sx = ${maxW !== null ? `${maxW} / __si.bounds.width` : 'Infinity'}; const __sy = ${maxH !== null ? `${maxH} / __si.bounds.height` : 'Infinity'}; const __fs = Math.min(__sx, __sy); if (Number.isFinite(__fs) && __fs > 0 && Math.abs(__fs - 1) > 0.01) __si.scale(__fs); }`
           : '';
+        const svgKfs = Array.isArray(ao.keyframes) && ao.keyframes.length > 0 ? ao.keyframes : null;
+        const svgKfOpts = svgKfs ? {
+          ...(typeof ao.duration === 'number' && Number.isFinite(ao.duration) ? { duration: ao.duration } : {}),
+          ...(typeof ao.loop === 'boolean' ? { loop: ao.loop } : {}),
+          timeUnits: 'seconds',
+        } : null;
         return `
 const __svgRes = await ${svgCode};
 if (__svgRes && __svgRes.itemId) {
   ${fitJs}
   ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
   ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
+  ${svgKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__svgRes.itemId, ${JSON.stringify(svgKfs)}, ${JSON.stringify(svgKfOpts)}); } catch (_) {} }` : ''}
 }
 return __svgRes;`.trim();
       }
@@ -8382,6 +8401,12 @@ return __svgRes;`.trim();
         mCode = mCode.replace(/"\$(\d+)"/g, (_m, n) => `__ref(${n})`);
         const vidName = typeof ao.name === 'string' && ao.name ? ao.name : null;
         const vidOp = ao.opacity !== undefined && Number.isFinite(Number(ao.opacity)) ? Number(ao.opacity) : null;
+        const vidKfs = Array.isArray(ao.keyframes) && ao.keyframes.length > 0 ? ao.keyframes : null;
+        const vidKfOpts = vidKfs ? {
+          ...(typeof ao.duration === 'number' && Number.isFinite(ao.duration) ? { duration: ao.duration } : {}),
+          ...(typeof ao.loop === 'boolean' ? { loop: ao.loop } : {}),
+          timeUnits: 'seconds',
+        } : null;
         if (act === 'upload_video') {
           return `
 const __mRes = await ${mCode};
@@ -8389,6 +8414,7 @@ const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.me
 if (__vidId) {
   ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
   ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${JSON.stringify(vidName)}; if (__ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } } catch (_) {}` : ''}
+  ${vidKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__vidId, ${JSON.stringify(vidKfs)}, ${JSON.stringify(vidKfOpts)}); } catch (_) {} }` : ''}
 }
 return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
         }
