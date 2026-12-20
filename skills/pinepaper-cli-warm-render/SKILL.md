@@ -14,8 +14,8 @@ metadata:
 3. Inspect contact sheet & fix contrast/overlap/static defects (`__ppLint`).
 Aliases: `size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig`; `[x,y]`|`{x,y}`; flat props; `$N`|name.
 - `size`: `{width,height}` · `bg`: `linear(180deg,oklch(0.2 0.02 250),oklch(0.28 0.03 240))`
-- `create`: `{"itemType":"rectangle","position":[640,360],"width":200,"height":80}` (pos=center; `anchor:"top-left"` corner; `pivot,zIndex`; `text,circle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader`).
-- `path`: `pathData`|`segments+closed+smooth`; `blendMode,shadow*,dashArray,dashOffset,trimStart/End`. `many`: `name-0`… `group({itemIds,groupName})`.
+- `create`: `{"itemType":"rectangle","position":[640,360],"width":200,"height":80}` (pos=ctr; `anchor:"top-left"`; `pivot,zIndex`; `text,circle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader`).
+- `path`: `pathData`|`segments+closed+smooth`; `blendMode,shadow*,dash*,trimStart/End`. `many`: `name-0`… `{"type":"group","itemIds":["$0"],"groupName":"g"}`.
 - Craft: `glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter`. Type: `letterSpacing,wordSpacing,textTransform,textDecoration,justification`.
 - Media: `import_image(url,maxWidth,fit)`, `import_svg`, `import_video(fit)`.
 - `kf` (abs, `shadowBlur/Color,dashOffset,trimStart/End,zIndex`): `keys:{time,x,y,easing}`|`keyframes`. `timeline` (offsets): `defaults,tweens`.
