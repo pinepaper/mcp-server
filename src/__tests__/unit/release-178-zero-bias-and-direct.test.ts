@@ -336,4 +336,106 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
     expect(Buffer.byteLength(LANE_INSTRUCTIONS + JSON.stringify(LANE_TOOLS), 'utf8')).toBeLessThanOrEqual(21500);
   });
+
+  test('fixes 1.7.8 release blockers: canvas presets, hold keyframes, create image x/y/keyframes, add_filter name, __id, and unitless linear() extension', async () => {
+    const { AgentBatchOperationSchema } = await import('../../types/schemas.js');
+    const { isGradientString } = await import('../../types/gradient-shorthand.js');
+    const { handleToolCall } = await import('../../tools/handlers.js');
+
+    // 1. Canvas presets: tiktok stays 'tiktok', letter maps to 'letter-portrait', youtube stays 'youtube'.
+    const tiktokCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'tiktok' }] as never });
+    const letterCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'letter' }] as never });
+    const youtubeCode = codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'set_canvas_size', preset: 'youtube' }] as never });
+    expect(tiktokCode).toContain('app.setCanvasSize("tiktok")');
+    expect(letterCode).toContain('app.setCanvasSize("letter-portrait")');
+    expect(youtubeCode).toContain('app.setCanvasSize("youtube")');
+
+    // 2. hold: true & interpolation: 'hold' survive batch schema parse and codegen.
+    const holdOp = AgentBatchOperationSchema.parse({
+      type: 'keyframe_animate',
+      itemId: 'hero',
+      keyframes: [
+        { time: 0, properties: { opacity: 0 }, hold: true, interpolation: 'hold', leadIn: 0.2 },
+        { time: 1, properties: { opacity: 1 }, enterDuration: 0.3 },
+      ],
+    });
+    expect((holdOp.keyframes![0] as Record<string, unknown>).hold).toBe(true);
+    expect((holdOp.keyframes![0] as Record<string, unknown>).interpolation).toBe('hold');
+    expect((holdOp.keyframes![0] as Record<string, unknown>).leadIn).toBe(0.2);
+    expect((holdOp.keyframes![1] as Record<string, unknown>).enterDuration).toBe(0.3);
+
+    // 3. Batch with ONLY create + named keyframe_animate declares const __id.
+    const namedKfCode = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], properties: { name: 'hero', radius: 20 } },
+        holdOp,
+      ] as never,
+    });
+    expect(namedKfCode).toContain('const __id = function');
+    expect(namedKfCode).toContain('__id("hero")');
+    expect(namedKfCode).toContain('"hold":true');
+
+    // 4. create { itemType: 'image', src, x, y, keyframes } preserves position & keyframes without shifting $N.
+    const imgNorm = normalizeBatchOperationNames({
+      operations: [
+        {
+          type: 'create',
+          itemType: 'image',
+          src: 'https://example.com/a.png',
+          x: 320,
+          y: 240,
+          keyframes: [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 } }],
+        },
+        { type: 'create', itemType: 'circle', position: [100, 100], radius: 10 },
+      ],
+    });
+    const imgOps = imgNorm.args.operations as Array<Record<string, unknown>>;
+    expect(imgOps.length).toBe(2);
+    expect(imgOps[0]!.type).toBe('import_image');
+    expect(imgOps[0]!.position).toEqual({ x: 320, y: 240 });
+    expect((imgOps[0]!.keyframes as unknown[]).length).toBe(2);
+    const imgCode = codeGenerator.generateAgentBatchExecute({ operations: imgOps as never });
+    expect(imgCode).toContain('app.addAnimation(__imgRes.itemId');
+
+    // 5. add_filter does NOT treat `name` as `filterType`.
+    const filtNorm = normalizeBatchOperationNames({
+      operations: [{ type: 'add_filter', name: 'myFilterItem', filterType: 'vignette' }],
+    });
+    const filtNoType = normalizeBatchOperationNames({
+      operations: [{ type: 'add_filter', name: 'notAFilter' }],
+    });
+    expect((filtNorm.args.operations as Array<Record<string, unknown>>)[0]!.filterType).toBe('vignette');
+    expect((filtNoType.args.operations as Array<Record<string, unknown>>)[0]!.filterType).toBeUndefined();
+    expect((filtNoType.args.operations as Array<Record<string, unknown>>)[0]!.name).toBe('notAFilter');
+
+    // 6. Unitless linear(180, ...) shorthand extension accepted.
+    expect(isGradientString('linear(180, oklch(0.2 0.05 40), oklch(0.4 0.08 50))')).toBe(true);
+    expect(isGradientString('linear(-45, #111111, #eeeeee)')).toBe(true);
+
+    // 7. Partial batch failure compaction preserves warnings from omitted succeeded ops.
+    const mockController = {
+      connect: async () => true,
+      isConnected: () => true,
+      executeCode: async () => ({
+        success: true,
+        result: {
+          success: false,
+          results: [
+            { index: 0, success: true, result: { itemId: 'item_1', warning: 'kept warn', warnings: [{ code: 'W1', message: 'nested warn' }] } },
+            { index: 1, success: false, error: 'boom' },
+          ],
+          itemIds: ['item_1'],
+        },
+      }),
+    };
+    const res = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      { operations: [{ type: 'create', itemType: 'circle', position: [10, 10] }, { type: 'delete', itemId: 'missing' }] },
+      { executionMode: 'puppeteer', executeInBrowser: true, browserController: mockController as never },
+    );
+    const parsed = JSON.parse((res.content[0] as { text: string }).text);
+    expect(parsed.error.details.result.resultsOmitted).toBe(1);
+    expect(JSON.stringify(parsed.error.details.result.warnings)).toContain('kept warn');
+    expect(JSON.stringify(parsed.error.details.result.warnings)).toContain('nested warn');
+  });
 });

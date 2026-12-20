@@ -233,7 +233,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
     version: '1.0.0',
     bodyLines: [
       '# PinePaper CLI Render',
-      '1. Check: `pinepaper-mcp check <scene.json>` (optional).',
+      '1. Check: `pinepaper-mcp check <scene.json>`.',
       '2. Render: `pinepaper-mcp render <scene.json> -f <mp4|webm|gif|png|svg|pdf|sheet> --fps <n> --duration <s> -o <out> [--sheet <png>] --warm --json` (`--allow-local-files` for local assets).',
       '3. Inspect output/sheet and iterate on defects (`__ppLint` flags APCA contrast & busy backdrops).',
       'Aliases: `size,bg,add,many,kf,rel,mod,filt,img,svg,vid`; `[x,y]`|`{x,y}` pos; flat props; `itemId`: `$N`|name.',
