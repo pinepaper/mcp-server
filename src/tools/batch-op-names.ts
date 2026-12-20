@@ -151,7 +151,7 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
   'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
   'anchor', 'pivot', 'zIndex', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
-  'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'visible', 'trimStart', 'trimEnd',
+  'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'scaling', 'visible', 'trimStart', 'trimEnd', 'trimOffset',
   'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
   'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
   'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather', 'dispersion',
@@ -165,6 +165,42 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   if (!Array.isArray(args.operations)) return { args, renamed: [], dropped: [] };
   const renamed: string[] = [];
   const dropped: string[] = [];
+  const normalizePropertyAliases = (props: Op, atPath: string): boolean => {
+    let changed = false;
+    if (props.justify !== undefined && props.justification === undefined) {
+      if (typeof props.justify === 'string' && props.justify.trim()) {
+        props.justification = props.justify;
+        delete props.justify;
+        renamed.push(`${atPath}.justify → justification`);
+        changed = true;
+      } else if (props.justify === true) {
+        props.justification = 'justify';
+        delete props.justify;
+        renamed.push(`${atPath}.justify → justification`);
+        changed = true;
+      }
+    }
+    if (props.scaling !== undefined) {
+      const sc = props.scaling;
+      let sx: number | undefined;
+      let sy: number | undefined;
+      if (Array.isArray(sc) && sc.length >= 2) {
+        if (typeof sc[0] === 'number' && Number.isFinite(sc[0])) sx = sc[0];
+        if (typeof sc[1] === 'number' && Number.isFinite(sc[1])) sy = sc[1];
+      } else if (isObj(sc)) {
+        if (typeof sc.x === 'number' && Number.isFinite(sc.x)) sx = sc.x;
+        if (typeof sc.y === 'number' && Number.isFinite(sc.y)) sy = sc.y;
+      }
+      if (sx !== undefined || sy !== undefined) {
+        if (sx !== undefined && props.scaleX === undefined) props.scaleX = sx;
+        if (sy !== undefined && props.scaleY === undefined) props.scaleY = sy;
+        delete props.scaling;
+        renamed.push(`${atPath}.scaling → scaleX/scaleY`);
+        changed = true;
+      }
+    }
+    return changed;
+  };
   const normalizeTrackArray = (arr: unknown[], atPath: string): unknown[] =>
     arr.map((rawKf, ki) => {
       if (!isObj(rawKf)) return rawKf;
@@ -187,6 +223,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
           renamed.push(`${atPath}[${ki}].${k} → properties.${k}`);
         }
       }
+      if (normalizePropertyAliases(props, `${atPath}[${ki}].properties`)) moved = true;
       if (moved || !isObj(kf.properties)) kf.properties = props;
       if (kf.ease !== undefined && kf.easing === undefined) {
         kf.easing = kf.ease;
@@ -650,6 +687,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.${k} → properties.${k}`);
         changed = true;
       }
+      if (normalizePropertyAliases(props, `${at}.properties`)) changed = true;
       if (changed) op.properties = props;
     }
     if (type === 'relation') {
@@ -743,6 +781,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.${k} → properties.${k}`);
         cmChanged = true;
       }
+      if (normalizePropertyAliases(props, `${at}.properties`)) cmChanged = true;
       if (cmChanged) {
         if (props.fill !== undefined && props.fillColor === undefined && props.color === undefined) {
           props.fillColor = props.fill;
@@ -756,6 +795,11 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         op.items = op.items.map((rawIt, ii) => {
           if (!isObj(rawIt)) return rawIt;
           const it: Op = { ...rawIt };
+          normalizePropertyAliases(it, `${at}.items[${ii}]`);
+          if (isObj(it.properties)) {
+            const pCopy: Op = { ...it.properties };
+            if (normalizePropertyAliases(pCopy, `${at}.items[${ii}].properties`)) it.properties = pCopy;
+          }
           if (isLineMany) {
             if (!normalizeLineSvgCoords(it, `${at}.items[${ii}]`, it) && isObj(it.properties)) {
               const pCopy: Op = { ...it.properties };
@@ -815,6 +859,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         renamed.push(`${at}.${k} → properties.${k}`);
         changed = true;
       }
+      if (normalizePropertyAliases(props, `${at}.properties`)) changed = true;
       if (changed) op.properties = props;
     }
     return [op];

@@ -7,6 +7,8 @@ import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOLS, 
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { collectLoadNotes } from '../../cli/commands/check.js';
+import { codeGenerator } from '../../types/code-generator.js';
+import { OntologyValidator } from '../../ontology/ontology-validator.js';
 
 describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, and geometry lint', () => {
   it('compactRenamedArguments keeps <=16 entries verbatim and collapses large batches losslessly', () => {
@@ -270,5 +272,118 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(parsed.governor.engineWarnings[0].repeatCount).toBe(19);
     expect(parsed.governor.engineWarnings[0].sampleItemIds).toEqual(['item_7', 'item_8', 'item_9', 'item_10', 'item_11']);
     expect(parsed.governor.engineWarnings[1]).toEqual({ message: 'unique engine notice', code: 'unique_notice' });
+  });
+
+  it('normalizes justify -> justification and scaling -> scaleX/scaleY across create, modify, and keyframes', () => {
+    const out = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create', itemType: 'text', position: [80, 80], content: 'HELLO', justify: 'left' },
+        { type: 'create', itemType: 'text', position: [80, 120], content: 'WORLD', justify: true },
+        { type: 'modify', itemId: 'curve', properties: { scaling: [1, 0.62], y: 545 } },
+        { type: 'modify', itemId: 'curve2', properties: { scaling: { x: 0.5, y: 1.5 } } },
+        { type: 'keyframe_animate', itemId: 'curve', keyframes: [{ time: 0, properties: { scaling: [1, 1] } }] },
+      ],
+    });
+    const ops = out.args.operations as Array<Record<string, any>>;
+    expect(ops[0]!.properties.justification).toBe('left');
+    expect(ops[0]!.properties.justify).toBeUndefined();
+    expect(ops[1]!.properties.justification).toBe('justify');
+    expect(ops[1]!.properties.justify).toBeUndefined();
+    expect(ops[2]!.properties.scaleX).toBe(1);
+    expect(ops[2]!.properties.scaleY).toBe(0.62);
+    expect(ops[2]!.properties.scaling).toBeUndefined();
+    expect(ops[3]!.properties.scaleX).toBe(0.5);
+    expect(ops[3]!.properties.scaleY).toBe(1.5);
+    expect(ops[4]!.keyframes[0].properties.scaleX).toBe(1);
+    expect(ops[4]!.keyframes[0].properties.scaleY).toBe(1);
+  });
+
+  it('applies trimStart/trimEnd/trimOffset via modifyItem on create with zero ignored_properties warnings', () => {
+    const code = codeGenerator.generateCreateItem({
+      itemType: 'path',
+      position: { x: 0, y: 0 },
+      properties: {
+        segments: [[60, 600], [400, 500], [900, 420]],
+        strokeColor: '#22d3ee',
+        strokeWidth: 4,
+        trimStart: 0,
+        trimEnd: 0,
+      },
+    });
+    expect(code).toContain('app.modifyItem(item.data.registryId, {"trimStart":0,"trimEnd":0})');
+    expect(code).not.toContain('trimStart, trimEnd are not read');
+    expect(code).not.toContain('ignored');
+  });
+
+  it('accepts null in OntologyValidator when schema default is null while rejecting wrong non-null types', () => {
+    const rules: Record<string, { params: Record<string, { type: string; default: null }> }> = {
+      trail: { params: { localOffset: { type: 'array', default: null } } },
+    };
+    const makeCtx = (val: unknown) => ({
+      getItem: (id: string) => (id === 'a' ? { data: { associations: { trail: [{ target: null, params: { localOffset: val } }] } } } : null),
+      getAllItems: () => [{ itemId: 'a', type: 'circle', item: { data: { associations: { trail: [{ target: null, params: { localOffset: val } }] } } } }],
+      hasItemType: () => true,
+      getRule: (n: string) => rules[n] ?? null,
+    });
+    const okRes = new OntologyValidator(makeCtx(null)).validateScene();
+    expect(okRes.diagnostics.some((d) => d.code === 'PARAM_TYPE')).toBe(false);
+    expect(okRes.ok).toBe(true);
+
+    const badRes = new OntologyValidator(makeCtx('bad')).validateScene();
+    expect(badRes.diagnostics.some((d) => d.code === 'PARAM_TYPE')).toBe(true);
+    expect(badRes.ok).toBe(false);
+  });
+
+  it('lintForegroundOverText emits PATH_OCCLUDED for opaque foreground cards over open paths and stays quiet when clear', () => {
+    const segWarnings = lintForegroundOverText([
+      {
+        type: 'create',
+        itemType: 'path',
+        properties: { name: 'curve_seg', segments: [[60, 640], [340, 560], [640, 320], [1000, 300]], closed: false, strokeColor: '#22d3ee', strokeWidth: 4 },
+      },
+      {
+        type: 'create',
+        itemType: 'rectangle',
+        position: [640, 310],
+        properties: { name: 'card_mid', width: 320, height: 180, fillColor: '#0c2a3a' },
+      },
+    ]);
+    expect(segWarnings.some((w) => w.code === 'PATH_OCCLUDED' && w.itemId === 'card_mid' && w.pathId === 'curve_seg')).toBe(true);
+
+    const pdWarnings = lintForegroundOverText([
+      {
+        type: 'create',
+        itemType: 'path',
+        properties: { name: 'curve_pd', pathData: 'M 60 600 C 300 595, 420 560, 560 430 S 900 250, 1220 235', strokeColor: '#22d3ee', strokeWidth: 4 },
+      },
+      {
+        type: 'create',
+        itemType: 'rectangle',
+        position: [640, 320],
+        properties: { name: 'card_over', width: 360, height: 220, fillColor: '#0c2a3a' },
+      },
+    ]);
+    expect(pdWarnings.some((w) => w.code === 'PATH_OCCLUDED' && w.itemId === 'card_over' && w.pathId === 'curve_pd')).toBe(true);
+
+    const clearWarnings = lintForegroundOverText([
+      {
+        type: 'create',
+        itemType: 'path',
+        properties: { name: 'curve_low', segments: [[60, 660], [640, 580], [1220, 540]], closed: false, strokeColor: '#22d3ee', strokeWidth: 4 },
+      },
+      {
+        type: 'create',
+        itemType: 'rectangle',
+        position: [640, 260],
+        properties: { name: 'card_top', width: 320, height: 160, fillColor: '#0c2a3a' },
+      },
+      {
+        type: 'create',
+        itemType: 'circle',
+        position: [640, 580],
+        properties: { name: 'dot', radius: 10, fillColor: '#ffffff' },
+      },
+    ]);
+    expect(clearWarnings).toEqual([]);
   });
 });

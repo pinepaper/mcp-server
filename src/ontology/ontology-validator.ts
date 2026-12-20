@@ -62,7 +62,7 @@ export interface ValidatorItemEntry {
 }
 
 export interface ValidatorRule {
-  params?: Record<string, { type?: string; options?: unknown[]; min?: number; max?: number; required?: boolean }>;
+  params?: Record<string, { type?: string; default?: unknown; options?: unknown[]; min?: number; max?: number; required?: boolean }>;
 }
 
 export interface ValidatorContext {
@@ -198,6 +198,7 @@ export class OntologyValidator {
       const s = schema[key];
       if (!s) continue;
       const v = params[key];
+      if (v === null && s.default === null) continue;
       const t = { kind: 'param', relation, property: key };
       if (s.type && !this._typeMatches(v, s.type)) {
         if (s.type === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) {
