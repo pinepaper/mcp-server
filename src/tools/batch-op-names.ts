@@ -71,6 +71,9 @@ const RELATION_FLAT_OPTION_KEYS = new Set([
   'startTime', 'endTime', 'window', 'autoRemove', 'radius', 'speed', 'direction', 'phase', 'phaseDegrees',
   'offset', 'offsetX', 'offsetY', 'inherit_rotation', 'inherit_scale', 'pivot', 'parentPivot',
   'angleOffset', 'rotationOffset', 'offset_angle', 'smoothing', 'strength', 'distance', 'damp',
+  'maxPoints', 'minDistance', 'maxWidth', 'minWidth', 'width', 'taper', 'smooth', 'localOffset',
+  'velocityWidth', 'color', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor',
+  'amplitude', 'frequency', 'wavelength',
 ]);
 const TIME_EXPR_PROPS = new Set([
   'x', 'y', 'rotation', 'opacity', 'scale', 'scaleX', 'scaleY', 'strokeWidth', 'trimEnd',
@@ -256,6 +259,77 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       op.itemType = typeof op.itemType === 'string' && op.itemType ? op.itemType : orig;
       type = 'create';
       renamed.push(`${at}.type "${orig}" → create(${op.itemType})`);
+    }
+    if (type === 'group' && op.itemIds === undefined) {
+      for (const alias of ['items', 'ids', 'children', 'members']) {
+        if (Array.isArray(op[alias])) {
+          op.itemIds = op[alias];
+          delete op[alias];
+          renamed.push(`${at}.${alias} → itemIds`);
+          break;
+        }
+      }
+    }
+    if (type === 'relation') {
+      if (op.relationType === undefined && typeof op.relation === 'string' && op.relation) {
+        op.relationType = op.relation;
+        delete op.relation;
+        renamed.push(`${at}.relation → relationType`);
+      }
+      const SELF_RELATIONS = new Set(['time_expression', 'ribbon_trail', 'path_wave', 'camera_animates']);
+      if (op.sourceId === undefined) {
+        const srcAliases = typeof op.relationType === 'string' && SELF_RELATIONS.has(op.relationType)
+          ? ['source', 'from', 'itemId']
+          : ['source', 'from'];
+        for (const alias of srcAliases) {
+          if (typeof op[alias] === 'string' && op[alias]) {
+            op.sourceId = op[alias];
+            delete op[alias];
+            renamed.push(`${at}.${alias} → sourceId`);
+            break;
+          }
+        }
+      }
+      if (op.targetId === undefined) {
+        for (const alias of ['target', 'to']) {
+          if (typeof op[alias] === 'string' || op[alias] === null) {
+            op.targetId = op[alias];
+            delete op[alias];
+            renamed.push(`${at}.${alias} → targetId`);
+            break;
+          }
+        }
+      }
+    }
+    if (type === 'timeline' && op.duration === undefined && Array.isArray(op.tweens)) {
+      const needsDuration = op.tweens.some((rawTw) => {
+        if (!isObj(rawTw)) return false;
+        const rep = rawTw.repeat;
+        if (typeof rep !== 'number' || rep >= 0) return false;
+        return rawTw.stagger !== undefined || (rawTw.at !== undefined && rawTw.at !== 0) || (op.tweens as unknown[]).length > 1;
+      });
+      if (needsDuration) {
+        const expDur = isObj(args.export) && typeof args.export.duration === 'number' && Number.isFinite(args.export.duration) && args.export.duration > 0
+          ? args.export.duration
+          : null;
+        if (expDur !== null) {
+          op.duration = expDur;
+        } else {
+          let maxEnd = 0;
+          for (const rawTw of op.tweens) {
+            if (!isObj(rawTw)) continue;
+            const atN = typeof rawTw.at === 'number' && Number.isFinite(rawTw.at) ? rawTw.at : 0;
+            const durN = typeof rawTw.duration === 'number' && Number.isFinite(rawTw.duration) ? rawTw.duration : 1;
+            if (atN + durN > maxEnd) maxEnd = atN + durN;
+          }
+          op.duration = Math.max(maxEnd, 10);
+        }
+        renamed.push(`${at}.duration inferred (${op.duration}s) for repeat:-1`);
+      }
+    }
+    if (type === 'create_many' && Array.isArray(op.items) && op.items.length === 0) {
+      dropped.push(`${at} (create_many with empty items[]) dropped as no-op`);
+      return [];
     }
     if (type === 'timeline' && Array.isArray(op.tweens)) {
       op.tweens = op.tweens.map((rawTw, ti) => {

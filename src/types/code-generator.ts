@@ -16,6 +16,7 @@ import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
+import { resolveOklchColor } from './css-color.js';
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
 export const SHADER_ITEM_NAMES: readonly string[] = [
@@ -7807,7 +7808,14 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
         }
         const srcRef = batchRef(op.sourceId);
         const tgtRef = batchRef(op.targetId);
-        const relOpts = JSON.stringify(op.relationOptions || {});
+        const resolvedRelOpts = op.relationOptions && typeof op.relationOptions === 'object'
+          ? Object.fromEntries(Object.entries(op.relationOptions as Record<string, unknown>).map(([k, v]) => (
+            (k === 'color' || k === 'shadowColor' || k === 'fillColor' || k === 'strokeColor') && typeof v === 'string'
+              ? [k, resolveOklchColor(v)]
+              : [k, v]
+          )))
+          : (op.relationOptions || {});
+        const relOpts = JSON.stringify(resolvedRelOpts);
         const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId);
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
@@ -15298,7 +15306,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (!hasGM && typeof app.createGroupItem !== 'function') return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const ids = (${idsArrayExpr}).filter(function(x) { return x != null; });
   const items = ids.map(function(id) { return app.getItemById(id); }).filter(Boolean);
-  if (!items.length) return { success: false, error: 'No valid items to group (check the ids / $N refs)' };
+  if (!items.length) return { success: false, error: 'No valid items to group (check itemIds / $N refs)' };
   let group;
   if (hasGM) {
     group = app.groupManager.createGroup(${nameExpr});

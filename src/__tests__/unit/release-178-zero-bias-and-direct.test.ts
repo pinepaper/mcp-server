@@ -10,6 +10,8 @@ import { codeGenerator, SHADER_ITEM_NAMES } from '../../types/code-generator.js'
 import { OntologyCompiler } from '../../ontology/ontology-compiler.js';
 import { buildDefinitionValidatorContext } from '../../ontology/ontology-validator.js';
 import { resolveMediaSource } from '../../tools/handlers.js';
+import { compileBatchTimelines } from '../../tools/timeline.js';
+import { expandBatchMacros } from '../../tools/batch-macros.js';
 
 describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct toolkit', () => {
   test('DEFAULT_TOOLKIT remains minimal and direct profile fits <= 3,600 B total wire payload', () => {
@@ -250,5 +252,88 @@ describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct to
     expect(js).not.toContain('"fillColor": "radial(');
     expect(js).not.toContain('"fill": "radial(');
     expect(js).toContain('radial');
+  });
+
+  test('group/relation aliases, timeline repeat:-1 duration inference, empty create_many no-op, and lane/direct budgets', () => {
+    const gNorm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'group', items: ['$0', '$1'], groupName: 'g1' },
+        { type: 'group', ids: ['$2'], groupName: 'g2' },
+        { type: 'group', children: ['$3'], groupName: 'g3' },
+        { type: 'group', members: ['$4'], groupName: 'g4' },
+      ],
+    });
+    const gOps = gNorm.args.operations as Array<Record<string, unknown>>;
+    expect(gOps.map((o) => o.itemIds)).toEqual([['$0', '$1'], ['$2'], ['$3'], ['$4']]);
+    for (const o of gOps) {
+      expect(o.items).toBeUndefined();
+      expect(o.ids).toBeUndefined();
+      expect(o.children).toBeUndefined();
+      expect(o.members).toBeUndefined();
+    }
+
+    const rNorm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'relation', relationType: 'attached_to', source: 'hand', target: 'arm' },
+        { type: 'relation', relationType: 'follows', from: 'a', to: 'b' },
+        { type: 'relation', relationType: 'ribbon_trail', itemId: 'hand', targetId: 'hand' },
+        { type: 'relation', relationType: 'time_expression', itemId: 'dot', targetId: null, prop: 'opacity', expr: '0.5' },
+      ],
+    });
+    const rOps = rNorm.args.operations as Array<Record<string, unknown>>;
+    expect(rOps[0]!.sourceId).toBe('hand');
+    expect(rOps[0]!.targetId).toBe('arm');
+    expect(rOps[1]!.sourceId).toBe('a');
+    expect(rOps[1]!.targetId).toBe('b');
+    expect(rOps[2]!.sourceId).toBe('hand');
+    expect(rOps[3]!.sourceId).toBe('dot');
+
+    const tlWithExport = normalizeBatchOperationNames({
+      export: { format: 'mp4', duration: 6 },
+      operations: [
+        { type: 'create_many', itemType: 'circle', name: 'ring', items: [[10, 10], [20, 20]] },
+        { type: 'timeline', tweens: [{ to: 'ring-*', from: { scale: 0.2 }, vars: { scale: 2 }, duration: 2, at: 0, stagger: 0.5, repeat: -1 }] },
+      ],
+    });
+    const tlOps1 = tlWithExport.args.operations as Array<Record<string, unknown>>;
+    expect(tlOps1[1]!.duration).toBe(6);
+    expect(compileBatchTimelines(expandBatchMacros(tlOps1)).errors).toEqual([]);
+
+    const tlNoExport = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create_many', itemType: 'circle', name: 'ring', items: [[10, 10], [20, 20]] },
+        { type: 'timeline', tweens: [{ to: 'ring-*', from: { scale: 0.2 }, vars: { scale: 2 }, duration: 2, at: 0, stagger: 0.5, repeat: -1 }] },
+      ],
+    });
+    const tlOps2 = tlNoExport.args.operations as Array<Record<string, unknown>>;
+    expect(Number(tlOps2[1]!.duration)).toBeGreaterThanOrEqual(10);
+    expect(compileBatchTimelines(expandBatchMacros(tlOps2)).errors).toEqual([]);
+
+    const ribNorm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'relation', relation: 'ribbon_trail', source: 'hand', target: null, maxPoints: 40, color: 'oklch(0.8 0.17 10)', taper: true, blendMode: 'screen', localOffset: [10, 0] },
+      ],
+    });
+    const ribOp = (ribNorm.args.operations as Array<Record<string, unknown>>)[0]!;
+    expect(ribOp.relationType).toBe('ribbon_trail');
+    expect(ribOp.sourceId).toBe('hand');
+    expect((ribOp.relationOptions as Record<string, unknown>).maxPoints).toBe(40);
+    expect((ribOp.relationOptions as Record<string, unknown>).localOffset).toEqual([10, 0]);
+    const ribJs = codeGenerator.generateAgentBatchExecute({ operations: [ribOp] as never });
+    expect(ribJs).not.toContain('oklch(0.8 0.17 10)');
+    expect(ribJs).toMatch(/#[0-9a-f]{6}/i);
+
+    const cmNorm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create_many', itemType: 'path', name: 'dummy', items: [] },
+        { type: 'create', itemType: 'circle', position: [50, 50], radius: 10 },
+      ],
+    });
+    expect((cmNorm.args.operations as unknown[]).length).toBe(1);
+    expect(cmNorm.dropped.some((d) => d.includes('empty items[]'))).toBe(true);
+
+    const directTools = applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct');
+    expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
+    expect(Buffer.byteLength(LANE_INSTRUCTIONS + JSON.stringify(LANE_TOOLS), 'utf8')).toBeLessThanOrEqual(21500);
   });
 });

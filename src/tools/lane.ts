@@ -75,15 +75,16 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Run ops in order (operations or operationsFile). "$0","$1",… index create and group ops (+ import_*, create_many); itemId also takes item name; properties.id sets item id.
+    description: `Run ops in order (operations, or operationsFile in cwd for large batches). "$0".. index create/group/import_*/create_many; itemId=name; properties.id sets id.
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg, oklch(0.2 0.02 250), oklch(0.28 0.03 240))"}
 {"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"oklch(0.95 0.01 90)","anchor":"top-left","name":"title"}}
 {"type":"create","itemType":"rectangle","position":[260,600],"properties":{"width":120,"height":240,"color":"oklch(0.68 0.14 210)","anchor":"bottom-left","pivot":"bottom","name":"bar-0"}}
 {"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430],[860,490]],"closed":false,"smooth":true,"strokeColor":"oklch(0.75 0.12 180)","strokeWidth":4,"name":"curve"}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60}]}
+{"type":"group","itemIds":["$0","$1"],"groupName":"g1"}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
-{"type":"timeline","defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.1}]}
+{"type":"timeline","duration":5,"defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.1}]}
 {"type":"relation","sourceId":"$0","targetId":null,"relationType":"time_expression","relationOptions":{"property":"rotation","expression":"sin(t*2)*15"}}
 {"type":"relation","sourceId":"$1","targetId":"$0","relationType":"attached_to","relationOptions":{"offset":[0,40],"inherit_rotation":true,"angleOffset":0}}
 {"type":"pattern","action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
@@ -92,18 +93,16 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE (also accepts [x,y]; anchor aligns edges; pivot sets rotation hinge).
+- position {x,y} goes at the op's top level; position is the item's CENTRE ([x,y];anchor=edge;pivot=hinge).
 - ${KEYFRAME_RULE}
-- KF/time_expression x/y = abs coords; timeline x/y = rest offsets (0=rest). One track/item. create_many names 0-based (name-0,name-1,…).
-- Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid; flat props promoted.
-- Color/paint: oklch(L C H [/ a]), oklab(...), hex, linear(deg,...), radial(ellipse closest-side at 50% 40%, #a, transparent); blendMode, shadow*.
-- Craft passes (on create/modify): glass:{blur,tint,tintOpacity,edgeHighlight,noise}, motionBlur, rgbSplit, waterReflect, relight, paintedMedium, goo, stepTiming, counter.
-- Type/paths: wordSpacing, textTransform, textDecoration, justify, letterSpacing; pathData/segments+smooth, strokeCap, dashArray, trimEnd.
-- Media (PINEPAPER_ALLOW_LOCAL_FILES=1): import_image (png/jpg/webp/gif; url,maxWidth,fit), import_svg, import_video (mp4/webm/mov; fit).
-- Shaders (itemType:"shader"): optical caustics (blendMode:"screen",behind:false,dispersion,scale,edgeFeather); water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
-- Generators: execute_generator (bgColor:"none" preserves backdrop). Filters: blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint.
-- Offline fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
-- Relations: time_expression(x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),ribbon_trail(localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth),spring_follow,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.`,
+- KF/time_expr x/y=abs; timeline x/y=offset. 1 track/item. create_many: name-0.. Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid.
+- oklch/oklab/hex,linear(deg,..),radial(ellipse closest-side at 50% 40%, #a, transparent); blendMode,shadow*.
+- Craft: glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter. Type/path: wordSpacing,textTransform,textDecoration,justify,letterSpacing; pathData/segments,dashArray,trimEnd.
+- Media: import_image(url,maxWidth,fit),import_svg,import_video(fit).
+- Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+- Gen/FX: execute_generator(bgColor:"none"), add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
+- Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
+- Rel: time_expression,ribbon_trail(self:sourceId:"<mover>",targetId:null;localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color),spring_follow,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -390,15 +389,15 @@ export const DIRECT_TOOL_NAMES = [
 export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). __ppLint reports advisory APCA contrast & busy-backdrop warnings.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Run ops in order (operations|operationsFile in cwd, never /tmp; optional clearCanvas,export,atomic). "$0".. and names address items; group takes name|groupName; create_many names 0-based (name-0..). Use "type" (size,bg,add,many,kf,rel,mod,filt,img,svg,vid); flat props promoted.
-Items: text,circle,rectangle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader. Paths: pathData(M/C/Q/L/Z)|segments+closed+smooth,strokeCap,dashArray,trimEnd(0..1).
-Color/paint: oklch(L C H [/ a]),oklab(...),hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode(screen|lighter|multiply|overlay|soft-light),shadowBlur/shadowColor/shadowOffset,anchor,pivot(top|bottom|left|right|center|[dx,dy]).
-Craft passes (create/modify): glass:{blur,tint,tintOpacity,edgeHighlight,noise},motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter.
-Typography: letterSpacing,wordSpacing,textTransform,textDecoration,justify. Offline fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
-Filters/masks/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none" keeps backdrop).
-Shaders(itemType:"shader"): optical caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal(PBR chrome; shaderStyle:"aura" for silhouette)|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
-Media: import_image(png/jpg/webp/gif;url,maxWidth,fit),import_svg,import_video(mp4/webm/mov;fit).
-Motion/relations: keyframe_animate(abs coords, keyframes:[{time,properties}] | keys:{time:[...],x:[...]}),timeline(rest offsets,stagger),pattern(phase_wave|stagger|ring|orbit),relation: time_expression({property,expression} for x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),attached_to(offset,inherit_rotation,angleOffset,pivot),ribbon_trail(localOffset,inherit_rotation,velocityWidth,maxPoints,maxWidth,minWidth,taper,smooth,color,blendMode),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates.`,
+  pinepaper_agent_batch_execute: `Run ops in order (operations|operationsFile in cwd, never /tmp; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); create_many names 0-based (name-0..). Use "type" (size,bg,add,many,kf,rel,mod,filt,img,svg,vid); flat props promoted.
+Items: text,circle,rectangle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader. Paths: pathData(M/C/Q/L/Z)|segments+closed+smooth,strokeCap,dashArray,trimEnd.
+Color: oklch(L C H [/ a]),oklab,hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode,shadowBlur/Color/Offset,anchor,pivot(top|bottom|left|right|center|[dx,dy]).
+Craft (create/modify): glass:{blur,tint,tintOpacity,edgeHighlight,noise},motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter.
+Type: letterSpacing,wordSpacing,textTransform,textDecoration,justify. Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
+FX/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none").
+Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal(PBR;shaderStyle:"aura")|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+Media: import_image(url,maxWidth,fit),import_svg,import_video(fit).
+Motion/rel: keyframe_animate(abs,keyframes:[{time,properties}]|keys:{time:[..],x:[..]}),timeline({duration,tweens}),pattern(phase_wave|stagger|ring|orbit),relation({relationType,sourceId,targetId,relationOptions}): time_expression(x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd),attached_to(offset,inherit_rotation,angleOffset,pivot),ribbon_trail(self:sourceId:"<mover>",targetId:null;localOffset,inherit_rotation,velocityWidth,maxPoints,maxWidth,minWidth,taper,smooth,color,blendMode),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates.`,
   pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
 };
 
