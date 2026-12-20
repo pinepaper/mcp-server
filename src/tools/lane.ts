@@ -37,14 +37,15 @@ export const LANE_TOOL_NAMES = [
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
-const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,width,height,radius,fontSize,trimEnd.`;
+const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
 export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): build, animate, inspect, export scenes.
 1. Pass operations or operationsFile in pinepaper_agent_batch_execute (clearCanvas:true resets first; export renders in the same call).
-2. Inspect output or pinepaper_lint_scene; iterate with modify/delete or a revised batch.
+2. Inspect contact sheet/output or pinepaper_lint_scene; fix overlap, contrast, or static-frame defects before final export.
 Use pinepaper_event for events, pinepaper_clear_canvas to reset.
-Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). Relations for continuous motion. Extra groups: pinepaper_set_toolkit {"load":["map","diagram"]}.`;
+Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). Relations for continuous motion. Extra groups: pinepaper_set_toolkit {"load":["map","diagram"]}.
+Craft: layer atmospheric backdrop (radial(...,transparent), subtle hairline grid via create_many, vignette), typographic hierarchy (kicker/title/meta), active-state choreography (trimEnd,dashOffset,shadowBlur,counter). Use operationsFile or create_many+timeline for rich layered scenes.`;
 
 interface LaneTool {
   description: string;
@@ -102,7 +103,7 @@ Rules:
 - Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 - Gen/FX: execute_generator(bgColor:"none"), add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
 - Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
-- Rel: time_expression,ribbon_trail(self:sourceId:"<mover>",targetId:null;localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color),spring_follow,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.
+- Rel: time_expression,ribbon_trail(self:sourceId:"<mover>",targetId:null;localOffset,inherit_rotation,velocityWidth,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,orbits,follows,attached_to,points_at,moves_along_path,camera_animates. Events: on_event_set_visibility/color/property,on_click_fire,on_pointer_enter_fire,on_key_fire.
 - Rigging(rigging|rig): create_skeleton($sk0),add_bone,render_limbs(style),set_ground_plane(groundY),plants_on,reaches_for,attach_item,skin_path,create_ik_chain,set_ik_target,add_pose_keyframe(deg),move_root([{t,x,y,yaw?,rotation?,grounded?}]),add_secondary_motion. zIndex keys reorder z-indexed siblings.`,
     inputSchema: {
       type: 'object',
@@ -153,7 +154,7 @@ Rules:
               tweens: { type: 'array', items: { type: 'object' } },
               defaults: { type: 'object' },
               duration: { type: 'number' },
-              action: { type: 'string', enum: ['play', 'stop', 'seek', 'create', 'modify', 'remove'] },
+              action: { type: 'string' },
               id: { type: 'string' },
               kind: { type: 'string', enum: [...PATTERN_KINDS] },
               members: {},
@@ -387,18 +388,18 @@ export const DIRECT_TOOL_NAMES = [
   'pinepaper_agent_export',
 ] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). __ppLint reports advisory APCA contrast & busy-backdrop warnings.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): build + export via batch ops. Units: px (top-left, y down), s, deg. KF x/y=abs center; timeline x/y=offset. Craft: layer backdrop (radial/grid via create_many/vignette), hierarchy, active-state kf (trimStart/End,dashOffset,shadowBlur); use operationsFile for rich scenes, inspect contact sheet. __ppLint flags contrast/overlaps.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Run ops (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0.. type: size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
-Items: text,circle,rectangle,ellipse,star,triangle,polygon,line,arc,path,hexagon,diamond,arrow,heart,shader. Paths: pathData|segments+closed+smooth,strokeCap,dashArray,trimEnd.
-Color: oklch(L C H [/ a]),oklab,hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode,shadow*,anchor,pivot,zIndex.
+  pinepaper_agent_batch_execute: `Run ops (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0.. Aliases: size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
+Shapes: create({itemType,position:[x,y],properties:{...}}) text,circle,rectangle,ellipse,star,triangle,polygon,line({from:[x,y],to:[x,y]}),arc,path(pathData|segments+closed+smooth,dashArray,dashOffset,trimStart,trimEnd),hexagon,diamond,arrow,heart,shader.
+Color: oklch(L C H),oklab,hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode,shadow*,anchor,pivot,zIndex.
 Craft: glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter. Type: letterSpacing,wordSpacing,textTransform,textDecoration,justify. Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
 FX/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none").
-Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal(shaderStyle:"aura")|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 Media: import_image(url,maxWidth,fit),import_svg,import_video(fit).
-Motion/rel: kf(abs,zIndex),timeline({duration,tweens}),pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,inherit_rotation,velocityWidth,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
-Rig(rigging|rig): create_skeleton($sk0),add_bone,render_limbs,set_ground_plane(groundY),plants_on,reaches_for,attach_item,skin_path,add_pose_keyframe(deg),move_root([{t,x,y,yaw?,rotation?,grounded?}]).`,
+Motion/rel: kf({itemId,keys:{time:[0,1],x:[0,100]}|keyframes:[{time,properties:{...}}]} shadowBlur/Color,dashOffset,trimStart/End,zIndex),timeline({duration,tweens}),pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
+Rig(rig): {action:"create_skeleton",rootPosition:[x,y]},add_bone,render_limbs,set_ground_plane,plants_on,reaches_for,attach_item,skin_path,add_pose_keyframe(deg),move_root([{t,x,y,yaw?,rotation?,grounded?}]).`,
   pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
 };
 

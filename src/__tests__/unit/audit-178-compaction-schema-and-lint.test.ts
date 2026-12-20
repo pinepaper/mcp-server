@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
+import { lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
+import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOLS, applyLane } from '../../tools/lane.js';
+import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { handleToolCall } from '../../tools/handlers.js';
+import { collectLoadNotes } from '../../cli/commands/check.js';
+
+describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, and geometry lint', () => {
+  it('compactRenamedArguments keeps <=16 entries verbatim and collapses large batches losslessly', () => {
+    const small = ['operations[0].type "add" → "create"', 'operations[1].t → time'];
+    expect(compactRenamedArguments(small)).toEqual(small);
+
+    const many: string[] = ['operations[0].type "size" → "set_canvas_size"'];
+    for (let i = 1; i <= 20; i++) {
+      for (let k = 0; k < 75; k++) {
+        many.push(`operations[${i}].keyframes[${k}].x → properties.x`);
+        many.push(`operations[${i}].keyframes[${k}].y → properties.y`);
+        many.push(`operations[${i}].keyframes[${k}].rotation → properties.rotation`);
+      }
+    }
+    const compacted = compactRenamedArguments(many);
+    expect(compacted).toEqual([
+      'operations[0].type "size" → "set_canvas_size"',
+      'operations[*].keyframes[*].x → properties.x (1500×)',
+      'operations[*].keyframes[*].y → properties.y (1500×)',
+      'operations[*].keyframes[*].rotation → properties.rotation (1500×)',
+    ]);
+    expect(Buffer.byteLength(JSON.stringify(compacted))).toBeLessThan(400);
+    const note = renamedArgumentsNote(many);
+    expect(note).toContain('operations[*].keyframes[*].x → properties.x (1500×)');
+    expect(collectLoadNotes({ translatedArguments: many })).toEqual(
+      compacted.map((c) => `The Studio rewrote ${c}`),
+    );
+  });
+
+  it('compacts a 75-op x 75-keyframe batch reply below 2 KB while keeping verbose:true intact', async () => {
+    const ops: Array<Record<string, unknown>> = [{ type: 'size', width: 1280, height: 720 }];
+    for (let i = 0; i < 20; i++) {
+      ops.push({ type: 'add', itemType: 'rectangle', name: `seg_${i}`, x: 100 + i * 10, y: 300, width: 20, height: 8 });
+      const kfs = Array.from({ length: 75 }, (_, k) => ({
+        t: Number((k / 15).toFixed(3)),
+        x: 100 + i * 10 + k,
+        y: 300 + (k % 5),
+        rotation: k,
+      }));
+      ops.push({ type: 'kf', target: `seg_${i}`, keyframes: kfs });
+    }
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async () => ({ success: true, result: { success: true, itemIds: [], results: [] } }),
+    };
+    const opts = { executeInBrowser: true, browserController: controller as never, executionMode: 'puppeteer' as const, staleBuildChecked: true };
+
+    const compactRes = await handleToolCall('pinepaper_agent_batch_execute', { operations: ops }, opts);
+    const compactText = (compactRes.content?.[0] as { text: string }).text;
+    expect(Buffer.byteLength(compactText, 'utf8')).toBeLessThan(2048);
+    const parsed = JSON.parse(compactText);
+    expect(parsed.translatedArguments.some((s: string) => s.includes('(1500×)'))).toBe(true);
+
+    const verboseRes = await handleToolCall('pinepaper_agent_batch_execute', { operations: ops, verbose: true }, opts);
+    const verboseText = (verboseRes.content?.[0] as { text: string }).text;
+    const verboseParsed = JSON.parse(verboseText);
+    expect(verboseParsed.translatedArguments.length).toBeGreaterThan(4000);
+  });
+
+  it('unblocks rigging actions in LANE schema and keeps all wire/skill budgets within caps', () => {
+    const actionProp = (LANE_TOOLS.pinepaper_agent_batch_execute.inputSchema as {
+      properties: { operations: { items: { properties: { action: { type: string; enum?: string[] } } } } };
+    }).properties.operations.items.properties.action;
+    expect(actionProp.type).toBe('string');
+    expect(actionProp.enum).toBeUndefined();
+
+    const directTools = applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct');
+    expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
+    expect(Buffer.byteLength(JSON.stringify(LANE_TOOLS), 'utf8')).toBeLessThanOrEqual(13500);
+    expect(Buffer.byteLength(LANE_INSTRUCTIONS + JSON.stringify(LANE_TOOLS), 'utf8')).toBeLessThanOrEqual(21500);
+    const skillBytes = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md')).byteLength;
+    expect(skillBytes).toBeLessThanOrEqual(2600);
+
+    const batchDesc = LANE_TOOLS.pinepaper_agent_batch_execute.description;
+    expect(batchDesc).toContain('minSpeed,fadeRate');
+    expect(batchDesc).toContain('shadowBlur,shadowColor,dashOffset');
+  });
+
+  it('normalizes SVG x1/y1/x2/y2 strictly on line items and leaves non-line items untouched', () => {
+    const out = normalizeBatchOperationNames({
+      operations: [
+        { type: 'add', itemType: 'line', name: 'connector', x1: 10, y1: 20, x2: 110, y2: 40, strokeColor: '#ffffff' },
+        { type: 'add', itemType: 'rectangle', name: 'box', x: 200, y: 200, width: 80, height: 40, x1: 1, y1: 2, x2: 3, y2: 4 },
+        {
+          type: 'create_many',
+          itemType: 'line',
+          name: 'tick',
+          items: [{ x1: 0, y1: 10, x2: 0, y2: 20 }],
+        },
+      ],
+    });
+    const ops = out.args.operations as Array<Record<string, unknown>>;
+    expect(ops[0]!.position).toEqual([60, 30]);
+    expect((ops[0]!.properties as Record<string, unknown>).from).toEqual([10, 20]);
+    expect((ops[0]!.properties as Record<string, unknown>).to).toEqual([110, 40]);
+    expect((ops[0]!.properties as Record<string, unknown>).x1).toBeUndefined();
+    expect(out.renamed).toContain('operations[0].x1/y1/x2/y2 → from/to');
+
+    // Non-line item must NOT translate x1/y1/x2/y2.
+    expect(ops[1]!.x1).toBe(1);
+    expect(ops[1]!.y2).toBe(4);
+    expect((ops[1]!.properties as Record<string, unknown>).from).toBeUndefined();
+
+    // create_many line item also maps cleanly.
+    const manyItems = ops[2]!.items as Array<Record<string, unknown>>;
+    expect(manyItems[0]!.from).toEqual([0, 10]);
+    expect(manyItems[0]!.to).toEqual([0, 20]);
+    expect(manyItems[0]!.position).toEqual([0, 15]);
+  });
+
+  it('groups first_key_warning across timestamps, compacts timeline tracks, deduplicates export lintWarnings, and keeps bounds warning valid JSON', async () => {
+    const mockResults = [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        index: i,
+        success: true,
+        result: {
+          success: true,
+          itemId: `n_${i}`,
+          firstKeyWarning: `the first key is at time ${(i + 1) * 0.5}: until then the item is drawn with that key's opacity.`,
+        },
+      })),
+      {
+        index: 5,
+        success: true,
+        result: {
+          success: true,
+          timeline: {
+            duration: 4,
+            tracks: Array.from({ length: 12 }, (_, i) => ({ ref: `card-${i}`, itemId: `item_${i}`, keys: 2 })),
+          },
+        },
+      },
+    ];
+    const controller = {
+      connected: true,
+      connect: async () => undefined,
+      executeCode: async (code: string) => {
+        if (code.includes('exportVideo') || code.includes('quickExport')) {
+          return {
+            success: true,
+            result: {
+              success: true,
+              filePath: '/tmp/fake.mp4',
+              fileSize: 100,
+              format: 'mp4',
+              lintWarnings: [{ code: 'TEXT_LOW_CONTRAST', itemId: 'sub', message: 'low contrast' }],
+            },
+          };
+        }
+        return {
+          success: true,
+          result: {
+            success: true,
+            itemIds: ['n_0'],
+            results: mockResults,
+            __ppLint: [{ code: 'TEXT_LOW_CONTRAST', itemId: 'sub', message: 'low contrast' }],
+          },
+        };
+      },
+    };
+    const r = await handleToolCall(
+      'pinepaper_agent_batch_execute',
+      {
+        operations: [
+          { type: 'set_canvas_size', width: 1280, height: 720 },
+          { type: 'create', itemType: 'circle', position: [1400, 300], properties: { radius: 10, color: '#fff' } },
+        ],
+      },
+      { executeInBrowser: true, browserController: controller as never, executionMode: 'puppeteer' as const, staleBuildChecked: true },
+    );
+    const parsed = JSON.parse((r.content?.[0] as { text: string }).text);
+    const fk = parsed.result.warnings.find((w: { code?: string }) => w.code === 'first_key_warning');
+    expect(fk).toBeDefined();
+    expect(fk.count).toBe(5);
+    expect(fk.sampleTimes).toEqual([0.5, 1, 1.5, 2, 2.5]);
+    expect(parsed.result.timeline).toEqual({ duration: 4, trackCount: 12 });
+    expect(parsed.result.results).toEqual([]);
+    const oob = parsed.result.warnings.find((w: { code?: string }) => w.code === 'out_of_bounds');
+    expect(oob).toBeDefined();
+    expect(oob.message).toContain('(1400,300)');
+  });
+
+  it('lintForegroundOverText flags opaque shapes crossing above text while allowing behind-text cards and clear lanes', () => {
+    const warnings = lintForegroundOverText([
+      { type: 'create', itemType: 'rectangle', position: [300, 300], properties: { name: 'card', width: 220, height: 120, color: '#112233' } },
+      { type: 'create', itemType: 'text', position: [300, 300], properties: { name: 'lbl', content: 'NODE ALPHA', fontSize: 22, color: '#ffffff' } },
+      { type: 'create', itemType: 'circle', position: [100, 300], properties: { name: 'orb_hit', radius: 12, color: '#ffffff' } },
+      { type: 'keyframe_animate', itemId: 'orb_hit', keyframes: [{ time: 0, properties: { x: 100, y: 300 } }, { time: 2, properties: { x: 500, y: 300 } }] },
+      { type: 'create', itemType: 'circle', position: [100, 420], properties: { name: 'orb_clear', radius: 12, color: '#ffffff' } },
+      { type: 'keyframe_animate', itemId: 'orb_clear', keyframes: [{ time: 0, properties: { x: 100, y: 420 } }, { time: 2, properties: { x: 500, y: 420 } }] },
+      { type: 'create', itemType: 'circle', position: [300, 300], properties: { name: 'wash', radius: 40, color: '#ffffff', opacity: 0.1 } },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.code).toBe('FOREGROUND_OVER_TEXT');
+    expect(warnings[0]!.itemId).toBe('orb_hit');
+    expect(warnings[0]!.textId).toBe('lbl');
+    expect(warnings[0]!.time).toBe(1);
+  });
+});
