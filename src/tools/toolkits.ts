@@ -524,7 +524,7 @@ export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitP
   if (profile === 'minimal') {
     picked = picked.map((t) => {
       if (t.name === 'pinepaper_agent_batch_execute' || t.name === 'pinepaper_agent_export') {
-        return { ...t, inputSchema: LANE_TOOLS[t.name].inputSchema };
+        return { ...t, description: LANE_TOOLS[t.name].description, inputSchema: LANE_TOOLS[t.name].inputSchema };
       }
       return t;
     });
