@@ -560,10 +560,58 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(LANE_INSTRUCTIONS).toContain('contactSheet:true');
     expect(MINIMAL_INSTRUCTIONS).toContain('NEVER load render_hook/execute_custom_code via set_toolkit');
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('counterValue,content');
+    expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('segments');
     expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('counterValue,content');
+    expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('segments');
     const skillText = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md'), 'utf8');
     expect(Buffer.byteLength(skillText, 'utf8')).toBeLessThanOrEqual(2600);
     expect(skillText).toContain('{"operations":[{"type":"size"');
     expect(skillText).toContain('counterValue,content');
+    expect(skillText).toContain('segments');
+  });
+
+  it('expands segments keyframes in batch codegen and serves compact tool_guide on minimal/lane', async () => {
+    const code = codeGenerator.generateAgentBatchExecute({
+      operations: [
+        { type: 'create', itemType: 'path', properties: { name: 'morph_wave_curve', segments: [[0, 100], [200, 100]] } },
+        {
+          type: 'keyframe_animate',
+          itemId: 'morph_wave_curve',
+          keys: {
+            time: [0, 1],
+            segments: [
+              [[0, 100], [200, 100]],
+              [[0, 100], [200, 40]],
+            ],
+          },
+        },
+      ],
+    } as never);
+    expect(code).toContain('morph_wave_curve');
+    expect(code).toContain('segments');
+
+    const minGuide = await handleToolCall(
+      'pinepaper_tool_guide',
+      { tool: 'pinepaper_agent_batch_execute' },
+      { executeInBrowser: false, executionMode: 'code', toolkit: 'minimal' },
+    );
+    const minGuideText = JSON.stringify(minGuide.content);
+    expect(minGuideText).toContain('operationsFile in cwd');
+    expect(minGuideText.length).toBeLessThan(8000);
+
+    const agentGuide = await handleToolCall(
+      'pinepaper_tool_guide',
+      { tool: 'pinepaper_agent_batch_execute' },
+      { executeInBrowser: false, executionMode: 'code', toolkit: 'agent' },
+    );
+    expect(JSON.stringify(agentGuide.content).length).toBeGreaterThan(minGuideText.length);
+  });
+
+  it('configures createVideoContactSheet as an 8-frame 4x2 grid', () => {
+    const src = readFileSync(join(process.cwd(), 'src/tools/export-file-receipt.ts'), 'utf8');
+    expect(src).toContain('[0.05, 0.18, 0.31, 0.44, 0.57, 0.70, 0.83, 0.95]');
+    expect(src).toContain('hstack=inputs=4[top]');
+    expect(src).toContain('hstack=inputs=4[bot]');
+    expect(src).toContain('scale=400:-2');
   });
 });
