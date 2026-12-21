@@ -18,7 +18,7 @@ export type ToolGuideHandler = (
 ) => Promise<CallToolResult>;
 
 export const toolGuideHandlers: Record<string, ToolGuideHandler> = {
-  pinepaper_tool_guide: async (args, _options) => {
+  pinepaper_tool_guide: async (args, options) => {
     const input = ToolGuideInputSchema.parse(args);
     const { PINEPAPER_TOOLS, AI_AGENT_GUIDE } = await import('../definitions.js');
     const { TOOL_TAGS } = await import('../toolkits.js');
@@ -28,8 +28,15 @@ export const toolGuideHandlers: Record<string, ToolGuideHandler> = {
       return { content: [{ type: 'text', text: AI_AGENT_GUIDE }] };
     }
 
-    // Specific tool → full verbose description
+    // Specific tool → concise lane contract on minimal/lane for self-contained batch/export tools
     if (input.tool) {
+      if (
+        (options.toolkit === 'minimal' || options.toolkit === 'lane')
+        && (input.tool === 'pinepaper_agent_batch_execute' || input.tool === 'pinepaper_agent_export')
+      ) {
+        const { LANE_TOOLS } = await import('../lane.js');
+        return { content: [{ type: 'text', text: `# ${input.tool}\n\n${LANE_TOOLS[input.tool].description}` }] };
+      }
       const tool = PINEPAPER_TOOLS.find((t: { name: string }) => t.name === input.tool);
       if (!tool) {
         return {

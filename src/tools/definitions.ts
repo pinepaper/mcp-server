@@ -10019,7 +10019,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         },
         contactSheet: {
           oneOf: [{ type: 'boolean' }, { type: 'string', minLength: 1 }],
-          description: 'Video exports (mp4/webm/gif): generate a 2x2 4-frame contact sheet PNG for single-read visual inspection (true -> "<stem>_sheet.png", or a relative filename like "sheet.png"; requires PINEPAPER_ALLOW_FFMPEG=1).',
+          description: 'Video exports (mp4/webm/gif): generate a 4x2 8-frame contact sheet PNG for single-read visual inspection (true -> "<stem>_sheet.png", or a relative filename like "sheet.png"; requires PINEPAPER_ALLOW_FFMPEG=1).',
         },
         contactSheetOnly: {
           type: 'boolean',
