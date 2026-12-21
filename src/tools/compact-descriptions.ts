@@ -60,7 +60,7 @@ Pass description for creative direction and canvasPreset for platform sizing. WO
   // -------------------------------------------------------------------------
   pinepaper_agent_batch_execute: `Execute multiple operations in a single call — canvas setup, items, animations, effects, playback. Call ONCE per pipeline — calling twice doubles all items. This is the GLUE: a styled scene, a character, a story or a crafted title has its own tool (styled_scene, character, story, text_style), called first; shapes over a generator backdrop is the stock look.
 
-OPERATION TYPES (${AgentBatchOperationTypeSchema.options.length}): ${AgentBatchOperationTypeSchema.options.join(', ')}. create takes position {x, y} or [x, y]. For repeated elements or moving particles use create_many (shared properties + items [x,y] or [x,y,vx,vy] + duration). For multi-item choreography use timeline (GSAP-shaped tweens {to, vars, from, duration, at, stagger, ease, repeat, yoyo} compiled onto keyframes).
+OPERATION TYPES (${AgentBatchOperationTypeSchema.options.length}): ${AgentBatchOperationTypeSchema.options.join(', ')}. Pass operations or operationsFile (relative path inside cwd/export dir, never /tmp). create takes position {x, y} or [x, y]. For repeated elements or moving particles use create_many (shared properties + items [x,y] or [x,y,vx,vy] + duration). For multi-item choreography use timeline (GSAP-shaped tweens {to, vars, from, duration, at, stagger, ease, repeat, yoyo} compiled onto keyframes).
 
 VARIABLE REFERENCES: "$0", "$1" etc. reference the items this batch makes, in op order: create and group ops (plus each create_many item) are numbered, nothing else. properties.id on a create chooses the item's id.`,
 

@@ -8,7 +8,7 @@
  * Handler dispatch is NOT filtered — hidden tools still execute if called directly.
  */
 
-import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, STARTER_TOOL_NAMES } from './lane.js';
+import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, LANE_TOOLS, STARTER_TOOL_NAMES } from './lane.js';
 import { env } from '../utils/env.js';
 import { bugReportsEnabled } from '../utils/bug-reports.js';
 
@@ -526,6 +526,14 @@ export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitP
   } else if (!bugReportsEnabled()) {
     // PINEPAPER_BUG_REPORTS=off: the bug-report tool is not offered at all on this machine.
     picked = picked.filter((t) => t.name !== 'pinepaper_report_bug');
+  }
+  if (profile === 'minimal') {
+    picked = picked.map((t) => {
+      if (t.name === 'pinepaper_agent_batch_execute' || t.name === 'pinepaper_agent_export') {
+        return { ...t, inputSchema: LANE_TOOLS[t.name].inputSchema };
+      }
+      return t;
+    });
   }
   return picked;
 }
