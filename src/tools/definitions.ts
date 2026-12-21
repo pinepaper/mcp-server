@@ -10728,6 +10728,92 @@ ACTIONS:
   // The cloud's craft tools, shared: schemas vendored from mcp-cloud, local
   // words and behaviour in craft-tools.ts.
   // ---------------------------------------------------------------------------
+  {
+    name: 'pinepaper_captions',
+    annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['from_script', 'import_srt', 'import_vtt', 'transcribe', 'update_style', 'update_placement', 'update_segment', 'create', 'list', 'remove', 'export_srt'], description: 'Caption track operation.' },
+        script: { type: 'string', description: 'from_script: spoken text script to align offline into a caption track.' },
+        srt: { type: 'string', description: 'import_srt: SRT subtitle file contents.' },
+        vtt: { type: 'string', description: 'import_vtt: WebVTT subtitle file contents.' },
+        itemId: { type: 'string', description: 'Target caption track item ID (for update/remove/export_srt).' },
+        sourceMediaId: { type: 'string', description: 'transcribe: canvas video/audio item or registry ID.' },
+        duration: { type: 'number', description: 'Optional clip duration in seconds.' },
+        stylePreset: { type: 'string', description: 'Caption style preset.' },
+        backgroundMode: { type: 'string', description: 'Caption background mode.' },
+        palette: { type: 'string', description: 'Caption color palette.' },
+        placement: { type: 'object', description: 'Placement configuration ({ mode, safeInsets, anchorItemId }).' },
+        segments: { type: 'array', description: 'Caption track segments array.' },
+        name: { type: 'string', description: 'Optional alias/name for the created caption track.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'pinepaper_speaker_stage',
+    annotations: { title: 'Speaker Stage Director', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'update', 'add_cue', 'remove_cue', 'list', 'remove', 'enable_depth_behind'], description: 'Speaker stage operation.' },
+        itemId: { type: 'string', description: 'Target speaker stage item ID.' },
+        cueId: { type: 'string', description: 'remove_cue: cue ID to remove.' },
+        look: { type: 'string', description: 'Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).' },
+        mode: { type: 'string', description: 'Layout mode (full-bleed, corner-pip-tr, corner-pip-tl, pip-top-center, split-left, split-right, hero-card).' },
+        maskShape: { type: 'string', description: 'Mask shape (arch, squircle, hexagon, organic-blob, pill, diamond, star, circle).' },
+        frameStyle: { type: 'string', description: 'Frame treatment.' },
+        backdrop: { type: 'string', description: 'Procedural backdrop.' },
+        ringColor: { type: 'string', description: 'Frame/ring hex color.' },
+        pipScale: { type: 'number', description: 'PiP scale fraction (0.16-0.55).' },
+        start: { type: 'number', description: 'add_cue: cue start timestamp in seconds.' },
+        speakerItemId: { type: 'string', description: 'Optional speaker video item ID to clip inside the stage.' },
+        name: { type: 'string', description: 'Optional alias/name for the created stage.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'pinepaper_explainer_prop',
+    annotations: { title: 'Explainer Props', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Create, update, list, remove, or clear speech-cued native Paper.js explainer props (note-card, equation-steps, slot-cards, pill-stack, sequence-jumps, table-reveal).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'update', 'list', 'remove', 'clear'], description: 'Explainer prop operation.' },
+        itemId: { type: 'string', description: 'Target explainer prop item ID.' },
+        type: { type: 'string', enum: ['note-card', 'equation-steps', 'slot-cards', 'pill-stack', 'sequence-jumps', 'table-reveal'], description: 'Explainer prop visual type.' },
+        title: { type: 'string', description: 'Short heading displayed on the prop.' },
+        items: { type: 'array', items: { type: 'string' }, description: 'Bullet/step/pill strings for list-based prop types.' },
+        headers: { type: 'array', items: { type: 'string' }, description: 'table-reveal: column header labels.' },
+        rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'table-reveal: data rows.' },
+        start: { type: 'number', description: 'Start time in seconds.' },
+        end: { type: 'number', description: 'End time in seconds.' },
+        accentColor: { type: 'string', description: 'Accent hex color.' },
+        zone: { type: 'string', description: 'Canvas placement zone.' },
+        name: { type: 'string', description: 'Optional alias/name for the created prop.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'pinepaper_auto_direct_captions',
+    annotations: { title: 'Auto-Direct Captions Scene', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Automatically direct active captions into a matched Speaker Stage look and speech-cued Explainer Props in a single undoable snapshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        look: { type: 'string', description: 'Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).' },
+        maxProps: { type: 'number', description: 'Maximum number of explainer props to generate (1-8).' },
+        accentColor: { type: 'string', description: 'Optional accent hex color override.' },
+        replaceExisting: { type: 'boolean', description: 'Replace existing explainer props before placing new ones.' },
+      },
+    },
+  },
+
   ...craftToolDefinitions(),
 ];
 
