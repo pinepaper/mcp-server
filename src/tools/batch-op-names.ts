@@ -156,7 +156,7 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'shader', 'shaderStyle', 'shaderPalette', 'shaderSpeed', 'shaderIntensity', 'shaderSunX', 'shaderOffsetX', 'shaderTint',
   'ior', 'roughness', 'metalness', 'clarity', 'caustics', 'foam', 'ripples', 'chop', 'edgeFeather', 'dispersion',
   'shallowColor', 'deepColor', 'skyColor', 'glintColor', 'behind',
-  'glass', 'motionBlur', 'rgbSplit', 'waterReflect', 'reflect', 'relight',
+  'glass', 'motionBlur', 'rgbSplit', 'onionSkin', 'waterReflect', 'reflect', 'relight',
   'paintedMedium', 'goo', 'stepTiming', 'counter',
   'wordSpacing', 'textTransform', 'textDecoration', 'justify',
 ]);
@@ -349,13 +349,25 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       type = 'create';
       renamed.push(`${at}.type "${orig}" → create(${op.itemType})`);
     }
-    if (type === 'group' && op.itemIds === undefined) {
-      for (const alias of ['items', 'ids', 'children', 'members']) {
-        if (Array.isArray(op[alias])) {
-          op.itemIds = op[alias];
-          delete op[alias];
-          renamed.push(`${at}.${alias} → itemIds`);
-          break;
+    if (type === 'group') {
+      if (op.itemIds === undefined) {
+        for (const alias of ['items', 'ids', 'children', 'members']) {
+          if (Array.isArray(op[alias])) {
+            op.itemIds = op[alias];
+            delete op[alias];
+            renamed.push(`${at}.${alias} → itemIds`);
+            break;
+          }
+        }
+      }
+      const GROUP_PROPS = ['onionSkin', 'motionBlur', 'rgbSplit', 'opacity', 'blendMode', 'zIndex', 'shadowBlur', 'shadowColor'];
+      let gp: Op | null = isObj(op.properties) ? op.properties : null;
+      for (const k of GROUP_PROPS) {
+        if (op[k] !== undefined) {
+          if (!gp) { gp = {}; op.properties = gp; }
+          if (gp[k] === undefined) gp[k] = op[k];
+          delete op[k];
+          renamed.push(`${at}.${k} → properties.${k}`);
         }
       }
     }

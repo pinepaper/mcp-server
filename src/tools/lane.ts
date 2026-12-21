@@ -40,19 +40,19 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd,segments,counterValue,content.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal round-trips, no probes or package-path search.
+export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turns, no probes/path search.
 1. Script -> ./scene.batch.json in cwd (no empty ops[]).
 2. Call pinepaper_agent_batch_execute ONCE: {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} (8-frame 4x2 sheet; skip extra clear/lint/ffmpeg).
-3. Check contactSheet once; stop if clean (max 1 targeted polish pass).
+3. Check contactSheet once; stop if clean (max 1 polish).
 pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
-Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: layer back-to-front, continuous motion, grounded subjects; no unrequested scenic titles; on kinematic/technical/data scenes add live counterValue/content readouts, trajectory arcs (dashArray+trimEnd/ribbon_trail) & motion echoes (segments KF/motionBlur).`;
+Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; rich tapered filled anatomy+env (not stick lines); no scenic titles; kinematic/data scenes add counterValue/content, arcs & onionSkin echoes.`;
 
 export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in minimal round-trips. Do NOT substitute standalone HTML/React/CSS pages.
-1. Write a script -> ./scene.batch.json in cwd; skip agent_start_job, agent_end_job, empty probe batches, and package-path searches. batch_execute/agent_export are self-contained — skip tool_guide unless calling extra tools loaded via set_toolkit. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), counterValue/content readouts, relations, shaders, filters, and rigging natively.
+1. Write a script -> ./scene.batch.json in cwd; skip agent_start_job, agent_end_job, empty probe batches, and package-path searches. batch_execute/agent_export are self-contained — skip tool_guide unless calling extra tools loaded via set_toolkit. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), onionSkin pose echoes, counterValue/content readouts, relations, shaders, filters, and rigging natively.
 2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — contactSheet renders an 8-frame 4x2 sheet; omit separate clear_canvas, agent_export, or ffprobe/ffmpeg dumps.
 3. result.export verifies path/size/fps/frames/outputMoves. Inspect the 8-frame contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
 Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane.
-Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: layer back-to-front; continuous motion; grounded subjects; no unrequested scenic titles; on kinematic/technical/data scenes add live counterValue/content readouts, trajectory arcs (dashArray+trimEnd/ribbon_trail), and motion echoes (segments KF/motionBlur).`;
+Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: layer back-to-front; continuous motion; grounded subjects; draw articulated figures with layered tapered filled shapes and environmental depth (never stick lines; use segments KF for curves/cloth, not limbs); no unrequested scenic titles; on kinematic/technical/data scenes pair motion with live counterValue/content readouts, trajectory arcs (dashArray+trimEnd/ribbon_trail), and native onionSkin echoes (count/step or stroboscopic times).`;
 
 interface LaneTool {
   description: string;
@@ -103,10 +103,10 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
 Rules:
 - position {x,y} goes at the op's top level; position is the item's CENTRE (anchor,pivot). ${KEYFRAME_RULE}
-- counter:{suffix:"°/s",decimals:0}+KF counterValue/content(hold);segments KF morphs curves/echoes;dashArray+trimEnd arcs;motionBlur:{shutter,samples}.
+- counter:{suffix:"°/s",decimals:0}+KF counterValue/content(hold);segments=curves/cloth(filled shapes for limbs);dashArray+trimEnd;onionSkin:{count,step,opacity,tint}|{times,persist}.
 - KF x/y=abs;timeline=offset. Aliases:size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
 - oklch/oklab/hex,linear(deg,..),radial(ellipse closest-side at 50% 40%, #a, transparent);blendMode(screen|multiply|overlay),shadow*.
-- Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter;wordSpacing,textTransform,textDecoration,justification,letterSpacing;pathData/segments,dashArray,trimEnd.
+- Craft:glass,motionBlur,onionSkin,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter;wordSpacing,textTransform,textDecoration,justification,letterSpacing;pathData/segments,dashArray,trimEnd.
 - Media:import_image(url,maxWidth,fit),import_svg,import_video(fit).
 - Shaders(caustics above water;pond/water PBR):caustics|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 - FX:execute_generator(bgColor:"none"),add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
@@ -396,18 +396,18 @@ export const DIRECT_TOOL_NAMES = [
   'pinepaper_agent_export',
 ] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): write ./scene.batch.json, call batch ONCE {clearCanvas:true,operationsFile,export:{format:"mp4",fps:30,duration:4,contactSheet:true}} (8-frame 4x2 sheet). Skip probes/ffprobe/ffmpeg; max 1 polish. px(y down),s,deg; pos=CTR; KF abs; timeline offset; no scenic titles; live counterValue/content, arcs & segments echoes on kinematic/data scenes; back-to-front; motion; grounded.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): write ./scene.batch.json, call batch ONCE {clearCanvas:true,operationsFile,export:{format:"mp4",fps:30,duration:4,contactSheet:true}} (8-frame 4x2). Skip probes/ffmpeg; max 1 polish. px(y down),s,deg; pos=CTR; KF abs; timeline offset; filled anatomy+env(not stick lines); no scenic titles; counterValue/content,arcs,onionSkin echoes on kinematic/data; back-to-front; motion; grounded.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Op:{"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd;clearCanvas,export,atomic). "$0"..&names ref items (prefer name w/ group);group({itemIds,groupName});many:name-0..
+  pinepaper_agent_batch_execute: `Op:{"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd;clearCanvas,export,atomic). "$0"..&names(prefer name w/ group);group({itemIds,groupName,onionSkin});many:name-0..
 Shapes:text,circle,rectangle,ellipse,star,triangle,polygon,line({from,to}),arc,path(pathData|segments+closed+smooth,dashArray,dashOffset,trimStart,trimEnd),hexagon,diamond,arrow,heart,shader.
 Color:oklch(L C H),oklab,hex,linear(deg,..),radial(ellipse closest-side at x% y%,a,transparent);blendMode,shadow*,anchor,pivot,zIndex.
-Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter({suffix,decimals}). Type:letterSpacing,wordSpacing,textTransform,textDecoration,justification. Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
+Craft:glass,motionBlur,onionSkin({count,step,times,opacity,tint}),rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter({suffix,decimals}). Type:letterSpacing,wordSpacing,textTransform,textDecoration,justification. Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
 FX/gen:add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none").
 Shaders:caustics(screen,behind:false,shaderIntensity,scale:5,edgeFeather:0.15)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 Media:import_image(url,maxWidth,fit),import_svg,import_video(fit).
 KF/rel:kf({itemId,keys:{time:[0,1],x:[0,100]}|keyframes} shadowBlur/Color,dashOffset,trimStart/End,zIndex,segments,counterValue,content),timeline,pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
-Rig:create_skeleton->$sk0,add_bone({skeletonId:"$sk0",name,parentBoneId,length,angle}),render_limbs({skeletonId:"$sk0",style:{color,torsoColor,headColor,limbWidth,headRadius}}),add_pose_keyframe({skeletonId:"$sk0",time,pose:{bone:deg}}),move_root({skeletonId:"$sk0",keyframes:[{t,x,y}]}).`,
+Rig:create_skeleton->$sk0,add_bone({skeletonId:"$sk0",name,parentBoneId,length,angle}),render_limbs({skeletonId:"$sk0",style:{color,torsoColor,headColor,limbWidth,headRadius,onionSkin}}),add_pose_keyframe({skeletonId:"$sk0",time,pose:{bone:deg}}),move_root({skeletonId:"$sk0",keyframes:[{t,x,y}]}).`,
   pinepaper_agent_export: `Export to mp4, webm, gif, png, svg, pdf, sheet (duration,fps,time,outputPath,contactSheet 4x2,contactSheetOnly).`,
 };
 
