@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
-import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOLS, applyLane } from '../../tools/lane.js';
-import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, applyLane } from '../../tools/lane.js';
+import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
+import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
+import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { collectLoadNotes } from '../../cli/commands/check.js';
 import { codeGenerator } from '../../types/code-generator.js';
@@ -499,5 +501,26 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(notice).toContain('if unintended');
     expect(notice).toContain('FOREGROUND_OVER_TEXT dot→lbl1@1.23s');
     expect(notice).toContain('PATH_OCCLUDED card→line1');
+  });
+
+  it('documents operationsFile in cwd on lane and compact descriptions and keeps wire budgets tight', () => {
+    expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('operationsFile in cwd');
+    expect(COMPACT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('inside cwd/export dir, never /tmp');
+    const serializedLane = JSON.stringify(LANE_TOOL_NAMES.map((n) => ({ name: n, ...LANE_TOOLS[n] })));
+    expect(Buffer.byteLength(serializedLane, 'utf8')).toBeLessThanOrEqual(12_000);
+    const directTools = applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct');
+    expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
+  });
+
+  it('reuses compact batch/export schemas on default minimal toolkit while keeping all 20 tools', () => {
+    expect(DEFAULT_TOOLKIT).toBe('minimal');
+    const minTools = getToolsForToolkit(getToolsForVerbosity('compact'), 'minimal');
+    expect(minTools.length).toBe(20);
+    const bytes = Buffer.byteLength(JSON.stringify(minTools), 'utf8');
+    expect(bytes).toBeLessThanOrEqual(20_000);
+    const batch = minTools.find((t) => t.name === 'pinepaper_agent_batch_execute');
+    const exp = minTools.find((t) => t.name === 'pinepaper_agent_export');
+    expect(batch?.inputSchema).toEqual(LANE_TOOLS.pinepaper_agent_batch_execute.inputSchema);
+    expect(exp?.inputSchema).toEqual(LANE_TOOLS.pinepaper_agent_export.inputSchema);
   });
 });
