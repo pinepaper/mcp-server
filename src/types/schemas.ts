@@ -6298,3 +6298,69 @@ export const EquationInputSchema = z.object({
   }
 });
 export type EquationInput = z.infer<typeof EquationInputSchema>;
+
+// =============================================================================
+// KINETIC CAPTIONS, SPEAKER STAGE & EXPLAINER PROPS (FxTool PRs #816-#820)
+// =============================================================================
+
+export const CaptionsInputSchema = z.object({
+  action: z.enum(['from_script', 'import_srt', 'import_vtt', 'transcribe', 'update_style', 'update_placement', 'update_segment', 'create', 'list', 'remove', 'export_srt'])
+    .describe('Caption track operation.'),
+  script: z.string().optional().describe('from_script: spoken text script to align offline into a caption track.'),
+  srt: z.string().optional().describe('import_srt: SRT subtitle file contents.'),
+  vtt: z.string().optional().describe('import_vtt: WebVTT subtitle file contents.'),
+  itemId: z.string().optional().describe('Target caption track item ID (for update/remove/export_srt).'),
+  sourceMediaId: z.string().optional().describe('transcribe: canvas video/audio item or registry ID.'),
+  duration: z.number().positive().optional().describe('Optional clip duration in seconds.'),
+  stylePreset: z.string().optional().describe('Caption style preset (e.g. editorial-paper, editorial-sticker, highlighter-swipe, box-pop).'),
+  backgroundMode: z.string().optional().describe('Caption background mode (e.g. paper-strip, adaptive-glass, solid-pill, none).'),
+  palette: z.string().optional().describe('Caption color palette (e.g. pastel-pop, bold-editorial, blueprint, noir).'),
+  placement: z.record(z.string(), z.unknown()).optional().describe('Placement configuration ({ mode, safeInsets, anchorItemId }).'),
+  segments: z.array(z.record(z.string(), z.unknown())).optional().describe('Caption track segments array.'),
+  name: z.string().optional().describe('Optional alias/name for the created caption track.'),
+});
+export type CaptionsInput = z.infer<typeof CaptionsInputSchema>;
+
+export const SpeakerStageInputSchema = z.object({
+  action: z.enum(['create', 'update', 'add_cue', 'remove_cue', 'list', 'remove', 'enable_depth_behind'])
+    .describe('Speaker stage operation.'),
+  itemId: z.string().optional().describe('Target speaker stage item ID.'),
+  cueId: z.string().optional().describe('remove_cue: cue ID to remove.'),
+  look: z.string().optional().describe('Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).'),
+  mode: z.string().optional().describe('Layout mode (full-bleed, corner-pip-tr, corner-pip-tl, pip-top-center, split-left, split-right, hero-card).'),
+  maskShape: z.string().optional().describe('Mask shape (arch, squircle, hexagon, organic-blob, pill, diamond, star, circle).'),
+  frameStyle: z.string().optional().describe('Frame treatment (offset-shadow, frosted-bezel, double-ring, dashed-stamp, polaroid-mat, minimal-hairline).'),
+  backdrop: z.string().optional().describe('Procedural backdrop (warm-dot-grid, cream-graph-paper, blueprint, chalkboard, riso-grain, video-bokeh).'),
+  ringColor: z.string().optional().describe('Frame/ring hex color.'),
+  pipScale: z.number().min(0.16).max(0.55).optional().describe('PiP scale fraction relative to canvas width.'),
+  start: z.number().min(0).optional().describe('add_cue: cue start timestamp in seconds.'),
+  speakerItemId: z.string().optional().describe('Optional speaker video item ID to clip inside the stage.'),
+  name: z.string().optional().describe('Optional alias/name for the created stage.'),
+});
+export type SpeakerStageInput = z.infer<typeof SpeakerStageInputSchema>;
+
+export const ExplainerPropInputSchema = z.object({
+  action: z.enum(['create', 'update', 'list', 'remove', 'clear'])
+    .describe('Explainer prop operation.'),
+  itemId: z.string().optional().describe('Target explainer prop item ID.'),
+  type: z.enum(['note-card', 'equation-steps', 'slot-cards', 'pill-stack', 'sequence-jumps', 'table-reveal']).optional()
+    .describe('Explainer prop visual type.'),
+  title: z.string().optional().describe('Short heading displayed on the prop.'),
+  items: z.array(z.string()).optional().describe('Bullet/step/pill strings for list-based prop types.'),
+  headers: z.array(z.string()).optional().describe('table-reveal: column header labels.'),
+  rows: z.array(z.array(z.string())).optional().describe('table-reveal: data rows.'),
+  start: z.number().min(0).optional().describe('Start time in seconds.'),
+  end: z.number().min(0).optional().describe('End time in seconds.'),
+  accentColor: z.string().optional().describe('Accent hex color.'),
+  zone: z.string().optional().describe('Canvas placement zone (e.g. center-lower).'),
+  name: z.string().optional().describe('Optional alias/name for the created prop.'),
+});
+export type ExplainerPropInput = z.infer<typeof ExplainerPropInputSchema>;
+
+export const AutoDirectCaptionsInputSchema = z.object({
+  look: z.string().optional().describe('Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).'),
+  maxProps: z.number().int().min(1).max(8).optional().describe('Maximum number of explainer props to generate (1-8).'),
+  accentColor: z.string().optional().describe('Optional accent hex color override.'),
+  replaceExisting: z.boolean().optional().describe('Replace existing explainer props before placing new ones (default true).'),
+});
+export type AutoDirectCaptionsInput = z.infer<typeof AutoDirectCaptionsInputSchema>;
