@@ -2703,7 +2703,7 @@ export const AgentBatchOperationSchema = z.object({
   boneId: z.string().optional().describe('rigging attach_item/detach_item: bone id or name'),
   boneIds: z.array(z.string()).optional().describe('rigging create_ik_chain/skin_path: ordered bone ids or names'),
   boneNames: z.array(z.string()).optional().describe('rigging add_secondary_motion: ordered bone names'),
-  length: z.number().positive().optional().describe('rigging add_bone: bone length px'),
+  length: z.number().min(0).optional().describe('rigging add_bone: bone length px'),
   angle: z.number().optional().describe('rigging add_bone: relative rest angle in degrees'),
   flexibility: z.number().min(0).max(1).optional().describe('rigging add_bone: 0 rigid .. 1 flexible'),
   segments: z.union([z.number().int().min(0), z.array(z.unknown())]).optional().describe('rigging add_bone curve segments, or media speed ramp segments'),
