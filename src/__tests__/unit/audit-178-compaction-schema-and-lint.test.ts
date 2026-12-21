@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
-import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, MINIMAL_INSTRUCTIONS, applyLane } from '../../tools/lane.js';
+import { DIRECT_DESCRIPTIONS, DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, MINIMAL_INSTRUCTIONS, applyLane } from '../../tools/lane.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
 import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
@@ -558,8 +558,12 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
 
     expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
     expect(LANE_INSTRUCTIONS).toContain('contactSheet:true');
+    expect(MINIMAL_INSTRUCTIONS).toContain('NEVER load render_hook/execute_custom_code via set_toolkit');
+    expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('counterValue,content');
+    expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('counterValue,content');
     const skillText = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md'), 'utf8');
     expect(Buffer.byteLength(skillText, 'utf8')).toBeLessThanOrEqual(2600);
     expect(skillText).toContain('{"operations":[{"type":"size"');
+    expect(skillText).toContain('counterValue,content');
   });
 });

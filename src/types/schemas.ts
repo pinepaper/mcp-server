@@ -1332,7 +1332,7 @@ export const StepTimingSchema = z.union([
 /** A text item's counter: a number that counts on the scene clock. */
 export const CounterSchema = z.union([
   z.object({
-    from: z.number(), to: z.number(),
+    from: z.number().optional().default(0), to: z.number().optional().default(0),
     start: z.number().min(0).optional().describe('Seconds into the timeline (default 0).'),
     duration: z.number().positive().optional().describe('Seconds to count (default 1).'),
     easing: z.union([z.string(), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional().describe("Any engine easing (including 'hold' / 'step') or a cubic Bézier [x1, y1, x2, y2]; default linear."),

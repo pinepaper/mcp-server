@@ -39,9 +39,10 @@ describe('counter', () => {
     await run(codeGenerator.generateModifyItem({ itemId: 'item_1', properties: {}, counter: null } as never), app);
     expect(app.calls).toEqual([['item_1', null]]);
   });
-  it('the schema takes a year counter and refuses unknown keys', () => {
+  it('the schema takes a year counter, defaults from/to for counterValue-driven counters, and refuses unknown keys', () => {
     expect(CounterSchema.parse({ from: -30000, to: 2026, duration: 90, grouping: false })).toBeTruthy();
     expect(CounterSchema.parse({ from: -30000, to: 2026, era: true, eraPositive: 'AD' })).toMatchObject({ era: true, eraPositive: 'AD' });
+    expect(CounterSchema.parse({ suffix: '°/s', decimals: 0 })).toMatchObject({ from: 0, to: 0, suffix: '°/s', decimals: 0 });
     expect(() => CounterSchema.parse({ from: 0, to: 1, color: 'red' })).toThrow();
   });
 });
