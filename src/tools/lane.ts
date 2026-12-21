@@ -40,12 +40,19 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): build, animate, inspect, export scenes.
-1. Pass operations or operationsFile in pinepaper_agent_batch_execute (clearCanvas:true resets first; export renders in the same call).
-2. Inspect contact sheet/output or pinepaper_lint_scene; fix overlap, contrast, or static-frame defects before final export.
-Use pinepaper_event for events, pinepaper_clear_canvas to reset.
-Units: px (top-left, y down), s, deg. KF x/y = abs center; timeline x/y = rest offset (0=rest). Relations for continuous motion. Extra groups: pinepaper_set_toolkit {"load":["map","diagram"]}.
-Craft: never add unrequested titles/labels. Layer back-to-front (backdrop -> connectors/moving indicators -> opaque containers/cards -> foreground text). Keep motion going through the full duration and lead subjects prominent and grounded (no unintended clipping). Use operationsFile for large scenes.`;
+export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): build, animate, export in minimal round-trips.
+1. Write a script -> ./scene.batch.json in cwd (or inline ops); skip probe batches and tool exploration.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — omit separate clear_canvas, lint_scene, PNG/sheet exports, or ffprobe/ffmpeg dumps.
+3. result.export already verifies path/size/fps/frames/outputMoves. Inspect the contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
+pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only for domain tools.
+Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: no unrequested text; layer back-to-front; continuous motion; grounded subjects.`;
+
+export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in minimal round-trips. Do NOT substitute standalone HTML/React/CSS pages.
+1. Write a script -> ./scene.batch.json in cwd (or inline ops); skip agent_start_job, agent_end_job, tool_guide, probe batches, and render_hook/custom-code detours.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — omit separate clear_canvas, agent_export, PNG/sheet exports, or ffprobe/ffmpeg dumps.
+3. result.export verifies path/size/fps/frames/outputMoves. Inspect the contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
+Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane.
+Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: no unrequested text; layer back-to-front; continuous motion; grounded subjects.`;
 
 interface LaneTool {
   description: string;
@@ -388,7 +395,7 @@ export const DIRECT_TOOL_NAMES = [
   'pinepaper_agent_export',
 ] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): batch build+export. px(y down),s,deg. pos=[x,y]=CENTER(anchor:"top-left"=corner); KF x/y=abs; timeline x/y=offset. Rules: no unrequested text; back-to-front(backdrop->connectors/indicators->containers->text); continuous motion; grounded subjects. operationsFile for large scenes; inspect sheet. __ppLint flags overlaps/contrast.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): write ./scene.batch.json, call batch ONCE {clearCanvas:true,operationsFile,export:{format:"mp4",fps:30,duration:4,contactSheet:true}}. Skip probes, extra exports, ffprobe/ffmpeg; inspect sheet once (max 1 polish). px(y down),s,deg; pos=CENTER; KF abs; timeline offset; no unrequested text; back-to-front; continuous motion; grounded.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
   pinepaper_agent_batch_execute: `Op: {"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0..

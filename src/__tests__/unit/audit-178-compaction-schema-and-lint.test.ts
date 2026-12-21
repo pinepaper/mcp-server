@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
-import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, applyLane } from '../../tools/lane.js';
+import { DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, MINIMAL_INSTRUCTIONS, applyLane } from '../../tools/lane.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
 import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
@@ -11,6 +11,10 @@ import { handleToolCall } from '../../tools/handlers.js';
 import { collectLoadNotes } from '../../cli/commands/check.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { OntologyValidator } from '../../ontology/ontology-validator.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createServer } from '../../index.js';
+import { securityBoundaryNotice } from '../../utils/capabilities.js';
 
 describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, and geometry lint', () => {
   it('compactRenamedArguments keeps <=16 entries verbatim and collapses large batches losslessly', () => {
@@ -512,15 +516,50 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
   });
 
-  it('reuses compact batch/export schemas on default minimal toolkit while keeping all 20 tools', () => {
+  it('reuses self-contained lane batch/export contract on default minimal toolkit while keeping all 20 tools and < 50% of core', () => {
     expect(DEFAULT_TOOLKIT).toBe('minimal');
-    const minTools = getToolsForToolkit(getToolsForVerbosity('compact'), 'minimal');
+    const compact = getToolsForVerbosity('compact');
+    const minTools = getToolsForToolkit(compact, 'minimal');
+    const coreTools = getToolsForToolkit(compact, 'core');
     expect(minTools.length).toBe(20);
-    const bytes = Buffer.byteLength(JSON.stringify(minTools), 'utf8');
-    expect(bytes).toBeLessThanOrEqual(20_000);
+    const minBytes = Buffer.byteLength(JSON.stringify(minTools), 'utf8');
+    const coreBytes = Buffer.byteLength(JSON.stringify(coreTools), 'utf8');
+    expect(minBytes).toBeLessThan(coreBytes * 0.5);
     const batch = minTools.find((t) => t.name === 'pinepaper_agent_batch_execute');
     const exp = minTools.find((t) => t.name === 'pinepaper_agent_export');
+    expect(batch?.description).toBe(LANE_TOOLS.pinepaper_agent_batch_execute.description);
+    expect(exp?.description).toBe(LANE_TOOLS.pinepaper_agent_export.description);
     expect(batch?.inputSchema).toEqual(LANE_TOOLS.pinepaper_agent_batch_execute.inputSchema);
     expect(exp?.inputSchema).toEqual(LANE_TOOLS.pinepaper_agent_export.inputSchema);
+  });
+
+  it('serves dedicated 1-call instructions for minimal, keeps core/agent on CHOOSE_THE_DOOR, and documents CLI JSON envelope within caps', async () => {
+    const connectToolkit = async (toolkit: string) => {
+      const server = await createServer({ browserMode: false, executionMode: 'code', toolkit } as never);
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.connect(a);
+      const client = new Client({ name: 'instructions-test', version: '0' });
+      await client.connect(b);
+      return client;
+    };
+
+    const minimalClient = await connectToolkit('minimal');
+    const minInstr = minimalClient.getInstructions();
+    expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS);
+    expect(minInstr).toContain('operationsFile');
+    expect(minInstr).toContain('contactSheet');
+    expect(minInstr).toContain('PINEPAPER_TOOLKIT=lane');
+    expect(minInstr).not.toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
+    await minimalClient.close();
+
+    const coreClient = await connectToolkit('core');
+    expect(coreClient.getInstructions()).toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
+    await coreClient.close();
+
+    expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
+    expect(LANE_INSTRUCTIONS).toContain('contactSheet:true');
+    const skillText = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md'), 'utf8');
+    expect(Buffer.byteLength(skillText, 'utf8')).toBeLessThanOrEqual(2600);
+    expect(skillText).toContain('{"operations":[{"type":"size"');
   });
 });
