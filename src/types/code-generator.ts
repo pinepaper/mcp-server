@@ -7867,9 +7867,12 @@ return { itemId: targetId, deleted: true };
         );
         const idsArrayExpr = `[${refs.join(', ')}]`;
         const nameExpr = op.groupName !== undefined ? JSON.stringify(op.groupName) : 'undefined';
+        const propsExpr = op.properties && typeof op.properties === 'object' && Object.keys(op.properties).length > 0
+          ? JSON.stringify(op.properties)
+          : 'null';
         // Returns { groupId, itemId }: the group takes the next $N slot, as a create does.
         return `
-return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
+return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr)}
 })();
 `;
       }
@@ -15500,7 +15503,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    * evaluating to an array of id strings; nameExpr is a JS string expression or 'undefined'.
    * Shared by the standalone pinepaper_group tool and the batch "group" operation.
    */
-  private groupCodeBody(idsArrayExpr: string, nameExpr: string): string {
+  private groupCodeBody(idsArrayExpr: string, nameExpr: string, propsExpr = 'null'): string {
     return `
   const hasGM = !!(app.groupManager && app.groupManager.createGroup && app.groupManager.addItemsToGroup);
   if (!hasGM && typeof app.createGroupItem !== 'function') return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
@@ -15531,6 +15534,20 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       markChild(item);
       if (globalPos !== undefined) item.position = globalPos;
     });
+  }
+  const __gp = ${propsExpr};
+  if (__gp && typeof __gp === 'object') {
+    if (__gp.onionSkin !== undefined && typeof app.setOnionSkin === 'function') app.setOnionSkin(group, __gp.onionSkin);
+    if (__gp.motionBlur !== undefined && typeof app.setMotionBlur === 'function') app.setMotionBlur(group, __gp.motionBlur);
+    if (__gp.rgbSplit !== undefined && typeof app.setRgbSplit === 'function') app.setRgbSplit(group, __gp.rgbSplit);
+    const __rest = Object.assign({}, __gp);
+    delete __rest.onionSkin; delete __rest.motionBlur; delete __rest.rgbSplit;
+    if (Object.keys(__rest).length && typeof app.modifyItem === 'function') app.modifyItem(group, __rest);
+    else {
+      if (__rest.opacity !== undefined) group.opacity = __rest.opacity;
+      if (__rest.blendMode !== undefined) group.blendMode = __rest.blendMode;
+      if (__rest.zIndex !== undefined) { group.data = group.data || {}; group.data.zIndex = __rest.zIndex; }
+    }
   }
   if (app.historyManager) app.historyManager.saveState();
   const groupId = (group.data && (group.data.registryId || group.data.groupId)) || null;

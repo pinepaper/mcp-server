@@ -614,4 +614,24 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(src).toContain('hstack=inputs=4[bot]');
     expect(src).toContain('scale=400:-2');
   });
+
+  it('promotes onionSkin on create/group ops, accepts zero-length root bones, and surfaces onionSkin in lane/direct/skill', () => {
+    const norm = normalizeBatchOperationNames({
+      operations: [
+        { type: 'create', itemType: 'circle', position: [100, 100], radius: 12, onionSkin: { count: 3, step: 0.06, tint: '#7fd4ff' } },
+        { type: 'group', itemIds: ['$0'], groupName: 'motion_actor_group', onionSkin: { times: [0.5, 1.5], opacity: 0.35, persist: true } },
+      ],
+    });
+    const ops = norm.args.operations as Array<Record<string, unknown>>;
+    expect((ops[0].properties as Record<string, unknown>).onionSkin).toEqual({ count: 3, step: 0.06, tint: '#7fd4ff' });
+    expect((ops[1].properties as Record<string, unknown>).onionSkin).toEqual({ times: [0.5, 1.5], opacity: 0.35, persist: true });
+
+    const code = codeGenerator.generateAgentBatchExecute({ operations: ops } as never);
+    expect(code).toContain('app.setOnionSkin(group, __gp.onionSkin)');
+
+    expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('onionSkin');
+    expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('onionSkin');
+    const skillText = readFileSync(join(process.cwd(), 'skills/pinepaper-cli-warm-render/SKILL.md'), 'utf8');
+    expect(skillText).toContain('onionSkin');
+  });
 });
