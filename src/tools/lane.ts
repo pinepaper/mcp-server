@@ -37,22 +37,22 @@ export const LANE_TOOL_NAMES = [
 ] as const;
 
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
-const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd,counterValue,content.`;
+const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd,segments,counterValue,content.`;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
-export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): build, animate, export in minimal round-trips.
-1. Write a script -> ./scene.batch.json in cwd (or inline ops); skip probe batches and tool exploration.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — omit separate clear_canvas, lint_scene, PNG/sheet exports, or ffprobe/ffmpeg dumps.
-3. result.export already verifies path/size/fps/frames/outputMoves. Inspect the contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
-pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only for domain tools.
-Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: no unrequested text; layer back-to-front; continuous motion; grounded subjects.`;
+export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal round-trips, no probes or package-path search.
+1. Script -> ./scene.batch.json in cwd (no empty ops[]).
+2. Call pinepaper_agent_batch_execute ONCE: {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} (8-frame 4x2 sheet; skip extra clear/lint/ffmpeg).
+3. Check contactSheet once; stop if clean (max 1 targeted polish pass).
+pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
+Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: layer back-to-front, continuous motion, grounded subjects; no unrequested scenic titles; on kinematic/technical/data scenes add live counterValue/content readouts, trajectory arcs (dashArray+trimEnd/ribbon_trail) & motion echoes (segments KF/motionBlur).`;
 
 export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in minimal round-trips. Do NOT substitute standalone HTML/React/CSS pages.
-1. Write a script -> ./scene.batch.json in cwd (or inline ops); skip agent_start_job, agent_end_job, tool_guide, and probe batches. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes, counterValue/content readouts, relations, shaders, filters, and rigging natively.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — omit separate clear_canvas, agent_export, PNG/sheet exports, or ffprobe/ffmpeg dumps.
-3. result.export verifies path/size/fps/frames/outputMoves. Inspect the contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
+1. Write a script -> ./scene.batch.json in cwd; skip agent_start_job, agent_end_job, empty probe batches, and package-path searches. batch_execute/agent_export are self-contained — skip tool_guide unless calling extra tools loaded via set_toolkit. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), counterValue/content readouts, relations, shaders, filters, and rigging natively.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — contactSheet renders an 8-frame 4x2 sheet; omit separate clear_canvas, agent_export, or ffprobe/ffmpeg dumps.
+3. result.export verifies path/size/fps/frames/outputMoves. Inspect the 8-frame contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
 Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane.
-Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: no unrequested text; layer back-to-front; continuous motion; grounded subjects.`;
+Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: layer back-to-front; continuous motion; grounded subjects; no unrequested scenic titles; on kinematic/technical/data scenes add live counterValue/content readouts, trajectory arcs (dashArray+trimEnd/ribbon_trail), and motion echoes (segments KF/motionBlur).`;
 
 interface LaneTool {
   description: string;
@@ -83,32 +83,32 @@ const KEYS = { type: 'object' };
 
 export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneTool>> = {
   pinepaper_agent_batch_execute: {
-    description: `Run ops (operations|operationsFile in cwd). "$0".. index create and group ops (+import_*,create_many); itemId=name; properties.id sets id.
+    description: `Run ops (operations|operationsFile in cwd). "$0".. index create and group ops (+import_*,create_many); prefer item name over $N with group; itemId=name; properties.id sets id.
 {"type":"set_canvas_size","width":1280,"height":720}
-{"type":"set_background","backgroundColor":"linear(180deg,oklch(0.2 0.02 250),oklch(0.28 0.03 240))"}
-{"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"oklch(0.95 0.01 90)","anchor":"top-left","name":"title"}}
+{"type":"set_background","backgroundColor":"linear(180deg,#121826,#1e293b)"}
+{"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#f1f5f9","anchor":"top-left","name":"title"}}
 {"type":"create","itemType":"rectangle","position":[260,600],"properties":{"width":120,"height":240,"color":"oklch(0.68 0.14 210)","anchor":"bottom-left","pivot":"bottom","name":"bar-0"}}
-{"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430],[860,490]],"closed":false,"smooth":true,"strokeColor":"oklch(0.75 0.12 180)","strokeWidth":4,"name":"curve"}}
-{"type":"create","itemType":"shader","position":[640,560],"properties":{"width":1280,"height":320,"shader":"caustics","blendMode":"screen","behind":false,"edgeFeather":0.35}}
-{"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],{"x":18,"y":60}]}
+{"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430]],"smooth":true,"strokeColor":"#38bdf8","strokeWidth":4,"name":"curve"}}
+{"type":"create","itemType":"shader","position":[640,560],"properties":{"width":1280,"height":320,"shader":"caustics","blendMode":"screen","behind":false,"opacity":0.85,"shaderIntensity":1.3,"scale":5,"edgeFeather":0.15}}
+{"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],[18,60]]}
 {"type":"group","itemIds":["$0","$1"],"groupName":"g1"}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
+{"type":"keyframe_animate","itemId":"curve","keys":{"time":[0,1],"segments":[[[0,500],[400,430]],[[0,500],[400,360]]]}}
 {"type":"timeline","duration":5,"defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.15}]}
 {"type":"relation","sourceId":"$0","targetId":null,"relationType":"time_expression","relationOptions":{"property":"rotation","expression":"sin(t*2)*15"}}
 {"type":"relation","sourceId":"$1","targetId":null,"relationType":"ribbon_trail","relationOptions":{"maxPoints":28,"taper":true,"smooth":true,"color":"#fff"}}
-{"type":"pattern","action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
-{"type":"add_filter","filterType":"roughen","params":{"scale":8,"frequencyX":0.03,"frequencyY":0.04},"namePattern":"p-*"}
+{"type":"pattern","action":"create","id":"w","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
+{"type":"add_filter","filterType":"roughen","params":{"scale":8,"frequencyX":0.03},"namePattern":"p-*"}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE ([x,y];anchor,pivot).
-- ${KEYFRAME_RULE}
-- Live readouts: counter:{suffix:"°/s",decimals:0}+KF counterValue/content(hold).
+- position {x,y} goes at the op's top level; position is the item's CENTRE (anchor,pivot). ${KEYFRAME_RULE}
+- counter:{suffix:"°/s",decimals:0}+KF counterValue/content(hold);segments KF morphs curves/echoes;dashArray+trimEnd arcs;motionBlur:{shutter,samples}.
 - KF x/y=abs;timeline=offset. Aliases:size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
 - oklch/oklab/hex,linear(deg,..),radial(ellipse closest-side at 50% 40%, #a, transparent);blendMode(screen|multiply|overlay),shadow*.
-- Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter. Type:wordSpacing,textTransform,textDecoration,justification,letterSpacing;pathData/segments,dashArray,trimEnd.
+- Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter;wordSpacing,textTransform,textDecoration,justification,letterSpacing;pathData/segments,dashArray,trimEnd.
 - Media:import_image(url,maxWidth,fit),import_svg,import_video(fit).
-- Shaders:caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+- Shaders(caustics above water;pond/water PBR):caustics|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
 - FX:execute_generator(bgColor:"none"),add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
 - Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
 - Rel:time_expression,ribbon_trail(self:targetId:null;localOffset,inherit_rotation,velocityWidth,minSpeed,fadeRate,maxPoints,taper,smooth,color),points_at,attached_to,spring_follow,path_wave,orbits,follows,moves_along_path,camera_animates.
@@ -196,7 +196,7 @@ Rules:
   },
 
   pinepaper_keyframe_animate: {
-    description: `Re-key: {"time":1,"properties":{"opacity":1}} or keys:{"time":[0,1],"x":[100,400]}.
+    description: `Re-key: {"time":1,"properties":{"opacity":1}} or keys:{time,x}.
 EXAMPLE: {"itemId":"item_2","keyframes":[{"time":1,"properties":{"x":300}},{"time":7,"properties":{"x":1620},"easing":"easeInOut"}]}`,
     inputSchema: {
       type: 'object',
@@ -211,8 +211,8 @@ EXAMPLE: {"itemId":"item_2","keyframes":[{"time":1,"properties":{"x":300}},{"tim
   },
 
   pinepaper_pattern: {
-    description: `Pattern motion (phase_wave,stagger,ring,orbit). Actions: create,modify,remove,list,get.
-EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}`,
+    description: `Pattern (phase_wave,stagger,ring,orbit).
+EXAMPLE: {"action":"create","id":"w","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12}}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -233,7 +233,7 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_agent_export: {
-    description: `Export scene (duration defaults to 5 s). Video: {"format":"mp4","duration":8,"fps":30}. Still: {"format":"png","time":4}.`,
+    description: `Export (duration defaults to 5 s). {"format":"mp4","duration":8,"fps":30} or {"format":"png","time":4}.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -256,7 +256,7 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_event: {
-    description: `Timed/triggered event channel (returns eventId for rel ops).
+    description: `Event channel (eventId for rel ops).
 {"action":"create","name":"reveal","at":2}
 {"action":"create","name":"blink","at":[1,3,5]}
 {"action":"create","name":"tap"}
@@ -274,12 +274,12 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_clear_canvas: {
-    description: `Clear items, events, keys, relations (ids reset to item_1).`,
+    description: `Clear canvas (resets ids).`,
     inputSchema: { type: 'object', properties: {} },
   },
 
   pinepaper_register_custom_relation: {
-    description: `Needs PINEPAPER_ALLOW_CODE=1. Register JS relation (computeFunction, applyFunction) and bind via relation op.`,
+    description: `Needs PINEPAPER_ALLOW_CODE=1. Prefer batch ops (segments KF, ribbon_trail, time_expression, counterValue) first. Register JS relation.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -306,7 +306,7 @@ EXAMPLE: {"action":"create","id":"wave","kind":"phase_wave","members":{"names":"
   },
 
   pinepaper_set_toolkit: {
-    description: `Load extra tool groups/names into this session. EXAMPLE: {"load":["map","diagram"]}`,
+    description: `Load extra tools. EXAMPLE: {"load":["map","diagram"]}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -396,19 +396,19 @@ export const DIRECT_TOOL_NAMES = [
   'pinepaper_agent_export',
 ] as const;
 
-export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): write ./scene.batch.json, call batch ONCE {clearCanvas:true,operationsFile,export:{format:"mp4",fps:30,duration:4,contactSheet:true}}. Skip probes/ffprobe/ffmpeg; inspect sheet once (max 1 polish). px(y down),s,deg; pos=CTR; KF abs; timeline offset; no extra text; back-to-front; motion; grounded.`;
+export const DIRECT_INSTRUCTIONS: string = `PinePaper direct (2 tools): write ./scene.batch.json, call batch ONCE {clearCanvas:true,operationsFile,export:{format:"mp4",fps:30,duration:4,contactSheet:true}} (8-frame 4x2 sheet). Skip probes/ffprobe/ffmpeg; max 1 polish. px(y down),s,deg; pos=CTR; KF abs; timeline offset; no scenic titles; live counterValue/content, arcs & segments echoes on kinematic/data scenes; back-to-front; motion; grounded.`;
 
 export const DIRECT_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = {
-  pinepaper_agent_batch_execute: `Op: {"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd; clearCanvas,export,atomic). "$0".. & names ref items; group({itemIds,groupName}); many: name-0..
-Shapes: create({itemType,position:[x,y],properties:{...}}) text,circle,rectangle,ellipse,star,triangle,polygon,line({from:[x,y],to:[x,y]}),arc,path(pathData|segments+closed+smooth,dashArray,dashOffset,trimStart,trimEnd),hexagon,diamond,arrow,heart,shader.
-Color: oklch(L C H),oklab,hex,linear(deg,...),radial(ellipse closest-side at x% y%,a,transparent); blendMode,shadow*,anchor,pivot,zIndex.
-Craft: glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter({suffix,decimals}). Type: letterSpacing,wordSpacing,textTransform,textDecoration,justification. Fonts: Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
-FX/gen: add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none").
-Shaders(itemType:"shader"): caustics(screen,behind:false,dispersion,scale,edgeFeather)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
-Media: import_image(url,maxWidth,fit),import_svg,import_video(fit).
-Motion/rel: kf({itemId,keys:{time:[0,1],x:[0,100]}|keyframes:[{time,properties:{...}}]} shadowBlur/Color,dashOffset,trimStart/End,zIndex,counterValue,content),timeline({duration,tweens}),pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
-Rig(rig): create_skeleton->$sk0,add_bone({skeletonId:"$sk0",name,parentBoneId,length,angle}),render_limbs({skeletonId:"$sk0",style:{color,torsoColor,headColor,limbWidth,headRadius}}),add_pose_keyframe({skeletonId:"$sk0",time,pose:{bone:deg}}),move_root({skeletonId:"$sk0",keyframes:[{t,x,y}]}) (1 call).`,
-  pinepaper_agent_export: `Export canvas to mp4, webm, gif, png, svg, pdf, or sheet. Supports duration, fps, time, outputPath, contactSheet, contactSheetOnly.`,
+  pinepaper_agent_batch_execute: `Op:{"type":"size"|"bg"|"add"|"many"|"kf"|"rel"|"mod"|"filt"|"img"|"svg"|"vid"|"rig",...} (operations|operationsFile in cwd;clearCanvas,export,atomic). "$0"..&names ref items (prefer name w/ group);group({itemIds,groupName});many:name-0..
+Shapes:text,circle,rectangle,ellipse,star,triangle,polygon,line({from,to}),arc,path(pathData|segments+closed+smooth,dashArray,dashOffset,trimStart,trimEnd),hexagon,diamond,arrow,heart,shader.
+Color:oklch(L C H),oklab,hex,linear(deg,..),radial(ellipse closest-side at x% y%,a,transparent);blendMode,shadow*,anchor,pivot,zIndex.
+Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter({suffix,decimals}). Type:letterSpacing,wordSpacing,textTransform,textDecoration,justification. Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
+FX/gen:add_filter(blur|fog|roughen|water_ripple|noise|vignette|deband|colorTint),apply_mask,execute_generator(bgColor:"none").
+Shaders:caustics(screen,behind:false,shaderIntensity,scale:5,edgeFeather:0.15)|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
+Media:import_image(url,maxWidth,fit),import_svg,import_video(fit).
+KF/rel:kf({itemId,keys:{time:[0,1],x:[0,100]}|keyframes} shadowBlur/Color,dashOffset,trimStart/End,zIndex,segments,counterValue,content),timeline,pattern(phase_wave|stagger|ring|orbit),rel(time_expression,attached_to,ribbon_trail(self:targetId:null,localOffset,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,points_at,orbits,follows,moves_along_path,camera_animates).
+Rig:create_skeleton->$sk0,add_bone({skeletonId:"$sk0",name,parentBoneId,length,angle}),render_limbs({skeletonId:"$sk0",style:{color,torsoColor,headColor,limbWidth,headRadius}}),add_pose_keyframe({skeletonId:"$sk0",time,pose:{bone:deg}}),move_root({skeletonId:"$sk0",keyframes:[{t,x,y}]}).`,
+  pinepaper_agent_export: `Export to mp4, webm, gif, png, svg, pdf, sheet (duration,fps,time,outputPath,contactSheet 4x2,contactSheetOnly).`,
 };
 
 export const DIRECT_SCHEMAS: Readonly<Partial<Record<string, Record<string, unknown>>>> = {

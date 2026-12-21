@@ -6186,6 +6186,7 @@ The tools generate Paper.js/JavaScript code that executes on the PinePaper canva
           i18n,
           executeInBrowser,
           executionMode,
+          toolkit: effectiveToolkit,
           elicitFfmpegConsent: async (reason: string) => {
             if (taskCtx) taskCtx.setStatus('input_required', 'Waiting for FFmpeg permission');
             try {

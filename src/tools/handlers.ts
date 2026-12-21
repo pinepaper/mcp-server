@@ -954,6 +954,8 @@ export interface HandlerOptions {
   screenshotMode?: ScreenshotMode;
   /** Execution mode: 'puppeteer' (default) or 'code' (generate only) */
   executionMode?: ExecutionMode;
+  /** Active toolkit profile (e.g. 'minimal', 'lane', 'core', 'agent') for profile-aware guide replies. */
+  toolkit?: string;
   /** agent_export: write the result to a file at any size (render_batch needs a file per row). */
   saveToFile?: boolean;
   /** Internal: an atomic batch removes the items it created when it fails (see customCodeRollback). */

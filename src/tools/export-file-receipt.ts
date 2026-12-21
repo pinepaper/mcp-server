@@ -431,7 +431,7 @@ export async function deliverAacIfOpus(filePath: string, format: string, exportR
 }
 
 /**
- * Render a 2x2 contact sheet (4 evenly sampled frames scaled to 640px wide) from a video file.
+ * Render a 4x2 contact sheet (8 evenly sampled frames scaled to 400px wide each) from a video file.
  * Runs exclusively through this module's lazy FFmpeg runner behind PINEPAPER_ALLOW_FFMPEG / mcp-ffmpeg.
  */
 export async function createVideoContactSheet(
@@ -445,18 +445,15 @@ export async function createVideoContactSheet(
   const { dirname } = await import('node:path');
   const { mkdirSync } = await import('../utils/fs.js');
   const d = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 4;
-  const times = [0.1, 0.38, 0.66, 0.9].map((f) => Math.max(0, d * f).toFixed(3));
+  const times = [0.05, 0.18, 0.31, 0.44, 0.57, 0.70, 0.83, 0.95].map((f) => Math.max(0, d * f).toFixed(3));
   const absVideo = resolvePath(videoPath);
   const absSheet = resolvePath(sheetPath);
   mkdirSync(dirname(absSheet), { recursive: true });
   const r = await run('ffmpeg', [
     '-y',
-    '-ss', times[0]!, '-i', absVideo,
-    '-ss', times[1]!, '-i', absVideo,
-    '-ss', times[2]!, '-i', absVideo,
-    '-ss', times[3]!, '-i', absVideo,
+    ...times.flatMap((t) => ['-ss', t, '-i', absVideo]),
     '-filter_complex',
-    '[0:v]scale=640:-2[a];[1:v]scale=640:-2[b];[2:v]scale=640:-2[c];[3:v]scale=640:-2[d];[a][b]hstack=inputs=2[top];[c][d]hstack=inputs=2[bot];[top][bot]vstack=inputs=2',
+    '[0:v]scale=400:-2[a];[1:v]scale=400:-2[b];[2:v]scale=400:-2[c];[3:v]scale=400:-2[d];[4:v]scale=400:-2[e];[5:v]scale=400:-2[f];[6:v]scale=400:-2[g];[7:v]scale=400:-2[h];[a][b][c][d]hstack=inputs=4[top];[e][f][g][h]hstack=inputs=4[bot];[top][bot]vstack=inputs=2',
     '-frames:v', '1',
     absSheet,
   ], 30_000);

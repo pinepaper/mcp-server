@@ -526,6 +526,12 @@ export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitP
       if (t.name === 'pinepaper_agent_batch_execute' || t.name === 'pinepaper_agent_export') {
         return { ...t, description: LANE_TOOLS[t.name].description, inputSchema: LANE_TOOLS[t.name].inputSchema };
       }
+      if (t.name === 'pinepaper_tool_guide') {
+        return {
+          ...t,
+          description: 'Docs for extra tools loaded via pinepaper_set_toolkit (batch_execute and agent_export are already self-contained here). Also supports PINEPAPER_TOOLKIT=lane.',
+        };
+      }
       return t;
     });
   }
