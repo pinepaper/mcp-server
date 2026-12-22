@@ -4785,6 +4785,7 @@ ${itemSettersApplyJs(s, '__sid', '__res')}
 const RELATION_ITEM_OPTIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   is_midpoint_of: ['other'],
   lies_on_line: ['other'],
+  link_length: ['other'],
   is_circumcenter_of: ['other1', 'other2'],
   is_centroid_of: ['others'],
 });
@@ -4807,6 +4808,33 @@ export function relationMissingItemProblem(relationType: unknown, options: unkno
   const missing = keys.filter((k) => o[k] === undefined || o[k] === null || o[k] === '' || (Array.isArray(o[k]) && !(o[k] as unknown[]).length));
   return missing.length ? `${missing.join(' and ')} must name the relation's other item${missing.length > 1 ? 's' : ''}; the target is only the first point` : null;
 }
+
+/**
+ * The rule that keeps a link's bar as long as the distance between its two items. The studio has relations for the bar's
+ * position and angle, and none for its length: a bar of fixed length came off its ends as soon as they moved apart (a
+ * puppet's strings, a limb with a keyframed hand). It scales the bar along its own x axis, so it needs a bar that keeps
+ * its transform (applyMatrix false) from before the first turn. It runs last, after the relations that move the ends.
+ * A scene opened again without this rule keeps the bar at its drawn length.
+ */
+const LINK_LENGTH_RULE_JS = `if (!app.relationRegistry?.rules?.has?.('link_length')) app.registerRelationRule('link_length', {
+  description: 'Bar stays as long as the distance between the target and params.other',
+  params: { other: { type: 'string', default: null }, rest: { type: 'number', default: 100 } },
+  priority: 100,
+  compute: (ctx) => {
+    const e = ctx.itemRegistry && ctx.itemRegistry.get(ctx.params.other);
+    const a = ctx.toPosition, b = e && e.item && e.item.position;
+    if (!a || !b || !(ctx.params.rest > 0)) return undefined;
+    return { stretch: Math.max(0.001, Math.hypot(a.x - b.x, a.y - b.y) / ctx.params.rest) };
+  },
+  apply: (item, _target, computed) => {
+    if (!computed || !Number.isFinite(computed.stretch)) return;
+    if (item.applyMatrix) item.applyMatrix = false;
+    item.scaling = new paper.Point(computed.stretch, item.scaling && Number.isFinite(item.scaling.y) ? item.scaling.y : 1);
+  },
+  templates: [],
+});
+source.applyMatrix = false;
+`;
 
 /** The options of this relation that name items and were given. */
 function relationItemOptionKeys(relationType: unknown, options: Record<string, unknown>): string[] {
@@ -7884,7 +7912,7 @@ const target = ${noTarget ? 'null' : 'app.getItemById(targetId)'};
 if (!source) throw new Error('Source not found: ' + sourceId);
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}const __relOpts = ${relOpts};
 ${eventNameResolveJs(op.relationType, '__relOpts')}
-const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
+${op.relationType === 'link_length' ? LINK_LENGTH_RULE_JS : ''}const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
 // NOT BOUND IS NOT A SUCCESS. addRelation answers false
 // when it refuses — spring_follow "not loaded yet" — and this op returned
 // { relationId: false } with nothing marking it failed, so the batch said

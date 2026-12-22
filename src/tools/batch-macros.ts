@@ -295,6 +295,8 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         const self = `$${slots.n++}`;
         // The studio places an item by the centre of its bounds. Uneven caps move that centre off the middle, along the bar.
         const t = Number((0.5 + (w1 - w0) / (4 * length)).toFixed(5));
+        // First, while the bar still lies along x: its length then follows the two items (see LINK_LENGTH_RULE_JS).
+        out.push({ type: 'relation', sourceId: self, targetId: to, relationType: 'link_length', relationOptions: { other: from, rest: length }, _step: `${tag} length` });
         out.push({ type: 'relation', sourceId: self, targetId: from, relationType: 'lies_on_line', relationOptions: { other: to, t }, _step: `${tag} position` });
         out.push({ type: 'relation', sourceId: self, targetId: to, relationType: 'points_at', relationOptions: {}, _step: `${tag} angle` });
         return;

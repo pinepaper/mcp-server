@@ -10,10 +10,12 @@ import { expandBatchMacros } from '../../tools/batch-macros.js';
 import { findBadItemRefs } from '../../cli/batch-refs.js';
 
 type Op = Record<string, unknown>;
+type Rule = { priority: number; compute(ctx: unknown): { stretch: number } | undefined };
 
 async function run(operations: Op[]) {
   const items = new Map<string, { data: Record<string, unknown>; position: { x: number; y: number }; bringToFront(): void }>();
   const relations: Array<{ source: unknown; target: unknown; type: string; opts: Record<string, unknown> }> = [];
+  const rules = new Map<string, Rule>();
   const all = () => [...items.entries()].map(([id, item]) => ({ id, item }));
   const named = (s: string) => [...items.values()].filter((i) => i.data.name === s);
   const app = {
@@ -26,6 +28,7 @@ async function run(operations: Op[]) {
     itemRegistry: { get: (id: string) => (items.has(id) ? { item: items.get(id) } : undefined), getItem: (id: string) => items.get(id), getAll: all },
     getItemById: (s: string) => items.get(s) ?? named(s)[0] ?? null,
     getItemsByName: named,
+    registerRelationRule(name: string, rule: Rule) { rules.set(name, rule); },
     addRelation(s: { data: Op }, t: { data: Op } | null, type: string, opts: Op) {
       relations.push({ source: s.data.registryId, target: t && t.data.registryId, type, opts });
       return true;
@@ -35,7 +38,7 @@ async function run(operations: Op[]) {
   const code = gen.generateAgentBatchExecute({ operations: expandBatchMacros(operations as never) } as never);
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const reply = await new Function('app', 'window', 'paper', `return ${code.slice(code.indexOf('(async function'))}`)(app, { app }, {});
-  return { reply: reply as { success?: boolean; failedCount?: number }, relations };
+  return { reply: reply as { success?: boolean; failedCount?: number }, relations, rules, items };
 }
 
 const dot = (name: string, x: number, y: number): Op => ({ type: 'create', itemType: 'circle', position: [x, y], properties: { radius: 5, name } });
@@ -80,10 +83,11 @@ describe('items named in relation options', () => {
 describe('link', () => {
   const link = (o: Op = {}): Op => ({ type: 'link', from: 'a', to: 'b', name: 'bar', ...o });
 
-  it('is a bar and two relations, with no keyframes', async () => {
+  it('is a bar and three relations, with no keyframes', async () => {
     const { relations } = await run([dot('a', 0, 0), dot('b', 100, 0), link()]);
-    expect(relations.map((r) => [r.source, r.target, r.type])).toEqual([['item_3', 'item_1', 'lies_on_line'], ['item_3', 'item_2', 'points_at']]);
-    expect(relations[0].opts).toMatchObject({ other: 'item_2', t: 0.5 });
+    expect(relations.map((r) => [r.source, r.target, r.type])).toEqual([['item_3', 'item_2', 'link_length'], ['item_3', 'item_1', 'lies_on_line'], ['item_3', 'item_2', 'points_at']]);
+    expect(relations[0].opts).toEqual({ other: 'item_1', rest: 100 });
+    expect(relations[1].opts).toMatchObject({ other: 'item_2', t: 0.5 });
   });
 
   it('takes its length from where the two items were created, and takes one slot', () => {
@@ -97,7 +101,18 @@ describe('link', () => {
     const ops = expandBatchMacros([dot('a', 0, 0), dot('b', 200, 0), link({ thickness: [40, 20] })] as never) as Op[];
     const xs = ((ops[2].properties as Op).segments as number[][]).map((p) => p[0]);
     const boundsCentre = (Math.max(...xs) + Math.min(...xs)) / 2;
-    expect((ops[3].relationOptions as Op).t).toBeCloseTo(boundsCentre / 200, 4);
+    expect((ops[4].relationOptions as Op).t).toBeCloseTo(boundsCentre / 200, 4);
+  });
+
+  it('grows and shrinks with the distance between its items, after they have moved', async () => {
+    const { rules, items } = await run([dot('a', 0, 0), dot('b', 100, 0), link()]);
+    const rule = rules.get('link_length')!;
+    items.get('item_1')!.position = { x: 0, y: 0 };
+    const at = (x: number, y: number) => rule.compute({ params: { other: 'item_1', rest: 100 }, toPosition: { x, y }, itemRegistry: { get: (id: string) => ({ item: items.get(id) }) } });
+    expect(at(100, 0)).toEqual({ stretch: 1 });
+    expect(at(0, 250)).toEqual({ stretch: 2.5 });
+    expect(rule.compute({ params: { other: 'gone', rest: 100 }, toPosition: { x: 1, y: 1 }, itemRegistry: { get: () => undefined } })).toBeUndefined();
+    expect(rule.priority).toBeGreaterThan(0);
   });
 
   it('refuses what it cannot build', () => {
