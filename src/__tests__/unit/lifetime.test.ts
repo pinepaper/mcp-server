@@ -192,6 +192,11 @@ describe('keyframe_animate append (FxTool 2475333b)', () => {
     const r = kf(s.app, [{ time: 2, properties: { scale: 2 } }], true);
     expect(r.propertyGaps.map((g: { time: number }) => g.time)).toEqual([0, 1, 2]);
     expect(r.gapWarning).toContain('merged track');
+    // A current studio plays through a gap: nothing to say.
+    const c = withEngine(true);
+    Object.assign(c.app, { _applyScaleParams() {} });
+    kf(c.app, [{ time: 0, properties: { opacity: 0 } }, { time: 1, properties: { opacity: 1 } }]);
+    expect(kf(c.app, [{ time: 2, properties: { scale: 2 } }], true).gapWarning).toBeUndefined();
     // Full sets on every merged key: no warning.
     const t = withEngine(true);
     kf(t.app, [{ time: 0, properties: { opacity: 0, scale: 1 } }]);

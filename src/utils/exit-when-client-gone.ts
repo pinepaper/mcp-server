@@ -32,6 +32,8 @@ interface Options {
    * that supplies its own exit, such as a test, gets signals only by passing this).
    */
   onSignal?: (signal: StopSignal, handler: () => void) => void;
+  /** The stream replies go out on; by default stdout, under the same condition as `onSignal`. */
+  output?: Pick<NodeJS.WritableStream, 'on'>;
 }
 
 export function exitWhenClientGone(server: { onclose?: () => void }, options: Options = {}): void {
@@ -75,4 +77,15 @@ export function exitWhenClientGone(server: { onclose?: () => void }, options: Op
       });
     }
   }
+
+  // Nobody can read a reply once the output is closed, even while the input is still open.
+  const output = options.output ?? (options.exit ? undefined : process.stdout);
+  const outputGone = () => {
+    if (leaving) return;
+    leaving = true;
+    prev?.();
+    leave(0);
+  };
+  output?.on('close', outputGone);
+  output?.on('error', (err: NodeJS.ErrnoException) => { if (err?.code === 'EPIPE') outputGone(); });
 }

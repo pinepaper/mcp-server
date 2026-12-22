@@ -160,3 +160,21 @@ describe('the real process', () => {
     expect(out).toContain('"id":2');
   }, 20000);
 });
+
+describe('the output closing ends the process too', () => {
+  const leave = async (event: (s: PassThrough) => void) => {
+    const output = new PassThrough();
+    const seen: Array<number | string> = [];
+    exitWhenClientGone({}, { output, closeBrowser: async () => { seen.push('browser'); }, stopExports: async () => undefined, exit: (c) => { seen.push(c); }, timeoutMs: 200 });
+    event(output);
+    await sleep(40);
+    return seen;
+  };
+  it('on close and on a broken pipe, browser first and once', async () => {
+    expect(await leave((s) => { s.emit('close'); s.emit('close'); })).toEqual(['browser', 0]);
+    expect(await leave((s) => { s.emit('error', Object.assign(new Error('x'), { code: 'EPIPE' })); })).toEqual(['browser', 0]);
+  });
+  it('not on another write error', async () => {
+    expect(await leave((s) => { s.emit('error', Object.assign(new Error('x'), { code: 'EAGAIN' })); })).toEqual([]);
+  });
+});
