@@ -34,7 +34,7 @@ export function joints(q: Pose): Joints {
   return { hip, neck, head, r: R, shoulder: s, shoulder2: s2, elbow, elbow2, hand, hand2, hj, hj2, knee, knee2, foot, foot2, heel: q.heel, wrist: q.wrist, aim: (Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0]) * 180) / Math.PI, behind: Math.min(near(s, elbow), near(elbow, hand)) < 0.95 * R + 0.03 && !(fy < 1.15 * R && fx > 0.8 * R && fx < 2.6 * R), hm: [hf[0], hf[1], hu[0], hu[1], head[0], head[1]], bm: [fw[0], fw[1], up[0], up[1], hip[0], hip[1]] };
 }
 /** keys: [time, pose, overrides, x]. Fast poses speed up into place. */
-export interface Key { t: number; pose: string; x: number; over: Partial<Pose>; gait?: 'walk' | 'run' }
+export interface Key { t: number; pose: string; x: number; over: Partial<Pose>; stride?: 'walk' | 'run' }
 const between = (p: Pose, q: Pose, u: number): Pose => { const v = (a: P, b: P): P => [mix(a[0], b[0], u), mix(a[1], b[1], u)]; return { hip: mix(p.hip, q.hip, u), dx: mix(p.dx, q.dx, u), lean: mix(p.lean, q.lean, u), tilt: mix(p.tilt, q.tilt, u), hand: v(p.hand, q.hand), hand2: v(p.hand2, q.hand2), foot: v(p.foot, q.foot), foot2: v(p.foot2, q.foot2), heel: mix(p.heel, q.heel, u), wrist: mix(p.wrist, q.wrist, u) }; };
 const FAST = new Set(['strike', 'throw', 'kick']);
 /** pace: how fast the ground runs under someone going on the spot, in the units of x. */
@@ -42,10 +42,10 @@ export function track(keys: Key[], h: number, pace = 0): (t: number) => { q: Pos
   const full = keys.map((k) => ({ ...STAND, ...(POSES[k.pose] ?? {}), ...k.over }));
   return (t) => {
     let i = keys.findIndex((k) => k.t > t); if (i < 0) i = keys.length; const a = Math.max(0, i - 1), b = Math.min(keys.length - 1, i), A = keys[a]!, B = keys[b]!;
-    if (A.gait && a !== b) {
-      const u = clamp((t - A.t) / (B.t - A.t || 1)), x = mix(A.x, B.x, u), run = A.gait === 'run', stride = run ? 0.3 : 0.2, gone = Math.abs(x - A.x) + pace * (t - A.t), f = gone > 0 || A.x !== B.x || pace ? (gone / h / (stride * 4)) * Math.PI * 2 : t * (run ? 11 : 6.5), s = Math.sin(f), c = Math.cos(f), k = run ? 0.13 : 0.07;
+    if (A.stride && a !== b) {
+      const u = clamp((t - A.t) / (B.t - A.t || 1)), x = mix(A.x, B.x, u), run = A.stride === 'run', stride = run ? 0.3 : 0.2, gone = Math.abs(x - A.x) + pace * (t - A.t), f = gone > 0 || A.x !== B.x || pace ? (gone / h / (stride * 4)) * Math.PI * 2 : t * (run ? 11 : 6.5), s = Math.sin(f), c = Math.cos(f), k = run ? 0.13 : 0.07;
       const g: Pose = { ...STAND, hip: (run ? 0.445 : 0.462) + 0.012 * Math.cos(2 * f), lean: run ? 16 : 5, hand: run ? [0.16 * -s + 0.12, -0.16 + 0.08 * -s] : [-0.15 * s, -0.34], hand2: run ? [0.16 * s + 0.12, -0.16 + 0.08 * s] : [0.15 * s, -0.34], foot: [stride * s, k * Math.max(0, c)], foot2: [-stride * s, k * Math.max(0, -c)], ...A.over };
-      const q = a > 0 && !keys[a - 1]!.gait ? between(full[a - 1]!, g, smooth(A.t, A.t + 0.3, t)) : g; return { x, flip: B.x < A.x, q: B.gait ? q : between(q, full[b]!, smooth(B.t - 0.3, B.t, t)) };
+      const q = a > 0 && !keys[a - 1]!.stride ? between(full[a - 1]!, g, smooth(A.t, A.t + 0.3, t)) : g; return { x, flip: B.x < A.x, q: B.stride ? q : between(q, full[b]!, smooth(B.t - 0.3, B.t, t)) };
     }
     const d = B.t - A.t, move_ = Math.min(d, FAST.has(B.pose) ? 0.28 : 0.6), v = a === b ? 1 : clamp((t - (B.t - move_)) / (move_ || 1)), u = FAST.has(B.pose) ? v ** 2.2 : v * v * (3 - 2 * v), P0 = full[a]!, P1 = full[b]!, br = Math.sin(t * 2.6) * 0.0035;
     const q = between(P0, P1, u); q.hip += br; q.tilt += br * 200; return { x: mix(A.x, B.x, a === b ? 1 : clamp((t - A.t) / (d || 1))), flip: B.x < A.x, q };
