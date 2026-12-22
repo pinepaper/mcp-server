@@ -271,9 +271,8 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     const parsed = JSON.parse((r.content?.[0] as { text: string }).text);
     const govBytes = Buffer.byteLength(JSON.stringify(parsed.governor), 'utf8');
     expect(govBytes).toBeLessThan(1500);
-    expect(parsed.governor.warnings).toHaveLength(2);
-    expect(parsed.governor.warnings[0]).toContain('(+18 similar)');
-    expect(parsed.governor.warnings[1]).toBe('singleton custom warning on item_99');
+    // The repeated one is in engineWarnings with its count and items; it is not also given as a sentence.
+    expect(parsed.governor.warnings).toEqual(['singleton custom warning on item_99']);
     expect(parsed.governor.engineWarnings).toHaveLength(2);
     expect(parsed.governor.engineWarnings[0].repeatCount).toBe(19);
     expect(parsed.governor.engineWarnings[0].sampleItemIds).toEqual(['item_7', 'item_8', 'item_9', 'item_10', 'item_11']);
