@@ -6,11 +6,9 @@
  * quality bar rejects.
  */
 import { describe, it, expect } from 'bun:test';
+import { serverInstructions } from '../../tools/server-instructions.js';
 import { PINEPAPER_TOOLS, AI_AGENT_GUIDE, CHOOSE_THE_DOOR, getToolsForVerbosity } from '../../tools/definitions.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
-const INDEX = readFileSync(join(import.meta.dir, '..', '..', 'index.ts'), 'utf-8');
 const FUNNEL = [
   /ALL operations go in batch_execute/i,
   /batch_execute \(everything/i,
@@ -32,10 +30,10 @@ describe('the door choice', () => {
   });
   it('the guide and the server instructions both carry it', () => {
     expect(AI_AGENT_GUIDE).toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
-    expect(INDEX).toContain('${CHOOSE_THE_DOOR}');
+    expect(serverInstructions('agent')).toContain(CHOOSE_THE_DOOR);
   });
   it('nothing a model reads funnels everything into the batch or a generator backdrop', () => {
-    const texts = [AI_AGENT_GUIDE, INDEX, ...(['verbose', 'compact', 'minimal'] as const).flatMap((l) => getToolsForVerbosity(l).map((t) => t.description ?? ''))];
+    const texts = [AI_AGENT_GUIDE, serverInstructions('agent'), ...(['verbose', 'compact', 'minimal'] as const).flatMap((l) => getToolsForVerbosity(l).map((t) => t.description ?? ''))];
     const hits = FUNNEL.flatMap((re) => texts.filter((t) => re.test(t)).map(() => String(re)));
     expect(hits).toEqual([]);
   });
