@@ -53,6 +53,20 @@ describe('scene helpers', () => {
     expect(Math.min(...xs)).toBeCloseTo(200, 0);
     expect(Math.max(...xs)).toBeCloseTo(400, 0);
   });
+  it.if(python)('a part takes ordinary options: opacity on the whole part, a stroke on its shape', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-opts-'));
+    const run = spawnSync('python3', ['-B', '-c', [
+      `import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`,
+      'drop("d",100,100,50,"#35b7e8",strokeColor="#000000",strokeWidth=4,opacity=0);cloud("c",300,100,90,opacity=0.5);shadow("s",9,9,50,opacity=0.2);rays("r",9,9,50,"#ffffff",8,opacity=0.3);face("f",300,300,90,opacity=0);save()',
+    ].join('\n')], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    const operations = JSON.parse(readFileSync(join(dir, 'scene.batch.json'), 'utf8')) as Array<Record<string, any>>;
+    expect(AgentBatchExecuteInputSchema.safeParse({ operations }).success).toBe(true);
+    expect(operations.filter((o) => o.type === 'group').map((o) => o.properties.opacity)).toEqual([0, 0.5, 0]);
+    const body = operations.find((o) => o.properties?.name === 'd-body')!.properties;
+    expect([body.strokeWidth, body.opacity]).toEqual([4, undefined]);
+    expect(['s', 'r'].map((n) => operations.find((o) => o.properties?.name === n)!.properties.opacity)).toEqual([0.2, 0.3]);
+  });
   it.if(python)('a figure bends its joints to reach, says when it cannot, and keeps an overhead arm off the face', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-figure-'));
     const run = spawnSync('python3', ['-B', '-c', [
