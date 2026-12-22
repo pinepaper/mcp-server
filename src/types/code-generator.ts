@@ -4587,6 +4587,26 @@ function sampleOpTrack(kfs: KeyframeLike[], t: number): Record<string, unknown> 
   return out;
 }
 
+/** For each property that more than one track keys at times that do not overlap: its spans, in time order. */
+function separateSpans(tracks: readonly KeyframeLike[][]): Map<string, { from: number; to: number; track: KeyframeLike[] }[]> {
+  const spans = new Map<string, { from: number; to: number; track: KeyframeLike[] }[]>();
+  for (const track of tracks) {
+    const own = new Map<string, { from: number; to: number; track: KeyframeLike[] }>();
+    for (const k of track) {
+      for (const p of Object.keys(extractKfPropsMap(k))) {
+        const s = own.get(p);
+        if (s) { s.from = Math.min(s.from, k.time); s.to = Math.max(s.to, k.time); } else own.set(p, { from: k.time, to: k.time, track });
+      }
+    }
+    for (const [p, s] of own) spans.set(p, [...(spans.get(p) ?? []), s]);
+  }
+  for (const [p, list] of spans) {
+    list.sort((a, b) => a.from - b.from);
+    if (list.length < 2 || list.some((s, i) => i > 0 && s.from < list[i - 1]!.to)) spans.delete(p);
+  }
+  return spans;
+}
+
 /**
  * app.addAnimation() REPLACES data.keyframes wholesale, so two
  * keyframe_animate ops targeting one item would silently discard the first
@@ -4631,12 +4651,19 @@ export function planKeyframeMerges(
     // its keys, interpolated between them), later ops winning. A plain union by timestamp would leave a key
     // holding only one op's properties, so the engine would break the other op's channel at that key.
     const allTimes = [...new Set(indices.flatMap((i) => (operations[i].keyframes || []).map((k) => k.time)))].sort((a, b) => a - b);
+    // One property keyed by several ops at separate times (a blink at 1 s, another at 2 s) is several moves, not a
+    // conflict: each op keeps the times it covers, and holds its end until the next one starts.
+    const separate = separateSpans(indices.map((i) => operations[i].keyframes || []));
     const mergedKeyframes: KeyframeLike[] = allTimes.map((t) => {
       let properties: Record<string, unknown> = {};
       let easing: string | undefined;
       for (const i of indices) {
         const kfs = operations[i].keyframes || [];
-        properties = { ...properties, ...sampleOpTrack(kfs, t) };
+        const sampled = { ...sampleOpTrack(kfs, t) };
+        for (const [p, spans] of separate) {
+          if (p in sampled && (spans.filter((s) => s.from <= t).pop() ?? spans[0]!).track !== kfs) delete sampled[p];
+        }
+        properties = { ...properties, ...sampled };
         const exact = kfs.find((k) => k.time === t);
         if (exact && exact.easing !== undefined) easing = exact.easing;
       }
