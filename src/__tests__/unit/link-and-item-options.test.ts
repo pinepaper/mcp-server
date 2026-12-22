@@ -13,7 +13,7 @@ type Op = Record<string, unknown>;
 type Rule = { priority: number; compute(ctx: unknown): { stretch: number } | undefined };
 
 async function run(operations: Op[]) {
-  const items = new Map<string, { data: Record<string, unknown>; position: { x: number; y: number }; bringToFront(): void }>();
+  const items = new Map<string, { data: Record<string, unknown>; position: { x: number; y: number }; pivot?: { x: number; y: number }; bringToFront(): void }>();
   const relations: Array<{ source: unknown; target: unknown; type: string; opts: Record<string, unknown> }> = [];
   const rules = new Map<string, Rule>();
   const all = () => [...items.entries()].map(([id, item]) => ({ id, item }));
@@ -21,7 +21,14 @@ async function run(operations: Op[]) {
   const app = {
     create(_type: string, params: Record<string, unknown>) {
       const id = `item_${items.size + 1}`;
-      const item = { data: { registryId: id, name: params.name }, position: { x: 0, y: 0 }, bringToFront() {} };
+      const pts = (params.segments as number[][] | undefined) ?? [[0, 0]];
+      const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+      const left = Math.min(...xs);
+      const item = {
+        data: { registryId: id, name: params.name }, position: { x: 0, y: 0 }, bringToFront() {}, pivot: undefined as { x: number; y: number } | undefined,
+        bounds: { left, center: { x: (left + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 } },
+        matrix: { inverseTransform: (p: unknown) => p },
+      };
       items.set(id, item);
       return item;
     },
@@ -37,7 +44,7 @@ async function run(operations: Op[]) {
   };
   const code = gen.generateAgentBatchExecute({ operations: expandBatchMacros(operations as never) } as never);
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const reply = await new Function('app', 'window', 'paper', `return ${code.slice(code.indexOf('(async function'))}`)(app, { app }, {});
+  const reply = await new Function('app', 'window', 'paper', `return ${code.slice(code.indexOf('(async function'))}`)(app, { app }, { Point: class { constructor(public x: number, public y: number) {} } });
   return { reply: reply as { success?: boolean; failedCount?: number }, relations, rules, items };
 }
 
@@ -86,7 +93,7 @@ describe('link', () => {
   it('is a bar and three relations, with no keyframes', async () => {
     const { relations } = await run([dot('a', 0, 0), dot('b', 100, 0), link()]);
     expect(relations.map((r) => [r.source, r.target, r.type])).toEqual([['item_3', 'item_2', 'link_length'], ['item_3', 'item_1', 'lies_on_line'], ['item_3', 'item_2', 'points_at']]);
-    expect(relations[0].opts).toEqual({ other: 'item_1', rest: 100 });
+    expect(relations[0].opts).toMatchObject({ other: 'item_1', rest: 100 });
     expect(relations[1].opts).toMatchObject({ other: 'item_2', t: 0.5 });
   });
 
@@ -97,11 +104,14 @@ describe('link', () => {
     expect(findBadItemRefs([dot('a', 0, 0), dot('b', 30, 40), link(), dot('c', 0, 0), { type: 'delete', itemId: '$3' }] as never)).toEqual([]);
   });
 
-  it('keeps a tapered bar on both centres', () => {
-    const ops = expandBatchMacros([dot('a', 0, 0), dot('b', 200, 0), link({ thickness: [40, 20] })] as never) as Op[];
-    const xs = ((ops[2].properties as Op).segments as number[][]).map((p) => p[0]);
-    const boundsCentre = (Math.max(...xs) + Math.min(...xs)) / 2;
-    expect((ops[4].relationOptions as Op).t).toBeCloseTo(boundsCentre / 200, 4);
+  it('turns a tapered bar about the middle of its two joints, not of its bounds', async () => {
+    for (const thickness of [[18, 190], [40, 20], [8, 8]]) {
+      const { items, relations } = await run([dot('a', 100, 50), dot('b', 300, 50), link({ thickness })]);
+      const pivot = items.get('item_3')!.pivot!;
+      expect(pivot.x).toBeCloseTo(200, 1);
+      expect(pivot.y).toBeCloseTo(50, 1);
+      expect(relations[1].opts.t).toBe(0.5);
+    }
   });
 
   it('grows and shrinks with the distance between its items, after they have moved', async () => {

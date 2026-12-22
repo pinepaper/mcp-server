@@ -4844,6 +4844,17 @@ const LINK_LENGTH_RULE_JS = `if (!app.relationRegistry?.rules?.has?.('link_lengt
 source.applyMatrix = false;
 `;
 
+/**
+ * The rule, and the bar's pivot on the middle of the line between its two joints. Without one the studio places the bar
+ * by the centre of its bounds, and a bar wider at one end then slides off its joints as it turns.
+ */
+function linkLengthJs(options: Record<string, unknown> | undefined): string {
+  const { rest, cap } = options ?? {};
+  if (typeof rest !== 'number' || typeof cap !== 'number') return LINK_LENGTH_RULE_JS;
+  return `${LINK_LENGTH_RULE_JS}{ const b = source.bounds; source.pivot = source.matrix.inverseTransform(new paper.Point(b.left + ${cap + rest / 2}, b.center.y)); }
+`;
+}
+
 /** The options of this relation that name items and were given. */
 function relationItemOptionKeys(relationType: unknown, options: Record<string, unknown>): string[] {
   return (Object.hasOwn(RELATION_ITEM_OPTIONS, String(relationType)) ? RELATION_ITEM_OPTIONS[String(relationType)] : [])
@@ -8086,7 +8097,7 @@ const target = ${noTarget ? 'null' : 'app.getItemById(targetId)'};
 if (!source) throw new Error('Source not found: ' + sourceId);
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}const __relOpts = ${relOpts};
 ${eventNameResolveJs(op.relationType, '__relOpts')}
-${op.relationType === 'link_length' ? LINK_LENGTH_RULE_JS : ''}const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
+${op.relationType === 'link_length' ? linkLengthJs(op.relationOptions) : ''}const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
 // NOT BOUND IS NOT A SUCCESS. addRelation answers false
 // when it refuses — spring_follow "not loaded yet" — and this op returned
 // { relationId: false } with nothing marking it failed, so the batch said
