@@ -545,7 +545,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     const minimalClient = await connectToolkit('minimal');
     const minInstr = minimalClient.getInstructions();
     expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS);
-    expect(minInstr).toContain('operationsFile');
+    expect(minInstr).toContain('"type":"scene"');
     expect(minInstr).toContain('contactSheet');
     expect(minInstr).not.toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
     await minimalClient.close();
