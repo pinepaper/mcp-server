@@ -221,17 +221,22 @@ export function paletteOf(colours: unknown, dark: boolean): Palette {
   const c = given.length ? given : ['#2f6fd0', '#f08a24', '#f8edd3'],
     by = [...c].sort((a, b) => lch(a)[0] - lch(b)[0]),
     vivid = [...c].sort((a, b) => lch(b)[1] - lch(a)[1]);
+  /** At night an accent as dark as the sky is not one. */
+  const shows = (v: string): boolean => !dark || contrast(v, '#0b0f1a') > 2;
   const main = c[0]!,
     second = c[1] ?? hex([clamp(lch(main)[0] + 0.12), lch(main)[1] * 0.8, lch(main)[2] + 40]),
     accent =
-      (c[2] && (lch(c[2])[1] > 0.05 || c.every((v) => lch(v)[1] < 0.05)) ? c[2] : undefined) ??
-      vivid.find((v) => v !== main && lch(v)[1] > 0.05) ??
-      vivid.find((v) => v !== main && v !== second) ??
+      (c[2] && shows(c[2]) && (lch(c[2])[1] > 0.05 || c.every((v) => lch(v)[1] < 0.05)) ? c[2] : undefined) ??
+      vivid.find((v) => v !== main && lch(v)[1] > 0.05 && shows(v)) ??
+      vivid.find((v) => v !== main && v !== second && shows(v)) ??
       hex([0.74, 0.16, lch(main)[2] + 180]);
   const calm = [...c].sort((a, b) => lch(a)[1] - lch(b)[1] || lch(b)[0] - lch(a)[0])[0]!,
     base = dark ? by[0]! : lch(calm)[0] > 0.78 ? calm : by[by.length - 1]!,
     apart = (v: string): number => 1 - Math.cos(((lch(v)[2] - lch(main)[2]) * Math.PI) / 180),
-    tint = c.filter((v) => v !== base && lch(v)[1] > 0.04).sort((a, b) => apart(b) - apart(a))[0] ?? base;
+    // At night the far hills take a cold colour when the scene has one: a warm accent mixed into blue turns them maroon.
+    cold = (v: string): boolean => lch(v)[1] > 0.04 && Math.cos(((lch(v)[2] - 230) * Math.PI) / 180) > 0,
+    tints = c.filter((v) => v !== base && lch(v)[1] > 0.04),
+    tint = (dark && c.some(cold) ? tints.filter(cold) : tints).sort((a, b) => apart(b) - apart(a))[0] ?? base;
   const S = (l: number, k: number, u = 0): string => {
     const [, q, h] = lch(blend(base, tint, u));
     return hex([l, Math.min(q * k, dark ? 0.09 : 0.075), h]);
@@ -283,6 +288,9 @@ export function readable(c: string, on: string, need = 4.6): string {
   return up ? '#ffffff' : '#111214';
 }
 
+/** The core of a glowing line: lighter than its colour, unless that is already bright, when lighter would be white. */
+const lit = (c: string): string => tone(c, clamp(0.84 - lch(c)[0], 0, 0.12));
+
 /** The item properties one shape gets. u is the frame's short side / 720, kind says what it is part of. */
 export function coat(
   look: Look,
@@ -303,7 +311,7 @@ export function coat(
       strokeCap: 'round',
       strokeJoin: 'round',
     });
-    if (look.fill === 'glow') Object.assign(s, { strokeColor: tone(c, 0.12), shadowColor: c, shadowBlur: 16 * u });
+    if (look.fill === 'glow') Object.assign(s, { strokeColor: lit(c), shadowColor: c, shadowBlur: 16 * u });
     return s;
   }
   switch (look.fill) {
@@ -344,7 +352,7 @@ export function coat(
         look.fill === 'line'
           ? alpha(blend(c, '#ffffff', 0.45), back ? 0.3 : 0.95)
           : look.fill === 'glow'
-            ? alpha(tone(c, 0.12), back ? 0.35 : 1)
+            ? alpha(lit(c), back ? 0.35 : 1)
             : look.fill === 'wash'
               ? alpha(tone(c, -0.12), 0.5)
               : back

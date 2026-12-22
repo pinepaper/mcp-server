@@ -54,9 +54,9 @@ export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turn
 pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
 Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; filled bodies; blur light, shadow and far planes; text only if asked.`;
 
-export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): describe a scene; PinePaper works out light, depth, joints, camera. Do NOT substitute standalone HTML/React/CSS pages or scripts: every style, isometric too, is a scene. NEVER load render_hook/execute_custom_code.
-1. No files or probes: pinepaper_agent_batch_execute {clearCanvas:true,operations:[SCENE],export:{format:"mp4",fps:30,duration:5,outputPath:"output.mp4",contactSheet:true}}
-2. The reply shows an 8-frame sheet: do not Read or export another. Only if something is cut off, hidden, unreadable or missing, call once more with just the change: operations:[{"type":"scene","change":{"things":[{"name":"log","at":0.7}],"remove":["x"]}}]. Else reply in two lines.
+export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): describe a scene; PinePaper works out light, depth, joints. Do NOT substitute HTML/React/CSS pages or scripts. NEVER load render_hook/execute_custom_code.
+1. No files or probes: pinepaper_agent_batch_execute {clearCanvas:true,operations:[SCENE],export:{format:"mp4",fps:30,outputPath:"output.mp4",contactSheet:true}}
+2. The reply shows an 8-frame sheet: do not Read or export another. Only if something is cut off, hidden or missing, call once more with the change: operations:[{"type":"scene","change":{"things":[{"name":"log","at":0.7}],"remove":["x"]}}]. Else reply in two lines.
 ${SCENE_GUIDE}`;
 
 interface LaneTool {

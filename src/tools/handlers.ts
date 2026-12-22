@@ -25,6 +25,7 @@ import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
+import { picturesIn, pictureSize, pictureSizes } from '../scene/picture.js';
 import { expandSceneArgs, SCENE_KEYS, SceneError } from '../scene/scene.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
@@ -1475,6 +1476,34 @@ export async function loadBatchOperationsFile(
   return { error: `operationsFile "${rawPath}" must contain { "operations": [...] } or a JSON array of operations.` };
 }
 
+/** Reads the size of a picture a scene names, from a data: URL or a file the server may read. A web address is left unmeasured. */
+async function measurePicture(name: string): Promise<void> {
+  try {
+    if (name.startsWith('data:')) {
+      const size = pictureSize(Buffer.from(name.slice(name.indexOf(',') + 1, name.indexOf(',') + 90_000), 'base64'));
+      if (size) pictureSizes.set(name, size);
+      return;
+    }
+    if (/^[a-z][a-z0-9+.-]+:\/\//i.test(name)) return;
+    // The same two places, in the same order, that the import itself looks in.
+    const local = name.startsWith('file://') ? fileURLToPath(name) : name;
+    const here = isAbsolute(local) || (await stat(local).then(() => true, () => false)) ? resolve(local) : resolve(getExportDir(), local);
+    const confined = await confineAssetPath(here);
+    if ('error' in confined) return;
+    const file = await open(confined.path, 'r');
+    try {
+      const head = Buffer.alloc(262_144);
+      const { bytesRead } = await file.read(head, 0, head.length, 0);
+      const size = pictureSize(head.subarray(0, bytesRead));
+      if (size) pictureSizes.set(name, size);
+    } finally {
+      await file.close();
+    }
+  } catch {
+    /* the import itself says what is wrong with the file */
+  }
+}
+
 /**
  * A video's contact sheet: from the file with FFmpeg when the host allows it, otherwise the same eight moments drawn
  * by the studio page. The page's sheet shows the scene, not the encoded file, and `from` says which one it is. A film
@@ -1485,24 +1514,34 @@ export async function createExportContactSheet(
   sheetPath: string,
   durationSec: number,
   options: HandlerOptions,
-): Promise<{ ok: true; sheetPath: string; from: 'file' | 'scene' } | { ok: false; reason: string }> {
+): Promise<{ ok: true; sheetPath: string; from: 'file' | 'scene'; small?: string } | { ok: false; reason: string }> {
   const fromFile = await createVideoContactSheet(videoPath, sheetPath, durationSec);
   if (fromFile.ok) return { ...fromFile, from: 'file' };
   const controller = options.browserController || getBrowserController();
   if (!controller.connected) return fromFile;
-  const input = CaptureFramesInputSchema.parse({
-    times: CONTACT_SHEET_FRACTIONS.map((f) => Number((f * durationSec).toFixed(3))),
-    sheet: { columns: 4, tileWidth: 400, format: 'png' },
-  });
-  try {
-    const chain = await controller.executeCode('(function () { const sm = app.sceneManager; return { scenes: sm && Array.isArray(sm.sceneChain) ? sm.sceneChain.length : 0 }; })();', false);
-    if (Number((chain.result as { scenes?: unknown } | undefined)?.scenes ?? 0) > 1) return fromFile;
+  const drawn = async (format: 'png' | 'jpeg', tileWidth: number): Promise<string | undefined> => {
+    const input = CaptureFramesInputSchema.parse({
+      times: CONTACT_SHEET_FRACTIONS.map((f) => Number((f * durationSec).toFixed(3))),
+      sheet: { columns: 4, tileWidth, format },
+    });
     const shot = await controller.executeCode(codeGenerator.generateCaptureSheet(input), false, { governorTimeoutMs: 60_000 });
     const value = (shot.result ?? {}) as { success?: boolean; dataUrl?: string };
-    const png = typeof value.dataUrl === 'string' ? /^data:image\/png;base64,(.+)$/s.exec(value.dataUrl)?.[1] : undefined;
-    if (!shot.success || value.success === false || !png) return fromFile;
-    await writeFile(sheetPath, Buffer.from(png, 'base64'));
-    return { ok: true, sheetPath, from: 'scene' };
+    const start = `data:image/${format};base64,`;
+    return shot.success && value.success !== false && value.dataUrl?.startsWith(start) ? value.dataUrl.slice(start.length) : undefined;
+  };
+  try {
+    const chain = await controller.executeCode('(function () { const sm = app.sceneManager; return { scenes: sm && Array.isArray(sm.sceneChain) ? sm.sceneChain.length : 0, size: app.canvasSize || null }; })();', false);
+    const page = chain.result as { scenes?: unknown; size?: { width?: number; height?: number } | null } | undefined;
+    if (Number(page?.scenes ?? 0) > 1) return fromFile;
+    // A tall video's tiles are narrower: two rows of them at full width cost twice as much to look at and show no more.
+    const width = Number(page?.size?.height) > Number(page?.size?.width) * 1.2 ? 300 : 400;
+    const png = await drawn('png', width);
+    if (!png) return fromFile;
+    const bytes = Buffer.from(png, 'base64');
+    await writeFile(sheetPath, bytes);
+    // Grain, a photograph or a tall frame makes a PNG too large to send, so the reply carries a JPEG of the same tiles.
+    const small = bytes.length > MAX_INLINE_SHEET_BYTES ? await drawn('jpeg', width) : undefined;
+    return { ok: true, sheetPath, from: 'scene', ...(small ? { small } : {}) };
   } catch { return fromFile; }
 }
 
@@ -1572,7 +1611,7 @@ async function finalizeSavedExportOutputs(
     if (sheetRes.ok) {
       sc.contactSheetPath = sheetRes.sheetPath;
       sc.contactSheetFrom = sheetRes.from;
-      const shown = await inlineSheet(sheetRes.sheetPath);
+      const shown = sheetRes.small ? { type: 'image' as const, data: sheetRes.small, mimeType: 'image/jpeg' } : await inlineSheet(sheetRes.sheetPath);
       if (shown) {
         sc.contactSheetShown = true;
         res.content = [...(res.content ?? []), shown];
@@ -3255,6 +3294,7 @@ export async function handleToolCall(
       };
     }
     // A scene becomes plain ops first, so everything after this reads one kind of batch (scene/scene.ts).
+    if (Array.isArray(args.operations)) for (const p of picturesIn(args.operations)) await measurePicture(p);
     try { ({ args, notes: sceneNotes } = expandSceneArgs(args)); } catch (e) {
       if (e instanceof SceneError) return errorResult(ErrorCodes.VALIDATION_ERROR, e.message, {}, { toolName });
       throw e;

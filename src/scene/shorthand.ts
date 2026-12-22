@@ -9,16 +9,25 @@ const one = (v: string): unknown =>
 /** key=value words of a line: a number, a word, a,list or "quoted text". */
 function options(line: string): { rest: string; o: Rec } {
   const o: Rec = {};
-  const rest = line.replace(/\b([A-Za-z]\w{0,30})=("[^"]*"|'[^']*'|\[[^[\]]*\]|[^\s;]+)/g, (_, k: string, v: string) => {
-    const s = v.replace(/^["'[]|["'\]]$/g, '');
-    o[k] = /^["']/.test(v) ? s : s.includes(',') ? s.split(',').map(one) : one(s);
-    return ' ';
-  });
+  const rest = line.replace(
+    /\b([A-Za-z]\w{0,30})=("[^"]*"|'[^']*'|\[[^[\]]*\]|[^\s;]+)/g,
+    (_, k: string, v: string) => {
+      const s = v.replace(/^["'[]|["'\]]$/g, '');
+      o[k] = /^["']/.test(v) ? s : s.includes(',') ? s.split(',').map(one) : one(s);
+      return ' ';
+    },
+  );
   return { rest: rest.trim(), o };
 }
 /** Lines are split at ; or a new line, but not inside quotes. */
 const lines = (v: string): string[] => (v.match(/(?:"[^"]*"|[^;\n"])+/g) ?? []).map((s) => s.trim()).filter(Boolean);
 
+/** "circle 50 50 46 none white w=2": no fill, then the colour of the line. */
+function outlined(shape: string, o: Rec): string {
+  if (!/\s(?:none|transparent)$/i.test(shape.slice(-14))) return shape;
+  o.w ??= 3;
+  return shape.slice(0, shape.lastIndexOf(shape.slice(-14).split(/\s/).pop()!)).trimEnd();
+}
 /** "circle 50 50 20 accent part=eye; M0 0 L9 0 Z wood" as [shape, colour, options] */
 export function shapeLines(v: unknown): unknown[] {
   const list =
@@ -47,7 +56,7 @@ export function shapeLines(v: unknown): unknown[] {
       shape = s.slice(0, s.length - word.length),
       isColour = /^(?:#[0-9a-fA-F]{3,8}|[A-Za-z][A-Za-z-]+)$/.test(splitTone(word)[1]);
     return isColour && word.length < 40 && shape.trim() !== '' && shape !== shape.trimEnd()
-      ? [shape.trimEnd(), word, o]
+      ? [outlined(shape.trimEnd(), o), word, o]
       : [s, undefined, o];
   });
 }
@@ -82,7 +91,13 @@ export function applyChange(op: Rec): { scene?: Rec; why?: string } {
   if (!last) return { why: 'there is no earlier scene to change here; send the whole scene' };
   const { things, remove, ...top } = op.change,
     scene: Rec = { ...(JSON.parse(JSON.stringify(last)) as Rec), ...top },
-    list = (Array.isArray(scene.things) ? scene.things : []) as Rec[],
+    shots = (Array.isArray(scene.shots) ? scene.shots : []) as Rec[],
+    all = (Array.isArray(scene.things) ? scene.things : []) as Rec[],
+    home = new Map<Rec, Rec>(),
+    list = [
+      ...all,
+      ...shots.flatMap((s) => ((Array.isArray(s.things) ? s.things : []) as Rec[]).map((t) => (home.set(t, s), t))),
+    ],
     gone = new Set((Array.isArray(remove) ? remove : remove === undefined ? [] : [remove]).map(String)),
     missing = [...gone].filter((n) => !list.some((t) => keyOf(t) === n));
   if (missing.length)
@@ -97,16 +112,21 @@ export function applyChange(op: Rec): { scene?: Rec; why?: string } {
         now: Rec = { ...was, ...own };
       for (const k of ['person', 'holds']) if (isRec(was[k]) && isRec(own[k])) now[k] = { ...was[k], ...own[k] };
       next[i] = now;
+      if (home.has(was)) home.set(now, home.get(was)!);
       if (typeof before === 'string') {
         next = next.filter((x) => x !== now);
         const j = next.findIndex((x) => keyOf(x) === before);
         next.splice(j < 0 ? next.length : j, 0, now);
       }
-    } else if (['draw', 'person', 'text', 'count', 'chart'].some((k) => own[k] !== undefined)) {
+    } else if (['draw', 'picture', 'person', 'text', 'count', 'chart'].some((k) => own[k] !== undefined)) {
       const j = typeof before === 'string' ? next.findIndex((x) => keyOf(x) === before) : -1;
-      next.splice(j < 0 ? next.length : j, 0, own);
+      const { shot, ...thing } = own,
+        s = shots[Number(shot) - 1] ?? (j >= 0 ? home.get(next[j]!) : undefined);
+      if (s) home.set(thing, s);
+      next.splice(j < 0 ? next.length : j, 0, thing);
     } else return { why: `there is no thing called "${n}"; the scene has ${next.map(keyOf).join(', ')}` };
   }
-  scene.things = next;
+  scene.things = next.filter((t) => !home.has(t));
+  for (const s of shots) s.things = next.filter((t) => home.get(t) === s);
   return { scene };
 }

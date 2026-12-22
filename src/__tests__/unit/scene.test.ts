@@ -8,7 +8,8 @@ import { shapeLines } from '../../scene/shorthand.js';
 import { batchOpIgnoredPaths } from '../../tools/handlers.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
-import { buildScene, expandSceneArgs, SceneError, sceneTiming } from '../../scene/scene.js';
+import { pictureSize, pictureSizes } from '../../scene/picture.js';
+import { buildScene, expandSceneArgs, expandScenes, SceneError, sceneTiming } from '../../scene/scene.js';
 
 type Rec = Record<string, unknown>;
 const scene = (things: Rec[], more: Rec = {}): Rec => ({ type: 'scene', size: [1280, 720], seconds: 4, colours: ['rust', 'navy', 'cream'], place: 'plain', things, ...more });
@@ -18,12 +19,72 @@ const keysOf = (ops: Rec[], id: RegExp): Rec => ops.find((o) => o.type === 'keyf
 describe('scene', () => {
   it('builds the example its own instructions give', () => {
     const text = MINIMAL_INSTRUCTIONS.slice(MINIMAL_INSTRUCTIONS.indexOf('SCENE={') + 6);
-    const example = JSON.parse(text.slice(0, text.indexOf('\n{"text":"Chop","at":"top"}]}') + '\n{"text":"Chop","at":"top"}]}'.length)) as Rec;
+    const example = JSON.parse(text.slice(0, text.indexOf('\nA short ask'))) as Rec;
     const { ops, notes } = buildScene(example);
     expect(notes).toEqual([]);
     expect(ops.every((o) => o.type !== 'scene')).toBe(true);
     expect(named(ops, /^log/).length).toBeGreaterThan(1);
     expect(serverInstructions('minimal').length).toBeLessThanOrEqual(4096);
+  });
+
+  const cut = (more: Rec = {}): Rec => ({
+    type: 'scene', size: [1280, 720], colours: ['rust', 'navy', 'cream'],
+    shots: [
+      { for: 1, back: 'main', things: [{ name: 'a', text: 'ONE' }] },
+      { for: 2, place: 'hills', camera: [[0, 2, 'a'], [1, 1, 'a']], things: [{ name: 'a', at: 0.5, h: 0.4, draw: 'circle 0 0 10 navy', do: '1 jump' }] },
+      { for: 1, back: 'second', things: [{ text: '172' }] },
+    ],
+    ...more,
+  });
+  const at = (keys: Rec, prop: string, t: number): number | undefined => {
+    const time = keys.time as number[], i = time.filter((v) => v <= t + 1e-6).length - 1;
+    return (keys[prop] as number[])[i];
+  };
+
+  it('lays shots end to end: each is on screen only between its own cuts, on its own clock', () => {
+    const { ops, notes } = buildScene(cut());
+    expect(sceneTiming([cut()] as never)?.duration).toBe(4);
+    expect(notes).toEqual([]);
+    const keys = keysOf(ops, /^a~\d-p/);
+    expect(at(keys, 'opacity', 0.5)).toBe(0);
+    expect(at(keys, 'opacity', 2)).toBe(1);
+    expect(at(keys, 'opacity', 3.1)).toBe(0);
+    expect(named(ops, /^n172/)).toHaveLength(1);
+  });
+
+  it('says so when the shots cannot fill the seconds asked, and holds the last when they fall short', () => {
+    expect(() => buildScene(cut({ seconds: 2 }))).toThrow(/add up to 4 s/);
+    expect(buildScene(cut({ seconds: 5 })).notes.join()).toContain('held to end at 5 s');
+  });
+
+  it('changes one thing inside a shot', () => {
+    expandScenes([cut()]);
+    const { ops } = expandScenes([{ type: 'scene', change: { things: [{ name: 'a', text: 'TWO' }] } }]);
+    expect(JSON.stringify(ops)).toContain('TWO');
+  });
+
+  it('fills the frame with a supplied picture, films it, and keeps its shape', () => {
+    pictureSizes.set('assets/p.png', [1000, 1000]);
+    const { ops } = buildScene({ type: 'scene', size: [1280, 720], things: [{ name: 'p', picture: 'assets/p.png' }], shots: [
+      { for: 1, camera: [[0, 2, [0.5, 0.5]]] }, { for: 1, camera: 'still' }] });
+    const image = ops.find((o) => o.type === 'import_image')!;
+    expect(image).toMatchObject({ name: 'p', url: 'assets/p.png', maxWidth: 1000, maxHeight: 1000 });
+    const keys = keysOf(ops, /^p$/);
+    expect(at(keys, 'scale', 0)).toBeCloseTo(2.56, 2);
+    expect(at(keys, 'scale', 1.5)).toBeCloseTo(1.28, 2);
+  });
+
+  it('reads the size of a png, a jpeg and a gif, and no other bytes', () => {
+    const png = Buffer.alloc(32); png.write('\x89PNG', 0, 'latin1'); png.writeUInt32BE(640, 16); png.writeUInt32BE(480, 20);
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 1, 0x2c, 1, 0x90, 3, 0, 0]);
+    const gif = Buffer.alloc(16); gif.write('GIF89a'); gif.writeUInt16LE(50, 6); gif.writeUInt16LE(40, 8);
+    expect([png, jpg, gif, Buffer.from('not a picture at all')].map(pictureSize)).toEqual([[640, 480], [400, 300], [50, 40], null]);
+  });
+
+  it('draws an open arc, and a line with no fill before its colour', () => {
+    const draw = (d: string) => buildScene(scene([{ name: 'a', at: [0.5, 0.5], h: 0.4, draw: d }])).ops;
+    expect(JSON.stringify(draw('arc 50 50 46 0 270 main w=6'))).toContain('strokeColor');
+    expect(draw('circle 50 50 46 none navy w=2')).toEqual(draw('circle 50 50 46 navy w=2'));
   });
 
   it('is the same every time', () => {

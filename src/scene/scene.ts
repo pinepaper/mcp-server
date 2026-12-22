@@ -33,6 +33,8 @@ import { coat, lookOf, LOOKS, paletteOf, readable, type Look, type Palette } fro
 import { ENTERS, easing, stateAt, verbName, VERBS, type Frame, type State, type Step } from './motion.js';
 import { body, GAITS, HAT_NAMES, joints, poseName, POSES, track, type Joints, type Key, type Pose } from './person.js';
 import { placeOf, type Place } from './place.js';
+import { pictureSizes } from './picture.js';
+import { flattenShots, secondsOf } from './shots.js';
 import { applyChange, moveLines, remember, shapeLines } from './shorthand.js';
 
 type Rec = Record<string, unknown>;
@@ -49,6 +51,7 @@ interface Shape {
   a?(t: number): number;
   trim?(t: number): number;
   text?: { content: string; size: number; props: Rec; keys?: Rec; plate?: Rec };
+  picture?: string;
 }
 
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -64,6 +67,7 @@ const THING = new Set([
   'h',
   'w',
   'draw',
+  'picture',
   'person',
   'act',
   'holds',
@@ -122,6 +126,7 @@ export const SCENE_KEYS: ReadonlySet<string> = new Set([
   'colors',
   'place',
   'things',
+  'shots',
   'camera',
   'scroll',
   'dark',
@@ -133,18 +138,21 @@ export const SCENE_KEYS: ReadonlySet<string> = new Set([
   'name',
 ]);
 
-export function buildScene(op: Rec, index = 0): SceneResult {
+export function buildScene(given: Rec, index = 0): SceneResult {
   const wrong: string[] = [],
     notes: string[] = [],
+    fps = clamp(num(given.fps, 30), 8, 60),
+    { scene: op, clocks, backs, ...said } = flattenShots(given, fps),
     ops: Rec[] = [],
     tag = `scene (op ${index})`;
   const [W, H] = (Array.isArray(op.size) ? op.size : [1280, 720]).map(Number) as [number, number];
   if (!(W >= 64 && H >= 64)) throw new SceneError(`${tag}: size is [width, height] in pixels.`);
-  const end = num(op.seconds ?? op.duration, 5),
-    fps = clamp(num(op.fps, 30), 8, 60),
+  const end = secondsOf(op),
     S = Math.min(W, H),
     u = S / 720;
   if (!(end > 0 && end <= 120)) throw new SceneError(`${tag}: seconds is how long the clip runs, up to 120.`);
+  wrong.push(...said.wrong);
+  notes.push(...said.notes);
   for (const k of Object.keys(op))
     if (!SCENE_KEYS.has(k))
       wrong.push(
@@ -158,19 +166,37 @@ export function buildScene(op: Rec, index = 0): SceneResult {
   const places = (Array.isArray(op.place) ? op.place : [[0, op.place ?? '']])
     .map((p) => (Array.isArray(p) ? [num(p[0], 0), String(p[1] ?? '')] : [0, String(p)]) as [number, string])
     .sort((a, b) => a[0] - b[0]);
+  /** A shot on one plain colour. */
+  const card = (c: string | undefined): Place | null => {
+    if (c === undefined) return null;
+    const colour = pal.get(c, pal.main),
+      m = 0.02 * W;
+    return {
+      layers: [{ name: 'card', pts: box(-m, -m, W + 2 * m, H + 2 * m), colour, depth: -1, raw: colour, plain: true }],
+      front: [],
+      base: H * 0.85,
+      scenic: false,
+      colourAt: () => colour,
+      known: true,
+      light: [W * 0.3, 0],
+    };
+  };
   const pal: Palette = paletteOf(op.colours ?? op.colors, op.dark === undefined ? !!look.dark : op.dark === true),
     seed = String(op.seed ?? 's'),
-    sites: Array<[number, Place]> = places.map(([t, s]) => [
+    sites: Array<[number, Place]> = places.map(([t, s], i) => [
       t,
-      placeOf(
-        things.some((v) => v.on === 'table') && !/table|bench|desk|counter/.test(s) ? `${s} table` : s,
-        pal,
-        W,
-        H,
-        seed,
-      ),
+      card(backs.get(i)) ??
+        placeOf(
+          things.some((v) => v.on === 'table') && !/table|bench|desk|counter/.test(s) ? `${s} table` : s,
+          pal,
+          W,
+          H,
+          seed,
+        ),
     ]);
-  const place = sites[0]![1];
+  const placeAt = (t: number): Place => (sites.filter(([a]) => a <= t + 1e-6).pop() ?? sites[0]!)[1],
+    first = sites[0]![1],
+    scenic = sites.some(([, p]) => p.scenic);
   sites.forEach(([, p], i) => {
     if (!p.known) notes.push(`place "${places[i]![1]}" was not recognised: a plain ground was used`);
   });
@@ -179,7 +205,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
     scroll = share(num(op.scroll, 0), W);
   ops.push(
     { type: 'set_canvas_size', width: W, height: H },
-    { type: 'set_background', backgroundColor: place.scenic ? pal.sky : pal.low },
+    { type: 'set_background', backgroundColor: first.scenic ? pal.sky : pal.low },
   );
 
   // ---- camera: where it looks and how close, as one matrix per depth
@@ -193,6 +219,11 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       cut: c.includes('cut'),
     }))
     .sort((a, b) => a.t - b.t);
+  /** A picture that fills the frame has nothing beyond its edges to show. */
+  const fills = things.filter(
+      (v) => v.picture !== undefined && v.at === undefined && v.h === undefined && v.w === undefined,
+    ),
+    filled = fills.length > 0;
   const camera = (t: number, depth: number): M => {
     if (depth < 0) return ID;
     let z = 1,
@@ -214,13 +245,13 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       z = mix(A.z, B.z, v);
       x = mix(a[0], b[0], v);
       y = mix(a[1], b[1], v);
-    } else if (op.camera !== 'still' && op.camera !== false && place.scenic)
+    } else if (op.camera !== 'still' && op.camera !== false && (first.scenic || filled))
       z = 1 + 0.05 * easing('smooth', 'smooth')(t / end);
-    const m = 0.13 * W,
+    const m = filled ? 0 : 0.13 * W,
       hw = W / 2 / z,
       hh = H / 2 / z;
     x = clamp(x, Math.min(W / 2, hw - m), Math.max(W / 2, W + m - hw));
-    y = clamp(y, Math.min(H / 2, hh - m), Math.max(H / 2, H * 1.12 - hh));
+    y = clamp(y, Math.min(H / 2, hh - m), Math.max(H / 2, H * (filled ? 1 : 1.12) - hh));
     const k = 1 + (z - 1) * depth;
     return mul(mul(move(W / 2, H / 2), size(k)), move(-(W / 2 + (x - W / 2) * depth), -(H / 2 + (y - H / 2) * depth)));
   };
@@ -361,6 +392,8 @@ export function buildScene(op: Rec, index = 0): SceneResult {
     }
     let name = s.name.replace(/[^\p{L}\p{N}_. +~-]/gu, '').trim() || 'shape';
     if (/^item_\d+$/.test(name)) name = `${name}-`;
+    // The studio refuses an item whose name is only a number, and a heading of "172" is named after its words.
+    if (/^[\d.]+$/.test(name)) name = `n${name}`;
     if (used.has(name)) name = `${name}-${++count}`;
     used.add(name);
     const r1 = (v: number): number => Math.round(v * 100) / 100,
@@ -441,6 +474,27 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         },
       });
       if (s.text.keys) ops.push({ type: 'keyframe_animate', itemId: name, keys: s.text.keys });
+    } else if (s.picture !== undefined) {
+      // The studio never enlarges a picture on import, so it comes in at its own size and every key is a share of that.
+      const known = pictureSizes.get(s.picture) ?? [1600, 900],
+        cap = Math.min(1, 2560 / Math.max(...known)),
+        k = b.w / (known[0] * cap),
+        moves = names.includes('scale') || names.includes('scaleX');
+      if (moves)
+        names.forEach((n, i) => {
+          if (n.startsWith('scale')) base.forEach((v) => (v[i]! *= k));
+        });
+      ops.push({
+        type: 'import_image',
+        name,
+        url: s.picture,
+        position: { x: r1(c[0]), y: r1(c[1]) },
+        maxWidth: r1(known[0] * cap),
+        maxHeight: r1(known[1] * cap),
+        ...(moves ? {} : { scale: Math.round(k * 10000) / 10000 }),
+        ...s.props,
+        ...(A[0]! < 1 && !names.includes('opacity') ? { opacity: r1(A[0]!) } : {}),
+      });
     } else
       ops.push({
         type: 'create',
@@ -534,8 +588,15 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         });
     });
   sites.forEach(([t0, p], i) => {
-    const hard = places[i]![1].includes('cut');
-    layers(p, p.layers, i ? (t) => (hard ? (t >= t0 ? 1 : 0) : clamp((t - t0) / 0.8 + 0.5)) : undefined);
+    const hard = places[i]![1].includes('cut'),
+      gone = places[i + 1]?.[1].includes('cut') ? places[i + 1]![0] : Infinity;
+    layers(
+      p,
+      p.layers,
+      i || gone < Infinity
+        ? (t) => (t >= gone - 1e-6 || (hard && t < t0 - 1e-6) ? 0 : i && !hard ? clamp((t - t0) / 0.8 + 0.5) : 1)
+        : undefined,
+    );
   });
 
   // ---- the things
@@ -592,21 +653,25 @@ export function buildScene(op: Rec, index = 0): SceneResult {
     }
     if (!spots.length) return [th];
     const each = num(th.every, 0.08);
-    return spots.map(([x, y, k], i) => ({
-      ...th,
-      name: `${th.name ?? 'copy'}-${i}`,
-      at: Number.isNaN(y) ? [x] : [x, y],
-      ...(th.h !== undefined
-        ? { h: num(th.h, 0.2) * k }
-        : th.w !== undefined
-          ? { w: num(th.w, 0.2) * k }
-          : { h: 0.12 * k }),
-      do: moveLines(th.do).map((d) =>
-        Array.isArray(d)
-          ? [num(d[0], 0) + i * each, d[1], { phase: i / spots.length, ...(isRec(d[2]) ? d[2] : {}) }]
-          : d,
-      ),
-    }));
+    return spots.map(([x, y, k], i) => {
+      const v: Rec = {
+        ...th,
+        name: `${th.name ?? 'copy'}-${i}`,
+        at: Number.isNaN(y) ? [x] : [x, y],
+        ...(th.h !== undefined
+          ? { h: num(th.h, 0.2) * k }
+          : th.w !== undefined
+            ? { w: num(th.w, 0.2) * k }
+            : { h: 0.12 * k }),
+        do: moveLines(th.do).map((d) =>
+          Array.isArray(d)
+            ? [num(d[0], 0) + i * each, d[1], { phase: i / spots.length, ...(isRec(d[2]) ? d[2] : {}) }]
+            : d,
+        ),
+      };
+      if (clocks.has(th)) clocks.set(v, clocks.get(th)!);
+      return v;
+    });
   });
   expand.forEach((th, i) => {
     let n = (
@@ -680,6 +745,20 @@ export function buildScene(op: Rec, index = 0): SceneResult {
           for (const l of flatten(s, 5 / k)) put(l.pts, l.closed || !stroke, w0);
         else if (word === 'circle') {
           if (need(3, 'x y r')) put(ellipse(q[0]!, q[1]!, q[2]!, q[2]!, n(q[2]!)), true);
+        } else if (word === 'arc') {
+          if (need(3, 'x y r [from to] in degrees, 0 at the top')) {
+            const a0 = q[3] ?? 0,
+              a1 = q[4] ?? a0 + 360,
+              c = clamp(Math.ceil(Math.abs(a1 - a0) / 5), 6, 90);
+            put(
+              Array.from({ length: c + 1 }, (_, j) => {
+                const g = ((mix(a0, a1, j / c) - 90) * Math.PI) / 180;
+                return [q[0]! + q[2]! * Math.cos(g), q[1]! + q[2]! * Math.sin(g)] as P;
+              }),
+              false,
+              w0 || 6 / k,
+            );
+          }
         } else if (word === 'oval' || word === 'ellipse') {
           if (need(4, 'x y rx ry')) put(ellipse(q[0]!, q[1]!, q[2]!, q[3]!, n(Math.max(q[2]!, q[3]!))), true);
         } else if (word === 'box' || word === 'rect') {
@@ -776,7 +855,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
           }
         } else
           wrong.push(
-            `${who}: "${s.slice(0, 40)}" is not a shape; write an SVG path (M…) or circle x y r, oval, box, line, curve, blob, poly, star, cube, can, text x y size`,
+            `${who}: "${s.slice(0, 40)}" is not a shape; write an SVG path (M…) or circle x y r, oval, arc x y r from to, box, line, curve, blob, poly, star, cube, can, text x y size`,
           );
       } catch (e) {
         wrong.push(`${who}: ${(e as Error).message}`);
@@ -884,6 +963,9 @@ export function buildScene(op: Rec, index = 0): SceneResult {
     const st = steps(th, name),
       whole = st.filter((s) => !s.part),
       show = Array.isArray(th.show) ? [num(th.show[0], 0), num(th.show[1], end + 1)] : [0, end + 1],
+      clock = clocks.get(th) ?? { from: 0, to: end },
+      close = clock.to,
+      place = placeAt(clock.from),
       table = th.on === 'table' && !spec.has('table'),
       parent = typeof th.on === 'string' && !table ? make(th.on) : null,
       holder = typeof th.held === 'string' ? make(th.held) : null,
@@ -942,7 +1024,11 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       res: Built,
       flatThing = false;
     const visible = (t: number): number =>
-        t >= show[0]! - 1e-6 && t < show[1]! - 1e-6 ? num(th.a ?? th.opacity, 1) : 0,
+        t >= show[0]! - 1e-6 &&
+        (t < show[1]! - 1e-6 || show[1]! >= end) &&
+        !clock.hidden?.some(([a, b]) => t >= a - 1e-6 && t < b - 1e-6)
+          ? num(th.a ?? th.opacity, 1)
+          : 0,
       spot = (v: unknown): P | null => {
         if (typeof v === 'string') {
           const c = centreOf.get(v) ?? (spec.has(v) && make(v) ? centreOf.get(v) : undefined);
@@ -1003,7 +1089,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       }
       if (!keys.length) keys.push({ t: 0, pose: 'stand', x: X, over: {} });
       const L = keys[keys.length - 1]!;
-      if (L.stride || next !== L.x) keys.push({ ...L, t: Math.max(end, L.t + 0.01), x: next, pose: L.pose });
+      if (L.stride || next !== L.x) keys.push({ ...L, t: Math.max(close, L.t + 0.01), x: next, pose: L.pose });
       const P_ = track(keys, tall, Math.abs(scroll)),
         face = num(th.face, scroll < 0 ? -1 : 1) < 0 ? -1 : 1;
       let last = face;
@@ -1052,7 +1138,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         });
       let slot = 0;
       const chain = (n: string): string => n.replace(/-(upper|lower)$/, '').replace(/^(thigh|shin)/, 'leg');
-      for (let i = 0; i < own.length; ) {
+      for (let i = 0; i < own.length;) {
         const c = chain(own[i]!.name);
         if (own[i]!.slot) {
           slot = shapes.length;
@@ -1108,20 +1194,30 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       }
     } else if ((th.text !== undefined && th.text !== '') || th.count !== undefined) {
       const role = String(th.role ?? (th.count !== undefined ? 'number' : 'title')).toLowerCase(),
+        /** Words on a plain card are the picture: a heavy face, large, in whichever of the light and the dark reads best. */
+        onCard = !parent && backs.has(sites.findIndex(([, p]) => p === place)),
         px0 =
           th.size !== undefined
             ? share(num(th.size, 0.1), S)
             : S *
               (/title|head/.test(role)
-                ? 0.115
+                ? onCard
+                  ? 0.32
+                  : 0.115
                 : /big|number|hero|stat/.test(role)
                   ? 0.24
                   : /note|small|caption|source/.test(role)
                     ? 0.042
                     : 0.056),
         head = /title|head|big|number|hero|stat/.test(role),
-        font = String(th.font ?? (head ? look.title : look.text)),
-        wide = th.font ? 0.6 : head ? look.wide : look.body,
+        heavy =
+          head &&
+          !th.font &&
+          !op.font &&
+          ((onCard && ['Poppins', 'Manrope', 'Inter'].includes(look.title)) ||
+            (clocks.size > 0 && look.title === 'Poppins')),
+        font = String(th.font ?? (heavy ? 'Archivo Black' : head ? look.title : look.text)),
+        wide = th.font ? 0.6 : heavy ? 0.7 : head ? look.wide : look.body,
         maxW = box_ ? box_.w * 0.92 : share(num(th.max ?? th.w, 0.88), W),
         cnt = Array.isArray(th.count) ? th.count.map((v) => num(v, 0)) : null,
         dec = num(th.decimals, cnt && cnt.some((v) => v % 1) ? 1 : 0),
@@ -1168,23 +1264,36 @@ export function buildScene(op: Rec, index = 0): SceneResult {
                 : pal.light
               : null,
         asked = th.colour ?? th.color,
+        photo =
+          !parent &&
+          !pc &&
+          fills.some((v) => {
+            const c = clocks.get(v) ?? { from: 0, to: end };
+            return c.from <= clock.from + 1e-6 && c.to >= clock.to - 1e-6 && !c.hidden?.some(([a]) => a === clock.from);
+          }),
         colour =
           parent && asked
             ? pal.get(asked)
-            : readable(
-                pal.get(
-                  asked,
-                  head && !pc
-                    ? contrast(pal.main, behind ?? pal.low) > contrast(pal.second, behind ?? pal.low)
-                      ? pal.main
-                      : pal.second
-                    : pal.dark
-                      ? pal.light
-                      : pal.ink,
-                ),
-                pc ?? behind ?? pal.low,
-                head ? 3.6 : 5,
-              );
+            : photo
+              ? pal.get(asked, '#ffffff')
+              : readable(
+                  pal.get(
+                    asked,
+                    onCard && !pc
+                      ? contrast(pal.light, behind ?? pal.low) > Math.min(3, contrast(pal.ink, behind ?? pal.low))
+                        ? pal.light
+                        : pal.ink
+                      : head && !pc
+                        ? contrast(pal.main, behind ?? pal.low) > contrast(pal.second, behind ?? pal.low)
+                          ? pal.main
+                          : pal.second
+                        : (pc ? contrast(pal.light, pc) > contrast(pal.ink, pc) : pal.dark)
+                          ? pal.light
+                          : pal.ink,
+                  ),
+                  pc ?? behind ?? pal.low,
+                  head ? 3.6 : 5,
+                );
       f = {
         base: [cx, cy + hAll / 2],
         centre: [cx, cy],
@@ -1216,8 +1325,9 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         const y = cy - hAll / 2 + lh * (i + 0.5),
           w = l.length * px * ww,
           x = al === 'left' ? cx - wAll / 2 + w / 2 : al === 'right' ? cx + wAll / 2 - w / 2 : cx,
-          halo =
-            !pc && !parent && place.scenic
+          halo = photo
+            ? { shadowColor: 'rgba(6,8,14,0.7)', shadowBlur: px * 0.4 }
+            : !pc && !parent && place.scenic
               ? { shadowColor: behind ?? pal.sky, shadowBlur: px * 0.3 }
               : look.fill === 'glow' && head
                 ? { shadowColor: colour, shadowBlur: px * 0.35 }
@@ -1239,7 +1349,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
           b = box(x - w / 2, y - px * 0.6, w, px * 1.2);
         if (cnt && s.text) {
           const t0 = num(th.t, 0.4),
-            d = Math.min(1.4, Math.max(0.3, end - t0 - 0.4)),
+            d = Math.min(1.4, Math.max(0.3, close - t0 - 0.4)),
             ks = Array.from({ length: 13 }, (_, j) => j / 12);
           s.text.keys = {
             time: [...(t0 > 0 ? [0] : []), ...ks.map((k) => Number((t0 + d * k).toFixed(3)))],
@@ -1299,7 +1409,9 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         ),
         fs = clamp(Math.min(S * 0.05, (w / Math.max(n, 1)) * 0.3), 20 * u, 44 * u),
         rate =
-          th.every !== undefined ? Math.max(0, num(th.every, 0.3)) : clamp((end * 0.4) / Math.max(n, 1), 0.06, 0.6),
+          th.every !== undefined
+            ? Math.max(0, num(th.every, 0.3))
+            : clamp(((close - clock.from) * 0.4) / Math.max(n, 1), 0.06, 0.6),
         flat = (c: string, thing: 'thing' | 'line' = 'thing', lw = 0): Rec => coat(look, pal, c, u, thing, lw);
       if (!n) wrong.push(`${name}: a chart needs data, a list of numbers`);
       f = { base: [X, y1], centre: [X, cy], top: [X, y0], h, w, W, H, end, point: () => null, spot };
@@ -1523,10 +1635,59 @@ export function buildScene(op: Rec, index = 0): SceneResult {
       }
       res = { shapes, m: outer, a: dim, box: { x: x0, y: y0, w, h }, depth: -1 };
       centreOf.set(name, () => [X, cy]);
+    } else if (th.picture !== undefined) {
+      const file = String(th.picture),
+        known = pictureSizes.get(file),
+        ratio = known ? known[0] / known[1] : 16 / 9,
+        whole_ = th.at === undefined && th.h === undefined && th.w === undefined && !parent;
+      if (!known) notes.push(`${name}: the size of ${file.slice(0, 80)} is not known, so it was placed as 16:9`);
+      const tall = whole_
+          ? Math.max(H, W / ratio)
+          : th.h !== undefined
+            ? share(num(th.h, 0.6), box_ ? box_.h : H)
+            : share(num(th.w, 0.6), box_ ? box_.w : W) / ratio,
+        wide = tall * ratio,
+        cx = whole_ ? W / 2 : X,
+        cy = whole_ ? H / 2 : pos[1] === undefined ? (box_ ? Y - tall / 2 : H / 2) : Y,
+        lean = th.turn ? about([cx, cy], turn(num(th.turn, 0))) : ID,
+        b = box(cx - wide / 2, cy - tall / 2, wide, tall).map((p) => at(lean, p));
+      f = {
+        base: [cx, cy + tall / 2],
+        centre: [cx, cy],
+        top: [cx, cy - tall / 2],
+        h: tall,
+        w: wide,
+        W,
+        H,
+        end,
+        point: () => null,
+        spot,
+      };
+      res = {
+        shapes: [
+          {
+            name,
+            closed: true,
+            props: whole_ || !look.shadow ? {} : { shadowColor: 'rgba(8,10,18,0.35)', shadowBlur: 24 * u },
+            picture: file,
+            a: dim,
+            at: (t) => {
+              const m = view(t, outer(t));
+              return b.map((q) => at(m, q));
+            },
+          },
+        ],
+        m: outer,
+        a: dim,
+        box: { x: cx - wide / 2, y: cy - tall / 2, w: wide, h: tall },
+        depth,
+      };
+      flatThing = true;
+      centreOf.set(name, (t) => at(outer(t), [cx, cy]));
     } else {
       const list = shapeLines(th.draw);
       if (!list.length) {
-        wrong.push(`${name}: give draw, person, text, count or chart`);
+        wrong.push(`${name}: give draw, picture, person, text, count or chart`);
       }
       const before = wrong.length,
         rough = marks(list, name, 1),
@@ -1750,6 +1911,8 @@ export function buildScene(op: Rec, index = 0): SceneResult {
         if (m.o.plain)
           for (const q of ['strokeColor', 'strokeWidth', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY'])
             if (!(m.w > 0)) delete props[q];
+        // In a scene of glowing outlines, a shape asked to glow is lit all through.
+        if (m.o.glow && look.fill === 'glow' && m.closed && !(m.w > 0)) props.fillColor = m.colour;
         if (m.o.glow)
           Object.assign(props, { shadowColor: m.colour, shadowBlur: 26 * u, shadowOffsetX: 0, shadowOffsetY: 0 });
         if (Math.hypot(bounds(pts).w, bounds(pts).h) < 26 * u && !(m.w > 0)) {
@@ -1837,7 +2000,8 @@ export function buildScene(op: Rec, index = 0): SceneResult {
             closed: true,
             props: { fillColor: i % 3 === 1 && s.verb === 'burst' ? tone(col, 0.1) : col },
             a: (t) => {
-              if (t < t0 || t0 >= stop) return 0;
+              if (t < t0 || t0 >= stop || t < clock.from - 1e-6 || (close < end && t >= close - 1e-6)) return 0;
+              if (clock.hidden?.some(([a, b]) => t >= a - 1e-6 && t < b - 1e-6)) return 0;
               const q = s.verb === 'burst' ? (t - t0) / life : ((t - t0) % life) / life;
               if (q > 1 || (s.d > 0 && s.verb !== 'burst' && t - ((t - t0) % life) > stop)) return 0;
               return s.verb === 'steam' ? 0.42 * Math.sin(Math.PI * q) : clamp((1 - q) * 2.5);
@@ -1938,13 +2102,14 @@ export function buildScene(op: Rec, index = 0): SceneResult {
   plain.filter((n) => !isText(n) || spec.get(n)!.on || spec.get(n)!.behind).forEach(flush);
   sites.forEach(([t0, p], i) => {
     const t1 = sites[i + 1]?.[0] ?? Infinity;
-    if (p.front.length) layers(p, p.front, sites.length > 1 ? (t) => (t >= t0 && t < t1 ? 1 : 0) : undefined);
+    if (p.front.length)
+      layers(p, p.front, sites.length > 1 ? (t) => (t >= t0 - 1e-6 && t < t1 - 1e-6 ? 1 : 0) : undefined);
   });
   plain.filter((n) => isText(n) && !spec.get(n)!.on && !spec.get(n)!.behind).forEach(flush);
   const g = num(op.grain, look.grain);
   if (look.filter) ops.push({ type: 'add_filter', ...look.filter });
   if (g > 0) ops.push({ type: 'add_filter', filterType: 'noise', params: { intensity: clamp(g, 0, 100), refresh: 0 } });
-  if (op.vignette !== false && place.scenic)
+  if (op.vignette !== false && scenic && !backs.size)
     ops.push({
       type: 'add_filter',
       filterType: 'vignette',
@@ -1988,7 +2153,7 @@ export function expandScenes(list: readonly Rec[], fps?: number): SceneResult & 
 export function sceneTiming(ops: unknown): { fps?: number; duration?: number } {
   const op = Array.isArray(ops) ? ops.find((o): o is Rec => isRec(o) && o.type === 'scene') : undefined;
   if (!op) return {};
-  return { duration: num(op.seconds ?? op.duration, 5), ...(typeof op.fps === 'number' ? { fps: op.fps } : {}) };
+  return { duration: secondsOf(op), ...(typeof op.fps === 'number' ? { fps: op.fps } : {}) };
 }
 
 /** The batch call with its scenes written out. Its length and frame rate are the scene's when the export names none. */
@@ -2010,7 +2175,7 @@ export function expandSceneArgs(args: Rec): { args: Rec; notes?: string[] } {
             export: {
               ...ex,
               ...(ex.fps === undefined && first.fps !== undefined ? { fps: first.fps } : {}),
-              ...(ex.duration === undefined ? { duration: num(first.seconds ?? first.duration, 5) } : {}),
+              ...(ex.duration === undefined ? { duration: secondsOf(first) } : {}),
             },
           }
         : {}),
