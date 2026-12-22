@@ -39,6 +39,12 @@ export const LANE_TOOL_NAMES = [
 /** The one keyframe shape, said once and used by both tools that take keyframes. */
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd,segments,counterValue,content.`;
 
+/**
+ * The longest tool description a client is known to pass on whole. What is past it is cut without a word to the server
+ * or the model, so a description over it documents things no agent can read. Newer sections go before the lookup lists.
+ */
+export const MAX_SERVED_DESCRIPTION = 4096;
+
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
 export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turns, no probes/path search.
 1. Write ./scene.batch.json in cwd (no empty ops[]). Parts that move together: relation/link ops, not a solver or baked KF; script only bulk repeats.
@@ -91,33 +97,29 @@ export const LANE_TOOLS: Readonly<Record<(typeof LANE_TOOL_NAMES)[number], LaneT
     description: `Run ops (operations|operationsFile in cwd). "$0".. index create and group ops (+import_*,create_many); prefer item name over $N with group; itemId=name; properties.id sets id.
 {"type":"set_canvas_size","width":1280,"height":720}
 {"type":"set_background","backgroundColor":"linear(180deg,#121826,#1e293b)"}
-{"type":"create","itemType":"text","position":{"x":80,"y":80},"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#f1f5f9","anchor":"top-left","name":"title"}}
+{"type":"create","itemType":"text","position":[80,80],"properties":{"content":"SIGNAL / NOISE","fontSize":56,"color":"#f1f5f9","anchor":"top-left","name":"title"}}
 {"type":"create","itemType":"rectangle","position":[260,600],"properties":{"width":120,"height":240,"color":"oklch(0.68 0.14 210)","anchor":"bottom-left","pivot":"bottom","name":"bar-0"}}
 {"type":"create","itemType":"path","properties":{"segments":[[0,500],[400,430]],"smooth":true,"strokeColor":"#38bdf8","strokeWidth":4,"name":"curve"}}
 {"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}}
-{"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}}
 {"type":"create_many","itemType":"circle","name":"dot","properties":{"radius":4},"items":[[10,60],[18,60]]}
 {"type":"group","itemIds":["$0","$1"],"groupName":"g1"}
 {"type":"keyframe_animate","itemId":"$0","keys":{"time":[0,1],"x":[100,400],"y":[300,null],"easing":"easeOut"}}
-{"type":"keyframe_animate","itemId":"curve","keys":{"time":[0,1],"segments":[[[0,500],[400,430]],[[0,500],[400,360]]]}}
-{"type":"timeline","duration":5,"defaults":{"ease":"power2.out"},"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.15}]}
+{"type":"timeline","duration":5,"tweens":[{"to":"bar-*","from":{"scaleY":0},"vars":{"scaleY":1},"duration":0.8,"at":0.2,"stagger":0.15}]}
 {"type":"relation","sourceId":"$0","targetId":null,"relationType":"time_expression","relationOptions":{"property":"rotation","expression":"sin(t*2)*15"}}
 {"type":"pattern","action":"create","id":"w","kind":"phase_wave","members":{"names":"bar-*"},"params":{"amplitude":12,"period":1.2,"wavelength":5}}
-{"type":"add_filter","filterType":"blur","params":{"radius":12},"namePattern":"glow-*"}
 {"type":"relation","sourceId":"item_9","targetId":"$0","relationType":"on_event_set_visibility","relationOptions":{"visible":true}}
 {"type":"relation","sourceId":"$1","targetId":"item_9","relationType":"on_click_fire"}
 Rules:
-- position {x,y} goes at the op's top level; position is the item's CENTRE (anchor,pivot). ${KEYFRAME_RULE}
+- position {x,y} goes at the op's top level; position is the item's CENTRE (anchor,pivot). ${KEYFRAME_RULE} segments KF: the whole point list.
+- Rel:attached_to(offset,inherit_rotation),maintains_distance(distance; one per neighbour=hinge),is_midpoint_of(other),lies_on_line(other,t),points_at,driven_by,ribbon_trail(self:targetId:null;localOffset,velocityWidth,minSpeed,fadeRate,maxPoints,taper,smooth,color),spring_follow,path_wave,orbits,follows,moves_along_path,camera_animates.
+- Rig(type rigging,action):create_skeleton->$sk0; then with skeletonId:"$sk0": add_bone(name,parentBoneId,length,angle),render_limbs(style:{color,torsoColor,headColor,limbWidth,headRadius}),add_pose_keyframe(time,pose:{bone:deg}),move_root(keyframes:[{t,x,y}]),set_ground_plane,plants_on,reaches_for,attach_item,skin_path,create_ik_chain,set_ik_target,add_secondary_motion.
 - counter:{suffix,decimals}+KF counterValue;content(hold);dashArray+trimEnd;onionSkin:{count,step,opacity,tint}|{times,persist}.
-- Aliases:size,bg,add,many,kf,rel,mod,filt,img,svg,vid,rig.
-- oklch/oklab/hex,linear(deg,..),radial(ellipse closest-side at 50% 40%, #a, transparent);blendMode(screen|multiply|overlay),shadow*.
-- Craft:glass,motionBlur,onionSkin,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming,counter;wordSpacing,textTransform,textDecoration,justification,letterSpacing;pathData/segments,dashArray,trimEnd.
+- Color:oklch/oklab/hex,linear,radial(ellipse closest-side at 50% 40%, #a, transparent);blendMode,shadow*.
+- Craft:glass,motionBlur,rgbSplit,waterReflect,relight,paintedMedium,goo,stepTiming;letterSpacing,wordSpacing,textTransform,textDecoration,justification.
+- FX:execute_generator(bgColor:"none"),add_filter(filterType,params,namePattern:"glow-*"):blur{radius},fog,roughen,water_ripple,noise,vignette,deband,colorTint.
 - Media:import_image(url,maxWidth,fit),import_svg,import_video(fit).
 - Shaders(shaderIntensity,scale,edgeFeather;caustics: screen,behind:false):caustics|water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|sunbeams|wave_field|light_cone|light_ray|room.
-- FX:execute_generator(bgColor:"none"),add_filter(blur,fog,roughen,water_ripple,noise,vignette,deband,colorTint).
-- Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.
-- Rel:time_expression,ribbon_trail(self:targetId:null;localOffset,inherit_rotation,velocityWidth,minSpeed,fadeRate,maxPoints,taper,smooth,color),attached_to(offset,inherit_rotation),maintains_distance(one per neighbour=hinge),is_midpoint_of(other),lies_on_line(other,t),points_at,driven_by,spring_follow,path_wave,orbits,follows,moves_along_path,camera_animates.
-- Rig:create_skeleton->$sk0,add_bone({skeletonId:"$sk0",name,parentBoneId,length,angle}),render_limbs({skeletonId:"$sk0",style:{color,torsoColor,headColor,limbWidth,headRadius}}),add_pose_keyframe({skeletonId:"$sk0",time,pose:{bone:deg}}),move_root({skeletonId:"$sk0",keyframes:[{t,x,y}]});set_ground_plane,plants_on,reaches_for,attach_item,skin_path,create_ik_chain,set_ik_target,add_secondary_motion.`,
+- Fonts:Inter,Roboto,Roboto Mono,Oswald,Noto Serif,Caveat,Dancing Script,Great Vibes,Kaushan Script,Lobster,Pacifico,Sacramento,Satisfy.`,
     inputSchema: {
       type: 'object',
       properties: {
