@@ -274,6 +274,11 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_physics: 'Rigid body sim. action: init|add_body|remove_body|apply_force|apply_impulse|set_velocity|get_state|create_ground|create_joint. gravity, bodyType, mass, friction.',
   pinepaper_measurement: 'Rulers/grid. action: set_rulers|set_grid|get_dimensions|set_snap. enabled, itemId.',
 
+  pinepaper_captions: 'Kinetic caption tracks. action: from_script|import_srt|import_vtt|transcribe|update_style|update_placement|update_segment|create|list|remove|export_srt.',
+  pinepaper_speaker_stage: 'Multi-mask speaker video stage. action: create|update|add_cue|remove_cue|list|remove|enable_depth_behind. look, mode, maskShape, frameStyle, backdrop.',
+  pinepaper_explainer_prop: 'Speech-cued explainer props. action: create|update|list|remove|clear. type: note-card|equation-steps|slot-cards|pill-stack|sequence-jumps|table-reveal.',
+  pinepaper_auto_direct_captions: 'Auto-direct active captions into a matched Speaker Stage look and Explainer Props in one undo snapshot.',
+
   // --- Guide & runtime config ---
   pinepaper_tool_guide: 'Get detailed guidance for any tool, category, or the full AI Agent Guide. An eight-tool agent lane for scripted builds: PINEPAPER_TOOLKIT=lane.',
   pinepaper_set_toolkit: 'Switch toolkit (minimal default|core|full|agent|diagram|map|font|lane) or load: ["core"] / a group and/or verbosity (compact|minimal; verbose deprecated).',

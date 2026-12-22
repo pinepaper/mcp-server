@@ -242,6 +242,12 @@ export const TOOL_TAGS: Record<string, string[]> = {
     'pinepaper_comment',
     'pinepaper_provenance',
   ],
+  captions: [
+    'pinepaper_captions',
+    'pinepaper_speaker_stage',
+    'pinepaper_explainer_prop',
+    'pinepaper_auto_direct_captions',
+  ],
   image_processing: [
     'pinepaper_shatter_image',
     'pinepaper_image_filter',
@@ -405,7 +411,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
     'deform', 'sprite', 'interaction', 'rigging',
     'dataviz', 'magic', 'physics', 'measurement',
     'query', 'export',
-    'design_system', 'review',
+    'design_system', 'review', 'captions',
     'p5', 'ontology', 'guide',
   ],
 

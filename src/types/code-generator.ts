@@ -523,6 +523,10 @@ import {
   MaskPresetSchema,
   StyledSceneInput,
   EquationInput,
+  CaptionsInput,
+  SpeakerStageInput,
+  ExplainerPropInput,
+  AutoDirectCaptionsInput,
   ExportSvgInput,
 } from './schemas.js';
 import { OntologyCompiler } from '../ontology/ontology-compiler.js';
@@ -5840,6 +5844,172 @@ ${asReturningBody(code)}
    */
   generateExportSVG(options?: ExportSvgInput): string {
     return generateExportSVGCode(options);
+  }
+
+  generateCaptions(input: CaptionsInput): string {
+    const a = jsLiteral(input);
+    return `
+// Kinetic captions: ${input.action}
+(async function() {
+  if (!app.captions) return { success: false, error: 'app.captions unavailable — requires a captions-capable PinePaper Studio build.' };
+  const a = ${a};
+  const action = a.action;
+  if (action === 'list') {
+    const list = app.captions.list ? app.captions.list() : [];
+    return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
+  }
+  if (action === 'remove') {
+    const ok = await app.captions.remove(a.itemId);
+    return { success: Boolean(ok), action, itemId: a.itemId };
+  }
+  if (action === 'export_srt') {
+    const list = app.captions.list ? app.captions.list() : [];
+    const target = a.itemId ? list.find(function(g) { return g && g.data && g.data.id === a.itemId; }) : list[list.length - 1];
+    if (!target || !target.data || !target.data.captionTrackSpec) return { success: false, action, error: 'Caption track not found.' };
+    const srt = app.captions.toSRT ? app.captions.toSRT(target.data.captionTrackSpec) : '';
+    return { success: true, action, itemId: target.data.id, srt };
+  }
+  if (action === 'from_script') {
+    const res = await app.captions.fromScript(a.script || '', a);
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+  }
+  if (action === 'import_srt') {
+    const res = await app.captions.fromSRT(a.srt || '', a);
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+  }
+  if (action === 'import_vtt') {
+    const res = await app.captions.fromVTT(a.vtt || '', a);
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+  }
+  if (action === 'transcribe') {
+    const target = a.sourceMediaId ? app.getItemById(a.sourceMediaId) : null;
+    const res = await app.captions.transcribe(target, a);
+    return { success: true, action, itemId: res && res.id, provider: res && res.provider, model: res && res.model };
+  }
+  if (action === 'update_style' || action === 'update_placement' || action === 'update_segment') {
+    const patch = action === 'update_style'
+      ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, a.palette ? { palette: a.palette } : {})
+      : (action === 'update_placement' ? { placement: a.placement } : { segments: a.segments });
+    const updated = await app.captions.update(a.itemId, patch);
+    if (!updated) return { success: false, action, error: 'Caption track not found: ' + a.itemId };
+    return { success: true, action, itemId: a.itemId };
+  }
+  const res = await app.captions.create(a);
+  return { success: true, action: 'create', itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+})();`.trim();
+  }
+
+  generateSpeakerStage(input: SpeakerStageInput): string {
+    const a = jsLiteral({
+      action: input.action,
+      ...(input.itemId !== undefined ? { itemId: input.itemId } : {}),
+      ...(input.cueId !== undefined ? { cueId: input.cueId } : {}),
+      ...(input.look !== undefined ? { look: input.look } : {}),
+      ...(input.mode !== undefined ? { mode: input.mode } : {}),
+      ...(input.maskShape !== undefined ? { maskShape: input.maskShape } : {}),
+      ...(input.frameStyle !== undefined ? { frameStyle: input.frameStyle } : {}),
+      ...(input.backdrop !== undefined ? { backdrop: input.backdrop } : {}),
+      ...(input.ringColor !== undefined ? { ringColor: input.ringColor } : {}),
+      ...(input.pipScale !== undefined ? { pipScale: input.pipScale } : {}),
+      ...(input.start !== undefined ? { start: input.start } : {}),
+      ...(input.speakerItemId !== undefined ? { speakerItemId: input.speakerItemId } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+    });
+    return `
+// Speaker stage director: ${input.action}
+(async function() {
+  if (!app.speakerStage) return { success: false, error: 'app.speakerStage unavailable — requires a SpeakerStage-capable PinePaper Studio build.' };
+  const a = ${a};
+  const action = a.action;
+  if (action === 'list') {
+    const list = app.speakerStage.list();
+    return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
+  }
+  if (action === 'remove') {
+    const ok = await app.speakerStage.remove(a.itemId);
+    return { success: true, action, removed: Boolean(ok) };
+  }
+  if (action === 'add_cue') {
+    const res = await app.speakerStage.addCue(a.itemId, a);
+    if (!res) return { success: false, action, error: 'Speaker stage not found.' };
+    return { success: true, action, itemId: res.id, cueCount: (res.spec && res.spec.cues && res.spec.cues.length) || 0 };
+  }
+  if (action === 'remove_cue') {
+    const res = await app.speakerStage.removeCue(a.itemId, a.cueId);
+    if (!res) return { success: false, action, error: 'Speaker stage not found.' };
+    return { success: true, action, itemId: res.id, cueCount: (res.spec && res.spec.cues && res.spec.cues.length) || 0 };
+  }
+  if (action === 'enable_depth_behind') {
+    const res = await app.speakerStage.enableDepthBehind(a.itemId, a);
+    return Object.assign({ success: Boolean(res && res.ok), action }, res || {});
+  }
+  if (action === 'update') {
+    const res = await app.speakerStage.update(a.itemId, a);
+    if (!res) return { success: false, action, error: 'Speaker stage not found.' };
+    return { success: true, action, itemId: res.id, mode: res.state && res.state.mode, maskShape: res.state && res.state.maskShape, frameStyle: res.state && res.state.frameStyle, backdrop: res.state && res.state.backdrop };
+  }
+  const res = await app.speakerStage.create(a);
+  return { success: true, action: 'create', itemId: res && res.id, mode: res && res.state && res.state.mode, maskShape: res && res.state && res.state.maskShape, frameStyle: res && res.state && res.state.frameStyle, backdrop: res && res.state && res.state.backdrop };
+})();`.trim();
+  }
+
+  generateExplainerProp(input: ExplainerPropInput): string {
+    const a = jsLiteral({
+      action: input.action,
+      ...(input.itemId !== undefined ? { itemId: input.itemId } : {}),
+      ...(input.type !== undefined ? { type: input.type } : {}),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.items !== undefined ? { items: input.items } : {}),
+      ...(input.headers !== undefined ? { headers: input.headers } : {}),
+      ...(input.rows !== undefined ? { rows: input.rows } : {}),
+      ...(input.start !== undefined ? { start: input.start } : {}),
+      ...(input.end !== undefined ? { end: input.end } : {}),
+      ...(input.accentColor !== undefined ? { accentColor: input.accentColor } : {}),
+      ...(input.zone !== undefined ? { zone: input.zone } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+    });
+    return `
+// Explainer prop: ${input.action}
+(async function() {
+  if (!app.explainerProps) return { success: false, error: 'app.explainerProps unavailable — requires an ExplainerProps-capable PinePaper Studio build.' };
+  const a = ${a};
+  const action = a.action;
+  if (action === 'list') {
+    const list = app.explainerProps.list();
+    return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
+  }
+  if (action === 'clear') {
+    const removed = await app.explainerProps.clearAll();
+    return { success: true, action, removed };
+  }
+  if (action === 'remove') {
+    const ok = await app.explainerProps.remove(a.itemId);
+    return { success: true, action, removed: Boolean(ok) };
+  }
+  if (action === 'update') {
+    const res = await app.explainerProps.update(a.itemId, a);
+    if (!res) return { success: false, action, error: 'Explainer prop not found.' };
+    return { success: true, action, itemId: res.id, type: res.spec && res.spec.type };
+  }
+  const res = await app.explainerProps.create(a);
+  return { success: true, action: 'create', itemId: res && res.id, type: res && res.spec && res.spec.type };
+})();`.trim();
+  }
+
+  generateAutoDirectCaptions(input: AutoDirectCaptionsInput): string {
+    const a = jsLiteral({
+      ...(input.look !== undefined ? { look: input.look } : {}),
+      ...(input.maxProps !== undefined ? { maxProps: input.maxProps } : {}),
+      ...(input.accentColor !== undefined ? { accentColor: input.accentColor } : {}),
+      ...(input.replaceExisting !== undefined ? { replaceExisting: input.replaceExisting } : {}),
+    });
+    return `
+// Auto-direct captions into Stage + ExplainerProps
+(async function() {
+  if (!app.explainerDirector) return { success: false, error: 'app.explainerDirector unavailable — requires an ExplainerDirector-capable PinePaper Studio build.' };
+  const res = await app.explainerDirector.autoDirectScene(${a});
+  return Object.assign({ success: Boolean(res && res.ok) }, res || {});
+})();`.trim();
   }
 
   /**

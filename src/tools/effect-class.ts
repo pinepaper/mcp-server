@@ -99,11 +99,13 @@ export const TOOL_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze({
   pinepaper_p5_draw: 'mutates',
   pinepaper_register_item: 'mutates',
   pinepaper_set_toolkit: 'side-effect',
+  pinepaper_auto_direct_captions: 'mutates',
   pinepaper_report_bug: 'side-effect',              // submits an authenticated bug report to PinePaper Cloud
 });
 
 /** Whole action-dispatched tools whose state the fingerprint cannot see. */
 export const UNCHECKED_TOOLS: ReadonlySet<string> = new Set([
+  'pinepaper_captions', 'pinepaper_speaker_stage', 'pinepaper_explainer_prop',
   'pinepaper_world3d', 'pinepaper_rigging', 'pinepaper_globe', 'pinepaper_physics',
   'pinepaper_font', 'pinepaper_interaction', 'pinepaper_sprite_sheet', 'pinepaper_game',
   'pinepaper_relight', 'pinepaper_shader_graph', 'pinepaper_component', 'pinepaper_comment',

@@ -814,6 +814,22 @@
       "description": "Rulers/grid. action: set_rulers|set_grid|get_dimensions|set_snap. enabled, itemId."
     },
     {
+      "name": "pinepaper_captions",
+      "description": "Kinetic caption tracks. action: from_script|import_srt|import_vtt|transcribe|update_style|update_placement|update_segment|create|list|remove|export_srt."
+    },
+    {
+      "name": "pinepaper_speaker_stage",
+      "description": "Multi-mask speaker video stage. action: create|update|add_cue|remove_cue|list|remove|enable_depth_behind. look, mode, maskShape, frameStyle, backdrop."
+    },
+    {
+      "name": "pinepaper_explainer_prop",
+      "description": "Speech-cued explainer props. action: create|update|list|remove|clear. type: note-card|equation-steps|slot-cards|pill-stack|sequence-jumps|table-reveal."
+    },
+    {
+      "name": "pinepaper_auto_direct_captions",
+      "description": "Auto-direct active captions into a matched Speaker Stage look and Explainer Props in one undo snapshot."
+    },
+    {
       "name": "pinepaper_draw_weave",
       "description": "Woven cloth as vector threads over the canvas: plain, twill, basket or herringbone. {weave?, warpColor?, weftColor?, density?, bounds?}"
     },

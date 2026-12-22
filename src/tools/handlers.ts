@@ -188,6 +188,10 @@ import {
   UiKitInputSchema,
   StyledSceneInputSchema,
   EquationInputSchema,
+  CaptionsInputSchema,
+  SpeakerStageInputSchema,
+  ExplainerPropInputSchema,
+  AutoDirectCaptionsInputSchema,
   ErrorCodes,
   RelationType,
   ItemType,
@@ -3927,6 +3931,30 @@ async function handleToolCallInner(
         const input = TextEffectInputSchema.parse(args);
         const code = codeGenerator.generateTextEffect(input);
         return executeOrGenerate(code, `Text effect: ${input.action}`, options, 'pinepaper_text_effect');
+      }
+
+      case 'pinepaper_captions': {
+        const input = CaptionsInputSchema.parse(args);
+        const code = codeGenerator.generateCaptions(input);
+        return executeOrGenerate(code, `Captions: ${input.action}`, options, 'pinepaper_captions');
+      }
+
+      case 'pinepaper_speaker_stage': {
+        const input = SpeakerStageInputSchema.parse(args);
+        const code = codeGenerator.generateSpeakerStage(input);
+        return executeOrGenerate(code, `Speaker stage: ${input.action}`, options, 'pinepaper_speaker_stage');
+      }
+
+      case 'pinepaper_explainer_prop': {
+        const input = ExplainerPropInputSchema.parse(args);
+        const code = codeGenerator.generateExplainerProp(input);
+        return executeOrGenerate(code, `Explainer prop: ${input.action}`, options, 'pinepaper_explainer_prop');
+      }
+
+      case 'pinepaper_auto_direct_captions': {
+        const input = AutoDirectCaptionsInputSchema.parse(args);
+        const code = codeGenerator.generateAutoDirectCaptions(input);
+        return executeOrGenerate(code, 'Auto-direct captions scene', options, 'pinepaper_auto_direct_captions');
       }
 
       // ─── agent surface for the Tier-2 engine features ───
