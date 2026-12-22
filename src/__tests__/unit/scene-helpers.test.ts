@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
+import { helpersText, sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
 import { MAX_SERVED_TEXT } from '../../tools/lane.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 
@@ -15,6 +15,9 @@ describe('scene helpers', () => {
   it('are named in the minimal instructions only, whole, and left out when the file is missing', () => {
     expect(serverInstructions('minimal')).toContain('from pp import *');
     expect(serverInstructions('minimal').length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
+    // A package runner's cache folder is far longer than a checkout, and what is past the limit is cut.
+    const installed = `${'/a-long-folder-name'.repeat(3)}/node_modules/@pinepaper.studio/mcp-server/dist/helpers`;
+    expect(serverInstructions('minimal').length - sceneHelpersNote().length + helpersText(installed).length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
     expect(serverInstructions('lane')).not.toContain('from pp import');
     expect(sceneHelpersNote(join(HELPERS, 'nowhere'))).toBe('');
   });
@@ -22,6 +25,25 @@ describe('scene helpers', () => {
     const defs = [...readFileSync(join(HELPERS, 'pp.py'), 'utf8').matchAll(/^def ([a-z]\w*)/gm)].map((m) => m[1]!);
     expect(defs.length).toBeGreaterThan(15);
     for (const d of defs) expect(sceneHelpersNote()).toContain(`${d}(`);
+  });
+  it.if(python)('draw parts the schema takes, each one group at the place asked for, and every mood of a face', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-parts-'));
+    const run = spawnSync('python3', ['-B', '-c', [
+      `import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`,
+      'cloud("c",300,200,200);drop("d",100,100,50);shadow("s",300,400,120);specks("g",640,360,12)',
+      'for m in ["happy","joy","shy","sad","wow","sleepy"]: face("f-"+m,300,300,100,m,blink=[1])',
+      'save()',
+    ].join('\n')], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    const operations = JSON.parse(readFileSync(join(dir, 'scene.batch.json'), 'utf8')) as Array<Record<string, any>>;
+    expect(AgentBatchExecuteInputSchema.safeParse({ operations }).success).toBe(true);
+    const names = new Set(operations.map((o) => o.properties?.name).filter(Boolean));
+    const groups = operations.filter((o) => o.type === 'group');
+    expect(groups.map((g) => g.groupName)).toEqual(['c', 'd', 'g', 'f-happy', 'f-joy', 'f-shy', 'f-sad', 'f-wow', 'f-sleepy']);
+    for (const g of groups) for (const id of g.itemIds) expect(names.has(id)).toBe(true);
+    const xs = operations.find((o) => o.properties?.name === 'c-body')!.properties.segments.map((q: number[]) => q[0]);
+    expect(Math.min(...xs)).toBeCloseTo(200, 0);
+    expect(Math.max(...xs)).toBeCloseTo(400, 0);
   });
   it.if(python)('write operations the batch schema takes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-helpers-'));
