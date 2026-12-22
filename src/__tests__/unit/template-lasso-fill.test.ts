@@ -499,6 +499,8 @@ describe('keyframe property gaps are named', () => {
       { time: 0, properties: { x: 0, opacity: 0 } }, { time: 1, properties: { x: 100 } }, { time: 2, properties: { x: 200, opacity: 1 } },
     ] } as never);
     expect(code).toContain('propertyGaps: [{"time":1,"missing":["opacity"]}]');
+    // Said only on a studio that breaks the track there; a current one moves opacity from key 0 to key 2.
+    expect(code).toContain("...(typeof app._applyScaleParams !== 'function' ? { propertyGaps:");
     const full = codeGenerator.generateKeyframeAnimate({ itemId: 'item_4', keyframes: [
       { time: 0, properties: { x: 0 } }, { time: 1, properties: { x: 1 } },
     ] } as never);
