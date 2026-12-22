@@ -32,6 +32,10 @@ describe('served tool descriptions', () => {
     expect(s.indexOf('pinepaper_agent_export')).toBeLessThan(s.indexOf('CHOOSE THE HIGHEST-LEVEL TOOL FIRST'));
   });
 
+  it('the lanes that ask for a contact sheet say the reply shows it', () => {
+    for (const p of ['lane', 'minimal'] as const) expect(serverInstructions(p)).toMatch(/reply[^.]*sheet[\s\S]*do not Read/i);
+  });
+
   it('the lane batch text reaches the rigging actions and relations before its lookup lists', () => {
     const d = LANE_TOOLS.pinepaper_agent_batch_execute.description;
     for (const word of ['create_skeleton', 'add_secondary_motion', 'maintains_distance']) expect(d.indexOf(word)).toBeGreaterThan(0);
