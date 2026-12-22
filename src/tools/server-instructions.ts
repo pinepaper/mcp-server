@@ -4,10 +4,10 @@
  * Held to MAX_SERVED_TEXT like a tool description: the general text ran past it, and what was cut was its end, the
  * order of work and the export step. So the order of work now comes before the door table, the longest part.
  */
-import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { securityBoundaryNotice } from '../utils/capabilities.js';
+import { existsSync } from '../utils/fs.js';
 import { CHOOSE_THE_DOOR } from './definitions.js';
 import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, MINIMAL_INSTRUCTIONS, STARTER_INSTRUCTIONS } from './lane.js';
 import type { ToolkitProfile } from './toolkits.js';
