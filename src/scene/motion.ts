@@ -35,7 +35,7 @@ export function stateAt(steps: Step[], f: Frame, t: number, moved: P = [0, 0]): 
     switch (s.verb) {
       case 'pop': { if (!on && first) a = 0; const v = on ? easing(o.ease, 'back')(u) : first ? 0 : 1; if (on) a *= clamp(u * 5); scale(v, v, f.centre); break; }
       case 'fade': if (first || on) a *= u; break;
-      case 'grow': { if (!on && first) a = 0; const v = easing(o.ease, 'back')(u); if (o.along === 'x') scale(on ? v : 0, 1, [f.centre[0] - f.w / 2, f.centre[1]]); else scale(on ? mix(0.55, 1, v) : 0, on ? v : 0, f.base); break; }
+      case 'grow': { if (!on && first) a = 0; const v = easing(o.ease, s.d > 1.6 ? 'linear' : 'back')(u); if (o.along === 'x') scale(on ? v : 0, 1, [f.centre[0] - f.w / 2, f.centre[1]]); else scale(on ? mix(0.55, 1, v) : 0, on ? v : 0, f.base); break; }
       case 'rise': case 'drop': case 'slide': { if (!first && !on) break; if (Array.isArray(o.from)) { const p = f.spot(o.from), v = easing(o.ease, 'out')(u); if (p) { dx += (p[0] - f.base[0]) * (1 - v); dy += (p[1] - f.base[1]) * (1 - v) - n(o.arc, 0) * f.H * 4 * v * (1 - v); } if (!on) a = 0; break; } const v = easing(o.ease, s.verb === 'drop' ? 'bounce' : 'out')(u), d = side(o.from, s.verb === 'rise' ? 'bottom' : s.verb === 'drop' ? 'top' : 'left'), far = s.verb === 'rise' && o.from === undefined ? Math.min(0.12 * f.H, f.h) : d[0] ? (d[0] < 0 ? f.centre[0] + f.w / 2 : f.W - f.centre[0] + f.w / 2) + 40 : (d[1] < 0 ? f.centre[1] + f.h / 2 : f.H - f.centre[1] + f.h / 2) + 40; dx += d[0] * far * (1 - v); dy += d[1] * far * (1 - v); if (s.verb === 'rise') a *= clamp(u * 2.5); else if (!on && first) a = 0; break; }
       case 'draw': trim = Math.min(trim, easing(o.ease, 'smooth')(u)); if (!on) a = 0; break;
       case 'out': a *= 1 - u; break;

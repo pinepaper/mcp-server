@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { helpersText, sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
+import { sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
 import { MAX_SERVED_TEXT } from '../../tools/lane.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { batchOpIgnoredPaths } from '../../tools/handlers.js';
@@ -15,13 +15,10 @@ const HELPERS = join(import.meta.dir, '..', '..', 'helpers');
 const python = spawnSync('python3', ['--version']).status === 0;
 
 describe('scene helpers', () => {
-  it('are named in the minimal instructions only, whole, and left out when the file is missing', () => {
-    expect(serverInstructions('minimal')).toContain('from pp import *');
+  it('are not in the instructions, which describe a scene instead, and the note is empty when the file is missing', () => {
+    expect(serverInstructions('minimal')).toContain('"type":"scene"');
     expect(serverInstructions('minimal').length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
-    // A package runner's cache folder is far longer than a checkout, and what is past the limit is cut.
-    const installed = `${'/a-long-folder-name'.repeat(3)}/node_modules/@pinepaper.studio/mcp-server/dist/helpers`;
-    expect(serverInstructions('minimal').length - sceneHelpersNote().length + helpersText(installed).length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
-    expect(serverInstructions('lane')).not.toContain('from pp import');
+    for (const kit of ['lane', 'minimal']) expect(serverInstructions(kit)).not.toContain('from pp import');
     expect(sceneHelpersNote(join(HELPERS, 'nowhere'))).toBe('');
   });
   it('the note names every helper the file has', () => {
