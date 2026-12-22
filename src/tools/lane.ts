@@ -63,7 +63,7 @@ Parts that depend on each other: state it as relations and the studio solves eve
 {"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one to each neighbour = a hinge; it bends to the side it is created on)
 {"type":"relation","sourceId":"lamp","targetId":"arm","relationType":"attached_to","relationOptions":{"offset":{"x":40,"y":0},"inherit_rotation":true}}
 Also is_midpoint_of({other}), lies_on_line({other,t}), points_at, follows, driven_by.
-Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: layer back-to-front; continuous motion; grounded subjects; bodies as filled shapes; light, shadow and distant planes have soft edges (add_filter blur, namePattern for many); text only if the brief asks.`;
+Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft: layer back-to-front; continuous motion; grounded subjects; bodies as filled shapes; light, shadow and distant planes have soft edges (add_filter blur, namePattern for many); text only if the brief asks; stacked text lines sit at least 0.6 x (fontSize above + fontSize below) apart, centre to centre.`;
 
 interface LaneTool {
   description: string;
