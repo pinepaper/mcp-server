@@ -39,7 +39,7 @@ const BY_TOOLKIT: Partial<Record<ToolkitProfile, string>> = {
 export function sceneHelpersNote(dir: string = join(dirname(fileURLToPath(import.meta.url)), '..', 'helpers')): string {
   if (!existsSync(join(dir, 'pp.py'))) return '';
   return `
-Scene script in Python: start with import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import * and do not define these again or read the file. x,y=centre; **p=any item property; pts=[(x,y)..].
+Scene script in Python: start with import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import *. All of it is listed here, so neither open the file nor define these again. x,y=centre; **p=any item property; pts=[(x,y)..].
 canvas(w,h,bg) rect(name,x,y,w,h,color,**p) circ(name,x,y,r,color,**p) text(name,x,y,s,size,color,**p) create(itemType,name,x,y,**p) path(name,pts,fill,stroke,sw,closed=True,smooth=False,**p) group(name,items,pivot) kf(name,times,easing="linear",**{prop:values}) fade(name,t,d) T=frames(duration,step) morph(name,fn(t)->pts,T,fill,**p) op(type,**fields) for any other op, save() last.
 Points: ell(cx,cy,rx,ry,n,rot) spline(pts,n,closed) limb(a,b,w0,w1). ease(t0,t1,t)=0..1, lerp(a,b,u). math, json, ops are there.`;
 }

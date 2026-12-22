@@ -1506,6 +1506,9 @@ export async function createExportContactSheet(
 }
 
 /** The largest sheet sent inside a reply. A bigger one stays a file to open. */
+/** Code longer than this is not offered for pasting when the browser cannot start: a batch's runs to hundreds of KB, cut short on the way. */
+const MAX_PASTE_CODE = 3_000;
+
 const MAX_INLINE_SHEET_BYTES = 1_500_000;
 
 /** The sheet as an image in the reply, so checking it does not take another call. Null when it is too large or unreadable. */
@@ -2534,13 +2537,13 @@ The code is ready to use. Each subsequent tool call will also generate code you 
             text: `Not run: ${toolName} did nothing, because the browser could not start (${errorMessage}). The canvas is unchanged and no file was written.
 
 Fix the browser and call ${toolName} again: install Google Chrome, or set PINEPAPER_CHROME_PATH to a Chrome, Chromium, Edge or Brave binary. For code you paste yourself, set PINEPAPER_EXECUTION_MODE=code.
-
+${code.length > MAX_PASTE_CODE ? '' : `
 To run this one call by hand instead, open https://pinepaper.studio/editor?agent=1&mode=agent, open the Code Console (the </> button), and paste:
 
 \`\`\`javascript
 ${code}
 \`\`\`
-`,
+`}`,
           },
         ],
       };
