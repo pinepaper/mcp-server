@@ -3225,7 +3225,7 @@ export async function handleToolCall(
   // and the ignored-argument check see them, and listed in the reply (batch-op-names.ts).
   let renamed: string[] = [];
   let dropped: string[] = [];
-  let sceneNotes: string[] = [];
+  let sceneNotes: string[] | undefined;
   if (toolName === 'pinepaper_agent_batch_execute') {
     const rawArgs = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
     if (rawArgs.operationsFile !== undefined) {
@@ -3301,7 +3301,7 @@ export async function handleToolCall(
   const folded = withReplyFields(result, {
     ...(reportedRenamed.length && !rejected ? { translatedArguments: reportedRenamed } : {}),
     ...(dropped.length && !rejected ? { droppedArguments: dropped } : {}),
-    ...(sceneNotes.length && !rejected ? { sceneNotes } : {}),
+    ...(sceneNotes && !rejected ? { ...(sceneNotes.length ? { sceneNotes } : {}), toChangeIt: 'send only the difference: operations:[{"type":"scene","change":{"things":[{"name":"…",…}],"remove":[…]}}] with the same export' } : {}),
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
     ...smoothingLevelField(args),

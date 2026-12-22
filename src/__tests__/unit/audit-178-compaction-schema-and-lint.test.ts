@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
-import { sceneHelpersNote } from '../../tools/server-instructions.js';
 import { DIRECT_DESCRIPTIONS, DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, MINIMAL_INSTRUCTIONS, applyLane } from '../../tools/lane.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
 import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
@@ -545,7 +544,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
 
     const minimalClient = await connectToolkit('minimal');
     const minInstr = minimalClient.getInstructions();
-    expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS + sceneHelpersNote());
+    expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS);
     expect(minInstr).toContain('operationsFile');
     expect(minInstr).toContain('contactSheet');
     expect(minInstr).not.toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
