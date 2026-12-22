@@ -28,7 +28,7 @@
     }
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && bun run tsc && node scripts/split-long-strings.mjs && node scripts/write-build-info.mjs && node scripts/vendor-zod.mjs",
+    "build": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && bun run tsc && node scripts/split-long-strings.mjs && node scripts/write-build-info.mjs && node scripts/vendor-zod.mjs && node -e \"require('fs').cpSync('src/helpers', 'dist/helpers', { recursive: true, filter: (f) => !f.includes('__pycache__') })\"",
     "dev": "bun --watch src/index.ts",
     "start": "bun run src/index.ts",
     "start:dist": "bun dist/index.js",
