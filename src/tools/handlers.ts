@@ -204,6 +204,7 @@ import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
+import { compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
 import { join, extname, resolve, isAbsolute } from 'node:path';
@@ -6055,6 +6056,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     }
                     groupKey = `${code}|${message.replace(/at time [0-9.]+/, 'at time <t>')}`;
                   }
+                  // The same advice on many items, each with its own number of keys, is one entry with a count.
+                  if (code === 'property_gaps') groupKey = `${code}|${message.replace(/^\d+ /, '')}`;
                   const itemId = typeof wObj?.itemId === 'string' ? wObj.itemId : (typeof fallbackItemId === 'string' ? fallbackItemId : undefined);
                   let g = warningGroups.get(groupKey);
                   if (!g) {
@@ -6084,6 +6087,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   const canCompact = nonEchoKeys.every((k) => {
                     if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
                     if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
+                    if (k === 'propertyGaps') return Array.isArray(resObj.propertyGaps) && typeof resObj.gapWarning === 'string';
+                    if (k === 'gapWarning') return typeof resObj.gapWarning === 'string';
+                    if (k === 'merged' || k === 'mergedInto') return resObj.merged === true;
                     if (k === 'warnings') return Array.isArray(resObj.warnings);
                     if (k === 'font') {
                       const f = resObj.font;
@@ -6141,6 +6147,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   if (typeof resObj.firstKeyWarning === 'string') {
                     pushWarning({ code: 'first_key_warning', message: resObj.firstKeyWarning }, resObj.itemId);
                   }
+                  if (typeof resObj.gapWarning === 'string') {
+                    pushWarning({ code: 'property_gaps', message: resObj.gapWarning }, resObj.itemId);
+                  }
+                  if (resObj.merged === true) pushNote("a keyframe op was joined to an earlier one on the same item");
                   const tr = resObj.track as { note?: string } | undefined;
                   if (tr && typeof tr.note === 'string') pushNote(tr.note);
                   if (Array.isArray(resObj.warnings)) {
@@ -6366,6 +6376,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const sc = (expRes.structuredContent && typeof expRes.structuredContent === 'object'
               ? expRes.structuredContent
               : undefined) as Record<string, unknown> | undefined;
+            // The export lints the same scene again: only what the batch has not already said is repeated.
+            const newLint = newLintOnly(parsedReply?.lintWarnings, sc?.lintWarnings);
             const exportSummary = expRes.isError
               ? {
                 success: false,
@@ -6381,11 +6393,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.contactSheetShown === true ? { contactSheetShown: true } : {}),
                 ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
                 ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
-                ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length && (
-                  !parsedReply
-                  || !Array.isArray(parsedReply.lintWarnings)
-                  || JSON.stringify(sc.lintWarnings) !== JSON.stringify(parsedReply.lintWarnings)
-                ) ? { lintWarnings: sc.lintWarnings } : {}),
+                ...(newLint.length ? { lintWarnings: newLint } : {}),
                 ...(sc?.video ? { video: sc.video } : {}),
               };
             if (expRes.isError) batchResult.isError = true;
@@ -6410,6 +6418,16 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   : JSON.stringify(parsedReply);
               }
             }
+          }
+        }
+
+        if (input.verbose !== true && env('PINEPAPER_VERBOSE') !== '1') {
+          const head = batchResult.content?.[0];
+          if (head && head.type === 'text') {
+            try {
+              const reply = JSON.parse(head.text) as Record<string, unknown>;
+              if (reply && typeof reply === 'object' && compactReplyLint(reply)) head.text = JSON.stringify(reply);
+            } catch { /* not a JSON reply: as it was */ }
           }
         }
 
