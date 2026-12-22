@@ -48,15 +48,15 @@ export const MAX_SERVED_TEXT = 4096;
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
 export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turns, no probes/path search.
 1. Write ./scene.batch.json in cwd (no empty ops[]). Parts that move together: relation/link ops, not a solver or baked KF; script only bulk repeats.
-2. Call pinepaper_agent_batch_execute ONCE: {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} (8-frame 4x2 sheet; skip extra clear/lint/ffmpeg).
-3. Check contactSheet once; stop if clean (max 1 polish).
+2. Call pinepaper_agent_batch_execute ONCE: {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} (skip extra clear/lint/ffmpeg).
+3. The reply shows the 8-frame sheet: do not Read it or export again; stop if clean (max 1 polish).
 pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
 Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; filled bodies; blur light, shadow and far planes; text only if asked.`;
 
 export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in minimal round-trips. Do NOT substitute standalone HTML/React/CSS pages.
 1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches, and package-path searches. batch_execute/agent_export are self-contained — skip tool_guide unless calling extra tools loaded via set_toolkit. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), relations, counters, shaders, filters, and rigging natively.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — contactSheet renders an 8-frame 4x2 sheet; omit separate clear_canvas, agent_export, or ffprobe/ffmpeg dumps.
-3. result.export verifies path/size/fps/frames/outputMoves. Inspect the 8-frame contact sheet once; stop if clean (max 1 targeted polish pass for real defects).
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true, operationsFile:"scene.batch.json", export:{format:"mp4", fps:30, duration:4, outputPath:"output.mp4", contactSheet:true}} — the reply shows an 8-frame sheet of the video; omit separate clear_canvas, agent_export, or ffprobe/ffmpeg dumps.
+3. result.export verifies path/size/fps/frames/outputMoves. Check the sheet in that reply: do not Read the file or export a second one. Stop if clean (max 1 targeted polish pass for real defects).
 Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane.
 Parts that depend on each other: state it as relations and the studio solves every frame; do not write a solver or bake keyframes. Move the driver (KF, orbits, time_expression), then:
 {"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar that stays joined to two items)
