@@ -84,8 +84,13 @@ const RELATION_OPTION_ALIASES: Readonly<Record<string, string>> = Object.freeze(
   prop: 'property',
   base: 'baseValue',
 });
-const IMAGE_EXT_RE = /\.(gif|webp|apng|png|jpe?g)(?:[?#].*)?$/i;
+const IMAGE_EXT_RE = /\.(?:gif|webp|apng|png|jpe?g)$/i;
 const IMAGE_DATA_RE = /^data:image\//i;
+/** An image by its file ending (what follows the first ? or # is not part of the name) or as image data. */
+export function isImageUrl(url: string): boolean {
+  const u = url.trim();
+  return IMAGE_DATA_RE.test(u) || IMAGE_EXT_RE.test(u.split(/[?#]/, 1)[0]!);
+}
 const FILTER_ENVELOPE_KEYS = new Set(['type', 'filterType', 'filter', 'name', 'effect', 'itemId', 'itemIds', 'layer', 'namePattern', 'params', '_step', 'id']);
 const FILTER_FLAT_PARAM_KEYS = new Set([
   'intensity', 'value', 'radius', 'amount', 'strength', 'blur', 'stdDeviation',
@@ -566,7 +571,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         delete op.filePath;
         renamed.push(`${at}.filePath → url`);
       }
-      if ((type === 'import_video' || type === 'media') && typeof op.url === 'string' && (IMAGE_EXT_RE.test(op.url.trim()) || IMAGE_DATA_RE.test(op.url.trim()))) {
+      if ((type === 'import_video' || type === 'media') && typeof op.url === 'string' && isImageUrl(op.url)) {
         const origType = type;
         op.type = 'import_image';
         if (type === 'media') delete op.action;
