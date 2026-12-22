@@ -45,7 +45,7 @@ export function helpersText(dir: string): string {
   return `
 Scene script in Python: start with import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import *. It is all listed here: neither open the file nor redefine these. x,y=centre; **p=any item property; pts=[(x,y)..].
 canvas(w,h,bg) rect(name,x,y,w,h,color,**p) circ(name,x,y,r,color,**p) text(name,x,y,s,size,color,**p) create(itemType,name,x,y,**p) path(name,pts,fill,stroke,sw,closed=True,smooth=False,**p) group(name,items,pivot) kf(name,times,easing="linear",**{prop:values}) fade(name,t,d) T=frames(duration,step) morph(name,fn(t)->pts,T,fill,**p) op(type,**fields) for any other op, save() last.
-Parts: cloud(name,x,y,w,color) drop(name,x,y,h,color) shadow(name,x,y,w) on the ground, specks(name,w,h,n,color) paper grain, face(name,x,y,size,mood,blink=[times]) mood happy|joy|shy|sad|wow|sleepy.
+Parts: cloud(name,x,y,w,color) drop(name,x,y,h,color) shadow(name,x,y,w) on the ground, rays(name,x,y,r,color,n) sunburst backdrop, grain(24) once, for any paper, print, painted or vintage look, face(name,x,y,size,mood,blink=[times]) mood happy|joy|shy|sad|wow|sleepy.
 Points: ell(cx,cy,rx,ry,n,rot) spline(pts,n,closed) limb(a,b,w0,w1). ease(t0,t1,t)=0..1, lerp(a,b,u). math, json, ops are in.`;
 }
 

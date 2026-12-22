@@ -98,9 +98,16 @@ def drop(name, x, y, h, color='#4aa8e0', pivot=None):
 def shadow(name, x, y, w, h=None, color='20,24,40', a=.35):
     return create('ellipse', name, x, y, width=w, height=h or w * .2, color=f'radial(ellipse closest-side at 50% 50%, rgba({color},{a}), rgba({color},{a * .55}) 45%, rgba({color},0))')
 
-def specks(name, w, h, n=160, color='#3b2f2f', a=.12, seed=1):
-    R = random.Random(seed)
-    return group(name, [circ(f'{name}-{i}', R.uniform(0, w), R.uniform(0, h), R.uniform(.6, 2.2), color, opacity=round(a * R.uniform(.4, 1), 2)) for i in range(n)])
+def rays(name, x, y, r, color, n=16, turn=0):
+    """A sunburst: n wedges from one centre, as a single shape. turn: degrees it turns over 10 seconds."""
+    a = math.pi / n; pt = lambda t: f'{x + r * math.cos(t):.1f} {y + r * math.sin(t):.1f}'
+    create('path', name, x, y, pathData=''.join(f'M{x} {y}L{pt(2 * a * i)}L{pt(2 * a * i + a)}Z' for i in range(n)), fillColor=color)
+    if turn: kf(name, [0, 10], rotation=[0, turn])
+    return name
+
+def grain(a=24):
+    """Paper or ink tooth over the whole picture, the same on every frame."""
+    op('add_filter', filterType='noise', params=dict(intensity=a, refresh=0))
 
 def face(name, x, y, s, mood='happy', color='#2b2233', blush='#ff8a8a', blink=None):
     """Eyes, mouth and cheeks, s wide. blink: times at which the eyes close. Swap moods by fading one face out and another in."""

@@ -30,7 +30,7 @@ describe('scene helpers', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-parts-'));
     const run = spawnSync('python3', ['-B', '-c', [
       `import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`,
-      'cloud("c",300,200,200);drop("d",100,100,50);shadow("s",300,400,120);specks("g",640,360,12)',
+      'cloud("c",300,200,200);drop("d",100,100,50);shadow("s",300,400,120);rays("s2",320,180,400,"#ffeeaa",12);grain()',
       'for m in ["happy","joy","shy","sad","wow","sleepy"]: face("f-"+m,300,300,100,m,blink=[1])',
       'save()',
     ].join('\n')], { cwd: dir, encoding: 'utf8' });
@@ -39,8 +39,11 @@ describe('scene helpers', () => {
     expect(AgentBatchExecuteInputSchema.safeParse({ operations }).success).toBe(true);
     const names = new Set(operations.map((o) => o.properties?.name).filter(Boolean));
     const groups = operations.filter((o) => o.type === 'group');
-    expect(groups.map((g) => g.groupName)).toEqual(['c', 'd', 'g', 'f-happy', 'f-joy', 'f-shy', 'f-sad', 'f-wow', 'f-sleepy']);
+    expect(groups.map((g) => g.groupName)).toEqual(['c', 'd', 'f-happy', 'f-joy', 'f-shy', 'f-sad', 'f-wow', 'f-sleepy']);
     for (const g of groups) for (const id of g.itemIds) expect(names.has(id)).toBe(true);
+    expect(operations.find((o) => o.properties?.name === 's2')!.properties.pathData.match(/M/g)).toHaveLength(12);
+    // No target: the whole picture. refresh 0: the same grain on every frame.
+    expect(operations.find((o) => o.type === 'add_filter')).toEqual({ type: 'add_filter', filterType: 'noise', params: { intensity: 24, refresh: 0 } });
     const xs = operations.find((o) => o.properties?.name === 'c-body')!.properties.segments.map((q: number[]) => q[0]);
     expect(Math.min(...xs)).toBeCloseTo(200, 0);
     expect(Math.max(...xs)).toBeCloseTo(400, 0);
