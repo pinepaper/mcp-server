@@ -80,7 +80,7 @@ def _mix(c, d, u):
 
 def cloud(name, x, y, w, color='#ffffff', pivot=None):
     b = y + .22 * w; C = [(x + a * w, b - h * w, r * w) for a, h, r in ((-.37, .13, .13), (-.2, .2, .17), (.02, .25, .23), (.23, .18, .16), (.38, .12, .12))]
-    top = lambda q: min(cy - math.sqrt(r * r - (q - cx) ** 2) for cx, cy, r in C if abs(q - cx) <= r)
+    top = lambda q: min(cy - math.sqrt(max(0, r * r - (q - cx) ** 2)) for cx, cy, r in C if abs(q - cx) <= r + .001)  # .001: the two ends round either way
     arc = lambda c, s, e: [(c[0] + c[2] * math.cos(s + (e - s) * i / 10), c[1] + c[2] * math.sin(s + (e - s) * i / 10)) for i in range(11)]
     l, r = C[0][0] - C[0][2], C[-1][0] + C[-1][2]
     path(name + '-body', [(l + (r - l) * i / 90, top(min(r, l + (r - l) * i / 90))) for i in range(91)] + arc(C[-1], 0, math.pi / 2) + arc(C[0], math.pi / 2, math.pi),
