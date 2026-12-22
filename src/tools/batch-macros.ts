@@ -14,6 +14,8 @@
  * generateAgentBatchExecute), so the slot of each element is known here.
  */
 
+import { expandScenes, SceneError } from '../scene/scene.js';
+
 type Op = Record<string, unknown>;
 type Pt = { x: number; y: number };
 
@@ -205,7 +207,9 @@ function element(
  * The ops with every macro expanded. Ops that are not macros pass through
  * untouched; a malformed macro throws BatchMacroError naming the op.
  */
-export function expandBatchMacros(ops: readonly Op[]): Op[] {
+export function expandBatchMacros(given: readonly Op[]): Op[] {
+  let ops = given;
+  try { if (given.some((o) => o?.type === 'scene')) ops = expandScenes(given).ops; } catch (e) { throw e instanceof SceneError ? new BatchMacroError(e.message) : e; }
   const out: Op[] = [];
   const slots = { n: 0 };
   /** Where each item created so far rests, by name and by $N: a link between two of them needs no length. */

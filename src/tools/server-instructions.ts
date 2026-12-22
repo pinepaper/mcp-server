@@ -52,5 +52,5 @@ Points: ell(cx,cy,rx,ry,n,rot) spline(pts,n,closed) limb(a,b,w0,w1). ease(t0,t1,
 
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */
 export function serverInstructions(toolkit: ToolkitProfile): string {
-  return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}${toolkit === 'minimal' ? sceneHelpersNote() : ''}`;
+  return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
 }
