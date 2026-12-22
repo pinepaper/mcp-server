@@ -59,7 +59,7 @@ export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default):
 3. result.export verifies path/size/fps/frames/outputMoves. Check the sheet in that reply: do not Read the file or export a second one. Stop if clean (max 1 targeted polish pass for real defects).
 Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane.
 Parts that depend on each other: state it as relations and the studio solves every frame; do not write a solver or bake keyframes. Move the driver (KF, orbits, time_expression), then:
-{"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar that stays joined to two items)
+{"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar that stays joined to two items; lamp to performer, thickness [18,190], a fading gradient and blendMode screen: a spotlight that follows)
 {"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one to each neighbour = a hinge; it bends to the side it is created on)
 {"type":"relation","sourceId":"lamp","targetId":"arm","relationType":"attached_to","relationOptions":{"offset":{"x":40,"y":0},"inherit_rotation":true}}
 Also is_midpoint_of({other}), lies_on_line({other,t}), points_at, follows, driven_by.
