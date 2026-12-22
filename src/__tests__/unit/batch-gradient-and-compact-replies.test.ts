@@ -96,11 +96,13 @@ describe('compact MCP tool replies', () => {
     expect(text).not.toContain('\n  ');
     const body = JSON.parse(text) as {
       result: { resultsOmitted?: number };
-      governor: { warnings: string[]; engineWarnings: Array<{ code: string; repeatCount?: number }> };
+      governor: { warnings?: string[]; engineWarnings: Array<{ code: string; repeatCount?: number; message?: string }> };
       receipts: { notes: unknown[]; notesOmitted?: number };
     };
     expect(body.result.resultsOmitted).toBe(1);
-    expect(body.governor.warnings).toEqual([repeatedWarn]);
+    expect(body.governor.engineWarnings[0]?.message).toBe(repeatedWarn);
+    // Said once: the object below carries the same sentence, with its code and item.
+    expect(body.governor.warnings).toBeUndefined();
     expect(body.governor.engineWarnings).toHaveLength(1);
     expect(body.governor.engineWarnings[0]?.repeatCount).toBe(3);
     expect(body.receipts.notes).toHaveLength(1);

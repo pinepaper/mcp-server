@@ -50,6 +50,14 @@ describe('timeline: eases', () => {
     for (const [gsap, engine] of Object.entries(cases)) expect(mapGsapEase(gsap), gsap).toEqual({ engine });
   });
 
+  it('reads easing as ease, wherever ease may sit', () => {
+    const want = plan({ tweens: [{ to: 'a', vars: { x: 10 }, duration: 1, ease: 'power2.in' }] }).tracks;
+    expect(plan({ tweens: [{ to: 'a', vars: { x: 10 }, duration: 1, easing: 'power2.in' }] }).tracks).toEqual(want);
+    expect(plan({ tweens: [{ to: 'a', vars: { x: 10, easing: 'power2.in' }, duration: 1 }] }).tracks).toEqual(want);
+    expect(plan({ defaults: { easing: 'power2.in' }, tweens: [{ to: 'a', vars: { x: 10 }, duration: 1 }] }).tracks).toEqual(want);
+    expect(refused({ tweens: [{ to: 'a', vars: { x: 10 }, duration: 1, ease: 'power2.in', easing: 'power2.out' }] })[0].path).toBe('tweens[0].easing');
+  });
+
   it('refuses a name with no equivalent, listing the accepted names — never linear', () => {
     for (const bad of ['steps(5)', 'rough', 'back.out(3)', 'elastic.out(1.2, 0.4)', 'power9.out']) {
       const r = mapGsapEase(bad);
