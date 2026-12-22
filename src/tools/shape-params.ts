@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main 3b0fe1493d6620f7083e33254ea608a11c15dfa1
+ * Source: FxTool origin/main 07280d8878324f5503d83a2935cc61abfc7840aa
  *   js/PinePaper.js + 5 shape modules
- * sha256: 98edccc46d9e2188
+ * sha256: 61d8b0af20d0ecec
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so
@@ -79,6 +79,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'motionBlur',
   'name',
   'nib',
+  'onionSkin',
   'opacity',
   'origin',
   'paintedMedium',
@@ -228,6 +229,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'loop',
   'motionBlur',
   'name',
+  'onionSkin',
   'opacity',
   'paintedMedium',
   'palette',

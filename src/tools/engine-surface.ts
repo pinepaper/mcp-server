@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 3b0fe1493d6620f7083e33254ea608a11c15dfa1
- * sha256:    ec3e38135206287a56ccd590fd632e4d79302a212a84c8389fb34289064e08f7   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 07280d8878324f5503d83a2935cc61abfc7840aa
+ * sha256:    e8fa32d9b6a2b644fc1c6b706af4dfef2dddd3e5e365e4ae844bb9c297fa566f   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1834 names, from FxTool/js/PinePaper.js. */
+/** 1841 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -155,6 +155,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _copyMermaidExport: 'method',
   _copyWidgetEmbedCode: 'method',
   _counterItems: 'property',
+  _createCaptionsFacade: 'method',
   _createDrawPending: 'property',
   _createLabeledItem: 'method',
   _createRenderSurface: 'method',
@@ -826,6 +827,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   canvasToGround: 'method',
   capabilities: 'accessor',
   capabilityDetector: 'bootstrap',
+  captions: 'lazy',
   captureFrameDataURL: 'method',
   captureFramesAt: 'method',
   captureFramesAtAsync: 'method',
@@ -1020,6 +1022,8 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   exitDrawTool: 'method',
   exitPathPointEdit: 'method',
   expandCanvasToIncludeContent: 'method',
+  explainerDirector: 'lazy',
+  explainerProps: 'lazy',
   exportAnimatedSVG: 'method',
   exportAudio: 'method',
   exportBVH: 'method',
@@ -1478,6 +1482,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   randomCharacterVariant: 'method',
   raycastWorld: 'method',
   readStore: 'method',
+  rebindCaptionTracks: 'method',
   rebindEventRelations: 'method',
   rebindItemReferences: 'method',
   rebuildAnimatedItemsSet: 'method',
@@ -1655,6 +1660,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   setLifetime: 'method',
   setMaskLocked: 'method',
   setMotionBlur: 'method',
+  setOnionSkin: 'method',
   setPageTransparent: 'method',
   setPaintedMedium: 'method',
   setPhysicsVelocity3D: 'method',
@@ -1726,6 +1732,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   simulate: 'method',
   skinWorldActor: 'method',
   solveODE: 'method',
+  speakerStage: 'lazy',
   speedAtTime: 'method',
   speedRamp: 'method',
   splitMedia: 'method',
