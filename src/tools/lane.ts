@@ -40,10 +40,10 @@ export const LANE_TOOL_NAMES = [
 const KEYFRAME_RULE = `KF: {"time":1,"properties":{"opacity":1}}, not {"time":1,"opacity":1}. Easing: linear,easeIn,easeOut,easeInOut,easeOutBack,easeInOutCubic,easeOutBounce,spring,hold. Props: x,y,opacity,scale,scaleX,scaleY,rotation,zIndex,fillColor,strokeColor,strokeWidth,shadowBlur,shadowColor,dashOffset,width,height,radius,fontSize,trimStart,trimEnd,segments,counterValue,content.`;
 
 /**
- * The longest tool description a client is known to pass on whole. What is past it is cut without a word to the server
- * or the model, so a description over it documents things no agent can read. Newer sections go before the lookup lists.
+ * The longest tool description or server instructions a client is known to pass on whole. What is past it is cut
+ * without a word to the server, so text over it documents things no agent can read. Newer sections go before the lookup lists.
  */
-export const MAX_SERVED_DESCRIPTION = 4096;
+export const MAX_SERVED_TEXT = 4096;
 
 /** Read by the model before any tool: what the lane is, the order of work, and what it cannot do. */
 export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turns, no probes/path search.
