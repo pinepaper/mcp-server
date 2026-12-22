@@ -2631,6 +2631,7 @@ export const AgentBatchOperationSchema = z.object({
   // Group operation fields
   itemIds: z.array(z.string()).optional().describe('Item IDs or $N references to combine for a "group" operation (the parts of a composite object).'),
   groupName: z.string().optional().describe('Optional name for the group created by a "group" operation (e.g. "car").'),
+  pivot: PositionSchema.optional().describe('group: the canvas point it turns and scales about; keyed x / y then place that point. Default: the centre.'),
   // Animate operation fields
   animationType: z.string().optional().describe('Animation type for animate operations'),
   animations: z.array(SimpleAnimationTypeSchema).min(1).optional().describe('Multiple concurrent loop animations for animate operations'),
