@@ -1,7 +1,7 @@
 /** A batch reply names every item with a layout problem without spelling out the same warning for each. */
 import { describe, expect, it } from 'bun:test';
 import { firstKeyEasingNoEffect } from '../../types/code-generator.js';
-import { compactLint, compactRepeats, compactReplyLint, groupProblems, newLintOnly } from '../../tools/lint-reply.js';
+import { compactExportLint, compactLint, compactRepeats, compactReplyLint, groupProblems, newLintOnly } from '../../tools/lint-reply.js';
 
 const low = (n: number) => ({ code: 'TEXT_LOW_CONTRAST', severity: 'warning', itemId: `t${n}`, lc: 40 + n, suggestedColor: `#aabbc${n}`, message: `Text "${n}" has low contrast` });
 
@@ -66,5 +66,28 @@ describe('repeats in a batch reply', () => {
     expect(firstKeyEasingNoEffect(keys('easeOut', 'easeOut', 'easeOut'))).toBeNull();
     expect(firstKeyEasingNoEffect(keys('easeOut', undefined))).toContain("'easeOut'");
     expect(firstKeyEasingNoEffect(keys('easeOut', 'easeIn'))).toContain("'easeOut'");
+  });
+});
+
+describe('layout warnings on an export', () => {
+  it('are folded once, and not said again as fidelity', () => {
+    const lintWarnings = Array.from({ length: 60 }, (_, i) => ({ ...low(1), itemId: `t${i}`, message: `Text "${i}" has low contrast` }));
+    const other = { code: 'audio_dropped', message: 'one sound was left out' };
+    const result = { lintWarnings: [...lintWarnings] as unknown[], fidelity: { warnings: [...lintWarnings.map((w) => ({ code: w.code, message: w.message, items: [w.itemId] })), other] as unknown[] } };
+    compactExportLint(result);
+    expect(result.lintWarnings).toHaveLength(2);
+    expect((result.lintWarnings[1] as { more: number }).more).toBe(59);
+    expect(result.fidelity.warnings).toEqual([other]);
+  });
+  it('a folded entry repeats only the items the batch did not name', () => {
+    const folded = compactLint([0, 1, 2, 3].map(low));
+    expect(newLintOnly([0, 1, 2].map(low), folded)).toEqual([{ code: 'TEXT_LOW_CONTRAST', severity: 'warning', more: 1, items: [{ itemId: 't3', suggestedColor: '#aabbc3' }] }]);
+    expect(newLintOnly([0, 1, 2, 3].map(low), folded)).toEqual([]);
+  });
+  it('keyframe advice given once is not given again in the engine\'s words', () => {
+    const w = { code: 'keyframe_first_easing_unused', message: 'easing is on the FIRST key of item_1' };
+    const reply = { result: { warnings: [{ code: w.code, message: 'said' }] }, governor: { warnings: [`${w.message} (+27 similar)`], engineWarnings: [w, { code: 'other', message: 'kept' }] } } as Record<string, never>;
+    compactRepeats(reply);
+    expect(reply.governor).toEqual({ engineWarnings: [{ code: 'other', message: 'kept' }] } as never);
   });
 });
