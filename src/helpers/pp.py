@@ -1,5 +1,5 @@
 """Scene helpers: build a list of batch operations and save it. Standard library only; reads nothing."""
-import json, math
+import json, math, random
 
 ops = []
 
@@ -73,6 +73,54 @@ def spline(pts, n=8, closed=True):
 def limb(a, b, w0, w1, n=8):
     t = math.atan2(b[1] - a[1], b[0] - a[0]); cap = lambda p, w, s: [(p[0] + w / 2 * math.cos(s + math.pi * i / n), p[1] + w / 2 * math.sin(s + math.pi * i / n)) for i in range(n + 1)]
     return cap(b, w1, t - math.pi / 2) + cap(a, w0, t + math.pi / 2)
+
+def _mix(c, d, u):
+    h = lambda s: [int(s.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)]
+    return '#' + ''.join('%02x' % round(p + (q - p) * u) for p, q in zip(h(c), h(d)))
+
+def cloud(name, x, y, w, color='#ffffff', pivot=None):
+    b = y + .22 * w; C = [(x + a * w, b - h * w, r * w) for a, h, r in ((-.37, .13, .13), (-.2, .2, .17), (.02, .25, .23), (.23, .18, .16), (.38, .12, .12))]
+    top = lambda q: min(cy - math.sqrt(r * r - (q - cx) ** 2) for cx, cy, r in C if abs(q - cx) <= r)
+    arc = lambda c, s, e: [(c[0] + c[2] * math.cos(s + (e - s) * i / 10), c[1] + c[2] * math.sin(s + (e - s) * i / 10)) for i in range(11)]
+    l, r = C[0][0] - C[0][2], C[-1][0] + C[-1][2]
+    path(name + '-body', [(l + (r - l) * i / 90, top(min(r, l + (r - l) * i / 90))) for i in range(91)] + arc(C[-1], 0, math.pi / 2) + arc(C[0], math.pi / 2, math.pi),
+         f'linear(180deg,{color},{_mix(color, "#6b7fa8", .3)})')
+    return group(name, [name + '-body'], pivot)
+
+def drop(name, x, y, h, color='#4aa8e0', pivot=None):
+    P = []
+    for i in range(40):
+        t = 2 * math.pi * i / 40; P.append((x + .62 * h * math.sin(t) * math.sin(t / 2) ** 1.6 * .78, y - h / 2 * math.cos(t)))
+    path(name + '-body', P, f'linear(180deg,{_mix(color, "#ffffff", .45)},{color} 60%,{_mix(color, "#0a2a55", .25)})')
+    path(name + '-shine', ell(x - .13 * h, y + .2 * h, .05 * h, .12 * h, 20, 18), '#ffffff', opacity=.75)
+    return group(name, [name + '-body', name + '-shine'], pivot)
+
+def shadow(name, x, y, w, h=None, color='20,24,40', a=.35):
+    return create('ellipse', name, x, y, width=w, height=h or w * .2, color=f'radial(ellipse closest-side at 50% 50%, rgba({color},{a}), rgba({color},{a * .55}) 45%, rgba({color},0))')
+
+def specks(name, w, h, n=160, color='#3b2f2f', a=.12, seed=1):
+    R = random.Random(seed)
+    return group(name, [circ(f'{name}-{i}', R.uniform(0, w), R.uniform(0, h), R.uniform(.6, 2.2), color, opacity=round(a * R.uniform(.4, 1), 2)) for i in range(n)])
+
+def face(name, x, y, s, mood='happy', color='#2b2233', blush='#ff8a8a', blink=None):
+    """Eyes, mouth and cheeks, s wide. blink: times at which the eyes close. Swap moods by fading one face out and another in."""
+    N = []; e = .3 * s; add = lambda k: (N.append(k), k)[1]
+    arc = lambda n, cx, cy, w, h, sw: add(path(n, [(cx - w / 2 + w * i / 16, cy + h * (1 - (i / 8 - 1) ** 2)) for i in range(17)], None, color, sw, False, strokeCap='round'))
+    for k, q in (('l', -1), ('r', 1)):
+        ex = x + q * e
+        if mood in ('happy', 'sad', 'wow', 'shy'):
+            r = s * (.12 if mood == 'wow' else .1); look = -.03 * s if mood == 'shy' else 0
+            add(create('ellipse', f'{name}-eye-{k}', ex, y, width=1.7 * r, height=2.1 * r, color=color))
+            add(circ(f'{name}-glint-{k}', ex + .3 * r + look, y - .4 * r, .33 * r, '#ffffff'))
+            for t in blink or []: kf(f'{name}-eye-{k}', [t, t + .07, t + .13, t + .2], scaleY=[1, .08, .08, 1]); kf(f'{name}-glint-{k}', [t, t + .05, t + .15, t + .2], opacity=[1, 0, 0, 1])
+        else: arc(f'{name}-eye-{k}', ex, y, .2 * s, -.09 * s if mood == 'joy' else .07 * s, .045 * s)
+        if mood == 'sad': add(path(f'{name}-brow-{k}', [(ex - q * .09 * s, y - .24 * s), (ex + q * .1 * s, y - .16 * s)], None, color, .035 * s, False, strokeCap='round'))
+        if mood in ('happy', 'joy', 'shy'): add(create('ellipse', f'{name}-cheek-{k}', x + q * .43 * s, y + .19 * s, width=.2 * s, height=.12 * s, color=blush, opacity=.6 if mood != 'shy' else .85))
+    my = y + .22 * s
+    if mood == 'wow': add(create('ellipse', f'{name}-mouth', x, my + .05 * s, width=.13 * s, height=.18 * s, color=color))
+    elif mood == 'joy': add(path(f'{name}-mouth', [(x - .15 * s, my)] + [(x + .15 * s * math.cos(a), my + .19 * s * math.sin(a)) for a in [math.pi * i / 16 for i in range(17)]], color))
+    else: arc(f'{name}-mouth', x, my + (.07 * s if mood == 'sad' else 0), (.14 if mood in ('shy', 'sleepy') else .24) * s, (-.07 if mood == 'sad' else .08) * s, .045 * s)
+    return group(name, N)
 
 def save(file='scene.batch.json'):
     with open(file, 'w') as f: json.dump(ops, f, separators=(',', ':'))
