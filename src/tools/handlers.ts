@@ -204,7 +204,7 @@ import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
-import { groupProblems, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
+import { groupProblems, compactExportLint, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
 import { join, extname, resolve, isAbsolute } from 'node:path';
@@ -1517,8 +1517,12 @@ async function finalizeSavedExportOutputs(
   resolvedSheetTarget: string | null,
   options: HandlerOptions,
 ): Promise<CallToolResult> {
-  if (res.isError || !res.structuredContent || typeof res.structuredContent !== 'object') {
-    return res;
+  if (res.isError) return res;
+  if (!res.structuredContent || typeof res.structuredContent !== 'object') {
+    // Too large for a structured copy. The file was still asked for under a name, and with a sheet.
+    const said = res.content?.[0]?.type === 'text' ? /^File: ([^\n]+)$/m.exec((res.content[0] as TextContent).text)?.[1] : undefined;
+    if (!said) return res;
+    res.structuredContent = { success: true, ...(input.format !== undefined ? { format: input.format } : {}), filePath: said, textOnly: ['the full result'] };
   }
   const sc = res.structuredContent as Record<string, unknown>;
   let filePath = typeof sc.filePath === 'string' ? sc.filePath : null;
@@ -2008,7 +2012,8 @@ export function correctBitrateClaim(exportResult: unknown): void {
 export function lintLines(exportResult: unknown): string {
   const w = (exportResult as { lintWarnings?: unknown } | null)?.lintWarnings;
   if (!Array.isArray(w) || !w.length) return '';
-  return w.map((x) => `LINT: ${String((x as { message?: unknown })?.message ?? (x as { code?: unknown })?.code ?? 'scene lint warning')}\n`).join('');
+  // An entry for several items (compactLint) is in the result below; here each kind is said once.
+  return w.filter((x) => typeof (x as { more?: unknown })?.more !== 'number').map((x) => `LINT: ${String((x as { message?: unknown })?.message ?? (x as { code?: unknown })?.code ?? 'scene lint warning')}\n`).join('');
 }
 
 /**
@@ -5952,12 +5957,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               const px = Array.isArray(op.position) ? Number(op.position[0]) : Number(op.position.x);
               const py = Array.isArray(op.position) ? Number(op.position[1]) : Number(op.position.y);
               if (Number.isFinite(px) && Number.isFinite(py) && (px < 0 || py < 0 || px > cw || py > ch)) {
-                oobItems.push(`op[${idx}] ${op.itemType || 'item'} at (${px},${py})`);
+                oobItems.push(`op[${idx}] ${op.itemType || 'item'} at (${Math.round(px)},${Math.round(py)})`);
               }
             }
           });
           if (oobItems.length > 0) {
-            boundsWarning = `${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.join(', ')}. Items may be clipped or invisible.`;
+            boundsWarning = `${oobItems.length} item(s) positioned outside canvas bounds (${cw}x${ch}): ${oobItems.slice(0, 5).join(', ')}${oobItems.length > 5 ? ` and ${oobItems.length - 5} more` : ''}. Items may be clipped or invisible.`;
           }
         }
 
@@ -7218,6 +7223,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
+            if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
             const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
@@ -7320,6 +7326,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 : []),
             ];
             const exportOccNotice = buildOcclusionNotice(exportOccSources);
+            if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
             const cleanResult = {
               ...exportResult,
               data: undefined,
