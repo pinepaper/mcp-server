@@ -47,6 +47,19 @@ describe('a contact sheet without FFmpeg', () => {
     expect(readFileSync(join(dir, 'a.png'), 'utf8')).toBe('sheet-bytes');
     expect(ran[1]).toContain('[0.5,1.8,3.1,4.4,5.7,7,8.3,9.5]');
   });
+  it('too large to send as it is, comes back as a small copy too', async () => {
+    const big = Buffer.alloc(1_600_000, 7).toString('base64');
+    const ran: string[] = [];
+    const browserController = { connected: true, executeCode: async (code: string) => {
+      ran.push(code);
+      const jpeg = code.includes('image/jpeg');
+      return { success: true, result: code.includes('sceneChain') ? { scenes: 0, size: { width: 1080, height: 1920 } } : { success: true, dataUrl: jpeg ? 'data:image/jpeg;base64,c21hbGw=' : `data:image/png;base64,${big}` } };
+    } };
+    const out = await createExportContactSheet(join(dir, 'a.mp4'), join(dir, 'a.png'), 10, { browserController } as never);
+    expect(out).toEqual({ ok: true, sheetPath: join(dir, 'a.png'), from: 'scene', small: 'c21hbGw=' });
+    expect(readFileSync(join(dir, 'a.png')).length).toBe(1_600_000);
+    expect(ran[1]).toContain('tileW = 300');
+  });
   it('a film of several scenes is not drawn from one of them', async () => {
     const { ran, out } = run(3, { success: true, dataUrl: `data:image/png;base64,${PNG}` });
     expect((await out).ok).toBe(false);

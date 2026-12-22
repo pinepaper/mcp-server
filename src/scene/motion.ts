@@ -64,6 +64,7 @@ export const easing = (v: unknown, fallback: string): ((u: number) => number) =>
 /** Verb → [how long it takes, or 0 when it goes on until the end]. */
 export const VERBS: Record<string, number> = {
   pop: 0.5,
+  slam: 0.24,
   rise: 0.7,
   drop: 0.7,
   slide: 0.7,
@@ -99,6 +100,8 @@ const ALIAS: Record<string, string> = {
   fadein: 'fade',
   enter: 'pop',
   popin: 'pop',
+  stamp: 'slam',
+  punch: 'slam',
   fadeout: 'out',
   disappear: 'out',
   hide: 'out',
@@ -157,7 +160,7 @@ export function verbName(v: unknown): string | null {
     .replace(/[^a-z]/g, '');
   return k in VERBS ? k : (ALIAS[k] ?? null);
 }
-export const ENTERS = new Set(['pop', 'rise', 'drop', 'slide', 'fade', 'grow', 'draw']);
+export const ENTERS = new Set(['pop', 'slam', 'rise', 'drop', 'slide', 'fade', 'grow', 'draw']);
 
 const n = (v: unknown, f: number): number => {
   const x = Number(v);
@@ -215,13 +218,23 @@ export function stateAt(steps: Step[], f: Frame, t: number, moved: P = [0, 0]): 
         scale(v, v, f.centre);
         break;
       }
+      case 'slam': {
+        // Comes in from nearer the eye, never so near that the frame cuts it.
+        if (!on && first) a = 0;
+        const near = clamp((0.97 * f.W) / (f.w || 1), 1, n(o.by, 1.35)),
+          v = on ? mix(near, 1, easing(o.ease, 'out')(u)) : 1;
+        if (on) a *= clamp(u * 4 + 0.25);
+        scale(v, v, f.centre);
+        break;
+      }
       case 'fade':
         if (first || on) a *= u;
         break;
       case 'grow': {
         if (!on && first) a = 0;
         const v = easing(o.ease, s.d > 1.6 ? 'linear' : 'back')(u);
-        if (o.along === 'x') scale(on ? v : 0, 1, [f.centre[0] - f.w / 2, f.centre[1]]);
+        if (o.along === 'x' || (o.along === undefined && f.w > 5 * f.h))
+          scale(on ? v : 0, 1, [f.centre[0] - f.w / 2, f.centre[1]]);
         else scale(on ? mix(0.55, 1, v) : 0, on ? v : 0, f.base);
         break;
       }
