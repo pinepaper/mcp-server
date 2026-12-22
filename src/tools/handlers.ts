@@ -194,7 +194,7 @@ import {
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, CONTACT_SHEET_FRACTIONS, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
 import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
@@ -1469,11 +1469,43 @@ export async function loadBatchOperationsFile(
   return { error: `operationsFile "${rawPath}" must contain { "operations": [...] } or a JSON array of operations.` };
 }
 
+/**
+ * A video's contact sheet: from the file with FFmpeg when the host allows it, otherwise the same eight moments drawn
+ * by the studio page. The page's sheet shows the scene, not the encoded file, and `from` says which one it is. A film
+ * made of several scenes is not drawn this way: the page shows one scene at a time.
+ */
+export async function createExportContactSheet(
+  videoPath: string,
+  sheetPath: string,
+  durationSec: number,
+  options: HandlerOptions,
+): Promise<{ ok: true; sheetPath: string; from: 'file' | 'scene' } | { ok: false; reason: string }> {
+  const fromFile = await createVideoContactSheet(videoPath, sheetPath, durationSec);
+  if (fromFile.ok) return { ...fromFile, from: 'file' };
+  const controller = options.browserController || getBrowserController();
+  if (!controller.connected) return fromFile;
+  const input = CaptureFramesInputSchema.parse({
+    times: CONTACT_SHEET_FRACTIONS.map((f) => Number((f * durationSec).toFixed(3))),
+    sheet: { columns: 4, tileWidth: 400, format: 'png' },
+  });
+  try {
+    const chain = await controller.executeCode('(function () { const sm = app.sceneManager; return { scenes: sm && Array.isArray(sm.sceneChain) ? sm.sceneChain.length : 0 }; })();', false);
+    if (Number((chain.result as { scenes?: unknown } | undefined)?.scenes ?? 0) > 1) return fromFile;
+    const shot = await controller.executeCode(codeGenerator.generateCaptureSheet(input), false, { governorTimeoutMs: 60_000 });
+    const value = (shot.result ?? {}) as { success?: boolean; dataUrl?: string };
+    const png = typeof value.dataUrl === 'string' ? /^data:image\/png;base64,(.+)$/s.exec(value.dataUrl)?.[1] : undefined;
+    if (!shot.success || value.success === false || !png) return fromFile;
+    await writeFile(sheetPath, Buffer.from(png, 'base64'));
+    return { ok: true, sheetPath, from: 'scene' };
+  } catch { return fromFile; }
+}
+
 async function finalizeSavedExportOutputs(
   res: CallToolResult,
   input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
   resolvedOutTarget: string | null,
   resolvedSheetTarget: string | null,
+  options: HandlerOptions,
 ): Promise<CallToolResult> {
   if (res.isError || !res.structuredContent || typeof res.structuredContent !== 'object') {
     return res;
@@ -1501,12 +1533,13 @@ async function finalizeSavedExportOutputs(
     const targetSheet = resolvedSheetTarget || defaultContactSheetPath(filePath);
     const sheetOk = await confineExportWrite(targetSheet);
     if (!sheetOk.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `${changedText}\nNO CONTACT SHEET: ${sheetOk.error}` }] };
-    const vid = sc.video as { duration?: unknown } | undefined;
-    const dur = Number(vid?.duration ?? input.duration ?? 4);
-    const sheetRes = await createVideoContactSheet(filePath, targetSheet, Number.isFinite(dur) ? dur : 4);
+    const vid = sc.video as { duration?: unknown; encode?: { durationS?: unknown } } | undefined;
+    const dur = Number(vid?.duration ?? vid?.encode?.durationS ?? input.duration ?? 4);
+    const sheetRes = await createExportContactSheet(filePath, targetSheet, Number.isFinite(dur) && dur > 0 ? dur : 4, options);
     if (sheetRes.ok) {
       sc.contactSheetPath = sheetRes.sheetPath;
-      changedText += `\nContactSheet: ${sheetRes.sheetPath}`;
+      sc.contactSheetFrom = sheetRes.from;
+      changedText += `\nContactSheet: ${sheetRes.sheetPath}${sheetRes.from === 'scene' ? ' (drawn from the scene, not the encoded file)' : ''}`;
     } else {
       sc.contactSheetNote = sheetRes.reason;
       changedText += `\nContactSheet: skipped (${sheetRes.reason})`;
@@ -6330,6 +6363,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
                 ...(sc?.format !== undefined ? { format: sc.format } : {}),
                 ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
+                ...(sc?.contactSheetFrom !== undefined ? { contactSheetFrom: sc.contactSheetFrom } : {}),
                 ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
                 ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
                 ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length && (
@@ -6581,7 +6615,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
           resolvedSheetTarget = rs.fullPath;
         }
-        const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget);
+        const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget, options);
         const bgExecMode = options.executionMode ?? getExecutionMode();
         // Fast ~2s browser-native 2x2 preview contact sheet (skips full video encode)
         if ((input.format === 'sheet' || input.contactSheetOnly === true) && !input.estimateOnly) {
@@ -6605,7 +6639,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             return errorResult(ErrorCodes.EXECUTION_ERROR, sheetRun.error || sheetVal.error || 'Preview contact sheet capture failed', { code: sheetCode }, { toolName: 'pinepaper_agent_export' });
           }
           const saved = await saveExportToFile(sheetVal.dataUrl, 'png', 'sheet');
-          const moveTarget = resolvedOutTarget || resolvedSheetTarget;
+          // This is a PNG: it goes to the sheet's own name when one is given, and never onto a video's.
+          const moveTarget = resolvedSheetTarget
+            || (resolvedOutTarget && /\.(mp4|webm|gif|mov)$/i.test(resolvedOutTarget) ? defaultContactSheetPath(resolvedOutTarget) : resolvedOutTarget);
           const sheetRes: CallToolResult = {
             content: [
               { type: 'text' as const, text: `File: ${saved.filePath}\nPreviewSheet: 4 frames (${times.join(', ')}s) rendered in browser without video encode.` },
@@ -6621,7 +6657,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               ...(sheetVal.width && sheetVal.height ? { dimensions: { width: sheetVal.width, height: sheetVal.height } } : {}),
             },
           };
-          const out = await finalizeSavedExportOutputs(sheetRes, input, moveTarget, null);
+          const out = await finalizeSavedExportOutputs(sheetRes, input, moveTarget, null, options);
           const scOut = out.structuredContent as Record<string, unknown> | undefined;
           if (scOut && typeof scOut.filePath === 'string') {
             scOut.contactSheetPath = scOut.filePath;

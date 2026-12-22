@@ -148,7 +148,7 @@ const CREATE_SHADER_SHORTHAND_MAP: Readonly<Record<string, { shader: string; sha
 const FLAT_CREATE_PROP_KEYS = new Set([
   'width', 'height', 'radius', 'radius1', 'radius2', 'points', 'sides',
   'color', 'fill', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
-  'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset',
+  'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset', 'shadowOffsetX', 'shadowOffsetY',
   'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
   'anchor', 'pivot', 'zIndex', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
   'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'scaling', 'visible', 'trimStart', 'trimEnd', 'trimOffset',

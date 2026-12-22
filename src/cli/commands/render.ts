@@ -5,9 +5,9 @@
 
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from '../../utils/fs.js';
 import { basename, dirname, resolve } from 'node:path';
-import { createVideoContactSheet, sha256OfFile } from '../../tools/export-file-receipt.js';
+import { sha256OfFile } from '../../tools/export-file-receipt.js';
 import { buildOcclusionNotice } from '../../tools/scene-geometry-lint.js';
-import { handleToolCall } from '../../tools/handlers.js';
+import { createExportContactSheet, handleToolCall } from '../../tools/handlers.js';
 import { boolFlag, numFlag, strFlag } from '../args.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
 import { emitJson, extractToolJson, failWith, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
@@ -381,7 +381,7 @@ export const renderCommand: CliCommand = {
         let contactSheetPath: string | undefined = format === 'sheet' ? finalPath : undefined;
         let contactSheetWarning: string | undefined;
         if (desiredSheet && (format === 'mp4' || format === 'webm' || format === 'gif')) {
-          const sheetRes = await createVideoContactSheet(finalPath, desiredSheet, duration ?? 4);
+          const sheetRes = await createExportContactSheet(finalPath, resolve(desiredSheet), duration ?? 4, handlerOpts);
           if (sheetRes.ok) contactSheetPath = sheetRes.sheetPath;
           else contactSheetWarning = sheetRes.reason;
         }
