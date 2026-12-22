@@ -173,6 +173,11 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
       delete props.borderRadius;
       renamed.push(`${atPath}.borderRadius → cornerRadius`);
       changed = true;
+    } else if (props.borderRadius !== undefined) {
+      // Both names for one setting: the studio's own wins, and the batch is not refused over it.
+      renamed.push(`${atPath}.borderRadius → cornerRadius (both given: cornerRadius is used)`);
+      delete props.borderRadius;
+      changed = true;
     }
     if (props.justify !== undefined && props.justification === undefined) {
       if (typeof props.justify === 'string' && props.justify.trim()) {

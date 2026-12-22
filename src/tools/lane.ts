@@ -54,13 +54,13 @@ pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit 
 Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; filled bodies; blur light, shadow and far planes; text only if asked.`;
 
 export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in few round-trips. Do NOT substitute standalone HTML/React/CSS pages.
-1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches, package-path searches. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), relations, counters, shaders, filters, and rigging natively.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} — the reply shows an 8-frame sheet of the video; no separate clear_canvas, agent_export or ffmpeg.
-3. result.export has checked the file; check the sheet in that reply, do not Read or export another. If nothing is cut off, hidden, colliding, unreadable or missing, reply now; no export for taste.
-Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane. Fonts need no tool: any Google Fonts family named in fontFamily loads itself.
-Parts that depend on each other: state it as relations and the studio solves every frame; do not write a solver or bake keyframes. Move the driver (KF, orbits, time_expression), then:
+1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches. NEVER load render_hook/execute_custom_code: batch_execute has keyframes (incl. segments morphs), relations, counters, shaders, filters, rigging.
+2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}}; no separate clear_canvas, agent_export or ffmpeg.
+3. result.export has checked the file; the reply shows an 8-frame sheet: check it, do not Read or export another. If nothing is cut off, hidden, colliding, unreadable or missing, reply now.
+Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed. Fonts need no tool: any Google Fonts family named in fontFamily loads itself.
+Dependent parts: relations, solved every frame. Move the driver, then:
 {"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar joined to both; lamp to performer, thickness [18,190], fading gradient, blendMode screen: a following spotlight)
-{"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one to each neighbour = a hinge; it bends to the side it is created on)
+{"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one per neighbour = a hinge)
 Also attached_to({offset:{x,y},inherit_rotation:true}), is_midpoint_of({other}), lies_on_line({other,t}), points_at, follows, driven_by.
 Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft, first time: subject 50-75% of the frame height, nothing cut off, details bold enough at 480 px; a scene gets far planes, 2-3 fitting props, small things moving; type, app and data pieces a quiet ground, one accent, strong labels of 20+ px; continuous motion; grounded subjects; filled bodies; light, shadow and far planes have soft edges (add_filter blur, namePattern for many); text only if the brief asks; stacked text lines: centres at least 0.6 x (fontSize above + fontSize below) apart.`;
 

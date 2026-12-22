@@ -3100,7 +3100,7 @@ export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   play_timeline: ['action', 'duration', 'loop', 'time'],
   relation: ['relationOptions', 'relationType', 'sourceId', 'targetId', 'update'],
   delete: ['itemId'],
-  group: ['groupName', 'itemIds', 'properties'],
+  group: ['groupName', 'itemIds', 'pivot', 'properties'],
   set_background: ['backgroundColor', 'color', 'properties'],
   execute_generator: ['generatorName', 'generatorParams', 'generatorRegion'],
   set_canvas_size: ['height', 'preset', 'width'],
