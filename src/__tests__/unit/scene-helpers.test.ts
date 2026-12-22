@@ -33,6 +33,8 @@ describe('scene helpers', () => {
       'cloud("c",300,200,200);drop("d",100,100,50);shadow("s",300,400,120);rays("s2",320,180,400,"#ffeeaa",12);grain()',
       'for m in ["happy","joy","shy","sad","wow","sleepy"]: face("f-"+m,300,300,100,m,blink=[1])',
       'save()',
+      // The outline's two ends round either way, so most widths once failed.
+      'for w in range(20,900): cloud("w",150,120,w); cloud("w",1150,95.5,w)',
     ].join('\n')], { cwd: dir, encoding: 'utf8' });
     expect(run.stderr).toBe('');
     const operations = JSON.parse(readFileSync(join(dir, 'scene.batch.json'), 'utf8')) as Array<Record<string, any>>;
