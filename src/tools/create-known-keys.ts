@@ -9,6 +9,12 @@
  */
 import { ACCEPTED_CREATE_PARAMS, NORMALIZE_PARAM_READS } from './shape-params.js';
 
+/**
+ * Keys create applies itself, and reports as ignored when the value is not usable, so they stay out of CREATE_KNOWN_KEYS.
+ * The typo preflight reads both: shadowOffsetY is close to shadowOffset and is not a misspelling of it.
+ */
+export const CREATE_APPLIED_KEYS: ReadonlySet<string> = new Set(['shadowOffsetX', 'shadowOffsetY']);
+
 export const CREATE_KNOWN_KEYS: ReadonlySet<string> = new Set([
   ...ACCEPTED_CREATE_PARAMS,
   ...NORMALIZE_PARAM_READS,
