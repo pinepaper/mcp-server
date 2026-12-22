@@ -6,6 +6,8 @@
  * before N items exist fails in the Studio at run time; this finds it without a browser, in the Studio's words.
  */
 
+import { relationOptionItemRefs } from '../types/code-generator.js';
+
 export interface BadItemRef {
   /** Path of the field, e.g. `operations[3].itemId`. */
   path: string;
@@ -23,6 +25,7 @@ function whole(v: unknown, fallback: number): number {
 function slotsMade(op: Record<string, unknown>): number {
   switch (op.type) {
     case 'create':
+    case 'link':
     case 'group':
     case 'import_image':
     case 'import_svg':
@@ -46,9 +49,10 @@ function slotsMade(op: Record<string, unknown>): number {
 /** [path suffix, value] of every field of an op that names an item, so a `$N` in it can be checked. */
 function itemRefFields(op: Record<string, unknown>): Array<[string, unknown]> {
   const out: Array<[string, unknown]> = [];
-  for (const key of ['itemId', 'sourceId', 'targetId', 'targetItemId']) {
+  for (const key of op.type === 'link' ? ['from', 'to'] : ['itemId', 'sourceId', 'targetId', 'targetItemId']) {
     if (op[key] !== undefined) out.push([key, op[key]]);
   }
+  relationOptionItemRefs(op.relationType, op.relationOptions).forEach(([k, v]) => out.push([`relationOptions.${k}`, v]));
   if (Array.isArray(op.itemIds)) op.itemIds.forEach((v, i) => out.push([`itemIds[${i}]`, v]));
   if (op.type === 'timeline' && Array.isArray(op.tweens)) {
     op.tweens.forEach((tw, ti) => {

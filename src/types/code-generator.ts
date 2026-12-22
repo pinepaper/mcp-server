@@ -2746,7 +2746,7 @@ function generateAddRelationCode(
         + bad.filter(function(id) { return app._isKnownRelationEndpoint(norm(id + '_torso')); }).map(function(id) { return ' ' + JSON.stringify(id) + ' is the id of a stick figure, which is the prefix of its parts: relate to a part, such as ' + JSON.stringify(id + '_torso') + ' or ' + JSON.stringify(id + '_head') + '.'; }).join('') };
     }
   }
-  const __params = ${JSON.stringify(params, null, 2)};
+  const __params = ${relationItemOptionKeys(relationType, params).length ? relationOptionsJs(relationType, params, (r) => `${ITEM_REF_ID_JS}(${jsLiteral(r)})`) : JSON.stringify(params, null, 2)};
   ${eventNameResolveJs(relationType, '__params')}
   const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
   if (!success) {
@@ -4775,6 +4775,55 @@ ${itemSettersApplyJs(s, '__sid', '__res')}
  * the raw splice it replaces put `$1);…;(` straight into the snippet, and an id
  * with a quote in it broke the batch's syntax.
  */
+/**
+ * RELATION OPTIONS THAT NAME ITEMS. A geometric relation reads its further points from its own params, by registry id:
+ * is_midpoint_of and lies_on_line `other`, is_circumcenter_of `other1` and `other2`, is_centroid_of `others`. The
+ * studio skips the relation on a frame where one does not resolve, so a `$N` or a name passed through as written
+ * bound, reported success and never moved the item. getItemById takes a name as well as an id, so finding the item is
+ * not enough: what is stored is the id the item is registered under.
+ */
+const RELATION_ITEM_OPTIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  is_midpoint_of: ['other'],
+  lies_on_line: ['other'],
+  is_circumcenter_of: ['other1', 'other2'],
+  is_centroid_of: ['others'],
+});
+
+/** [option, reference] of every item a relation op names inside relationOptions. */
+export function relationOptionItemRefs(relationType: unknown, options: unknown): Array<[string, unknown]> {
+  const keys = Object.hasOwn(RELATION_ITEM_OPTIONS, String(relationType)) ? RELATION_ITEM_OPTIONS[String(relationType)] : [];
+  if (!options || typeof options !== 'object') return [];
+  return keys.flatMap((k): Array<[string, unknown]> => {
+    const v = (options as Record<string, unknown>)[k];
+    if (v === undefined || v === null) return [];
+    return Array.isArray(v) ? v.map((x, i): [string, unknown] => [`${k}[${i}]`, x]) : [[k, v]];
+  });
+}
+
+/** Why a geometric relation could not hold: a further point it needs was never named, so the studio would skip it every frame. */
+export function relationMissingItemProblem(relationType: unknown, options: unknown): string | null {
+  const keys = Object.hasOwn(RELATION_ITEM_OPTIONS, String(relationType)) ? RELATION_ITEM_OPTIONS[String(relationType)] : [];
+  const o = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>;
+  const missing = keys.filter((k) => o[k] === undefined || o[k] === null || o[k] === '' || (Array.isArray(o[k]) && !(o[k] as unknown[]).length));
+  return missing.length ? `${missing.join(' and ')} must name the relation's other item${missing.length > 1 ? 's' : ''}; the target is only the first point` : null;
+}
+
+/** The options of this relation that name items and were given. */
+function relationItemOptionKeys(relationType: unknown, options: Record<string, unknown>): string[] {
+  return (Object.hasOwn(RELATION_ITEM_OPTIONS, String(relationType)) ? RELATION_ITEM_OPTIONS[String(relationType)] : [])
+    .filter((k) => options?.[k] !== undefined && options[k] !== null);
+}
+
+/** relationOptions as a JS expression, with the options that name items resolved to ids in the page. */
+function relationOptionsJs(relationType: unknown, options: Record<string, unknown>, ref: (raw: string) => string = batchRef): string {
+  const json = JSON.stringify(options);
+  const keys = relationItemOptionKeys(relationType, options);
+  if (!keys.length) return json;
+  const must = (v: unknown) => `__must(${ref(String(v))})`;
+  const fields = keys.map((k) => `${JSON.stringify(k)}: ${Array.isArray(options[k]) ? `[${(options[k] as unknown[]).map(must).join(', ')}]` : must(options[k])}`);
+  return `((__must) => Object.assign(${json}, { ${fields.join(', ')} }))((__r) => { const __i = app.getItemById(__r); if (!__i) throw new Error(${jsLiteral(`${String(relationType)}: no item is named or numbered `)} + __r); return (__i.data && (__i.data.registryId || __i.data.id)) || __r; })`;
+}
+
 export function batchRef(raw: string | undefined): string {
   if (typeof raw === 'string' && /^\$\d+$/.test(raw)) return `__ref(${raw.slice(1)})`;
   const s = String(raw);
@@ -5513,7 +5562,8 @@ export class PinePaperCodeGenerator {
     }
 
     {
-      const problem = relationSpecProblem(validated.relationType, validated.params, validated.targetId);
+      const problem = relationSpecProblem(validated.relationType, validated.params, validated.targetId)
+        ?? relationMissingItemProblem(validated.relationType, validated.params);
       if (problem) return `(function() { return { success: false, relationType: ${jsLiteral(validated.relationType)}, error: ${jsLiteral(problem)} }; })();`;
     }
 
@@ -7289,7 +7339,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const timelines = compileBatchTimelines(operations as never);
     const isNamedRef = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && !/^\$\d+$/.test(v) && !/^item_\d+$/.test(v) && v !== 'camera' && !v.includes('*');
     const hasNamedRef = (operations as Array<Record<string, unknown>>).some((o) => {
-      if (isNamedRef(o.itemId) || (o.type !== 'pattern' && isNamedRef(o.id)) || isNamedRef(o.sourceId) || isNamedRef(o.targetId) || isNamedRef(o.targetItemId) || (Array.isArray(o.itemIds) && o.itemIds.some(isNamedRef))) return true;
+      if (isNamedRef(o.itemId) || (o.type !== 'pattern' && isNamedRef(o.id)) || isNamedRef(o.sourceId) || isNamedRef(o.targetId) || isNamedRef(o.targetItemId) || relationOptionItemRefs(o.relationType, o.relationOptions).some(([, v]) => isNamedRef(v)) || (Array.isArray(o.itemIds) && o.itemIds.some(isNamedRef))) return true;
       if (o.type === 'pattern' && o.members) {
         if (Array.isArray(o.members) && o.members.some(isNamedRef)) return true;
         if (typeof o.members === 'object' && !Array.isArray(o.members)) {
@@ -7728,8 +7778,9 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
               : [k, v]
           )))
           : (op.relationOptions || {});
-        const relOpts = JSON.stringify(resolvedRelOpts);
-        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId);
+        const relOpts = relationOptionsJs(op.relationType, resolvedRelOpts as Record<string, unknown>);
+        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId)
+          ?? (op.update === true ? null : relationMissingItemProblem(op.relationType, op.relationOptions));
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
         const stepGuard = (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
