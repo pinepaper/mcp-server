@@ -320,6 +320,8 @@ const NAMES: Record<string, string> = {
   cream: '#f8edd3',
   ivory: '#fbf5e6',
   white: '#fbfbf8',
+  ice: '#d9f1fb',
+  snow: '#f7fbfe',
   silver: '#c3c8cf',
   grey: '#8d939c',
   gray: '#8d939c',

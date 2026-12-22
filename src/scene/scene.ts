@@ -209,7 +209,9 @@ export function buildScene(given: Rec, index = 0): SceneResult {
   );
 
   // ---- camera: where it looks and how close, as one matrix per depth
-  const centreOf = new Map<string, (t: number) => P>();
+  const centreOf = new Map<string, (t: number) => P>(),
+    /** The top of a person's head: a close-up may lose the feet, never the face. */
+    crownOf = new Map<string, (t: number) => P>();
   const shots = (Array.isArray(op.camera) ? op.camera : [])
     .map((c) => (Array.isArray(c) ? c : [0, c]))
     .map((c) => ({
@@ -236,10 +238,14 @@ export function buildScene(given: Rec, index = 0): SceneResult {
         B = shots[Math.min(shots.length - 1, i)]!,
         q = B.cut || A === B ? 0 : clamp((t - A.t) / (B.t - A.t || 1)),
         v = q * q * (3 - 2 * q),
-        p = (s: typeof A): P =>
-          typeof s.on === 'string'
-            ? (centreOf.get(s.on)?.(t) ?? [W / 2, H / 2])
-            : [share(num((s.on as unknown[])[0], 0.5), W), share(num((s.on as unknown[])[1], 0.5), H)];
+        p = (s: typeof A): P => {
+          if (typeof s.on === 'string') {
+            const c = centreOf.get(s.on)?.(t) ?? [W / 2, H / 2],
+              crown = crownOf.get(s.on)?.(t);
+            return crown ? [c[0], Math.min(c[1], crown[1] + (0.74 * H) / 2 / s.z)] : [c[0], c[1]];
+          }
+          return [share(num((s.on as unknown[])[0], 0.5), W), share(num((s.on as unknown[])[1], 0.5), H)];
+        };
       const a = p(A),
         b = p(B);
       z = mix(A.z, B.z, v);
@@ -1187,6 +1193,7 @@ export function buildScene(given: Rec, index = 0): SceneResult {
         depth,
       };
       centreOf.set(name, (t) => at(J(t).m, [0, -0.55]));
+      crownOf.set(name, (t) => at(J(t).m, [0, -1]));
       if (isRec(th.holds)) {
         const n = `${name}-prop`;
         spec.set(n, { ...th.holds, held: name });
@@ -2083,8 +2090,8 @@ export function buildScene(given: Rec, index = 0): SceneResult {
   };
   for (let i = 0; i < order.length; i++) make(order[i]!);
   if (pal.bad.size)
-    wrong.push(
-      `colour ${[...pal.bad].map((c) => `"${c}"`).join(', ')} not known; use a hex, a common colour name, or main second accent light ink ground sky skin wood metal, with + lighter or - darker`,
+    notes.push(
+      `colour ${[...pal.bad].map((c) => `"${c}"`).join(', ')} not known, so the nearest of the scene's own was used; it takes a hex, a common colour name, or main second accent light ink ground sky skin wood metal, with + lighter or - darker`,
     );
   if (wrong.length) throw new SceneError(`${tag}: ${[...new Set(wrong)].slice(0, 12).join('. ')}.`);
   const flush = (n: string): void => {
