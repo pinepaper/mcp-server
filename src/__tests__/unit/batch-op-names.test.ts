@@ -12,6 +12,15 @@ const norm = (operations: unknown[]) => normalizeBatchOperationNames({ operation
 const ops = (r: { args: Record<string, unknown> }) => r.args.operations as Array<Record<string, unknown>>;
 
 describe('standalone names are read on batch ops', () => {
+  it('borderRadius is cornerRadius, in properties or on the op, and never replaces one that was given', () => {
+    const r = norm([
+      { type: 'create', itemType: 'rectangle', properties: { width: 9, height: 9, borderRadius: 4 } },
+      { type: 'create', itemType: 'rectangle', width: 9, height: 9, borderRadius: 5 },
+      { type: 'create', itemType: 'rectangle', properties: { width: 9, height: 9, borderRadius: 4, cornerRadius: 2 } },
+    ]);
+    expect(ops(r).map((o) => (o.properties as Record<string, unknown>).cornerRadius)).toEqual([4, 5, 2]);
+    expect(r.renamed.filter((n) => n.includes('borderRadius → cornerRadius')).length).toBe(2);
+  });
   it('relation params → relationOptions; effect params → effectParams; generator params / region; mask preset / options', () => {
     const r = norm([
       { type: 'relation', sourceId: 'a', targetId: 'b', relationType: 'orbits', params: { radius: 3 } },
