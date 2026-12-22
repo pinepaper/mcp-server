@@ -4,6 +4,9 @@
  * Held to MAX_SERVED_TEXT like a tool description: the general text ran past it, and what was cut was its end, the
  * order of work and the export step. So the order of work now comes before the door table, the longest part.
  */
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { securityBoundaryNotice } from '../utils/capabilities.js';
 import { CHOOSE_THE_DOOR } from './definitions.js';
 import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, MINIMAL_INSTRUCTIONS, STARTER_INSTRUCTIONS } from './lane.js';
@@ -29,7 +32,19 @@ const BY_TOOLKIT: Partial<Record<ToolkitProfile, string>> = {
   starter: STARTER_INSTRUCTIONS,
 };
 
+/**
+ * Agents that script a scene typed the same dozen functions each time, close to a third of the script. They ship as one
+ * file; this says where it is and what is in it, in place of typing them. Said only when the file is there.
+ */
+export function sceneHelpersNote(dir: string = join(dirname(fileURLToPath(import.meta.url)), '..', 'helpers')): string {
+  if (!existsSync(join(dir, 'pp.py'))) return '';
+  return `
+Scene script in Python: start with import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import * and do not define these again or read the file. x,y=centre; **p=any item property; pts=[(x,y)..].
+canvas(w,h,bg) rect(name,x,y,w,h,color,**p) circ(name,x,y,r,color,**p) text(name,x,y,s,size,color,**p) create(itemType,name,x,y,**p) path(name,pts,fill,stroke,sw,closed=True,smooth=False,**p) group(name,items,pivot) kf(name,times,easing="linear",**{prop:values}) fade(name,t,d) T=frames(duration,step) morph(name,fn(t)->pts,T,fill,**p) op(type,**fields) for any other op, save() last.
+Points: ell(cx,cy,rx,ry,n,rot) spline(pts,n,closed) limb(a,b,w0,w1). ease(t0,t1,t)=0..1, lerp(a,b,u). math, json, ops are there.`;
+}
+
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */
 export function serverInstructions(toolkit: ToolkitProfile): string {
-  return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
+  return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}${toolkit === 'minimal' ? sceneHelpersNote() : ''}`;
 }
