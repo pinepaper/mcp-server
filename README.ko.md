@@ -19,7 +19,7 @@
 
 PinePaper MCP Server를 사용하면 AI 어시스턴트가 MCP를 통해 [PinePaper Studio](https://pinepaper.studio)에서 그래픽과 모션 비디오를 제작, 미리보기 및 렌더링할 수 있습니다. MCP 툴 호출을 지원하는 모든 AI 클라이언트(Claude, GPT, Gemini, Codex, Cursor, 로컬 모델 등)에서 동작합니다.
 
-드로잉, 애니메이션, 다이어그램, 지도, 3D, 물리 시뮬레이션, 이미지 편집, 데이터 시각화 및 내보내기 전반에 걸쳐 **184개의 툴**을 제공합니다:
+드로잉, 애니메이션, 다이어그램, 지도, 3D, 물리 시뮬레이션, 이미지 편집, 데이터 시각화 및 내보내기 전반에 걸쳐 **188개의 툴**을 제공합니다:
 
 - **벡터 도형, 타이포그래피 및 공예 패턴**: 기하학 프리미티브, 레터 콜라주, 텍스타일 직조, 사시코(Sashiko) 스티치, 매듭 문양, 브랜드 키트
 - **선언형 애니메이션 및 타임라인**: 동작 관계(`orbits`, `follows`, `morphs_to`), 키프레임, 스태거(Stagger) 연출
@@ -85,6 +85,6 @@ AI에게 다음과 같이 요청해 보세요:
 
 ## 더 보기
 
-전체 184개 툴 레퍼런스, 툴킷 토큰 가이드, 동작 관계 카탈로그는 [English README](README.md)를 참고하세요. 에이전트 워크플로우에는 `pinepaper://docs/agent-guide` 또는 `skills/`를 읽어보세요.
+전체 188개 툴 레퍼런스, 툴킷 토큰 가이드, 동작 관계 카탈로그는 [English README](README.md)를 참고하세요. 에이전트 워크플로우에는 `pinepaper://docs/agent-guide` 또는 `skills/`를 읽어보세요.
 
 MIT 라이선스 · [pinepaper.studio](https://pinepaper.studio)
