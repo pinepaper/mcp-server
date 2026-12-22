@@ -7,6 +7,7 @@ import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AgentBatchOperationSchema } from '../../types/schemas.js';
+import { buildScene } from '../../scene/scene.js';
 import { BATCH_OP_HIDDEN, BATCH_OP_READS, batchOpIgnoredPaths } from '../../tools/handlers.js';
 
 const root = join(import.meta.dir, '..', '..');
@@ -51,12 +52,17 @@ describe('batch op keys', () => {
     const cases = [...gen.slice(sw, end).matchAll(/\n      case '([a-z_]+)':/g)].map((m) => ({ name: m[1], at: sw + (m.index ?? 0) }));
     const OP_READ = /\b(?:op|anyOp|o)\.([a-zA-Z_]+)|\(op as [^)]*\)\.([a-zA-Z_]+)/g;
     for (const [type, listed] of Object.entries(BATCH_OP_READS)) {
+      if (type === 'scene') continue; // written out before the generator runs; it refuses a key it does not read (next test)
       const i = cases.findIndex((c) => c.name === type);
       expect(i, type).toBeGreaterThanOrEqual(0);
       const body = gen.slice(cases[i].at, i + 1 < cases.length ? cases[i + 1].at : end);
       const reads = new Set([...body.matchAll(OP_READ)].map((m) => m[1] ?? m[2]));
       expect([...reads].filter((k) => k !== 'type').sort(), type).toEqual([...listed].sort());
     }
+  });
+
+  it('a scene refuses a key it does not read, by name', () => {
+    expect(() => buildScene({ type: 'scene', things: [{ text: 'Hi' }], colourz: ['red'] })).toThrow(/colourz/);
   });
 
   it('a key another op type reads is no longer taken as read', () => {

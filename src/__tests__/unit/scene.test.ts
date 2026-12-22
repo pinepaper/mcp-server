@@ -3,7 +3,10 @@ import { describe, expect, it } from 'bun:test';
 import { MINIMAL_INSTRUCTIONS } from '../../tools/lane.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { expandBatchMacros } from '../../tools/batch-macros.js';
-import { buildScene, expandSceneArgs, SceneError } from '../../scene/scene.js';
+import { batchOpIgnoredPaths } from '../../tools/handlers.js';
+import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
+import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { buildScene, expandSceneArgs, SceneError, sceneTiming } from '../../scene/scene.js';
 
 type Rec = Record<string, unknown>;
 const scene = (things: Rec[], more: Rec = {}): Rec => ({ type: 'scene', size: [1280, 720], seconds: 4, colours: ['rust', 'navy', 'cream'], place: 'plain', things, ...more });
@@ -45,6 +48,11 @@ describe('scene', () => {
     expect(said).toContain('yodel');
   });
 
+  it('takes a path written with the word path before it', () => {
+    const draw = (d: string) => buildScene(scene([{ name: 'a', at: 0.5, h: 0.2, draw: d }])).ops;
+    expect(draw('path M0 0 L40 0 L40 30 Z rust part=lid; circle 9 9 4')).toEqual(draw('M0 0 L40 0 L40 30 Z rust part=lid; circle 9 9 4'));
+  });
+
   it('puts a thing on a named bar, above its value', () => {
     const { ops } = buildScene(scene([
       { chart: 'bars', data: [4, 9], labels: ['Low', 'High'], at: [0.5, 0.6], w: 0.7, h: 0.6 },
@@ -73,5 +81,19 @@ describe('scene', () => {
   it('expands wherever macros do', () => {
     const out = expandBatchMacros([scene([{ text: 'Hi', at: 'top' }])] as never) as unknown;
     expect(JSON.stringify(out)).not.toContain('"type":"scene"');
+  });
+
+  it('is a published operation whose own fields are not called ignored', () => {
+    const op = scene([{ text: 'Hi', at: 'top' }]);
+    expect(AgentBatchExecuteInputSchema.safeParse({ operations: [op] }).success).toBe(true);
+    expect(batchOpIgnoredPaths({ operations: [op] })).toEqual([]);
+    const tool = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_agent_batch_execute')!;
+    expect(JSON.stringify(tool.inputSchema)).toContain('"scene"');
+    expect(tool.description).toContain('SCENE={');
+  });
+
+  it('tells a renderer how long it lasts', () => {
+    expect(sceneTiming([{ type: 'create' }, scene([], { fps: 24 })])).toEqual({ duration: 4, fps: 24 });
+    expect(sceneTiming([{ type: 'create' }])).toEqual({});
   });
 });

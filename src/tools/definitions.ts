@@ -8,6 +8,7 @@
  * User-facing messages (errors, success) are translated via i18n.
  */
 
+import { SCENE_GUIDE } from '../scene/guide.js';
 import { Tool } from '../mcp/index.js';
 import { I18nManager } from '../i18n/index.js';
 import { COMPACT_DESCRIPTIONS } from './compact-descriptions.js';
@@ -9431,6 +9432,10 @@ After validation: user reviews screenshot → feedback → modify/recreate as ne
 OPERATION TYPES (${AgentBatchOperationTypeSchema.options.length}) — use in this order:
 Each op also takes its standalone tool's names: params (relation, apply_effect, execute_generator), preset / options (apply_mask), region (execute_generator), intensity / speed / delay / waveform / origin (animate, at the top or in animationOptions), and a modify op's changes flat beside itemId. The reply lists what it translated in translatedArguments.
 
+A WHOLE PICTURE IN ONE OP:
+  scene — a short description that becomes items and keyframes; {type:"scene",change:{things,remove}} edits the one drawn last. A scene clears the canvas unless clearCanvas:false is sent.
+${SCENE_GUIDE}
+
 CANVAS SETUP:
   set_canvas_size — {width, height} or {preset: "instagram-post"|"instagram-story"|"youtube-thumbnail"|"tiktok"|"full-hd-1080p"|...} (studio preset keys, not platform names; an unknown one is refused with the list)
   set_background — {backgroundColor: "#hex"}
@@ -9510,7 +9515,7 @@ EXAMPLE — Animated sky scene with timed reveals:
             properties: {
               type: {
                 type: 'string',
-                enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'create_many', 'timeline', 'pattern', 'import_image', 'import_svg', 'import_video', 'media', 'rigging'],
+                enum: ['scene', 'set_canvas_size', 'set_background', 'execute_generator', 'create', 'modify', 'delete', 'group', 'animate', 'keyframe_animate', 'relation', 'apply_mask', 'apply_effect', 'add_filter', 'play_timeline', 'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'create_many', 'timeline', 'pattern', 'import_image', 'import_svg', 'import_video', 'media', 'rigging'],
                 description: 'Operation type. timeline compiles a GSAP-shaped timeline onto keyframe tracks. pattern declares a phase_wave / stagger / ring / orbit motion across named items. ring / grid make many items in one op (each a create, so each fills a $N slot in order), orbit binds an orbits relation (making the orbiting item when itemType is given), stagger plays the same keyframes on itemIds one after another, patch changes the item with that name (refused when several items hold it): properties change the item, keyframes are merged into the track it has, so one key can be replaced by giving that key alone. A name with * ("accent-*") is a pattern, in patch and in modify: every item named like it gets the properties, and the reply lists the ids.',
               },
               // Canvas setup
@@ -10866,7 +10871,7 @@ ACTIONS:
   {
     name: 'pinepaper_captions',
     annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks.',
+    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -10890,7 +10895,7 @@ ACTIONS:
   {
     name: 'pinepaper_speaker_stage',
     annotations: { title: 'Speaker Stage Director', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks.',
+    description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks. Actions: create, update, add_cue (start, and what changes), remove_cue (cueId), list, remove, enable_depth_behind. All but create and list take itemId.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -10914,7 +10919,7 @@ ACTIONS:
   {
     name: 'pinepaper_explainer_prop',
     annotations: { title: 'Explainer Props', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'Create, update, list, remove, or clear speech-cued native Paper.js explainer props (note-card, equation-steps, slot-cards, pill-stack, sequence-jumps, table-reveal).',
+    description: 'Create, update, list, remove, or clear speech-cued native Paper.js explainer props (note-card, equation-steps, slot-cards, pill-stack, sequence-jumps, table-reveal). Actions: create (type, title, items or headers and rows, start, end), update (itemId), list, remove (itemId), clear (all of them).',
     inputSchema: {
       type: 'object',
       properties: {
