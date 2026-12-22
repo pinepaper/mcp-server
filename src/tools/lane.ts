@@ -53,11 +53,11 @@ export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turn
 pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
 Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; filled bodies; blur light, shadow and far planes; text only if asked.`;
 
-export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in minimal round-trips. Do NOT substitute standalone HTML/React/CSS pages.
-1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches, and package-path searches. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), relations, counters, shaders, filters, and rigging natively.
+export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in few round-trips. Do NOT substitute standalone HTML/React/CSS pages.
+1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches, package-path searches. NEVER load render_hook/execute_custom_code via set_toolkit — batch_execute handles keyframes (incl. segments morphs), relations, counters, shaders, filters, and rigging natively.
 2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}} — the reply shows an 8-frame sheet of the video; no separate clear_canvas, agent_export or ffmpeg.
-3. result.export has checked the file. Check the sheet in that reply: do not Read the file or export a second one. Stop unless a viewer would call something broken (cut off, colliding, unreadable, missing); not for taste (max 1).
-Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed. Fonts need no tool: any Google Fonts family named in fontFamily loads itself.
+3. result.export has checked the file; check the sheet in that reply, do not Read or export another. Stop unless a viewer would call something broken (cut off, colliding, unreadable, missing); not for taste.
+Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed, or set PINEPAPER_TOOLKIT=lane. Fonts need no tool: any Google Fonts family named in fontFamily loads itself.
 Parts that depend on each other: state it as relations and the studio solves every frame; do not write a solver or bake keyframes. Move the driver (KF, orbits, time_expression), then:
 {"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar that stays joined to two items; lamp to performer, thickness [18,190], a fading gradient and blendMode screen: a spotlight that follows)
 {"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one to each neighbour = a hinge; it bends to the side it is created on)
