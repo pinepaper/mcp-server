@@ -149,7 +149,7 @@ const FLAT_CREATE_PROP_KEYS = new Set([
   'width', 'height', 'radius', 'radius1', 'radius2', 'points', 'sides',
   'color', 'fill', 'fillColor', 'fillOpacity', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin',
   'dashArray', 'dashOffset', 'opacity', 'blendMode', 'shadowBlur', 'shadowColor', 'shadowOffset', 'shadowOffsetX', 'shadowOffsetY',
-  'cornerRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
+  'cornerRadius', 'borderRadius', 'content', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'lineHeight',
   'anchor', 'pivot', 'zIndex', 'justification', 'textAlign', 'maxWidth', 'pathData', 'segments', 'closed', 'smooth',
   'name', 'id', 'rotation', 'scale', 'scaleX', 'scaleY', 'scaling', 'visible', 'trimStart', 'trimEnd', 'trimOffset',
   'startAngle', 'endAngle', 'from', 'to', 'bornAt', 'ttl', 'src', 'imageUrl', 'videoUrl', 'url', 'svgString',
@@ -167,6 +167,13 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   const dropped: string[] = [];
   const normalizePropertyAliases = (props: Op, atPath: string): boolean => {
     let changed = false;
+    // The CSS name for rounded corners.
+    if (props.borderRadius !== undefined && props.cornerRadius === undefined) {
+      props.cornerRadius = props.borderRadius;
+      delete props.borderRadius;
+      renamed.push(`${atPath}.borderRadius → cornerRadius`);
+      changed = true;
+    }
     if (props.justify !== undefined && props.justification === undefined) {
       if (typeof props.justify === 'string' && props.justify.trim()) {
         props.justification = props.justify;
