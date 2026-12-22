@@ -366,7 +366,7 @@ export function buildScene(op: Rec, index = 0): SceneResult {
     const r1 = (v: number): number => Math.round(v * 100) / 100,
       seg = (p: P[]): number[][] => p.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
     if (!rigid && typeof s.props.fillColor === 'string' && /^(linear|radial)\(/.test(s.props.fillColor)) {
-      const q = s.props.fillColor.match(/#[0-9a-f]{6}|rgba\([^)]*\)/gi) ?? [];
+      const q = s.props.fillColor.match(/#[0-9a-f]{6}|rgba\([^()]{1,60}\)/gi) ?? [];
       s.props = { ...s.props, fillColor: q[q.length > 2 ? 1 : 0] ?? s.props.fillColor };
     } // a gradient stays where the outline was drawn, so an outline that is redrawn takes its middle colour
     const cols: Rec = {},

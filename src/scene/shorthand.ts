@@ -1,4 +1,6 @@
 /** The short forms of a scene: shapes, moves and poses written as lines, and a change sent in place of the whole scene. */
+import { splitTone } from './looks.js';
+
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -7,7 +9,7 @@ const one = (v: string): unknown =>
 /** key=value words of a line: a number, a word, a,list or "quoted text". */
 function options(line: string): { rest: string; o: Rec } {
   const o: Rec = {};
-  const rest = line.replace(/\b([A-Za-z]\w{0,30})=("[^"]*"|'[^']*'|\[[^\]]*\]|[^\s;]+)/g, (_, k: string, v: string) => {
+  const rest = line.replace(/\b([A-Za-z]\w{0,30})=("[^"]*"|'[^']*'|\[[^[\]]*\]|[^\s;]+)/g, (_, k: string, v: string) => {
     const s = v.replace(/^["'[]|["'\]]$/g, '');
     o[k] = /^["']/.test(v) ? s : s.includes(',') ? s.split(',').map(one) : one(s);
     return ' ';
@@ -28,7 +30,7 @@ export function shapeLines(v: unknown): unknown[] {
   return list.map((x) => {
     if (typeof x !== 'string') return x;
     const { rest, o } = options(x);
-    let s = rest.replace(/^path\s*[:=]?\s+(?=[Mm][\s\d.,-])/i, '');
+    let s = rest.replace(/^path[\s:=]+(?=[Mm][\s\d.,-])/i, '');
     if (/^text\b/i.test(s))
       s = s
         .replace(/"([^"]*)"/, (_, t: string) => {
@@ -38,10 +40,15 @@ export function shapeLines(v: unknown): unknown[] {
         .trim();
     if (/\sglow$/.test(s)) {
       o.glow = true;
-      s = s.replace(/\s+glow$/, '');
+      s = s.slice(0, -4).trimEnd();
     }
-    const m = /^(.*\S)\s+(#[0-9a-fA-F]{3,8}[+-]*|[A-Za-z][A-Za-z-]*[A-Za-z][+-]*)$/s.exec(s);
-    return m ? [m[1], m[2], o] : [s, undefined, o];
+    // The last word is the colour when it reads as one; the rest is the shape.
+    const word = s.slice(-40).split(/\s/).pop()!,
+      shape = s.slice(0, s.length - word.length),
+      isColour = /^(?:#[0-9a-fA-F]{3,8}|[A-Za-z][A-Za-z-]+)$/.test(splitTone(word)[1]);
+    return isColour && word.length < 40 && shape.trim() !== '' && shape !== shape.trimEnd()
+      ? [shape.trimEnd(), word, o]
+      : [s, undefined, o];
   });
 }
 /** "0.5 pop; 2 turn part=arm by=40" as [time, word, options] */

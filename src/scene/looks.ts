@@ -179,6 +179,12 @@ const WORDS: Array<[RegExp, string]> = [
   [/interface|dashboard|editorial|minimal|modern|journal|clean|ui/, 'modern'],
   [/flat|vector|isometric|geometric|infographic/, 'flat'],
 ];
+/** "wood++" as [all of it, "wood", "++"]: a colour's name, and the steps lighter or darker after it. */
+export function splitTone(v: string): [string, string, string] {
+  let end = v.length;
+  while (end > 0 && (v[end - 1] === '+' || v[end - 1] === '-')) end--;
+  return [v, v.slice(0, end), v.slice(end)];
+}
 export function lookOf(v: unknown): { name: string; look: Look; known: boolean } {
   const s = String(v ?? 'flat').toLowerCase();
   if (LOOKS[s]) return { name: s, look: LOOKS[s]!, known: true };
@@ -246,8 +252,8 @@ export function paletteOf(colours: unknown, dark: boolean): Palette {
   const ROLE = p as unknown as Record<string, string>;
   const get = (v: unknown, fallback = main): string => {
     if (v == null || v === '') return fallback;
-    const m = /^(.*?)([+-]*)$/.exec(String(v).trim())!,
-      k = m[1]!.toLowerCase();
+    const m = splitTone(String(v).trim()),
+      k = m[1].toLowerCase();
     const r =
       (['main', 'second', 'accent', 'light', 'ink', 'sky', 'ground', 'far', 'low'].includes(k)
         ? ROLE[k]!
@@ -260,7 +266,7 @@ export function paletteOf(colours: unknown, dark: boolean): Palette {
               : k === 'dark'
                 ? p.ink
                 : hexOf(k)) ?? (bad.add(String(v)), fallback);
-    const n = [...m[2]!].reduce((a, q) => a + (q === '+' ? 1 : -1), 0);
+    const n = [...m[2]].reduce((a, q) => a + (q === '+' ? 1 : -1), 0);
     return n ? tone(r, n * 0.11, n > 0 ? 0.9 : 1) : r;
   };
   return { ...p, get };
