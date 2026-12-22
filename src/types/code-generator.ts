@@ -8239,6 +8239,12 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
             filterWarnings.push(`add_filter("noise"): normalized "strength" → "intensity"`);
             delete rawParams.strength;
           }
+          // The studio counts 0-100, so a fraction would add grain nobody can see and still report success.
+          const level = rawParams.intensity;
+          if (typeof level === 'number' && level > 0 && level < 1) {
+            rawParams.intensity = Math.round(level * 1000) / 10;
+            filterWarnings.push(`add_filter("noise"): intensity is 0-100, so ${level} was read as ${String(rawParams.intensity)}`);
+          }
         } else if (ft === 'blur') {
           for (const alias of ['amount', 'blur', 'stdDeviation']) {
             if (rawParams[alias] !== undefined && rawParams.radius === undefined) {

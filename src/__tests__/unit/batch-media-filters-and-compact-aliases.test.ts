@@ -89,6 +89,14 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
     expect(js).toContain('unknown param(s) bogusKey');
   });
 
+  it('reads a noise intensity below 1 as a share of 100 and says so, and leaves 1 and up alone', () => {
+    const noise = (intensity: number) => codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'add_filter', filterType: 'noise', params: { intensity, refresh: 0 } }] });
+    expect(noise(0.3)).toContain('{"intensity":30,"refresh":0}');
+    expect(noise(0.3)).toContain('intensity is 0-100');
+    expect(noise(24)).toContain('{"intensity":24,"refresh":0}');
+    expect(noise(24)).not.toContain('intensity is 0-100');
+  });
+
   it('inserts gradient set_background into backgroundLayer above _blendBgRect so imported media stays visible', () => {
     const js = codeGenerator.generateAgentBatchExecute({
       operations: [{ type: 'set_background', backgroundColor: 'linear(180deg,#0b0d12,#1a1d24)' }],
