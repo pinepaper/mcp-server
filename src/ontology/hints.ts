@@ -24,7 +24,7 @@ import {
   BaseVisualPropertiesSchema,
 } from '../types/schemas.js';
 import { ITEM_TYPE_MAP, RELATION_TYPE_MAP, DIAGRAM_SHAPE_MAP } from './vocabulary.js';
-import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
+import { CREATE_APPLIED_KEYS, CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS } from '../tools/engine-lists.js';
 
 /**
@@ -200,7 +200,7 @@ export function detectBatchPropertyTypos(
     if (!props || typeof props !== 'object') return;
     for (const key of Object.keys(props)) {
       // A key create acts on is never a typo, whatever it is close to (ttl on a line read as "to").
-      if (knownKeys.includes(key) || CREATE_KNOWN_KEYS.has(key)) continue;
+      if (knownKeys.includes(key) || CREATE_KNOWN_KEYS.has(key) || CREATE_APPLIED_KEYS.has(key)) continue;
       const suggestion = suggestTypo(key, knownKeys);
       if (!suggestion) continue;
       violations.push({

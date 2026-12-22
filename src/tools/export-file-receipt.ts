@@ -430,6 +430,9 @@ export async function deliverAacIfOpus(filePath: string, format: string, exportR
   return { action: 'kept-opus', note: `the audio is Opus (this browser has no AAC encoder; Chromium on Linux has none). The file plays in browsers; WhatsApp and many players reject it. The server re-encodes it to AAC when it may run FFmpeg. ${why}. Or do it yourself: ffmpeg -i in.mp4 -c:v copy -c:a aac out.mp4.` };
 }
 
+/** The eight moments of a contact sheet, as fractions of the length. */
+export const CONTACT_SHEET_FRACTIONS = [0.05, 0.18, 0.31, 0.44, 0.57, 0.70, 0.83, 0.95] as const;
+
 /**
  * Render a 4x2 contact sheet (8 evenly sampled frames scaled to 400px wide each) from a video file.
  * Runs exclusively through this module's lazy FFmpeg runner behind PINEPAPER_ALLOW_FFMPEG / mcp-ffmpeg.
@@ -445,7 +448,7 @@ export async function createVideoContactSheet(
   const { dirname } = await import('node:path');
   const { mkdirSync } = await import('../utils/fs.js');
   const d = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 4;
-  const times = [0.05, 0.18, 0.31, 0.44, 0.57, 0.70, 0.83, 0.95].map((f) => Math.max(0, d * f).toFixed(3));
+  const times = CONTACT_SHEET_FRACTIONS.map((f) => Math.max(0, d * f).toFixed(3));
   const absVideo = resolvePath(videoPath);
   const absSheet = resolvePath(sheetPath);
   mkdirSync(dirname(absSheet), { recursive: true });
