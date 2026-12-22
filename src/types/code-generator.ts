@@ -3447,11 +3447,13 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
   return `easing ${name} is on the first keyframe, where it has no effect by default: easing shapes the segment ARRIVING at a keyframe. Put it on the keyframe you are moving to, or pass easingAt: 'departure' to read every easing as the move LEAVING its key (current studio).`;
 }
 
+/** True in the page on a studio that breaks a property's track at a key that leaves the property out. */
+const OLD_STUDIO_KEY_GAPS_JS = "typeof app._applyScaleParams !== 'function'";
+
 function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, easingAt, loop = false, itemExpr }: { append?: boolean; easingAt?: 'arrival' | 'departure'; loop?: boolean; itemExpr?: string } = {}): string {
-  // A KEY THAT LEAVES A PROPERTY OUT: the engine
-  // treats the gap as a break in that property's track rather than holding or
-  // interpolating across it, silently. Named here — which keys lack which
-  // properties — with the fix a caller can make now: give every key the full set.
+  // A KEY THAT LEAVES A PROPERTY OUT. A current studio moves that property between the nearest keys that give it, as
+  // any animation tool does, and there is nothing to say. An older one held it or made it jump at such a key: named
+  // there, with the keys and the properties.
   const propSets = keyframes.map((k) => Object.keys((k as { properties?: object }).properties ?? {}));
   const allProps = [...new Set(propSets.flat())];
   const gaps = keyframes
@@ -3461,7 +3463,7 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   // with no scale beside a new key with one), so that check runs in the page
   // on the result instead (below).
   const gapNote = !append && gaps.length && keyframes.length > 1
-    ? `, propertyGaps: ${JSON.stringify(gaps.slice(0, 10))}, gapWarning: ${JSON.stringify(`${gaps.length} keyframe(s) leave out a property other keys animate (${[...new Set(gaps.flatMap((g) => g.missing))].join(', ')}). The engine can break that property's track at such a key; repeat the value on every key — hold it by repeating the previous value.`)}`
+    ? `, ...(${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: ${JSON.stringify(gaps.slice(0, 10))}, gapWarning: ${JSON.stringify(`${gaps.length} keyframe(s) leave out a property other keys animate (${[...new Set(gaps.flatMap((g) => g.missing))].join(', ')}). The engine can break that property's track at such a key; repeat the value on every key — hold it by repeating the previous value.`)} } : {})`
     : '';
   // SIZEKEY-PAIR: on an older studio, x (or position) keyed beside fontSize on
   // one text item drifts in an export: the size is applied after the position, and a text resizes around its anchor.
@@ -3692,7 +3694,7 @@ ${guard.after}
       ? { appended: true, previousKeys: __prev.length, keys: __now.length }
       : { appended: false, replaced: true, previousKeys: __prev.length, warning: 'append was asked for, but this studio replaced the existing track (' + __prev.length + ' key(s)) instead of adding to it: it has no merge mode. Put every key in one keyframe_animate call.' })`
     : `{ replaced: true, previousKeys: __prev.length, note: 'the item already had a keyframe track (' + __prev.length + ' key(s)); this call replaced it. To add keys to it instead, pass append: true.' }`};
-  return { success: true, itemId: ${addAnimTarget}, duration: ${calculatedDuration}, loop: ${loop}${append ? ', append: true' : ''}${guard.field}, ...(__track ? { track: __track } : {})${append ? `, ...(__gaps.length ? { propertyGaps: __gaps.slice(0, 10), gapWarning: __gaps.length + ' key(s) of the merged track leave out a property other keys animate (' + __gaps.reduce(function(a, g) { g.missing.forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []).join(', ') + '). The engine can break that property at such a key; give each key the full set — hold a value by repeating it.' } : {})` : ''}${timeOffset !== undefined ? `, timeOffset: ${timeOffset}` : ''}${clipInPoint !== undefined ? `, clipInPoint: ${clipInPoint}` : ''}${clipOutPoint !== undefined ? `, clipOutPoint: ${clipOutPoint}` : ''}${__notes}${runtimeWarning}, ...(__deadKeys || {}) };
+  return { success: true, itemId: ${addAnimTarget}, duration: ${calculatedDuration}, loop: ${loop}${append ? ', append: true' : ''}${guard.field}, ...(__track ? { track: __track } : {})${append ? `, ...(__gaps.length && ${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: __gaps.slice(0, 10), gapWarning: __gaps.length + ' key(s) of the merged track leave out a property other keys animate (' + __gaps.reduce(function(a, g) { g.missing.forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []).join(', ') + '). The engine can break that property at such a key; give each key the full set — hold a value by repeating it.' } : {})` : ''}${timeOffset !== undefined ? `, timeOffset: ${timeOffset}` : ''}${clipInPoint !== undefined ? `, clipInPoint: ${clipInPoint}` : ''}${clipOutPoint !== undefined ? `, clipOutPoint: ${clipOutPoint}` : ''}${__notes}${runtimeWarning}, ...(__deadKeys || {}) };
 })();
 `.trim();
 }
