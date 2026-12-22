@@ -1,5 +1,5 @@
 /**
- * Batch macros: ring, grid, orbit, stagger, patch and create_many (and keys on any of them that animate), expanded into the
+ * Batch macros: ring, grid, orbit, link, stagger, patch and create_many (and keys on any of them that animate), expanded into the
  * batch's own ops before any code is generated.
  *
  * A macro is shorthand, not a second implementation. A ring of twelve is twelve
@@ -172,6 +172,18 @@ function finitePoint(v: unknown): Pt | null {
   return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
+const LINK_KEYS = new Set(['type', 'from', 'to', 'length', 'thickness', 'name', 'properties', '_step']);
+
+/** The outline of a round-ended bar lying along x, `w0` thick at its left end and `w1` at its right, centred on `at`. */
+function capsule(at: Pt, length: number, w0: number, w1: number): number[][] {
+  const CAP = 8;
+  const cap = (cx: number, r: number, from: number) => Array.from({ length: CAP + 1 }, (_, i) => {
+    const a = ((from + (180 * i) / CAP) * Math.PI) / 180;
+    return [round(at.x + cx + r * Math.cos(a)), round(at.y + r * Math.sin(a))];
+  });
+  return [...cap(length / 2, w1 / 2, -90), ...cap(-length / 2, w0 / 2, 90)];
+}
+
 /** One element: a create, and a keyframe_animate on its slot when the macro animates. */
 function element(
   out: Op[], slots: { n: number }, macro: string, label: string,
@@ -196,6 +208,8 @@ function element(
 export function expandBatchMacros(ops: readonly Op[]): Op[] {
   const out: Op[] = [];
   const slots = { n: 0 };
+  /** Where each item created so far rests, by name and by $N: a link between two of them needs no length. */
+  const rest = new Map<string, Pt>();
   ops.forEach((op, index) => {
     const tag = `op ${index} (${String(op.type)})`;
     const props = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
@@ -256,6 +270,33 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         if (op.speed !== undefined) relationOptions.speed = num(op.speed, 0);
         if (op.phaseDegrees !== undefined) relationOptions.phaseDegrees = num(op.phaseDegrees, 0);
         out.push({ type: 'relation', sourceId: source, targetId: target, relationType: 'orbits', relationOptions, _step: `${tag} relation` });
+        return;
+      }
+      case 'link': {
+        const extra = Object.keys(op).filter((k) => !LINK_KEYS.has(k));
+        if (extra.length) throw new BatchMacroError(`${tag}: ${extra.join(', ')} is not read here. A link takes from, to, length, thickness and name; how it looks goes in properties.`);
+        const { from, to } = op;
+        if (typeof from !== 'string' || !from || typeof to !== 'string' || !to) throw new BatchMacroError(`${tag}: from and to name the two items the bar joins (an id, a name or $N).`);
+        if (from === to) throw new BatchMacroError(`${tag}: from and to are both ${JSON.stringify(from)}; a bar joins two items.`);
+        const a = rest.get(from);
+        const b = rest.get(to);
+        const length = op.length === undefined ? (a && b ? Math.hypot(b.x - a.x, b.y - a.y) : NaN) : op.length;
+        if (typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {
+          throw new BatchMacroError(`${tag}: length is the bar's length in px between the two centres${op.length === undefined ? ', and it is needed here: from and to were not both created earlier in this batch at different positions' : ', a positive number'}.`);
+        }
+        const [w0, w1] = (Array.isArray(op.thickness) ? op.thickness : [op.thickness ?? 8, op.thickness ?? 8]) as number[];
+        if (![w0, w1].every((w) => typeof w === 'number' && Number.isFinite(w) && w > 0)) throw new BatchMacroError(`${tag}: thickness is px, or [at from, at to] for a tapered bar.`);
+        const at = a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : { x: 400, y: 300 };
+        out.push({
+          type: 'create', itemType: 'path',
+          properties: { ...props, ...(op.name ? { name: String(op.name) } : {}), segments: capsule(at, length, w0, w1), closed: true },
+          _step: `${tag} bar`,
+        });
+        const self = `$${slots.n++}`;
+        // The studio places an item by the centre of its bounds. Uneven caps move that centre off the middle, along the bar.
+        const t = Number((0.5 + (w1 - w0) / (4 * length)).toFixed(5));
+        out.push({ type: 'relation', sourceId: self, targetId: from, relationType: 'lies_on_line', relationOptions: { other: to, t }, _step: `${tag} position` });
+        out.push({ type: 'relation', sourceId: self, targetId: to, relationType: 'points_at', relationOptions: {}, _step: `${tag} angle` });
         return;
       }
       case 'stagger': {
@@ -375,6 +416,10 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
         out.push(withKeyframeDefaults(op, tag));
         return;
       default:
+        if (op.type === 'create') {
+          const at = finitePoint(op.position);
+          if (at) for (const key of [`$${slots.n}`, props.name ?? op.name]) if (typeof key === 'string') rest.set(key, at);
+        }
         // A group makes an item, so it takes a $N slot as a create does (O2).
         if (op.type === 'create' || op.type === 'group') slots.n++;
         out.push(op);
@@ -385,7 +430,7 @@ export function expandBatchMacros(ops: readonly Op[]): Op[] {
 
 /** True when any op is a macro, so the handler can say the batch was expanded. */
 export function hasBatchMacros(ops: readonly Op[]): boolean {
-  return ops.some((op) => ['ring', 'grid', 'orbit', 'stagger', 'patch', 'create_many'].includes(String(op.type)));
+  return ops.some((op) => ['ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'create_many'].includes(String(op.type)));
 }
 
 /**
