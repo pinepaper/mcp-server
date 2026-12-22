@@ -25,6 +25,7 @@ import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
+import { expandSceneArgs, SceneError } from '../scene/scene.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
@@ -3224,6 +3225,7 @@ export async function handleToolCall(
   // and the ignored-argument check see them, and listed in the reply (batch-op-names.ts).
   let renamed: string[] = [];
   let dropped: string[] = [];
+  let sceneNotes: string[] = [];
   if (toolName === 'pinepaper_agent_batch_execute') {
     const rawArgs = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
     if (rawArgs.operationsFile !== undefined) {
@@ -3246,6 +3248,11 @@ export async function handleToolCall(
         ...restArgs,
         operations: loaded.operations,
       };
+    }
+    // A scene becomes plain ops first, so everything after this reads one kind of batch (scene/scene.ts).
+    try { ({ args, notes: sceneNotes } = expandSceneArgs(args)); } catch (e) {
+      if (e instanceof SceneError) return errorResult(ErrorCodes.VALIDATION_ERROR, e.message, {}, { toolName });
+      throw e;
     }
     ({ args, renamed, dropped } = normalizeBatchOperationNames(args));
   } else ({ args, dropped } = dropPrivateRelationParams(toolName, args));
@@ -3294,6 +3301,7 @@ export async function handleToolCall(
   const folded = withReplyFields(result, {
     ...(reportedRenamed.length && !rejected ? { translatedArguments: reportedRenamed } : {}),
     ...(dropped.length && !rejected ? { droppedArguments: dropped } : {}),
+    ...(sceneNotes.length && !rejected ? { sceneNotes } : {}),
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
     ...smoothingLevelField(args),

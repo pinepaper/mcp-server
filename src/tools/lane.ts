@@ -53,16 +53,21 @@ export const LANE_INSTRUCTIONS: string = `PinePaper lane (9 tools): minimal turn
 pinepaper_event/pinepaper_clear_canvas for events/resets; pinepaper_set_toolkit {"load":["map","diagram"]} only if needed.
 Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, grounded, continuous motion; filled bodies; blur light, shadow and far planes; text only if asked.`;
 
-export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): build, animate, export in few round-trips. Do NOT substitute standalone HTML/React/CSS pages.
-1. Write ./scene.batch.json in cwd; script only bulk repeats. Skip agent_start_job, agent_end_job, empty probe batches. NEVER load render_hook/execute_custom_code: batch_execute has keyframes (incl. segments morphs), relations, counters, shaders, filters, rigging.
-2. Call pinepaper_agent_batch_execute ONCE with {clearCanvas:true,operationsFile:"scene.batch.json",export:{format:"mp4",fps:30,duration:4,outputPath:"output.mp4",contactSheet:true}}; no separate clear_canvas, agent_export or ffmpeg.
-3. result.export has checked the file; the reply shows an 8-frame sheet: check it, do not Read or export another. If nothing is cut off, hidden, colliding, unreadable or missing, reply now.
-Load domain tools via pinepaper_set_toolkit {"load":["map","diagram"]} only when needed. Fonts need no tool: any Google Fonts family named in fontFamily loads itself.
-Dependent parts: relations, solved every frame. Move the driver, then:
-{"type":"link","from":"hip","to":"knee","length":165,"thickness":[44,30],"name":"thigh","properties":{"fillColor":"#e76f51"}} (a bar joined to both; lamp to performer, thickness [18,190], fading gradient, blendMode screen: a following spotlight)
-{"type":"relation","sourceId":"knee","targetId":"hip","relationType":"maintains_distance","relationOptions":{"distance":165}} (one per neighbour = a hinge)
-Also attached_to({offset:{x,y},inherit_rotation:true}), is_midpoint_of({other}), lies_on_line({other,t}), points_at, follows, driven_by.
-Units: px (y down), s, deg. KF x/y=abs; timeline x/y=offset. Craft, first time: subject 50-75% of the frame height, nothing cut off, details bold enough at 480 px; a scene gets far planes, 2-3 fitting props, small things moving; type, app and data pieces a quiet ground, one accent, strong labels of 20+ px; continuous motion; grounded subjects; filled bodies; light, shadow and far planes have soft edges (add_filter blur, namePattern for many); text only if the brief asks; stacked text lines: centres at least 0.6 x (fontSize above + fontSize below) apart.`;
+export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): describe the picture; PinePaper works out colour, light, depth, joints, camera and frames. Do NOT substitute standalone HTML/React/CSS pages. NEVER load render_hook/execute_custom_code.
+1. Call pinepaper_agent_batch_execute ONCE, straight away, no files or probes: {clearCanvas:true,operations:[SCENE],export:{format:"mp4",fps:30,duration:5,outputPath:"output.mp4",contactSheet:true}}
+2. The reply shows an 8-frame sheet: do not Read or export another. Cut off, hidden, unreadable or missing: send the scene once more, corrected. Else reply now.
+SCENE={"type":"scene","size":[1280,720],"seconds":5,"look":"paper","colours":["rust","navy","cream"],"place":"hills at dusk, leaves","things":[
+{"name":"log","at":0.63,"h":0.14,"draw":[["M0 9 L4 0 L56 0 L64 60 L-4 60 Z","wood"],["oval 30 2 27 6","wood++"]],"do":[[1.5,"break"]]},
+{"name":"man","person":{"top":"rust","legs":"navy","hat":"beanie","beard":true},"at":0.45,"h":0.6,"act":[[0,"walk",{"to":0.5}],[1,"lift"],[1.5,"strike"]],"holds":{"tool":true,"h":0.34,"draw":[["box 8 0 5 100","wood"],["M13 4 L34 0 L36 26 L13 20 Z","metal"]]}},
+{"text":"Chop","at":"top"}]}
+look: flat paper print ink paint clay gloss glow pixel blueprint chalk glass modern (nearest to the style asked). colours: main, second, accent; hex or names. dark:true for a dark ground.
+place: hills forest peaks desert city sea reef space cave room kitchen stage sky studio grid plain + dawn dusk night storm rain snow leaves embers confetti table; [[0,"a"],[3,"b"]] changes it. scroll:0.4 runs the ground past. camera:[[0,1],[3,1.6,"man"]] = time, zoom, thing or x,y ("cut" jumps); "still".
+Things, back to front. at: x or [x,y] centre, 0-1 of the frame; x alone stands on the ground. h or w: 0-1. on:"table" or a thing (at = 0-1 inside it). copies:[[x,y,size]..] | row:n,gap | scatter:n | ring:[n,r], every:s apart. show:[from,to]. turn, face:-1, depth 0-1 (far).
+draw, any units, y down, fitted to h: SVG path, circle x y r, oval x y rx ry, box x y w h corner, line, curve x y.., blob x y.., poly, star x y r n, text x y size; then colour (main second accent light ink ground wood metal skin, + lighter - darker); then {part:"wing",w:line width,mirror:x,repeat:[n,dx,dy],ring:[n,x,y],a:opacity,glow:true}.
+do: [time,verb,{part,d:seconds,about:[x,y]|"top","by","to","every","from"}]: pop rise drop slide fade grow draw | out shrink fall leave | go{to|by,arc} turn{by} size{to} jump squash shake colour{to} morph{into:"M.."} burst break | until the end: float sway swing spin pulse flicker steam sparks drip.
+person (side view): top legs skin hair shoes hatColour, hat cap brim helmet hood beanie chef top crown, style short long bun ponytail bald, beard dress apron glasses. act: pose reached at its time: walk run (to) stand ready lift strike reach reachup work work2 wipe wave wave2 point cheer think crouch kneel sit bow windup throw pull push carry jump tuck hang fly kick read sad sleep drink. holds {draw,tool:true=swings with the arm,until:release time}.
+text: role title|label|number|note, size, colour, plate, "\\n"; count:[0,87],suffix:"%". chart: bars|rows|line|area|ring with data, labels, unit, best.
+You draw the subject: large (h 0.5-0.75), a clear outline, 10-25 shapes in 3-5 tones, details, parts that move. Give it a small story: 3-5 timed events, cause then effect, something always moving. 2-3 props that tell the place. Everything the brief names must be seen. Text only if asked. Ordinary ops may follow the scene.`;
 
 interface LaneTool {
   description: string;

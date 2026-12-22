@@ -2607,7 +2607,7 @@ export const AgentBatchOperationTypeSchema = z.enum([
   'animate', 'keyframe_animate', 'relation',
   'apply_mask', 'apply_effect', 'add_filter',
   'play_timeline',
-  'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'create_many',
+  'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'create_many', 'scene',
   'timeline', 'pattern',
   'import_image', 'import_svg', 'import_video', 'media',
   'rigging',
