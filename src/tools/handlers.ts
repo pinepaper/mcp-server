@@ -1513,6 +1513,17 @@ async function inlineSheet(sheetPath: string): Promise<{ type: 'image'; data: st
   return bytes && bytes.length <= MAX_INLINE_SHEET_BYTES ? { type: 'image', data: bytes.toString('base64'), mimeType: 'image/png' } : null;
 }
 
+/**
+ * Said beside the sheet when the checks found nothing: without it an agent spends a second export on taste. Null when a
+ * check has something to say or did not run, so the reply never calls a file finished that may not be.
+ */
+export function finishedNote(sc: Record<string, unknown> | undefined): string | null {
+  if (!sc || sc.contactSheetShown !== true || sc.warning !== undefined) return null;
+  const frames = (sc.video as { frames?: { fed?: unknown; outputMoves?: unknown } } | undefined)?.frames;
+  if (!frames || typeof frames.fed !== 'number' || frames.outputMoves !== true) return null;
+  return `All ${frames.fed} frames are in the file, it moves, and no check reported a fault. Look at the sheet once: if nothing is cut off, hidden, colliding, unreadable or missing, this is the final file. Do not export again for size, spacing or colour.`;
+}
+
 async function finalizeSavedExportOutputs(
   res: CallToolResult,
   input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
@@ -6420,6 +6431,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               ];
               const occNotice = buildOcclusionNotice(combinedOcc);
               if (occNotice) parsedReply.actionRequired = occNotice;
+              if (exportSummary.success && !occNotice && !combinedOcc.length) {
+                const done = finishedNote(sc);
+                if (done) (target.export as Record<string, unknown>).finished = done;
+              }
               if (first && first.type === 'text') {
                 first.text = env('PINEPAPER_VERBOSE') === '1'
                   ? JSON.stringify(parsedReply, null, 2)
