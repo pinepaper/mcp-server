@@ -25,7 +25,7 @@ import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
-import { expandSceneArgs, SceneError } from '../scene/scene.js';
+import { expandSceneArgs, SCENE_KEYS, SceneError } from '../scene/scene.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
 import {
   CreateItemInputSchema,
@@ -3099,6 +3099,7 @@ export const BATCH_OP_HIDDEN: Readonly<Record<string, readonly string[]>> = {
  * timeline, expanded before this) falls back to the whole op schema.
  */
 export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
+  scene: [...SCENE_KEYS],
   modify: ['itemId', 'position', 'properties'],
   animate: ['animationOptions', 'animationType', 'animations', 'itemId'],
   keyframe_animate: ['append', 'duration', 'easingAt', 'id', 'itemId', 'keyframes', 'loop', 'mode', 'params', 'properties', 'timeOffset', 'timeUnits'],

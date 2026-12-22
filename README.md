@@ -30,7 +30,7 @@
 
 PinePaper MCP Server enables AI assistants to create and animate graphics in [PinePaper Studio](https://pinepaper.studio) via the Model Context Protocol (MCP). Works with any AI that supports MCP tool calling (Claude, GPT, Gemini, local models, etc.).
 
-The server exposes **184 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
+The server exposes **188 tools** across drawing, animation, diagrams, maps, typography, physics, image editing, data visualization, and export. Using natural language, you can:
 
 - Create geometric shapes, text collages, diagrams, and data charts
 - Apply 37+ character-level text effects and 28+ vertex deformation presets
@@ -380,6 +380,8 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 ## What's new in 1.7.8
 
+- **Describe a scene (`scene` in `pinepaper_agent_batch_execute`):** one short operation names a look, colours, a place and the things in it, with what each does and when. The server works out layout, light, depth, a person's joints, held tools, charts and the camera, and writes ordinary items and keyframes. `{ type: "scene", change: { things, remove } }` repairs the scene drawn last without sending it again, and a scene that cannot be read lists every fault at once.
+- **Following spotlights, drawing helpers and shorter replies:** the `link` operation joins two items with a bar that follows them (a tapered one is a spotlight), `pp.py` ships Python drawing helpers for scripted scenes, contact sheets come back as an image without FFmpeg, and repeated warnings are grouped.
 - **Fast preview contact sheets without video encoding:** `pinepaper_agent_export` accepts `format: "sheet"` and `contactSheetOnly: true` (and `pinepaper-mcp render` accepts `sheet` and `--sheet-only`) to capture a 4-frame 2×2 browser PNG directly without running a full video encode.
 - **Safer PDF `pages` exports & honest fidelity receipts:** Multi-page PDF export snapshots and restores the live canvas (preserving unsaved edits and canvas dimensions), honours each scene's recorded dimensions for `pages: "scenes"`, names the exact entry and missing field (`pdf.pages[i].width` / `height` / `sceneId`) on partial page objects, and records size-mismatch crop/pad and MediaBox clamp warnings inside `fidelity.warnings` instead of claiming a scene loses nothing.
 - **Choreography gap & overlap protection (`pinepaper_choreograph`):** Teleporting entrances (`enter`, `pop`, `peek`, grounded `drop`) hold their prior pose across inter-beat gaps and offset flush handoffs by `+0.001 s` with `hold` easing so prior beat keys are never overwritten; overlapping cross-call beats merge by default with a warning (1.7.7 behavior), while `onOverlap: "refuse"` rejects overlapping calls before modifying the track; and explicit `bounce` / `peek` durations disclose their total settle/slide span.
@@ -2830,7 +2832,7 @@ Fourteen new tools (121 → 135) and new actions across the surface — the rele
 
 ## Toolkits & Token Budget
 
-184 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
+188 tools is a lot of context. The server ships a **toolkit** system that serves only the tools a given client needs, plus a **verbosity** system that controls how long each tool description is.
 
 **Toolkit profiles** (`PINEPAPER_TOOLKIT`):
 
@@ -3028,7 +3030,7 @@ Generate instruction/code pairs for LLM fine-tuning:
 
 ## Tools Reference
 
-All 184 tools, grouped by the tag used for toolkit filtering.
+All 188 tools, grouped by the tag used for toolkit filtering.
 
 ### Canvas (`canvas`)
 | Tool | Description |
@@ -3319,6 +3321,14 @@ All 184 tools, grouped by the tag used for toolkit filtering.
 | `pinepaper_get_performance_metrics` | Get execution timing metrics |
 | `pinepaper_diagnostic_report` | Diagnostic report |
 | `pinepaper_report_bug` | Submit an authenticated bug report to PinePaper Cloud (requires `PINEPAPER_API_KEY`) |
+
+### Captions and Speaker Stage (`captions`)
+| Tool | Description |
+|------|-------------|
+| `pinepaper_captions` | Caption tracks from a script, SRT, WebVTT or a transcription: style, place, export |
+| `pinepaper_speaker_stage` | A masked speaker video with frames, backdrops and timed layout changes |
+| `pinepaper_explainer_prop` | Note cards, equation steps, pill stacks and table reveals timed to speech |
+| `pinepaper_auto_direct_captions` | Stage and props chosen from the active captions, in one undo step |
 
 ### Escape Hatches (`custom_code`, `p5`, `register`)
 | Tool | Description |

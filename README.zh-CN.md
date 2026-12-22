@@ -19,7 +19,7 @@
 
 PinePaper MCP Server 让 AI 助手能够通过 MCP 在 [PinePaper Studio](https://pinepaper.studio) 中创建、预览并渲染图形和动态视频。支持任何具备 MCP 工具调用能力的 AI 客户端（Claude、GPT、Gemini、Codex、Cursor、本地模型等）。
 
-提供 **184 个工具**，涵盖绘图、动画、图表、地图、3D、物理仿真、图像编辑、数据可视化与导出：
+提供 **188 个工具**，涵盖绘图、动画、图表、地图、3D、物理仿真、图像编辑、数据可视化与导出：
 
 - **矢量图形、排版与工艺纹理**：几何图元、字母拼贴、纺织编织、刺子绣（Sashiko）、绳结纹样与品牌套件
 - **声明式动画与时间轴**：行为关系（`orbits`、`follows`、`morphs_to`）、关键帧与错峰入场（Stagger）
@@ -85,6 +85,6 @@ npx skills add pinepaper/mcp-server
 
 ## 更多文档
 
-请参阅 [English README](README.md) 获取完整的 184 个工具参考、工具集 token 指南与行为关系目录。在 Agent 工作流中可直接读取 `pinepaper://docs/agent-guide` 或 `skills/` 目录。
+请参阅 [English README](README.md) 获取完整的 188 个工具参考、工具集 token 指南与行为关系目录。在 Agent 工作流中可直接读取 `pinepaper://docs/agent-guide` 或 `skills/` 目录。
 
 MIT 许可证 · [pinepaper.studio](https://pinepaper.studio)

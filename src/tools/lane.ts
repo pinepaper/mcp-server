@@ -13,6 +13,7 @@
  * implementation, and a lane call is billed, validated and reported exactly as the same call on the full surface.
  */
 
+import { SCENE_GUIDE } from '../scene/guide.js';
 import { PATTERN_KINDS } from './engine-lists.js';
 import { ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
 
@@ -56,18 +57,7 @@ Units: px (y down), s, deg. KF x/y=abs; timeline=offset. Craft: back-to-front, g
 export const MINIMAL_INSTRUCTIONS: string = `PinePaper Studio (minimal default): describe a scene; PinePaper works out light, depth, joints, camera. Do NOT substitute standalone HTML/React/CSS pages or scripts: every style, isometric too, is a scene. NEVER load render_hook/execute_custom_code.
 1. No files or probes: pinepaper_agent_batch_execute {clearCanvas:true,operations:[SCENE],export:{format:"mp4",fps:30,duration:5,outputPath:"output.mp4",contactSheet:true}}
 2. The reply shows an 8-frame sheet: do not Read or export another. Only if something is cut off, hidden, unreadable or missing, call once more with just the change: operations:[{"type":"scene","change":{"things":[{"name":"log","at":0.7}],"remove":["x"]}}]. Else reply in two lines.
-SCENE={"type":"scene","size":[1280,720],"seconds":5,"look":"paper","colours":["rust","navy","cream"],"place":"hills dusk leaves","things":[
-{"name":"log","at":0.63,"h":0.14,"draw":"M0 9 L4 0 L56 0 L64 60 L-4 60 Z wood; oval 30 2 27 6 wood++","do":"1.5 break"},
-{"name":"man","person":{"top":"rust","legs":"navy","hat":"beanie","beard":true},"at":0.45,"h":0.6,"act":"0 walk to=0.5; 1 lift; 1.5 strike","holds":{"tool":true,"h":0.34,"draw":"box 8 0 5 100 wood; M13 4 L34 0 L36 26 L13 20 Z metal"}},
-{"text":"Chop","at":"top"}]}
-look: flat paper print ink paint clay gloss glow pixel blueprint chalk glass modern. colours: main, second, accent (hex or names). dark:true.
-place: hills forest peaks desert city sea reef space cave room kitchen stage sky studio grid plain + dawn dusk night storm rain snow leaves embers confetti table sunburst halftone frame; [[0,"a"],[3,"b"]] changes it ("b cut"). scroll:0.4 runs the ground past. camera:[[0,1],[3,1.6,"man"]] time, zoom, thing or [x,y], "cut"; or "still".
-Things back to front. at: x or [x,y] centre, 0-1 of the frame; x alone stands on the ground; h or w 0-1. No at, h, w: draw is in frame pixels. on:"table" or a thing. copies:[[x,y,size]..] | row:n | scatter:n | ring:[n,r]; every:s apart. show:[from,to]. turn, face:-1, depth 0-1.
-draw, y down, fitted to h: SVG path | circle x y r | oval x y rx ry | box x y w h corner | line, curve, blob, poly x y .. | star x y r n | cube x y w d h (isometric) | can x y r h | text x y size colour "words"; then colour: main second accent light ink ground wood metal skin or a name, + lighter - darker; then part=wing w=line width, mirror=x repeat=n,dx,dy ring=n,x,y a=opacity glow.
-do: time verb, part= d=seconds by= to=x,y about=x,y|top every= from=: pop rise drop slide(from=side|x,y) fade grow draw | out shrink fall leave | go(to|by|path=x,y,x,y.. arc=) turn size jump squash shake colour(to=) morph(into="M..") burst break | lasting: float sway swing spin pulse flicker steam sparks drip.
-person: top legs skin hair shoes; hat cap brim helmet hood beanie chef top crown, style short long bun ponytail bald, beard dress apron glasses. act, pose reached at its time: walk run stand ready lift strike reach reachup work wipe wave point cheer think crouch kneel sit bow windup throw pull push carry jump tuck hang fly kick read sad sleep. sit+reach joins legs and arms. holds: tool:true swings with the arm; a thing with held:"man",from:1,until:2 is picked up, let go.
-text: role title|label|number|note, size, colour, plate; count:[0,87],suffix:"%". chart: bars|rows|line|area|ring, data, labels, unit, best, every:s; at:"label" puts a thing on that bar.
-You draw the subject: large (h 0.5-0.75), clear outline, 10-20 shapes, 3-5 tones, moving parts. 3-5 timed events, cause then effect; 2-3 props. Show all the brief names; text only if asked.`;
+${SCENE_GUIDE}`;
 
 interface LaneTool {
   description: string;
@@ -132,7 +122,7 @@ Rules:
           items: {
             type: 'object',
             properties: {
-              type: { type: 'string', enum: ['set_canvas_size', 'set_background', 'execute_generator', 'create', 'create_many', 'modify', 'delete', 'group', 'animate', 'apply_mask', 'play_timeline', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'add_filter', 'apply_effect', 'import_image', 'import_svg', 'import_video', 'media', 'rigging'] },
+              type: { type: 'string', enum: ['scene', 'set_canvas_size', 'set_background', 'execute_generator', 'create', 'create_many', 'modify', 'delete', 'group', 'animate', 'apply_mask', 'play_timeline', 'keyframe_animate', 'relation', 'timeline', 'pattern', 'ring', 'grid', 'orbit', 'link', 'stagger', 'patch', 'add_filter', 'apply_effect', 'import_image', 'import_svg', 'import_video', 'media', 'rigging'] },
               width: { type: 'number' },
               height: { type: 'number' },
               preset: { type: 'string' },

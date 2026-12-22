@@ -12,7 +12,8 @@ import { boolFlag, numFlag, strFlag } from '../args.js';
 import { readAssetLockFile, validateCanonicalProject, verifyAssetLock } from '../canonical-ir.js';
 import { emitJson, extractToolJson, failWith, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
 import { confineManifestPath } from '../safe-path.js';
-import { loadSceneIntoStudio, withCliBrowser } from '../scene-runner.js';
+import { loadSceneIntoStudio, normalizeBatchPayload, withCliBrowser } from '../scene-runner.js';
+import { sceneTiming } from '../../scene/scene.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 const SUPPORTED_FORMATS = new Set(['mp4', 'webm', 'gif', 'apng', 'svg', 'png', 'pdf', 'html', 'sheet']);
@@ -123,6 +124,12 @@ export function renderReceipt(data: Record<string, unknown> | null | undefined):
     warnings,
   };
 }
+
+/** The timing a manifest really states, so a field it leaves out does not hide the scene's own. */
+const definedTiming = (cfg: { fps?: number; duration?: number }): { fps?: number; duration?: number } => ({
+  ...(cfg.fps !== undefined ? { fps: cfg.fps } : {}),
+  ...(cfg.duration !== undefined ? { duration: cfg.duration } : {}),
+});
 
 export function timingFor(
   format: string,
@@ -296,7 +303,7 @@ export const renderCommand: CliCommand = {
     const platform = strFlag(parsed.parsed.flags, 'platform') || cfg.platform || 'auto';
     // The manifest's fps and duration describe its video. A still (png, pdf) has neither, and the export refuses an
     // fps for one, so `render -f png` failed on every starter. Only a flag the person typed is passed for a still.
-    const { fps, duration } = timingFor(format, { fps: numFlag(parsed.parsed.flags, 'fps'), duration: numFlag(parsed.parsed.flags, 'duration') }, cfg);
+    const { fps, duration } = timingFor(format, { fps: numFlag(parsed.parsed.flags, 'fps'), duration: numFlag(parsed.parsed.flags, 'duration') }, input.kind === 'batch' ? { ...sceneTiming(normalizeBatchPayload(input.parsed).operations), ...definedTiming(cfg) } : cfg);
     const deterministic = boolFlag(parsed.parsed.flags, 'deterministic') ?? cfg.deterministic;
     const audioCodec = strFlag(parsed.parsed.flags, 'audio-codec') || cfg.audioCodec;
 
