@@ -1,5 +1,5 @@
 /** The words of the scene op. The minimal instructions and the batch tool's guide both carry this text, so they cannot disagree. */
-export const SCENE_GUIDE = `SCENE={"type":"scene","size":[1280,720],"seconds":5,"look":"paper","colours":["rust","navy","cream"],"place":"hills dusk leaves","things":[
+export const SCENE_GUIDE: string = `SCENE={"type":"scene","size":[1280,720],"seconds":5,"look":"paper","colours":["rust","navy","cream"],"place":"hills dusk leaves","things":[
 {"name":"log","at":0.63,"h":0.14,"draw":"M0 9 L4 0 L56 0 L64 60 L-4 60 Z wood; oval 30 2 27 6 wood++","do":"1.5 break"},
 {"name":"man","person":{"top":"rust","legs":"navy","hat":"beanie","beard":true},"at":0.45,"h":0.6,"act":"0 walk to=0.5; 1 lift; 1.5 strike","holds":{"tool":true,"h":0.34,"draw":"box 8 0 5 100 wood; M13 4 L34 0 L36 26 L13 20 Z metal"}},
 {"text":"Chop","at":"top"}]}
