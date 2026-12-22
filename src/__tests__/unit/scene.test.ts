@@ -3,6 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { MINIMAL_INSTRUCTIONS } from '../../tools/lane.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { expandBatchMacros } from '../../tools/batch-macros.js';
+import { splitTone } from '../../scene/looks.js';
+import { shapeLines } from '../../scene/shorthand.js';
 import { batchOpIgnoredPaths } from '../../tools/handlers.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
@@ -95,5 +97,21 @@ describe('scene', () => {
   it('tells a renderer how long it lasts', () => {
     expect(sceneTiming([{ type: 'create' }, scene([], { fps: 24 })])).toEqual({ duration: 4, fps: 24 });
     expect(sceneTiming([{ type: 'create' }])).toEqual({});
+  });
+
+  it('reads long odd lines quickly', () => {
+    const n = 100_000;
+    for (const line of ['+'.repeat(n) + 'x', `path${' '.repeat(n)}x`, `M0 0${' '.repeat(n)}!`, `${'a=['.repeat(n)}`, `${'a-'.repeat(n)}!`, `x${' '.repeat(n)}glow!`]) {
+      const t = performance.now();
+      shapeLines(line);
+      splitTone(line);
+      expect(performance.now() - t, line.slice(0, 8)).toBeLessThan(400);
+    }
+  });
+
+  it('takes the last word of a shape as its colour', () => {
+    expect(shapeLines('circle 1 2 3 wood++ glow')).toEqual([['circle 1 2 3', 'wood++', { glow: true }]]);
+    expect(shapeLines('M0 0 L9 0 Z')).toEqual([['M0 0 L9 0 Z', undefined, {}]]);
+    expect(shapeLines('box 0 0 9 9 #a1b2c3-')).toEqual([['box 0 0 9 9', '#a1b2c3-', {}]]);
   });
 });
