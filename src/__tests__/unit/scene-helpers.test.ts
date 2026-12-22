@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { helpersText, sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
 import { MAX_SERVED_TEXT } from '../../tools/lane.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
+import { batchOpIgnoredPaths } from '../../tools/handlers.js';
+import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
+import { PinePaperCodeGenerator } from '../../types/code-generator.js';
 
 const HELPERS = join(import.meta.dir, '..', '..', 'helpers');
 const python = spawnSync('python3', ['--version']).status === 0;
@@ -49,6 +52,56 @@ describe('scene helpers', () => {
     const xs = operations.find((o) => o.properties?.name === 'c-body')!.properties.segments.map((q: number[]) => q[0]);
     expect(Math.min(...xs)).toBeCloseTo(200, 0);
     expect(Math.max(...xs)).toBeCloseTo(400, 0);
+  });
+  it.if(python)('a figure bends its joints to reach, says when it cannot, and keeps an overhead arm off the face', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-figure-'));
+    const run = spawnSync('python3', ['-B', '-c', [
+      `import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`,
+      'T=frames(2,0.1);seen=[]',
+      'P=figure("a",[(0,dict(hip=(300,400),hand=(380,360),foot=(290,560))),(1,dict(hand=(290,190))),(2,dict(hand=(345,240)))],T,h=400,held=lambda P:seen.append(P(0)["hand"]),worn=lambda P:circ("hat",*P(0)["at_head"](30,0),9,"#ffffff"))',
+      'for t in T:',
+      '    q=P(t);assert abs(math.dist(q["shoulder"],q["elbow"])-76)<.1 and abs(math.dist(q["elbow"],q["hand"])-76)<.1 and abs(math.dist(q["hipjoint"],q["knee"])-94)<.1',
+      'assert math.dist(P(0)["hand"],(380,360))<.1 and math.dist(P(1)["foot"],(290,560))<.1 and seen',
+      'print([P(t)["behind"] for t in (0,1,2)]);n=len(ops)',
+      'figure("b",[(0,dict(hip=(300,400),hand=(900,400)))],[0,1],h=400,face=-1);figure("c",lambda t:dict(hip=(300+t,400),lean=180*t),[0,1]);save()',
+    ].join('\n')], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    const said = run.stdout.split('\n');
+    expect(said[0]).toBe('[False, True, False]');
+    expect(said[1]).toMatch(/^figure "b": hand is \d+ px out of reach at 0\.00 s/);
+    expect(said[2]).toMatch(/ops -> scene/);
+    expect(AgentBatchExecuteInputSchema.safeParse({ operations: JSON.parse(readFileSync(join(dir, 'scene.batch.json'), 'utf8')) }).success).toBe(true);
+  });
+  it.if(python)('round a gentle bend, keep a corner, take text in either order, and name text that ends past the frame', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-round-'));
+    const run = spawnSync('python3', ['-B', '-c', [
+      `import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`,
+      'canvas(1280,720,"#000000");n=lambda:len(ops[-1]["properties"]["segments"])',
+      'path("box",[(0,0),(200,0),(200,90),(0,90)],"#ffffff");assert n()==4;path("roof",[(0,90),(90,0),(180,90)],"#ffffff");assert n()==3',
+      'C=ell(300,300,200,200,16);path("disc",C,"#ffffff");S=ops[-1]["properties"]["segments"];assert len(S)>32 and all(abs(math.dist(q,(300,300))-200)<1 for q in S)',
+      'path("raw",C,"#ffffff",smooth=False);assert n()==16;path("eng",C,"#ffffff",smooth=True);assert n()==16 and ops[-1]["properties"]["smooth"] is True',
+      'wave=[(x*80,300+60*math.sin(x+1)) for x in range(17)];path("line",wave,None,"#ffffff",2,False);S=ops[-1]["properties"]["segments"];assert S[0]==[0,round(wave[0][1],1)] and S[-1]==[1280,round(wave[-1][1],1)]',
+      // Every key of a morph has the same number of points, whichever frame bends.
+      'morph("m",lambda t:[(x*80,300+60*t*math.sin(x)) for x in range(17)]+[(1280,720),(0,720)],[0,1],"#ffffff");assert len({len(f) for f in ops[-1]["keys"]["segments"]})==1 and len(ops[-1]["keys"]["segments"][0])>19',
+      'text("a","hello",640,360,40,"#ffffff");assert ops[-1]["position"]==[640,360] and ops[-1]["properties"]["content"]=="hello"',
+      'text("low",640,715,"LOW",90,"#ffffff");text("in",640,-100,"IN",90,"#ffffff");kf("in",[0,1],y=[-100,200]);text("out",640,200,"OUT",90,"#ffffff");kf("out",[0,1],"easeIn",y=[200,-100]);text("gone",640,715,"X",90,"#ffffff");fade("gone",1,to=0);save()',
+      'try: text("bad","x","y",3,4,"#fff")',
+      'except TypeError as e: print(e)',
+    ].join('\n')], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    expect(run.stdout.trim().split('\n')).toEqual([
+      'text "low" ends cut off at the bottom of the frame: move it or make it smaller',
+      expect.stringMatching(/ops -> scene/), expect.stringMatching(/^text "bad": x and y must be numbers/),
+    ] as unknown as string[]);
+  });
+  it('a group takes the canvas point it turns about, and both corner names are not refused', () => {
+    const op = { type: 'group', itemIds: ['a'], groupName: 'g', pivot: [40, 60] };
+    const parsed = AgentBatchExecuteInputSchema.parse({ operations: [op] });
+    expect(batchOpIgnoredPaths({ operations: [op] })).toEqual([]);
+    expect(new PinePaperCodeGenerator().generateAgentBatchExecute(parsed as never)).toContain('const __pv = [40,60];');
+    const fix = (p: Record<string, unknown>) => { const r = normalizeBatchOperationNames({ operations: [{ type: 'create', itemType: 'rectangle', properties: p }] }); return [(r.args.operations as Array<{ properties: unknown }>)[0]!.properties, r.renamed.length]; };
+    expect(fix({ cornerRadius: 8, borderRadius: 8 })).toEqual([{ cornerRadius: 8 }, 1]);
+    expect(fix({ cornerRadius: 8, borderRadius: 12 })).toEqual([{ cornerRadius: 8 }, 1]);
   });
   it.if(python)('write operations the batch schema takes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-helpers-'));

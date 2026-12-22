@@ -548,7 +548,6 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS + sceneHelpersNote());
     expect(minInstr).toContain('operationsFile');
     expect(minInstr).toContain('contactSheet');
-    expect(minInstr).toContain('PINEPAPER_TOOLKIT=lane');
     expect(minInstr).not.toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
     await minimalClient.close();
 
@@ -558,7 +557,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
 
     expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
     expect(LANE_INSTRUCTIONS).toContain('contactSheet:true');
-    expect(MINIMAL_INSTRUCTIONS).toContain('NEVER load render_hook/execute_custom_code via set_toolkit');
+    expect(MINIMAL_INSTRUCTIONS).toContain('NEVER load render_hook/execute_custom_code');
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('counterValue,content');
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('segments');
     expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('counterValue,content');

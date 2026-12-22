@@ -19,7 +19,9 @@ describe('standalone names are read on batch ops', () => {
       { type: 'create', itemType: 'rectangle', properties: { width: 9, height: 9, borderRadius: 4, cornerRadius: 2 } },
     ]);
     expect(ops(r).map((o) => (o.properties as Record<string, unknown>).cornerRadius)).toEqual([4, 5, 2]);
-    expect(r.renamed.filter((n) => n.includes('borderRadius → cornerRadius')).length).toBe(2);
+    expect(r.renamed.filter((n) => n.includes('borderRadius → cornerRadius')).length).toBe(3);
+    // Left in, the second name is refused as a typo and the whole batch with it.
+    expect(ops(r).some((o) => 'borderRadius' in (o.properties as object))).toBe(false);
   });
   it('relation params → relationOptions; effect params → effectParams; generator params / region; mask preset / options', () => {
     const r = norm([

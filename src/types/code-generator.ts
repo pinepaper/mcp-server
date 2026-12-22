@@ -8163,7 +8163,7 @@ return { itemId: targetId, deleted: true };
           : 'null';
         // Returns { groupId, itemId }: the group takes the next $N slot, as a create does.
         return `
-return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr)}
+return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr, op.pivot ? JSON.stringify([op.pivot.x, op.pivot.y]) : 'null')}
 })();
 `;
       }
@@ -15800,7 +15800,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    * evaluating to an array of id strings; nameExpr is a JS string expression or 'undefined'.
    * Shared by the standalone pinepaper_group tool and the batch "group" operation.
    */
-  private groupCodeBody(idsArrayExpr: string, nameExpr: string, propsExpr = 'null'): string {
+  private groupCodeBody(idsArrayExpr: string, nameExpr: string, propsExpr = 'null', pivotExpr = 'null'): string {
     return `
   const hasGM = !!(app.groupManager && app.groupManager.createGroup && app.groupManager.addItemsToGroup);
   if (!hasGM && typeof app.createGroupItem !== 'function') return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
@@ -15846,6 +15846,9 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       if (__rest.zIndex !== undefined) { group.data = group.data || {}; group.data.zIndex = __rest.zIndex; }
     }
   }
+  const __pv = ${pivotExpr};
+  // A canvas point: the group turns and scales about it, and its position names it. Setting it moves nothing.
+  if (__pv && typeof paper !== 'undefined' && paper.Point && group.matrix) group.pivot = group.matrix.inverseTransform(new paper.Point(__pv[0], __pv[1]));
   if (app.historyManager) app.historyManager.saveState();
   const groupId = (group.data && (group.data.registryId || group.data.groupId)) || null;
   // itemId too: every other create answers itemId, and a

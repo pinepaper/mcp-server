@@ -9451,7 +9451,7 @@ ITEMS:
     All: opacity, shadowColor, shadowBlur, blendMode, strokeColor, strokeWidth
   modify — {itemId, properties} — instant reposition/restyle. To MOVE an item, set {x,y} here (a one-shot position change, not an animation).
   delete — {itemId}
-  group — {itemIds: ["$0","$1",...], groupName} — combine the parts of a composite object into ONE draggable/animatable entity. ALWAYS group a specific named object (car, robot, house, character) after creating its parts. Returns {groupId}, and the group takes the next "$N" like a create; safe — user can ungroup. Do NOT group a whole scene whose pieces move independently.
+  group — {itemIds: ["$0","$1",...], groupName, pivot?: [x,y] on the canvas, the hinge it turns about} — combine the parts of a composite object into ONE draggable/animatable entity. ALWAYS group a specific named object (car, robot, house, character) after creating its parts. Returns {groupId}, and the group takes the next "$N" like a create; safe — user can ungroup. Do NOT group a whole scene whose pieces move independently.
 
 ANIMATION:
   animate — Loop animation: {itemId, animationType, animationOptions}
@@ -9543,6 +9543,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               // Group (combine composite-object parts into one entity)
               itemIds: { type: 'array', items: { type: 'string' }, description: 'For group: item IDs or $N refs to combine into one entity (the parts of a composite object).' },
               groupName: { type: 'string', description: 'For group: optional group name (e.g. "car").' },
+              pivot: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'For group: [x, y] on the canvas it turns and scales about.' },
               // Loop animation
               animationType: {
                 type: 'string',
