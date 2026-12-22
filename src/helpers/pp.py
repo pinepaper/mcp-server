@@ -87,8 +87,12 @@ def morph(name, fn, T, fill=None, **p):
     if p.get('smooth') is None: F = _round(F, p.get('closed', True)); p['smooth'] = False
     F = [_pts(f) for f in F]; path(name, F[0], fill, **p); kf(name, T, segments=F); return name
 
-def group(name, items, pivot=None):
-    op('group', itemIds=list(items), groupName=name, **({'pivot': pivot} if pivot else {})); return name
+def group(name, items, pivot=None, **p):
+    op('group', itemIds=list(items), groupName=name, **({'pivot': pivot} if pivot else {}), **({'properties': p} if p else {})); return name
+
+def _split(p):
+    """A part's options: what is seen through or blended goes on the whole part, the rest (stroke, shadow) on its main shape."""
+    g = {k: p[k] for k in ('opacity', 'blendMode') if k in p}; return g, {k: v for k, v in p.items() if k not in g}
 
 def ease(a, b, t):
     u = min(1, max(0, (t - a) / ((b - a) or 1))); return u * u * (3 - 2 * u)
@@ -117,30 +121,31 @@ def _mix(c, d, u):
     h = lambda s: [int(s.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)]
     return '#' + ''.join('%02x' % round(p + (q - p) * u) for p, q in zip(h(c), h(d)))
 
-def cloud(name, x, y, w, color='#ffffff', pivot=None):
+def cloud(name, x, y, w, color='#ffffff', pivot=None, **p):
+    g, p = _split(p)
     b = y + .22 * w; C = [(x + a * w, b - h * w, r * w) for a, h, r in ((-.37, .13, .13), (-.2, .2, .17), (.02, .25, .23), (.23, .18, .16), (.38, .12, .12))]
     top = lambda q: min(cy - math.sqrt(max(0, r * r - (q - cx) ** 2)) for cx, cy, r in C if abs(q - cx) <= r + .001)  # .001: the two ends round either way
     arc = lambda c, s, e: [(c[0] + c[2] * math.cos(s + (e - s) * i / 10), c[1] + c[2] * math.sin(s + (e - s) * i / 10)) for i in range(11)]
     l, r = C[0][0] - C[0][2], C[-1][0] + C[-1][2]
     path(name + '-body', [(l + (r - l) * i / 90, top(min(r, l + (r - l) * i / 90))) for i in range(91)] + arc(C[-1], 0, math.pi / 2) + arc(C[0], math.pi / 2, math.pi),
-         f'linear(180deg,{color},{_mix(color, "#6b7fa8", .3)})')
-    return group(name, [name + '-body'], pivot)
+         f'linear(180deg,{color},{_mix(color, "#6b7fa8", .3)})', **p)
+    return group(name, [name + '-body'], pivot, **g)
 
-def drop(name, x, y, h, color='#4aa8e0', pivot=None):
-    P = []
+def drop(name, x, y, h, color='#4aa8e0', pivot=None, **p):
+    P = []; g, p = _split(p)
     for i in range(40):
         t = 2 * math.pi * i / 40; P.append((x + .62 * h * math.sin(t) * math.sin(t / 2) ** 1.6 * .78, y - h / 2 * math.cos(t)))
-    path(name + '-body', P, f'linear(180deg,{_mix(color, "#ffffff", .45)},{color} 60%,{_mix(color, "#0a2a55", .25)})')
+    path(name + '-body', P, f'linear(180deg,{_mix(color, "#ffffff", .45)},{color} 60%,{_mix(color, "#0a2a55", .25)})', **p)
     path(name + '-shine', ell(x - .13 * h, y + .2 * h, .05 * h, .12 * h, 20, 18), '#ffffff', opacity=.75)
-    return group(name, [name + '-body', name + '-shine'], pivot)
+    return group(name, [name + '-body', name + '-shine'], pivot, **g)
 
-def shadow(name, x, y, w, h=None, color='20,24,40', a=.35):
-    return create('ellipse', name, x, y, width=w, height=h or w * .2, color=f'radial(ellipse closest-side at 50% 50%, rgba({color},{a}), rgba({color},{a * .55}) 45%, rgba({color},0))')
+def shadow(name, x, y, w, h=None, color='20,24,40', a=.35, **p):
+    return create('ellipse', name, x, y, width=w, height=h or w * .2, color=f'radial(ellipse closest-side at 50% 50%, rgba({color},{a}), rgba({color},{a * .55}) 45%, rgba({color},0))', **p)
 
-def rays(name, x, y, r, color, n=16, turn=0):
+def rays(name, x, y, r, color, n=16, turn=0, **p):
     """A sunburst: n wedges from one centre, as a single shape. turn: degrees it turns over 10 seconds."""
     a = math.pi / n; pt = lambda t: f'{x + r * math.cos(t):.1f} {y + r * math.sin(t):.1f}'
-    create('path', name, x, y, pathData=''.join(f'M{x} {y}L{pt(2 * a * i)}L{pt(2 * a * i + a)}Z' for i in range(n)), fillColor=color)
+    create('path', name, x, y, pathData=''.join(f'M{x} {y}L{pt(2 * a * i)}L{pt(2 * a * i + a)}Z' for i in range(n)), fillColor=color, **p)
     if turn: kf(name, [0, 10], rotation=[0, turn])
     return name
 
@@ -148,7 +153,7 @@ def grain(a=24):
     """Paper or ink tooth over the whole picture, the same on every frame."""
     op('add_filter', filterType='noise', params=dict(intensity=a, refresh=0))
 
-def face(name, x, y, s, mood='happy', color='#2b2233', blush='#ff8a8a', blink=None):
+def face(name, x, y, s, mood='happy', color='#2b2233', blush='#ff8a8a', blink=None, **p):
     """Eyes, mouth and cheeks, s wide. blink: times at which the eyes close. Swap moods by fading one face out and another in."""
     N = []; e = .3 * s; add = lambda k: (N.append(k), k)[1]
     arc = lambda n, cx, cy, w, h, sw: add(path(n, [(cx - w / 2 + w * i / 16, cy + h * (1 - (i / 8 - 1) ** 2)) for i in range(17)], None, color, sw, False, strokeCap='round'))
@@ -166,7 +171,7 @@ def face(name, x, y, s, mood='happy', color='#2b2233', blush='#ff8a8a', blink=No
     if mood == 'wow': add(create('ellipse', f'{name}-mouth', x, my + .05 * s, width=.13 * s, height=.18 * s, color=color))
     elif mood == 'joy': add(path(f'{name}-mouth', [(x - .15 * s, my)] + [(x + .15 * s * math.cos(a), my + .19 * s * math.sin(a)) for a in [math.pi * i / 16 for i in range(17)]], color))
     else: arc(f'{name}-mouth', x, my + (.07 * s if mood == 'sad' else 0), (.14 if mood in ('shy', 'sleepy') else .24) * s, (-.07 if mood == 'sad' else .08) * s, .045 * s)
-    return group(name, N)
+    return group(name, N, **p)
 
 def _ik(a, b, l0, l1, side):
     x, y = b[0] - a[0], b[1] - a[1]; d = math.hypot(x, y) or 1; q = max(abs(l0 - l1) + .5, min(l0 + l1 - .5, d)); x, y = x / d, y / d
