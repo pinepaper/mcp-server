@@ -19,4 +19,13 @@ describe('a browser that does not start', () => {
     expect(text).toContain('Failed to launch the browser process');
     expect(text).toContain('app.create("circle", {})');
   });
+
+  it('leaves out code too long to paste, and keeps the cause and the fix', async () => {
+    const r = await executeOrGenerate(`app.create("circle", {});${' '.repeat(5000)}`, 'Batch', { executionMode: 'puppeteer', executeInBrowser: true, browserController: deadBrowser } as never, 'pinepaper_agent_batch_execute');
+    const text = (r.content[0] as { text: string }).text;
+    expect(r.isError).toBe(true);
+    expect(text).toContain('Failed to launch the browser process');
+    expect(text).toContain('PINEPAPER_CHROME_PATH');
+    expect(text.length).toBeLessThan(1000);
+  });
 });
