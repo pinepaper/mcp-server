@@ -204,7 +204,7 @@ import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
-import { compactReplyLint, newLintOnly } from './lint-reply.js';
+import { groupProblems, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
 import { join, extname, resolve, isAbsolute } from 'node:path';
@@ -5846,7 +5846,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             return errorResult(
               ErrorCodes.VALIDATION_ERROR,
               `The timeline was refused (${tl.errors.length} problem${tl.errors.length > 1 ? 's' : ''}); nothing was run. Fix ${tl.errors.length > 1 ? 'each' : 'it'} and send the batch again.`,
-              tl.errors.map((e) => ({ path: e.path, reason: e.message })),
+              groupProblems(tl.errors),
             );
           }
         }
@@ -6426,7 +6426,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (head && head.type === 'text') {
             try {
               const reply = JSON.parse(head.text) as Record<string, unknown>;
-              if (reply && typeof reply === 'object' && compactReplyLint(reply)) head.text = JSON.stringify(reply);
+              if (reply && typeof reply === 'object' && [compactReplyLint(reply), compactRepeats(reply)].includes(true)) head.text = JSON.stringify(reply);
             } catch { /* not a JSON reply: as it was */ }
           }
         }

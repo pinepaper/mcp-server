@@ -3438,9 +3438,11 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
     const lname = JSON.stringify(le);
     return `easing ${lname} is on the last keyframe, where it has no effect with easingAt: 'departure': there an easing shapes the move LEAVING its key, and nothing leaves the last one (unless the track loops back to its first key). Put it on the keyframe the move starts from.`;
   }
-  const first = [...keyframes].sort((a, b) => a.time - b.time)[0] as { easing?: unknown } | undefined;
+  const [first, ...later] = [...keyframes].sort((a, b) => a.time - b.time) as Array<{ easing?: unknown }>;
   const e = first?.easing;
   if (e === undefined || e === null || e === 'linear' || e === 'hold' || e === 'step') return null;
+  // One easing written on every key: each move has it, so the first key's copy is nothing to fix.
+  if (later.every((k) => JSON.stringify(k.easing) === JSON.stringify(e))) return null;
   const name = typeof e === 'string' ? `'${e}'` : JSON.stringify(e);
   return `easing ${name} is on the first keyframe, where it has no effect by default: easing shapes the segment ARRIVING at a keyframe. Put it on the keyframe you are moving to, or pass easingAt: 'departure' to read every easing as the move LEAVING its key (current studio).`;
 }

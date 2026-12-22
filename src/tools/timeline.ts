@@ -220,6 +220,14 @@ const REFUSED_KEYS: Record<string, string> = {
   yoyoEase: 'the return of a yoyo uses the reverse of its ease; another ease is not supported',
 };
 
+/** `easing` is what every other op calls it: read as `ease`. Given both, `ease` stands and a different `easing` is refused. */
+function withEase(o: unknown): unknown {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return o;
+  const { easing, ...rest } = o as Record<string, unknown>;
+  if (easing === undefined || (rest.ease !== undefined && rest.ease !== easing)) return o;
+  return { ...rest, ease: easing };
+}
+
 const TWEEN_KEYS = new Set(['to', 'targets', 'target', 'vars', 'from', 'at', 'position', ...SPECIAL]);
 const TIMELINE_KEYS = new Set(['type', 'defaults', 'tweens', 'duration', 'labels', 'repeat', 'yoyo']);
 
@@ -460,7 +468,7 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
   for (const k of Object.keys(op)) {
     if (!TIMELINE_KEYS.has(k)) err(k, `"${k}" is not a timeline field (accepted: ${[...TIMELINE_KEYS].filter((x) => x !== 'type').join(', ')})`);
   }
-  const defaults = (op.defaults ?? {}) as Record<string, unknown>;
+  const defaults = (withEase(op.defaults) ?? {}) as Record<string, unknown>;
   if (typeof defaults !== 'object' || Array.isArray(defaults)) err('defaults', 'defaults is an object: { ease, duration }');
   else for (const k of Object.keys(defaults)) if (k !== 'ease' && k !== 'duration') err(`defaults.${k}`, `defaults takes ease and duration; put "${k}" on the tween`);
   const labels: Record<string, number> = {};
@@ -502,15 +510,15 @@ export function compileTimeline(op: Record<string, unknown>, ctx: { creates: Tim
   tweens.forEach((rawTween, ti) => {
     const P = `tweens[${ti}]`;
     if (!rawTween || typeof rawTween !== 'object' || Array.isArray(rawTween)) { err(P, 'a tween is an object'); return; }
-    const tw = rawTween as Record<string, unknown>;
+    const tw = withEase(rawTween) as Record<string, unknown>;
     const before = errors.length;
     const converted: string[] = [];
     const dropped: string[] = [];
     for (const k of Object.keys(tw)) {
       if (!TWEEN_KEYS.has(k)) err(`${P}.${k}`, REFUSED_KEYS[k] ? `${k} is refused: ${REFUSED_KEYS[k]}` : `"${k}" is not a tween field (accepted: to, vars, from, duration, delay, at, stagger, repeat, yoyo, repeatDelay, ease)`);
     }
-    const vars = { ...((tw.vars ?? {}) as Record<string, unknown>) };
-    const fromVars = { ...((tw.from ?? {}) as Record<string, unknown>) };
+    const vars = { ...((withEase(tw.vars) ?? {}) as Record<string, unknown>) };
+    const fromVars = { ...((withEase(tw.from) ?? {}) as Record<string, unknown>) };
     if (typeof vars !== 'object' || Array.isArray(tw.vars)) err(`${P}.vars`, 'vars is an object of end values');
     if (typeof fromVars !== 'object' || Array.isArray(tw.from)) err(`${P}.from`, 'from is an object of start values');
 
