@@ -1504,6 +1504,15 @@ export async function createExportContactSheet(
   } catch { return fromFile; }
 }
 
+/** The largest sheet sent inside a reply. A bigger one stays a file to open. */
+const MAX_INLINE_SHEET_BYTES = 1_500_000;
+
+/** The sheet as an image in the reply, so checking it does not take another call. Null when it is too large or unreadable. */
+async function inlineSheet(sheetPath: string): Promise<{ type: 'image'; data: string; mimeType: string } | null> {
+  const bytes = await readFile(sheetPath).catch(() => null);
+  return bytes && bytes.length <= MAX_INLINE_SHEET_BYTES ? { type: 'image', data: bytes.toString('base64'), mimeType: 'image/png' } : null;
+}
+
 async function finalizeSavedExportOutputs(
   res: CallToolResult,
   input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
@@ -1543,6 +1552,11 @@ async function finalizeSavedExportOutputs(
     if (sheetRes.ok) {
       sc.contactSheetPath = sheetRes.sheetPath;
       sc.contactSheetFrom = sheetRes.from;
+      const shown = await inlineSheet(sheetRes.sheetPath);
+      if (shown) {
+        sc.contactSheetShown = true;
+        res.content = [...(res.content ?? []), shown];
+      }
       changedText += `\nContactSheet: ${sheetRes.sheetPath}${sheetRes.from === 'scene' ? ' (drawn from the scene, not the encoded file)' : ''}`;
     } else {
       sc.contactSheetNote = sheetRes.reason;
@@ -6392,6 +6406,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.format !== undefined ? { format: sc.format } : {}),
                 ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
                 ...(sc?.contactSheetFrom !== undefined ? { contactSheetFrom: sc.contactSheetFrom } : {}),
+                ...(sc?.contactSheetShown === true ? { contactSheetShown: true } : {}),
                 ...(sc?.contactSheetNote !== undefined ? { contactSheetNote: sc.contactSheetNote } : {}),
                 ...(typeof sc?.warning === 'string' ? { warning: sc.warning } : {}),
                 ...(Array.isArray(sc?.lintWarnings) && sc.lintWarnings.length && (
@@ -6402,6 +6417,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.video ? { video: sc.video } : {}),
               };
             if (expRes.isError) batchResult.isError = true;
+            else batchResult.content = [...(batchResult.content ?? []), ...(expRes.content ?? []).filter((c) => c.type === 'image')];
             if (parsedReply) {
               const target = (parsedReply.result && typeof parsedReply.result === 'object'
                 ? parsedReply.result
@@ -6689,6 +6705,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const scOut = out.structuredContent as Record<string, unknown> | undefined;
           if (scOut && typeof scOut.filePath === 'string') {
             scOut.contactSheetPath = scOut.filePath;
+            const shown = await inlineSheet(scOut.filePath);
+            if (shown) {
+              scOut.contactSheetShown = true;
+              out.content = [...(out.content ?? []), shown];
+            }
           }
           return out;
         }
