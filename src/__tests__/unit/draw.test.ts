@@ -13,6 +13,7 @@ import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_REPORT_CODE, FRAME_PAGE, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
+import { deviceNotes, HOSTED_CHOICE, tooSlow } from '../../draw/limits.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
@@ -295,5 +296,28 @@ describe('pinepaper_draw', () => {
       expect(text(await handleToolCall('pinepaper_draw', { code: 'x' }, s.options) as never)).toContain('width, height and duration');
       expect(s.asked).toEqual([]);
     });
+  });
+});
+
+describe('what this computer cannot do', () => {
+  it('stops a film that would take far too long, and says how to make it lighter', () => {
+    expect(tooSlow(200, 150)).toBeNull();
+    const said = tooSlow(4500, 150)!;
+    expect(said).toContain('about 11 minutes');
+    expect(said).toContain('not started');
+    expect(said).toContain(HOSTED_CHOICE);
+  });
+  it('says there is no 3D, and never offers the hosted service for it', () => {
+    const none = { asked: true, ok: false, soft: false }, soft = { asked: true, ok: true, soft: true };
+    const [said] = deviceNotes({ graphics: none, asked: 'mp4', got: 'mp4', tookMs: 5000 });
+    expect(said).toContain('no 3D');
+    expect(said).not.toContain('Cloud');
+    expect(tooSlow(9000, 150, soft)).toContain('processor');
+    expect(tooSlow(9000, 150, soft)).not.toContain('Cloud');
+  });
+  it('names another format when the browser made one, and a slow film, and is quiet otherwise', () => {
+    expect(deviceNotes({ asked: 'mp4', got: 'webm', tookMs: 1 })[0]).toContain('the film is a WEBM');
+    expect(deviceNotes({ asked: 'mp4', got: 'mp4', tookMs: 200_000 })[0]).toContain('3 minutes');
+    expect(deviceNotes({ graphics: { asked: true, ok: true, soft: false }, asked: 'mp4', got: 'mp4', tookMs: 9000 })).toEqual([]);
   });
 });

@@ -127,4 +127,21 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
   it('says which font it does not have', async () => {
     expect((await draw('function draw(ctx) { ctx.font = "40px Nosuchface"; ctx.fillText("a", 9, 60); }')).fontsMissing).toEqual(['Nosuchface']);
   }, 60000);
+
+  it('paints a shader where there is 3D, answers false where there is none, and says which', async () => {
+    const source = "const fx = shader('uniform float level; void mainImage(out vec4 c, in vec2 p) { c = vec4(level, 0., 0., 1.); }');\nfunction draw(ctx, t) { if (!fx(t, { level: 200 / 255 })) { ctx.fillStyle = 'rgb(90,0,0)'; ctx.fillRect(0, 0, 320, 180); } }";
+    const seen = (await draw(source)) as Reply & { graphics?: { asked: boolean; ok: boolean }; msPerFrame?: number };
+    expect(seen.success).toBe(true);
+    expect(seen.graphics?.asked).toBe(true);
+    expect(seen.msPerFrame).toBeGreaterThanOrEqual(0);
+    const [red] = (await page.evaluate('film(1, 10)')) as number[];
+    expect(Math.abs(red! - (seen.graphics?.ok ? 200 : 90))).toBeLessThanOrEqual(1);
+    const none = (await draw(source, (c) => c.replace('const sent = JSON.parse(', 'const sent = ((s) => ({ ...s, script: "OffscreenCanvasRenderingContext2D; { const g = OffscreenCanvas.prototype.getContext; OffscreenCanvas.prototype.getContext = function (k, o) { return k === \\"webgl2\\" ? null : g.call(this, k, o); }; }" + s.script }))(JSON.parse(').replace(/(window\.__ppStage\["ppDraw"\]\))/, '$1)'))) as typeof seen;
+    expect(none.graphics).toEqual({ asked: true, ok: false, soft: false } as never);
+    expect((await page.evaluate('film(1, 10)')) as number[]).toEqual([90]);
+  });
+  it('names what is wrong in a shader that does not compile', async () => {
+    const bad = await draw("const fx = shader('void mainImage(out vec4 c, in vec2 p) { c = nothing; }');\nfunction draw(ctx, t) { fx(t); }") as Reply & { graphics?: { ok: boolean } };
+    if (bad.success) expect(bad.graphics?.ok).toBe(false); else expect(bad.error).toContain("'nothing'");
+  });
 });
