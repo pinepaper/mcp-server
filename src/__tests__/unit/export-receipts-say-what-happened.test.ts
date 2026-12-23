@@ -48,6 +48,11 @@ describe('png / webp stills and the alpha channel', () => {
     }
   });
 
+  it('a gif of a page with no background says it was filled; with a background it does not', () => {
+    expect(alphaLoss({ format: 'gif' }, bare).map((x) => x.code)).toEqual(['alpha_dropped']);
+    expect(alphaLoss({ format: 'gif' }, { ...bare, canvasEl: { style: { backgroundColor: '#123456' } } })).toEqual([]);
+  });
+
   it('with no format given (auto, which a still resolves to png in the page) it is said too', () => {
     const code = exportCode({});
     const start = code.indexOf('function alphaLoss(fmt) {');

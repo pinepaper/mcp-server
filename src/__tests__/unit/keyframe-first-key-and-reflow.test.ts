@@ -62,3 +62,36 @@ describe('fontSize keyed on a wrapped text', () => {
     expect(batch).toContain('reflowWarning');
   });
 });
+
+describe('a property whose first key comes late', () => {
+  const late = (keyframes: Array<Record<string, unknown>>, item: Record<string, unknown>, track: unknown[] = [], extra: Record<string, unknown> = { append: true }) => {
+    const it: any = { data: track.length ? { keyframes: track } : {}, ...item };
+    const entry = { item: it, id: 'item_1' };
+    const app: any = { getItemById: () => it, itemRegistry: { get: () => entry, getAll: () => [entry] }, historyManager: { saveState() {} }, addAnimation: (_: unknown, keys: any[]) => { it.data.keyframes = [...track, ...keys]; } };
+    const code = codeGenerator.generateKeyframeAnimate({ itemId: 'item_1', keyframes, ...extra } as never);
+    return (new Function('app', 'return ' + code.replace(/^\/\/.*\n/, '').replace(/;\s*$/, ''))(app) as { lateKeyWarning?: string }).lateKeyWarning;
+  };
+  const red = { toCSS: () => '#ff0000' }, base = [{ time: 0, properties: { x: 5 } }];
+  it('is said when it is the only track the item has', () => {
+    const said = late([{ time: 2, properties: { opacity: 1 } }], { opacity: 0.2 });
+    expect(said).toContain('opacity (first key at 2 s, now 0.2)'); expect(said).toContain('key it at time 0');
+  });
+  it('is silent when the value does not change, or the key is at 0', () => {
+    expect(late([{ time: 2, properties: { opacity: 1 } }, { time: 3, properties: { opacity: 0 } }], { opacity: 1 })).toBeUndefined();
+    expect(late([{ time: 0, properties: { opacity: 1 } }], { opacity: 0.2 })).toBeUndefined();
+  });
+  it('after an earlier key, is said for a colour and not for a number, which moves from its own value', () => {
+    expect(late([{ time: 2, properties: { fillColor: '#0000ff' } }], { fillColor: red }, base)).toContain('fillColor');
+    expect(late([{ time: 2, properties: { opacity: 1 } }], { opacity: 0.2 }, base)).toBeUndefined();
+    expect(late([{ time: 2, properties: { x: 9 } }], { position: { x: 5, y: 0 } }, base)).toBeUndefined();
+  });
+  it('is not said twice for a new track that starts late', () => {
+    expect(late([{ time: 2, properties: { opacity: 1 } }], { opacity: 0.2 }, [], {})).toBeUndefined();
+  });
+  it('is written into a batch that joins two ops on one item, from the keys as they were given', () => {
+    const code = codeGenerator.generateAgentBatchExecute({ operations: [
+      { type: 'keyframe_animate', itemId: 'item_1', keyframes: [{ time: 0, properties: { x: 5 } }, { time: 3, properties: { x: 5 } }] },
+      { type: 'keyframe_animate', itemId: 'item_1', append: true, keyframes: [{ time: 2, properties: { rotation: 90 } }] }] } as never);
+    expect(code).toContain('lateKeyWarning'); expect(code).toContain('"p":"rotation","t":2,"v":90,"after":false');
+  });
+});
