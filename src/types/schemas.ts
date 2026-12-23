@@ -5437,12 +5437,17 @@ export const DRAW_SOURCE_LIMIT = 200_000;
 export const DrawInputSchema = z.object({
   file: z.string().min(1).optional(),
   code: z.string().min(1).max(DRAW_SOURCE_LIMIT).optional(),
-  width: z.number().int().min(16).max(3840),
-  height: z.number().int().min(16).max(3840),
-  duration: z.number().min(0.5).max(120),
-  fps: z.number().int().min(1).max(60).default(30),
-  output: z.string().min(1).default('output.mp4'),
-}).refine((v) => !(v.file && v.code), { message: 'Pass either file or code, not both.', path: ['code'] });
+  /** A film made before: its drawing is kept beside it, with its size and length. */
+  from: z.string().min(1).optional(),
+  /** Old words or colours to new ones, in the drawing's strings. */
+  change: z.record(z.string().min(1).max(500), z.string().max(500)).refine((c) => Object.keys(c).length <= 50, { message: 'change takes up to 50 entries.' }).optional(),
+  width: z.number().int().min(16).max(3840).optional(),
+  height: z.number().int().min(16).max(3840).optional(),
+  duration: z.number().min(0.5).max(120).optional(),
+  fps: z.number().int().min(1).max(60).optional(),
+  output: z.string().min(1).optional(),
+}).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })
+  .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] });
 export type DrawInput = z.infer<typeof DrawInputSchema>;
 
 /** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track. */

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatOf, gather, picturesNamed, readDrawing } from '../../draw/draw.js';
+import { formatOf, gather, readDrawing } from '../../draw/draw.js';
+import { changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -71,7 +72,11 @@ describe('starting on the draw tool set', () => {
 
   it('brings the scene tools along when a group is loaded, each listed once', async () => {
     const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
-    expect(await s.set({ load: ['map'] })).toContain(serverInstructions('minimal'));
+    const said = await s.set({ load: ['map'] });
+    expect(said).toContain(serverInstructions('minimal', ['map']));
+    // It has just loaded something: text that says never to would contradict the call it answers.
+    expect(said).toContain('You loaded map');
+    expect(said).not.toMatch(/NEVER load/);
     const names = await s.names();
     for (const n of ['pinepaper_draw', 'pinepaper_map', 'pinepaper_agent_batch_execute', 'pinepaper_agent_export']) expect(names).toContain(n);
     expect(new Set(names).size).toBe(names.length);
@@ -96,8 +101,63 @@ describe('what a drawing may read', () => {
     expect(await gather('image("a.png")', async () => ({ src: 'data:text/plain;base64,QUJD' }))).toHaveProperty('error');
     expect(await gather('image("a.png")', async () => ({ error: 'outside' }))).toEqual({ error: 'outside' });
   });
+  it('passes over pictures named in comments and in other strings', async () => {
+    const source = '// image("https://example.com/a.png")\n/* image("b.png") */\nconst s = "image(\'c.png\')", r = /image("d.png")/;\nfunction draw(ctx) { ctx.drawImage(image(`e.png`), 0, 0); }';
+    expect(picturesNamed(source)).toEqual(['e.png']);
+    const asked: string[] = [];
+    await gather(source.replace('e.png', 'https://example.com/e.png'), async (p) => { asked.push(p); return { src: 'data:image/png;base64,QUJD' }; });
+    expect(asked).toEqual(['https://example.com/e.png']);
+  });
+  it('hands an SVG over as one, with a size', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"/>').toString('base64');
+    const got = await gather('image("a.svg")', async () => ({ src: `data:image/svg+xml;base64,${svg}` }));
+    const [p] = JSON.parse((got as { stage: string }).stage).pictures;
+    expect(p.svg).toBe(true);
+    expect(Buffer.from(p.bytes, 'base64').toString()).toContain('width="400" height="100"');
+  });
   it('finds the pictures a drawing names', () => {
     expect(picturesNamed('image("a.png");image( \'b/c.jpg\' );image(name);image("a.png")')).toEqual(['a.png', 'b/c.jpg']);
+  });
+});
+
+describe('changing a kept drawing', () => {
+  const source = `// Fair, in red "#ff0000"
+const Fair = 'Fair', bg = "#FF0000", re = /["'\`]/, n = 4 / 2 / 1;
+function draw(ctx, t) { say("Harvest\\nFair", 1, 2); say('It\\'s Fairness', 1, 2); say(\`Day \${t > 1 ? "Fair" : '#ff0000'} of Fair\`, 1, 2); }`;
+  it('changes the strings and nothing else', () => {
+    const got = changeText(source, { Fair: "Winter's `${x}` \"Markt\"\nzwei", '#ff0000': '#00aa77' });
+    expect(got.counts).toEqual({ Fair: 4, '#ff0000': 2 });
+    expect(got.source.split('\n')[0]).toBe(source.split('\n')[0]);
+    expect(got.source).toContain('const Fair = ');
+    expect(got.source).toContain('Fairness');
+    expect(got.source).toContain('bg = "#00aa77"');
+    const heard: string[] = [];
+    new Function('say', `${got.source}; draw(null, 0); draw(null, 2);`)((s: string) => heard.push(s));
+    const fair = "Winter's `${x}` \"Markt\"\nzwei";
+    expect(heard).toEqual([`Harvest\n${fair}`, "It's Fairness", `Day #00aa77 of ${fair}`, `Harvest\n${fair}`, "It's Fairness", `Day ${fair} of ${fair}`]);
+  });
+  it('swaps two colours, and takes the longer of two names', () => {
+    expect(changeText('["#111111","#222222"]', { '#111111': '#222222', '#222222': '#111111' }).source).toBe('["#222222","#111111"]');
+    expect(changeText('["Night Tour","Night"]', { Night: 'Day', 'Night Tour': 'Walk' }).source).toBe('["Walk","Day"]');
+    expect(changeText('["Été","1.50 (new)"]', { 'Été': 'Hiver', '1.50 (new)': '2-3' }).source).toBe('["Hiver","2-3"]');
+  });
+  it('says how often each was found, so an absent one is known', () => {
+    expect(changeText('"a"', { Absent: 'x' })).toEqual({ source: '"a"', counts: { Absent: 0 } });
+  });
+  it('lists what a viewer reads and the colours, not fonts, settings or files', () => {
+    expect(wordsAndColours('font = "700 54px Poppins"; f("Poppins", "round", "Harvest", "19 March", "#Ff0", "rgba(1,2,3,.5)", "a.png", "Georgia, serif", "$49")'))
+      .toEqual({ words: ['Harvest', '19 March', '$49'], colours: ['#Ff0', 'rgba(1,2,3,.5)'] });
+  });
+  it('reads a drawing in linear time', () => {
+    for (const s of ['`${'.repeat(60000), '/'.repeat(190000), '"\\'.repeat(60000), 'image('.repeat(30000)]) { const t0 = Date.now(); quotedIn(s); picturesNamed(s); expect(Date.now() - t0).toBeLessThan(1500); }
+  });
+  it('keeps how it was filmed in the first line, once', () => {
+    const made = { width: 10, height: 20, duration: 3, fps: 30 };
+    const once = keptText('function draw() {}', made);
+    expect(madeAs(once)).toEqual(made);
+    expect(keptText(once, { ...made, fps: 60 }).match(/pinepaper_draw/g)).toHaveLength(1);
+    expect(madeAs('function draw() {}')).toEqual({});
+    expect(keptPath('a/b.mp4')).toBe('a/b.mp4.draw.js'); expect(keptPath('b.mp4.draw.js')).toBe('b.mp4.draw.js');
   });
 });
 
@@ -181,5 +241,59 @@ describe('pinepaper_draw', () => {
     const mode = await handleToolCall('pinepaper_draw', { ...size, code: 'x' }, { executionMode: 'code' });
     expect(mode.isError).toBe(true);
     expect((await handleToolCall('pinepaper_draw', { ...size, code: 'x', file: 'y' }, { executionMode: 'puppeteer' })).isError).toBe(true);
+  });
+
+  describe('with a studio', () => {
+    let dir: string; let was: string | undefined;
+    beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'pp-draw-'))); was = process.env.PINEPAPER_EXPORT_DIR; process.env.PINEPAPER_EXPORT_DIR = dir; });
+    afterEach(() => { if (was === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = was; rmSync(dir, { recursive: true, force: true }); });
+    /** A studio that answers by what it is asked, and lists what it was asked. */
+    const studio = (scene: Record<string, unknown>, doc: Record<string, unknown> = { success: true, json: '{"kind":"pinepaper.project"}', unserialized: [] }, back: Record<string, unknown> = { success: true }) => {
+      const asked: string[] = [];
+      const controller = { connected: true, executeCode: async (code: string) => {
+        const is = (s: string) => code.includes(s);
+        const [name, result] = is('listRenderHooks().length') ? ['look', scene] : is('captureProjectDocument') ? ['keep', doc] : is('loadProjectDocument') ? ['back', back]
+          : is('Clear all items') ? ['clear', { success: true }] : is('__ppDrawWaits = null') ? ['draw', { success: false, error: 'stop here' }] : is('__ppDrawWaits()') ? ['done', { success: true }] : ['other', { success: true }];
+        asked.push(name as string); return { success: true, result };
+      } };
+      return { asked, options: { executionMode: 'puppeteer', executeInBrowser: true, browserController: controller } as never };
+    };
+    const call = { ...size, code: 'function draw() {}' };
+
+    it('puts an open scene back, also when the drawing fails', async () => {
+      const s = studio({ success: true, open: true, media: 0 });
+      const r = await handleToolCall('pinepaper_draw', call, s.options);
+      expect(text(r as never)).toContain('stop here');
+      expect(s.asked.filter((a) => a !== 'other')).toEqual(['look', 'keep', 'clear', 'draw', 'done', 'back']);
+    });
+    it('keeps nothing when nothing is open', async () => {
+      const s = studio({ success: true, open: false, media: 0 });
+      await handleToolCall('pinepaper_draw', call, s.options);
+      expect(s.asked).not.toContain('keep'); expect(s.asked).not.toContain('back'); expect(s.asked).toContain('clear');
+    });
+    it('clears nothing it could not put back', async () => {
+      for (const s of [studio({ success: true, open: true, media: 1 }), studio({ success: true, open: true, media: 0 }, { success: false, error: 'x' }), studio({ success: true, open: true, media: 0 }, { success: true, json: '{}', unserialized: ['hook'] })]) {
+        const r = await handleToolCall('pinepaper_draw', call, s.options);
+        expect(r.isError).toBe(true); expect(text(r as never)).toContain('nothing was drawn'); expect(s.asked).not.toContain('clear');
+      }
+    });
+    it('saves the scene to a file when the studio refuses it back', async () => {
+      const s = studio({ success: true, open: true, media: 0 }, undefined, { success: false, error: 'refused' });
+      const r = await handleToolCall('pinepaper_draw', call, s.options);
+      const last = (r.content!.at(-1) as { text: string }).text;
+      expect(readFileSync(/saved in (.*?\.json)/.exec(last)![1], 'utf8')).toBe('{"kind":"pinepaper.project"}');
+    });
+    it('lists a kept drawing without a studio, and refuses a change it cannot make', async () => {
+      writeFileSync(join(dir, 'a.mp4.draw.js'), keptText('const a = "Harvest", b = "#ff0000"; function draw() {}', { width: 640, height: 360, duration: 2, fps: 30 }));
+      const list = await handleToolCall('pinepaper_draw', { from: 'a.mp4' }, { executionMode: 'code' });
+      expect(list.structuredContent).toMatchObject({ width: 640, duration: 2, words: ['Harvest'], colours: ['#ff0000'] });
+      const s = studio({ success: true, open: false, media: 0 });
+      const absent = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Spring: 'x' }, output: 'b.mp4' }, s.options);
+      expect(text(absent as never)).toContain('Not in this drawing'); expect(text(absent as never)).toContain('Harvest');
+      expect(text(await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'x' } }, s.options) as never)).toContain('name the new film');
+      expect(text(await handleToolCall('pinepaper_draw', { from: 'gone.mp4' }, s.options) as never)).toContain('draw it again');
+      expect(text(await handleToolCall('pinepaper_draw', { code: 'x' }, s.options) as never)).toContain('width, height and duration');
+      expect(s.asked).toEqual([]);
+    });
   });
 });

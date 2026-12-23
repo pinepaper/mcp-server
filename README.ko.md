@@ -69,8 +69,9 @@ AI에게 다음과 같이 요청해 보세요:
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## 1.6.0 이후 새로운 기능 (1.7.5+ 기준)
+## 1.6.0 이후 새로운 기능 (1.7.9 기준)
 
+- **새 기능: 하나의 드로잉으로 만드는 영상(`pinepaper_draw`, 1.7.8부터 기본값)**: 세션은 드로잉 툴로 시작합니다. 영상을 요청하면 에이전트가 드로잉 코드를 작성하고 PinePaper가 이를 촬영합니다. 코드는 네트워크와 파일에 접근할 수 없는 격리된 환경에서 실행됩니다. 결과물은 완성된 영상이며 편집 가능한 씬이 아닙니다. 글자와 색상은 나중에 `from`과 `change`로 바꿀 수 있습니다. 첫 메시지부터 편집 가능한 씬, 정지 이미지, SVG 또는 PDF가 필요하면 `PINEPAPER_TOOLKIT=minimal`을 설정하세요.
 - **오픈 MIT Agent Skills 및 슬림 툴킷**: 기본 `draw`(2개 툴), `minimal`(약 20개 툴) 및 `lane`(8개 툴) 프리셋이 `tools/list` 스키마 토큰을 최대 95.7% 절감하며, 18개의 MIT 라이선스 `skills/<name>/SKILL.md` 번들과 결합해 `pinepaper_set_toolkit`으로 온디맨드 로딩을 지원합니다. 지원 중단된 `verbose` 와이어 모드는 `compact`로 매핑됩니다(상세 문서는 `pinepaper_tool_guide`로 로드).
 - **상주 브라우저 데몬 및 고속 `/render/index.html` 하네스**: CLI 렌더링(`--warm`, `browser daemon start/stop`) 간 단일 영구 헤드리스 Chrome 프로세스를 재사용해 씬 부팅 속도가 약 6배 빨라졌습니다.
 - **시네마급 인코더 및 10비트 GPU 파이프라인**: 옵트인 FFmpeg(`PINEPAPER_ALLOW_FFMPEG=1`)가 `--encoder x264`, `x265`, 엔드투엔드 10비트 `x265-10bit --bit-depth 10`(`RGBA16F` -> `yuv420p10le`, BT.709), GPU 리니어 라이트 모션 블러(`motionBlur: "auto"`), 그라데이션 디더링, 디밴딩(Debanding), VP9 알파 WebM을 지원합니다.

@@ -208,6 +208,8 @@ export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
 import { formatOf, gather, readDrawing } from '../draw/draw.js';
+import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
+import { changeText, keptPath, keptText, madeAs, wordsAndColours } from '../draw/source.js';
 import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
@@ -4049,45 +4051,98 @@ async function handleToolCallInner(
       case 'pinepaper_draw': {
         const input = DrawInputSchema.parse(args);
         const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
-        const format = formatOf(input.output);
-        if (!format) return refuse(`output "${input.output}" must end in .mp4, .webm or .gif.`);
-        if ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
+        const output = input.output ?? 'output.mp4';
+        const format = formatOf(output);
+        if (!format) return refuse(`output "${output}" must end in .mp4, .webm or .gif.`);
+        // from alone only reads: what the kept drawing says and which colours it uses.
+        const listing = !!input.from && !input.change && !input.output;
+        if (!listing && ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser)) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
+        const drawing = await readDrawing(input);
+        if ('error' in drawing) return refuse(drawing.error);
+        const was = madeAs(drawing.source);
+        if (listing) {
+          const holds = { success: true, from: input.from, ...was, ...wordsAndColours(drawing.source), next: 'Nothing was filmed. Call again with from, change {"old":"new"} and output.' };
+          return { content: [{ type: 'text', text: JSON.stringify(holds) }], structuredContent: holds };
+        }
+        if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
+        let source = drawing.source, changed: Record<string, number> | undefined;
+        if (input.change) {
+          const made = changeText(source, input.change);
+          const absent = Object.keys(made.counts).filter((k) => made.counts[k] === 0);
+          if (absent.length) return refuse(`Not in this drawing: ${absent.map((k) => JSON.stringify(k)).join(', ')}. Nothing was filmed. It holds ${JSON.stringify(wordsAndColours(source))}`);
+          source = made.source; changed = made.counts;
+        }
+        const width = input.width ?? was.width, height = input.height ?? was.height, duration = input.duration ?? was.duration, fps = input.fps ?? was.fps ?? 30;
+        if (!width || !height || !duration) return refuse('width, height and duration (seconds) are needed.');
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
-        const drawing = await readDrawing(input);
-        if ('error' in drawing) return refuse(drawing.error);
-        const given = await gather(drawing.source, resolveImageSource);
+        const given = await gather(source, resolveImageSource);
         if ('error' in given) return refuse(given.error);
-        // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
-        const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
-        if (cleared.isError) return cleared;
-        const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
-          { type: 'set_canvas_size', width: input.width, height: input.height }, { type: 'set_background', backgroundColor: '#000000' },
-        ] }, options);
-        if (canvas.isError) return canvas;
-        try {
-          const spec = { width: input.width, height: input.height, duration: input.duration, fps: input.fps, scale: 1 };
-          const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
-          if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
-          const film = await handleToolCall('pinepaper_agent_export', { format, fps: input.fps, duration: input.duration, outputPath: input.output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
-          if (film.isError) return film;
-          // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
-          const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
-          const frames = Math.round(input.duration * input.fps), taken = Number(report.taken) || 0;
-          const wrong = report.success !== true ? String(report.error) : report.failed ? String(report.failed)
-            : taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
-          if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
-          const sc = (film.structuredContent ?? {}) as Record<string, unknown>;
-          const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
-          const reply = {
-            success: true, filePath: sc.filePath, width: input.width, height: input.height, fps: input.fps, duration: input.duration,
-            ...(missing.length ? { fontsNotFound: missing, note: 'Text in these fonts was drawn in a plain fallback.' } : {}),
-          };
-          return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(film.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
-        } finally {
-          await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
+        // A scene that is open is saved first and put back after. One that cannot be is not cleared.
+        const scene = replyResult(await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName));
+        if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
+        let held: string | null = null;
+        if (scene.open === true) {
+          const keep = 'Export or clear it first (pinepaper_set_toolkit {toolkit:"minimal"} has pinepaper_clear_canvas), then draw.';
+          if (Number(scene.media) > 0) return refuse(`The open scene has uploaded sound or video, which could not be put back after filming, so nothing was drawn. ${keep}`);
+          const doc = replyResult(await executeOrGenerate(codeGenerator.generateCaptureProject(), 'Keep the open scene', options, toolName));
+          const lost = Array.isArray(doc.unserialized) ? doc.unserialized.length : 0;
+          if (doc.success !== true || typeof doc.json !== 'string' || lost) return refuse(`The open scene could not be saved${lost ? ' whole (it has drawing code that no file can hold)' : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
+          held = doc.json;
         }
+        const film = async (): Promise<CallToolResult> => {
+          // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
+          const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
+          if (cleared.isError) return cleared;
+          const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
+            { type: 'set_canvas_size', width, height }, { type: 'set_background', backgroundColor: '#000000' },
+          ] }, options);
+          if (canvas.isError) return canvas;
+          try {
+            const spec = { width, height, duration, fps, scale: 1 };
+            const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
+            if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+            const filmed = await handleToolCall('pinepaper_agent_export', { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
+            if (filmed.isError) return filmed;
+            // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
+            const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
+            const frames = Math.round(duration * fps), taken = Number(report.taken) || 0;
+            const wrong = report.success !== true ? String(report.error) : report.failed ? String(report.failed)
+              : taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
+            if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
+            const sc = (filmed.structuredContent ?? {}) as Record<string, unknown>;
+            const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
+            // The drawing stays beside its film, so the film can be changed later.
+            const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
+            const saved = kept !== null && await writeFile(kept, keptText(source, { width, height, duration, fps })).then(() => true, () => false);
+            const notes = [
+              ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
+              ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
+              ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
+            ];
+            const reply = {
+              success: true, filePath: sc.filePath, width, height, fps, duration,
+              ...(saved ? { drawing: kept } : {}), ...(changed ? { changed } : {}),
+              ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
+            };
+            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(filmed.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
+          } finally {
+            await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
+          }
+        };
+        if (held === null) return film();
+        const putBack = async (): Promise<string | null> => {
+          const back = replyResult(await executeOrGenerate(codeGenerator.generateLoadProject(false), 'Put the scene back', options, toolName, { projectDoc: held! }).catch((e: unknown) => errorResult(ErrorCodes.EXECUTION_ERROR, String(e))));
+          if (back.success === true) return null;
+          const path = join(getExportDir(), `scene-before-drawing-${Date.now()}.json`);
+          const wrote = await writeFile(path, held!).then(() => true, () => false);
+          return `The scene that was open could not be put back (${String(back.error)}).${wrote ? ` It is saved in ${path}: pinepaper_import_scene opens it.` : ''}`;
+        };
+        let result: CallToolResult;
+        try { result = await film(); } catch (e) { await putBack(); throw e; }
+        const trouble = await putBack();
+        return trouble ? { ...result, content: [...(result.content ?? []), { type: 'text', text: trouble }] } : result;
       }
 
       case 'pinepaper_choreograph': {

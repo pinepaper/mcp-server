@@ -9,6 +9,8 @@ import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
 import { fontsFor } from './fonts.js';
 import { drawingFirstLine, workerScript } from './sandbox.js';
+import { keptPath, picturesNamed } from './source.js';
+import { normalizeSvgSize } from '../utils/svg-size.js';
 import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
 
 const MAX_PICTURES = 12;
@@ -31,18 +33,16 @@ async function locate(path: string): Promise<string> {
 
 export async function readDrawing(input: DrawInput): Promise<{ source: string } | { error: string }> {
   if (input.code) return { source: input.code };
-  const name = input.file ?? 'scene.js';
+  const name = input.from ? keptPath(input.from) : input.file ?? 'scene.js';
   const confined = await confineAssetPath(await locate(name));
-  if ('error' in confined) return { error: `${confined.error} Or send the drawing itself as code.` };
+  if ('error' in confined) {
+    if (input.from && confined.error.startsWith('could not read')) return { error: `there is no drawing kept beside "${input.from}" (${name}). A film made before drawings were kept has none: draw it again.` };
+    return { error: `${confined.error} Or send the drawing itself as code.` };
+  }
   const info = await stat(confined.path);
   if (!info.isFile()) return { error: `"${name}" is not a file.` };
   if (info.size > DRAW_SOURCE_LIMIT) return { error: `"${name}" is ${Math.round(info.size / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.` };
   return { source: await readFile(confined.path, 'utf8') };
-}
-
-/** The pictures a drawing names as image("path"). */
-export function picturesNamed(source: string): string[] {
-  return [...new Set([...source.matchAll(/\bimage\(\s*(['"`])([^'"`\n]+)\1\s*\)/g)].map((m) => m[2]))];
 }
 
 /** Everything the sealed worker is given, as the one text staged beside the page code. */
@@ -55,7 +55,10 @@ export async function gather(source: string, resolvePicture: (path: string) => P
       const got = await resolvePicture(/^(https?:|data:)/i.test(name) ? name : await locate(name));
       if ('error' in got) return got;
       const comma = got.src.indexOf(',');
-      return /^data:image\/[^,]*;base64$/i.test(got.src.slice(0, comma)) ? { name, bytes: got.src.slice(comma + 1) } : { error: `"${name}" is not a picture this can read.` };
+      const kind = /^data:image\/([^,;]*)[^,]*;base64$/i.exec(got.src.slice(0, comma))?.[1].toLowerCase(), bytes = got.src.slice(comma + 1);
+      if (!kind) return { error: `"${name}" is not a picture this can read.` };
+      // A worker cannot read an SVG, so the studio page turns it into pixels first (sandbox.ts). It needs a size for that.
+      return kind === 'svg+xml' ? { name, svg: true, bytes: Buffer.from(normalizeSvgSize(Buffer.from(bytes, 'base64').toString('utf8')).svg).toString('base64') } : { name, bytes };
     }),
   ]);
   const bad = pictures.find((p): p is { error: string } => 'error' in p);

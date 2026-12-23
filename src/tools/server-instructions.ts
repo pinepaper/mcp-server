@@ -42,11 +42,13 @@ function helpersDir(): string | null {
  * The minimal set's own text: the agent designs the piece itself, in one short Python script on the shipped helpers. Without
  * the helpers (a build with no such folder) it says the same work in plain operations.
  */
-export function designText(dir: string | null): string {
+export function designText(dir: string | null, loaded: readonly string[] = []): string {
   const how = dir === null
     ? `1. Write the whole piece as operations (or a short script that writes scene.batch.json) in ONE go.`
     : `1. First and only Bash call (no ls): cat > s.py <<'E' ... E; python3 s.py Script: import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import * (all below: do not open it), canvas(..) first, back to front, save() last.`;
-  return `PinePaper Studio: you design, PinePaper draws. No HTML/CSS. NEVER load render_hook/execute_custom_code, start_job, set_toolkit, tool_guide.
+  return `PinePaper Studio: you design, PinePaper draws. No HTML/CSS. ${loaded.length
+    ? `You loaded ${loaded.join(', ')}: use those tools for what they are for. The rest of the picture is made as below, in the same scene, without clearCanvas once their work is on it.`
+    : 'NEVER load render_hook/execute_custom_code, start_job, set_toolkit, tool_guide.'}
 ${how}
 2. pinepaper_agent_batch_execute {clearCanvas:true,${dir === null ? 'operations:[..]' : 'operationsFile:"scene.batch.json"'},export:{format:"mp4",fps:30,duration:D,outputPath:"output.mp4",contactSheet:true}}
 No shell: send operations:[..] in the call instead.
@@ -65,9 +67,9 @@ morph(name,fn(t)->pts,frames(D,.05),c) math, random, ease(t0,t1,t) are in.`}`;
 }
 
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */
-export function serverInstructions(toolkit: ToolkitProfile): string {
+export function serverInstructions(toolkit: ToolkitProfile, loaded: readonly string[] = []): string {
   // Its one drawing tool is behind no switch: what a drawing runs in is sealed off (draw/sandbox.ts).
   if (toolkit === 'draw') return drawInstructions();
-  if (toolkit === 'minimal') return `${securityBoundaryNotice()}\n\n${designText(helpersDir())}`;
+  if (toolkit === 'minimal') return `${securityBoundaryNotice()}\n\n${designText(helpersDir(), loaded)}`;
   return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
 }

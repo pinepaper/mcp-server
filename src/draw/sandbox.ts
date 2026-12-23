@@ -83,6 +83,8 @@ export const FRAME_PAGE = `<!doctype html><meta http-equiv="Content-Security-Pol
 
 export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number }
 
+/** The least length of an SVG picture's long side once it is pixels. */
+const SVG_LONG_SIDE = 2048;
 /** The stage key the drawing, its fonts and its pictures travel under, beside the code (window.__ppStage). */
 export const DRAW_STAGE_KEY = 'ppDraw';
 
@@ -160,7 +162,19 @@ export function installDrawingCode(spec: DrawSpec): string {
   };
   window.addEventListener('message', broken);
   el.contentWindow.postMessage(sent.script, '*', [ch.port2]);
-  const fonts = sent.fonts.map((f) => ({ ...f, bytes: bytes(f.bytes) })), pictures = sent.pictures.map((p) => ({ name: p.name, bytes: bytes(p.bytes) }));
+  // An SVG shown as an <img> runs no script and asks for no file. Its long side is ${SVG_LONG_SIDE} px or more, so it stays sharp when drawn large.
+  const pixels = async (p) => {
+    const img = new Image();
+    await new Promise((r, no) => { img.onload = r; img.onerror = () => no(new Error('"' + p.name + '" could not be read as a picture')); img.src = 'data:image/svg+xml;base64,' + p.bytes; });
+    const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(4096 / Math.max(w, h), Math.max(1, ${SVG_LONG_SIDE} / Math.max(w, h)));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return bytes(c.toDataURL('image/png').split(',')[1]);
+  };
+  const fonts = sent.fonts.map((f) => ({ ...f, bytes: bytes(f.bytes) }));
+  let pictures;
+  try { pictures = await Promise.all(sent.pictures.map(async (p) => ({ name: p.name, bytes: p.svg ? await pixels(p) : bytes(p.bytes) }))); }
+  catch (e) { window.removeEventListener('message', broken); film.close(); return { success: false, error: e.message }; }
   const loaded = await film.ask({ do: 'load', ...spec, source: sent.source, fonts, pictures }, 20000, [...fonts, ...pictures].map((x) => x.bytes));
   window.removeEventListener('message', broken);
   if (!loaded.ok) { film.close(); return { success: false, error: loaded.error }; }
@@ -193,5 +207,6 @@ export const DRAWING_DONE_CODE = `(function() {
   if (window.__ppDrawWaits) window.__ppDrawWaits();
   if (typeof app.unregisterRenderHook === 'function') app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
   if (window.__ppDrawing) window.__ppDrawing.close();
+  if (window.__ppStage) delete window.__ppStage[${JSON.stringify(DRAW_STAGE_KEY)}];
   return { success: true };
 })();`;

@@ -69,8 +69,9 @@ npx skills add pinepaper/mcp-server
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## 自 1.6.0 以来新增功能（至 1.7.5+）
+## 自 1.6.0 以来新增功能（至 1.7.9）
 
+- **新功能：用一份绘图代码生成视频（`pinepaper_draw`，自 1.7.8 起为默认）**：会话从一个绘图工具开始。提出视频需求后，代理编写绘图代码，由 PinePaper 拍摄成片；代码在隔离环境中运行，无法访问网络和您的文件。得到的是成品视频，而不是可编辑的场景。之后可以用 `from` 和 `change` 修改文字和颜色。如果从第一条消息起就需要可编辑场景、静态图、SVG 或 PDF，请设置 `PINEPAPER_TOOLKIT=minimal`。
 - **开源 MIT Agent Skills 与精简工具集（Slim Toolkits）**：默认的 `draw`（2 个工具）、`minimal`（约 20 个工具）与 `lane`（8 个工具）配合 18 个 MIT 许可的 `skills/<name>/SKILL.md` 技能包，最高可减少 95.7% 的 `tools/list` schema token 消耗；可通过 `pinepaper_set_toolkit` 按需加载。已废弃的 `verbose` 线缆模式会映射至 `compact`（详细文档请通过 `pinepaper_tool_guide` 按需加载）。
 - **常驻浏览器守护进程与高速 `/render/index.html` 渲染器**：在多次 CLI 渲染之间复用单个持久化无头 Chrome 进程（`--warm`、`browser daemon start/stop`），场景启动速度提升约 6 倍。
 - **电影级编码器与 10 位 GPU 管线**：按需启用的 FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）支持 `--encoder x264`、`x265` 以及端到端真 10 位 `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`，BT.709）、GPU 线性光运动模糊（`motionBlur: "auto"`）、渐变抖动（Dithering）、去色带（Debanding）与 VP9 带透明通道 WebM。
