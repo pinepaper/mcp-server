@@ -15,6 +15,7 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **Better first results (`pinepaper_draw`):** clearer guidance for animals, shoes and tools, moving labels, and charts whose numbers count with their bars.
 - **3D in a drawing (`pinepaper_draw`):** a drawing can use `shader(...)` for solids with light, shadow and reflection, and for glass, liquid, smoke and light effects. Words and flat details go on top. A drawing can hold a flat version for computers without 3D.
 - **Plain words when a computer can't make a film:** the reply says when the browser has no 3D, when another format was made, when the film was slow, and when it would take over ten minutes (it stops before starting). With no browser to start, the whole explanation is shown; `pinepaper_draw` cut it short before.
+- **More examples:** 33 more films, coloring sheets, lessons, charts and posters, each with the sentence that made it, in [More examples](docs/EXAMPLES.md).
 - **A shorter README:** the full tool list, settings and command line are in [the reference](docs/REFERENCE.md), release notes are in this file, and the README has examples with the sentence that made each one.
 - **Safer changes to a film (`pinepaper_draw`):** a new version can no longer be saved over the film it was made from. An SVG picture that can't be read ends with a message after 5 seconds.
 - **Works without a shell (`pinepaper_draw`):** the guidance no longer assumes Mac or Linux commands.

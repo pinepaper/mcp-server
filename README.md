@@ -27,7 +27,7 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 
 Each of these was made on one laptop from the sentence under it, with nothing edited by hand.
 
-[Shops and brands](#shops-and-brands) · [Parents and teachers](#parents-and-teachers) · [Creators, teams and events](#creators-teams-and-events) · [Developers and designers](#developers-and-designers)
+[Shops and brands](#shops-and-brands) · [Parents and teachers](#parents-and-teachers) · [Creators, teams and events](#creators-teams-and-events) · [More](#more-first-results) · [Developers and designers](#developers-and-designers)
 
 ### Shops and brands
 
@@ -86,6 +86,28 @@ Coloring sheets, puzzles and short lessons. The PDFs are true Letter or A4 pages
 </table>
 
 <sub>Made locally with Claude Sonnet 5.6 on an Apple M3 Pro. Every one is a first result. Times and tokens differ with your computer, your model and your request.</sub>
+
+### More first results
+
+<table>
+<tr>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/headphones.gif" width="260" alt="Black and gold headphones with the name Lumo on the ear cup turn under studio light, in 3D"><br><sub>A headphone brand</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/lamp.gif" width="260" alt="A polished brass desk lamp engraved with the name Ember turns on a dark table, in 3D"><br><sub>A lighting brand</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/clog.gif" width="260" alt="A carved wooden clog with the name Polder on its side turns under warm light, in 3D"><br><sub>A shoemaker</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/volcano.gif" width="260" alt="A volcano in cross section erupts, with a label for each step"><br><sub>A 5th grade lesson</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/robot.gif" width="260" alt="A little robot plants a flower on the moon and cheers"><br><sub>A small story</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/drummer.gif" width="260" alt="A drummer plays in a garage under the title Friday Night Noise"><br><sub>A garage band</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/moose.png" height="230" alt="A coloring sheet of a moose beside a lake with a duck"><br><sub>A coloring sheet</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/save-the-date.png" height="230" alt="A save the date card with a couple on a jetty by a lakeside barn"><br><sub>A wedding</sub></td>
+<td width="33%" valign="top" align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/lost-cat.png" height="230" alt="A lost cat flyer with a grey tabby and a phone number"><br><sub>A lost cat</sub></td>
+</tr>
+</table>
+
+**[See all 33, each with the sentence that made it →](docs/EXAMPLES.md)**
 
 ### Developers and designers
 
