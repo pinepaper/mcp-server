@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatOf, gather, readDrawing } from '../../draw/draw.js';
+import { formatOf, gather, paintScale, readDrawing } from '../../draw/draw.js';
+import { jpegSize, pdfOfPicture } from '../../draw/page.js';
 import { changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -234,10 +235,27 @@ describe('the helpers', () => {
   });
 });
 
+describe('a page to print', () => {
+  it('has its true paper size, and its cross-reference table points at its objects', () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8, 0x0c, 0xe4, 0x09, 0xf6, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+    expect(jpegSize(jpeg)).toEqual({ width: 2550, height: 3300, channels: 3 });
+    const pdf = pdfOfPicture(jpeg, 816, 1056).toString('latin1');
+    expect(pdf).toContain('/MediaBox [0 0 612 792]'); expect(pdf).toContain('/Width 2550 /Height 3300');
+    const at = [...pdf.matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
+    expect(at.map((n) => pdf.slice(n, n + 7))).toEqual([1, 2, 3, 4, 5].map((n) => `${n} 0 obj`));
+    expect(pdf.slice(Number(/startxref\n(\d+)/.exec(pdf)![1])).startsWith('xref')).toBe(true);
+    expect(() => pdfOfPicture(Buffer.from('no picture'), 816, 1056)).toThrow();
+  });
+  it('is painted sharper than its size, and a picture is not', () => {
+    expect(paintScale('pdf', 816, 1056) * 1056).toBeGreaterThanOrEqual(3000);
+    expect(paintScale('png', 1080, 1350)).toBe(1); expect(paintScale('mp4', 1280, 720)).toBe(1);
+  });
+});
+
 describe('pinepaper_draw', () => {
   it('names what is wrong before it opens a browser', async () => {
-    expect(formatOf('a.MP4')).toBe('mp4'); expect(formatOf('a.png')).toBe(null);
-    const bad = await handleToolCall('pinepaper_draw', { ...size, code: 'x', output: 'a.png' }, { executionMode: 'puppeteer' });
+    expect(formatOf('a.MP4')).toBe('mp4'); expect(formatOf('a.png')).toBe('png'); expect(formatOf('a.svg')).toBe(null);
+    const bad = await handleToolCall('pinepaper_draw', { ...size, code: 'x', output: 'a.svg' }, { executionMode: 'puppeteer' });
     expect(bad.isError).toBe(true); expect(text(bad as never)).toContain('.mp4, .webm or .gif');
     const mode = await handleToolCall('pinepaper_draw', { ...size, code: 'x' }, { executionMode: 'code' });
     expect(mode.isError).toBe(true);

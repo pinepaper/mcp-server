@@ -45,6 +45,9 @@ OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
   return c;
 };
 let source = '';
+// Every font a drawing sets is noted, so one that is not here can be named.
+const fontOf = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
+const hearFonts = (c) => Object.defineProperty(c, 'font', { get() { return fontOf.get.call(c); }, set(v) { fontOf.set.call(c, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
 async function load(m) {
   frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps };
   source = m.source;
@@ -52,8 +55,7 @@ async function load(m) {
   for (const p of m.pictures) pictures[p.name] = await createImageBitmap(new Blob([p.bytes])).catch(() => { throw new Error('"' + p.name + '" could not be read as a picture'); });
   canvas = new OffscreenCanvas(m.width * m.scale, m.height * m.scale);
   cx = canvas.getContext('2d');
-  const own = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
-  Object.defineProperty(cx, 'font', { get() { return own.get.call(cx); }, set(v) { own.set.call(cx, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
+  hearFonts(cx);
   state = 20250101;
   const scope = { ${KIT_NAMES.join(', ')}, image, Math: seeded, Date: Still, performance: { now: () => 0 }, document: page, window: undefined, width: m.width, height: m.height, duration: m.duration };
   draw = drawing(...${JSON.stringify(SCOPE)}.map((n) => scope[n]));
@@ -154,7 +156,7 @@ export function installDrawingCode(spec: DrawSpec): string {
       // Counted when a frame of the film is painted with its own moment; a repaint of any other time is not a frame.
       const n = Math.round(t * spec.fps);
       if (app._isExporting && Math.abs(s.t - t) < 1e-3 && Math.abs(t * spec.fps - n) < .02) film.taken.add(n);
-      ctx.drawImage(s.bitmap, 0, 0, spec.width, spec.height);
+      ctx.drawImage(s.bitmap, 0, 0, spec.width * spec.scale, spec.height * spec.scale);
     },
   };
   ch.port1.onmessage = (e) => {
@@ -217,6 +219,16 @@ export function installDrawingCode(spec: DrawSpec): string {
 
 /** Page code, after the export: whether every frame in the file was the drawing's own for its moment. */
 export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; return d ? { success: true, taken: d.taken.size, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;
+
+/** Page code: a small copy of the picture on show, for a still's reply. */
+export const DRAWING_LOOK_CODE = `(function() {
+  const d = window.__ppDrawing, b = d && d.shown && d.shown.bitmap;
+  if (!b || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
+  const k = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  return { success: true, jpeg: c.toDataURL('image/jpeg', .8).split(',')[1] };
+})();`;
 
 /** Page code that takes the drawing and everything it put in the page away again. */
 export const DRAWING_DONE_CODE = `(function() {
