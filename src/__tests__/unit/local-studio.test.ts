@@ -219,13 +219,13 @@ describe('redactUrl token scrubbing', () => {
 });
 
 describe('Slim default surface & cloud-tool gating', () => {
-  it('defaults to minimal (~20 tools) and hides cloud-only tools without PINEPAPER_API_KEY', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+  it('keeps the default and minimal lists short, and hides cloud-only tools without PINEPAPER_API_KEY', () => {
+    expect(getToolsForToolkit(PINEPAPER_TOOLS, DEFAULT_TOOLKIT).length).toBe(2);
     delete process.env.PINEPAPER_API_KEY;
     delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
     delete process.env.PINEPAPER_BUG_REPORTS;
 
-    const minDefault = getToolsForToolkit(PINEPAPER_TOOLS, DEFAULT_TOOLKIT);
+    const minDefault = getToolsForToolkit(PINEPAPER_TOOLS, 'minimal');
     expect(minDefault.length).toBeLessThanOrEqual(21);
     for (const cloudName of CLOUD_API_KEY_TOOLS) {
       expect(minDefault.some((t) => t.name === cloudName)).toBe(false);

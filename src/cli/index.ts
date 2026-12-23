@@ -105,12 +105,13 @@ MCP SERVER OPTIONS:
   --help, -h              Show this help message
   --version, -v           Show version number
   --mode <mode>           Execution mode: 'puppeteer' (default) or 'code'
-  --toolkit <profile>     Tool visibility profile (default: minimal)
-                          - minimal: The slim start (${countFor('minimal')}); load more via pinepaper_set_toolkit
+  --toolkit <profile>     Tool visibility profile (default: draw; minimal with --mode code)
+                          - draw: One tool that films a drawing (${countFor('draw')}); switch or load more via pinepaper_set_toolkit
+                          - minimal: The slim set for editable scenes (${countFor('minimal')}); load more via pinepaper_set_toolkit
                           - core: Craft tools, agent workflow, canvas and query (${countFor('core')}); load more via pinepaper_set_toolkit
                           - full: Every tool (${countFor('full')})
                           - agent: Everything except diagnostics and register_item (${countFor('agent')})
-                          - diagram | map | font | lane | edit | starter | draw
+                          - diagram | map | font | lane | edit | starter
   --verbosity <level>     Tool description detail: compact (default) | minimal (verbose deprecated -> compact)
 
 ENVIRONMENT VARIABLES:

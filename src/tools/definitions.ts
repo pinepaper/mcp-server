@@ -10612,7 +10612,7 @@ CATEGORIES: agent, browser, canvas, core, import, assets, batch, relations, anim
     },
     description: `Load more tools, or switch the toolkit profile and/or verbosity, at runtime. The tools/list updates immediately.
 
-The list starts with the MINIMAL tools (the agent workflow, browser, canvas, export and the guide). Everything else loads on demand:
+A session starts on DRAW (one tool that films a drawing). The MINIMAL tools (the agent workflow, browser, canvas, export and the guide) build editable scenes. Everything else loads on demand:
 - load: ["map"] adds a group; load: ["<a tool's name>"] adds one tool. Loaded tools stay for the session, and the tools they name come with them.
 - Groups: ${Object.keys(TOOL_TAGS).join(', ')}.
 
@@ -10629,7 +10629,8 @@ PROFILES:
 - diagram: Diagram/flowchart tools
 - map: Map/choropleth tools
 - font: Font creation tools
-- minimal: the agent workflow, browser, canvas, export and the guide — default
+- draw: one drawing tool and this one, for a video drawn in plain canvas code — default
+- minimal: the agent workflow, browser, canvas, export and the guide, for editable scenes, stills, SVG and PDF
 - starter: the lane's first five tools (batch_execute, keyframe_animate, pattern, agent_export, lint_scene), for a first scene
 - lane: the agent lane — eight tools (batch_execute, keyframe_animate, pattern, agent_export, lint_scene, event, clear_canvas, register_custom_relation) whose descriptions carry everything needed to build and export a shape/text/keyframe scene, plus this tool with load alone, to add a tool group or a skill's tools on top.
 
@@ -10642,8 +10643,8 @@ VERBOSITY:
       properties: {
         toolkit: {
           type: 'string',
-          description: 'Toolkit profile: minimal (default), core, full, agent, diagram, map, font, lane, edit, starter',
-          enum: ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter'],
+          description: 'Toolkit profile: draw (default), minimal, core, full, agent, diagram, map, font, lane, edit, starter',
+          enum: ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter', 'draw'],
         },
         load: {
           type: 'array',

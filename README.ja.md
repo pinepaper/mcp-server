@@ -71,7 +71,7 @@ AI に次のように指示してみてください：
 
 ## 1.6.0 以降の新機能（1.7.5+ まで）
 
-- **オープンな MIT Agent Skills とスリムツールキット**：デフォルトの `minimal`（約 20 ツール）および `lane`（8 ツール）により `tools/list` のスキーマトークンを最大 95.7% 削減し、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドルと組み合わせて `pinepaper_set_toolkit` でオンデマンド読み込みできます。非推奨となった `verbose` ワイヤーモードは `compact` にマップされます（詳細ドキュメントは `pinepaper_tool_guide` で取得できます）。
+- **オープンな MIT Agent Skills とスリムツールキット**：デフォルトの `draw`（2 ツール）、`minimal`（約 20 ツール）および `lane`（8 ツール）により `tools/list` のスキーマトークンを最大 95.7% 削減し、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドルと組み合わせて `pinepaper_set_toolkit` でオンデマンド読み込みできます。非推奨となった `verbose` ワイヤーモードは `compact` にマップされます（詳細ドキュメントは `pinepaper_tool_guide` で取得できます）。
 - **常駐ブラウザデーモンと高速 `/render/index.html` ハーネス**：CLI レンダリング（`--warm`、`browser daemon start/stop`）間で単一の常駐ヘッドレス Chrome プロセスを再利用し、シーン起動が約 6 倍高速化されました。
 - **シネマグレードエンコーダと 10-bit GPU パイプライン**：オプトインの FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）により、`--encoder x264`、`x265`、エンドツーエンドの真の 10-bit `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`、BT.709）、GPU リニアライト・モーションブラー（`motionBlur: "auto"`）、グラデーション・ディザリング、デバンディング、VP9 透過 WebM を利用できます。
 - **World3D・キャラクターリグ・LaTeX・品質レビュー**：PBR ライティング / IBL、インスタンス化キューブフィールド、`pinepaper_stick` の関節歩行サイクルと表情アニメーション、ネイティブ LaTeX（`pinepaper_equation`）、刺し子 / 織りクラフトツール、ブランドキット、UI キット、WCAG コントラスト / 点滅監査を追加しました。

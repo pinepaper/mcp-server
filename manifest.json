@@ -68,7 +68,7 @@
     "toolkit": {
       "type": "string",
       "title": "Tool list",
-      "description": "Optional. Empty or \"minimal\" starts slim (~20 tools) and loads more on demand via pinepaper_set_toolkit; \"lane\" exposes 8 scripted-scene tools; \"core\", \"agent\", or \"full\" lists more up front.",
+      "description": "Optional. Empty starts on \"draw\", one tool that films a drawing, and switches or loads more on demand via pinepaper_set_toolkit; \"minimal\" starts on ~20 tools for editable scenes, stills, SVG and PDF; \"lane\" exposes 8 scripted-scene tools; \"core\", \"agent\", or \"full\" lists more up front.",
       "required": false
     },
     "allow_code": {

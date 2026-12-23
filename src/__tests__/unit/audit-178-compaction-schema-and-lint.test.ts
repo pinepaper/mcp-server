@@ -6,7 +6,7 @@ import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { DIRECT_DESCRIPTIONS, DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, applyLane } from '../../tools/lane.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
-import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
+import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { collectLoadNotes } from '../../cli/commands/check.js';
@@ -516,8 +516,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
   });
 
-  it('reuses self-contained lane batch/export contract on default minimal toolkit while keeping all 20 tools and < 50% of core', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+  it('reuses self-contained lane batch/export contract on the minimal toolkit while keeping all 20 tools and < 50% of core', () => {
     const compact = getToolsForVerbosity('compact');
     const minTools = getToolsForToolkit(compact, 'minimal');
     const coreTools = getToolsForToolkit(compact, 'core');

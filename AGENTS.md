@@ -16,7 +16,7 @@ bun run prepublishOnly       # Full release gate (manifests, skills, schemas, le
 ## Architecture Overview
 
 - `src/tools/definitions.ts` — Canonical MCP tool catalog & Zod input schemas.
-- `src/tools/compact-descriptions.ts` & `src/tools/toolkits.ts` — Token-efficient toolkit presets (`starter`, `lane`, `minimal`, `core`, `agent`, `full`) and compact wire descriptions. (`verbose` wire mode is deprecated and maps to `compact`; detailed docs load via `pinepaper_tool_guide`.)
+- `src/tools/compact-descriptions.ts` & `src/tools/toolkits.ts` — Token-efficient toolkit presets (`draw`, the default; `starter`, `lane`, `minimal`, `core`, `agent`, `full`) and compact wire descriptions. (`verbose` wire mode is deprecated and maps to `compact`; detailed docs load via `pinepaper_tool_guide`.)
 - `src/tools/handlers.ts` — MCP tool execution handlers (live browser & code generation modes).
 - `src/skills/catalog.ts` — Single source of truth for built-in MIT Agent Skills (`skill://<name>/SKILL.md`), synced to `skills/` and `skills-manifest.json` via `bun run sync:skills`.
 - `src/browser/` — Headless Chrome/Puppeteer controller, pinned fetch/proxy isolation, persistent warm daemon, and FFmpeg delivery encoders (`x264`, `x265-10bit`).

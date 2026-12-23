@@ -19,7 +19,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { PINEPAPER_TOOLS, CHOOSE_THE_DOOR, DOOR_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
-import { getToolsForToolkit, referencedToolNames, CRAFT_TOOLS, TOOLKIT_PROFILES_LIST, DEFAULT_TOOLKIT } from '../../tools/toolkits.js';
+import { getToolsForToolkit, referencedToolNames, CRAFT_TOOLS, TOOLKIT_PROFILES_LIST } from '../../tools/toolkits.js';
 
 const ALL = PINEPAPER_TOOLS.map((t) => t.name);
 
@@ -53,8 +53,7 @@ describe('every tool a profile points at, that profile lists', () => {
 
   // Closed by construction (getToolsForToolkit follows references), and checked here so
   // the construction is proved rather than assumed — at every verbosity, since descriptions differ by verbosity.
-  it('DEFAULT_TOOLKIT is minimal and well under core and agent; core has no dangling reference at any verbosity', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+  it('core has no dangling reference at any verbosity', () => {
     for (const v of ['minimal', 'compact', 'verbose'] as const) {
       const tools = getToolsForVerbosity(v);
       const listed = getToolsForToolkit(tools, 'core');
@@ -73,7 +72,7 @@ describe('every tool a profile points at, that profile lists', () => {
     expect(named.filter((n) => !core.has(n))).toEqual([]);
   });
 
-  it('minimal (default) is far smaller than core and agent profiles', () => {
+  it('minimal is far smaller than core and agent profiles', () => {
     const size = (p: string) => Buffer.byteLength(JSON.stringify(getToolsForToolkit(getToolsForVerbosity('compact'), p as never)));
     expect(size('minimal')).toBeLessThan(size('core') * 0.5);
     expect(size('core')).toBeLessThan(size('agent') * 0.6);

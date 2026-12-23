@@ -14,8 +14,8 @@ import { compileBatchTimelines } from '../../tools/timeline.js';
 import { expandBatchMacros } from '../../tools/batch-macros.js';
 
 describe('1.7.8 zero-error normalization, neutral ontology, and opt-in direct toolkit', () => {
-  test('DEFAULT_TOOLKIT remains minimal and direct profile fits <= 3,600 B total wire payload', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+  test('direct stays opt-in and its profile fits <= 3,600 B total wire payload', () => {
+    expect(DEFAULT_TOOLKIT).not.toBe('direct');
     expect(TOOLKIT_PROFILES_LIST).toContain('direct');
     const directTools = getToolsForToolkit(PINEPAPER_TOOLS, 'direct');
     expect(directTools.map((t) => t.name)).toEqual([...DIRECT_TOOL_NAMES]);

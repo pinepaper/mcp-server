@@ -71,7 +71,7 @@ Fragen Sie Ihre KI zum Beispiel:
 
 ## Neuerungen seit 1.6.0 (bis 1.7.5+)
 
-- **Offene MIT Agent Skills & schlanke Toolkits**: Die Standardprofile `minimal` (~20 Tools) und `lane` (8 Tools) reduzieren `tools/list`-Schema-Tokens um bis zu 95,7 %, kombiniert mit 18 MIT-lizenzierten `skills/<name>/SKILL.md`-Bundles und On-Demand-Laden über `pinepaper_set_toolkit`. Der veraltete `verbose`-Wire-Modus wird auf `compact` abgebildet (ausführliche Dokumentation über `pinepaper_tool_guide`).
+- **Offene MIT Agent Skills & schlanke Toolkits**: Die Standardprofile `draw` (2 Tools), `minimal` (~20 Tools) und `lane` (8 Tools) reduzieren `tools/list`-Schema-Tokens um bis zu 95,7 %, kombiniert mit 18 MIT-lizenzierten `skills/<name>/SKILL.md`-Bundles und On-Demand-Laden über `pinepaper_set_toolkit`. Der veraltete `verbose`-Wire-Modus wird auf `compact` abgebildet (ausführliche Dokumentation über `pinepaper_tool_guide`).
 - **Warm-Browser-Daemon & schneller `/render/index.html`-Harness**: Ein persistenter Headless-Chrome-Prozess wird über mehrere CLI-Renderings hinweg wiederverwendet (`--warm`, `browser daemon start/stop`) – mit ~6× schnellerem Szenenstart.
 - **Kino-Encoder & 10-Bit-GPU-Pipeline**: Optionales FFmpeg (`PINEPAPER_ALLOW_FFMPEG=1`) ergänzt `--encoder x264`, `x265` sowie echtes End-to-End-10-Bit `x265-10bit --bit-depth 10` (`RGBA16F` -> `yuv420p10le`, BT.709), GPU-Linear-Light-Motion-Blur (`motionBlur: "auto"`), Verlaufs-Dithering, Debanding und VP9-Alpha-WebM.
 - **World3D, Character Rigs, LaTeX & Review**: PBR-Beleuchtung/IBL, instanziierte Würfelfelder, artikulierte Gangarten und Ausdrücke mit `pinepaper_stick`, natives LaTeX (`pinepaper_equation`), Sashiko-/Web-Craft-Tools, Brand Kits, UI Kits sowie WCAG-Kontrast-/Flash-Audits.

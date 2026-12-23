@@ -4,7 +4,7 @@
  * Self-contained public verification CLI for external agents and CI:
  *   - `--offline` (fast, zero Chrome/ffmpeg):
  *       1. Zero internal-leakage gate (`node scripts/check-internal-leaks.mjs`; optional `--partner-fxtool <dir>`)
- *       2. Slim `minimal` MCP toolkit default (`DEFAULT_TOOLKIT === 'minimal'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
+ *       2. `draw` MCP toolkit default (`DEFAULT_TOOLKIT === 'draw'`, MCP initialize + tools/list without `PINEPAPER_TOOLKIT`)
  *       3. `PINEPAPER_TOOLKIT=lane` contract size (`tools/list <= 21,500 B`, contract text `<= 10,000 tok`, 8 tools)
  *       4. `T2` (`<= 3,500 B` / `<= 875 tok`) and `N1–N4` (`< 150 tok` C_total) byte/token + codegen compilation
  *       5. 9-way `anchor` parity (`top-left`, `top`, `top-right`, `left`, `center`, `centre`, `right`, `bottom-left`, `bottom`, `bottom-right` accepted; invalid rejected listing all 9)
@@ -112,11 +112,11 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
     record('internal leakage', false, e instanceof Error ? e.message : String(e));
   }
 
-  // 2. Default `minimal` MCP toolkit (initialize + tools/list without PINEPAPER_TOOLKIT)
+  // 2. Default `draw` MCP toolkit (initialize + tools/list without PINEPAPER_TOOLKIT)
   const prevToolkit = process.env.PINEPAPER_TOOLKIT;
   try {
     delete process.env.PINEPAPER_TOOLKIT;
-    const server = await createServer({ browserMode: false, executionMode: 'code' } as never);
+    const server = await createServer({ browserMode: true, executionMode: 'puppeteer' } as never);
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
     const client = new Client({ name: 'public-harness-default-check', version: '1.0.0' });
@@ -124,22 +124,22 @@ export async function runOfflineChecks(opts: { partnerFxtool?: string } = {}): P
     const listed = await client.listTools();
     await client.close();
 
-    const expectedDefault = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'minimal');
+    const expectedDefault = getToolsForToolkit(getToolsForVerbosity(detectVerbosityFromEnvironment()) as never, 'draw');
     const listedNames = listed.tools.map((t) => t.name);
     const expectedNames = expectedDefault.map((t) => t.name);
     const ok =
-      DEFAULT_TOOLKIT === 'minimal' &&
+      DEFAULT_TOOLKIT === 'draw' &&
       listedNames.length === expectedNames.length &&
       listedNames.every((n, idx) => n === expectedNames[idx]) &&
-      listedNames.length > LANE_TOOL_NAMES.length &&
+      listedNames.includes('pinepaper_draw') && listedNames.includes('pinepaper_set_toolkit') &&
       client.getInstructions() !== LANE_INSTRUCTIONS;
     record(
-      'slim minimal MCP default',
+      'draw MCP default',
       ok,
       `DEFAULT_TOOLKIT=${DEFAULT_TOOLKIT}, tools/list=${listed.tools.length} (expected ${expectedDefault.length}, lane=${LANE_TOOL_NAMES.length})`,
     );
   } catch (e) {
-    record('slim minimal MCP default', false, e instanceof Error ? e.message : String(e));
+    record('draw MCP default', false, e instanceof Error ? e.message : String(e));
   } finally {
     if (prevToolkit !== undefined) process.env.PINEPAPER_TOOLKIT = prevToolkit;
     else delete process.env.PINEPAPER_TOOLKIT;
