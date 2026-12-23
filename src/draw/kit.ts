@@ -7,7 +7,7 @@
  */
 export const KIT_NAMES = [
   'TAU', 'clamp', 'lerp', 'prog', 'smooth', 'out', 'back', 'wrap', 'rnd', 'ik',
-  'line', 'poly', 'disc', 'oval', 'box', 'glow', 'grad', 'at', 'say', 'shader',
+  'line', 'poly', 'disc', 'oval', 'box', 'glow', 'grad', 'at', 'say', 'art', 'shader',
 ] as const;
 
 export const KIT_SOURCE = String.raw`
@@ -86,6 +86,16 @@ const say = (text, x, y, size, color, o = {}) => {
   cx.restore();
   return wide * k;
 };
+// A picture drawn with the same helpers, for a shader to wear: a label, a face, a pattern.
+const art = (w, h, fn) => {
+  const c = new OffscreenCanvas(w, h), was = [cx, frame];
+  cx = c.getContext('2d'); frame = { ...frame, width: w, height: h };
+  if (typeof hearFonts === 'function') hearFonts(cx);
+  try { fn(cx, w, h); } finally { [cx, frame] = was; }
+  return c;
+};
+// The most pixels a shader is given to smooth its edges with.
+const SMOOTH_PIXELS = 3840 * 2160;
 // A shader over a box of the frame. One 3D context serves the whole drawing; without one, every shader answers false.
 let gl3d;
 const three = () => {
@@ -108,28 +118,49 @@ const shader = (src) => {
   if (!f) return () => false;
   const p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('the shader does not link: ' + String(gl.getProgramInfoLog(p)).trim().slice(0, 260));
-  const kinds = {}, places = {};
-  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i), name = u.name.replace(/\[0\]$/, ''); kinds[name] = u.type; places[name] = gl.getUniformLocation(p, u.name); }
+  const kinds = {}, places = {}, units = {}, worn = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i), name = u.name.replace(/\[0\]$/, ''); kinds[name] = u.type; places[name] = gl.getUniformLocation(p, u.name); if (u.type === gl.SAMPLER_2D) units[name] = Object.keys(units).length; }
   const put = (name, value) => {
     const at = places[name], k = kinds[name];
     if (!at) return;
+    if (k === gl.SAMPLER_2D) {
+      if (!value || !value.width) throw new Error('shader uniform "' + name + '" is a sampler2D: give it art(w, h, ..) or image("path")');
+      gl.activeTexture(gl.TEXTURE0 + units[name]);
+      if (!worn[name] || worn[name].of !== value) {
+        if (worn[name]) gl.deleteTexture(worn[name].texture);
+        // By way of a canvas: a bitmap would ignore the flip that puts 0,0 at the bottom left.
+        let from = value;
+        if (!(value instanceof OffscreenCanvas)) { from = new OffscreenCanvas(value.width, value.height); from.getContext('2d').drawImage(value, 0, 0); }
+        const texture = gl.createTexture(), far = gl.getExtension('EXT_texture_filter_anisotropic');
+        gl.bindTexture(gl.TEXTURE_2D, texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (far) gl.texParameterf(gl.TEXTURE_2D, far.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+        worn[name] = { of: value, texture };
+      } else gl.bindTexture(gl.TEXTURE_2D, worn[name].texture);
+      gl.uniform1i(at, units[name]);
+      return;
+    }
     const a = (Array.isArray(value) ? value.flat() : [value]).map(Number);
     if (k === gl.INT || k === gl.BOOL) gl.uniform1iv(at, a);
     else if (k === gl.FLOAT) gl.uniform1fv(at, a);
     else if (k === gl.FLOAT_VEC2) gl.uniform2fv(at, a);
     else if (k === gl.FLOAT_VEC3) gl.uniform3fv(at, a);
     else if (k === gl.FLOAT_VEC4) gl.uniform4fv(at, a);
-    else throw new Error('shader uniform "' + name + '" must be a float, an int or a vec2 to vec4');
+    else throw new Error('shader uniform "' + name + '" must be a float, an int, a vec2 to vec4 or a sampler2D');
   };
   return (t, uniforms = {}, x = 0, y = 0, w = frame.width, h = frame.height) => {
     if (gl.isContextLost()) throw new Error('the 3D context was lost: call again, with a lighter shader');
-    const k = canvas.width / frame.width, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    const k0 = canvas.width / frame.width;
+    // Four samples a pixel where a graphics chip draws them; one where the processor has to.
+    const k = !graphics.soft && w * h * k0 * k0 * 4 <= SMOOTH_PIXELS ? k0 * 2 : k0, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
     if (g.c.width !== W || g.c.height !== H) { g.c.width = W; g.c.height = H; }
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p);
     put('iTime', t); put('iResolution', [W, H, 1]);
     for (const n of Object.keys(uniforms)) put(n, uniforms[n]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    cx.drawImage(g.c, x, y, w, h);
+    const q = cx.imageSmoothingQuality; cx.imageSmoothingQuality = 'high'; cx.drawImage(g.c, x, y, w, h); cx.imageSmoothingQuality = q;
     return true;
   };
 };

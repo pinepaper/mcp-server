@@ -78,7 +78,7 @@ describe('README images', () => {
     expect(gifs.length).toBeGreaterThan(3);
     for (const g of gifs) {
       expect(existsSync(join(ROOT, g)), g).toBe(true);
-      expect(existsSync(join(ROOT, g.replace(/\.gif$/, '.draw.js'))), g).toBe(true);
+      expect(existsSync(join(ROOT, g.replace(/\.(gif|png)$/, '.draw.js'))), g).toBe(true);
     }
   });
 });

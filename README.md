@@ -1,6 +1,6 @@
 # PinePaper MCP Server
 
-> Ask your AI assistant for a video. It gets made on your own computer, free.
+> Ask your AI assistant for a video, a coloring sheet, a poster or an animated logo. It gets made on your own computer, free.
 
 [![npm version](https://badge.fury.io/js/%40pinepaper.studio%2Fmcp-server.svg)](https://www.npmjs.com/package/@pinepaper.studio/mcp-server)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -14,35 +14,102 @@
   </picture>
 </p>
 
-PinePaper gives Claude, Cursor, Codex and any other MCP client a way to make videos, animations and graphics. You describe what you want. Your assistant draws it, and your own browser turns it into an MP4, WebM or GIF.
+PinePaper gives Claude, Cursor, Codex and any other MCP client a way to make videos, animations and graphics. You describe what you want. Your assistant draws it, and your own browser turns it into a video, a GIF, a picture or a page to print.
 
 - **Free and open source.** MIT licence, no account, no credits, no watermark.
 - **Made on your computer.** Your own Chrome, Edge or Brave loads the PinePaper Studio page and renders the video there.
-- **2D and 3D.** Characters, charts, logos and titles, and 3D with glass, light, shadow and reflections.
+- **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
 - **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing.
 
-[Install](#install) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+[Examples](#made-with-one-sentence) · [Install](#install) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
 ## Made with one sentence
 
-Each of these is the first result for the sentence under it, with nothing edited by hand.
+Each of these was made on one laptop from the sentence under it, with nothing edited by hand.
+
+[Shops and brands](#shops-and-brands) · [Parents and teachers](#parents-and-teachers) · [Creators, teams and events](#creators-teams-and-events) · [Developers and designers](#developers-and-designers)
+
+### Shops and brands
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/perfume.gif" width="400" alt="A glass perfume bottle turning on wet black stone, in 3D"><br><sub>"Make a 5 second 3D film of a glass perfume bottle turning slowly on wet black stone, with soft studio light. The name Noctelle appears under it. 1280x720."<br><b>54 s</b> from request to file · 6,032 output tokens · <a href="docs/examples/perfume.draw.js">its drawing</a></sub></td>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/donuts.gif" width="400" alt="A 3D donut with pink icing spinning inside a ring road with little cars"><br><sub>"Make a cheerful 5 second 3D animation of a donut with pink icing and sprinkles spinning in the air, for a shop called Ring Road Donuts. 1280x720."<br><b>60 s</b> from request to file · 6,343 output tokens · <a href="docs/examples/donuts.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A product brand</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/perfume.gif" width="400" alt="A glass perfume bottle with the name Noctelle printed on it turns on wet black stone, in 3D"><br><sub>"Make a 5 second 3D film of a glass perfume bottle turning slowly on wet black stone, with soft studio light. The name Noctelle appears under it. 1280x720."<br>67 s · 8,332 output tokens · <a href="docs/examples/perfume.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A watchmaker</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/watch.gif" width="400" alt="A steel wristwatch with a dark blue dial on dark slate, in 3D"><br><sub>"Make a 5 second 3D film of a steel wristwatch on dark slate, for a watchmaker called Orrin. 1280x720."<br>63 s · 7,496 output tokens · <a href="docs/examples/watch.draw.js">its drawing</a></sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/fox.gif" width="400" alt="A fox trotting through a snowy forest at dusk with a lantern"><br><sub>"Make a 6 second animation of a fox walking through a snowy forest at dusk with a lantern in its mouth. 1280x720."<br><b>47 s</b> from request to file · 5,166 output tokens · <a href="docs/examples/fox.draw.js">its drawing</a></sub></td>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/guitarist.gif" width="400" alt="A guitarist on a small stage with moving spotlights"><br><sub>"Make a 5 second clip of a guitarist playing on a small stage, with lights moving to the beat, for Open Mic Thursday. 1280x720."<br><b>37 s</b> from request to file · 4,447 output tokens · <a href="docs/examples/guitarist.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A donut shop</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/donuts.gif" width="400" alt="A 3D donut with pink icing spinning inside a ring road with little cars"><br><sub>"Make a cheerful 5 second 3D animation of a donut with pink icing and sprinkles spinning in the air, for a shop called Ring Road Donuts. 1280x720."<br>60 s · 6,343 output tokens · <a href="docs/examples/donuts.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>An app maker</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/app.gif" width="400" alt="A phone showing a habit streak growing from 1 to 30"><br><sub>"Make a 6 second launch video for my habit tracking app called Tinystep, showing the app on a phone with a streak growing. 1280x720."<br>26 s · 2,844 output tokens · <a href="docs/examples/app.draw.js">its drawing</a></sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/logo.gif" width="400" alt="A sailing boat crossing a sunset sea while the name Leeward appears"><br><sub>"Make a 4 second logo reveal for a sailing school called Leeward. 1280x720."<br><b>33 s</b> from request to file · 3,526 output tokens · <a href="docs/examples/logo.draw.js">its drawing</a></sub></td>
-<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/kpi.gif" width="400" alt="A bar chart of orders for five days, with Friday highlighted"><br><sub>"Make a 5 second animated chart: weekly orders Monday to Friday were 42, 58, 51, 77 and 96. Highlight Friday. Title: Orders this week. 1280x720."<br><b>19 s</b> from request to file · 1,089 output tokens · <a href="docs/examples/kpi.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A bakery on Instagram</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="A vertical video for Early Bird Bakery"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br>36 s · 4,095 output tokens · <a href="docs/examples/bakery.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>An estate agent</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/house.gif" height="340" alt="A vertical video for an open house, with the rooms and the address"><br><sub>"Make a 6 second vertical video for a house listing: 3 bedrooms, 2 baths, garden, open house Sunday 11 to 1, 48 Alder Lane. 1080x1920."<br>28 s · 3,054 output tokens · <a href="docs/examples/house.draw.js">its drawing</a></sub></td>
 </tr>
 </table>
 
-<sub>Made locally with Claude Sonnet 5.6 on an Apple M3 Pro. Times and tokens differ with your computer, your model and your request.</sub>
+### Parents and teachers
+
+Coloring sheets, puzzles and short lessons. The PDFs are true Letter or A4 pages, ready to print.
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><b>A parent of a 4 year old</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="A coloring sheet: a smiling dinosaur with a sun, a cloud, flowers and an egg"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br>30 s · 3,256 output tokens · <a href="docs/examples/dinosaur.pdf">print it (PDF)</a> · <a href="docs/examples/dinosaur.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A class of 8 year olds</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/diwali.png" height="340" alt="A Diwali coloring sheet with lamps, a rangoli, sweets and a gift"><br><sub>"Make a printable Diwali coloring page for my class of 8 year olds, with the title Happy Diwali. A4, PDF."<br>30 s · 3,352 output tokens · <a href="docs/examples/diwali.pdf">print it (PDF)</a> · <a href="docs/examples/diwali.draw.js">its drawing</a></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><b>A 3rd grade teacher</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/wordsearch.png" height="340" alt="A space word search with a word bank"><br><sub>"Make a printable word search about space for my 3rd grade class: planet, comet, rocket, moon, orbit, star, galaxy, alien. Letter size, PDF."<br>32 s · 4,009 output tokens · <a href="docs/examples/wordsearch.pdf">print it (PDF)</a> · <a href="docs/examples/wordsearch.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A rainy afternoon</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/maze.png" height="340" alt="A maze that leads a duck to a puddle"><br><sub>"Make a printable maze for a rainy afternoon, medium difficulty, for a 7 year old. Letter size, PDF."<br>41 s · 4,823 output tokens · <a href="docs/examples/maze.pdf">print it (PDF)</a> · <a href="docs/examples/maze.draw.js">its drawing</a></sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><b>A math lesson</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="A pizza cut in halves and then quarters shows that one half equals two quarters"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br>28 s · 2,980 output tokens · <a href="docs/examples/pizza.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A bedtime story</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/fox.gif" width="400" alt="A fox trotting through a snowy forest at dusk with a lantern"><br><sub>"Make a 6 second animation of a fox walking through a snowy forest at dusk with a lantern in its mouth. 1280x720."<br>47 s · 5,166 output tokens · <a href="docs/examples/fox.draw.js">its drawing</a></sub></td>
+</tr>
+</table>
+
+### Creators, teams and events
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><b>A streamer</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/stream.gif" width="400" alt="A sunset farm with a plum farmer and the words Starting Soon"><br><sub>"Make a 6 second looping Starting Soon screen for my cozy farming game stream, channel name PixelPlum. 1280x720."<br>43 s · 5,609 output tokens · <a href="docs/examples/stream.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A music venue</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/guitarist.gif" width="400" alt="A guitarist on a small stage with moving spotlights"><br><sub>"Make a 5 second clip of a guitarist playing on a small stage, with lights moving to the beat, for Open Mic Thursday. 1280x720."<br>37 s · 4,447 output tokens · <a href="docs/examples/guitarist.draw.js">its drawing</a></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><b>A sailing school</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/logo.gif" width="400" alt="A sailing boat crossing a sunset sea while the name Leeward appears"><br><sub>"Make a 4 second logo reveal for a sailing school called Leeward. 1280x720."<br>33 s · 3,526 output tokens · <a href="docs/examples/logo.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>An office report</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/kpi.gif" width="400" alt="A bar chart of orders for five days, with Friday highlighted"><br><sub>"Make a 5 second animated chart: weekly orders Monday to Friday were 42, 58, 51, 77 and 96. Highlight Friday. Title: Orders this week. 1280x720."<br>19 s · 1,089 output tokens · <a href="docs/examples/kpi.draw.js">its drawing</a></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><b>A birthday party</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/invite.png" height="340" alt="An under the sea birthday invitation with an octopus in a party hat"><br><sub>"Make a birthday party invitation I can send on WhatsApp: Mia turns 5, Saturday 14 June at 3 pm, 12 Maple Street, under the sea theme. 1080x1350 PNG."<br>26 s · 3,395 output tokens · <a href="docs/examples/invite.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A neighborhood group</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/poster.png" height="340" alt="A beach cleanup poster with a pier and a crab holding a bottle"><br><sub>"Make a poster for a neighborhood beach cleanup: Sunday 8 June, 9 am, Pier 4, bring gloves. Letter size, PDF."<br>19 s · 2,204 output tokens · <a href="docs/examples/poster.pdf">print it (PDF)</a> · <a href="docs/examples/poster.draw.js">its drawing</a></sub></td>
+</tr>
+</table>
+
+<sub>Made locally with Claude Sonnet 5.6 on an Apple M3 Pro. The perfume film is the best of several tries; the others are the first result. Times and tokens differ with your computer, your model and your request.</sub>
+
+### Developers and designers
+
+These are animated SVGs: small files that stay sharp at any size and play in a GitHub README with no script. They are built from separate items, so each part can still be changed.
+
+<p align="center"><img src="assets/edit-whenever.svg" width="640" alt="A poster whose headline assembles from scattered letters: Generate once. Edit whenever."></p>
+<p align="center"><sub>A kinetic type poster</sub></p>
+
+<p align="center"><img src="assets/hero.svg" width="640" alt="A tool call on the left runs and becomes a curve drawing itself on the right"></p>
+<p align="center"><sub>A banner for a project page</sub></p>
+
+<p align="center"><img src="assets/poster-sunburst.svg" width="340" alt="A dot travels round an ellipse above the graph of the items and links that make it move"></p>
+<p align="center"><sub>A poster where the motion comes from links between items</sub></p>
+
+<p align="center"><img src="assets/easing-splashes.svg" width="400" alt="Five dots fall on five rails, each with a different easing curve"></p>
+<p align="center"><sub>Five easing curves, side by side</sub></p>
+
+<p align="center"><img src="assets/equation-path.svg" width="400" alt="A dot traces the rose curve r = cos(2θ)"></p>
+<p align="center"><sub>A dot that follows an equation, for a math or science page</sub></p>
+
+<p align="center"><img src="assets/live-badge.svg" width="180" alt="A LIVE badge with a pulsing dot"></p>
+<p align="center"><sub>A status badge</sub></p>
+
+The exact tool calls behind them are in [the reference](docs/REFERENCE.md#made-with-tool-calls). To get one of your own, name PinePaper in the request: "Using PinePaper, make an animated SVG badge for my README that says Build passing, with a pulsing green dot."
 
 ## Install
 
@@ -79,22 +146,19 @@ Say it the way you would to a person. A length, a size and the exact words to sh
 |---|---|
 | A social post | "Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am." |
 | A product in 3D | "Make a 5 second 3D film of a pair of headphones turning slowly under studio light." |
+| A coloring sheet | "Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF." |
 | Numbers | "Make an animated chart of weekly orders: 42, 58, 51, 77, 96. Highlight Friday." |
 | Your own picture | "Turn `photo.png` into a calm 5 second promo with the name Fernway." Put the picture in the export folder, `~/Downloads/PinePaper`, or [allow local files](docs/REFERENCE.md#install-options). |
 | Another version | "Make that film again in German, with a dark green background." |
-| Something to edit | "Make an editable scene of our logo and export it as an animated SVG." |
+| Something to edit | "Using PinePaper, make an editable scene of our logo and export it as an animated SVG." |
 
 Finished files are saved in `~/Downloads/PinePaper`.
 
-### A film, or something to edit
+### A drawing, or something to edit
 
-**A film is the default.** The assistant writes one drawing and gets a video back. The drawing is kept beside the film as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again.
+**A drawing is the default.** The assistant writes one drawing and gets a film, a picture or a page back. The drawing is kept beside it, for example as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again.
 
-**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Ask for an editable scene, a still, SVG, PDF, a diagram or a map, and the assistant loads those tools by itself. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
-
-<p align="center"><img src="assets/hero.svg" width="720" alt="Animated vector graphics made by tool calls: a call on the left runs and becomes a curve drawing itself on the right"></p>
-
-<p align="center"><sub>This one is an editable scene, exported as an animated SVG.</sub></p>
+**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example an editable scene, an animated SVG, a diagram or a map, and the assistant loads those tools. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
 
 ## Will it run on my computer?
 
@@ -132,7 +196,7 @@ They are separate products and not identical: a request can come out differently
 
 ## What it costs
 
-PinePaper itself costs nothing to use locally. Your AI assistant uses its own tokens, as it does for any task, under whatever plan you have with its provider. The examples above took between 1,089 and 6,343 output tokens each.
+PinePaper itself costs nothing to use locally. Your AI assistant uses its own tokens, as it does for any task, under whatever plan you have with its provider. The examples above took between 1,089 and 8,332 output tokens each.
 
 ## Safety
 

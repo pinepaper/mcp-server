@@ -140,6 +140,13 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     expect(none.graphics).toEqual({ asked: true, ok: false, soft: false } as never);
     expect((await page.evaluate('film(1, 10)')) as number[]).toEqual([90]);
   });
+  it('puts a drawn label on a shader the right way up', async () => {
+    // Red over blue. At the top of the frame the label is read near v = 1, which is its top.
+    const source = "const label = art(64, 64, (c, w, h) => { box(0, 0, w, h / 2, 0, 'rgb(210,0,0)'); box(0, h / 2, w, h / 2, 0, 'rgb(20,0,255)'); });\nconst fx = shader('uniform sampler2D label; void mainImage(out vec4 c, in vec2 p) { c = texture(label, vec2(.5, AT)); }'.replace('AT', '.9'));\nfunction draw(ctx, t) { if (!fx(t, { label })) { ctx.fillStyle = 'rgb(210,0,0)'; ctx.fillRect(0, 0, 320, 180); } }";
+    expect((await draw(source)).success).toBe(true);
+    const [red] = (await page.evaluate('film(1, 10)')) as number[];
+    expect(Math.abs(red! - 210)).toBeLessThanOrEqual(1);
+  });
   it('names what is wrong in a shader that does not compile', async () => {
     const bad = await draw("const fx = shader('void mainImage(out vec4 c, in vec2 p) { c = nothing; }');\nfunction draw(ctx, t) { fx(t); }") as Reply & { graphics?: { ok: boolean } };
     if (bad.success) expect(bad.graphics?.ok).toBe(false); else expect(bad.error).toContain("'nothing'");

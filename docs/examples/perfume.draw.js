@@ -1,190 +1,222 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":5,"fps":30}
+const label = art(1024, 320, (ctx) => {
+  say('NOCTELLE', 512, 130, 150, '#fff', {font:'Cormorant Garamond', weight:600, space:14});
+  box(362, 225, 300, 3, 0, '#fff');
+  say('EAU DE PARFUM', 512, 270, 42, '#fff', {font:'Cormorant Garamond', weight:600, space:12});
+});
+
 const fx = shader(`
-precision highp float;
-const float PI=3.14159265;
-float ang;
-mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
-float rbox(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
-float cyl(vec3 p,float h,float r,float e){vec2 d=vec2(length(p.xz)-r+e,abs(p.y)-h+e);return min(max(d.x,d.y),0.)+length(max(d,0.))-e;}
-// bottle: base at y=0
-float glassD(vec3 p){
-  float body=rbox(p-vec3(0,.78,0),vec3(.62,.78,.34),.16);
-  float neck=cyl(p-vec3(0,1.62,0),.1,.17,.02);
-  return min(body,neck);
-}
-float liquidD(vec3 p){
-  float b=rbox(p-vec3(0,.80,0),vec3(.53,.66,.255),.11);
-  return max(b,p.y-1.22);
-}
-float goldD(vec3 p){
-  float collar=cyl(p-vec3(0,1.73,0),.055,.215,.015);
-  return collar;
-}
-float capD(vec3 p){
-  return cyl(p-vec3(0,2.04,0),.25,.29,.045);
-}
-vec2 map(vec3 p){
-  p.xz*=rot(ang);
-  vec2 r=vec2(glassD(p),1.);
-  float g=goldD(p); if(g<r.x)r=vec2(g,2.);
-  float c=capD(p); if(c<r.x)r=vec2(c,3.);
-  return r;
-}
-vec3 nrm(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
-float strip(vec3 d,vec3 c,vec2 s){
-  vec3 f=normalize(c),r=normalize(cross(vec3(0,1,0),f)),u=cross(f,r);
-  float z=dot(d,f); if(z<=0.)return 0.;
-  vec2 q=vec2(dot(d,r),dot(d,u))/z;
-  vec2 k=smoothstep(s*1.35,s*.65,abs(q));
-  return k.x*k.y;
-}
+uniform sampler2D label;
+uniform float ang;
+
+float rbox(vec3 p, vec3 b, float r){ vec3 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
+float cyl(vec3 p, float r, float h, float b){ vec2 d=vec2(length(p.xz)-r, abs(p.y)-h)+b; return min(max(d.x,d.y),0.)+length(max(d,0.))-b; }
+vec3 rot(vec3 p){ float c=cos(ang), s=sin(ang); return vec3(c*p.x - s*p.z, p.y, s*p.x + c*p.z); }
+
+// bottle stands on y=0
+float body(vec3 q){ return rbox(q-vec3(0,.82,0), vec3(.66,.82,.34), .11); }
+float liquid(vec3 q){ return rbox(q-vec3(0,.85,0), vec3(.56,.60,.245), .07); }
+float collar(vec3 q){ return cyl(q-vec3(0,1.71,0), .21, .075, .02); }
+float cap(vec3 q){ return rbox(q-vec3(0,2.03,0), vec3(.31,.25,.25), .045); }
+
+// studio: soft boxes against dark
+float soft(float x, float c, float w, float e){ return smoothstep(w+e, w-e, abs(x-c)); }
 vec3 env(vec3 d){
-  vec3 c=mix(vec3(.002,.0025,.004),vec3(.03,.034,.05),smoothstep(-.1,.8,d.y));
-  c+=vec3(1.,.95,.88)*3.2*strip(d,vec3(-1,.35,.35),vec2(.14,.75));
-  c+=vec3(.7,.8,1.)*2.4*strip(d,vec3(1,.3,-.25),vec2(.09,.8));
-  c+=vec3(1.)*1.4*strip(d,vec3(.1,1,.15),vec2(.55,.3));
-  c+=vec3(1.,.8,.6)*.8*strip(d,vec3(.55,.2,1),vec2(.04,.5));
-  // soft backdrop bloom
-  float b=max(dot(d,normalize(vec3(.0,.08,-1.))),0.);
-  c+=vec3(.075,.045,.028)*pow(b,30.)+vec3(.006,.008,.018)*pow(b,4.);
+  float a = atan(d.x, -d.z) + .12*sin(iTime*.7);
+  vec3 c = vec3(.012,.013,.017);
+  float v = smoothstep(-.15,.15,d.y)*smoothstep(.95,.5,d.y);
+  c += vec3(3.2,3.0,2.8)*soft(a,-1.15,.16,.08)*v;
+  c += vec3(1.8,2.0,2.4)*soft(a, 1.45,.10,.05)*v;
+  c += vec3(3.0)*soft(a, 2.55,.14,.08)*v + vec3(3.0)*soft(a,-2.55,.14,.08)*v;
+  c += vec3(.35,.33,.31)*soft(a,.45,.25,.3)*v;
+  c += vec3(2.0,1.9,1.8)*smoothstep(.72,.95,d.y);
   return c;
 }
-float march(vec3 ro,vec3 rd,out float m){
-  float t=0.; m=0.;
-  for(int i=0;i<110;i++){vec2 h=map(ro+rd*t); if(h.x<.001){m=h.y;return t;} t+=h.x*.9; if(t>14.)break;}
-  return -1.;
+vec3 backdrop(vec3 d){
+  vec3 c = vec3(.006,.007,.010);
+  vec2 q = vec2(d.x*1.25, (d.y+.02)*2.1);
+  c += vec3(.20,.155,.11)*exp(-dot(q,q)*7.);
+  return c;
 }
-vec3 glassShade(vec3 p,vec3 rd){
-  vec3 n=nrm(p);
-  float F=.04+.96*pow(1.-max(dot(-rd,n),0.),5.);
-  vec3 refl=env(reflect(rd,n));
-  // trace inside the glass
-  vec3 ri=refract(rd,n,1./1.48);
-  vec3 q=p+ri*.01; vec3 col=vec3(0); vec3 att=vec3(1);
-  float inLiq=0.; float path=0.;
-  vec3 l=q; l.xz*=rot(ang); vec3 ld=ri; ld.xz*=rot(ang);
-  float s=0.; bool hitTop=false;
-  for(int i=0;i<90;i++){
-    vec3 x=l+ld*s;
-    float g=-glassD(x);
-    if(g<.001&&s>.02)break;
-    float lq=liquidD(x);
-    float st=max(min(g,abs(lq)),.012);
-    if(lq<0.)inLiq+=st;
-    // dip tube
-    float tube=length(x.xz-vec2((1.6-x.y)*.07,0.))-.018;
-    if(tube<.004&&x.y>.18&&x.y<1.65){col+=att*vec3(.35,.28,.2)*.6;att*=.55;}
-    s+=st; path+=st;
+
+vec3 nrm(vec3 q, int k){
+  vec2 e=vec2(.0015,-.0015);
+  #define F(o) (k==0?body(q+o):k==1?liquid(q+o):k==2?collar(q+o):cap(q+o))
+  return normalize(e.xyy*F(e.xyy)+e.yyx*F(e.yyx)+e.yxy*F(e.yxy)+e.xxx*F(e.xxx));
+}
+
+// returns colour; hit = distance or -1
+vec3 bottle(vec3 ro, vec3 rd, out float hit){
+  vec3 o=rot(ro), d=rot(rd);
+  float t=0.; int k=-1;
+  for(int i=0;i<110;i++){
+    vec3 q=o+d*t;
+    float a=body(q), b=collar(q), c=cap(q);
+    float m=min(a,min(b,c));
+    if(m<.0008){ k = m==a?0:(m==b?2:3); break; }
+    t+=m*.9; if(t>14.) break;
   }
-  vec3 x=l+ld*s;
-  vec2 e=vec2(.002,0);
-  vec3 ni=normalize(vec3(glassD(x+e.xyy)-glassD(x-e.xyy),glassD(x+e.yxy)-glassD(x-e.yxy),glassD(x+e.yyx)-glassD(x-e.yyx)));
-  ni.xz*=rot(-ang);
-  vec3 ro2=refract(ri,-ni,1.48);
-  if(dot(ro2,ro2)<.01)ro2=reflect(ri,-ni);
-  vec3 bg=env(ro2);
-  vec3 amber=exp(-vec3(.35,1.15,2.6)*inLiq*1.6);
-  vec3 through=bg*amber*1.3;
-  float lq=smoothstep(0.,.5,inLiq);
-  through+=lq*vec3(.42,.19,.045)*(.35+.9*smoothstep(1.3,.1,x.y));
-  col+=att*through;
-  // meniscus
-  vec3 lp=p; lp.xz*=rot(ang);
-  float tl=(1.22-lp.y)/ld.y;
-  if(tl>0.&&liquidD(lp+ld*tl-vec3(0,.004,0))<0.)col+=vec3(1.,.66,.3)*.22;
-  // thick base and edges catch light
-  col+=vec3(.55,.62,.75)*.07*smoothstep(.16,.05,lp.y);
-  col=mix(col,refl,F)+refl*.06;
+  hit=-1.;
+  if(k<0) return vec3(0);
+  hit=t;
+  vec3 q=o+d*t, n=nrm(q,k);
+  // to world for lighting
+  float cs=cos(ang), sn=sin(ang);
+  #define W(v) vec3(cs*(v).x + sn*(v).z, (v).y, -sn*(v).x + cs*(v).z)
+  vec3 rf=reflect(d,n);
+  float fr=.04+.96*pow(1.-max(dot(-d,n),0.),5.);
+  if(k>=2){
+    // brushed champagne metal
+    vec3 tint=vec3(1.0,.77,.48);
+    vec3 r=W(rf);
+    vec3 col=env(r)*tint*.75 + tint*(.03+.22*pow(.5+.5*sin(r.x*4.+r.y*2.+1.),3.));
+    if(k==2) col*=.8+.2*sin(q.y*190.);
+    return col;
+  }
+  // glass
+  vec3 col=env(W(rf))*fr;
+  vec3 in_=refract(d,n,1./1.5);
+  vec3 p=q-n*.004;
+  // inside the glass: find liquid
+  float s=0.; bool liq=false;
+  for(int i=0;i<60;i++){
+    vec3 x=p+in_*s; float dl=liquid(x);
+    if(dl<.001){ liq=true; break; }
+    if(body(x)>0.) break;
+    s+=max(dl*.9,.006);
+  }
+  vec3 trans;
+  if(liq){
+    vec3 a=p+in_*s; vec3 ln=nrm(a,1);
+    vec3 ld=refract(in_,ln,1.5/1.36); if(dot(ld,ld)==0.) ld=in_;
+    float len=0.;
+    for(int i=0;i<40;i++){ float dl=-liquid(a+ld*(len+.012)); if(dl<0.) break; len+=max(dl,.025); }
+    vec3 ab=exp(-vec3(.3,1.15,2.9)*len*1.5);
+    vec3 b=a+ld*len;
+    vec3 bd=W(ld);
+    // glow from the back light, deeper toward the sides
+    float side=smoothstep(.58,.15,abs(W(a).x));
+    float low=smoothstep(1.45,.3,a.y);
+    vec3 glowc=vec3(1.0,.56,.19)*(.05+.34*side*side+.34*low*side);
+    trans=ab*(glowc+backdrop(bd)*2.+env(bd)*.22);
+    if(ln.y>.8) trans+=vec3(.30,.17,.05);          // meniscus, flat top
+    trans+=env(W(reflect(in_,ln)))*.035*vec3(1.,.8,.5);
+    // edge line of the liquid
+    trans+=vec3(.5,.3,.1)*pow(1.-abs(dot(in_,ln)),3.);
+  } else {
+    vec3 a=p+in_*s;
+    // march out of the glass
+    float u=0.; for(int i=0;i<50;i++){ float db=-body(p+in_*u); if(db<0.001) break; u+=max(db,.004); }
+    vec3 x=p+in_*u, xn=nrm(x,0);
+    vec3 ex=refract(in_,-xn,1.5);
+    if(dot(ex,ex)==0.) ex=reflect(in_,-xn);
+    vec3 w=W(ex);
+    trans=backdrop(w)*1.6+env(w)*.55;
+    // thick base catches and bends light
+    if(q.y<.27) trans+=vec3(.55,.34,.14)*smoothstep(.27,.04,q.y)*.25 + vec3(.5)*exp(-pow((q.y-.07)*45.,2.))*.5;
+  }
+  col+=trans*(1.-fr)*.96;
+  // bright lines on the bevels
+  vec3 e=abs(q-vec3(0,.82,0))-(vec3(.66,.82,.34)-.11);
+  e=smoothstep(-.02,.07,e);
+  float edge=max(max(e.x*e.z, e.x*e.y), e.y*e.z);
+  vec3 wn=W(n);
+  col+=edge*(.035+.3*pow(abs(wn.x),2.))*vec3(1.,.93,.82);
+  col+=pow(1.-abs(dot(d,n)),3.)*.22*vec3(.8,.85,1.);
+  // label: foil print on the front face
+  if(n.z<-.9){
+    vec2 uv=vec2(q.x/1.04+.5, (q.y-.80)/.325+.5);
+    uv.x=q.x/1.04+.5;
+    if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){
+      float a=texture(label,uv).a;
+      vec3 wr=W(rf);
+      vec3 foil=vec3(1.0,.90,.72)*(.72+.5*pow(.5+.5*sin(q.x*4.-ang*5.+q.y*3.),3.))+env(wr)*.15;
+      // soft dark halo keeps the foil legible on amber
+      float sh=texture(label,uv+vec2(-.004,.014)).a;
+      col*=1.-.55*sh*(1.-a);
+      col=mix(col,foil,a);
+    }
+  }
   return col;
 }
-vec3 metal(vec3 p,vec3 rd,float m){
-  vec3 n=nrm(p);
-  vec3 l=p; l.xz*=rot(ang);
-  if(m==2.||l.y<1.85){return env(reflect(rd,n))*vec3(1.,.72,.38)*1.15+vec3(.03,.02,.008);}
-  // faceted-fluted gold cap
-  float a=atan(l.z,l.x);
-  float fl=sin(a*36.)*.22*step(abs(l.y-2.04),.19);
-  vec3 tg=normalize(cross(vec3(0,1,0),n+vec3(1e-4)));
-  vec3 n2=normalize(n+tg*fl);
-  return env(reflect(rd,n2))*vec3(1.,.74,.40)*1.1+vec3(.035,.022,.008);
-}
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}
-vec3 object(vec3 ro,vec3 rd,out float t){
-  float m; t=march(ro,rd,m);
-  if(t<0.)return vec3(0);
-  vec3 p=ro+rd*t;
-  return m==1.?glassShade(p,rd):metal(p,rd,m);
-}
-vec3 render(vec2 frag){
-  vec2 uv=(frag-.5*iResolution.xy)/iResolution.y;
-  float u=iTime/5.;
-  ang=-.75+iTime*.3;
-  vec3 ro=vec3(0,2.05,6.6-.35*smoothstep(0.,1.,u));
-  vec3 ta=vec3(0,1.0,0);
-  vec3 f=normalize(ta-ro),r=normalize(cross(f,vec3(0,1,0))),up=cross(r,f);
-  vec3 rd=normalize(f*2.08+r*uv.x+up*uv.y);
-  float to; vec3 col=object(ro,rd,to);
-  float tf=rd.y<0.?-ro.y/rd.y:-1.;
-  if(to>0.&&(tf<0.||to<tf))return col;
-  if(tf<0.)return env(rd);
-  // wet stone
-  vec3 p=ro+rd*tf;
-  float wet=smoothstep(.40,.58,fbm(p.xz*.9+3.));
-  float h0=fbm(p.xz*7.),hx=fbm((p.xz+vec2(.02,0))*7.),hz=fbm((p.xz+vec2(0,.02))*7.);
-  float bump=mix(1.6,.12,wet);
-  vec3 n=normalize(vec3(-(hx-h0)*bump,1.,-(hz-h0)*bump));
-  vec3 rr=reflect(rd,n); rr.y=abs(rr.y);
-  float tr; vec3 rc=object(p+vec3(0,.003,0),rr,tr);
-  if(tr<0.)rc=env(rr);
-  float F=.06+.94*pow(1.-max(dot(-rd,n),0.),4.);
-  float k=mix(F*.3,clamp(F*2.+.09,0.,.7),wet);
-  vec3 stone=vec3(.005,.0055,.007)*(.4+1.6*fbm(p.xz*16.))*(1.-.5*wet);
-  float pool=exp(-dot(p.xz-vec2(-.5,.2),p.xz-vec2(-.5,.2))*.22);
-  stone+=stone*pool*4.;
-  vec3 c=stone+rc*k;
-  // contact shadow + amber caustic
-  vec2 bp=p.xz; bp*=rot(ang);
-  float d=rbox(vec3(bp.x,0,bp.y),vec3(.62,.1,.34),.16);
-  c*=mix(.25,1.,smoothstep(-.05,.35,d));
-  vec2 cq=p.xz-vec2(.75,.35);
-  c+=vec3(.20,.09,.02)*exp(-dot(cq*vec2(1.3,2.6),cq*vec2(1.3,2.6)))*smoothstep(0.,.08,d)*(.6+.8*noise(p.xz*9.+ang*2.));
-  // droplets
-  vec2 g=p.xz*5.5, id=floor(g); vec2 o=vec2(hash(id+1.3),hash(id+8.7))*.5+.25;
-  float rad=.06+.14*hash(id+4.);
-  float dd=length(fract(g)-o);
-  if(hash(id+2.2)>.72&&d>.08){
-    float in_=smoothstep(rad,rad-.04,dd);
-    vec2 nn=(fract(g)-o)/rad;
-    vec3 dn=normalize(vec3(nn.x,sqrt(max(1.-dot(nn,nn),.05)),nn.y));
-    c=mix(c,c*.6+env(reflect(rd,dn))*.22,in_);
+
+float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x), f.y); }
+float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+7.1; a*=.5; } return s; }
+
+void mainImage(out vec4 c, in vec2 P){
+  vec2 uv=(P-.5*iResolution.xy)/iResolution.y - vec2(0,.058);
+  float push=smoothstep(0.,5.,iTime);
+  float dist=mix(8.5,8.15,push);
+  vec3 ro=vec3(0, 2.55, -dist), ta=vec3(0,1.14,0);
+  vec3 f=normalize(ta-ro), r=normalize(cross(vec3(0,1,0),f)), u=cross(f,r);
+  vec3 rd=normalize(f*2.55 + r*uv.x + u*uv.y);
+  float hit; vec3 col=bottle(ro,rd,hit);
+  if(hit<0.){
+    // backdrop relative to the view
+    vec3 bg = backdrop(vec3(uv.x*.55, uv.y*.55-.06, 1.));
+    col=bg;
+    if(rd.y<-.025){
+      float tf=-ro.y/rd.y;
+      vec3 q=ro+rd*tf;
+      // wet stone: pools and damp grain
+      float wet=smoothstep(.42,.58,fbm(q.xz*1.1+3.));
+      float g=fbm(q.xz*14.);
+      vec2 e=vec2(.03,0);
+      float h=fbm(q.xz*7.);
+      vec3 n=normalize(vec3((h-fbm((q.xz+e.xy)*7.)),.0,(h-fbm((q.xz+e.yx)*7.))));
+      n=normalize(vec3(0,1,0)+n*mix(.16,.025,wet));
+      // still ripples
+      float rr=length(q.xz-vec2(0,0));
+      n.xz+=normalize(q.xz+1e-4)*sin(rr*16.-iTime*3.)*.004*wet*smoothstep(3.,.8,rr);
+      n=normalize(n);
+      vec3 rf=reflect(rd,n); rf.y=abs(rf.y);
+      float h2; vec3 rc=bottle(q+vec3(0,.002,0), rf, h2);
+      if(h2<0.){
+        rc=backdrop(rf*vec3(.8,1.,1.))*1.3;
+        // overhead and side softboxes glinting in the water
+        rc+=env(rf)*.10;
+      }
+      float fr=mix(.2,.48,wet);
+      vec3 stone=vec3(.0045,.005,.006)*(.7+.6*g);
+      // light pool and caustic of amber through the glass
+      stone+=vec3(.009,.008,.007)*exp(-dot(q.xz,q.xz)*.35)*(.3+g);
+      vec2 cq=(q.xz-vec2(.05,-.55))*vec2(1.4,2.6);
+      stone+=vec3(.16,.085,.022)*exp(-dot(cq,cq))*(.5+fbm(q.xz*9.));
+      vec3 fl=stone+rc*fr*mix(1.,.45,smoothstep(.2,2.2,rr));
+      // specks of water
+      float sp=smoothstep(.93,.99,noise(q.xz*22.))*.5;
+      fl+=sp*vec3(.10,.09,.08)*exp(-rr*rr*.3);
+      // contact shadow
+      vec3 lq=rot(q);
+      float sd=rbox(vec3(lq.x,0,lq.z),vec3(.66,.1,.34),.11);
+      fl*=.25+.75*smoothstep(-.02,.22,sd);
+      col=mix(fl,bg,smoothstep(7.5,17.,tf));
+    }
   }
-  float fog=smoothstep(4.,13.,length(p.xz));
-  return mix(c,env(normalize(vec3(rd.x,.0,rd.z))),fog);
-}
-void mainImage(out vec4 o,in vec2 p){
-  vec3 c=(render(p+vec2(-.25,-.25))+render(p+vec2(.25,.25)))*.5;
-  vec2 q=p/iResolution.xy-.5;
-  c*=1.-.55*dot(q,q);
-  c=c*(1.+c/6.)/(1.+c*.75);
-  c=pow(max(c,0.),vec3(1./2.2));
-  c+=(hash(p+iTime)-.5)/255.;
-  o=vec4(c,1);
+  // filmic
+  col*=1.05;
+  col=clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.);
+  col=pow(col,vec3(1./2.2));
+  col*=1.-.22*dot(uv,uv);
+  col+=(hash(P+fract(iTime))-.5)/160.;
+  c=vec4(col,1);
 }
 `);
-function draw(ctx,t,{width,height,duration}){
-  if(!fx(t,{})){
-    ctx.fillStyle='#07070a';ctx.fillRect(0,0,width,height);
-    box(width/2-90,230,180,250,30,'#8a5a22','#cfd8e8',3);
-    box(width/2-45,150,90,80,8,'#c9a45c');
+
+function draw(ctx, t, {width, height, duration}) {
+  const u = prog(t, 0, 3.4);
+  const ang = -2.2 * (1 - smooth(u)) + 0.0 + (t > 3.4 ? 0 : 0);
+  const ok = fx(t, {label, ang}, 0, 0, width, height);
+  if (!ok) {
+    ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, width, height);
+    glow(640, 300, 420, '120,90,60', .5);
+    box(510, 200, 260, 320, 24, grad(510,0,770,0,'#5a3208','#e0a040','#5a3208'), '#ddd', 3);
+    box(580, 120, 120, 80, 8, grad(580,0,700,0,'#6a4a20','#f0d090','#6a4a20'));
+    say('NOCTELLE', 640, 360, 38, '#fbe8c4', {font:'Cormorant Garamond', space:5});
   }
-  const a=smooth(prog(t,1.2,2.6));
-  if(a>0){
-    say('NOCTELLE',width/2,height*.885,56,'#f1e6d2',{font:'Cormorant Garamond',weight:600,space:lerp(30,17,out(prog(t,1.2,3.4))),alpha:a});
-    const w=70*out(prog(t,2,3));
-    line([[width/2-w,height*.942],[width/2+w,height*.942]],1,'rgba(201,164,92,'+a*.8+')');
-  }
-  const f=1-smooth(prog(t,0,.6));
-  if(f>0){ctx.fillStyle='rgba(0,0,0,'+f+')';ctx.fillRect(0,0,width,height);}
+  const a = smooth(prog(t, 2.4, 3.3));
+  ctx.save(); ctx.translate(width/2, 652); ctx.scale(4,.62); glow(0,0,100,'3,3,4',.92*a); glow(0,0,75,'3,3,4',.8*a); ctx.restore();
+  say('NOCTELLE', width/2, 648, 58, '#ead9b8', {font:'Cormorant Garamond', weight:500, space:lerp(30, 20, out(prog(t,2.4,4))), alpha:a});
 }

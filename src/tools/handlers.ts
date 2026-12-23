@@ -207,11 +207,12 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { formatOf, gather, readDrawing } from '../draw/draw.js';
+import { formatOf, gather, isStill, paintScale, readDrawing } from '../draw/draw.js';
+import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { changeText, keptPath, keptText, madeAs, wordsAndColours } from '../draw/source.js';
 import { deviceNotes, HOSTED_CHOICE, tooSlow, type Graphics } from '../draw/limits.js';
-import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
+import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
@@ -4054,7 +4055,7 @@ async function handleToolCallInner(
         const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
         const output = input.output ?? 'output.mp4';
         const format = formatOf(output);
-        if (!format) return refuse(`output "${output}" must end in .mp4, .webm or .gif.`);
+        if (!format) return refuse(`output "${output}" must end in .mp4, .webm or .gif, or in .png, .jpg or .pdf for a still.`);
         // from alone only reads: what the kept drawing says and which colours it uses.
         const listing = !!input.from && !input.change && !input.output;
         if (!listing && ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser)) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
@@ -4073,8 +4074,8 @@ async function handleToolCallInner(
           if (absent.length) return refuse(`Not in this drawing: ${absent.map((k) => JSON.stringify(k)).join(', ')}. Nothing was filmed. It holds ${JSON.stringify(wordsAndColours(source))}`);
           source = made.source; changed = made.counts;
         }
-        const width = input.width ?? was.width, height = input.height ?? was.height, duration = input.duration ?? was.duration, fps = input.fps ?? was.fps ?? 30;
-        if (!width || !height || !duration) return refuse('width, height and duration (seconds) are needed.');
+        const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), fps = input.fps ?? was.fps ?? 30;
+        if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
@@ -4099,30 +4100,38 @@ async function handleToolCallInner(
           if (doc.success !== true || typeof doc.json !== 'string' || lost) return refuse(`The open scene could not be saved${lost ? ' whole (it has drawing code that no file can hold)' : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
           held = doc.json;
         }
+        const scale = paintScale(format, width, height);
         const film = async (): Promise<CallToolResult> => {
           // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
           const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
           if (cleared.isError) return cleared;
           const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
-            { type: 'set_canvas_size', width, height }, { type: 'set_background', backgroundColor: '#000000' },
+            { type: 'set_canvas_size', width: width * scale, height: height * scale }, { type: 'set_background', backgroundColor: still ? '#ffffff' : '#000000' },
           ] }, options);
           if (canvas.isError) return canvas;
           try {
-            const spec = { width, height, duration, fps, scale: 1 };
+            const spec = { width, height, duration, fps, scale };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
-            const graphics = made.graphics as Graphics | undefined, slow = tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
+            const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
-            const filmed = await handleToolCall('pinepaper_agent_export', { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
+            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
-            const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
+            const report = replyResult(await executeOrGenerate(still ? DRAWING_LOOK_CODE : DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
             const frames = Math.round(duration * fps), taken = Number(report.taken) || 0;
             const wrong = report.success !== true ? String(report.error) : report.failed ? String(report.failed)
-              : taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
+              : !still && taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
             if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
-            const sc = (filmed.structuredContent ?? {}) as Record<string, unknown>;
+            const sc = { ...(filmed.structuredContent ?? {}) } as Record<string, unknown>;
+            // A page is the picture at its true size on paper; the studio's own PDF would be as large as its pixels.
+            if (format === 'pdf') {
+              const picture = String(sc.filePath), page = picture.replace(/\.page\.jpg$/, '');
+              await writeFile(page, pdfOfPicture(await readFile(picture), width, height));
+              await unlink(picture).catch(() => undefined);
+              sc.filePath = page;
+            }
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
@@ -4134,11 +4143,11 @@ async function handleToolCallInner(
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
-              success: true, filePath: sc.filePath, width, height, fps, duration,
+              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }),
               ...(saved ? { drawing: kept } : {}), ...(changed ? { changed } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
             };
-            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(filmed.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
+            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : (filmed.content ?? []).filter((c) => c.type === 'image'))], structuredContent: reply };
           } finally {
             await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
           }

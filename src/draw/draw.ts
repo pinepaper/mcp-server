@@ -16,10 +16,17 @@ import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
 const MAX_PICTURES = 12;
 
 /** The export format an output name asks for. */
-export function formatOf(output: string): 'mp4' | 'webm' | 'gif' | null {
-  const m = /\.(mp4|webm|gif)$/i.exec(output);
-  return m ? (m[1].toLowerCase() as 'mp4' | 'webm' | 'gif') : null;
+export type DrawFormat = 'mp4' | 'webm' | 'gif' | 'png' | 'jpg' | 'pdf';
+export function formatOf(output: string): DrawFormat | null {
+  const m = /\.(mp4|webm|gif|png|jpe?g|pdf)$/i.exec(output);
+  return m ? (m[1]!.toLowerCase().replace('jpeg', 'jpg') as DrawFormat) : null;
 }
+/** One picture or page, painted at t = 0, and not a film. */
+export const isStill = (format: DrawFormat): boolean => format === 'png' || format === 'jpg' || format === 'pdf';
+/** The long side of a page's picture in a PDF: 300 dots an inch on letter paper. */
+const PRINT_LONG_SIDE = 3300;
+/** How many times its own size a drawing is painted at: a page for print is made sharper, a picture has the size asked for. */
+export const paintScale = (format: DrawFormat, width: number, height: number): number => (format === 'pdf' ? Math.max(1, Math.min(4, Math.round((PRINT_LONG_SIDE / Math.max(width, height)) * 2) / 2)) : 1);
 
 /** A path as the drawing wrote it: from the working folder where the host allows local files, else from the export folder. */
 async function locate(path: string): Promise<string> {
