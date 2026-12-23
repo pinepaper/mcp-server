@@ -137,7 +137,15 @@ export function picturesNamed(source: string): string[] {
 /** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
 export interface Made { width: number; height: number; duration: number; fps: number }
 const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;
-export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${JSON.stringify(made)}\n${source.replace(FIRST, '')}`;
+/** Said under it, for a person who opens the file: what it is, and how to make it again. Comments only, so it is never in the film. */
+const NOTE = `// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+`;
+export const keptText = (source: string, made: Made): string => {
+  const drawing = source.replace(FIRST, '').replace(/\r\n/g, '\n');
+  return `// pinepaper_draw ${JSON.stringify(made)}\n${NOTE}${drawing.startsWith(NOTE) ? drawing.slice(NOTE.length) : drawing}`;
+};
 export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;

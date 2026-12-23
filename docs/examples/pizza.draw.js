@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":6,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const CX=640, CY=410, R=215;
 const dots=Array.from({length:44},()=>[rnd(0,1),rnd(0,1),rnd(0,TAU)]);
 

@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":816,"height":1056,"duration":1,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const K='#000', W='#fff', L=5;
 function shape(c,fn){c.beginPath();fn(c);c.fillStyle=W;c.fill();c.lineWidth=L;c.strokeStyle=K;c.lineJoin=c.lineCap='round';c.stroke();}
 function el(c,x,y,rx,ry,r=0){shape(c,c=>c.ellipse(x,y,rx,ry,r,0,TAU));}

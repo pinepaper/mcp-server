@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":816,"height":1056,"duration":1,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const W=14,H=15,S=48,X=(816-W*S)/2,Y=222;
 let seed=2312;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const open=new Set(),seen=new Set([0]),st=[0];

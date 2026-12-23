@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":6,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const P=6, W0=TAU/P;
 const stars=[...Array(40)].map(()=>[rnd(0,1280),rnd(0,230),rnd(1,3),rnd(0,TAU)]);
 const flies=[...Array(22)].map(()=>[rnd(0,1280),rnd(380,690),rnd(10,40),rnd(0,TAU),1+Math.floor(rnd(0,2))]);

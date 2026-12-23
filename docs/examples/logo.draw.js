@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":4,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const NAVY='#12324a', CREAM='#fff4e0', CORAL='#ee6c4d';
 const gulls=[[0,75,1],[1,55,.7],[2,105,.55]];
 const sparks=Array.from({length:70},()=>({x:rnd(0,1280),y:rnd(470,715),p:rnd(0,TAU),l:rnd(8,34)}));

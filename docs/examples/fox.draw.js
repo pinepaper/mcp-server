@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":6,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const W=1280,H=720;
 const flakes=Array.from({length:260},()=>({x:rnd(0,W),y:rnd(0,H),z:rnd(.3,1.3),p:rnd(0,TAU)}));
 const stars=Array.from({length:70},()=>[rnd(0,W),rnd(0,260),rnd(.5,1.6),rnd(0,TAU)]);

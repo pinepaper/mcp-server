@@ -10,6 +10,7 @@
  * tarball; those are different roots.
  */
 
+import { keptText, madeAs } from '../../draw/source.js';
 import { describe, it, expect } from 'bun:test';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,7 +79,11 @@ describe('README images', () => {
     expect(gifs.length).toBeGreaterThan(3);
     for (const g of gifs) {
       expect(existsSync(join(ROOT, g)), g).toBe(true);
-      expect(existsSync(join(ROOT, g.replace(/\.(gif|png)$/, '.draw.js'))), g).toBe(true);
+      const drawing = join(ROOT, g.replace(/\.(gif|png)$/, '.draw.js'));
+      expect(existsSync(drawing), g).toBe(true);
+      // Exactly as the tool saves one today, note included.
+      const kept = readFileSync(drawing, 'utf-8');
+      expect(kept, g).toBe(keptText(kept, madeAs(kept) as Parameters<typeof keptText>[1]));
     }
   });
 });
