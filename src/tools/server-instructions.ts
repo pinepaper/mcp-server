@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { securityBoundaryNotice } from '../utils/capabilities.js';
 import { existsSync } from '../utils/fs.js';
 import { CHOOSE_THE_DOOR } from './definitions.js';
-import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, MINIMAL_INSTRUCTIONS, STARTER_INSTRUCTIONS } from './lane.js';
+import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, STARTER_INSTRUCTIONS } from './lane.js';
 import type { ToolkitProfile } from './toolkits.js';
 
 const GENERAL_INSTRUCTIONS = `PinePaper Studio is a canvas animation engine. CRITICAL: for any visual the user asks for (animation, video, graphic, poster, diagram), use these tools. Do NOT write an HTML page, React component or CSS animation instead. If a tool or export fails, report the error; do NOT fall back to HTML.
@@ -27,30 +27,43 @@ ${CHOOSE_THE_DOOR}`;
 const BY_TOOLKIT: Partial<Record<ToolkitProfile, string>> = {
   direct: DIRECT_INSTRUCTIONS,
   lane: LANE_INSTRUCTIONS,
-  minimal: MINIMAL_INSTRUCTIONS,
   edit: EDIT_INSTRUCTIONS,
   starter: STARTER_INSTRUCTIONS,
 };
 
-/**
- * Agents that script a scene typed the same dozen functions each time, close to a third of the script. They ship as one
- * file; this says where it is and what is in it, in place of typing them. Said only when the file is there.
- */
-export function sceneHelpersNote(dir: string = join(dirname(fileURLToPath(import.meta.url)), '..', 'helpers')): string {
-  return existsSync(join(dir, 'pp.py')) ? helpersText(dir) : '';
+/** Where the Python helpers are, or null in a build without them. */
+function helpersDir(): string | null {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'helpers');
+  return existsSync(join(dir, 'pp.py')) ? dir : null;
 }
 
-/** `dir` is as long as the place the package is installed in, so the size test gives it a long one. */
-export function helpersText(dir: string): string {
-  return `
-Scene script in Python: start with import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import *. All listed here; do not open it. x,y=centre; **p=any item property; pts=[(x,y)..].
-canvas(w,h,bg) rect(name,x,y,w,h,color,**p) circ(name,x,y,r,color,**p) text(name,x,y,s,size,color,**p) create(itemType,name,x,y,**p) path(name,pts,fill,stroke,sw,closed=True,**p) (rounds gentle bends, keeps corners) group(name,items,pivot=(x,y) hinge) kf(name,times,easing="linear",**{prop:values}) fade(name,t,d) T=frames(duration,step) morph(name,fn(t)->pts,T,fill,**p) op(type,**fields) for any other op, save() last.
-Parts: cloud(name,x,y,w,color) drop(name,x,y,h,color) shadow(name,x,y,w) on the ground, rays(name,x,y,r,color,n) sunburst backdrop, grain(24) once, for paper, print, painted, vintage looks, face(name,x,y,size,mood,blink=[times]) mood happy|joy|shy|sad|wow|sleepy.
-People: P=figure(name,keys,T,h=420,face=1|-1,w=1,skin,top,legs,hair,shoe,held=fn(P),worn=fn(P)) side view, joints solved; keys=[(t,dict(hip=(x,y),lean=deg,hand=(x,y),hand2,foot,foot2))] or fn(t)->dict, 2=far side. P(t)['hand'], P(t)['at_head'](up,fwd) place props, hats. Arm .38h, leg .47h.
-Points: ell(cx,cy,rx,ry,n,rot) spline(pts,n,closed) limb(a,b,w0,w1). ease(t0,t1,t)=0..1, lerp(a,b,u). math, json, ops are in.`;
+/**
+ * The minimal set's own text: the agent designs the piece itself, in one short Python script on the shipped helpers. Without
+ * the helpers (a build with no such folder) it says the same work in plain operations.
+ */
+export function designText(dir: string | null): string {
+  const how = dir === null
+    ? `1. Write the whole piece as operations (or a short script that writes scene.batch.json) in ONE go.`
+    : `1. ONE Bash call: cat > s.py <<'E' ... E; python3 s.py Script: import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import *  (all below: do not open it), canvas(..) first, back to front, save() last.`;
+  return `PinePaper Studio: you design, PinePaper draws. No HTML/React/CSS. NEVER load render_hook/execute_custom_code. No start_job, set_toolkit, tool_guide.
+${how}
+2. pinepaper_agent_batch_execute {clearCanvas:true,${dir === null ? 'operations:[..]' : 'operationsFile:"scene.batch.json"'},export:{format:"mp4",fps:30,duration:D,outputPath:"output.mp4",contactSheet:true}}
+No shell: send operations:[..] in the call instead.
+3. The reply shows the sheet: do not Read it. Cut off, hidden or missing: fix all once (sed s.py, run, export). Else stop; two-line answer.
+DESIGN. One idea with a name and a wink, one rich world: gradient, light, 3+ layers at different speeds, a subject drawn large, a foreground. 3+ things moving, to the last frame. Big lettering, letter by letter; one title font, one label font; 3-4 strong colours. Hook by 0.5 s, name by 2 s, a payoff (jump, burst, reveal), end held 1.2 s. Calm or premium: fewer, slower, darker, serif, light that moves. Fill the frame, no empty bands; night scenes still bright where it matters. People: figure(), or an animal or object with a face; a stick figure only when asked for. Photo: it is the hero; film details, then the whole; light moves over it; words clear of it. Detailed brief: do exactly what it says.
+${dir === null ? '' : `x,y=centre, px, y down; t=s; **p=any item property (opacity, rotation, shadowColor, shadowBlur, strokeColor, strokeWidth, cornerRadius, blendMode); colours hex, rgba, linear(180deg,#a,#b 50%), radial(circle,#a,rgba(..)).
+canvas(w,h,bg,seconds) rect(name,x,y,w,h,c) circ(name,x,y,r,c) create("ellipse",name,x,y,width=,height=,color=) text(name,x,y,s,size,c,fontFamily=) path(name,pts,fill,stroke,sw,closed=True) ell(cx,cy,rx,ry) spline(pts,n,closed)=pts
+title(name,s,x,y,size,c|[per line],t,how,font,edge=c,tilt=deg,arc=deg)->names; \\n=new line. label(name,s,x,y,size,plate,c,t,tilt=)
+Fonts: Luckiest Guy, Lilita One, Bungee, Fredoka fun; Anton, Bebas Neue, Archivo Black, Oswald bold; Playfair Display, DM Serif Display, Cormorant Garamond elegant; Shrikhand retro; Space Grotesk, Poppins, Inter; Caveat hand.
+MOTION, adds up; names=one or a list: enter(names,t,how,d,each=.05) pop rise drop slam left right fade spin grow; leave(names,t,how,d) fade up down left right shrink; drift(names,dx,dy,t,d,s=scale,r=deg,how="linear|smooth|out"); sway(names,deg,dx=,dy=,s=.05,every=s) dx,dy=how far. Several parts as one: group(name,[names],pivot=(x,y)), then move the group. Path that draws: kf(name,[t0,t1],trimEnd=[0,1]).
+WORLD: rays(name,x,y,r,c,n,turn=deg) ground(name,y,amp,c,seed,sharp=True peaks,x1=right end if it drifts)->fn(x)=height tree(name,x,y,h,c,"pine|round")->names cloud(name,x,y,w) light(name,x,y,r,"r,g,b",a) shade(a=.7,edge="all|top|bottom") burst(name,x,y,t,[colours],r=) shadow(name,x,y,w) grain(24)
+PHOTO: photo(name,"assets/x.png",[(t,zoom,u,v),(t,zoom,u,v,"cut")..]) u,v 0-1 of the picture.
+PEOPLE: figure(name,runner(x,groundY,h,hop=[(t,px)]),frames(D,.05),h=,top=,legs=,skin=,hair=) runs; walker(x,groundY,h); acting(x,groundY,h,[(t,"idle|wave|point|cheer|hold|phone|sit|bow")]); or keys [(t,dict(hip=(x,y),lean=,hand=,hand2=,foot=,foot2=))], leg .47h, arm .38h. face(name,x,y,size,"happy|joy|wow|sleepy",blink=[t]).
+morph(name,fn(t)->pts,frames(D,.05),c) living shapes. math, random, ease(t0,t1,t) are in.`}`;
 }
 
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */
 export function serverInstructions(toolkit: ToolkitProfile): string {
+  if (toolkit === 'minimal') return `${securityBoundaryNotice()}\n\n${designText(helpersDir())}`;
   return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
 }

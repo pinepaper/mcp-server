@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sceneHelpersNote, serverInstructions } from '../../tools/server-instructions.js';
+import { designText, serverInstructions } from '../../tools/server-instructions.js';
 import { MAX_SERVED_TEXT } from '../../tools/lane.js';
 import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { batchOpIgnoredPaths } from '../../tools/handlers.js';
@@ -15,16 +15,69 @@ const HELPERS = join(import.meta.dir, '..', '..', 'helpers');
 const python = spawnSync('python3', ['--version']).status === 0;
 
 describe('scene helpers', () => {
-  it('are not in the instructions, which describe a scene instead, and the note is empty when the file is missing', () => {
-    expect(serverInstructions('minimal')).toContain('"type":"scene"');
-    expect(serverInstructions('minimal').length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
-    for (const kit of ['lane', 'minimal']) expect(serverInstructions(kit)).not.toContain('from pp import');
-    expect(sceneHelpersNote(join(HELPERS, 'nowhere'))).toBe('');
+  const text = designText(HELPERS);
+  it('are what a minimal session works with; without them the same work is asked for in plain operations', () => {
+    expect(serverInstructions('minimal')).toContain('from pp import *');
+    expect(serverInstructions('lane')).not.toContain('from pp import');
+    expect(designText(null)).not.toContain('from pp import');
+    expect(designText(null)).toContain('operations:[..]');
   });
-  it('the note names every helper the file has', () => {
-    const defs = [...readFileSync(join(HELPERS, 'pp.py'), 'utf8').matchAll(/^def ([a-z]\w*)/gm)].map((m) => m[1]!);
-    expect(defs.length).toBeGreaterThan(15);
-    for (const d of defs) expect(sceneHelpersNote()).toContain(`${d}(`);
+  it('the text fits what a client passes on, with the package installed somewhere long', () => {
+    const boundary = serverInstructions('minimal').length - text.length;
+    expect(boundary + designText('/' + 'd'.repeat(109)).length).toBeLessThanOrEqual(MAX_SERVED_TEXT);
+  });
+  it('every helper the text names is in the file', () => {
+    const defs = new Set([...readFileSync(join(HELPERS, 'pp.py'), 'utf8').matchAll(/^def ([a-z]\w*)/gm)].map((m) => m[1]!));
+    const body = text.slice(text.indexOf('canvas(w,h,bg'));
+    const named = [...body.matchAll(/\b([a-z]+)\(/g)].map((m) => m[1]!).filter((n) => !['linear', 'radial', 'rgba', 'fn', 'dict'].includes(n));
+    expect(named.length).toBeGreaterThan(30);
+    expect(named.filter((n) => !defs.has(n))).toEqual([]);
+  });
+  const script = (lines: string[]): { out: string; ops: Array<Record<string, any>> } => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-moves-'));
+    const run = spawnSync('python3', ['-B', '-c', [`import sys;sys.path.insert(0,${JSON.stringify(HELPERS)});from pp import *`, ...lines, 'save()'].join('\n')], { cwd: dir, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    const ops = JSON.parse(readFileSync(join(dir, 'scene.batch.json'), 'utf8')) as Array<Record<string, any>>;
+    expect(AgentBatchExecuteInputSchema.safeParse({ operations: ops }).success).toBe(true);
+    return { out: run.stdout, ops };
+  };
+  const track = (ops: Array<Record<string, any>>, id: string): Record<string, number[]> => {
+    const all = ops.filter((o) => o.type === 'keyframe_animate' && o.itemId === id);
+    expect(all).toHaveLength(1);
+    return all[0]!.keys;
+  };
+  it.if(python)('moves add up to one track, and start from where the thing stands, groups included', () => {
+    const { ops } = script(['canvas(1280,720,"#fff",4)', 'circ("a",200,300,20,"#f00");enter("a",1,"rise",by=80);drift("a",100);leave("a",3,"fade",.5)', 'cloud("c",900,120,200);drift("c",-90)', 'face("f",400,500,60);sway("f",0,dx=10)']);
+    const a = track(ops, 'a'), n = a.time!.length - 1;
+    expect(a.opacity![0]).toBe(0);
+    expect(a.opacity![n]).toBe(0);
+    expect(a.x![0]).toBeCloseTo(200, 0);
+    expect(a.x![n]).toBeCloseTo(300, 0);
+    expect(a.y![n]).toBeCloseTo(300, 0);
+    const c = track(ops, 'c'), pivot = ops.find((o) => o.groupName === 'c')!.pivot;
+    expect(Math.abs(c.x![0]! - 900)).toBeLessThan(20);
+    expect(pivot[0]).toBeCloseTo(c.x![0]!, 0);
+    expect(Math.abs(track(ops, 'f').x![0]! - 400)).toBeLessThan(20);
+  });
+  it.if(python)('a label moves by its own name, plate and words together', () => {
+    const { out, ops } = script(['canvas(1280,720,"#fff",2)', 'label("k","NOW OPEN",600,300,40,"#f00",t=.2)', 'sway("k",3)']);
+    expect(out).not.toContain('nothing is named');
+    for (const n of ['k-plate', 'k-text']) expect(track(ops, n).rotation!.length).toBeGreaterThan(2);
+  });
+  it.if(python)('a move for something that is not there is named, not guessed', () => {
+    const { out, ops } = script(['canvas(1280,720,"#fff",2)', 'drift("ghost",50)']);
+    expect(out).toContain('ghost');
+    expect(ops.some((o) => o.itemId === 'ghost')).toBe(false);
+  });
+  it.if(python)('a title is set letter by letter, inside the frame, however long it is', () => {
+    const { ops } = script(['canvas(720,1280,"#fff",3)', 'title("t","A VERY LONG TITLE INDEED",360,300,200,"#111",.2,font="Bungee",edge="#f00")']);
+    const letters = ops.filter((o) => o.itemType === 'text');
+    expect(letters).toHaveLength(2 * 'AVERYLONGTITLEINDEED'.length);
+    for (const l of letters) { expect(l.position[0]).toBeGreaterThan(20); expect(l.position[0]).toBeLessThan(700); }
+  });
+  it.if(python)('people keep their hands and feet in reach in every pose', () => {
+    const { out } = script(['canvas(1280,720,"#fff",4)', 'T=frames(4,.1)', 'for i,a in enumerate(["idle","wave","point","cheer","hold","phone","sit","bow"]): figure("p"+str(i),acting(100+i*140,650,300,[(0,"idle"),(1,a)]),T,h=300)', 'figure("w",walker(300,650,300),T,h=300)', 'figure("r",runner(300,650,300,hop=[(2,60)]),T,h=300)']);
+    expect(out).not.toContain('out of reach');
   });
   it.if(python)('draw parts the schema takes, each one group at the place asked for, and every mood of a face', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-parts-'));
@@ -45,7 +98,7 @@ describe('scene helpers', () => {
     for (const g of groups) for (const id of g.itemIds) expect(names.has(id)).toBe(true);
     expect(operations.find((o) => o.properties?.name === 's2')!.properties.pathData.match(/M/g)).toHaveLength(12);
     // No target: the whole picture. refresh 0: the same grain on every frame.
-    expect(operations.find((o) => o.type === 'add_filter')).toEqual({ type: 'add_filter', filterType: 'noise', params: { intensity: 24, refresh: 0 } });
+    expect(operations.find((o) => o.type === 'add_filter')).toEqual({ type: 'add_filter', filterType: 'noise', params: { intensity: 12, refresh: 0 } });
     const xs = operations.find((o) => o.properties?.name === 'c-body')!.properties.segments.map((q: number[]) => q[0]);
     expect(Math.min(...xs)).toBeCloseTo(200, 0);
     expect(Math.max(...xs)).toBeCloseTo(400, 0);
