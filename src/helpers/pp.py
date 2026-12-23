@@ -11,6 +11,7 @@ def _r(v):
     return v
 
 _home = {}
+_parts = {}  # a title, label or tree by its own name: the things it is made of
 
 def op(type, **k):
     q = k.get('position'); n = k.get('name') or k.get('properties', {}).get('name')
@@ -77,6 +78,10 @@ def path(name, pts, fill=None, stroke=None, sw=0, closed=True, smooth=None, **p)
        fillColor=fill or 'transparent', strokeColor=stroke or 'transparent', strokeWidth=sw, name=name), **p)); return name
 
 def kf(name, time, easing='linear', **props):
+    if name in _parts and name not in _home:
+        L = [n for n in _parts[name] if n in _home]; mid = [(min(_home[n][k] for n in L) + max(_home[n][k] for n in L)) / 2 for k in (0, 1)]
+        for n in L: kf(n, time, easing, **{k: [v if v is None or k not in 'xy' else v - mid['xy'.index(k)] + _home[n]['xy'.index(k)] for v in V] for k, V in props.items()})
+        return
     # An easing shapes the move arriving at its key, so the first key has none.
     if easing == 'linear': op('keyframe_animate', itemId=name, keys=dict(props, time=list(time), easing=easing)); return
     op('keyframe_animate', itemId=name, keyframes=[dict(time=t, properties={k: v[i] for k, v in props.items() if v[i] is not None},
@@ -188,11 +193,11 @@ def _ik(a, b, l0, l1, side):
     m = (l0 * l0 - l1 * l1 + q * q) / (2 * q); h = side * math.sqrt(max(0, l0 * l0 - m * m))
     return (a[0] + x * m - y * h, a[1] + y * m + x * h), (a[0] + x * q, a[1] + y * q)
 
-def figure(name, keys, T, h=420, face=1, w=1, skin='#e8b48c', top='#c4553a', legs='#2f4858', hair='#4a2c20', shoe='#2b2233', held=None, worn=None, **p):
+def figure(name, keys, T=None, h=420, face=1, w=1, skin='#e8b48c', top='#c4553a', legs='#2f4858', hair='#4a2c20', shoe='#2b2233', held=None, worn=None, **p):
     """A person seen from the side, h tall, posed by where the hip, hands and feet are; knees and elbows are solved.
     keys: [(time, {hip, lean, tilt, hand, hand2, foot, foot2, heel}, 'in' to speed up into it)] or fn(t) -> that dict. What a key leaves out stays as it was;
     a hand never placed hangs, a foot never placed trails the body. 2 = the far side. Returns P(t): the solved joints, at_head(u,v), at_body(u,v)."""
-    A, L, B, R = .19 * h, .235 * h, .3 * h, .075 * h; seen = {}; late = [0, None, 0]
+    A, L, B, R = .19 * h, .235 * h, .3 * h, .075 * h; seen = {}; late = [0, None, 0]; T = T or frames(_dur[0], .05)
     if not callable(keys):
         full = []; last = {}
         for t, d, *e in keys: last = dict(last, **d); full.append((t, last, e))
@@ -206,7 +211,13 @@ def figure(name, keys, T, h=420, face=1, w=1, skin='#e8b48c', top='#c4553a', leg
     else: pose = keys
     def P(t):
         if t in seen: return seen[t]
-        d = pose(t); a = math.radians(d.get('lean', 0)) * face; hip = d['hip']; up = (math.sin(a), -math.cos(a)); fw = (face * math.cos(a), face * math.sin(a))
+        d = pose(t); a = math.radians(d.get('lean', 0)) * face; hip = d['hip']; up_ = (math.sin(a), -math.cos(a))
+        for _ in range(24):  # a hand or foot too far off draws the body nearer
+            for k, z, far in (('hand', B * .9, 1.97 * A), ('hand2', B * .9, 1.97 * A), ('foot', 0, 1.97 * L), ('foot2', 0, 1.97 * L)):
+                g = d.get(k)
+                if g:
+                    x, y = g[0] - hip[0] - up_[0] * z, g[1] - hip[1] - up_[1] * z; q = math.hypot(x, y); e = max(0, q - far) * .6 / (q or 1); hip = (hip[0] + x * e, hip[1] + y * e)
+        d = dict(d, hip=hip); up = (math.sin(a), -math.cos(a)); fw = (face * math.cos(a), face * math.sin(a))
         at = lambda o, u, v, up=up, fw=fw: (o[0] + up[0] * u + fw[0] * v, o[1] + up[1] * u + fw[1] * v)
         g = a + math.radians(d.get('tilt', 0)) * face; hu, hf = (math.sin(g), -math.cos(g)), (face * math.cos(g), face * math.sin(g))
         neck = at(hip, B, 0); head = (neck[0] + hu[0] * 1.35 * R, neck[1] + hu[1] * 1.35 * R); q = dict(d, hip=hip, neck=neck, head=head, r=R)
@@ -246,7 +257,7 @@ def figure(name, keys, T, h=420, face=1, w=1, skin='#e8b48c', top='#c4553a', leg
     if worn: worn(P)
     if held: held(P)
     arm('arm', '', top, lambda q: not q['behind']); hand('hand', '', skin)
-    if late[0] > .06 * h: print(f'figure "{name}": {late[1]} is {late[0]:.0f} px out of reach at {late[2]:.2f} s (arm {2 * A:.0f}, leg {2 * L:.0f}); move the hip nearer')
+    if late[0] > .22 * h: print(f'figure "{name}": {late[1]} is {late[0]:.0f} px out of reach at {late[2]:.2f} s and stops short: its hands and feet are too far apart there (arm {2 * A:.0f}, leg {2 * L:.0f})')
     return P
 
 # Letter widths, in hundredths of the size, for the characters 32 to 126: two hex digits each. The weight is the one measured.
@@ -275,8 +286,6 @@ def text_width(s, size, font='Archivo Black', track=0):
 
 # ---- motion that adds up: each call gives a thing one more move, and save() writes all of them as one track
 _mv = {}
-
-_parts = {}  # a title, label or tree by its own name: the things it is made of
 
 def _names(n):
     if isinstance(n, str) and n in _parts and n not in _home: return _parts[n]
@@ -324,6 +333,44 @@ def sway(names, deg=0, dx=0, dy=0, s=0, every=1.6, apart=.35, t=0):
         _move(n, lambda q, i=i: (lambda v, w: dict(r=deg * v, dx=dx * v, dy=dy * w, s=1 + s * v))(math.sin(2 * math.pi * q / every - i * apart * 2), math.sin(2 * math.pi * q / every - i * apart * 2)) if q >= 0 else {}, 0, t)
 
 _dur = [5]
+_acts = []
+
+def act(t, bg, how='up', d=.4):
+    """A new shot: by time t the whole picture is covered by bg, and what is made after this line is on it and comes in with it.
+    how: up, down, wipe, iris, fade, cut."""
+    W, H = _size; k = f'act-{len(_acts) + 1}'; big = math.hypot(W, H)
+    if how == 'iris': circ(k, W / 2, H / 2, big / 2 + 4, bg); _move(k, lambda q: dict(s=max(.001, _out(q / d)), o=float(q >= 0)), 0, t - d)
+    else:
+        rect(k, W / 2, H / 2, W + 8, H + 8, bg); a, b = dict(wipe=(-1, 0), up=(0, 1), down=(0, -1)).get(how, (0, 0))
+        if how == 'fade': _move(k, lambda q: dict(o=min(1, max(0, q / d))), 0, t - d)
+        elif how == 'cut': _move(k, lambda q: dict(o=float(q >= -1e-6)), 0, t)
+        else: _move(k, lambda q: dict(dx=a * (W + 10) * (1 - ease(0, d, q)), dy=b * (H + 10) * (1 - ease(0, d, q))), 0, t - d)
+    a, b = dict(wipe=(-1, 0), up=(0, 1), down=(0, -1)).get(how, (0, 0)); _acts.append((t, len(ops), a * (W + 10), b * (H + 10), d if a or b else 0, .5 * d if how == 'iris' else .3 * d if how == 'fade' else 0))
+
+def _hide_later_acts():
+    """What belongs to a later act is not there before it, whatever its own keys say."""
+    inside = {i for o in ops if o['type'] == 'group' for i in o['itemIds']}
+    for i, o in enumerate(list(ops)):
+        n = o.get('groupName') if o['type'] == 'group' else o.get('name') or o.get('properties', {}).get('name'); T = [q for q in _acts if i >= q[1]]
+        if o['type'] not in ('create', 'group', 'import_image') or not T or not n or n in inside or n.startswith('act-'): continue
+        t, _, ax, ay, slide, early = T[-1]; own = [m for m in ops if m['type'] == 'keyframe_animate' and m.get('itemId') == n and ('opacity' in m.get('keys', {}) or any('opacity' in f['properties'] for f in m.get('keyframes', [])))]
+        placed = any(k in q for m in ops if m['type'] == 'keyframe_animate' and m.get('itemId') == n for q in [m.get('keys', {})] + [f['properties'] for f in m.get('keyframes', [])] for k in 'xy')
+        if slide and not placed and n in _home: _move(n, lambda q, ax=ax, ay=ay, z=slide: dict(dx=ax * (1 - ease(-z, 0, q)), dy=ay * (1 - ease(-z, 0, q))), 0, t); t -= slide
+        else: t -= early
+        if not own or n in _mv: _move(n, lambda q: dict(o=float(q >= -1e-6)), 0, t)
+        for m in own:
+            F = m.pop('keyframes', None)
+            if F is None: K = m['keys']; F = [dict(time=a, properties={k: K[k][j] for k in K if k not in ('time', 'easing') and K[k][j] is not None}) for j, a in enumerate(K['time'])]; m.pop('keys')
+            V = [(f['time'], f['properties']['opacity']) for f in F if 'opacity' in f['properties']]
+            at = next((v for (a, v), (b, w) in [(V[-1], V[-1])] if t >= a), None)
+            for (a, v), (b, w) in zip(V, V[1:]):
+                if at is None and a <= t <= b: at = lerp(v, w, (t - a) / ((b - a) or 1))
+            if at is None: at = V[0][1]
+            for f in F:
+                if f['time'] < t - 1e-6 and 'opacity' in f['properties']: f['properties']['opacity'] = 0
+            G = {round(f['time'], 4): f for f in F if f['properties']}
+            for a, v in ((0, 0), (round(t - .002, 4), 0), (round(t, 4), at)): G.setdefault(a, dict(time=a, properties={}))['properties']['opacity'] = v
+            m['keyframes'] = [G[a] for a in sorted(G)]
 
 def _write_moves():
     W = {o['properties']['name']: o for o in ops if o['type'] == 'create' and 'name' in o.get('properties', {})}
@@ -494,7 +541,7 @@ def _off_frame():
         if cut: print(f'text "{q["name"]}" ends cut off at the {" and ".join(cut)} of the frame: move it or make it smaller')
 
 def save(file='scene.batch.json'):
-    _write_moves()
+    _hide_later_acts(); _write_moves()
     _off_frame()
     with open(file, 'w') as f: json.dump(ops, f, separators=(',', ':'))
     print(len(ops), 'ops ->', file)
