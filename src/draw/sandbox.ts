@@ -107,8 +107,7 @@ export function installDrawingCode(spec: DrawSpec): string {
   const ch = new MessageChannel(), waiting = new Map();
   let seq = 0, dead = null;
   const film = window.__ppDrawing = {
-    frames: new Map(), shown: null, late: false, drawn: -1, held: 0, error: null,
-    count() { if (film.late) film.held++; film.late = false; },
+    frames: new Map(), taken: new Set(), shown: null, error: null,
     end(why) { dead = dead || why; el.remove(); ch.port1.close(); for (const w of waiting.values()) w({ ok: false, error: dead }); waiting.clear(); },
     close() { film.end('closed'); for (const f of film.frames.values()) f.then((r) => r.bitmap && r.bitmap.close()); film.frames.clear(); if (window.__ppDrawing === film) window.__ppDrawing = null; },
     ask(m, limit, transfer) {
@@ -139,7 +138,9 @@ export function installDrawingCode(spec: DrawSpec): string {
     paint(ctx, t) {
       const s = film.shown;
       if (!s) return;
-      if (app._isExporting) { if (t !== film.drawn) film.count(); film.drawn = t; film.late = Math.abs(s.t - t) > 1e-3; } // the last draw of a moment is the one taken
+      // Counted when a frame of the film is painted with its own moment; a repaint of any other time is not a frame.
+      const n = Math.round(t * spec.fps);
+      if (app._isExporting && Math.abs(s.t - t) < 1e-3 && Math.abs(t * spec.fps - n) < .02) film.taken.add(n);
       ctx.drawImage(s.bitmap, 0, 0, spec.width, spec.height);
     },
   };
@@ -171,8 +172,10 @@ export function installDrawingCode(spec: DrawSpec): string {
   const faces = await film.ask({ do: 'fonts' }, 5000);
   if (!window.__ppDrawWaits) {
     const was = app.awaitKeyedFilters;
-    app.awaitKeyedFilters = async function () { const r = await was.apply(this, arguments); if (window.__ppDrawing) await window.__ppDrawing.go(Number(this.playbackTime) || 0); return r; };
-    window.__ppDrawWaits = true;
+    const waits = async function () { const r = await was.apply(this, arguments); if (window.__ppDrawing) await window.__ppDrawing.go(Number(this.playbackTime) || 0); return r; };
+    app.awaitKeyedFilters = waits;
+    // Taken off again when the film is done: what is drawn next has nothing of this in it.
+    window.__ppDrawWaits = () => { if (app.awaitKeyedFilters === waits) app.awaitKeyedFilters = was; window.__ppDrawWaits = null; };
   }
   app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
   await film.go(0);
@@ -183,4 +186,12 @@ export function installDrawingCode(spec: DrawSpec): string {
 }
 
 /** Page code, after the export: whether every frame in the file was the drawing's own for its moment. */
-export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; if (d) d.count(); return d ? { success: true, held: d.held, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;
+export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; return d ? { success: true, taken: d.taken.size, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;
+
+/** Page code that takes the drawing and everything it put in the page away again. */
+export const DRAWING_DONE_CODE = `(function() {
+  if (window.__ppDrawWaits) window.__ppDrawWaits();
+  if (typeof app.unregisterRenderHook === 'function') app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
+  if (window.__ppDrawing) window.__ppDrawing.close();
+  return { success: true };
+})();`;
