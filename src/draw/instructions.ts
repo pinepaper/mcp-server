@@ -8,7 +8,7 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
   pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video. Replies with a sheet of frames. Words or colours of a film made before: {from:"output.mp4", change:{"old":"new"}, output:"new.mp4"}; from alone lists them.',
-  pinepaper_set_toolkit: 'Only when asked for something other than a video: a still, SVG, PDF, diagram, map, editable scene, template or sound. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
+  pinepaper_set_toolkit: 'Only when asked for something other than a video: a still, SVG, PDF, diagram, map, editable scene, template or sound; or a video in a 3D landscape with a camera and models, {load:["pinepaper_world3d"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
@@ -32,13 +32,14 @@ export function drawInstructions(): string {
 1. First and only Bash call: cat > ${drawingPath()} <<'E' ... E   (the whole film, one go). No shell: send it as code in the call.
  Top level: constants, seeded data. Then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds from nothing, a pure function of t. ctx is Canvas 2D with everything it has. Math.random only at top level (seeded).
  Photo: image("assets/photo.png") for ctx.drawImage (.width, .height).
-2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. The reply shows a sheet of frames: do not Read it. Something cut off, hidden, broken or empty: fix all of it once with sed and call again. Else stop. Finish in one sentence.
+2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. The reply shows a sheet of frames: do not Read it. Something cut off, hidden, broken or empty: fix all of it once with sed and call again. Else stop. Finish in one sentence, and pass on what the reply says about this computer, if anything.
 Already there, do not define them (all draw on ctx; pts = [[x,y],..]; soft = curve through the points):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u)=overshoot wrap(v,m) rnd(a,b) TAU
  ik(from,to,len1,len2,dir=±1)=[x,y] of the knee or elbow
  line(pts,w,color,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
  glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..draw round 0,0..})
  say(text,x,y,size,color,{font,weight,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit the frame
+3D, glass, liquid, light or smoke, when it is asked for or is the idea: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0 with iTime, iResolution and uniforms you declare; march solids with real light, shadow and reflection). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it and returns true, or false where the computer has no 3D: then draw a flat version. Text and details go on top with ctx.
 Fonts: ${Object.keys(DRAW_FONTS).join(', ')}; any on this machine.
 Draw it properly: a real subject with its parts and character, a full setting in layers at different speeds, joints that bend from the hip and shoulder, things that follow through and settle. One idea with a wink; the picture changes as it goes; the name lands big and holds 1.5 s. Words clear of the subject and 5% in from the edge; hands clear of the face. Detailed brief: do exactly that.`;
 }

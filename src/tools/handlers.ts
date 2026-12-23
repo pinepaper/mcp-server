@@ -210,6 +210,7 @@ import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studio
 import { formatOf, gather, readDrawing } from '../draw/draw.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { changeText, keptPath, keptText, madeAs, wordsAndColours } from '../draw/source.js';
+import { deviceNotes, HOSTED_CHOICE, tooSlow, type Graphics } from '../draw/limits.js';
 import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
@@ -2603,7 +2604,7 @@ The code is ready to use. Each subsequent tool call will also generate code you 
             type: 'text',
             text: `Not run: ${toolName} did nothing, because the browser could not start (${errorMessage}). The canvas is unchanged and no file was written.
 
-Fix the browser and call ${toolName} again: install Google Chrome, or set PINEPAPER_CHROME_PATH to a Chrome, Chromium, Edge or Brave binary. For code you paste yourself, set PINEPAPER_EXECUTION_MODE=code.
+Fix the browser and call ${toolName} again: install Google Chrome, or set PINEPAPER_CHROME_PATH to a Chrome, Chromium, Edge or Brave binary. For code you paste yourself, set PINEPAPER_EXECUTION_MODE=code. ${HOSTED_CHOICE}
 ${code.length > MAX_PASTE_CODE ? '' : `
 To run this one call by hand instead, open https://pinepaper.studio/editor?agent=1&mode=agent, open the Code Console (the </> button), and paste:
 
@@ -4080,7 +4081,14 @@ async function handleToolCallInner(
         const given = await gather(source, resolveImageSource);
         if ('error' in given) return refuse(given.error);
         // A scene that is open is saved first and put back after. One that cannot be is not cleared.
-        const scene = replyResult(await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName));
+        const looked = await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName);
+        const scene = replyResult(looked);
+        // No browser, or no studio in it: that reply says what to install, so it goes back whole.
+        if (looked.isError && scene.success !== true) {
+          // Its code to paste by hand only looks for an open scene, which is no use to anyone here.
+          const said = looked.content?.[0]?.type === 'text' ? looked.content[0].text.split('\nTo run this one call by hand')[0]!.trimEnd() : '';
+          return said ? { ...looked, content: [{ type: 'text', text: said }] } : looked;
+        }
         if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
         let held: string | null = null;
         if (scene.open === true) {
@@ -4103,6 +4111,9 @@ async function handleToolCallInner(
             const spec = { width, height, duration, fps, scale: 1 };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+            const graphics = made.graphics as Graphics | undefined, slow = tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
+            if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
+            const began = Date.now();
             const filmed = await handleToolCall('pinepaper_agent_export', { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
@@ -4117,6 +4128,7 @@ async function handleToolCallInner(
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
             const saved = kept !== null && await writeFile(kept, keptText(source, { width, height, duration, fps })).then(() => true, () => false);
             const notes = [
+              ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),

@@ -1,0 +1,32 @@
+/**
+ * What this computer cannot do, said so an agent can pass it on: what happened, what works here, and the hosted choice.
+ *
+ * The hosted service costs money and needs an account, so it is named only when something here failed or was slow, once, and
+ * as the user's choice. Never beside 3D: whether the hosted service draws a drawing's 3D is not known here, so it is not offered for it.
+ */
+export const HOSTED_CHOICE = 'If this computer cannot do it, PinePaper Cloud (cloud.pinepaper.studio) runs on machines of its own. It is a separate, paid service: tell the user, and let them choose.';
+
+/** How long a film may be expected to take to draw, before it is stopped up front rather than after a long wait. */
+export const LONG_FILM_MS = 10 * 60_000;
+const SLOW_FILM_MS = 90_000;
+
+/** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. */
+export interface Graphics { asked: boolean; ok: boolean; soft: boolean }
+
+const minutes = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} minutes`);
+
+/** Why a film is not started: its frames are too slow for this computer. Null when it may start. */
+export function tooSlow(msPerFrame: number, frames: number, graphics?: Graphics): string | null {
+  const ms = msPerFrame * frames;
+  if (!(ms > LONG_FILM_MS)) return null;
+  return `This would take about ${minutes(ms)} to draw on this computer (${Math.round(msPerFrame)} ms a frame, ${frames} frames), so it was not started.${graphics?.asked && graphics.soft ? ' It has no graphics chip the browser can use, so 3D runs on the processor.' : ''} Make it lighter: a smaller size, 24 fps, a shorter film, or fewer steps in the shader.${graphics?.asked ? '' : ` ${HOSTED_CHOICE}`}`;
+}
+
+/** What to say beside a finished film about the computer it was made on. Empty on one that did all of it. */
+export function deviceNotes(o: { graphics?: Graphics; asked: string; got?: string; tookMs: number }): string[] {
+  const g = o.graphics, notes: string[] = [];
+  if (g?.asked && !g.ok) notes.push(`This computer's browser has no 3D (WebGL), so the 3D parts were not drawn: look at the sheet, and draw them flat if anything is missing. For the 3D itself, use a computer with a current Chrome and its graphics turned on.`);
+  if (o.got && o.got !== o.asked) notes.push(`This browser cannot make a ${o.asked.toUpperCase()} at this size, so the film is a ${o.got.toUpperCase()}. A current Google Chrome usually can.`);
+  if (o.tookMs > SLOW_FILM_MS) notes.push(`It took ${minutes(o.tookMs)} on this computer${g?.asked && g.soft ? ', which draws 3D without a graphics chip' : ''}. A smaller size or 24 fps is quicker.`);
+  return notes;
+}

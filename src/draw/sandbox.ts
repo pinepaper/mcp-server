@@ -33,6 +33,17 @@ const page = { createElement: (n) => { if (n !== 'canvas') throw new Error('ther
 const lineOf = (e) => { for (const m of String(e && e.stack).matchAll(/blob:[^\s)]*?:(\d+):\d+/g)) { const n = +m[1] - FIRST_LINE + 1; if (n >= 1) return n; } return null; };
 const say1 = (e, src) => { const n = lineOf(e), l = n && src ? src.split('\n')[n - 1] : null; return (e && e.message ? e.message : String(e)) + (l ? ' (line ' + n + ': ' + l.trim().slice(0, 120) + ')' : ''); };
 const shown = (family) => { const c = new OffscreenCanvas(8, 8).getContext('2d'); return ['serif', 'sans-serif', 'monospace'].some((g) => { c.font = '80px ' + g; const a = c.measureText('RagWimQ0').width; c.font = '80px "' + family + '", ' + g; return RealMath.abs(c.measureText('RagWimQ0').width - a) > .01; }); };
+// Whether the drawing asked for 3D, by the helper or by itself, and what this computer had for it.
+const graphics = { asked: false, ok: false, soft: false };
+const context = OffscreenCanvas.prototype.getContext;
+OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
+  const c = context.call(this, kind, ...rest);
+  if (/^webgl2?$/.test(kind) && !graphics.ok) {
+    graphics.asked = true; graphics.ok = !!c;
+    if (c) { const x = c.getExtension('WEBGL_debug_renderer_info'); graphics.soft = /swiftshader|llvmpipe|software|basic render/i.test(String(c.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : c.RENDERER))); }
+  }
+  return c;
+};
 let source = '';
 async function load(m) {
   frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps };
@@ -61,7 +72,7 @@ self.onmessage = (first) => {
     const m = e.data;
     try {
       if (m.do === 'load') { await load(m); reply({ id: m.id, ok: true }); }
-      else if (m.do === 'fonts') reply({ id: m.id, ok: true, missing: [...asked].filter((f) => !/^(serif|sans-serif|monospace|cursive|system-ui|ui-[a-z-]+)$/.test(f) && !shown(f)) });
+      else if (m.do === 'fonts') reply({ id: m.id, ok: true, graphics, missing: [...asked].filter((f) => !/^(serif|sans-serif|monospace|cursive|system-ui|ui-[a-z-]+)$/.test(f) && !shown(f)) });
       else { const bitmap = one(m); reply({ id: m.id, ok: true, bitmap }, [bitmap]); }
     } catch (err) { reply({ id: m.id, ok: false, error: say1(err, source) }); }
   };
@@ -152,7 +163,8 @@ export function installDrawingCode(spec: DrawSpec): string {
     if (!w) return;
     if (m.ok !== true) return w({ ok: false, error: String(m.error).slice(0, 400) });
     if ('bitmap' in m && !(m.bitmap instanceof ImageBitmap)) return w({ ok: false, error: 'no picture came back' });
-    w({ ok: true, bitmap: m.bitmap, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined });
+    const g = m.graphics;
+    w({ ok: true, bitmap: m.bitmap, graphics: g ? { asked: g.asked === true, ok: g.ok === true, soft: g.soft === true } : undefined, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined });
   };
   // A script that does not parse never takes its port, so the frame says so itself. Read as text, from that frame only.
   const broken = (e) => {
@@ -178,11 +190,15 @@ export function installDrawingCode(spec: DrawSpec): string {
   const loaded = await film.ask({ do: 'load', ...spec, source: sent.source, fonts, pictures }, 20000, [...fonts, ...pictures].map((x) => x.bytes));
   window.removeEventListener('message', broken);
   if (!loaded.ok) { film.close(); return { success: false, error: loaded.error }; }
+  let drawn = 0;
   for (let i = 0; i <= 12; i++) {
+    // The first is left out of the time: it also compiles shaders and warms the fonts up.
+    if (i === 1) drawn = performance.now();
     const t = Math.min(spec.duration - 1 / spec.fps, spec.duration * i / 12), r = await film.ask({ do: 'frame', t }, ${FRAME_LIMIT_MS});
     if (!r.ok) { film.close(); return { success: false, error: 'draw() failed at t=' + t.toFixed(2) + ' s: ' + r.error }; }
     r.bitmap.close();
   }
+  drawn = (performance.now() - drawn) / 12;
   const faces = await film.ask({ do: 'fonts' }, 5000);
   if (!window.__ppDrawWaits) {
     const was = app.awaitKeyedFilters;
@@ -195,7 +211,7 @@ export function installDrawingCode(spec: DrawSpec): string {
   await film.go(0);
   const hook = app.registerRenderHook({ id: ${JSON.stringify(DRAW_HOOK_ID)}, layer: 'above', source: '(ctx, t) => { const d = window.__ppDrawing; if (!d) throw new Error("this drawing is not loaded: call pinepaper_draw again"); d.paint(ctx, t); }' });
   if (!hook || hook.ok === false) { film.close(); return { success: false, error: (hook && hook.error) || 'the drawing could not be shown' }; }
-  return { success: true, fontsMissing: faces.missing || [] };
+  return { success: true, fontsMissing: faces.missing || [], msPerFrame: Math.round(drawn * 10) / 10, graphics: faces.graphics };
 })();`.trim();
 }
 

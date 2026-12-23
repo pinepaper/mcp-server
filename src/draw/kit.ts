@@ -7,7 +7,7 @@
  */
 export const KIT_NAMES = [
   'TAU', 'clamp', 'lerp', 'prog', 'smooth', 'out', 'back', 'wrap', 'rnd', 'ik',
-  'line', 'poly', 'disc', 'oval', 'box', 'glow', 'grad', 'at', 'say',
+  'line', 'poly', 'disc', 'oval', 'box', 'glow', 'grad', 'at', 'say', 'shader',
 ] as const;
 
 export const KIT_SOURCE = String.raw`
@@ -85,5 +85,52 @@ const say = (text, x, y, size, color, o = {}) => {
   });
   cx.restore();
   return wide * k;
+};
+// A shader over a box of the frame. One 3D context serves the whole drawing; without one, every shader answers false.
+let gl3d;
+const three = () => {
+  if (gl3d !== undefined) return gl3d;
+  const c = new OffscreenCanvas(1, 1), gl = c.getContext('webgl2', { premultipliedAlpha: false, antialias: false });
+  return gl3d = gl ? { c, gl } : null;
+};
+const shader = (src) => {
+  const g = three();
+  if (!g) return () => false;
+  const gl = g.gl, body = String(src).replace(/^\s*#version[^\n]*\n/, '').replace(/^\s*precision\s[^;]*;/m, '').replace(/^\s*uniform\s+\w+\s+(iTime|iResolution)\s*;/gm, '');
+  const head = '#version 300 es\nprecision highp float; precision highp int; uniform vec3 iResolution; uniform float iTime; ';
+  const whole = /\bvoid\s+main\s*\(/.test(body) ? head + '\n#line 1\n' + body : head + 'out vec4 pp_out;\n#line 1\n' + body + '\nvoid main() { vec4 c = vec4(0., 0., 0., 1.); mainImage(c, gl_FragCoord.xy); pp_out = c; }';
+  const part = (kind, text) => {
+    const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { if (gl.isContextLost()) return null; throw new Error('the shader does not compile: ' + String(gl.getShaderInfoLog(s)).replace(/\0/g, '').trim().slice(0, 260)); }
+    return s;
+  };
+  const v = part(gl.VERTEX_SHADER, '#version 300 es\nvoid main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }'), f = v && part(gl.FRAGMENT_SHADER, whole);
+  if (!f) return () => false;
+  const p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('the shader does not link: ' + String(gl.getProgramInfoLog(p)).trim().slice(0, 260));
+  const kinds = {}, places = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i), name = u.name.replace(/\[0\]$/, ''); kinds[name] = u.type; places[name] = gl.getUniformLocation(p, u.name); }
+  const put = (name, value) => {
+    const at = places[name], k = kinds[name];
+    if (!at) return;
+    const a = (Array.isArray(value) ? value.flat() : [value]).map(Number);
+    if (k === gl.INT || k === gl.BOOL) gl.uniform1iv(at, a);
+    else if (k === gl.FLOAT) gl.uniform1fv(at, a);
+    else if (k === gl.FLOAT_VEC2) gl.uniform2fv(at, a);
+    else if (k === gl.FLOAT_VEC3) gl.uniform3fv(at, a);
+    else if (k === gl.FLOAT_VEC4) gl.uniform4fv(at, a);
+    else throw new Error('shader uniform "' + name + '" must be a float, an int or a vec2 to vec4');
+  };
+  return (t, uniforms = {}, x = 0, y = 0, w = frame.width, h = frame.height) => {
+    if (gl.isContextLost()) throw new Error('the 3D context was lost: call again, with a lighter shader');
+    const k = canvas.width / frame.width, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    if (g.c.width !== W || g.c.height !== H) { g.c.width = W; g.c.height = H; }
+    gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p);
+    put('iTime', t); put('iResolution', [W, H, 1]);
+    for (const n of Object.keys(uniforms)) put(n, uniforms[n]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cx.drawImage(g.c, x, y, w, h);
+    return true;
+  };
 };
 `;
