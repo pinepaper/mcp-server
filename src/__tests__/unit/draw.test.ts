@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatOf, gather, paintScale, readDrawing } from '../../draw/draw.js';
@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../../index.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
-import { DRAWING_REPORT_CODE, FRAME_PAGE, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
+import { DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { deviceNotes, HOSTED_CHOICE, tooSlow } from '../../draw/limits.js';
@@ -30,6 +30,18 @@ describe('the draw tool set', () => {
     expect(JSON.stringify(tools).length).toBeLessThan(1600);
     expect(serverInstructions('draw')).toBe(drawInstructions());
     expect(drawInstructions().length).toBeLessThan(4096);
+    const prevExport = process.env.PINEPAPER_EXPORT_DIR;
+    process.env.PINEPAPER_EXPORT_DIR = '/' + 'd'.repeat(120);
+    try {
+      const longDoc = drawInstructions();
+      expect(longDoc.length).toBeLessThan(4096);
+      expect(longDoc).toContain('PINEPAPER_ALLOW_LOCAL_FILES=1');
+      expect(longDoc).not.toContain('cat >');
+      expect(longDoc).not.toContain('with sed');
+    } finally {
+      if (prevExport === undefined) delete process.env.PINEPAPER_EXPORT_DIR;
+      else process.env.PINEPAPER_EXPORT_DIR = prevExport;
+    }
   });
   it('is not the default', () => {
     expect(getToolsForToolkit(PINEPAPER_TOOLS, 'minimal').some((t) => t.name === 'pinepaper_draw')).toBe(false);
@@ -206,7 +218,10 @@ describe('where a drawing runs', () => {
     expect(script.split('\n')[drawingFirstLine(script) - 1]).toBe('const SECRET = 1;');
   });
   it('redraws the view when a frame arrives, so no frame shows the one before it', () => {
-    expect(installDrawingCode({ ...size, fps: 30, scale: 1 })).toContain('_needsUpdate = true');
+    const page = installDrawingCode({ ...size, fps: 30, scale: 1 });
+    expect(page).toContain('_needsUpdate = true');
+    expect(page).toContain(`took over ' + ${SVG_LIMIT_MS} / 1000 + ' s`);
+    expect(page).toContain('clearTimeout(timer)');
   });
 });
 
@@ -314,6 +329,23 @@ describe('pinepaper_draw', () => {
       const absent = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Spring: 'x' }, output: 'b.mp4' }, s.options);
       expect(text(absent as never)).toContain('Not in this drawing'); expect(text(absent as never)).toContain('Harvest');
       expect(text(await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'x' } }, s.options) as never)).toContain('name the new film');
+      for (const same of ['a.mp4', './a.mp4']) {
+        const refused = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'Winter' }, output: same }, s.options);
+        expect(refused.isError).toBe(true);
+        expect(text(refused as never)).toContain('different file than from');
+      }
+      // The export folder reached through a link, with the film there: its two names are still one file.
+      writeFileSync(join(dir, 'a.mp4'), 'film');
+      const linked = join(dir, 'linked'), before = process.env.PINEPAPER_EXPORT_DIR;
+      symlinkSync(dir, linked);
+      process.env.PINEPAPER_EXPORT_DIR = linked;
+      try {
+        const refused = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'Winter' }, output: 'a.mp4' }, s.options);
+        expect(text(refused as never)).toContain('different file than from');
+      } finally {
+        if (before === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = before;
+      }
+      expect(readFileSync(join(dir, 'a.mp4.draw.js'), 'utf8')).toContain('"Harvest"');
       expect(text(await handleToolCall('pinepaper_draw', { from: 'gone.mp4' }, s.options) as never)).toContain('draw it again');
       expect(text(await handleToolCall('pinepaper_draw', { code: 'x' }, s.options) as never)).toContain('width, height and duration');
       expect(s.asked).toEqual([]);

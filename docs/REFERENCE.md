@@ -81,6 +81,8 @@ Or install globally once (`npm i -g @pinepaper.studio/mcp-server puppeteer-core`
 > ```json
 > "env": { "PINEPAPER_ALLOW_CODE": "1", "PINEPAPER_ALLOW_LOCAL_FILES": "1" }
 > ```
+>
+> **`pinepaper_draw` needs no code switch:** drawings run inside a sandboxed iframe (`sandbox="allow-scripts"`) and Web Worker under `default-src 'none'` with no access to the Studio page, storage, network, or local disk outside imports. See [SECURITY.md](../SECURITY.md).
 
 For code-only use (no Chrome, no browser driver), use
 `"args": ["-y", "@pinepaper.studio/mcp-server"]` and set
