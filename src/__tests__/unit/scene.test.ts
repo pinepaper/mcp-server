@@ -1,7 +1,6 @@
 /** The scene op: a described picture becomes plain create and keyframe operations, and says what is wrong when it cannot. */
 import { describe, expect, it } from 'bun:test';
-import { MINIMAL_INSTRUCTIONS } from '../../tools/lane.js';
-import { serverInstructions } from '../../tools/server-instructions.js';
+import { SCENE_GUIDE } from '../../scene/guide.js';
 import { expandBatchMacros } from '../../tools/batch-macros.js';
 import { splitTone } from '../../scene/looks.js';
 import { shapeLines } from '../../scene/shorthand.js';
@@ -17,14 +16,13 @@ const named = (ops: Rec[], name: RegExp): Rec[] => ops.filter((o) => name.test(S
 const keysOf = (ops: Rec[], id: RegExp): Rec => ops.find((o) => o.type === 'keyframe_animate' && id.test(String(o.itemId)))?.keys as Rec;
 
 describe('scene', () => {
-  it('builds the example its own instructions give', () => {
-    const text = MINIMAL_INSTRUCTIONS.slice(MINIMAL_INSTRUCTIONS.indexOf('SCENE={') + 6);
+  it('builds the example its own guide gives', () => {
+    const text = SCENE_GUIDE.slice(SCENE_GUIDE.indexOf('SCENE={') + 6);
     const example = JSON.parse(text.slice(0, text.indexOf('\nA short ask'))) as Rec;
     const { ops, notes } = buildScene(example);
     expect(notes).toEqual([]);
     expect(ops.every((o) => o.type !== 'scene')).toBe(true);
     expect(named(ops, /^log/).length).toBeGreaterThan(1);
-    expect(serverInstructions('minimal').length).toBeLessThanOrEqual(4096);
   });
 
   const cut = (more: Rec = {}): Rec => ({

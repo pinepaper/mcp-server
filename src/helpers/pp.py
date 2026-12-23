@@ -10,10 +10,15 @@ def _r(v):
     if isinstance(v, dict): return {k: _r(x) for k, x in v.items()}
     return v
 
+_home = {}
+
 def op(type, **k):
+    q = k.get('position'); n = k.get('name') or k.get('properties', {}).get('name')
+    if n and q: _home[n] = tuple(q) if isinstance(q, (list, tuple)) else (q['x'], q['y'])
     ops.append(_r(dict(type=type, **k)))
 
-def canvas(w, h, bg):
+def canvas(w, h, bg, duration=None):
+    if duration: _dur[0] = duration
     _size[:] = [w, h]; op('set_canvas_size', width=w, height=h); op('set_background', backgroundColor=bg)
 
 def create(kind, name, x, y, **p):
@@ -66,6 +71,7 @@ def _round(F, closed):
 
 def path(name, pts, fill=None, stroke=None, sw=0, closed=True, smooth=None, **p):
     if smooth is None: pts = _round([list(pts)], closed)[0]
+    X, Y = [q[0] for q in pts], [q[1] for q in pts]; _home[name] = ((min(X) + max(X)) / 2, (min(Y) + max(Y)) / 2)
     smooth = bool(smooth)
     op('create', itemType='path', properties=dict(dict(segments=_pts(pts), closed=closed, smooth=smooth,
        fillColor=fill or 'transparent', strokeColor=stroke or 'transparent', strokeWidth=sw, name=name), **p)); return name
@@ -88,6 +94,10 @@ def morph(name, fn, T, fill=None, **p):
     F = [_pts(f) for f in F]; path(name, F[0], fill, **p); kf(name, T, segments=F); return name
 
 def group(name, items, pivot=None, **p):
+    if not pivot:
+        H = [_home[i] for i in items if i in _home]
+        if H: pivot = tuple((min(q[k] for q in H) + max(q[k] for q in H)) / 2 for k in (0, 1))
+    if pivot: _home[name] = tuple(pivot)
     op('group', itemIds=list(items), groupName=name, **({'pivot': pivot} if pivot else {}), **({'properties': p} if p else {})); return name
 
 def _split(p):
@@ -149,7 +159,7 @@ def rays(name, x, y, r, color, n=16, turn=0, **p):
     if turn: kf(name, [0, 10], rotation=[0, turn])
     return name
 
-def grain(a=24):
+def grain(a=12):
     """Paper or ink tooth over the whole picture, the same on every frame."""
     op('add_filter', filterType='noise', params=dict(intensity=a, refresh=0))
 
@@ -239,6 +249,235 @@ def figure(name, keys, T, h=420, face=1, w=1, skin='#e8b48c', top='#c4553a', leg
     if late[0] > .06 * h: print(f'figure "{name}": {late[1]} is {late[0]:.0f} px out of reach at {late[2]:.2f} s (arm {2 * A:.0f}, leg {2 * L:.0f}); move the hip nearer')
     return P
 
+# Letter widths, in hundredths of the size, for the characters 32 to 126: two hex digits each. The weight is the one measured.
+_FONTS = {
+    'Archivo Black': (400, '212132424364591c272738422121211c4343434343434343434321214242423d4a4e4e4e4e48435353274353435e535348534e4848534e644e4e48271c2742322143434343432743432121432164434343432c3d2c433d5e433d38271c2742'),
+    'Bungee': (400, '172a414b41674d242b2b4849262a2623493c40404741453f47452626474947425749493f4b413e474c3d454b46554b4a444a4a41424b49534a47422b232b47493249493f4b413e474c3d454b46554b4a444a4a41424b49534a47422e232e49'),
+    'Anton': (400, '17172b372e6a34151d1d2d24181f1729312131313131313131311819201f20315631302f3129283032172f2f284b32312f31302e282f2f47302d292029202f252030323132311c3233181a31194c32323232232f1f322e462e2e2722162231'),
+    'Bebas Neue': (400, '10152229283b2a131c1c2a28131b13272828282828282828282813132828282446282826292422272a131b2922362b2827282825242826382927241c271c281e32282826292422272a131b2922362b2827282825242826382927241c321c28'),
+    'Oswald': (700, '1a1a24353165391122212a2d1820182a372733333433362c34361c1d282c28305f373b383b2d2b3a3d1e23392c46383b393b3c332d3b354634312b212a2030251f2e332f322f2032331b1b331b4b33303332262a23322a3c2c2d27251a2630'),
+    'Poppins': (800, '132a2d5c425a51182f2f373b1f3a1e2b4227393d45424034413d1e25344234366e4c434c4a37384c4a1f3a49315e4d4f404f423e3c474b6c4a463d345434494d1f44443d443e2544451f1f411f6b454044442d392a4541593f4233311c3143'),
+    'Fredoka': (700, '181928462c4e461324242f31162816313926393937313434363416163a2d3a3054473d3f423c3d484118353c395143483c4e3c364044495f45403c203120314d2d38373237362a37381917331f4f393836362b2e2b393a4a363a3723142338'),
+    'Luckiest Guy': (400, '141c303d2c483f172726362e162616323f27333536353933393819192e272e37423f3b333a30313f3f1e333d2d4f46403c453d35363e3d5b3b3d31253325311e1c3f3b333a3a313f3f1d333c2d5a41403c453d35363d3d5b3b3d32291d283a'),
+    'Lilita One': (400, '131d2e533550431e2b2a383c1f351739402935353c343a3239391c1c303a2d3a57423b383e312f3e402b2e3e2c5b414639473b35323f425f443e38273b2745402334342a39312634321b1b351b4f37333833282d2536344b38362d243f242e'),
+    'Playfair Display': (700, '171d253e39495a15202030391b301b2541263431352e382e38371d1e3c403c33584343474e3f3b4a502624473d5d484f404f453a43454361453e3c202520353b1e343b323c3223373d201e3b1f5b3d393c3b2f2e233d334f36342f21192143'),
+    'Cormorant Garamond': (700, '171a1e352a39480f1f1f2d2816201523302128272e292f2b312f1517292f292249483c44473734494c22224237564a4d374d46344046425b413e3d1b231b2728152a342b332a1f2d331a1a311b4e35313332262222332c452c2b291d111c2c'),
+    'DM Serif Display': (400, '16212b383557481625252b361e211e22322335353635353132351e1e3636363358413c3c41383642451e2b41364f414339433f343f413f5c3d3b38222222363528343a31393322353a1c1c3a1d573a373a392c2c2439354e39362f221b2236'),
+    'Space Grotesk': (700, '191e33403d4c3b1d2827363e1d2b1e27412d3b3d403c3e373c3e1e1e3e3e3e3a653f424043373542421a3d3f365843443c443f3d3b433e5a403e3a2427243e3e1e3a403b403a2c403e1b1b381b553e3d404028342e3e374e3b3e342f1a2f3e'),
+    'Inter': (800, '16243b424267442326263a45232f2328452c4042453f423b424223244545453a684d424a483d3b4b4b1d3b4a395e4d4d414e424244494d6a4c4b442628263130263b403c403c2940401c1c3b1c5d403e40402a3926403e563b3e3a31273145'),
+    'Caveat': (700, '181518382d3c380c2121242d142114212d2d2d2d2d2b2f2d2d2c14142d2d2d25403334303b352f31392920332b493e332f3136322e3031483432342121212d2d232d2c2428211e242f14152512392e2426262423212521342222202121212d'),
+    'Shrikhand': (400, '14242b3a4284521a2f3429421d391e2d472d47484f444841484a2323454645446b464c454d433f4c53283b4f4168494944494c454c4f4972514f493437343e570041443642382a40472522462569484245443a3b2b453c5d3c3e42322c3235'),
+}
+
+def text_width(s, size, font='Archivo Black', track=0):
+    w = _FONTS.get(font, _FONTS['Poppins'])[1]
+    return sum((int(w[2 * (ord(c) - 32):2 * (ord(c) - 32) + 2], 16) if 32 <= ord(c) < 127 else 60) * size / 100 + track for c in s) - (track if s else 0)
+
+# ---- motion that adds up: each call gives a thing one more move, and save() writes all of them as one track
+_mv = {}
+
+_parts = {}  # a title, label or tree by its own name: the things it is made of
+
+def _names(n):
+    if isinstance(n, str) and n in _parts and n not in _home: return _parts[n]
+    return [n] if isinstance(n, str) else [k for m in n for k in _names(m)]
+
+def _move(names, f, each=0, t=0):
+    """f(time since this one's start) -> dict of dx, dy, s, sx, sy, r, o; the starts are `each` apart."""
+    for i, n in enumerate(_names(names)): _mv.setdefault(n, []).append((t + i * each, f))
+
+def _back(u, k=1.9):
+    u = min(1, max(0, u)) - 1; return 1 + (k + 1) * u ** 3 + k * u * u
+
+def _out(u): return 1 - (1 - min(1, max(0, u))) ** 3
+
+def enter(names, t=0, how='pop', d=.5, each=.05, by=None):
+    """how: pop rise drop slam left right fade spin grow. A list comes in one after another."""
+    H = _size[1] or 720; W = _size[0] or 1280; k = {'rise': .12 * H, 'drop': -.35 * H, 'left': -.6 * W, 'right': .6 * W}.get(how, 0) if by is None else by
+    def f(q):
+        u = q / d; o = 0 if q < 0 else min(1, u * 3)
+        if how == 'fade': return dict(o=0 if q < 0 else min(1, u))
+        if how == 'slam': return dict(o=o, s=1 + 1.1 * (1 - _out(u * 1.4)) if q >= 0 else 1)
+        if how in ('pop', 'spin'): return dict(o=o, s=max(.01, _back(u)), r=0 if how == 'pop' else -120 * (1 - _out(u)))
+        if how == 'grow': return dict(o=o, sy=max(.01, _back(u, 1.2)))
+        return dict(o=o, **{'dy' if how in ('rise', 'drop') else 'dx': k * (1 - (_back(u, 1.4) if how != 'rise' else _out(u)))})
+    _move(names, f, each, t)
+
+def leave(names, t, how='fade', d=.3, each=0):
+    """how: fade up down left right shrink."""
+    W, H = _size[0] or 1280, _size[1] or 720; dx, dy = dict(left=(-1.1 * W, 0), right=(1.1 * W, 0), up=(0, -1.1 * H), down=(0, 1.1 * H)).get(how, (0, 0))
+    def f(q):
+        u = min(1, max(0, q / d)); v = u * u
+        return dict(dx=dx * v, dy=dy * v, o=1 - (u if how == 'fade' else float(u >= 1)), s=max(.01, 1 - v) if how == 'shrink' else 1)
+    _move(names, f, each, t)
+
+def drift(names, dx=0, dy=0, t=0, d=None, s=1, r=0, how='linear'):
+    """A steady move by dx, dy (a scrolling layer, a push-in), to the end unless d is given. how: linear, smooth, out."""
+    def f(q):
+        u = min(1, max(0, q / (d or max(.01, _dur[0] - t)))); u = u if how == 'linear' else _out(u) if how == 'out' else u * u * (3 - 2 * u)
+        return dict(dx=dx * u, dy=dy * u, s=1 + (s - 1) * u, r=r * u)
+    _move(names, f, 0, t)
+
+def sway(names, deg=0, dx=0, dy=0, s=0, every=1.6, apart=.35, t=0):
+    """A swing that never stops: degrees, pixels or size, each thing of a list a little behind the one before."""
+    for i, n in enumerate(_names(names)):
+        _move(n, lambda q, i=i: (lambda v, w: dict(r=deg * v, dx=dx * v, dy=dy * w, s=1 + s * v))(math.sin(2 * math.pi * q / every - i * apart * 2), math.sin(2 * math.pi * q / every - i * apart * 2)) if q >= 0 else {}, 0, t)
+
+_dur = [5]
+
+def _write_moves():
+    W = {o['properties']['name']: o for o in ops if o['type'] == 'create' and 'name' in o.get('properties', {})}
+    G = {o['groupName'] for o in ops if o['type'] == 'group'}; I = {o.get('name') for o in ops if o['type'] == 'import_image'}; n = math.ceil(_dur[0] * 30)
+    for name, L in _mv.items():
+        if name not in W and name not in G and name not in I: print(f'nothing is named "{name}": its moves were left out'); continue
+        if name not in _home: print(f'"{name}": where it stands is not known, so its moves were left out; create it with x, y'); continue
+        base = W.get(name, {}).get('properties', {}); x, y = _home[name]; R0, O0 = base.get('rotation', 0), base.get('opacity', 1); k0 = _scale0.get(name, 1); F = []
+        for i in range(n + 1):
+            v = dict(x=x, y=y, scaleX=k0, scaleY=k0, rotation=R0, opacity=O0)
+            for t0, f in L:
+                m = f(i / 30 - t0); v['x'] += m.get('dx', 0); v['y'] += m.get('dy', 0); v['rotation'] += m.get('r', 0); v['opacity'] *= m.get('o', 1)
+                v['scaleX'] *= m.get('s', 1) * m.get('sx', 1); v['scaleY'] *= m.get('s', 1) * m.get('sy', 1)
+            F.append(v)
+        P = [p for p in F[0] if max(f[p] for f in F) - min(f[p] for f in F) > 1e-4]
+        tol = dict(x=.35, y=.35, rotation=.12, opacity=.012, scaleX=.003, scaleY=.003); keep = {0, n}; stack = [(0, n)]
+        while stack:
+            a, b = stack.pop(); worst = (1, None)
+            for i in range(a + 1, b):
+                u = (i - a) / (b - a)
+                for p in P:
+                    e = abs(F[i][p] - F[a][p] - (F[b][p] - F[a][p]) * u) / tol[p]
+                    if e > worst[0]: worst = (e, i)
+            if worst[1]: keep.add(worst[1]); stack += [(a, worst[1]), (worst[1], b)]
+        K = sorted(keep)
+        if not P: continue
+        if all(abs(F[i]['scaleX'] - F[i]['scaleY']) < 1e-6 for i in K) and 'scaleX' in P: P = [p for p in P if p not in ('scaleX', 'scaleY')] + ['scale']; [F[i].update(scale=F[i]['scaleX']) for i in K]
+        kf(name, [i / 30 for i in K], **{p: [round(F[i][p], 4) for i in K] for p in P})
+    _mv.clear()
+
+_scale0 = {}
+
+def title(name, s, x, y, size, color='#ffffff', t=0, how='drop', font='Archivo Black', each=.045, edge=None, depth=.06, track=0, tilt=0, arc=0, fit=.9, plain=False):
+    """Words set letter by letter with their true widths, each letter coming in on its own. \\n starts a line, color may be one per line.
+    edge: a colour behind the letters, thrown down by depth. fit: the widest it may be, as a share of the frame. Returns the letters' names, to move or leave() them."""
+    L = str(s).split('\n'); C = color if isinstance(color, (list, tuple)) else [color] * len(L); W = _size[0] or 1280; wide = max(text_width(l, size, font, track) for l in L)
+    if wide > fit * W: track *= fit * W / wide; size *= fit * W / wide
+    lh = size * (.98 if font in ('Archivo Black', 'Bungee', 'Luckiest Guy', 'Lilita One', 'Anton', 'Bebas Neue') else 1.08); N = []; B = []; a = math.radians(tilt); k = 0; w_ = 'bold' if _FONTS.get(font, ('700',))[0] != '400' else 'normal'
+    for j, l in enumerate(L):
+        full = text_width(l, size, font, track); q = -full / 2
+        for i, c in enumerate(l):
+            cw = text_width(c, size, font); u = q + cw / 2; q += cw + track
+            if c == ' ': continue
+            v = (j - (len(L) - 1) / 2) * lh; b = 0
+            if arc: b = arc * u / (full / 2 or 1); v += abs(arc) / 90 * full * .4 * (u / (full / 2 or 1)) ** 2 * (1 if arc > 0 else -1)
+            px, py = x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a); p = dict(fontFamily=font, fontWeight=w_, rotation=tilt + b)
+            for off, col, out, tag in ([(depth * size, edge, B, 'e')] if edge else []) + [(0, C[j % len(C)], N, '')]:
+                n = f'{name}-{tag}{k}'; out.append((n, px + off * .55, py + off, c, col, p, k))
+            k += 1
+    for n, px, py, c, col, p, i in B + N: text(n, px, py, c, size, col, **p)
+    for S in (B, N):
+        if not plain: 
+            for n, *_, i in S: enter(n, t + i * each, how, .55, 0)
+    _parts[name] = [n for n, *_ in B + N]; return _parts[name]
+
+def label(name, s, x, y, size, fill, color='#ffffff', t=None, how='pop', font='Poppins', tilt=0, corner=.5, pad=.7, **p):
+    """Words on a plate that fits them; it comes in as one. corner: 0 square, .5 round. Returns its two names."""
+    w = text_width(s, size, font) + 2 * pad * size; h = size * 1.75
+    rect(name + '-plate', x, y, w, h, fill, cornerRadius=corner * h, rotation=tilt, **p); text(name + '-text', x, y, s, size, color, fontFamily=font, fontWeight='bold' if _FONTS.get(font, ('700',))[0] != '400' else 'normal', rotation=tilt)
+    if t is not None: enter([name + '-plate', name + '-text'], t, how, .5, 0)
+    _parts[name] = [name + '-plate', name + '-text']; return _parts[name]
+
+def ground(name, y, amp, color, seed=1, x0=None, x1=None, sharp=False, step=None, **p):
+    """Hills (or sharp=True peaks) from y down to the foot of the frame, wide enough to drift. Returns fn(x) -> its height there."""
+    W, H = _size; x0 = -.1 * W if x0 is None else x0; x1 = 1.1 * W if x1 is None else x1; R = random.Random(seed); st = step or (.16 if sharp else .3) * W; n = math.ceil((x1 - x0) / st) + 1
+    P = [(x0 + i * st + (R.uniform(-.25, .25) * st if 0 < i < n else 0), y - amp * (R.uniform(.55, 1) if i % 2 else R.uniform(0, .3))) for i in range(n + 1)]; Q = P if sharp else spline(P, 10, False)
+    path(name, [(P[0][0], H * 1.15)] + Q + [(P[-1][0], H * 1.15)], color, smooth=False, **p)
+    def at(x):
+        for (a, b), (c, d) in zip(Q, Q[1:]):
+            if a <= x <= c: return b + (d - b) * (x - a) / ((c - a) or 1)
+        return y
+    return at
+
+def tree(name, x, y, h, color='#2d6a4f', kind='pine', trunk='#5b3a29', **p):
+    """Stands on y. kind: pine, round. One name moves it."""
+    if kind == 'pine':
+        P = [(0, 1), (.2, .66), (.11, .66), (.29, .38), (.17, .38), (.36, .1)]; pts = [(x + a * h, y - b * h) for a, b in P] + [(x - a * h, y - b * h) for a, b in P[:0:-1]]
+    else: pts = [(x + .33 * h * (1 + .07 * math.sin(5 * a)) * math.cos(a), y - .64 * h + .34 * h * (1 + .07 * math.sin(5 * a)) * math.sin(a)) for a in [math.pi * i / 24 for i in range(48)]]
+    rect(name + '-trunk', x, y - .1 * h, .07 * h, .3 * h, trunk); path(name + '-top', pts, color, **p)
+    _parts[name] = [name + '-trunk', name + '-top']; return _parts[name]
+
+def runner(x, y, h, step=.62, lean=14, hop=None):
+    """keys for figure(): a run on ground y at height h. x, y: numbers or fn(t). hop: [(time, height)] leaps, .7 s long."""
+    X = x if callable(x) else lambda t: x; Y = y if callable(y) else lambda t: y
+    def f(t):
+        q = 2 * math.pi * t / step; up = max([0] + [k * (1 - ((t - a) / .35) ** 2) for a, k in hop or [] if abs(t - a) < .35]); air = min(1, up / (.12 * h)); cx, g = X(t), Y(t) - up; hip = (cx, g - .43 * h - abs(math.cos(q)) * .025 * h)
+        ft = lambda r, k: lerp((cx + math.sin(r) * .27 * h, g - .03 * h - max(0, math.cos(r)) * .2 * h), (cx + k * .3 * h, g - (.12 if k > 0 else .2) * h), air)
+        hd = lambda r: (cx + .13 * h + math.sin(r) * .17 * h, hip[1] - (.17 + .06 * math.sin(r)) * h)
+        return dict(hip=hip, lean=lean, foot=ft(q, 1), foot2=ft(q + math.pi, -1), hand=hd(q + math.pi), hand2=hd(q))
+    return f
+
+def walker(x, y, h, step=1.05):
+    """keys for figure(): a walk on ground y. x: a number (the ground scrolls) or fn(t)."""
+    X = x if callable(x) else lambda t: x
+    def f(t):
+        q = 2 * math.pi * t / step; cx = X(t); hip = (cx, y - .475 * h - abs(math.cos(q)) * .012 * h)
+        ft = lambda r: (cx + math.sin(r) * .15 * h, y - .03 * h - max(0, math.cos(r)) * .07 * h); hd = lambda r: (cx + .03 * h + math.sin(r) * .13 * h, hip[1] + .02 * h - abs(math.sin(r)) * .04 * h)
+        return dict(hip=hip, lean=3, foot=ft(q), foot2=ft(q + math.pi), hand=hd(q + math.pi), hand2=hd(q))
+    return f
+
+def acting(x, y, h, acts, face=1):
+    """keys for figure(): someone standing on ground y who does things. acts: [(t, 'idle' | 'wave' | 'point' | 'cheer' | 'hold' | 'phone' | 'sit' | 'bow'), ...], each kept until the next.
+    face: the same as the figure's. Hands in 'hold' are at P(t)['hand'], in front of the chest."""
+    A = {'idle': ((.05, .02), (-.02, .02), 0, 0), 'wave': ((.17, .5), (-.02, .02), -3, 0), 'point': ((.34, .3), (-.02, .02), 3, 0), 'cheer': ((.13, .58), (.03, .58), -4, 0), 'hold': ((.22, .18), (.2, .15), 0, 0),
+         'phone': ((.14, .4), (.02, .05), 0, 0), 'sit': ((.2, .03), (.16, .03), 4, .2), 'bow': ((.2, -.02), (.16, -.02), 38, 0)}
+    S = sorted(acts, key=lambda a: a[0])
+    def f(t):
+        j = max([0] + [i for i, a in enumerate(S) if a[0] <= t]); u = ease(S[j][0], S[j][0] + .4, t) if j else 1; a, b = A[S[max(0, j - 1)][1]], A[S[j][1]]; k = S[j][1]
+        m, n, lean, low = (lerp(a[i], b[i], u) for i in range(4)); b_ = math.sin(t * 2.6) * .006 * h; w = math.sin(t * 9) * .05 * u if k == 'wave' else 0; hop = abs(math.sin(t * 7)) * .05 * h * u if k == 'cheer' else 0
+        hip = (x - face * low * .5 * h, y - (.485 - low) * h + b_ - hop); at = lambda q, d=0: (hip[0] + face * (q[0] + d) * h, hip[1] - q[1] * h + b_)
+        return dict(hip=hip, lean=lean, hand=at(m, w), hand2=at(n), foot=(x + face * (.05 + low * .9) * h, y - .03 * h - hop), foot2=(x + face * (-.04 + low * .9) * h, y - .03 * h - hop))
+    return f
+
+def image_size(file):
+    b = open(file, 'rb').read(400000)
+    if b[:4] == b'\x89PNG': return int.from_bytes(b[16:20], 'big'), int.from_bytes(b[20:24], 'big')
+    i = 2
+    while b[:2] == b'\xff\xd8' and i + 9 < len(b):
+        if 0xc0 <= b[i + 1] <= 0xcf and b[i + 1] not in (0xc4, 0xc8, 0xcc): return int.from_bytes(b[i + 7:i + 9], 'big'), int.from_bytes(b[i + 5:i + 7], 'big')
+        i += 2 + int.from_bytes(b[i + 2:i + 4], 'big')
+    raise ValueError(f'{file}: only png and jpeg sizes can be read; pass size=(w, h)')
+
+def photo(name, file, shots, size=None, box=None):
+    """A supplied picture filling the frame, or box=(x,y,w,h), filmed: shots=[(t, zoom, u, v), ...], u,v the point of the picture (0-1) in the middle.
+    The camera glides from one to the next; add 'cut' to a shot to jump to it. zoom 1 just fills. It never shows past the picture's edge."""
+    W, H = _size; w, h = size or image_size(file); bx, by, bw, bh = box or (W / 2, H / 2, W, H); k = max(bw / w, bh / h) * 1.002; S = sorted(shots, key=lambda s: s[0])
+    big = min(1, 2560 / max(w, h)); op('import_image', name=name, url=file, position=[bx, by], maxWidth=w * big, maxHeight=h * big); T = []; V = []
+    def at(z, u, v):
+        z = max(1, z); q = k * z; return dict(scale=q / big, x=bx - max(-(w * q - bw) / 2, min((w * q - bw) / 2, (u - .5) * w * q)), y=by - max(-(h * q - bh) / 2, min((h * q - bh) / 2, (v - .5) * h * q)))
+    for i in range(math.ceil(_dur[0] * 15) + 1):
+        t = i / 15; j = max([0] + [m for m, s in enumerate(S) if s[0] <= t + 1e-6]); a = S[j]; b = S[min(j + 1, len(S) - 1)]
+        u = 0 if 'cut' in b or a is b else ease(a[0], b[0], t)
+        if 'cut' in a and T and T[-1] < a[0] - 1e-6: T.append(round(a[0] - .001, 4)); V.append(V[-1]); T.append(a[0]); V.append(at(*a[1:4])); 
+        if not T or t > T[-1] + 1e-6: T.append(t); V.append(at(*(lerp(a[m], b[m], u) for m in (1, 2, 3))))
+    kf(name, T, **{p: [round(q[p], 4) for q in V] for p in ('x', 'y', 'scale')}); return name
+
+def light(name, x, y, r, color='255,214,150', a=.5, **p):
+    """A soft pool of light laid over what is below it. Move it with drift or sway."""
+    return create('circle', name, x, y, radius=r, color=f'radial(circle, rgba({color},{a}), rgba({color},{a * .4}) 45%, rgba({color},0))', blendMode='screen', **p)
+
+def shade(name='shade', a=.75, color='8,8,16', edge='all'):
+    """Darkness from the frame's edges (or edge='bottom' | 'top'), so words over a picture can be read."""
+    W, H = _size
+    if edge == 'all': return create('rectangle', name, W / 2, H / 2, width=W, height=H, color=f'radial(ellipse farthest-corner at 50% 50%, rgba({color},0) 45%, rgba({color},{a}))')
+    return create('rectangle', name, W / 2, H * (.75 if edge == 'bottom' else .25), width=W, height=H / 2, color=f'linear({180 if edge == "bottom" else 0}deg,rgba({color},0),rgba({color},{a}))')
+
+def burst(name, x, y, t, colors, n=26, r=300, size=16, d=1.1, seed=3):
+    """Confetti, petals or sparks thrown from one point at t."""
+    R = random.Random(seed); N = []
+    for i in range(n):
+        a = R.uniform(0, 2 * math.pi); q = r * R.uniform(.45, 1); z = size * R.uniform(.6, 1.3); k = rect(f'{name}-{i}', x, y, z, z * R.choice([.5, 1]), colors[i % len(colors)], cornerRadius=z * R.choice([0, .5])); N.append(k); sp = R.uniform(-500, 500)
+        _move(k, lambda u, a=a, q=q, sp=sp: dict(o=0 if u < 0 or u > d else min(1, (d - u) * 4), dx=q * math.cos(a) * _out(u / d), dy=q * math.sin(a) * _out(u / d) + 380 * u * u, r=sp * max(0, u)), 0, t)
+    return N
+
 def _off_frame():
     """Texts that come to rest partly past the frame. Widths are guessed low, so what is named here is really cut."""
     W, H = _size; inside = {i for o in ops if o['type'] == 'group' for i in o['itemIds']}
@@ -255,6 +494,7 @@ def _off_frame():
         if cut: print(f'text "{q["name"]}" ends cut off at the {" and ".join(cut)} of the frame: move it or make it smaller')
 
 def save(file='scene.batch.json'):
+    _write_moves()
     _off_frame()
     with open(file, 'w') as f: json.dump(ops, f, separators=(',', ':'))
     print(len(ops), 'ops ->', file)

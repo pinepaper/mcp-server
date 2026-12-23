@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectBatchRiggingWarnings, compactRenamedArguments, normalizeBatchOperationNames, renamedArgumentsNote } from '../../tools/batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from '../../tools/scene-geometry-lint.js';
-import { DIRECT_DESCRIPTIONS, DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, MINIMAL_INSTRUCTIONS, applyLane } from '../../tools/lane.js';
+import { serverInstructions } from '../../tools/server-instructions.js';
+import { DIRECT_DESCRIPTIONS, DIRECT_INSTRUCTIONS, DIRECT_TOOL_NAMES, LANE_INSTRUCTIONS, LANE_TOOL_NAMES, LANE_TOOLS, applyLane } from '../../tools/lane.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
 import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
 import { PINEPAPER_TOOLS, getToolsForVerbosity } from '../../tools/definitions.js';
@@ -544,8 +545,10 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
 
     const minimalClient = await connectToolkit('minimal');
     const minInstr = minimalClient.getInstructions();
-    expect(minInstr).toBe(securityBoundaryNotice() + '\n\n' + MINIMAL_INSTRUCTIONS);
-    expect(minInstr).toContain('"type":"scene"');
+    expect(minInstr).toBe(serverInstructions('minimal'));
+    expect(minInstr).toStartWith(securityBoundaryNotice());
+    expect(minInstr).toContain('from pp import *');
+    expect(minInstr).toContain('NEVER load render_hook/execute_custom_code');
     expect(minInstr).toContain('contactSheet');
     expect(minInstr).not.toContain('CHOOSE THE HIGHEST-LEVEL TOOL FIRST');
     await minimalClient.close();
@@ -556,7 +559,6 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
 
     expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
     expect(LANE_INSTRUCTIONS).toContain('contactSheet:true');
-    expect(MINIMAL_INSTRUCTIONS).toContain('NEVER load render_hook/execute_custom_code');
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('counterValue,content');
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('segments');
     expect(DIRECT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('counterValue,content');
