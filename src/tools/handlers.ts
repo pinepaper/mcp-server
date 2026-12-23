@@ -208,7 +208,7 @@ export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
 import { formatOf, gather, readDrawing } from '../draw/draw.js';
-import { DRAW_STAGE_KEY, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
+import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
@@ -1105,6 +1105,7 @@ function holdsStudioPage(toolName: string, args: Record<string, unknown>, option
     const p = RenderBatchInputSchema.safeParse(args ?? {});
     return p.success && p.data.estimateOnly !== true;
   }
+  if (toolName === 'pinepaper_draw') return true;
   return false;
 }
 
@@ -4051,30 +4052,42 @@ async function handleToolCallInner(
         const format = formatOf(input.output);
         if (!format) return refuse(`output "${input.output}" must end in .mp4, .webm or .gif.`);
         if ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
+        // It empties the canvas, so not while a background export is encoding there.
+        const busy = getBackgroundExportRegistry().busy();
+        if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
         const drawing = await readDrawing(input);
         if ('error' in drawing) return refuse(drawing.error);
         const given = await gather(drawing.source, resolveImageSource);
         if ('error' in given) return refuse(given.error);
-        const inner = { ...options, staleBuildChecked: true };
-        const canvas = await handleToolCall('pinepaper_agent_batch_execute', { clearCanvas: true, operations: [
+        // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
+        const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
+        if (cleared.isError) return cleared;
+        const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
           { type: 'set_canvas_size', width: input.width, height: input.height }, { type: 'set_background', backgroundColor: '#000000' },
-        ] }, inner);
+        ] }, options);
         if (canvas.isError) return canvas;
-        const spec = { width: input.width, height: input.height, duration: input.duration, fps: input.fps, scale: 1 };
-        const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
-        if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
-        const film = await handleToolCall('pinepaper_agent_export', { format, fps: input.fps, duration: input.duration, outputPath: input.output, contactSheet: true, parallel: 1 }, { ...inner, saveToFile: true });
-        if (film.isError) return film;
-        const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
-        if (report.success !== true || report.failed) return refuse(`The film was exported but is not right: ${String(report.failed ?? report.error)}.`, ErrorCodes.EXECUTION_ERROR);
-        const sc = (film.structuredContent ?? {}) as Record<string, unknown>;
-        const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
-        const reply = {
-          success: true, filePath: sc.filePath, width: input.width, height: input.height, fps: input.fps, duration: input.duration,
-          ...(missing.length ? { fontsNotFound: missing, note: 'Text in these fonts was drawn in a plain fallback.' } : {}),
-          ...(Number(report.held) > 0 ? { warning: `${report.held} frame(s) repeat the frame before them.` } : {}),
-        };
-        return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(film.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
+        try {
+          const spec = { width: input.width, height: input.height, duration: input.duration, fps: input.fps, scale: 1 };
+          const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
+          if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+          const film = await handleToolCall('pinepaper_agent_export', { format, fps: input.fps, duration: input.duration, outputPath: input.output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
+          if (film.isError) return film;
+          // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
+          const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
+          const frames = Math.round(input.duration * input.fps), taken = Number(report.taken) || 0;
+          const wrong = report.success !== true ? String(report.error) : report.failed ? String(report.failed)
+            : taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
+          if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
+          const sc = (film.structuredContent ?? {}) as Record<string, unknown>;
+          const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
+          const reply = {
+            success: true, filePath: sc.filePath, width: input.width, height: input.height, fps: input.fps, duration: input.duration,
+            ...(missing.length ? { fontsNotFound: missing, note: 'Text in these fonts was drawn in a plain fallback.' } : {}),
+          };
+          return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(film.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
+        } finally {
+          await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
+        }
       }
 
       case 'pinepaper_choreograph': {

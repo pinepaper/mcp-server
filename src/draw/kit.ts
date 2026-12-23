@@ -45,7 +45,7 @@ const line = (pts, w, color, soft) => { trace(pts, false, soft); stroke(w, color
 const poly = (pts, fill, soft, edge, w = 4) => { trace(pts, true, soft); paint(fill, edge, w); };
 const disc = (x, y, r, fill, edge, w = 4) => { cx.beginPath(); cx.arc(x, y, Math.max(0, r), 0, TAU); paint(fill, edge, w); };
 const oval = (x, y, rx, ry, fill, rot = 0, edge, w = 4) => { cx.beginPath(); cx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, TAU); paint(fill, edge, w); };
-const box = (x, y, w, h, r, fill, edge, ew = 4) => { cx.beginPath(); cx.roundRect(x, y, w, h, Math.max(0, r)); paint(fill, edge, ew); };
+const box = (x, y, w, h, r, fill, edge, ew = 4) => { cx.beginPath(); cx.roundRect(x, y, w, h, Array.isArray(r) ? r : Math.max(0, r || 0)); paint(fill, edge, ew); };
 const glow = (x, y, r, rgb, a = .6) => {
   const g = cx.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
