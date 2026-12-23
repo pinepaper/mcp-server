@@ -141,7 +141,7 @@ browser, the export folder and the tool list. Each
 SHA-256.
 
 For other MCP clients: this package does not bundle Puppeteer, so a plain
-`npx @pinepaper.studio/mcp-server` without a browser driver runs in code mode (returns JavaScript instead of executing it). To drive your **existing** Chrome, Chromium, Brave, or Edge with **0 MB browser download**, pair it with `puppeteer-core`:
+`npx @pinepaper.studio/mcp-server` without a browser driver cannot draw: a tool that needs the browser stops with an error naming what to install. (To get JavaScript back instead of running it, set `PINEPAPER_EXECUTION_MODE=code`.) To drive your **existing** Chrome, Chromium, Brave, or Edge with **0 MB browser download**, pair it with `puppeteer-core`:
 
 ```json
 {
