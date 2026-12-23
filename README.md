@@ -33,7 +33,7 @@ Each of these was made on one laptop from the sentence under it, with nothing ed
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><b>A product brand</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/perfume.gif" width="400" alt="A glass perfume bottle with the name Noctelle printed on it turns on wet black stone, in 3D"><br><sub>"Make a 5 second 3D film of a glass perfume bottle turning slowly on wet black stone, with soft studio light. The name Noctelle appears under it. 1280x720."<br>67 s · 8,332 output tokens · <a href="docs/examples/perfume.draw.js">its drawing</a></sub></td>
+<td width="50%" valign="top" align="center"><b>A product brand</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/perfume.gif" width="400" alt="A glass perfume bottle with the name Noctelle printed on it turns on wet black stone, in 3D"><br><sub>"Make a 5 second 3D film of a glass perfume bottle turning slowly on wet black stone, with soft studio light. The name Noctelle appears under it. 1280x720."<br>53 s · 5,584 output tokens · <a href="docs/examples/perfume.draw.js">its drawing</a></sub></td>
 <td width="50%" valign="top" align="center"><b>A watchmaker</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/watch.gif" width="400" alt="A steel wristwatch with a dark blue dial on dark slate, in 3D"><br><sub>"Make a 5 second 3D film of a steel wristwatch on dark slate, for a watchmaker called Orrin. 1280x720."<br>63 s · 7,496 output tokens · <a href="docs/examples/watch.draw.js">its drawing</a></sub></td>
 </tr>
 <tr>
@@ -85,7 +85,7 @@ Coloring sheets, puzzles and short lessons. The PDFs are true Letter or A4 pages
 </tr>
 </table>
 
-<sub>Made locally with Claude Sonnet 5.6 on an Apple M3 Pro. The perfume film is the best of several tries; the others are the first result. Times and tokens differ with your computer, your model and your request.</sub>
+<sub>Made locally with Claude Sonnet 5.6 on an Apple M3 Pro. Every one is a first result. Times and tokens differ with your computer, your model and your request.</sub>
 
 ### Developers and designers
 
@@ -196,7 +196,7 @@ They are separate products and not identical: a request can come out differently
 
 ## What it costs
 
-PinePaper itself costs nothing to use locally. Your AI assistant uses its own tokens, as it does for any task, under whatever plan you have with its provider. The examples above took between 1,089 and 8,332 output tokens each.
+PinePaper itself costs nothing to use locally. Your AI assistant uses its own tokens, as it does for any task, under whatever plan you have with its provider. The examples above took between 1,089 and 7,496 output tokens each.
 
 ## Safety
 
