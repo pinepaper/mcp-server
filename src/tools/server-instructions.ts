@@ -44,22 +44,23 @@ function helpersDir(): string | null {
 export function designText(dir: string | null): string {
   const how = dir === null
     ? `1. Write the whole piece as operations (or a short script that writes scene.batch.json) in ONE go.`
-    : `1. ONE Bash call: cat > s.py <<'E' ... E; python3 s.py Script: import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import *  (all below: do not open it), canvas(..) first, back to front, save() last.`;
-  return `PinePaper Studio: you design, PinePaper draws. No HTML/React/CSS. NEVER load render_hook/execute_custom_code. No start_job, set_toolkit, tool_guide.
+    : `1. First and only Bash call (no ls): cat > s.py <<'E' ... E; python3 s.py Script: import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import * (all below), canvas(..) first, back to front, save() last.`;
+  return `PinePaper Studio: you design, PinePaper draws. No HTML/CSS. NEVER load render_hook/execute_custom_code, start_job, set_toolkit, tool_guide.
 ${how}
 2. pinepaper_agent_batch_execute {clearCanvas:true,${dir === null ? 'operations:[..]' : 'operationsFile:"scene.batch.json"'},export:{format:"mp4",fps:30,duration:D,outputPath:"output.mp4",contactSheet:true}}
 No shell: send operations:[..] in the call instead.
-3. The reply shows the sheet: do not Read it. Cut off, hidden or missing: fix all once (sed s.py, run, export). Else stop; two-line answer.
-DESIGN. One idea with a name and a wink, one rich world: gradient, light, 3+ layers at different speeds, a subject drawn large, a foreground. 3+ things moving, to the last frame. Big lettering, letter by letter; one title font, one label font; 3-4 strong colours. Hook by 0.5 s, name by 2 s, a payoff (jump, burst, reveal), end held 1.2 s. Calm or premium: fewer, slower, darker, serif, light that moves. Fill the frame, no empty bands; night scenes still bright where it matters. People: figure(), or an animal or object with a face; a stick figure only when asked for. Photo: it is the hero; film details, then the whole; light moves over it; words clear of it. Detailed brief: do exactly what it says.
-${dir === null ? '' : `x,y=centre, px, y down; t=s; **p=any item property (opacity, rotation, shadowColor, shadowBlur, strokeColor, strokeWidth, cornerRadius, blendMode); colours hex, rgba, linear(180deg,#a,#b 50%), radial(circle,#a,rgba(..)).
+3. The reply shows the sheet: do not Read it. Cut off, hidden or missing: fix all once (sed s.py, run, export). Else stop.
+DESIGN. One idea with a wink, told in 2-3 shots, never one layout held: hook by 0.5 s; mid-way the WHOLE picture changes (act(): new ground colour, layout, distance); last shot = the name, big, one line under it, held 1.5 s. Each shot: one large subject or one large word, few things, clear space, 3 strong colours. Something always moves; layers at different speeds. One title font, one label font. No grain, confetti or rays without a reason. Calm or premium: slower, serif. Dark shots: bright subject. People: figure(), or an animal or object with a face; a stick figure only when asked for. Photo: the hero; details, then the whole; words clear of it. Detailed brief: do exactly that.
+${dir === null ? '' : `x,y=centre, px, y down; t=s; **p=any item property (opacity, rotation, shadowColor, shadowBlur, strokeColor, strokeWidth, cornerRadius, blendMode); colours hex, rgba(), linear(180deg,#a,#b 50%), radial(circle,#a,rgba(..)).
 canvas(w,h,bg,seconds) rect(name,x,y,w,h,c) circ(name,x,y,r,c) create("ellipse",name,x,y,width=,height=,color=) text(name,x,y,s,size,c,fontFamily=) path(name,pts,fill,stroke,sw,closed=True) ell(cx,cy,rx,ry) spline(pts,n,closed)=pts
 title(name,s,x,y,size,c|[per line],t,how,font,edge=c,tilt=deg,arc=deg)->names; \\n=new line. label(name,s,x,y,size,plate,c,t,tilt=)
-Fonts: Luckiest Guy, Lilita One, Bungee, Fredoka fun; Anton, Bebas Neue, Archivo Black, Oswald bold; Playfair Display, DM Serif Display, Cormorant Garamond elegant; Shrikhand retro; Space Grotesk, Poppins, Inter; Caveat hand.
-MOTION, adds up; names=one or a list: enter(names,t,how,d,each=.05) pop rise drop slam left right fade spin grow; leave(names,t,how,d) fade up down left right shrink; drift(names,dx,dy,t,d,s=scale,r=deg,how="linear|smooth|out"); sway(names,deg,dx=,dy=,s=.05,every=s) dx,dy=how far. Several parts as one: group(name,[names],pivot=(x,y)), then move the group. Path that draws: kf(name,[t0,t1],trimEnd=[0,1]).
-WORLD: rays(name,x,y,r,c,n,turn=deg) ground(name,y,amp,c,seed,sharp=True peaks,x1=right end if it drifts)->fn(x)=height tree(name,x,y,h,c,"pine|round")->names cloud(name,x,y,w) light(name,x,y,r,"r,g,b",a) shade(a=.7,edge="all|top|bottom") burst(name,x,y,t,[colours],r=) shadow(name,x,y,w) grain(24)
+Fonts: Luckiest Guy, Lilita One, Bungee, Fredoka; Anton, Archivo Black, Oswald; Playfair Display, Cormorant Garamond; Shrikhand; Space Grotesk, Poppins; Caveat.
+SHOTS: act(t,bg,"up|down|wipe|iris|fade|cut"): bg and all made after it are the new shot, in place by t. Its main thing needs no enter: no blank frame.
+MOTION, adds up; names=one or a list: enter(names,t,how,d,each=.05) pop rise drop slam left right fade spin grow; leave(names,t,how,d) fade up down left right shrink; drift(names,dx,dy,t,d,s=scale,r=deg,how="linear|smooth|out"); sway(names,deg,dx=,dy=,s=.05,every=s) Several parts as one: group(name,[names],pivot=(x,y)), then move the group. Path that draws: kf(name,[t0,t1],trimEnd=[0,1]).
+WORLD: rays(name,x,y,r,c,n,turn=deg) ground(name,y,amp,c,seed,sharp=True,x1=right end if it drifts)->fn(x)=height tree(name,x,y,h,c,"pine|round")->names cloud(name,x,y,w) light(name,x,y,r,"r,g,b",a) shade(a=.7,edge="all|top|bottom") burst(name,x,y,t,[colours],r=) shadow(name,x,y,w) grain(24)
 PHOTO: photo(name,"assets/x.png",[(t,zoom,u,v),(t,zoom,u,v,"cut")..]) u,v 0-1 of the picture.
-PEOPLE: figure(name,runner(x,groundY,h,hop=[(t,px)]),frames(D,.05),h=,top=,legs=,skin=,hair=) runs; walker(x,groundY,h); acting(x,groundY,h,[(t,"idle|wave|point|cheer|hold|phone|sit|bow")]); or keys [(t,dict(hip=(x,y),lean=,hand=,hand2=,foot=,foot2=))], leg .47h, arm .38h. face(name,x,y,size,"happy|joy|wow|sleepy",blink=[t]).
-morph(name,fn(t)->pts,frames(D,.05),c) living shapes. math, random, ease(t0,t1,t) are in.`}`;
+PEOPLE: figure(name,runner(x,groundY,h,hop=[(t,px)]),h=,top=,legs=,skin=,hair=) runs; walker(x,groundY,h); acting(x,groundY,h,[(t,"idle|wave|point|cheer|hold|phone|sit|bow")]); or keys [(t,dict(hip=(x,y),lean=,hand=,hand2=,foot=,foot2=))], leg .47h, arm .38h. face(name,x,y,size,"happy|joy|wow|sleepy",blink=[t]).
+morph(name,fn(t)->pts,frames(D,.05),c) math, random, ease(t0,t1,t) are in.`}`;
 }
 
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */

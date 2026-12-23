@@ -59,6 +59,34 @@ describe('scene helpers', () => {
     expect(pivot[0]).toBeCloseTo(c.x![0]!, 0);
     expect(Math.abs(track(ops, 'f').x![0]! - 400)).toBeLessThan(20);
   });
+  it.if(python)('a new shot covers the frame by its time, and what belongs to it is unseen until then, its own keys or not', () => {
+    const { ops } = script(['canvas(1280,720,"#fff",4)', 'circ("old",100,100,20,"#000")', 'act(2,"#f00","up")', 'circ("still",300,300,20,"#fff")', 'circ("own",500,300,20,"#fff");kf("own",[0,1,3],opacity=[1,1,.5])', 'circ("in",700,300,20,"#fff");enter("in",2.2,"rise")', 'cloud("c",900,200,100)']);
+    expect(ops.some((o) => o.type === 'keyframe_animate' && o.itemId === 'old')).toBe(false);
+    const cover = track(ops, 'act-1'), last = cover.time!.findIndex((t) => t >= 2 - 1e-3);
+    expect(cover.y![last]).toBeCloseTo(360, 0);
+    expect(cover.y![0]).toBeGreaterThan(1000);
+    const seen = (id: string, t: number): number => {
+      const o = ops.find((q) => q.type === 'keyframe_animate' && q.itemId === id)!;
+      const K: Array<[number, number]> = o.keys ? o.keys.time.map((a: number, i: number) => [a, o.keys.opacity[i]]) : o.keyframes.filter((f: any) => 'opacity' in f.properties).map((f: any) => [f.time, f.properties.opacity]);
+      const i = K.findLastIndex(([a]) => a <= t + 1e-6), [a, v] = K[i]!, n = K[i + 1];
+      return n ? v + (n[1] - v) * (t - a) / (n[0] - a) : v;
+    };
+    for (const id of ['still', 'own', 'in', 'c']) { expect(seen(id, 1)).toBe(0); expect(seen(id, 1.55)).toBeLessThan(0.01); }
+    const y = track(ops, 'still');
+    expect(y.y![y.time!.length - 1]).toBeCloseTo(300, 0);
+    for (const id of ['still', 'c']) expect(seen(id, 2.1)).toBeCloseTo(1, 1);
+    expect(seen('own', 2)).toBeCloseTo(0.75, 1);
+    expect(seen('in', 3.5)).toBeCloseTo(1, 1);
+  });
+  it.if(python)('keys set on a label by its name move its plate and words together', () => {
+    const { ops } = script(['canvas(1280,720,"#fff",2)', 'label("k","NOW OPEN",600,300,40,"#f00")', 'kf("k",[0,1],y=[400,300],opacity=[0,1])']);
+    for (const n of ['k-plate', 'k-text']) expect(track(ops, n).y).toEqual([400, 300]);
+    expect(ops.some((o) => o.itemId === 'k')).toBe(false);
+  });
+  it.if(python)('a body follows a hold it cannot quite reach', () => {
+    const { out } = script(['canvas(1280,720,"#fff",2)', 'figure("c",[(0,dict(hip=(600,450),hand=(640,150),foot=(650,560)))],h=330)']);
+    expect(out).not.toContain('out of reach');
+  });
   it.if(python)('a label moves by its own name, plate and words together', () => {
     const { out, ops } = script(['canvas(1280,720,"#fff",2)', 'label("k","NOW OPEN",600,300,40,"#f00",t=.2)', 'sway("k",3)']);
     expect(out).not.toContain('nothing is named');
@@ -127,7 +155,7 @@ describe('scene helpers', () => {
       '    q=P(t);assert abs(math.dist(q["shoulder"],q["elbow"])-76)<.1 and abs(math.dist(q["elbow"],q["hand"])-76)<.1 and abs(math.dist(q["hipjoint"],q["knee"])-94)<.1',
       'assert math.dist(P(0)["hand"],(380,360))<.1 and math.dist(P(1)["foot"],(290,560))<.1 and seen',
       'print([P(t)["behind"] for t in (0,1,2)]);n=len(ops)',
-      'figure("b",[(0,dict(hip=(300,400),hand=(900,400)))],[0,1],h=400,face=-1);figure("c",lambda t:dict(hip=(300+t,400),lean=180*t),[0,1]);save()',
+      'figure("b",[(0,dict(hip=(300,400),foot=(300,580),hand=(1100,400)))],[0,1],h=400,face=-1);figure("c",lambda t:dict(hip=(300+t,400),lean=180*t),[0,1]);save()',
     ].join('\n')], { cwd: dir, encoding: 'utf8' });
     expect(run.stderr).toBe('');
     const said = run.stdout.split('\n');
