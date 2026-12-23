@@ -4072,8 +4072,9 @@ async function handleToolCallInner(
           const outResolved = resolveExportSubpath(output);
           if (!outResolved.ok) return refuse(outResolved.error);
           const fromResolved = await resolveDrawingTarget(fromFilm);
+          const outReal = await resolveDrawingTarget(outResolved.fullPath);
           const norm = (p: string) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
-          if (norm(fromResolved) === norm(outResolved.fullPath) || norm(keptPath(fromResolved)) === norm(keptPath(outResolved.fullPath))) {
+          if (norm(fromResolved) === norm(outReal) || norm(keptPath(fromResolved)) === norm(keptPath(outReal))) {
             return refuse('output must name a different file than from, so the first film and its drawing are not overwritten.');
           }
         }

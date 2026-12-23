@@ -2,7 +2,7 @@
  * pinepaper_draw: a film from one drawing. The drawing is a file or text holding `function draw(ctx, t, {width, height, duration})`;
  * this reads it, gathers the fonts and pictures it names, runs it in the sealed worker (sandbox.ts) and exports the film.
  */
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { readFile, realpath, stat } from '../utils/fs.js';
 import { confineAssetPath } from '../utils/asset-paths.js';
 import { capabilityAllowed } from '../utils/capabilities.js';
@@ -38,10 +38,10 @@ async function locate(path: string): Promise<string> {
   return join(getExportDir(), path);
 }
 
-/** Resolve a path for overwrite comparison (resolving symlinks when the file exists). */
+/** A film's real place, for telling whether two names are one file. Its folder's links are followed even when the film itself is not there. */
 export async function resolveDrawingTarget(path: string): Promise<string> {
-  const located = await locate(path);
-  return realpath(located).catch(() => resolve(located));
+  const located = resolve(await locate(path));
+  return realpath(located).catch(async () => join(await realpath(dirname(located)).catch(() => dirname(located)), basename(located)));
 }
 
 export async function readDrawing(input: DrawInput): Promise<{ source: string } | { error: string }> {

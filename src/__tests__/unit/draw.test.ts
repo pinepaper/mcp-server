@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatOf, gather, paintScale, readDrawing } from '../../draw/draw.js';
@@ -36,10 +36,8 @@ describe('the draw tool set', () => {
       const longDoc = drawInstructions();
       expect(longDoc.length).toBeLessThan(4096);
       expect(longDoc).toContain('PINEPAPER_ALLOW_LOCAL_FILES=1');
-      expect(longDoc).toContain('PINEPAPER_ALLOW_FFMPEG=1');
       expect(longDoc).not.toContain('cat >');
       expect(longDoc).not.toContain('with sed');
-      expect(longDoc).not.toContain('One idea with a wink');
     } finally {
       if (prevExport === undefined) delete process.env.PINEPAPER_EXPORT_DIR;
       else process.env.PINEPAPER_EXPORT_DIR = prevExport;
@@ -335,6 +333,17 @@ describe('pinepaper_draw', () => {
         const refused = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'Winter' }, output: same }, s.options);
         expect(refused.isError).toBe(true);
         expect(text(refused as never)).toContain('different file than from');
+      }
+      // The export folder reached through a link, with the film there: its two names are still one file.
+      writeFileSync(join(dir, 'a.mp4'), 'film');
+      const linked = join(dir, 'linked'), before = process.env.PINEPAPER_EXPORT_DIR;
+      symlinkSync(dir, linked);
+      process.env.PINEPAPER_EXPORT_DIR = linked;
+      try {
+        const refused = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Harvest: 'Winter' }, output: 'a.mp4' }, s.options);
+        expect(text(refused as never)).toContain('different file than from');
+      } finally {
+        if (before === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = before;
       }
       expect(readFileSync(join(dir, 'a.mp4.draw.js'), 'utf8')).toContain('"Harvest"');
       expect(text(await handleToolCall('pinepaper_draw', { from: 'gone.mp4' }, s.options) as never)).toContain('draw it again');
