@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":5,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const label = art(1024, 320, (ctx) => {
   say('NOCTELLE', 512, 130, 150, '#fff', {font:'Cormorant Garamond', weight:600, space:14});
   box(362, 225, 300, 3, 0, '#fff');

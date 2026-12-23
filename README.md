@@ -14,7 +14,7 @@
   </picture>
 </p>
 
-PinePaper gives Claude, Cursor, Codex and any other MCP client a way to make videos, animations and graphics. You describe what you want. Your assistant draws it, and your own browser turns it into a video, a GIF, a picture or a page to print.
+PinePaper is an open source MCP server (Model Context Protocol) for AI video, animation and motion graphics. It works with Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf and other MCP clients. You describe what you want. Your assistant draws it, and your own browser turns it into an MP4, WebM or GIF, a picture, a page to print, or an animated SVG.
 
 - **Free and open source.** MIT licence, no account, no credits, no watermark.
 - **Made on your computer.** Your own Chrome, Edge or Brave loads the PinePaper Studio page and renders the video there.
@@ -158,7 +158,7 @@ Finished files are saved in `~/Downloads/PinePaper`.
 
 **A drawing is the default.** The assistant writes one drawing and gets a film, a picture or a page back. The drawing is kept beside it, for example as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again.
 
-**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example an editable scene, an animated SVG, a diagram or a map, and the assistant loads those tools. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
+**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example editable vector graphics, an animated SVG, a Lottie file, a diagram, a flowchart or a map, and the assistant loads those tools. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
 
 ## Will it run on my computer?
 

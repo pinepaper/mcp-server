@@ -158,6 +158,10 @@ function draw(ctx, t) { say("Harvest\\nFair", 1, 2); say('It\\'s Fairness', 1, 2
     const once = keptText('function draw() {}', made);
     expect(madeAs(once)).toEqual(made);
     expect(keptText(once, { ...made, fps: 60 }).match(/pinepaper_draw/g)).toHaveLength(1);
+    // The note for a person is there once however often the drawing is made again, and is no part of its words.
+    const again = keptText(keptText(once, made).replace(/\n/g, '\r\n'), made);
+    expect(again).toBe(once); expect(again.match(/github\.com\/pinepaper\/mcp-server/g)).toHaveLength(1);
+    expect(wordsAndColours(once)).toEqual({ words: [], colours: [] }); expect(changeText(once, { PinePaper: 'x' }).counts).toEqual({ PinePaper: 0 });
     expect(madeAs('function draw() {}')).toEqual({});
     expect(keptPath('a/b.mp4')).toBe('a/b.mp4.draw.js'); expect(keptPath('b.mp4.draw.js')).toBe('b.mp4.draw.js');
   });

@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1280,"height":720,"duration":6,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const INK='#14211b', CREAM='#f6f1e6', GREEN='#2fbf71', ORANGE='#ff8a3d';
 const conf=Array.from({length:70},()=>({a:Math.random()*TAU,s:200+Math.random()*520,r:4+Math.random()*7,c:[GREEN,ORANGE,'#ffd23f','#6c8cff'][Math.random()*4|0],sp:Math.random()*8-4}));
 const HABITS=['Drink water','Read 2 pages','Stretch 1 min'];

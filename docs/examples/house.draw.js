@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1080,"height":1920,"duration":6,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const CREAM='#f6efe2',INK='#1f3a33',CORAL='#d9623f',GOLD='#f2b950';
 const flowers=Array.from({length:70},()=>({x:rnd(20,1060),y:rnd(1270,1420),r:rnd(9,17),c:['#e8735a','#f2b950','#fff6e8','#b58ad0'][Math.floor(rnd(0,4))],p:rnd(0,TAU)}));
 function tree(x,y,s,t){

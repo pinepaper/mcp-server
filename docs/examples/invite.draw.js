@@ -1,4 +1,7 @@
 // pinepaper_draw {"width":1080,"height":1350,"duration":1,"fps":30}
+// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+// It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
+// To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 const bubbles=Array.from({length:46},()=>[Math.random()<.5?rnd(20,170):rnd(910,1060),rnd(40,1180),rnd(6,22)]);
 const INK='#123a5c';
 function bubble(x,y,r){disc(x,y,r,'rgba(255,255,255,.13)','rgba(255,255,255,.75)',2.5);disc(x-r*.35,y-r*.35,r*.2,'#fff');}
