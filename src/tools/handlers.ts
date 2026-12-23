@@ -6326,7 +6326,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     continue;
                   }
                   const canCompact = nonEchoKeys.every((k) => {
-                    if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning') return typeof resObj[k] === 'string';
+                    if (k === 'note' || k === 'warning' || k === 'warningCode' || k === 'firstKeyWarning' || k === 'lateKeyWarning') return typeof resObj[k] === 'string';
                     if (k === 'ignoredProperties') return Array.isArray(resObj.ignoredProperties);
                     if (k === 'propertyGaps') return Array.isArray(resObj.propertyGaps) && typeof resObj.gapWarning === 'string';
                     if (k === 'gapWarning') return typeof resObj.gapWarning === 'string';
@@ -6387,6 +6387,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   }
                   if (typeof resObj.firstKeyWarning === 'string') {
                     pushWarning({ code: 'first_key_warning', message: resObj.firstKeyWarning }, resObj.itemId);
+                  }
+                  if (typeof resObj.lateKeyWarning === 'string') {
+                    pushWarning({ code: 'late_first_key', message: resObj.lateKeyWarning }, resObj.itemId);
                   }
                   if (typeof resObj.gapWarning === 'string') {
                     pushWarning({ code: 'property_gaps', message: resObj.gapWarning }, resObj.itemId);

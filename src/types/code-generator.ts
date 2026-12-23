@@ -3567,6 +3567,56 @@ function keyTimeGuard(a: {
   return { before, after, field: ', ...(__shifted ? { shifted: __shifted } : {})' };
 }
 
+/**
+ * A PROPERTY WHOSE FIRST KEY COMES LATE. The studio gives it that key's value from the first frame, so what the item
+ * was made with never shows. Read before the keys are added, said only where the two values differ. When
+ * the track has an earlier key, numbers move from the item's own value and are left out; a colour or a radius does not.
+ * In a batch, ops on one item are `joined`: each holds its first value back to the start, so there nothing is left out.
+ * `before` declares `name` (the sentence or null) and goes ahead of addAnimation.
+ */
+function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, name, joined = false }: { item: string; target: string; append: boolean; name: string; joined?: boolean }): { before: string; field: string } {
+  const first = new Map<string, { time: number; value: unknown }>();
+  const start = Math.min(...keyframes.map((k) => Number(k.time)));
+  for (const k of keyframes) for (const [p, value] of Object.entries((k as { properties?: object }).properties ?? {})) {
+    const time = Number(k.time);
+    if (!first.has(p) || time < first.get(p)!.time) first.set(p, { time, value });
+  }
+  const late = [...first].filter(([, f]) => f.time > 0).map(([p, f]) => ({ p, t: f.time, v: f.value, after: !joined && start < f.time }));
+  // A new track that starts late has its own warning (firstKeyWarning).
+  if (!late.length || (!append && start > 0)) return { before: '', field: '' };
+  return {
+    before: `
+  const ${name} = (function() {
+    try {
+      const it = ${item}, reg = app.itemRegistry && app.itemRegistry.get ? app.itemRegistry.get(${target}) : null;
+      const had = ${append} && it.data && Array.isArray(it.data.keyframes) ? it.data.keyframes : [];
+      const colour = function(c) { return c && typeof c.toCSS === 'function' ? c.toCSS(true) : undefined; };
+      const now = function(p) {
+        if (p === 'opacity' || p === 'visible') return it[p];
+        if (p === 'rotation') return typeof app.authoredRotation === 'function' ? app.authoredRotation(it) : it.rotation;
+        if (p === 'scale' || p === 'scaleX' || p === 'scaleY') return it.scaling ? (p === 'scaleY' ? it.scaling.y : it.scaling.x) : 1;
+        if (p === 'x' || p === 'y') return it.position ? it.position[p] : undefined;
+        if (p === 'color' || p === 'fillColor') return colour(it.fillColor);
+        if (p === 'strokeColor') return colour(it.strokeColor);
+        const own = reg && reg.properties ? reg.properties[p] : undefined;
+        return own !== undefined ? own : it.data ? it.data[p] : undefined;
+      };
+      const said = ${JSON.stringify(late)}.map(function(l) {
+        if (had.some(function(k) { return k && k.properties && k.properties[l.p] !== undefined && k.time <= l.t; })) return null;
+        if (typeof l.v !== 'string' && l.p !== 'radius' && (l.after || had.some(function(k) { return k && k.time < l.t; }))) return null;
+        const was = now(l.p);
+        if (['number', 'string', 'boolean'].indexOf(typeof was) < 0 || typeof was !== typeof l.v) return null;
+        if (typeof was === 'number' ? Math.abs(was - l.v) < 0.001 : String(was).toLowerCase() === String(l.v).toLowerCase()) return null;
+        const v = typeof was === 'number' ? Math.round(was * 1000) / 1000 : was;
+        return l.p + ' (first key at ' + l.t + ' s, now ' + JSON.stringify(v) + ')';
+      }).filter(Boolean);
+      return said.length ? said.join(', ') + ': the first key\\'s value shows from the first frame, not the value the item has now. To start from that value, key it at time 0 as well; to hold it until the change, repeat it on a key just before.' : null;
+    } catch (_) { return null; }
+  })();`,
+    field: `, ...(${name} ? { lateKeyWarning: ${name} } : {})`,
+  };
+}
+
 function generateKeyframeAnimateCode(
   itemId: string,
   keyframes: Keyframe[],
@@ -3646,6 +3696,7 @@ function generateKeyframeAnimateCode(
     ? `\n  __warn.push(${JSON.stringify(`times are read as seconds: the track ends at ${__lastTime} s (${(__lastTime / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)});`
     : '';
   const addAnimTarget = itemId.startsWith('$') ? '_targetId' : `${ID}`;
+  const late = lateFirstKeyJs(timeUnits === 'ms' ? [] : keyframes, { item: '__ki', target: addAnimTarget, append, name: '__late' });
   const guard = keyTimeGuard({ target: addAnimTarget, item: '__ki', keyframes, timeUnits, append, timeOffsetGiven: timeOffset !== undefined, loop, opts, duration: calculatedDuration });
 
   return `
@@ -3675,6 +3726,7 @@ ${guard.before}
       return Math.abs(turn - 180) < 1 ? Math.round(rot * 1000) / 1000 : null;
     } catch (_) { return null; }
   })()` : 'null'};
+${late.before}
   app.addAnimation(${addAnimTarget}, ${keyframesJson}, __opts);
   const __warn = [];${unitsNote}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
@@ -3698,7 +3750,7 @@ ${guard.after}
       ? { appended: true, previousKeys: __prev.length, keys: __now.length }
       : { appended: false, replaced: true, previousKeys: __prev.length, warning: 'append was asked for, but this studio replaced the existing track (' + __prev.length + ' key(s)) instead of adding to it: it has no merge mode. Put every key in one keyframe_animate call.' })`
     : `{ replaced: true, previousKeys: __prev.length, note: 'the item already had a keyframe track (' + __prev.length + ' key(s)); this call replaced it. To add keys to it instead, pass append: true.' }`};
-  return { success: true, itemId: ${addAnimTarget}, duration: ${calculatedDuration}, loop: ${loop}${append ? ', append: true' : ''}${guard.field}, ...(__track ? { track: __track } : {})${append ? `, ...(__gaps.length && ${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: __gaps.slice(0, 10), gapWarning: __gaps.length + ' key(s) of the merged track leave out a property other keys animate (' + __gaps.reduce(function(a, g) { g.missing.forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []).join(', ') + '). The engine can break that property at such a key; give each key the full set — hold a value by repeating it.' } : {})` : ''}${timeOffset !== undefined ? `, timeOffset: ${timeOffset}` : ''}${clipInPoint !== undefined ? `, clipInPoint: ${clipInPoint}` : ''}${clipOutPoint !== undefined ? `, clipOutPoint: ${clipOutPoint}` : ''}${__notes}${runtimeWarning}, ...(__deadKeys || {}) };
+  return { success: true, itemId: ${addAnimTarget}, duration: ${calculatedDuration}, loop: ${loop}${append ? ', append: true' : ''}${guard.field}, ...(__track ? { track: __track } : {})${append ? `, ...(__gaps.length && ${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: __gaps.slice(0, 10), gapWarning: __gaps.length + ' key(s) of the merged track leave out a property other keys animate (' + __gaps.reduce(function(a, g) { g.missing.forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []).join(', ') + '). The engine can break that property at such a key; give each key the full set — hold a value by repeating it.' } : {})` : ''}${timeOffset !== undefined ? `, timeOffset: ${timeOffset}` : ''}${clipInPoint !== undefined ? `, clipInPoint: ${clipInPoint}` : ''}${clipOutPoint !== undefined ? `, clipOutPoint: ${clipOutPoint}` : ''}${__notes}${late.field}${runtimeWarning}, ...(__deadKeys || {}) };
 })();
 `.trim();
 }
@@ -4545,7 +4597,7 @@ interface KeyframeLike { time: number; properties?: Record<string, unknown>; eas
 
 export interface KeyframeMergePlan {
   /** index → merged keyframe payload to emit in place of the op's own */
-  merged: Map<number, { keyframes: KeyframeLike[]; duration: number; loop: boolean }>;
+  merged: Map<number, { keyframes: KeyframeLike[]; duration: number; loop: boolean; /** Every key as its op gave it, before the ops were sampled at each other's times. */ authored: KeyframeLike[] }>;
   /** index → index of the op its keyframes were folded into (emit a no-op) */
   foldedInto: Map<number, number>;
 }
@@ -4678,6 +4730,7 @@ export function planKeyframeMerges(
       keyframes: mergedKeyframes,
       duration: duration || 5,
       loop,
+      authored: indices.flatMap((i) => operations[i].keyframes || []),
     });
   }
 
@@ -8299,6 +8352,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         const kfHasRotation = Array.isArray(kfSource) && (kfSource as any[]).some((k) => k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'rotation'));
         const kfTextKeysJs = unanimatedTextKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
         const kfFilterKeysJs = unanimatedFilterKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
+        const kfLate = lateFirstKeyJs(op.timeUnits === 'ms' ? [] : ((mergedPayload?.authored ?? kfSource ?? []) as unknown as Keyframe[]), { item: '_kfItem', target: 'targetId', append: kfAppend === true, name: '_kfLate', joined: !!mergedPayload });
         const kfTextCheck = `\nconst _kfIgnored = ${kfTextKeysJs || '[]'};\nconst _kfFilterIgnored = ${kfFilterKeysJs};`;
         const kfIgnored = `, ...(_kfIgnored.length || _kfFilterIgnored.length ? { ignoredProperties: _kfIgnored.concat(_kfFilterIgnored) } : {}), ...(_kfIgnored.length || _kfFilterIgnored.length || _kfFlipRot !== null ? { warning: [_kfFlipRot !== null ? 'this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + _kfFlipRot + ' degrees. Start rotation keys at ' + _kfFlipRot + ', or animate scale instead.' : '', _kfIgnored.length ? _kfIgnored.join(', ') + ${UNANIMATED_TEXT_KEYS_SENTENCE} : '', _kfFilterIgnored.length ? _kfFilterIgnored.join(', ') + ${UNANIMATED_FILTER_KEYS_SENTENCE} : ''].filter(Boolean).join(' ') } : {})`;
         return `
@@ -8320,10 +8374,10 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
   } catch (_) { return null; }
 })()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
-${kfGuard.before}
+${kfGuard.before}${kfLate.before}
 app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
-return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
+return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;
       }
 
@@ -9275,7 +9329,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   // generator or pattern backdrop never trips it.
   function alphaLoss(fmt) {
     try {
-      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp' || format === 'auto') && transparent !== true && !region ? (format === 'auto' ? ", 'png', 'webp'" : `, ${jsLiteral(format)}`) : ''}].indexOf(fmt) === -1) return [];
+      if (['mp4', 'jpg'${format === 'webm' && transparent === true ? '' : ", 'webm'"}${transparent === true ? '' : ", 'gif'"}${format === 'apng' && transparent === false ? ", 'apng'" : ''}${(format === 'png' || format === 'webp' || format === 'auto') && transparent !== true && !region ? (format === 'auto' ? ", 'png', 'webp'" : `, ${jsLiteral(format)}`) : ''}].indexOf(fmt) === -1) return [];
       // A WHOLE-BOARD png / webp still is filled too: the studio paints an unset page with its page
       // colour unless the export asks for alpha or the page is marked transparent. Only where the studio can say which.
       if ((fmt === 'png' || fmt === 'webp') && !(typeof app.isPageTransparent === 'function' && app.isPageTransparent() === false)) return [];
