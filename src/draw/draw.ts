@@ -3,7 +3,7 @@
  * this reads it, gathers the fonts and pictures it names, runs it in the sealed worker (sandbox.ts) and exports the film.
  */
 import { isAbsolute, join, resolve } from 'node:path';
-import { readFile, stat } from '../utils/fs.js';
+import { readFile, realpath, stat } from '../utils/fs.js';
 import { confineAssetPath } from '../utils/asset-paths.js';
 import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
@@ -36,6 +36,12 @@ async function locate(path: string): Promise<string> {
     if (await stat(here).then((s) => s.isFile()).catch(() => false)) return here;
   }
   return join(getExportDir(), path);
+}
+
+/** Resolve a path for overwrite comparison (resolving symlinks when the file exists). */
+export async function resolveDrawingTarget(path: string): Promise<string> {
+  const located = await locate(path);
+  return realpath(located).catch(() => resolve(located));
 }
 
 export async function readDrawing(input: DrawInput): Promise<{ source: string } | { error: string }> {

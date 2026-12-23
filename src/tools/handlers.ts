@@ -207,7 +207,7 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { formatOf, gather, isStill, paintScale, readDrawing } from '../draw/draw.js';
+import { formatOf, gather, isStill, paintScale, readDrawing, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { changeText, keptPath, keptText, madeAs, wordsAndColours } from '../draw/source.js';
@@ -4067,6 +4067,16 @@ async function handleToolCallInner(
           return { content: [{ type: 'text', text: JSON.stringify(holds) }], structuredContent: holds };
         }
         if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
+        if (input.from) {
+          const fromFilm = input.from.endsWith('.draw.js') ? input.from.slice(0, -'.draw.js'.length) : input.from;
+          const outResolved = resolveExportSubpath(output);
+          if (!outResolved.ok) return refuse(outResolved.error);
+          const fromResolved = await resolveDrawingTarget(fromFilm);
+          const norm = (p: string) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
+          if (norm(fromResolved) === norm(outResolved.fullPath) || norm(keptPath(fromResolved)) === norm(keptPath(outResolved.fullPath))) {
+            return refuse('output must name a different file than from, so the first film and its drawing are not overwritten.');
+          }
+        }
         let source = drawing.source, changed: Record<string, number> | undefined;
         if (input.change) {
           const made = changeText(source, input.change);

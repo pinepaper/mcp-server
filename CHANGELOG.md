@@ -15,6 +15,7 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **3D in a drawing (`pinepaper_draw`):** a drawing can use `shader(...)` for solids with light, shadow and reflection, and for glass, liquid, smoke and light effects. Words and flat details go on top. A drawing can hold a flat version for computers without 3D.
 - **Plain words when a computer can't make a film:** the reply says when the browser has no 3D, when another format was made, when the film was slow, and when it would take over ten minutes (it stops before starting). With no browser to start, the whole explanation is shown; `pinepaper_draw` cut it short before.
 - **A shorter README:** the full tool list, settings and command line are in [the reference](docs/REFERENCE.md), release notes are in this file, and the README has examples with the sentence that made each one.
+- **Hardening & cross-platform instructions (`pinepaper_draw`):** `from` refuses when `output` resolves to the same film or `.draw.js` sidecar (including `./` and case-insensitive collisions on macOS/Windows), SVG `<img>` rasterization enforces a 5 s timeout (`SVG_LIMIT_MS`), `drawInstructions()` stays under 4,096 chars even with long export paths, reports `PINEPAPER_ALLOW_LOCAL_FILES` / `PINEPAPER_ALLOW_FFMPEG` status, uses cross-platform phrasing instead of `cat >` / `sed`, removes opinionated ad-template pacing defaults from `draw` and `minimal`, and `docs/REFERENCE.md` documents the sealed-worker exception next to the security switches table.
 
 ## 1.7.8
 
