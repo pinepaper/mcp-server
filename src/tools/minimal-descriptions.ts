@@ -177,6 +177,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_instances: "Thousands to a million similar marks as ONE item (swarm, starfield, rain, crowd). {action: rules|create|modify|describe, count, seed, palette, size, shape, init{layout}, motion{rule}}",
   pinepaper_emitter: "Particles as a saved, deterministic item (cloud-safe). action: create|set {spec: bursts[{t,x,y,count}] | target+rate (trail), shape, palette, speed, gravity…}.",
   pinepaper_render_hook: 'Per-frame drawing saved as source (survives save/load). action: register {id, source "(ctx,t,info)=>{}", layer}|unregister|list.',
+  pinepaper_draw: 'A whole film from one drawing: canvas code that paints every frame, run sealed off.',
   pinepaper_choreograph: 'Acting for any item: beats [{at, verb: pop|drop|hop|bounce|roll|fly|peek|shake|squash|enter|exit, to?}] → squash-and-stretch track; sound:true adds SFX on the action.',
   pinepaper_relight: 'Light the 3D world with point/directional lights (post pass; PNG/PDF/MP4/WebM, ~0.4 s per 1080p frame; not saved). action: set|get|clear|list_lights.',
   pinepaper_shader_graph: "Pixel graphs (normals, relight, depth of field, bloom) over an item or 'scene'. action: node_types|validate|create|get|list|remove|apply.",

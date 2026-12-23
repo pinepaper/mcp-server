@@ -110,7 +110,7 @@ MCP SERVER OPTIONS:
                           - core: Craft tools, agent workflow, canvas and query (${countFor('core')}); load more via pinepaper_set_toolkit
                           - full: Every tool (${countFor('full')})
                           - agent: Everything except diagnostics and register_item (${countFor('agent')})
-                          - diagram | map | font | lane | edit | starter
+                          - diagram | map | font | lane | edit | starter | draw
   --verbosity <level>     Tool description detail: compact (default) | minimal (verbose deprecated -> compact)
 
 ENVIRONMENT VARIABLES:

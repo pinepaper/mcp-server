@@ -4,6 +4,8 @@
  * - code: run JavaScript the caller wrote, in the studio page. pinepaper_execute_custom_code, pinepaper_p5_draw,
  *   pinepaper_render_hook (register), pinepaper_register_custom_relation (its compute / apply are JS), and
  *   pinepaper_import_scene's registerCustomRelations (a file's saved compute / apply). PINEPAPER_ALLOW_CODE=1.
+ *   NOT pinepaper_draw: its code never runs in the studio page but in a sealed worker with no page, storage or network
+ *   (draw/sandbox.ts).
  * - localFiles: read a file from this machine's disk for an import (image, audio / video, a saved scene), inside
  *   the allowed folders (cwd, the export folder, PINEPAPER_ASSET_DIRS). PINEPAPER_ALLOW_LOCAL_FILES=1. The server's
  *   own exports stay readable without it, and URL imports are not affected (they go through safe-fetch).

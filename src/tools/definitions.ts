@@ -8721,6 +8721,25 @@ A rule, layout or shape the studio does not have is refused by name with its lis
     },
   },
   {
+    name: 'pinepaper_draw',
+    annotations: { title: 'Draw a Film', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    description: `A whole film from one drawing: plain Canvas 2D code that paints every frame. Replaces what is on the canvas, exports the video and replies with a sheet of frames.
+
+The drawing (file, default scene.js in the export folder, or code) has constants, helpers and seeded data at the top, then function draw(ctx, t, {width, height, duration}), which paints the whole frame at t seconds from nothing. image("path or URL") gives a picture for ctx.drawImage. It runs sealed off: no page, no files, no network, and Math.random is seeded. The result is one picture per frame, not editable items; to build editable items use pinepaper_agent_batch_execute.
+
+output ends in .mp4 (default output.mp4), .webm or .gif. An error names the line and the moment it failed.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number', description: 'seconds' },
+        fps: { type: 'integer', description: 'default 30' },
+        file: { type: 'string' }, code: { type: 'string', description: 'the drawing itself, instead of file' },
+        output: { type: 'string' },
+      },
+      required: ['width', 'height', 'duration'],
+    },
+  },
+  {
     name: 'pinepaper_render_hook',
     annotations: { title: 'Render Hook (register needs PINEPAPER_ALLOW_CODE)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description: `SECURITY SWITCH: register needs a server started with PINEPAPER_ALLOW_CODE=1 (off by default; only the person running the server can turn it on). list and unregister always work.

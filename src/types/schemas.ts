@@ -5432,6 +5432,19 @@ export const RenderHookInputSchema = z.object({
   .refine((v) => v.action !== 'register' || !!v.source, { message: 'register requires source', path: ['source'] });
 export type RenderHookInput = z.infer<typeof RenderHookInputSchema>;
 
+/** pinepaper_draw: a film from one drawing (src/draw). */
+export const DRAW_SOURCE_LIMIT = 200_000;
+export const DrawInputSchema = z.object({
+  file: z.string().min(1).optional(),
+  code: z.string().min(1).max(DRAW_SOURCE_LIMIT).optional(),
+  width: z.number().int().min(16).max(3840),
+  height: z.number().int().min(16).max(3840),
+  duration: z.number().min(0.5).max(120),
+  fps: z.number().int().min(1).max(60).default(30),
+  output: z.string().min(1).default('output.mp4'),
+}).refine((v) => !(v.file && v.code), { message: 'Pass either file or code, not both.', path: ['code'] });
+export type DrawInput = z.infer<typeof DrawInputSchema>;
+
 /** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track. */
 const ChoreoPointSchema = z.union([z.tuple([z.number(), z.number()]), z.object({ x: z.number(), y: z.number() })]);
 const ChoreoEdgeSchema = z.enum(['left', 'right', 'top', 'bottom']);

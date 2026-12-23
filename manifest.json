@@ -678,6 +678,10 @@
       "description": "Thousands to a million similar marks as ONE item (swarm, starfield, rain, crowd). {action: rules|create|modify|describe, count, seed, palette, size, shape, init{layout}, motion{rule}}"
     },
     {
+      "name": "pinepaper_draw",
+      "description": "A whole film from one drawing: plain Canvas 2D code that paints every frame. Replaces what is on the canvas, exports the video and replies w"
+    },
+    {
       "name": "pinepaper_render_hook",
       "description": "Per-frame drawing saved as source (survives save/load). action: register {id, source \"(ctx,t,info)=>{}\", layer}|unregister|list."
     },

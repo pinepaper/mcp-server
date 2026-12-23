@@ -25,6 +25,7 @@ export const TOOL_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze({
   pinepaper_set_background_color: 'mutates',
   pinepaper_set_canvas_size: 'mutates',
   pinepaper_clear_canvas: 'mutates',
+  pinepaper_draw: 'mutates',
   pinepaper_refresh_page: 'side-effect',
   pinepaper_create_item: 'mutates',
   pinepaper_modify_item: 'mutates',
