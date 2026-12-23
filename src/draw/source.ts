@@ -1,0 +1,148 @@
+/**
+ * Reading a drawing's own text: which of it is a comment, which is a quoted string, and changing words and colours inside
+ * the strings only. One pass over the text, so a long drawing costs no more than its length; nothing is run.
+ */
+import { DRAW_FONTS } from './fonts.js';
+
+/** One quoted piece of the drawing. start..end is what stands between the quotes (or between the ${} of a template). */
+export interface Quoted { start: number; end: number; quote: '"' | "'" | '`'; whole: boolean }
+
+const BEFORE_REGEX = /[([{,;=:!&|?+\-*%<>~^]/;
+const WORD_BEFORE_REGEX = /^(return|typeof|case|in|of|delete|void|throw|else|do|new)$/;
+
+/** Every quoted piece, comments and regular expressions passed over. */
+export function quotedIn(source: string): Quoted[] {
+  const out: Quoted[] = [], n = source.length;
+  // One entry per template being read: how many { are open inside its current ${ }.
+  const templates: number[] = [];
+  let i = 0, last = '', word = '';
+  const template = (from: number, first: boolean) => {
+    let j = from;
+    for (; j < n; j++) {
+      const c = source[j];
+      if (c === '\\') { j++; continue; }
+      if (c === '`') { out.push({ start: from, end: j, quote: '`', whole: first }); last = '`'; word = ''; return j + 1; }
+      if (c === '$' && source[j + 1] === '{') { out.push({ start: from, end: j, quote: '`', whole: false }); templates.push(0); last = '{'; word = ''; return j + 2; }
+    }
+    return n;
+  };
+  while (i < n) {
+    const c = source[i], d = source[i + 1];
+    if (c === '/' && d === '/') { const e = source.indexOf('\n', i); i = e < 0 ? n : e; continue; }
+    if (c === '/' && d === '*') { const e = source.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && source[j] !== c && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1;
+      if (source[j] === c) out.push({ start: i + 1, end: j, quote: c, whole: true });
+      i = j + 1; last = c; word = ''; continue;
+    }
+    if (c === '`') { i = template(i + 1, true); continue; }
+    if (c === '/' && (last === '' || BEFORE_REGEX.test(last) || WORD_BEFORE_REGEX.test(word))) {
+      let j = i + 1, set = false;
+      for (; j < n && source[j] !== '\n'; j++) {
+        if (source[j] === '\\') j++;
+        else if (source[j] === '[') set = true;
+        else if (source[j] === ']') set = false;
+        else if (source[j] === '/' && !set) break;
+      }
+      if (source[j] === '/') { i = j + 1; last = '/'; word = ''; continue; }
+    }
+    if (templates.length) {
+      if (c === '{') templates[templates.length - 1]++;
+      else if (c === '}') {
+        if (templates[templates.length - 1] === 0) { templates.pop(); i = template(i + 1, false); continue; }
+        templates[templates.length - 1]--;
+      }
+    }
+    if (/[\w$]/.test(c)) {
+      let j = i + 1;
+      while (j < n && /[\w$]/.test(source[j])) j++;
+      word = source.slice(i, j); last = 'a'; i = j; continue;
+    }
+    if (!/\s/.test(c)) { last = c; word = ''; }
+    i++;
+  }
+  return out;
+}
+
+const PLAIN: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
+/** What a quoted piece says once its escapes are read. */
+const said = (raw: string): string => raw.replace(/\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2})|\r?\n|([^]))/gi, (all, a, b, c, d) => {
+  const hex = a ?? b ?? c;
+  if (hex !== undefined) { const code = parseInt(hex, 16); return code > 0x10ffff ? all : String.fromCodePoint(code); }
+  return d === undefined ? '' : PLAIN[d] ?? d;
+});
+/** The same words written so that they stay inside their quotes. */
+const quoted = (text: string, quote: Quoted['quote']): string => {
+  const safe = text.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029').split(quote).join('\\' + quote);
+  return quote === '`' ? safe.replace(/\$\{/g, '\\${') : safe;
+};
+
+const isHex = (s: string) => /^#[0-9a-f]{3,8}$/i.test(s);
+
+/**
+ * Puts new words and colours in place of old ones, in the drawing's strings only: its code is never touched. All at once, so
+ * swapping two colours swaps them. A name is changed where it stands as whole words ("Fair" is not in "Fairness").
+ */
+export function changeText(source: string, change: Readonly<Record<string, string>>): { source: string; counts: Record<string, number> } {
+  const names = Object.keys(change).filter(Boolean).sort((a, b) => b.length - a.length);
+  const counts: Record<string, number> = Object.fromEntries(names.map((k) => [k, 0]));
+  if (!names.length) return { source, counts };
+  const letter = '[\\p{L}\\p{N}_]';
+  const one = (k: string) => {
+    const text = k.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&').replace(/[a-f]/gi, (c) => (isHex(k) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c));
+    return (new RegExp(`^${letter}`, 'u').test(k) ? `(?<!${letter})` : '') + text + (new RegExp(`${letter}$`, 'u').test(k) ? `(?!${letter})` : '');
+  };
+  const find = new RegExp(names.map((k) => `(${one(k).replace(/\\-/g, '\\x2d')})`).join('|'), 'gu');
+  let out = '', from = 0;
+  for (const q of quotedIn(source)) {
+    let hit = false;
+    const now = said(source.slice(q.start, q.end)).replace(find, (...m) => {
+      const k = names[m.slice(1, names.length + 1).findIndex((g) => g !== undefined)];
+      counts[k]++; hit = true;
+      return change[k];
+    });
+    if (!hit) continue;
+    out += source.slice(from, q.start) + quoted(now, q.quote);
+    from = q.end;
+  }
+  return { source: out + source.slice(from), counts };
+}
+
+const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]{1,60}\)/gi;
+const FAMILIES = new Set(Object.keys(DRAW_FONTS));
+/** Whether a string is words a viewer reads, rather than a colour, a font, a setting or a file. */
+const forViewers = (s: string): boolean => /[\p{L}$€£¥%]/u.test(s) && s.trim().length > 1 && !FAMILIES.has(s.trim()) && !/^\s*[a-z][\w-]*\s*$/.test(s)
+  && !/^#|\b(rgb|hsl)a?\(|\d(px|deg)\b|\b(serif|sans-serif|monospace|system-ui)\b|^\s*px\b|\.(png|jpe?g|webp|gif|svg|avif)$|^(https?|data):/i.test(s);
+
+/** The words and colours a drawing holds, each once, in the order it uses them. */
+export function wordsAndColours(source: string): { words: string[]; colours: string[] } {
+  const words = new Set<string>(), colours = new Set<string>();
+  for (const q of quotedIn(source)) {
+    const s = said(source.slice(q.start, q.end));
+    for (const m of s.matchAll(COLOUR)) colours.add(m[0]);
+    if (forViewers(s)) words.add(s.trim());
+  }
+  return { words: [...words].slice(0, 80), colours: [...colours].slice(0, 80) };
+}
+
+/** The pictures a drawing names as image("path"), where it is code: not in a comment, and not inside another string. */
+export function picturesNamed(source: string): string[] {
+  const names = quotedIn(source)
+    .filter((q) => q.whole && /\bimage\(\s*$/.test(source.slice(Math.max(0, q.start - 40), q.start - 1)) && /^\s*\)/.test(source.slice(q.end + 1, q.end + 40)))
+    .map((q) => said(source.slice(q.start, q.end)));
+  return [...new Set(names.filter(Boolean))];
+}
+
+/** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
+export interface Made { width: number; height: number; duration: number; fps: number }
+const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;
+export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${JSON.stringify(made)}\n${source.replace(FIRST, '')}`;
+export function madeAs(source: string): Partial<Made> {
+  try {
+    const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;
+    return Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]]));
+  } catch { return {}; }
+}
+/** The file a film's drawing is kept in, beside the film. */
+export const keptPath = (film: string): string => (film.endsWith('.draw.js') ? film : `${film}.draw.js`);

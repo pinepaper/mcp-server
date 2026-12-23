@@ -8723,9 +8723,11 @@ A rule, layout or shape the studio does not have is refused by name with its lis
   {
     name: 'pinepaper_draw',
     annotations: { title: 'Draw a Film', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-    description: `A whole film from one drawing: plain Canvas 2D code that paints every frame. Replaces what is on the canvas, exports the video and replies with a sheet of frames.
+    description: `A whole film from one drawing: plain Canvas 2D code that paints every frame. Exports the video and replies with a sheet of frames; a scene that is open is put back afterwards.
 
 The drawing (file, default scene.js in the export folder, or code) has constants, helpers and seeded data at the top, then function draw(ctx, t, {width, height, duration}), which paints the whole frame at t seconds from nothing. image("path or URL") gives a picture for ctx.drawImage. It runs sealed off: no page, no files, no network, and Math.random is seeded. The result is one picture per frame, not editable items; to build editable items use pinepaper_agent_batch_execute.
+
+The drawing is kept beside its film (output.mp4.draw.js). from: "output.mp4" alone lists its words and colours; with change {"old words": "new", "#ff0000": "#00aa77"} and output it films a new version, nothing else to write. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
 output ends in .mp4 (default output.mp4), .webm or .gif. An error names the line and the moment it failed.`,
     inputSchema: {
@@ -8735,8 +8737,9 @@ output ends in .mp4 (default output.mp4), .webm or .gif. An error names the line
         fps: { type: 'integer', description: 'default 30' },
         file: { type: 'string' }, code: { type: 'string', description: 'the drawing itself, instead of file' },
         output: { type: 'string' },
+        from: { type: 'string', description: 'a film made before, to change' },
+        change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words or colours to new' },
       },
-      required: ['width', 'height', 'duration'],
     },
   },
   {

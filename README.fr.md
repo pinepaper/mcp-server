@@ -69,8 +69,9 @@ Essayez de demander à votre IA :
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## Nouveautés depuis la 1.6.0 (jusqu'à 1.7.5+)
+## Nouveautés depuis la 1.6.0 (jusqu'à 1.7.9)
 
+- **Nouveau : des vidéos à partir d'un seul dessin (`pinepaper_draw`, par défaut depuis la 1.7.8)** : une session démarre avec un outil de dessin. Demandez une vidéo, l'agent écrit un dessin et PinePaper le filme ; le code s'exécute isolé, sans réseau ni accès à vos fichiers. Le résultat est une vidéo terminée, pas une scène modifiable. Les textes et les couleurs se changent ensuite avec `from` et `change`. Pour des scènes modifiables, des images fixes, du SVG ou du PDF dès le premier message : `PINEPAPER_TOOLKIT=minimal`.
 - **Agent Skills MIT ouvertes et Toolkits allégés** : les profils par défaut `draw` (2 outils), `minimal` (~20 outils) et `lane` (8 outils) réduisent les tokens de schéma `tools/list` jusqu'à 95,7 %, associés à 18 bundles `skills/<name>/SKILL.md` sous licence MIT et au chargement à la demande via `pinepaper_set_toolkit`. Le mode de transfert `verbose` est obsolète et redirigé vers `compact` (documentation détaillée via `pinepaper_tool_guide`).
 - **Daemon navigateur persistant et moteur rapide `/render/index.html`** : réutilisez un processus Chrome headless persistant entre les rendus CLI (`--warm`, `browser daemon start/stop`) avec un démarrage de scène ~6x plus rapide.
 - **Encodeurs cinéma et pipeline GPU 10 bits** : FFmpeg optionnel (`PINEPAPER_ALLOW_FFMPEG=1`) ajoute `--encoder x264`, `x265` et le véritable mode 10 bits bout en bout `x265-10bit --bit-depth 10` (`RGBA16F` -> `yuv420p10le`, BT.709), flou de mouvement en lumière linéaire GPU (`motionBlur: "auto"`), tramage (dithering) des dégradés, anti-banding et WebM VP9 alpha.

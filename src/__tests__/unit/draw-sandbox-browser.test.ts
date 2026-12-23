@@ -113,6 +113,17 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     expect((await draw('function draw() {}')).success).toBe(true);
   }, 60000);
 
+  it('shows an SVG picture, sharp, and leaves none of what it was sent in the page', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#c80000"/></svg>';
+    const given = await gather('function draw(ctx) { const i = image("a.svg"); if (i.width !== 2048 || i.height !== 1024) throw new Error("size " + i.width + "x" + i.height); ctx.drawImage(i, 0, 0, 320, 180); }',
+      async () => ({ src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` }));
+    await page.evaluate((k: string, v: string) => { (window as unknown as { __ppStage: unknown }).__ppStage = { [k]: v }; }, DRAW_STAGE_KEY, (given as { stage: string }).stage);
+    expect(await page.evaluate(installDrawingCode(spec))).toMatchObject({ success: true });
+    expect(await page.evaluate('film(1, 10)')).toEqual([200]);
+    await page.evaluate(DRAWING_DONE_CODE);
+    expect(await page.evaluate('Object.keys(window.__ppStage)')).toEqual([]);
+  }, 60000);
+
   it('says which font it does not have', async () => {
     expect((await draw('function draw(ctx) { ctx.font = "40px Nosuchface"; ctx.fillText("a", 9, 60); }')).fontsMissing).toEqual(['Nosuchface']);
   }, 60000);

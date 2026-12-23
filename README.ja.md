@@ -69,8 +69,9 @@ AI に次のように指示してみてください：
   <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
 </p>
 
-## 1.6.0 以降の新機能（1.7.5+ まで）
+## 1.6.0 以降の新機能（1.7.9 まで）
 
+- **新機能：1 つの描画コードから動画を作成（`pinepaper_draw`、1.7.8 以降のデフォルト）**：セッションは描画ツールから始まります。動画を頼むと、エージェントが描画コードを書き、PinePaper が撮影します。コードは隔離された環境で動き、ネットワークやファイルにはアクセスできません。できあがるのは完成した動画で、編集可能なシーンではありません。文字と色は後から `from` と `change` で変更できます。最初から編集可能なシーン、静止画、SVG、PDF が必要な場合は `PINEPAPER_TOOLKIT=minimal` を設定してください。
 - **オープンな MIT Agent Skills とスリムツールキット**：デフォルトの `draw`（2 ツール）、`minimal`（約 20 ツール）および `lane`（8 ツール）により `tools/list` のスキーマトークンを最大 95.7% 削減し、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドルと組み合わせて `pinepaper_set_toolkit` でオンデマンド読み込みできます。非推奨となった `verbose` ワイヤーモードは `compact` にマップされます（詳細ドキュメントは `pinepaper_tool_guide` で取得できます）。
 - **常駐ブラウザデーモンと高速 `/render/index.html` ハーネス**：CLI レンダリング（`--warm`、`browser daemon start/stop`）間で単一の常駐ヘッドレス Chrome プロセスを再利用し、シーン起動が約 6 倍高速化されました。
 - **シネマグレードエンコーダと 10-bit GPU パイプライン**：オプトインの FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）により、`--encoder x264`、`x265`、エンドツーエンドの真の 10-bit `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`、BT.709）、GPU リニアライト・モーションブラー（`motionBlur: "auto"`）、グラデーション・ディザリング、デバンディング、VP9 透過 WebM を利用できます。

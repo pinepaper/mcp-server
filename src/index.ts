@@ -243,7 +243,11 @@ The generated code is shown in tool responses and can be copied into PinePaper's
 
 The **frontend-design** skill/plugin (from claude-plugins-official) conflicts with PinePaper. It instructs the agent to generate standalone HTML/CSS/JS pages for visual content, which overrides PinePaper tools. If the agent keeps generating HTML instead of calling PinePaper tools, disable the frontend-design plugin in your Claude settings for PinePaper sessions.
 
-## How to Create Anything (3 steps)
+## A Video, on the Default Tools
+
+A session with a browser starts on pinepaper_draw: write one canvas drawing and it films it (the session's own instructions say how). The result is a finished video. For editable scenes, stills, SVG, PDF, maps or sound, call \`pinepaper_set_toolkit\` with toolkit: "minimal" (or load a group), then work as below.
+
+## How to Create an Editable Scene (3 steps)
 
 \`\`\`
 Step 1: pinepaper_agent_start_job  →  sets up canvas, returns canvasSize
@@ -6133,7 +6137,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
               + (added.length ? `\nNow listed: ${added.join(', ')}` : '')
               + (already.length ? `\nAlready listed: ${already.join(', ')}` : '')
               // The client read the drawing set's instructions at the start. These tools have their own, and now is when they are needed.
-              + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit)}` : ''),
+              + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit, [...loaded])}` : ''),
           }],
         };
       }
