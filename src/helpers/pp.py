@@ -355,7 +355,7 @@ def act(t, bg, how='up', d=.4):
         if how == 'fade': _move(k, lambda q: dict(o=min(1, max(0, q / d))), 0, t - d)
         elif how == 'cut': _move(k, lambda q: dict(o=float(q >= -1e-6)), 0, t)
         else: _move(k, lambda q: dict(dx=a * (W + 10) * (1 - ease(0, d, q)), dy=b * (H + 10) * (1 - ease(0, d, q))), 0, t - d)
-    a, b = dict(wipe=(-1, 0), up=(0, 1), down=(0, -1)).get(how, (0, 0)); _acts.append((t, len(ops), a * (W + 10), b * (H + 10), d if a or b else 0, .5 * d if how == 'iris' else .3 * d if how == 'fade' else 0))
+    a, b = dict(wipe=(-1, 0), up=(0, 1), down=(0, -1)).get(how, (0, 0)); _acts.append((t, len(ops), a * (W + 10), b * (H + 10), d if a or b else 0, .8 * d if how == 'iris' else d if how == 'fade' else 0))
 
 def _hide_later_acts():
     """What belongs to a later act is not there before it, whatever its own keys say."""
@@ -365,9 +365,9 @@ def _hide_later_acts():
         if o['type'] not in ('create', 'group', 'import_image') or not T or not n or n in inside or n.startswith('act-'): continue
         t, _, ax, ay, slide, early = T[-1]; own = [m for m in ops if m['type'] == 'keyframe_animate' and m.get('itemId') == n and ('opacity' in m.get('keys', {}) or any('opacity' in f['properties'] for f in m.get('keyframes', [])))]
         placed = any(k in q for m in ops if m['type'] == 'keyframe_animate' and m.get('itemId') == n for q in [m.get('keys', {})] + [f['properties'] for f in m.get('keyframes', [])] for k in 'xy')
-        if slide and not placed and n in _home: _move(n, lambda q, ax=ax, ay=ay, z=slide: dict(dx=ax * (1 - ease(-z, 0, q)), dy=ay * (1 - ease(-z, 0, q))), 0, t); t -= slide
+        if slide and not placed and n in _home: _move(n, lambda q, ax=ax, ay=ay, z=slide: dict(dx=ax * (1 - ease(-z, 0, q)), dy=ay * (1 - ease(-z, 0, q))), 0, t); t -= slide; early = 0
         else: t -= early
-        if not own or n in _mv: _move(n, lambda q: dict(o=float(q >= -1e-6)), 0, t)
+        if not own or n in _mv: _move(n, lambda q, z=.45 * early: dict(o=float(q >= -1e-6) if not z else min(1, max(0, q / z))), 0, t)
         for m in own:
             F = m.pop('keyframes', None)
             if F is None: K = m['keys']; F = [dict(time=a, properties={k: K[k][j] for k in K if k not in ('time', 'easing') and K[k][j] is not None}) for j, a in enumerate(K['time'])]; m.pop('keys')
