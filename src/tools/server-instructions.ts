@@ -10,6 +10,7 @@ import { securityBoundaryNotice } from '../utils/capabilities.js';
 import { existsSync } from '../utils/fs.js';
 import { CHOOSE_THE_DOOR } from './definitions.js';
 import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, STARTER_INSTRUCTIONS } from './lane.js';
+import { drawInstructions } from '../draw/instructions.js';
 import type { ToolkitProfile } from './toolkits.js';
 
 const GENERAL_INSTRUCTIONS = `PinePaper Studio is a canvas animation engine. CRITICAL: for any visual the user asks for (animation, video, graphic, poster, diagram), use these tools. Do NOT write an HTML page, React component or CSS animation instead. If a tool or export fails, report the error; do NOT fall back to HTML.
@@ -65,6 +66,8 @@ morph(name,fn(t)->pts,frames(D,.05),c) math, random, ease(t0,t1,t) are in.`}`;
 
 /** The security boundary leads every set, so an agent knows which tools are behind a switch before its first call. */
 export function serverInstructions(toolkit: ToolkitProfile): string {
+  // Its one drawing tool is behind no switch: what a drawing runs in is sealed off (draw/sandbox.ts).
+  if (toolkit === 'draw') return drawInstructions();
   if (toolkit === 'minimal') return `${securityBoundaryNotice()}\n\n${designText(helpersDir())}`;
   return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
 }

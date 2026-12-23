@@ -1,0 +1,186 @@
+/**
+ * Where a drawing runs: a worker, inside a frame of its own, sealed from the studio.
+ *
+ * A drawing is JavaScript a model wrote, and a model may have read its instructions from a web page or a file. So it never
+ * runs in the studio page. It runs in a Worker created by an iframe with sandbox="allow-scripts" (its own opaque origin: none
+ * of the studio's storage, cookies or objects) under a policy of default-src 'none' (no request of any kind, and no text turned into code: the drawing is part of the worker's own script). A worker has
+ * no document, no navigation and no WebRTC. What goes in is text, the fonts and the pictures the drawing names; what comes
+ * out is one bitmap per frame. A drawing that hangs is ended with its frame, so it can hold up nothing but itself.
+ *
+ * That boundary is the browser's own. Nothing here tries to recognise bad code.
+ */
+import { KIT_NAMES, KIT_SOURCE } from './kit.js';
+
+/** The hook the drawing is shown through, and the key its film lives under in the page. */
+export const DRAW_HOOK_ID = 'pinepaper_draw';
+/** How long one frame may take before the drawing is ended. */
+export const FRAME_LIMIT_MS = 5000;
+/** How long reading the drawing in and trying its thirteen moments may take together. */
+export const START_LIMIT_MS = 100_000;
+
+/** The names a drawing sees as its own: the helpers, seeded or frozen stand-ins, and nothing for what a worker lacks. */
+const SCOPE = [...KIT_NAMES, 'image', 'Math', 'Date', 'performance', 'document', 'window', 'width', 'height', 'duration'];
+export const WORKER_SOURCE = String.raw`
+let port, frame, draw, cx, canvas, state = 1, pictures = {}, asked = new Set();
+const RealMath = Math, RealDate = Date;
+const random = () => { state = (state + 0x6d2b79f5) | 0; let z = RealMath.imul(state ^ (state >>> 15), 1 | state); z = (z + RealMath.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+${KIT_SOURCE}
+const seeded = Object.create(RealMath, { random: { value: random } });
+class Still extends RealDate { constructor(...a) { a.length ? super(...a) : super(0); } static now() { return 0; } }
+const image = (p) => { const i = pictures[p]; if (!i) throw new Error('no picture "' + p + '": write image("path") with the path as plain text'); return i; };
+const page = { createElement: (n) => { if (n !== 'canvas') throw new Error('there is no page here, only a canvas'); return new OffscreenCanvas(1, 1); } };
+// The drawing is the last thing in this file, so a line of the file at or past its first is one of its own.
+const lineOf = (e) => { for (const m of String(e && e.stack).matchAll(/blob:[^\s)]*?:(\d+):\d+/g)) { const n = +m[1] - FIRST_LINE + 1; if (n >= 1) return n; } return null; };
+const say1 = (e, src) => { const n = lineOf(e), l = n && src ? src.split('\n')[n - 1] : null; return (e && e.message ? e.message : String(e)) + (l ? ' (line ' + n + ': ' + l.trim().slice(0, 120) + ')' : ''); };
+const shown = (family) => { const c = new OffscreenCanvas(8, 8).getContext('2d'); return ['serif', 'sans-serif', 'monospace'].some((g) => { c.font = '80px ' + g; const a = c.measureText('RagWimQ0').width; c.font = '80px "' + family + '", ' + g; return RealMath.abs(c.measureText('RagWimQ0').width - a) > .01; }); };
+let source = '';
+async function load(m) {
+  frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps };
+  source = m.source;
+  for (const f of m.fonts) { try { const face = new FontFace(f.family, f.bytes, { weight: String(f.weight) }); await face.load(); self.fonts.add(face); } catch (e) { /* named below, when it is asked for and absent */ } }
+  for (const p of m.pictures) pictures[p.name] = await createImageBitmap(new Blob([p.bytes])).catch(() => { throw new Error('"' + p.name + '" could not be read as a picture'); });
+  canvas = new OffscreenCanvas(m.width * m.scale, m.height * m.scale);
+  cx = canvas.getContext('2d');
+  const own = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
+  Object.defineProperty(cx, 'font', { get() { return own.get.call(cx); }, set(v) { own.set.call(cx, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
+  state = 20250101;
+  const scope = { ${KIT_NAMES.join(', ')}, image, Math: seeded, Date: Still, performance: { now: () => 0 }, document: page, window: undefined, width: m.width, height: m.height, duration: m.duration };
+  draw = drawing(...${JSON.stringify(SCOPE)}.map((n) => scope[n]));
+  if (!draw) throw new Error('the drawing has no function draw(ctx, t, {width, height, duration})');
+}
+function one(m) {
+  state = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
+  cx.reset(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
+  draw(cx, m.t, { ...frame });
+  return canvas.transferToImageBitmap();
+}
+self.onmessage = (first) => {
+  port = first.data;
+  const reply = port.postMessage.bind(port);
+  port.onmessage = async (e) => {
+    const m = e.data;
+    try {
+      if (m.do === 'load') { await load(m); reply({ id: m.id, ok: true }); }
+      else if (m.do === 'fonts') reply({ id: m.id, ok: true, missing: [...asked].filter((f) => !/^(serif|sans-serif|monospace|cursive|system-ui|ui-[a-z-]+)$/.test(f) && !shown(f)) });
+      else { const bitmap = one(m); reply({ id: m.id, ok: true, bitmap }, [bitmap]); }
+    } catch (err) { reply({ id: m.id, ok: false, error: say1(err, source) }); }
+  };
+  self.onmessage = null;
+};
+`;
+
+/** The worker's whole script: the part above, then the drawing as the body of one function whose arguments are its scope. */
+export function workerScript(source: string): string {
+  const head = `const FIRST_LINE = 0;${WORKER_SOURCE}function drawing(${SCOPE.join(', ')}) { return (function () {\n`;
+  const first = head.split('\n').length;
+  return `${head.replace('FIRST_LINE = 0', `FIRST_LINE = ${first}`)}${source}\n;return typeof draw === "function" ? draw : null; })(); }`;
+}
+/** The script line the drawing starts on, to name a line of the drawing when the script does not parse. */
+export const drawingFirstLine = (script: string): number => Number(/^const FIRST_LINE = (\d+);/.exec(script)?.[1] ?? 1);
+
+/** The frame's page: a policy that allows no request, and one line that starts the worker and hands it its port. */
+export const FRAME_PAGE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"><script>onmessage=function(e){if(e.source!==parent)return;onmessage=null;var w=new Worker(URL.createObjectURL(new Blob([e.data],{type:'text/javascript'})));w.onerror=function(x){parent.postMessage({ppDraw:x.message||'worker error',line:x.lineno||0},'*')};w.postMessage(e.ports[0],[e.ports[0]])}</script>`;
+
+export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number }
+
+/** The stage key the drawing, its fonts and its pictures travel under, beside the code (window.__ppStage). */
+export const DRAW_STAGE_KEY = 'ppDraw';
+
+/**
+ * Page code: starts the sealed worker, draws thirteen moments to find what fails, and shows the film through a render hook. The
+ * engine waits on `awaitKeyedFilters` before it takes any frame, of a video or a still; the frame is fetched there.
+ */
+export function installDrawingCode(spec: DrawSpec): string {
+  return `
+(async function() {
+  const spec = ${JSON.stringify(spec)};
+  if (typeof app.registerRenderHook !== 'function' || typeof app.awaitKeyedFilters !== 'function') return { success: false, error: 'this studio is older than this tool: reload it with pinepaper_refresh_page, or update a local studio' };
+  const sent = JSON.parse(window.__ppStage[${JSON.stringify(DRAW_STAGE_KEY)}]);
+  const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer;
+  if (window.__ppDrawing) window.__ppDrawing.close();
+  const el = document.createElement('iframe');
+  el.setAttribute('sandbox', 'allow-scripts'); el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = 'position:fixed;width:1px;height:1px;left:-9px;top:-9px;border:0;visibility:hidden';
+  el.srcdoc = ${JSON.stringify(FRAME_PAGE)};
+  const up = new Promise((r) => { el.onload = r; });
+  document.body.appendChild(el); await up;
+  const ch = new MessageChannel(), waiting = new Map();
+  let seq = 0, dead = null;
+  const film = window.__ppDrawing = {
+    frames: new Map(), shown: null, late: false, drawn: -1, held: 0, error: null,
+    count() { if (film.late) film.held++; film.late = false; },
+    end(why) { dead = dead || why; el.remove(); ch.port1.close(); for (const w of waiting.values()) w({ ok: false, error: dead }); waiting.clear(); },
+    close() { film.end('closed'); for (const f of film.frames.values()) f.then((r) => r.bitmap && r.bitmap.close()); film.frames.clear(); if (window.__ppDrawing === film) window.__ppDrawing = null; },
+    ask(m, limit, transfer) {
+      if (dead) return Promise.resolve({ ok: false, error: dead });
+      return new Promise((done) => {
+        const id = ++seq, timer = setTimeout(() => film.end('it took over ' + limit / 1000 + ' s' + (m.t === undefined ? ' to start' : ' to draw one frame') + ', so it was stopped'), limit);
+        waiting.set(id, (r) => { clearTimeout(timer); waiting.delete(id); done(r); });
+        ch.port1.postMessage({ ...m, id }, transfer || []);
+      });
+    },
+    at(t) {
+      const k = Math.round(t * 1e4);
+      let f = film.frames.get(k);
+      if (!f) { f = film.ask({ do: 'frame', t }, ${FRAME_LIMIT_MS}); film.frames.set(k, f); }
+      return f;
+    },
+    async go(t) {
+      if (!(t >= 0)) return;
+      const r = await film.at(t);
+      if (!r.ok) { if (!film.error) film.error = 'draw() failed at t=' + t.toFixed(2) + ' s: ' + r.error; return; }
+      film.shown = { t, bitmap: r.bitmap };
+      // No item moved, so the view would keep its last draw, and every frame would show the one before it.
+      window.paper.view._needsUpdate = true;
+      const next = t + 1 / spec.fps;
+      if (app._isExporting && next < spec.duration) film.at(next);
+      for (const [k, f] of film.frames) if (Math.abs(k / 1e4 - t) > 1.6 / spec.fps) { film.frames.delete(k); f.then((x) => x.bitmap && x.bitmap.close()); }
+    },
+    paint(ctx, t) {
+      const s = film.shown;
+      if (!s) return;
+      if (app._isExporting) { if (t !== film.drawn) film.count(); film.drawn = t; film.late = Math.abs(s.t - t) > 1e-3; } // the last draw of a moment is the one taken
+      ctx.drawImage(s.bitmap, 0, 0, spec.width, spec.height);
+    },
+  };
+  ch.port1.onmessage = (e) => {
+    const m = e.data || {};
+    const w = waiting.get(m.id);
+    if (!w) return;
+    if (m.ok !== true) return w({ ok: false, error: String(m.error).slice(0, 400) });
+    if ('bitmap' in m && !(m.bitmap instanceof ImageBitmap)) return w({ ok: false, error: 'no picture came back' });
+    w({ ok: true, bitmap: m.bitmap, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined });
+  };
+  // A script that does not parse never takes its port, so the frame says so itself. Read as text, from that frame only.
+  const broken = (e) => {
+    if (e.source !== el.contentWindow || !e.data || typeof e.data.ppDraw !== 'string') return;
+    const n = Number(e.data.line) - sent.firstLine + 1;
+    film.end(e.data.ppDraw.replace(/^Uncaught /, '').slice(0, 300) + (n >= 1 && n <= sent.source.split('\\n').length ? ' (line ' + n + ')' : ''));
+  };
+  window.addEventListener('message', broken);
+  el.contentWindow.postMessage(sent.script, '*', [ch.port2]);
+  const fonts = sent.fonts.map((f) => ({ ...f, bytes: bytes(f.bytes) })), pictures = sent.pictures.map((p) => ({ name: p.name, bytes: bytes(p.bytes) }));
+  const loaded = await film.ask({ do: 'load', ...spec, source: sent.source, fonts, pictures }, 20000, [...fonts, ...pictures].map((x) => x.bytes));
+  window.removeEventListener('message', broken);
+  if (!loaded.ok) { film.close(); return { success: false, error: loaded.error }; }
+  for (let i = 0; i <= 12; i++) {
+    const t = Math.min(spec.duration - 1 / spec.fps, spec.duration * i / 12), r = await film.ask({ do: 'frame', t }, ${FRAME_LIMIT_MS});
+    if (!r.ok) { film.close(); return { success: false, error: 'draw() failed at t=' + t.toFixed(2) + ' s: ' + r.error }; }
+    r.bitmap.close();
+  }
+  const faces = await film.ask({ do: 'fonts' }, 5000);
+  if (!window.__ppDrawWaits) {
+    const was = app.awaitKeyedFilters;
+    app.awaitKeyedFilters = async function () { const r = await was.apply(this, arguments); if (window.__ppDrawing) await window.__ppDrawing.go(Number(this.playbackTime) || 0); return r; };
+    window.__ppDrawWaits = true;
+  }
+  app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
+  await film.go(0);
+  const hook = app.registerRenderHook({ id: ${JSON.stringify(DRAW_HOOK_ID)}, layer: 'above', source: '(ctx, t) => { const d = window.__ppDrawing; if (!d) throw new Error("this drawing is not loaded: call pinepaper_draw again"); d.paint(ctx, t); }' });
+  if (!hook || hook.ok === false) { film.close(); return { success: false, error: (hook && hook.error) || 'the drawing could not be shown' }; }
+  return { success: true, fontsMissing: faces.missing || [] };
+})();`.trim();
+}
+
+/** Page code, after the export: whether every frame in the file was the drawing's own for its moment. */
+export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; if (d) d.count(); return d ? { success: true, held: d.held, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;

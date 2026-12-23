@@ -71,6 +71,7 @@ import {
   OriginalCharacterInputSchema,
   LookInputSchema,
   RenderHookInputSchema,
+  DrawInputSchema,
   ShaderGraphInputSchema,
   ShatterImageInputSchema,
   ImportLayeredCharacterInputSchema,
@@ -206,6 +207,8 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
+import { formatOf, gather, readDrawing } from '../draw/draw.js';
+import { DRAW_STAGE_KEY, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
@@ -1005,6 +1008,7 @@ export const CUSTOM_RELATION_NAMES = new Set<string>();
  * page can take longer than 10 s.
  */
 const LONG_GOVERNOR_BUDGET_MS: Record<string, number> = {
+  pinepaper_draw: START_LIMIT_MS,
   pinepaper_detect_objects: 120_000,
   pinepaper_extract_object: 120_000,
   // The pose model runs on every sampled frame of a video (up to maxFrames, default 600), which outlasts the 10 s
@@ -2481,6 +2485,15 @@ export function smoothingLevelField(args: unknown): Record<string, string> {
   if (!seen.size) return {};
   const asked = [...seen].map((x) => `'${x}'`).join(' and ');
   return { smoothingNote: `smoothing ${asked} was applied, but Chromium draws 'low', 'medium' and 'high' the same, so it looks like 'low'. The visible choice is 'off' (nearest-neighbour, hard pixel edges) or not.` };
+}
+
+/** What the page code returned, out of a reply made by executeOrGenerate. */
+function replyResult(reply: CallToolResult): Record<string, unknown> {
+  const text = reply.content?.find((c): c is TextContent => c.type === 'text')?.text ?? '';
+  try {
+    const o = JSON.parse(text) as { result?: Record<string, unknown>; error?: { message?: string } };
+    return o.result ?? { success: false, error: o.error?.message ?? text.slice(0, 300) };
+  } catch { return { success: false, error: text.slice(0, 300) }; }
 }
 
 export async function executeOrGenerate(
@@ -4030,6 +4043,38 @@ async function handleToolCallInner(
           return errorResult(ErrorCodes.INVALID_PARAMS, capabilityRefusal('code', 'pinepaper_render_hook register'), { switch: CAPABILITY_SWITCH.code }, { toolName: 'pinepaper_render_hook' });
         }
         return executeOrGenerate(codeGenerator.generateRenderHook(input), `Render hook: ${input.action}`, options, 'pinepaper_render_hook');
+      }
+
+      case 'pinepaper_draw': {
+        const input = DrawInputSchema.parse(args);
+        const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
+        const format = formatOf(input.output);
+        if (!format) return refuse(`output "${input.output}" must end in .mp4, .webm or .gif.`);
+        if ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
+        const drawing = await readDrawing(input);
+        if ('error' in drawing) return refuse(drawing.error);
+        const given = await gather(drawing.source, resolveImageSource);
+        if ('error' in given) return refuse(given.error);
+        const inner = { ...options, staleBuildChecked: true };
+        const canvas = await handleToolCall('pinepaper_agent_batch_execute', { clearCanvas: true, operations: [
+          { type: 'set_canvas_size', width: input.width, height: input.height }, { type: 'set_background', backgroundColor: '#000000' },
+        ] }, inner);
+        if (canvas.isError) return canvas;
+        const spec = { width: input.width, height: input.height, duration: input.duration, fps: input.fps, scale: 1 };
+        const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
+        if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+        const film = await handleToolCall('pinepaper_agent_export', { format, fps: input.fps, duration: input.duration, outputPath: input.output, contactSheet: true, parallel: 1 }, { ...inner, saveToFile: true });
+        if (film.isError) return film;
+        const report = replyResult(await executeOrGenerate(DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
+        if (report.success !== true || report.failed) return refuse(`The film was exported but is not right: ${String(report.failed ?? report.error)}.`, ErrorCodes.EXECUTION_ERROR);
+        const sc = (film.structuredContent ?? {}) as Record<string, unknown>;
+        const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
+        const reply = {
+          success: true, filePath: sc.filePath, width: input.width, height: input.height, fps: input.fps, duration: input.duration,
+          ...(missing.length ? { fontsNotFound: missing, note: 'Text in these fonts was drawn in a plain fallback.' } : {}),
+          ...(Number(report.held) > 0 ? { warning: `${report.held} frame(s) repeat the frame before them.` } : {}),
+        };
+        return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(film.content ?? []).filter((c) => c.type === 'image')], structuredContent: reply };
       }
 
       case 'pinepaper_choreograph': {
