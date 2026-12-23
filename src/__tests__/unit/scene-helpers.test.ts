@@ -78,6 +78,19 @@ describe('scene helpers', () => {
     expect(seen('own', 2)).toBeCloseTo(0.75, 1);
     expect(seen('in', 3.5)).toBeCloseTo(1, 1);
   });
+  it.if(python)('parts gathered with += go into a group whole, and one that does not exist is named', () => {
+    const { out, ops } = script(['canvas(1280,720,"#fff",2)', 'n=[]', 'n+=circ("petal",300,300,40,"#f00")', 'n+=face("smile",300,300,40)', 'n+=label("tag","HI",300,400,30,"#0f0")', 'group("flower",n)', 'group("g2",["petal2",circ("b",1,1,5,"#000")])']);
+    expect(ops.find((o) => o.groupName === 'flower')!.itemIds).toEqual(['petal', 'smile', 'tag-plate', 'tag-text']);
+    expect(out).toContain('nothing is named petal2');
+    expect(ops.find((o) => o.groupName === 'g2')!.itemIds).toEqual(['b']);
+    const bulk = script(['canvas(1280,720,"#fff",2)', 'op("create_many",itemType="circle",name="dot",properties=dict(radius=4),items=[[1,1],[9,9]])', 'group("dots",["dot-0","dot-1"])']);
+    expect(bulk.ops.find((o) => o.groupName === 'dots')!.itemIds).toEqual(['dot-0', 'dot-1']);
+  });
+  it.if(python)('a title that starts a shot is already coming in as the shot slides in', () => {
+    const { ops } = script(['canvas(1280,720,"#fff",4)', 'act(2,"#f00","up")', 'title("t","GO",640,300,200,"#fff",2.1,"slam")']);
+    const k = track(ops, 't-0');
+    expect(k.opacity![k.time!.findLastIndex((t) => t <= 2.1)]).toBeGreaterThan(0.5);
+  });
   it.if(python)('keys set on a label by its name move its plate and words together', () => {
     const { ops } = script(['canvas(1280,720,"#fff",2)', 'label("k","NOW OPEN",600,300,40,"#f00")', 'kf("k",[0,1],y=[400,300],opacity=[0,1])']);
     for (const n of ['k-plate', 'k-text']) expect(track(ops, n).y).toEqual([400, 300]);

@@ -13,6 +13,10 @@ def _r(v):
 _home = {}
 _parts = {}  # a title, label or tree by its own name: the things it is made of
 
+class _Name(str):
+    """The name of one drawn thing. Added to a list with +=, it goes in whole, not letter by letter."""
+    def __iter__(self): yield str(self)
+
 def op(type, **k):
     q = k.get('position'); n = k.get('name') or k.get('properties', {}).get('name')
     if n and q: _home[n] = tuple(q) if isinstance(q, (list, tuple)) else (q['x'], q['y'])
@@ -24,7 +28,7 @@ def canvas(w, h, bg, duration=None):
 
 def create(kind, name, x, y, **p):
     if not all(isinstance(v, (int, float)) for v in (x, y)): raise TypeError(f'{kind} "{name}": x and y must be numbers, got {x!r}, {y!r}')
-    op('create', itemType=kind, position=[x, y], properties=dict(p, name=name)); return name
+    op('create', itemType=kind, position=[x, y], properties=dict(p, name=name)); return _Name(name)
 
 def rect(name, x, y, w, h, color, **p):
     return create('rectangle', name, x, y, width=w, height=h, color=color, **p)
@@ -75,7 +79,7 @@ def path(name, pts, fill=None, stroke=None, sw=0, closed=True, smooth=None, **p)
     X, Y = [q[0] for q in pts], [q[1] for q in pts]; _home[name] = ((min(X) + max(X)) / 2, (min(Y) + max(Y)) / 2)
     smooth = bool(smooth)
     op('create', itemType='path', properties=dict(dict(segments=_pts(pts), closed=closed, smooth=smooth,
-       fillColor=fill or 'transparent', strokeColor=stroke or 'transparent', strokeWidth=sw, name=name), **p)); return name
+       fillColor=fill or 'transparent', strokeColor=stroke or 'transparent', strokeWidth=sw, name=name), **p)); return _Name(name)
 
 def kf(name, time, easing='linear', **props):
     if name in _parts and name not in _home:
@@ -96,14 +100,16 @@ def frames(duration, step=0.1):
 def morph(name, fn, T, fill=None, **p):
     F = [list(fn(t)) for t in T]
     if p.get('smooth') is None: F = _round(F, p.get('closed', True)); p['smooth'] = False
-    F = [_pts(f) for f in F]; path(name, F[0], fill, **p); kf(name, T, segments=F); return name
+    F = [_pts(f) for f in F]; path(name, F[0], fill, **p); kf(name, T, segments=F); return _Name(name)
 
 def group(name, items, pivot=None, **p):
+    items = list(dict.fromkeys(_names(items))); many = tuple(o['name'] for o in ops if o['type'] != 'create' and o.get('name')); made = {i for i in items if i in _home or (many and i.startswith(many))}; lost = [i for i in items if i not in made]
+    if lost: print(f'group "{name}": nothing is named {", ".join(lost[:4])}, so it is not in the group'); items = [i for i in items if i in made]
     if not pivot:
         H = [_home[i] for i in items if i in _home]
         if H: pivot = tuple((min(q[k] for q in H) + max(q[k] for q in H)) / 2 for k in (0, 1))
     if pivot: _home[name] = tuple(pivot)
-    op('group', itemIds=list(items), groupName=name, **({'pivot': pivot} if pivot else {}), **({'properties': p} if p else {})); return name
+    op('group', itemIds=list(items), groupName=name, **({'pivot': pivot} if pivot else {}), **({'properties': p} if p else {})); return _Name(name)
 
 def _split(p):
     """A part's options: what is seen through or blended goes on the whole part, the rest (stroke, shadow) on its main shape."""
@@ -162,7 +168,7 @@ def rays(name, x, y, r, color, n=16, turn=0, **p):
     a = math.pi / n; pt = lambda t: f'{x + r * math.cos(t):.1f} {y + r * math.sin(t):.1f}'
     create('path', name, x, y, pathData=''.join(f'M{x} {y}L{pt(2 * a * i)}L{pt(2 * a * i + a)}Z' for i in range(n)), fillColor=color, **p)
     if turn: kf(name, [0, 10], rotation=[0, turn])
-    return name
+    return _Name(name)
 
 def grain(a=12):
     """Paper or ink tooth over the whole picture, the same on every frame."""
@@ -295,6 +301,10 @@ def _move(names, f, each=0, t=0):
     """f(time since this one's start) -> dict of dx, dy, s, sx, sy, r, o; the starts are `each` apart."""
     for i, n in enumerate(_names(names)): _mv.setdefault(n, []).append((t + i * each, f))
 
+def _early(t):
+    """What comes in just as a shot starts sets off while the shot slides in, so its ground is never seen empty."""
+    return t - .25 if _acts and -.05 <= t - _acts[-1][0] < .35 else t
+
 def _back(u, k=1.9):
     u = min(1, max(0, u)) - 1; return 1 + (k + 1) * u ** 3 + k * u * u
 
@@ -310,7 +320,7 @@ def enter(names, t=0, how='pop', d=.5, each=.05, by=None):
         if how in ('pop', 'spin'): return dict(o=o, s=max(.01, _back(u)), r=0 if how == 'pop' else -120 * (1 - _out(u)))
         if how == 'grow': return dict(o=o, sy=max(.01, _back(u, 1.2)))
         return dict(o=o, **{'dy' if how in ('rise', 'drop') else 'dx': k * (1 - (_back(u, 1.4) if how != 'rise' else _out(u)))})
-    _move(names, f, each, t)
+    _move(names, f, each, _early(t))
 
 def leave(names, t, how='fade', d=.3, each=0):
     """how: fade up down left right shrink."""
@@ -423,7 +433,7 @@ def title(name, s, x, y, size, color='#ffffff', t=0, how='drop', font='Archivo B
     for n, px, py, c, col, p, i in B + N: text(n, px, py, c, size, col, **p)
     for S in (B, N):
         if not plain: 
-            for n, *_, i in S: enter(n, t + i * each, how, .55, 0)
+            enter([n for n, *_ in S], t, how, .55, each)
     _parts[name] = [n for n, *_ in B + N]; return _parts[name]
 
 def label(name, s, x, y, size, fill, color='#ffffff', t=None, how='pop', font='Poppins', tilt=0, corner=.5, pad=.7, **p):
@@ -505,7 +515,7 @@ def photo(name, file, shots, size=None, box=None):
         u = 0 if 'cut' in b or a is b else ease(a[0], b[0], t)
         if 'cut' in a and T and T[-1] < a[0] - 1e-6: T.append(round(a[0] - .001, 4)); V.append(V[-1]); T.append(a[0]); V.append(at(*a[1:4])); 
         if not T or t > T[-1] + 1e-6: T.append(t); V.append(at(*(lerp(a[m], b[m], u) for m in (1, 2, 3))))
-    kf(name, T, **{p: [round(q[p], 4) for q in V] for p in ('x', 'y', 'scale')}); return name
+    kf(name, T, **{p: [round(q[p], 4) for q in V] for p in ('x', 'y', 'scale')}); return _Name(name)
 
 def light(name, x, y, r, color='255,214,150', a=.5, **p):
     """A soft pool of light laid over what is below it. Move it with drift or sway."""
