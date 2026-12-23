@@ -71,7 +71,7 @@ npx skills add pinepaper/mcp-server
 
 ## 1.6.0 के बाद क्या नया है (1.7.5+ तक)
 
-- **ओपन MIT Agent Skills और स्लिम टूलकिट**: डिफ़ॉल्ट `minimal` (~20 टूल) और `lane` (8 टूल) प्रोफ़ाइल `tools/list` स्कीमा टोकन को 95.7% तक कम करते हैं, और 18 MIT-लाइसेंस `skills/<name>/SKILL.md` बंडलों के साथ मिलकर `pinepaper_set_toolkit` के ज़रिए ऑन-डिमांड लोडिंग देते हैं। डेप्रिकेटेड `verbose` वायर मोड अब `compact` पर मैप होता है (विस्तृत दस्तावेज़ `pinepaper_tool_guide` से लोड होते हैं)।
+- **ओपन MIT Agent Skills और स्लिम टूलकिट**: डिफ़ॉल्ट `draw` (2 टूल), `minimal` (~20 टूल) और `lane` (8 टूल) प्रोफ़ाइल `tools/list` स्कीमा टोकन को 95.7% तक कम करते हैं, और 18 MIT-लाइसेंस `skills/<name>/SKILL.md` बंडलों के साथ मिलकर `pinepaper_set_toolkit` के ज़रिए ऑन-डिमांड लोडिंग देते हैं। डेप्रिकेटेड `verbose` वायर मोड अब `compact` पर मैप होता है (विस्तृत दस्तावेज़ `pinepaper_tool_guide` से लोड होते हैं)।
 - **वार्म ब्राउज़र डेमॉन और तेज़ `/render/index.html` हार्नेस**: CLI रेंडर (`--warm`, `browser daemon start/stop`) के बीच एक स्थायी हेडलेस Chrome प्रोसेस का पुनः उपयोग होता है, जिससे सीन स्टार्टअप ~6 गुना तेज़ होता है।
 - **सिनेमा-ग्रेड एनकोडर और 10-बिट GPU पाइपलाइन**: वैकल्पिक FFmpeg (`PINEPAPER_ALLOW_FFMPEG=1`) में `--encoder x264`, `x265`, और वास्तविक एंड-टू-एंड 10-बिट `x265-10bit --bit-depth 10` (`RGBA16F` -> `yuv420p10le`, BT.709), GPU लीनियर-लाइट मोशन ब्लर (`motionBlur: "auto"`), ग्रेडिएंट डिथरिंग, डीबैंडिंग और VP9 अल्फ़ा WebM शामिल हैं।
 - **World3D, कैरेक्टर रिग, LaTeX और रिव्यू**: PBR लाइटिंग/IBL, इंस्टैंस्ड क्यूब फ़ील्ड्स, `pinepaper_stick` आर्टिकुलेटेड चाल और भाव, नेटिव LaTeX (`pinepaper_equation`), साशिको/बुनाई क्राफ्ट टूल, ब्रांड किट, UI किट और WCAG कंट्रास्ट/फ़्लैश ऑडिट जोड़े गए हैं।

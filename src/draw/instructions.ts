@@ -8,7 +8,7 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
   pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video. Replies with a sheet of frames.',
-  pinepaper_set_toolkit: 'Load other PinePaper tools, only when asked for editable items, templates or sound: {toolkit:"agent"}.',
+  pinepaper_set_toolkit: 'Only when asked for something other than a video: a still, SVG, PDF, diagram, map, editable scene, template or sound. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
@@ -16,7 +16,7 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
     properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' } },
     required: ['width', 'height', 'duration'],
   },
-  pinepaper_set_toolkit: { type: 'object', properties: { toolkit: { type: 'string' } } },
+  pinepaper_set_toolkit: { type: 'object', properties: { toolkit: { type: 'string' }, load: { type: 'array', items: { type: 'string' } } } },
 };
 
 /** Where the drawing goes: by its short name when the export folder is the working folder, else by its path. */

@@ -242,9 +242,10 @@ describe('detectToolkitFromEnvironment', () => {
     }
   });
 
-  it('defaults to minimal when not set (slim ~20-tool default; core/domain groups load on demand)', () => {
+  it('starts on draw when nothing is set, and on minimal where there is no browser to draw in', () => {
     delete process.env.PINEPAPER_TOOLKIT;
-    expect(detectToolkitFromEnvironment()).toBe('minimal');
+    expect(detectToolkitFromEnvironment(false)).toBe('draw');
+    expect(detectToolkitFromEnvironment(true)).toBe('minimal');
   });
 
   it('returns explicit value when set', () => {
@@ -252,9 +253,9 @@ describe('detectToolkitFromEnvironment', () => {
     expect(detectToolkitFromEnvironment()).toBe('full');
   });
 
-  it('returns minimal for invalid value', () => {
+  it('returns the default for an invalid value', () => {
     process.env.PINEPAPER_TOOLKIT = 'nonexistent';
-    expect(detectToolkitFromEnvironment()).toBe('minimal');
+    expect(detectToolkitFromEnvironment(false)).toBe('draw');
   });
 });
 

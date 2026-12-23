@@ -71,7 +71,7 @@ npx skills add pinepaper/mcp-server
 
 ## 自 1.6.0 以来新增功能（至 1.7.5+）
 
-- **开源 MIT Agent Skills 与精简工具集（Slim Toolkits）**：默认的 `minimal`（约 20 个工具）与 `lane`（8 个工具）配合 18 个 MIT 许可的 `skills/<name>/SKILL.md` 技能包，最高可减少 95.7% 的 `tools/list` schema token 消耗；可通过 `pinepaper_set_toolkit` 按需加载。已废弃的 `verbose` 线缆模式会映射至 `compact`（详细文档请通过 `pinepaper_tool_guide` 按需加载）。
+- **开源 MIT Agent Skills 与精简工具集（Slim Toolkits）**：默认的 `draw`（2 个工具）、`minimal`（约 20 个工具）与 `lane`（8 个工具）配合 18 个 MIT 许可的 `skills/<name>/SKILL.md` 技能包，最高可减少 95.7% 的 `tools/list` schema token 消耗；可通过 `pinepaper_set_toolkit` 按需加载。已废弃的 `verbose` 线缆模式会映射至 `compact`（详细文档请通过 `pinepaper_tool_guide` 按需加载）。
 - **常驻浏览器守护进程与高速 `/render/index.html` 渲染器**：在多次 CLI 渲染之间复用单个持久化无头 Chrome 进程（`--warm`、`browser daemon start/stop`），场景启动速度提升约 6 倍。
 - **电影级编码器与 10 位 GPU 管线**：按需启用的 FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）支持 `--encoder x264`、`x265` 以及端到端真 10 位 `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`，BT.709）、GPU 线性光运动模糊（`motionBlur: "auto"`）、渐变抖动（Dithering）、去色带（Debanding）与 VP9 带透明通道 WebM。
 - **World3D、角色骨骼、LaTeX 与自动审校**：新增 PBR 光照/IBL、实例化立方体阵列、`pinepaper_stick` 关节步态与表情、原生 LaTeX（`pinepaper_equation`）、刺子绣/编织工艺工具、品牌套件（Brand Kits）、UI 套件与 WCAG 对比度/光敏闪烁审核。

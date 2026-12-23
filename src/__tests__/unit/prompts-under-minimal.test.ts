@@ -1,5 +1,5 @@
 /**
- * A prompt is a request the user picks from a menu. The server's session starts on the slim `minimal` tool list, so a prompt that
+ * A prompt is a request the user picks from a menu. The server's session starts on the short `draw` tool list, so a prompt that
  * names a tool outside it has to say how to load it, or its first step cannot be taken (the same rule the skills keep).
  */
 import { describe, expect, it } from 'bun:test';

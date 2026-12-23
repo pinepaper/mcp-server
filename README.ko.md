@@ -71,7 +71,7 @@ AI에게 다음과 같이 요청해 보세요:
 
 ## 1.6.0 이후 새로운 기능 (1.7.5+ 기준)
 
-- **오픈 MIT Agent Skills 및 슬림 툴킷**: 기본 `minimal`(약 20개 툴) 및 `lane`(8개 툴) 프리셋이 `tools/list` 스키마 토큰을 최대 95.7% 절감하며, 18개의 MIT 라이선스 `skills/<name>/SKILL.md` 번들과 결합해 `pinepaper_set_toolkit`으로 온디맨드 로딩을 지원합니다. 지원 중단된 `verbose` 와이어 모드는 `compact`로 매핑됩니다(상세 문서는 `pinepaper_tool_guide`로 로드).
+- **오픈 MIT Agent Skills 및 슬림 툴킷**: 기본 `draw`(2개 툴), `minimal`(약 20개 툴) 및 `lane`(8개 툴) 프리셋이 `tools/list` 스키마 토큰을 최대 95.7% 절감하며, 18개의 MIT 라이선스 `skills/<name>/SKILL.md` 번들과 결합해 `pinepaper_set_toolkit`으로 온디맨드 로딩을 지원합니다. 지원 중단된 `verbose` 와이어 모드는 `compact`로 매핑됩니다(상세 문서는 `pinepaper_tool_guide`로 로드).
 - **상주 브라우저 데몬 및 고속 `/render/index.html` 하네스**: CLI 렌더링(`--warm`, `browser daemon start/stop`) 간 단일 영구 헤드리스 Chrome 프로세스를 재사용해 씬 부팅 속도가 약 6배 빨라졌습니다.
 - **시네마급 인코더 및 10비트 GPU 파이프라인**: 옵트인 FFmpeg(`PINEPAPER_ALLOW_FFMPEG=1`)가 `--encoder x264`, `x265`, 엔드투엔드 10비트 `x265-10bit --bit-depth 10`(`RGBA16F` -> `yuv420p10le`, BT.709), GPU 리니어 라이트 모션 블러(`motionBlur: "auto"`), 그라데이션 디더링, 디밴딩(Debanding), VP9 알파 WebM을 지원합니다.
 - **World3D, 캐릭터 리그, LaTeX 및 디자인 리뷰**: PBR 조명 / IBL, 인스턴스 큐브 필드, `pinepaper_stick` 관절 보행 및 표정 애니메이션, 네이티브 LaTeX(`pinepaper_equation`), 사시코 / 직조 공예 툴, 브랜드 키트, UI 키트, WCAG 명도비 / 깜빡임 감사가 추가되었습니다.

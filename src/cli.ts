@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     const transport = new StdioServerTransport();
 
     const modeDisplay = executionMode || env('PINEPAPER_EXECUTION_MODE') || 'puppeteer';
-    const toolkitDisplay = toolkit || detectToolkitFromEnvironment();
+    const toolkitDisplay = toolkit || detectToolkitFromEnvironment(modeDisplay === 'code');
     const rawVerbosity = (verbosity || env('PINEPAPER_VERBOSITY') || env('PINEPAPER_TOOL_VERBOSITY') || 'compact') as ToolVerbosity;
     const verbosityDisplay = normalizeWireVerbosity(rawVerbosity).verbosity;
     const toolCount = getToolsForToolkit(getToolsForVerbosity(verbosityDisplay), toolkitDisplay as ToolkitProfile).length;

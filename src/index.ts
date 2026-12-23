@@ -5879,7 +5879,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
     console.error('[PinePaper] verbosity="verbose" is deprecated for tools/list and mapped to "compact" (use pinepaper_tool_guide or skill://<name>/SKILL.md for detailed docs).');
   }
   let effectiveVerbosity: ToolVerbosity = initialVerbosity.verbosity;
-  let effectiveToolkit: ToolkitProfile = options.toolkit || detectToolkitFromEnvironment();
+  let effectiveToolkit: ToolkitProfile = options.toolkit
+    || detectToolkitFromEnvironment(options.browserMode === false || (options.executionMode ?? getExecutionMode()) === 'code');
 
   /** Compute the current filtered tools list (sub-ms, called per tools/list request). */
   // Groups or tools loaded on top of the profile this session (pinepaper_set_toolkit {load}).
@@ -6084,6 +6085,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
         const { SetToolkitInputSchema } = await import('./types/schemas.js');
         const input = SetToolkitInputSchema.parse(args);
         const before = new Set(getEffectiveTools().map((t) => t.name));
+        const drawingOnly = effectiveToolkit === 'draw' && loaded.size === 0;
 
         let changed = false;
         if (input.toolkit && input.toolkit !== effectiveToolkit) {
@@ -6129,7 +6131,9 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
               + verbosityDeprecatedNote
               + (loaded.size ? `\nLoaded: ${[...loaded].join(', ')}` : '')
               + (added.length ? `\nNow listed: ${added.join(', ')}` : '')
-              + (already.length ? `\nAlready listed: ${already.join(', ')}` : ''),
+              + (already.length ? `\nAlready listed: ${already.join(', ')}` : '')
+              // The client read the drawing set's instructions at the start. These tools have their own, and now is when they are needed.
+              + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit)}` : ''),
           }],
         };
       }

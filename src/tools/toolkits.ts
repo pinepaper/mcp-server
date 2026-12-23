@@ -18,7 +18,9 @@ export type ToolkitProfile = 'core' | 'full' | 'agent' | 'diagram' | 'map' | 'fo
 export const TOOLKIT_PROFILES_LIST: ToolkitProfile[] = ['core', 'full', 'agent', 'diagram', 'map', 'font', 'minimal', 'lane', 'edit', 'starter', 'direct', 'draw'];
 
 /** The profile a session starts on when nothing chooses one. */
-export const DEFAULT_TOOLKIT: ToolkitProfile = 'minimal';
+export const DEFAULT_TOOLKIT: ToolkitProfile = 'draw';
+/** Where a session starts when there is no browser to draw in (PINEPAPER_EXECUTION_MODE=code): a drawing cannot run there. */
+export const CODE_MODE_TOOLKIT: ToolkitProfile = 'minimal';
 
 /**
  * Cloud-only tools that require a PinePaper Cloud API key (`PINEPAPER_API_KEY`).
@@ -523,6 +525,12 @@ export function unknownLoadNames(load: readonly string[], allToolNames: Readonly
  * listed too. Cached per tools array, so a tools/list costs the closure once.
  */
 export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[] = []): T[] {
+  // A session that starts on `draw` and loads something wants the scene tools those work with, so the minimal set comes along:
+  // a skill or a prompt that says only what to load finds the batch and the export listed too.
+  if (profile === 'draw' && load.length) {
+    const scene = getToolsForToolkit(tools, 'minimal', load), listed = new Set(scene.map((t) => t.name));
+    return [...toolsForProfile(tools, 'draw', []).filter((t) => !listed.has(t.name)), ...scene];
+  }
   let picked = toolsForProfile(tools, profile, load);
   // Hide cloud-only tools unless PINEPAPER_API_KEY (or PINEPAPER_SHOW_CLOUD_TOOLS=1) is set.
   if (!cloudToolsVisible()) {
@@ -554,10 +562,10 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
   }
 
   if (profile === 'draw') {
-    const names = new Set<string>(DRAW_TOOL_NAMES), extra = load.length ? loadedNames(load) : new Set<string>();
-    return tools.filter((t) => names.has(t.name) || extra.has(t.name)).map((t) => {
+    const names = new Set<string>(DRAW_TOOL_NAMES);
+    return tools.filter((t) => names.has(t.name)).map((t) => {
       const name = t.name as (typeof DRAW_TOOL_NAMES)[number];
-      return names.has(t.name) ? { ...t, description: DRAW_DESCRIPTIONS[name], inputSchema: DRAW_SCHEMAS[name] } : t;
+      return { ...t, description: DRAW_DESCRIPTIONS[name], inputSchema: DRAW_SCHEMAS[name] };
     });
   }
 
@@ -605,12 +613,13 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
   return tools.filter(tool => allowed.has(tool.name));
 }
 
-export function detectToolkitFromEnvironment(): ToolkitProfile {
+/** The profile the environment names, else the default for how this server runs: `codeOnly` has no browser to draw in. */
+export function detectToolkitFromEnvironment(codeOnly = env('PINEPAPER_EXECUTION_MODE') === 'code'): ToolkitProfile {
   const value = env('PINEPAPER_TOOLKIT');
   if (value && TOOLKIT_PROFILES_LIST.includes(value as ToolkitProfile)) {
     return value as ToolkitProfile;
   }
-  return DEFAULT_TOOLKIT;
+  return codeOnly ? CODE_MODE_TOOLKIT : DEFAULT_TOOLKIT;
 }
 
 /** Returns true if PINEPAPER_TOOLKIT was explicitly set in the environment. */

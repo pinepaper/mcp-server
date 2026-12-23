@@ -11,7 +11,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_TOOLKIT, getToolsForToolkit } from '../../tools/toolkits.js';
+import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { LANE_TOOLS } from '../../tools/lane.js';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -47,9 +47,8 @@ function parseCodeModeJs(res: { isError?: boolean; content: Array<{ type: string
   return m![1];
 }
 
-describe('Track 1: slim minimal default & lane parity', () => {
-  it('uses minimal as DEFAULT_TOOLKIT while lane exposes pattern + 9-way anchors', () => {
-    expect(DEFAULT_TOOLKIT).toBe('minimal');
+describe('Track 1: lane parity', () => {
+  it('lane exposes pattern + 9-way anchors', () => {
     const laneNames = getToolsForToolkit(PINEPAPER_TOOLS as never, 'lane').map((t) => t.name);
     expect(laneNames).toContain('pinepaper_pattern');
     expect(laneNames).toContain('pinepaper_agent_batch_execute');

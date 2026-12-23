@@ -9,11 +9,11 @@ metadata:
 ---
 
 # PinePaper Motion Graphics Batch
-- Optional extra tools: `pinepaper_set_toolkit` (`load: ["pinepaper_execute_generator", "pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_camera_animate", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
+- `pinepaper_set_toolkit` (`toolkit: "minimal"`, extras `load: ["pinepaper_execute_generator", "pinepaper_keyframe_animate", "pinepaper_stagger", "pinepaper_camera_animate", "pinepaper_apply_effect", "pinepaper_capture_frames"]`).
 - Layout: `anchor: "top-left"` (etc.) aligns edges; `justification: "left"` aligns text; `pivot: "top"|"bottom"|"left"|"right"|[dx,dy]` sets rotation hinge.
 - Styling: `#rrggbb`, `linear(deg,#a,#b)`, `radial(ellipse closest-side at 50% 40%,#a,transparent)`, `blendMode`, `shadowBlur`/`shadowColor`/`shadowOffset`, `dashArray`/`dashOffset`/`trimStart`/`trimEnd`, curved `pathData`/`segments+smooth`, bundled offline fonts (`Inter`, `Roboto`, `Roboto Mono`, `Oswald`, `Noto Serif`, handwriting faces) + `letterSpacing`.
 - Media & surfaces: `import_image` (png/jpg/webp/gif), `import_svg`, `import_video` (mp4/webm/mov); optional `shader` items include transparent optical `caustics` (`blendMode: "screen"`, `behind: false`) and surface shaders (`water|pond|lake|ocean|liquid|liquid_metal|heatmap|gem_smoke|room|light_cone`).
 - Whole picture: `scene` op (see `pinepaper_tool_guide`).
 - Motion: `timeline` `x`/`y` are **offsets from rest** (`0`=rest); `keyframe_animate` and `time_expression` use **absolute** canvas coords; `segments` keyframes morph curves/cloth/ribbons. Parts that move together are relations: `link` (`from`, `to`, `length`, `thickness`) joins two items with a bar (`[18,190]` + `screen`: a following spotlight), `maintains_distance` to each neighbour makes a hinge, `is_midpoint_of`/`lies_on_line` (`other`). Also `time_expression`, `attached_to` (`inherit_rotation`, `angleOffset`), `points_at`, `ribbon_trail` (`minSpeed`, `fadeRate`), `path_wave`, `orbits`, `follows`, `camera_animates`.
 - Composition & motion: add text only when the brief asks; soften light, shadow and distant planes (`add_filter` `blur`). Layer back-to-front (backdrop → connectors/moving indicators → opaque containers/cards → foreground text); keep motion going throughout; keep lead subjects prominent and grounded (no unintended clipping).
-- Author rich or repetitive graphics via `operationsFile` or `create_many`+`timeline` instead of stripping detail in inline JSON; inspect exported frames and fix any overlap, contrast, or static-frame defect.
+- Author rich or repetitive graphics via `operationsFile` or `create_many`+`timeline` over stripped inline JSON; inspect exported frames and fix any overlap, contrast, or static-frame defect.

@@ -14,7 +14,7 @@ metadata:
 - High-volume autonomous runs and tight context budgets requiring crisp, zero-bloat motion scenes.
 
 ## Workflow & Contract
-1. Use `minimal`, `lane`, or opt-in `direct` (`pinepaper_set_toolkit` with `load: ["map"]` adds extra groups such as `map`, `diagram`, `character`).
+1. Switch to `minimal` or `lane`, or start with `direct` (`pinepaper_set_toolkit` with `load: ["map"]` adds extra groups such as `map`, `diagram`, `character`).
 2. Read `skill://<name>/SKILL.md` only for the subsystem you need.
 3. Execute batches via `pinepaper_agent_batch_execute` using inline `operations` or `operationsFile` (optionally with `clearCanvas` and `export` in the same call).
 4. Coordinate contract: `keyframe_animate` and `time_expression` use **absolute** canvas center coordinates; `timeline` `x`/`y` are **offsets from rest** (`0` = created position). `create_many` names items 0-based (`name-0`, `name-1`, ...). `time_expression` takes `{ property, expression }` for `x|y|rotation|opacity|scale|scaleX|scaleY|strokeWidth|trimEnd`.

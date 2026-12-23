@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatOf, gather, picturesNamed, readDrawing } from '../../draw/draw.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createServer } from '../../index.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_REPORT_CODE, FRAME_PAGE, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
@@ -31,6 +34,47 @@ describe('the draw tool set', () => {
   it('documents every helper it ships, and ships every helper it documents', () => {
     const doc = drawInstructions();
     for (const n of KIT_NAMES) { expect(doc).toContain(n); expect(KIT_SOURCE).toContain(`const ${n} =`); }
+  });
+});
+
+describe('starting on the draw tool set', () => {
+  const connect = async (options: Record<string, unknown>) => {
+    const server = await createServer(options as never);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    const client = new Client({ name: 'draw-default', version: '1.0.0' });
+    await client.connect(b);
+    const names = async () => (await client.listTools()).tools.map((t) => t.name);
+    const set = async (args: Record<string, unknown>) => ((await client.callTool({ name: 'pinepaper_set_toolkit', arguments: args })).content as { text: string }[])[0]!.text;
+    return { client, names, set };
+  };
+  const was = process.env.PINEPAPER_TOOLKIT;
+  beforeEach(() => { delete process.env.PINEPAPER_TOOLKIT; });
+  afterEach(() => { if (was === undefined) delete process.env.PINEPAPER_TOOLKIT; else process.env.PINEPAPER_TOOLKIT = was; });
+
+  it('is where a session starts, except where there is no browser to draw in', async () => {
+    const live = await connect({ browserMode: true, executionMode: 'puppeteer' });
+    expect((await live.names()).sort()).toEqual(['pinepaper_draw', 'pinepaper_set_toolkit']);
+    expect(live.client.getInstructions()).toBe(drawInstructions());
+    const code = await connect({ browserMode: false, executionMode: 'code' });
+    expect(await code.names()).not.toContain('pinepaper_draw');
+    expect(await code.names()).toContain('pinepaper_agent_batch_execute');
+  });
+
+  it('hands over the instructions of the tools a session moves to, once', async () => {
+    const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
+    expect(await s.set({ toolkit: 'minimal' })).toContain(serverInstructions('minimal'));
+    expect((await s.names()).sort()).toEqual(getToolsForToolkit(PINEPAPER_TOOLS, 'minimal').map((t) => t.name).sort());
+    expect(await s.set({ toolkit: 'lane' })).not.toContain(serverInstructions('lane'));
+    expect(await s.set({ toolkit: 'draw' })).toContain('Toolkit: draw');
+  });
+
+  it('brings the scene tools along when a group is loaded, each listed once', async () => {
+    const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
+    expect(await s.set({ load: ['map'] })).toContain(serverInstructions('minimal'));
+    const names = await s.names();
+    for (const n of ['pinepaper_draw', 'pinepaper_map', 'pinepaper_agent_batch_execute', 'pinepaper_agent_export']) expect(names).toContain(n);
+    expect(new Set(names).size).toBe(names.length);
   });
 });
 
