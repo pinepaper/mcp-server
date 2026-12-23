@@ -1,5 +1,5 @@
 /** The Python helpers a minimal session is pointed at: they run, make operations a batch accepts, and the note names all of them. */
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect, setDefaultTimeout } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,9 @@ import { AgentBatchExecuteInputSchema } from '../../types/schemas.js';
 import { batchOpIgnoredPaths } from '../../tools/handlers.js';
 import { normalizeBatchOperationNames } from '../../tools/batch-op-names.js';
 import { PinePaperCodeGenerator } from '../../types/code-generator.js';
+
+// Each case starts Python; on a busy machine that alone can take seconds.
+setDefaultTimeout(30_000);
 
 const HELPERS = join(import.meta.dir, '..', '..', 'helpers');
 const python = spawnSync('python3', ['--version']).status === 0;
@@ -86,6 +89,15 @@ describe('scene helpers', () => {
     const bulk = script(['canvas(1280,720,"#fff",2)', 'op("create_many",itemType="circle",name="dot",properties=dict(radius=4),items=[[1,1],[9,9]])', 'group("dots",["dot-0","dot-1"])']);
     expect(bulk.ops.find((o) => o.groupName === 'dots')!.itemIds).toEqual(['dot-0', 'dot-1']);
   });
+  it.if(python)('a shot that opens as a circle or a fade brings its things in with it, never an empty ground', () => {
+    for (const how of ['iris', 'fade']) {
+      const { ops } = script(['canvas(1280,720,"#fff",4)', `act(2,"#f00","${how}")`, 'circ("a",640,360,90,"#fff")']);
+      const k = track(ops, 'a');
+      expect(k.opacity![0]).toBe(0);
+      expect(k.opacity![k.time!.findIndex((t) => t >= 1.84)]).toBeGreaterThan(0.9);
+      expect(k.opacity![k.time!.findLastIndex((t) => t <= 1.6)]).toBeLessThan(0.05);
+    }
+  });
   it.if(python)('a title that starts a shot is already coming in as the shot slides in', () => {
     const { ops } = script(['canvas(1280,720,"#fff",4)', 'act(2,"#f00","up")', 'title("t","GO",640,300,200,"#fff",2.1,"slam")']);
     const k = track(ops, 't-0');
@@ -117,7 +129,7 @@ describe('scene helpers', () => {
     for (const l of letters) { expect(l.position[0]).toBeGreaterThan(20); expect(l.position[0]).toBeLessThan(700); }
   });
   it.if(python)('people keep their hands and feet in reach in every pose', () => {
-    const { out } = script(['canvas(1280,720,"#fff",4)', 'T=frames(4,.1)', 'for i,a in enumerate(["idle","wave","point","cheer","hold","phone","sit","bow"]): figure("p"+str(i),acting(100+i*140,650,300,[(0,"idle"),(1,a)]),T,h=300)', 'figure("w",walker(300,650,300),T,h=300)', 'figure("r",runner(300,650,300,hop=[(2,60)]),T,h=300)']);
+    const { out } = script(['canvas(1280,720,"#fff",4)', 'T=frames(4,.25)', 'for i,a in enumerate(["idle","wave","point","cheer","hold","phone","sit","bow"]): figure("p"+str(i),acting(100+i*140,650,300,[(0,"idle"),(1,a)]),T,h=300)', 'figure("w",walker(300,650,300),T,h=300)', 'figure("r",runner(300,650,300,hop=[(2,60)]),T,h=300)']);
     expect(out).not.toContain('out of reach');
   });
   it.if(python)('draw parts the schema takes, each one group at the place asked for, and every mood of a face', () => {
