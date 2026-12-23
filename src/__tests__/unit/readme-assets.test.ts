@@ -61,15 +61,24 @@ describe('README images', () => {
   it('the hero every localized README shows is one of the shipped assets', () => {
     // Every README opens with the brand lockup (light; the dark variant is a
     // <picture> source). The eight localized ones then show assets/hero.svg;
-    // the English one shows edit-whenever.svg first and hero.svg further
-    // down. All of them must travel with the package.
+    // the English one shows its example films, which are
+    // fetched from the repository, and hero.svg further down. All of them must travel with the package.
     for (const f of READMES) {
       expect({ file: f, first: localImages(f)[0] }).toEqual({ file: f, first: 'assets/brand/pinepaper-lockup-horizontal.svg' });
     }
     for (const f of READMES.filter((r) => r !== 'README.md')) {
       expect({ file: f, hero: localImages(f)[1] }).toEqual({ file: f, hero: 'assets/hero.svg' });
     }
-    expect(localImages('README.md')[1]).toBe('assets/edit-whenever.svg');
     expect(localImages('README.md')).toContain('assets/hero.svg');
+  });
+
+  it('every example it fetches from the repository is there, with the drawing that made it', () => {
+    const text = readFileSync(join(ROOT, 'README.md'), 'utf-8');
+    const gifs = [...text.matchAll(/raw\.githubusercontent\.com\/pinepaper\/mcp-server\/main\/([^"\s)]+)/g)].map((m) => m[1]!);
+    expect(gifs.length).toBeGreaterThan(3);
+    for (const g of gifs) {
+      expect(existsSync(join(ROOT, g)), g).toBe(true);
+      expect(existsSync(join(ROOT, g.replace(/\.gif$/, '.draw.js'))), g).toBe(true);
+    }
   });
 });

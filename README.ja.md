@@ -86,6 +86,6 @@ AI に次のように指示してみてください：
 
 ## 詳細情報
 
-全 189 ツールのリファレンス、ツールキットのトークンガイド、振る舞い関係カタログについては [English README](README.md) をご覧ください。エージェントのワークフローには `pinepaper://docs/agent-guide` または `skills/` を参照してください。
+全 189 ツールのリファレンス、ツールキットのトークンガイド、振る舞い関係カタログについては [English reference](docs/REFERENCE.md) をご覧ください。エージェントのワークフローには `pinepaper://docs/agent-guide` または `skills/` を参照してください。
 
 MIT ライセンス · [pinepaper.studio](https://pinepaper.studio)

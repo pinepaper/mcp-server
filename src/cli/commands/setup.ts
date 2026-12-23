@@ -28,7 +28,7 @@ USAGE:
 
 OPTIONS:
   --mode <mode>           Execution mode: puppeteer (default) or code
-  --toolkit <profile>     Toolkit profile (${TOOLKIT_PROFILES_LIST.join('|')}; default: minimal (~20 tools, loads more on demand); pass lane for 8-tool scripted scenes or core/agent for more)
+  --toolkit <profile>     Toolkit profile (${TOOLKIT_PROFILES_LIST.join('|')}; default: draw (films a drawing, loads more on demand); pass minimal for editable scenes, lane for 8-tool scripted scenes or core/agent for more)
   --allow-code            Include PINEPAPER_ALLOW_CODE=1 in generated env
   --allow-local-files     Include PINEPAPER_ALLOW_LOCAL_FILES=1 in generated env
   --allow-ffmpeg          Include PINEPAPER_ALLOW_FFMPEG=1 in generated env (uses your own ffmpeg/ffprobe on PATH)

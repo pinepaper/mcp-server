@@ -86,6 +86,6 @@ Experimente pedir à sua IA:
 
 ## Saiba mais
 
-Consulte o [English README](README.md) para a referência completa de **189 ferramentas**, guia de tokens dos toolkits e catálogo de relações. Leia `pinepaper://docs/agent-guide` ou `skills/` para fluxos de trabalho com agentes.
+Consulte o [English reference](docs/REFERENCE.md) para a referência completa de **189 ferramentas**, guia de tokens dos toolkits e catálogo de relações. Leia `pinepaper://docs/agent-guide` ou `skills/` para fluxos de trabalho com agentes.
 
 Licença MIT · [pinepaper.studio](https://pinepaper.studio)

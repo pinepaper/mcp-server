@@ -86,6 +86,6 @@ Fragen Sie Ihre KI zum Beispiel:
 
 ## Weitere Informationen
 
-In der [English README](README.md) finden Sie die vollständige Referenz aller **189 Tools**, den Toolkit-Token-Leitfaden und den Verhaltensrelationen-Katalog. Lesen Sie `pinepaper://docs/agent-guide` oder `skills/` für Agenten-Workflows.
+In der [English reference](docs/REFERENCE.md) finden Sie die vollständige Referenz aller **189 Tools**, den Toolkit-Token-Leitfaden und den Verhaltensrelationen-Katalog. Lesen Sie `pinepaper://docs/agent-guide` oder `skills/` für Agenten-Workflows.
 
 MIT-Lizenz · [pinepaper.studio](https://pinepaper.studio)

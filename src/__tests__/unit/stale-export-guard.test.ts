@@ -277,7 +277,7 @@ describe('every rendering tool is guarded (table-driven over RENDERING_TOOLS its
 describe('the environment variable and the README', () => {
   it('is on the list of variables the server reads, and documented', () => {
     expect(ENV_VARS).toContain('PINEPAPER_STALE_EXPORT');
-    const readme = readFileSync(join(import.meta.dir, '..', '..', '..', 'README.md'), 'utf8');
+    const readme = readFileSync(join(import.meta.dir, '..', '..', '..', 'docs', 'REFERENCE.md'), 'utf8');
     expect(readme).toContain('PINEPAPER_STALE_EXPORT');
     expect(readme).toContain('allowStaleBuild');
   });

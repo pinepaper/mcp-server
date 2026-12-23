@@ -201,7 +201,7 @@ export const RESOURCES = [
   {
     uri: 'pinepaper://docs/readme',
     name: '📖 README (English)',
-    description: 'The full server README — install, toolkits, tool reference, animated-SVG showcase. Language variants: pinepaper://docs/readme/{zh-CN|ja|ko|es|pt-BR|fr|de|hi}.',
+    description: 'The server README: install, first prompts, what a computer needs, local or Cloud. Every tool and setting: docs/REFERENCE.md in the repository. Language variants: pinepaper://docs/readme/{zh-CN|ja|ko|es|pt-BR|fr|de|hi}.',
     mimeType: 'text/markdown',
   },
   ...['zh-CN', 'ja', 'ko', 'es', 'pt-BR', 'fr', 'de', 'hi'].map((lang) => ({

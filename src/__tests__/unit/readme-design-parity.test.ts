@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listSystems, listEasings, listStyles } from '../../design/design-systems.js';
 
-const README = readFileSync(join(import.meta.dir, '..', '..', '..', 'README.md'), 'utf-8');
+const README = readFileSync(join(import.meta.dir, '..', '..', '..', 'CHANGELOG.md'), 'utf-8');
 
 /** Written-out numbers, because the note reads as prose rather than a table. */
 const WORDS: Record<number, string> = {

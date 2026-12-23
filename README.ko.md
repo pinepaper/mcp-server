@@ -86,6 +86,6 @@ AI에게 다음과 같이 요청해 보세요:
 
 ## 더 보기
 
-전체 189개 툴 레퍼런스, 툴킷 토큰 가이드, 동작 관계 카탈로그는 [English README](README.md)를 참고하세요. 에이전트 워크플로우에는 `pinepaper://docs/agent-guide` 또는 `skills/`를 읽어보세요.
+전체 189개 툴 레퍼런스, 툴킷 토큰 가이드, 동작 관계 카탈로그는 [English reference](docs/REFERENCE.md)를 참고하세요. 에이전트 워크플로우에는 `pinepaper://docs/agent-guide` 또는 `skills/`를 읽어보세요.
 
 MIT 라이선스 · [pinepaper.studio](https://pinepaper.studio)
