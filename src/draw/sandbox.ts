@@ -15,6 +15,8 @@ import { KIT_NAMES, KIT_SOURCE } from './kit.js';
 export const DRAW_HOOK_ID = 'pinepaper_draw';
 /** How long one frame may take before the drawing is ended. */
 export const FRAME_LIMIT_MS = 5000;
+/** How long one SVG picture may take to decode before failing. */
+export const SVG_LIMIT_MS = 5000;
 /** How long reading the drawing in and trying its thirteen moments may take together. */
 export const START_LIMIT_MS = 100_000;
 
@@ -179,7 +181,12 @@ export function installDrawingCode(spec: DrawSpec): string {
   // An SVG shown as an <img> runs no script and asks for no file. Its long side is ${SVG_LONG_SIDE} px or more, so it stays sharp when drawn large.
   const pixels = async (p) => {
     const img = new Image();
-    await new Promise((r, no) => { img.onload = r; img.onerror = () => no(new Error('"' + p.name + '" could not be read as a picture')); img.src = 'data:image/svg+xml;base64,' + p.bytes; });
+    await new Promise((r, no) => {
+      const timer = setTimeout(() => { img.onload = img.onerror = null; img.src = ''; no(new Error('"' + p.name + '" took over ' + ${SVG_LIMIT_MS} / 1000 + ' s to read as a picture')); }, ${SVG_LIMIT_MS});
+      img.onload = () => { clearTimeout(timer); r(); };
+      img.onerror = () => { clearTimeout(timer); no(new Error('"' + p.name + '" could not be read as a picture')); };
+      img.src = 'data:image/svg+xml;base64,' + p.bytes;
+    });
     const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(4096 / Math.max(w, h), Math.max(1, ${SVG_LONG_SIDE} / Math.max(w, h)));
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
