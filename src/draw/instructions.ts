@@ -8,7 +8,7 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
   pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video. Replies with a sheet of frames. Words or colours of a film made before: {from:"output.mp4", change:{"old":"new"}, output:"new.mp4"}; from alone lists them.',
-  pinepaper_set_toolkit: 'Only when asked for something other than a video: a still, SVG, PDF, diagram, map, editable scene, template or sound; or a video in a 3D landscape with a camera and models, {load:["pinepaper_world3d"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
+  pinepaper_set_toolkit: 'Only when asked for something other than a video: a still, SVG, PDF, diagram, map, editable scene, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {

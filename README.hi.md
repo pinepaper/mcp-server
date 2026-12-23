@@ -86,6 +86,6 @@ npx skills add pinepaper/mcp-server
 
 ## और जानें
 
-सभी **189 टूल** के पूर्ण संदर्भ, टूलकिट टोकन गाइड और रिलेशन कैटलॉग के लिए [English README](README.md) देखें। एजेंट वर्कफ़्लो के लिए `pinepaper://docs/agent-guide` या `skills/` पढ़ें।
+सभी **189 टूल** के पूर्ण संदर्भ, टूलकिट टोकन गाइड और रिलेशन कैटलॉग के लिए [English reference](docs/REFERENCE.md) देखें। एजेंट वर्कफ़्लो के लिए `pinepaper://docs/agent-guide` या `skills/` पढ़ें।
 
 MIT लाइसेंस · [pinepaper.studio](https://pinepaper.studio)

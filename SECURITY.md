@@ -33,7 +33,7 @@ npm install @pinepaper.studio/mcp-server@latest
 
 This package is an MCP server that runs on your machine and drives PinePaper Studio in a browser page.
 
-**Executing JavaScript in the studio page is the design, not a vulnerability.** Every tool compiles to a snippet that runs against your canvas, and `pinepaper_execute_custom_code` runs a snippet the agent writes. The README's [security section](README.md#security-yes-it-executes-code) explains what runs where, and how `code` mode avoids executing anything.
+**Executing JavaScript in the studio page is the design, not a vulnerability.** Every tool compiles to a snippet that runs against your canvas, and `pinepaper_execute_custom_code` runs a snippet the agent writes. The README's [security section](docs/REFERENCE.md#security-yes-it-executes-code) explains what runs where, and how `code` mode avoids executing anything.
 
 Examples of what is in scope:
 

@@ -86,6 +86,6 @@ npx skills add pinepaper/mcp-server
 
 ## 更多文档
 
-请参阅 [English README](README.md) 获取完整的 189 个工具参考、工具集 token 指南与行为关系目录。在 Agent 工作流中可直接读取 `pinepaper://docs/agent-guide` 或 `skills/` 目录。
+请参阅 [English reference](docs/REFERENCE.md) 获取完整的 189 个工具参考、工具集 token 指南与行为关系目录。在 Agent 工作流中可直接读取 `pinepaper://docs/agent-guide` 或 `skills/` 目录。
 
 MIT 许可证 · [pinepaper.studio](https://pinepaper.studio)

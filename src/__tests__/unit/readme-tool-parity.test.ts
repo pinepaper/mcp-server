@@ -19,14 +19,15 @@ import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 const README = readFileSync(join(REPO_ROOT, 'README.md'), 'utf-8');
+// The full tool table is in the reference, which the README links to.
+const REFERENCE = readFileSync(join(REPO_ROOT, 'docs', 'REFERENCE.md'), 'utf-8');
 
 const TOOL_COUNT = PINEPAPER_TOOLS.length;
 const CODE_TOOL_NAMES = new Set(PINEPAPER_TOOLS.map((t) => t.name));
 
 /** Tool names listed as rows in the README's full tool table. */
 function readmeTableToolNames(): Set<string> {
-  const start = README.indexOf('All ');
-  const tableSection = start === -1 ? README : README.slice(start);
+  const tableSection = REFERENCE.slice(REFERENCE.indexOf('## Tools Reference'));
   const names = new Set<string>();
   for (const line of tableSection.split('\n')) {
     // Table rows look like: | `pinepaper_foo` | Description |
@@ -38,7 +39,7 @@ function readmeTableToolNames(): Set<string> {
 
 describe('README ↔ PINEPAPER_TOOLS parity', () => {
   it('every prose tool-count claim matches the real tool count', () => {
-    const claims = [...README.matchAll(/\b(\d{2,3})\s+tools\b/g)].map((m) => Number(m[1]));
+    const claims = [README, REFERENCE].flatMap((t) => [...t.matchAll(/\b(\d{2,3})\s+tools\b/g)]).map((m) => Number(m[1]));
     expect(claims.length).toBeGreaterThan(0); // the README must state a count somewhere
     for (const claimed of claims) {
       expect(claimed).toBe(TOOL_COUNT);
