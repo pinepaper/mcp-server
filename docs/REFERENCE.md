@@ -572,7 +572,7 @@ All 189 tools, grouped by the tag used for toolkit filtering.
 |------|-------------|
 | `pinepaper_import_motion_capture` | Import or retarget a BVH motion-capture clip |
 | `pinepaper_video_to_animation` | Copy a performance from a video or pose landmarks onto a rig |
-| `pinepaper_import_svg` | Import SVG markup |
+| `pinepaper_import_svg` | Import SVG markup. What the file has that can't be drawn (animation, arrowheads, shadows, patterns, complex masks, text on a curve) is listed under `notDrawn` |
 | `pinepaper_import_image` | Import a raster image |
 | `pinepaper_detect_objects` | Detect objects in an image (text queries, composite as nodes) |
 | `pinepaper_extract_object` | Extract a detected object |

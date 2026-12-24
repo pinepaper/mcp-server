@@ -42,6 +42,7 @@
     "check:skills": "bun scripts/sync-skills-dir.mjs --check",
     "sync:skills": "bun scripts/sync-skills-dir.mjs",
     "check:leaks": "node scripts/check-internal-leaks.mjs",
+    "verify:second-edit": "bun run build && node scripts/acceptance/second-edit.mjs",
     "verify:public:offline": "bun scripts/acceptance/public-verification-harness.ts --offline",
     "lint:errors": "eslint src --quiet",
     "sync:design": "node scripts/sync-design-systems.mjs",

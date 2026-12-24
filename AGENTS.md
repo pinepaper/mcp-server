@@ -10,6 +10,7 @@ bun test                     # Run full unit & integration test suite
 bun run typecheck            # TypeScript strict check (tsc --noEmit)
 bun run lint:errors          # ESLint check across src/
 bun run build                # Compile dist/, split long strings, vendor zod
+bun run verify:second-edit --studio <url>  # Edit, reopen and re-export checks against a real studio
 bun run prepublishOnly       # Full release gate (manifests, skills, schemas, leaks, build)
 ```
 

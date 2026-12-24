@@ -7,6 +7,7 @@
 
 import { compileChoreography } from '../tools/choreograph.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
+import { noteNotDrawn, prepareSvg } from '../utils/svg-prepare.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
@@ -5442,7 +5443,7 @@ const INLINE_REMOTE_IMAGES = `
   async function inlineRemoteImages(svgText) {
     const notes = [];
     const hrefs = [];
-    const re = /(?:xlink:)?href\\s*=\\s*("|')(https?:\\/\\/[^"']+)\\1/gi;
+    const re = /<(?:image|feImage)\\b[^<>]*?\\s(?:xlink:)?href\\s*=\\s*("|')(https?:\\/\\/[^"']+)\\1/gi;
     let m;
     while ((m = re.exec(svgText)) !== null) if (hrefs.indexOf(m[2]) === -1) hrefs.push(m[2]);
     if (hrefs.length === 0) return { svg: svgText, notes: notes };
@@ -6392,7 +6393,10 @@ ${INLINE_REMOTE_IMAGES}
     if (svgString) {
       // A root sized in em / % (icon sets) renders ~5 px: sized from the
       // viewBox instead, and the result says so (see utils/svg-size.ts).
-      const sized = normalizeSvgSize(svgString);
+      // Repaired where the importer would drop something, and what stays out is named (utils/svg-prepare.ts).
+      const prepared = prepareSvg(svgString);
+      noteNotDrawn(prepared.notDrawn);
+      const sized = normalizeSvgSize(prepared.svg);
       svgString = sized.svg;
       const sizeFix = sized.fix;
       // Escape the SVG string for embedding in code
@@ -6409,6 +6413,15 @@ const imported = _r.item;
 if (!imported) {
   throw new Error('Failed to import SVG');
 }
+// A picture inside the SVG gets its size in its load event, and the import is placed by its size: wait for the event.
+// \`loaded\` is no guide: for a picture the page has seen before it is already true, one step too early.
+await (async function (root) {
+  const pics = [];
+  (function find(it) { if (it.className === 'Raster') pics.push(it); (it.children || []).forEach(find); })(root);
+  await Promise.all(pics.map(function (r) { return new Promise(function (done) {
+    r.on('load', done); r.on('error', done); setTimeout(done, 3000);
+  }); }));
+})(imported);
 imported.position = new paper.Point(${position.x}, ${position.y});
 imported.scale(${scale});
 const itemId = app.registerItem(imported, 'svg-import', { source: 'mcp' });
@@ -6420,6 +6433,7 @@ const _tiny = _b && _b.width < 16 && _b.height < 16;
 return { success: true, itemId, changes: _r.changes, position: { x: ${position.x}, y: ${position.y} },
   size: _b ? { width: Math.round(_b.width * 10) / 10, height: Math.round(_b.height * 10) / 10 } : null,
   ${sizeFix ? `sizeFix: ${JSON.stringify(sizeFix)},` : ''}
+  ${prepared.notDrawn.length ? `notDrawn: ${jsLiteral(prepared.notDrawn)},` : ''}
   ...(_tiny ? { warning: 'the SVG came in at ' + _b.width.toFixed(1) + 'x' + _b.height.toFixed(1) + ' px — too small to see. Pass scale, or give the SVG a width / height in px.' } : {}),
   ...(_inl.notes.length ? { imageWarnings: _inl.notes } : {}) };
 })();
