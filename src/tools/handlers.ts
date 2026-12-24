@@ -71,6 +71,7 @@ import {
   OriginalCharacterInputSchema,
   LookInputSchema,
   RenderHookInputSchema,
+  DRAW_SOURCE_LIMIT,
   DrawInputSchema,
   ShaderGraphInputSchema,
   ShatterImageInputSchema,
@@ -207,10 +208,10 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { formatOf, gather, isStill, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
+import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
-import { brandOf, changeText, keptPath, keptText, madeAs, picturesNamed, usesBrand, wordsAndColours } from '../draw/source.js';
+import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, usesBrand, wordsAndColours } from '../draw/source.js';
 import { readWords, wordFaults } from '../draw/words.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
@@ -4097,6 +4098,8 @@ async function handleToolCallInner(
 
       case 'pinepaper_draw': {
         const input = DrawInputSchema.parse(args);
+        // "latest" is the film made last, unless a film has that name.
+        const films = input.from === LATEST ? await filmsKept() : [];
         const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
         const output = input.output ?? 'output.mp4';
         const format = formatOf(output);
@@ -4104,12 +4107,22 @@ async function handleToolCallInner(
         // from alone only reads: what the kept drawing says and which colours it uses.
         const listing = !!input.from && !input.change && !input.output;
         if (!listing && ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser)) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
+        if (input.from === LATEST) {
+          if (!films.length) return refuse('No film with its drawing is in the export folder yet. Draw one, or name the film in from.');
+          input.from = films[0]!;
+        }
         const drawing = await readDrawing(input);
         if ('error' in drawing) return refuse(drawing.error);
         const was = madeAs(drawing.source);
         if (listing) {
-          const holds = { success: true, from: input.from, ...was, ...wordsAndColours(drawing.source), next: 'Nothing was filmed. Call again with from, change {"old":"new"} and output.' };
-          return { content: [{ type: 'text', text: JSON.stringify(holds) }], structuredContent: holds };
+          const shown = drawingAlone(drawing.source), whole = shown.length <= DRAWING_SHOWN_LIMIT;
+          const holds = {
+            success: true, from: input.from, ...(films.length > 1 ? { olderFilms: films.slice(1, 9) } : {}), ...was, ...wordsAndColours(drawing.source),
+            next: `Nothing was filmed. ${whole ? 'The drawing is below, as it stands' : `The drawing is long: read ${keptPath(input.from!)}`}. Call again with from, change {"old words, colour or exact piece of code":"new"}, all changes at once, and a new output name; width and height for another shape.`,
+          };
+          // The drawing goes as plain text and not inside the JSON, so a piece of it can be sent back exactly as it is read. One text, so no app
+          // is given a structured copy of the first half and shows only that.
+          return { content: [{ type: 'text', text: `${JSON.stringify(holds)}${whole ? `\n\n${shown}` : ''}` }] };
         }
         if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
         if (input.from) {
@@ -4125,9 +4138,9 @@ async function handleToolCallInner(
         }
         let source = drawing.source, changed: Record<string, number> | undefined;
         if (input.change) {
-          const made = changeText(source, input.change);
-          const absent = Object.keys(made.counts).filter((k) => made.counts[k] === 0);
-          if (absent.length) return refuse(`Not in this drawing: ${absent.map((k) => JSON.stringify(k)).join(', ')}. Nothing was filmed. It holds ${JSON.stringify(wordsAndColours(source))}`);
+          const made = changeDrawing(drawingAlone(source), input.change);
+          if ('error' in made) return refuse(`${made.error} Nothing was filmed. It holds ${JSON.stringify(wordsAndColours(source))}`);
+          if (made.source.length > DRAW_SOURCE_LIMIT) return refuse(`The changed drawing would be ${Math.round(made.source.length / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.`);
           source = made.source; changed = made.counts;
         }
         const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), fps = input.fps ?? was.fps ?? 30;

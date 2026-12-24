@@ -5443,8 +5443,8 @@ export const DrawInputSchema = z.object({
   code: z.string().min(1).max(DRAW_SOURCE_LIMIT).optional(),
   /** A film made before: its drawing is kept beside it, with its size and length. */
   from: z.string().min(1).optional(),
-  /** Old words or colours to new ones, in the drawing's strings. */
-  change: z.record(z.string().min(1).max(500), z.string().max(500)).refine((c) => Object.keys(c).length <= 50, { message: 'change takes up to 50 entries.' }).optional(),
+  /** Old words or colours to new ones, in the drawing's strings; or a piece of its code, as it stands, to new code. */
+  change: z.record(z.string().min(1).max(20_000), z.string().max(50_000)).refine((c) => Object.keys(c).length <= 50, { message: 'change takes up to 50 entries.' }).optional(),
   width: z.number().int().min(16).max(3840).optional(),
   height: z.number().int().min(16).max(3840).optional(),
   duration: z.number().min(0.5).max(120).optional(),

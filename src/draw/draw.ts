@@ -2,8 +2,8 @@
  * pinepaper_draw: a film from one drawing. The drawing is a file or text holding `function draw(ctx, t, {width, height, duration})`;
  * this reads it, gathers the fonts and pictures it names, runs it in the sealed worker (sandbox.ts) and exports the film.
  */
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { lstat, readFile, realpath, stat, writeFile } from '../utils/fs.js';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { lstat, readFile, readdir, realpath, stat, writeFile } from '../utils/fs.js';
 import { confineAssetPath } from '../utils/asset-paths.js';
 import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
@@ -56,6 +56,29 @@ export async function readDrawing(input: DrawInput): Promise<{ source: string } 
   if (!info.isFile()) return { error: `"${name}" is not a file.` };
   if (info.size > DRAW_SOURCE_LIMIT) return { error: `"${name}" is ${Math.round(info.size / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.` };
   return { source: await readFile(confined.path, 'utf8') };
+}
+
+/** A drawing up to this long is shown whole in a reply; a longer one is read from its file. */
+export const DRAWING_SHOWN_LIMIT = 30_000;
+
+/** What `from` says to mean the film made last. */
+export const LATEST = 'latest';
+/** The films in the export folder (and one folder down) that have their drawing beside them, newest first, by their names from there. */
+export async function filmsKept(): Promise<string[]> {
+  const root = getExportDir(), found: Array<{ film: string; at: number }> = [];
+  const look = async (dir: string, deeper: boolean): Promise<void> => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    await Promise.all(entries.map(async (e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) { if (deeper && !e.name.startsWith('.') && e.name !== 'node_modules') await look(path, false); return; }
+      if (!e.isFile() || !e.name.endsWith('.draw.js')) return;
+      const film = path.slice(0, -'.draw.js'.length);
+      const [drawing, made] = await Promise.all([stat(path), stat(film)]).catch(() => [null, null]);
+      if (drawing && made) found.push({ film: relative(root, film), at: drawing.mtimeMs });
+    }));
+  };
+  await look(root, true);
+  return found.sort((a, b) => b.at - a.at).map((f) => f.film);
 }
 
 /**
