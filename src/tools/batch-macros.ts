@@ -65,7 +65,7 @@ export function expandKeyColumns(keys: unknown, tag: string): Array<{ time: numb
   }
   times.forEach((t, i) => { if (typeof t !== 'number' || !Number.isFinite(t)) refuse(`time[${i}] is not a number of seconds.`); });
   // A key's own options have no column: a column is a property, so these would be set on the item.
-  for (const reserved of ['properties', 'interpolation', 'hold']) {
+  for (const reserved of ['properties', 'interpolation', 'hold', 'leadIn', 'enterDuration']) {
     if (reserved in columns) refuse(`has a ${reserved} column, and every column but time and easing is a property. Use keyframes for that key.`);
   }
   for (const [name, col] of Object.entries(columns)) {
@@ -113,7 +113,10 @@ export function withKeyframeDefaults<T extends Record<string, unknown>>(op: T, t
   // no effect" warning for an easing the caller never put there. An appended track has a key before its first.
   const appended = rest.append === true || rest.mode === 'merge';
   const times = Array.isArray(kfs) ? kfs.map((k) => (k && typeof k === 'object' ? Number((k as Record<string, unknown>).time) : NaN)).filter((t) => Number.isFinite(t)) : [];
-  const idle = appended || times.length < 2 ? NaN : (rest.easingAt === 'departure' ? Math.max(...times) : Math.min(...times));
+  // A first key with a lead-in has a move arriving at it.
+  const ledIn = rest.easingAt !== 'departure' && Array.isArray(kfs) && kfs.some((k) => k && typeof k === 'object' && Number((k as Record<string, unknown>).time) === Math.min(...times)
+    && Number((k as Record<string, unknown>).leadIn ?? (k as Record<string, unknown>).enterDuration) > 0);
+  const idle = appended || ledIn || times.length < 2 ? NaN : (rest.easingAt === 'departure' ? Math.max(...times) : Math.min(...times));
   return {
     ...rest,
     ...(Array.isArray(kfs) ? { keyframes: kfs.map((k) => (k && typeof k === 'object' && !Array.isArray(k) && (k as Record<string, unknown>).easing === undefined && Number((k as Record<string, unknown>).time) !== idle ? { ...(k as Record<string, unknown>), easing } : k)) } : {}),

@@ -15,6 +15,7 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **Better first results (`pinepaper_draw`):** clearer guidance for animals, shoes and tools, moving labels, and charts whose numbers count with their bars.
 - **3D in a drawing (`pinepaper_draw`):** a drawing can use `shader(...)` for solids with light, shadow and reflection, and for glass, liquid, smoke and light effects. Words and flat details go on top. A drawing can hold a flat version for computers without 3D.
 - **Plain words when a computer can't make a film:** the reply says when the browser has no 3D, when another format was made, when the film was slow, and when it would take over ten minutes (it stops before starting). With no browser to start, the whole explanation is shown; `pinepaper_draw` cut it short before.
+- **A move from one key (`leadIn`):** a keyframe can say how many seconds the move into it takes, and the item moves there from its own look. `pinepaper_keyframe_animate`, `pinepaper_create_item` and the batch all take it, the tools describe it, and animated SVG, Lottie and widget exports have the move too.
 - **Keyframes that take effect too early:** when an added key gives an item its late value from the first frame, the reply says so and how to hold the first look.
 - **GIF transparency:** an animation with no background is filled with the page colour in a GIF, and the reply now says so.
 - **More examples:** 33 more films, coloring sheets, lessons, charts and posters, each with the sentence that made it, in [More examples](docs/EXAMPLES.md).

@@ -398,6 +398,8 @@ export const KeyframeSchema = z.object({
   easing: KeyframeEasingSchema.optional(),
   interpolation: z.literal('hold').optional().describe("'hold': this key holds ITS OWN value until the next key, then jumps. Refused on a studio without hold keys."),
   hold: z.boolean().optional().describe("Same as interpolation: 'hold'."),
+  leadIn: z.number().min(0).optional().describe("Seconds the move INTO this key takes. The item keeps its own look until then and moves from it, so one key is a whole move: {time: 2, leadIn: 2, properties: {opacity: 1}} brightens a faint item from 0 to 2 s. For a property's first key; without it that key's value shows from the start."),
+  enterDuration: z.number().min(0).optional().describe('Same as leadIn.'),
 });
 
 export type Keyframe = z.infer<typeof KeyframeSchema>;

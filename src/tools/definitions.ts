@@ -756,6 +756,7 @@ thousands of authored items.
               time: { type: 'number', description: 'Time in seconds' },
               properties: { type: 'object', description: 'Animatable properties (x, y, scale, opacity, rotation, fillColor, etc.)' },
               easing: { type: 'string', description: 'Easing function: linear, easeIn, easeOut, easeInOut, bounce, elastic' },
+              leadIn: { type: 'number', description: "Seconds the move into a first key takes, from the item's own look" },
             },
           },
         },
@@ -4324,6 +4325,7 @@ EXAMPLE — Reveal at 2s, skip first second of keyframe data, end at 4s of keyfr
                 ...KEYFRAME_EASING_JSON_SCHEMA,
                 description: "Shapes the segment ARRIVING at this keyframe (from the previous one), so by default it has no effect on the first keyframe; with easingAt: 'departure', the segment LEAVING it. A name, or a custom cubic-bezier [x1, y1, x2, y2] — x in 0..1, y may exceed 0..1 for overshoot.",
               },
+              leadIn: { type: 'number', description: "Seconds the move INTO this key takes. The item keeps its own look until then and moves from it, so one key is a whole move: {time: 2, leadIn: 2, properties: {opacity: 1}} brightens a faint item from 0 to 2 s. For a property's first key; without it that key's value shows from the start." },
             },
             required: ['time', 'properties'],
           },
@@ -9483,7 +9485,7 @@ ITEMS:
 ANIMATION:
   animate — Loop animation: {itemId, animationType, animationOptions}
     animationType: ${SIMPLE_ANIMATION_TYPES_LIST}
-  keyframe_animate — Timed animation: {itemId, keyframes: [{time, properties, easing}], duration, loop, append}. Replaces the item's track unless append: true (or mode: 'merge', the studio's spelling); two ops on one item in a batch are merged into one.
+  keyframe_animate — Timed animation: {itemId, keyframes: [{time, properties, easing, leadIn}], duration, loop, append}. leadIn: seconds the move into a property's first key takes, from the item's own look, so one key is a whole move; without it that key's value shows from the start. Replaces the item's track unless append: true (or mode: 'merge', the studio's spelling); two ops on one item in a batch are merged into one.
     Animatable properties: opacity, scale, scaleX, scaleY, x, y, rotation, fillColor, strokeColor, strokeWidth, width, height, radius, fontSize, trimStart/trimEnd/trimOffset (path draw-on)
     Easing (on the keyframe being moved TO): ${KEYFRAME_EASINGS_LIST}
   timeline — GSAP's timeline as JSON, compiled onto keyframe tracks (nothing is evaluated): {defaults: {ease, duration}, tweens: [{to: name | id | "$N" | [...] | "bar-*", vars: end values, from: start values, duration, delay, at: seconds | "<" | ">" | "+=0.2" | label, stagger: N | {each, from}, ease: "power2.out" | "none" | "back.out" | …, repeat, yoyo, repeatDelay}], duration?, labels?}. x/y are OFFSETS from where the item was created (as in GSAP); scale/scaleY on a bottom-anchored item (or transformOrigin "bottom") holds its edge; drawSVG "0%"→"100%" draws a path on; fill/color → fillColor. Every track is as long as the timeline. A tween it cannot carry is refused by name; the result has a receipt per tween.
@@ -9587,6 +9589,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                     time: { type: 'number' },
                     properties: { type: 'object' },
                     easing: { type: 'string' },
+                    leadIn: { type: 'number' },
                     t: { type: 'number' },
                     x: { type: 'number' },
                     y: { type: 'number' },
@@ -9596,7 +9599,7 @@ EXAMPLE — Animated sky scene with timed reveals:
                     ease: { type: 'string' },
                   },
                 },
-                description: 'For keyframe_animate: [{time, properties, easing}], or send keys instead',
+                description: 'For keyframe_animate: [{time, properties, easing, leadIn?}], or send keys instead',
               },
               keys: { type: 'object', description: 'For keyframe_animate, ring, grid and stagger: the keyframes by column instead of keyframes: {"time":[0,1],"x":[100,400],"easing":"easeOut"}. One list per property, each as long as time; a null means that key does not set that property. time may be {step, count, from?} for evenly spaced keys.' },
               items: { type: 'array', description: 'For create_many: each item, as [x, y], [x, y, vx, vy] (moves for duration seconds), or {x, y, vx?, vy?, keys?, keyframes?, duration?, easing?, loop?, …what differs from properties}' },
