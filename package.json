@@ -125,6 +125,8 @@
   },
   "files": [
     "dist",
+    "!dist/utils/fs.d.ts",
+    "!dist/utils/fs.d.ts.map",
     "manifest.json",
     "icon.png",
     "icon.svg",
