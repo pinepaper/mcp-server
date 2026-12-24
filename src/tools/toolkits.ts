@@ -9,7 +9,7 @@
  */
 
 import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, LANE_TOOLS, STARTER_TOOL_NAMES } from './lane.js';
-import { DRAW_DESCRIPTIONS, DRAW_SCHEMAS, DRAW_TOOL_NAMES } from '../draw/instructions.js';
+import { DRAW_DESCRIPTIONS, DRAW_EDIT_WHEN, DRAW_SAVE_SCENE, DRAW_SCHEMAS, DRAW_TOOL_NAMES } from '../draw/instructions.js';
 import { env } from '../utils/env.js';
 import { bugReportsEnabled } from '../utils/bug-reports.js';
 
@@ -457,7 +457,7 @@ export const TOOLKIT_PROFILES: Record<ToolkitProfile, string[]> = {
   edit: [],
   // The lane's first five tools (STARTER_TOOL_NAMES), served as the lane is, for a first scene.
   starter: [],
-  // One drawing in, one film out (src/draw): two tools with their own short text.
+  // One drawing in, one film out (src/draw), and the three tools that build, write and save something editable.
   draw: [],
   direct: [],
 };
@@ -563,10 +563,13 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
 
   if (profile === 'draw') {
     const names = new Set<string>(DRAW_TOOL_NAMES);
-    return tools.filter((t) => names.has(t.name)).map((t) => {
+    const drawing = tools.filter((t) => names.has(t.name)).map((t) => {
       const name = t.name as (typeof DRAW_TOOL_NAMES)[number];
       return { ...t, description: DRAW_DESCRIPTIONS[name], inputSchema: DRAW_SCHEMAS[name] };
     });
+    const editing = applyLane(tools, Object.keys(DRAW_EDIT_WHEN)).map((t) => ({ ...t, description: DRAW_EDIT_WHEN[t.name as keyof typeof DRAW_EDIT_WHEN] + t.description }));
+    const save = tools.filter((t) => t.name === 'pinepaper_export_scene').map((t) => ({ ...t, ...DRAW_SAVE_SCENE }));
+    return [...drawing, ...editing, ...save];
   }
 
   if (profile === 'direct' || profile === 'lane' || profile === 'edit' || profile === 'starter') {

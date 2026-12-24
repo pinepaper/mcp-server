@@ -220,7 +220,7 @@ describe('redactUrl token scrubbing', () => {
 
 describe('Slim default surface & cloud-tool gating', () => {
   it('keeps the default and minimal lists short, and hides cloud-only tools without PINEPAPER_API_KEY', () => {
-    expect(getToolsForToolkit(PINEPAPER_TOOLS, DEFAULT_TOOLKIT).length).toBe(2);
+    expect(getToolsForToolkit(PINEPAPER_TOOLS, DEFAULT_TOOLKIT).length).toBe(5);
     delete process.env.PINEPAPER_API_KEY;
     delete process.env.PINEPAPER_SHOW_CLOUD_TOOLS;
     delete process.env.PINEPAPER_BUG_REPORTS;
