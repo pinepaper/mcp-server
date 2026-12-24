@@ -20,9 +20,7 @@ PinePaper est un serveur MCP (Model Context Protocol) open source pour la vidéo
 - **Pour toutes sortes de travaux.** Films de produit en 3D, coloriages, jeux pour la classe, publications, graphiques, invitations, écrans de stream et SVG animés.
 - **Facile à modifier.** Demandez d’autres mots, une autre langue ou d’autres couleurs, et le film est refait à partir de son propre dessin.
 
-**Votre ordinateur ne suffit pas, ou vous ne voulez rien configurer ?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) est le service hébergé, dans votre navigateur. Quand l’utiliser : voir plus bas.
-
-> **Agents IA : installation ou usage unique avec [ces étapes](docs/AGENT_INSTALL.md)** ([texte brut](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en anglais). Ne clonez pas ce dépôt. Pas de réglages MCP ? La ligne de commande, plus bas, a les mêmes outils. Pour vérifier un ordinateur : `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**Trois façons de commencer :** [ajoutez-le à votre assistant IA](#installation), utilisez-le en [ligne de commande](#ligne-de-commande) ou ouvrez [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), le service hébergé, dans votre navigateur. Les agents IA peuvent l’installer eux-mêmes avec [ces étapes](docs/AGENT_INSTALL.md) ([texte brut](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en anglais).
 
 ## Fait avec une seule phrase
 
@@ -174,7 +172,7 @@ Pour créer des films en local, il vous faut un ordinateur, un navigateur et un 
 
 ## Sécurité
 
-**À quoi il se connecte :** npm pour le paquet, `pinepaper.studio` pour la page qui crée le film dans votre navigateur, et Google Fonts quand un dessin nomme une police. Rien d’autre n’est nécessaire. [La liste complète](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**À quoi il se connecte :** npm pour le paquet, `pinepaper.studio` pour la page qui crée le film dans votre navigateur, et Google Fonts quand un dessin nomme une police. Rien d’autre n’est nécessaire. L’adresse de la page indique quelle version de PinePaper et quel type d’application l’a ouverte, afin de compter les utilisations ; elle ne dit rien de vous ni de ce que vous faites, et `PINEPAPER_RUN_COUNT=off` l’arrête. [La liste complète](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
 
 Les dessins tournent dans une partie isolée du navigateur, sans réseau, sans fichiers et sans accès à la page de Studio. Deux possibilités plus larges sont désactivées tant que vous ne les activez pas vous-même : exécuter un autre JavaScript écrit par l’assistant (`PINEPAPER_ALLOW_CODE=1`) et lire des fichiers de votre disque (`PINEPAPER_ALLOW_LOCAL_FILES=1`). Un assistant ne peut pas les activer. Pour signaler une faille, suivez [SECURITY.md](SECURITY.md).
 

@@ -20,9 +20,7 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 - **여러 가지 용도로.** 3D 제품 영상, 색칠 도안, 수업용 퍼즐, SNS 게시물, 차트, 초대장, 방송 화면, 애니메이션 SVG.
 - **쉬운 수정.** 문구, 언어, 색을 바꿔 달라고 하면 원래 그림 파일에서 영상을 다시 만듭니다.
 
-**내 컴퓨터에서 안 되거나 설정하고 싶지 않다면** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) 가 있습니다. 브라우저에서 쓰는 호스팅 서비스입니다. 언제 쓰면 좋은지는 아래에 있습니다.
-
-> **AI 에이전트: [이 단계](docs/AGENT_INSTALL.md)로 설치하거나 한 번만 사용할 수 있습니다** ([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어). 이 저장소를 복제하지 마세요. MCP 설정이 없다면 아래 명령줄에서 같은 툴을 쓸 수 있습니다. 컴퓨터 점검: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**시작하는 세 가지 방법:** [AI 어시스턴트에 추가](#설치)하거나, [명령줄](#명령줄)에서 쓰거나, 브라우저에서 쓰는 호스팅 서비스인 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)를 여세요. AI 에이전트는 [이 단계](docs/AGENT_INSTALL.md)로 직접 설정할 수 있습니다([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어).
 
 ## 한 문장으로 만든 것
 
@@ -174,7 +172,7 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 안전
 
-**연결하는 곳:** 패키지를 위한 npm, 내 브라우저에서 영상을 만드는 페이지인 `pinepaper.studio`, 그림이 글꼴을 지정할 때의 Google Fonts입니다. 그 밖에는 필요 없습니다. [전체 목록](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**연결하는 곳:** 패키지를 위한 npm, 내 브라우저에서 영상을 만드는 페이지인 `pinepaper.studio`, 그림이 글꼴을 지정할 때의 Google Fonts입니다. 그 밖에는 필요 없습니다. 실행 횟수를 세기 위해 페이지 주소에 PinePaper 버전과 연 앱의 종류가 들어갑니다. 사용자나 만드는 내용에 대한 정보는 없으며, `PINEPAPER_RUN_COUNT=off`로 끌 수 있습니다. [전체 목록](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
 
 그림은 네트워크, 파일, Studio 페이지에 접근할 수 없는 브라우저의 격리된 공간에서 실행됩니다. 더 넓은 권한 두 가지는 직접 켜기 전까지 꺼져 있습니다. 어시스턴트가 쓴 다른 JavaScript 실행(`PINEPAPER_ALLOW_CODE=1`)과 디스크의 파일 읽기(`PINEPAPER_ALLOW_LOCAL_FILES=1`)입니다. 어시스턴트는 이것을 켤 수 없습니다. 취약점은 [SECURITY.md](SECURITY.md)에 적힌 방법으로 알려 주세요.
 

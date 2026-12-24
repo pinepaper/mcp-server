@@ -1,13 +1,13 @@
 # Install PinePaper: steps for an AI agent
 
-For an agent that was asked to install PinePaper or to make something with it. Nothing here needs a decision from the person, so there is nothing to ask them, except what your own system asks for: permission to install a browser or to reach a new address.
+For an agent that was asked to install PinePaper or to make something with it. You can do all of it yourself. The person may only have to allow a browser to be installed, or a new address to be reached, if your system asks.
 
 ## 1. Pick the way in
 
 - **You can add an MCP server to your own settings** (Claude, Cursor, VS Code, Codex, Gemini CLI, Muse Code and others): use the [settings below](#mcp-settings). New tools usually appear only in a new session.
 - **You have a terminal but no MCP settings** (for example an assistant with its own cloud computer), or you want a result in this session: use the command line, next. It has the same tools and needs no settings and no restart.
 
-Don't clone the repository. Don't ask which version: `npx` gets the latest.
+`npx` gets the latest version, so there is nothing to clone or choose.
 
 ## 2. Make a test film from the command line
 
@@ -63,6 +63,8 @@ Write a new `scene.js` in that folder and run the same `call pinepaper_draw` lin
 | Your system's package servers | only if a browser has to be installed | Only then |
 
 Everything else can be refused and films are still made. Version 1.7.8 also tries Google Analytics, Cloudflare Web Analytics and Sentry (visit statistics and error reports from the Studio page) and the browser's own Google addresses. From 1.7.9 the browser PinePaper starts doesn't use the statistics and error-report addresses.
+
+**The run count.** When the browser opens the Studio page, the address says four things: the PinePaper version, whether an MCP client or the command line started it, which app that is (a name from a fixed list, or "other"), and whether the first tool draws a film or edits a scene. There is no extra request and no identifier, and nothing about the person or their work is in it. `PINEPAPER_RUN_COUNT=off` or `DO_NOT_TRACK=1` stops it.
 
 ## If it fails
 

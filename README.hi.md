@@ -20,9 +20,7 @@ PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Pr
 - **कई तरह के कामों के लिए।** 3D प्रोडक्ट वीडियो, रंग भरने की शीट, क्लास के लिए पहेलियाँ, सोशल मीडिया पोस्ट, चार्ट, निमंत्रण, स्ट्रीम स्क्रीन और एनिमेटेड SVG।
 - **बदलना आसान।** नए शब्द, दूसरी भाषा या नए रंग माँगें, और वीडियो अपनी ही ड्रॉइंग से दोबारा बन जाता है।
 
-**आपके कंप्यूटर पर नहीं चलता, या कुछ सेट अप नहीं करना चाहते?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) हमारी होस्टेड सेवा है, सीधे आपके ब्राउज़र में। इसे कब इस्तेमाल करें, यह नीचे लिखा है।
-
-> **AI एजेंट: [इन चरणों](docs/AGENT_INSTALL.md) से इंस्टॉल करें या सिर्फ़ एक बार इस्तेमाल करें** ([सादा टेक्स्ट](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), अंग्रेज़ी में)। इस रिपॉज़िटरी को क्लोन न करें। MCP सेटिंग नहीं है? नीचे दी गई कमांड लाइन में यही टूल हैं। कंप्यूटर जाँचने के लिए: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**शुरू करने के तीन तरीके:** इसे [अपने AI असिस्टेंट में जोड़ें](#इंस्टॉल-करें), [कमांड लाइन](#कमांड-लाइन) से चलाएँ, या [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) खोलें, जो ब्राउज़र में चलने वाली होस्टेड सेवा है। AI एजेंट [इन चरणों](docs/AGENT_INSTALL.md) से इसे खुद सेट अप कर सकते हैं ([सादा टेक्स्ट](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), अंग्रेज़ी में)।
 
 ## एक वाक्य से बना
 
@@ -174,7 +172,7 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## सुरक्षा
 
-**यह किससे जुड़ता है:** पैकेज के लिए npm, आपके ब्राउज़र में वीडियो बनाने वाले पेज के लिए `pinepaper.studio`, और जब ड्रॉइंग किसी फ़ॉन्ट का नाम ले तो Google Fonts। और कुछ ज़रूरी नहीं। [पूरी सूची](docs/AGENT_INSTALL.md#which-addresses-it-contacts)।
+**यह किससे जुड़ता है:** पैकेज के लिए npm, आपके ब्राउज़र में वीडियो बनाने वाले पेज के लिए `pinepaper.studio`, और जब ड्रॉइंग किसी फ़ॉन्ट का नाम ले तो Google Fonts। और कुछ ज़रूरी नहीं। पेज के पते में लिखा होता है कि उसे PinePaper के किस वर्शन और किस तरह के ऐप ने खोला, ताकि इस्तेमाल गिना जा सके; उसमें आपके या आपकी बनाई चीज़ों के बारे में कुछ नहीं होता, और `PINEPAPER_RUN_COUNT=off` इसे बंद कर देता है। [पूरी सूची](docs/AGENT_INSTALL.md#which-addresses-it-contacts)।
 
 ड्रॉइंग ब्राउज़र के एक बंद हिस्से में चलती हैं, जहाँ न नेटवर्क है, न फ़ाइलें, न Studio के पेज तक पहुँच। दो बड़ी अनुमतियाँ तब तक बंद रहती हैं जब तक आप खुद चालू न करें: असिस्टेंट का लिखा दूसरा JavaScript चलाना (`PINEPAPER_ALLOW_CODE=1`) और आपकी डिस्क से फ़ाइलें पढ़ना (`PINEPAPER_ALLOW_LOCAL_FILES=1`)। असिस्टेंट इन्हें चालू नहीं कर सकता। सुरक्षा की कोई कमी मिले तो [SECURITY.md](SECURITY.md) में लिखे तरीके से बताएँ।
 

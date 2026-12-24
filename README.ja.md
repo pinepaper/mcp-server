@@ -20,9 +20,7 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 - **いろいろな用途に。** 3D の商品動画、ぬりえ、授業用パズル、SNS 投稿、グラフ、招待状、配信画面、アニメーション SVG。
 - **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。
 
-**お使いのパソコンで動かない、または設定をしたくない場合は、** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) があります。ブラウザで使えるホスト型サービスです。使う場面は下で説明します。
-
-> **AI エージェントの方へ：[この手順](docs/AGENT_INSTALL.md)でインストール、または一度だけの利用ができます**（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。このリポジトリはクローンしないでください。MCP の設定がない場合は、下のコマンドラインで同じツールを使えます。パソコンの確認：`npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**始め方は 3 つ：**[お使いの AI アシスタントに追加する](#インストール)、[コマンドライン](#コマンドライン)で使う、または [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)（ブラウザで使えるホスト型サービス）を開く。AI エージェントは[この手順](docs/AGENT_INSTALL.md)で自分で設定できます（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。
 
 ## ひとつの文から作成
 
@@ -174,7 +172,7 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 安全性
 
-**接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。[すべての一覧](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
+**接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。実行回数を数えるため、ページのアドレスには PinePaper のバージョンと、開いたアプリの種類が入ります。あなたや作品についての情報は入りません。`PINEPAPER_RUN_COUNT=off` で止められます。[すべての一覧](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
 
 描画は、ネットワークにもファイルにも Studio のページにも触れられない、ブラウザの隔離された部分で動きます。より広い 2 つの機能は、あなたが自分でオンにするまでオフです。アシスタントが書いた別の JavaScript の実行（`PINEPAPER_ALLOW_CODE=1`）と、ディスク上のファイルの読み取り（`PINEPAPER_ALLOW_LOCAL_FILES=1`）です。アシスタントがオンにすることはできません。脆弱性の報告は [SECURITY.md](SECURITY.md) をご覧ください。
 

@@ -21,9 +21,7 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 - **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
 - **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing.
 
-**Can't run it on your computer, or don't want to set anything up?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) is the hosted service, in your browser. [When to use it](#when-to-use-pinepaper-cloud).
-
-> **AI agents: install it or use it in one go with [these steps](docs/AGENT_INSTALL.md)** ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)). Don't clone this repository. No MCP settings? The [command line](#command-line) has the same tools. To check a computer: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**Three ways to start:** [add it to your AI assistant](#install), use it from the [command line](#command-line), or open [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), the hosted service in your browser. AI agents can set it up themselves with [these steps](docs/AGENT_INSTALL.md) ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)).
 
 [Examples](#made-with-one-sentence) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
@@ -273,7 +271,7 @@ PinePaper itself costs nothing to use locally. Your AI assistant uses its own to
 
 ## Safety
 
-**What it connects to:** npm for the package, `pinepaper.studio` for the page that makes the film in your browser, and Google Fonts when a drawing names a font. Nothing else is needed. [The full list](docs/AGENT_INSTALL.md#which-addresses-it-contacts) says what each address is for and what you can refuse.
+**What it connects to:** npm for the package, `pinepaper.studio` for the page that makes the film in your browser, and Google Fonts when a drawing names a font. Nothing else is needed. The page's address says which PinePaper version and which kind of app opened it, so that runs can be counted; it says nothing about you or what you make, and `PINEPAPER_RUN_COUNT=off` stops it. [The full list](docs/AGENT_INSTALL.md#which-addresses-it-contacts) says what each address is for and what you can refuse.
 
 Drawings your assistant writes run in a sealed part of the browser, with no network, no files and no access to the Studio page. Two wider abilities are off until you turn them on yourself: running other JavaScript the assistant writes (`PINEPAPER_ALLOW_CODE=1`) and reading files from your disk (`PINEPAPER_ALLOW_LOCAL_FILES=1`). An assistant can't turn them on. Some security scanners flag this package because it runs generated code; [what it runs, and where](docs/REFERENCE.md#security-yes-it-executes-code) is written down. Report a vulnerability as [SECURITY.md](SECURITY.md) describes.
 
