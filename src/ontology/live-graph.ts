@@ -13,7 +13,7 @@ import type { TemplateDefinition, TemplateItem, TemplateRelation } from './types
  * goes back after. Three things are put right here: the page colour is added, a moving group gets both its axes, and the outline of a shape
  * that its type alone cannot redraw (a turned or rounded rectangle came back upright and square), which goes as a path.
  */
-export const CAPTURE_GRAPH_CODE = `(function() {
+export const CAPTURE_GRAPH_CODE: string = `(function() {
   const dg = app.designGraph;
   if (!dg || typeof dg.extractFromCanvas !== 'function' || typeof dg.toJsonLd !== 'function') {
     return { success: false, error: 'this studio cannot give its scene as a design graph (reload the page with pinepaper_refresh_page)' };
