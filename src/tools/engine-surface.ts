@@ -1,7 +1,7 @@
 /* GENERATED — DO NOT EDIT.
  *
- * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main 2ee24a19db40a5aa1c43109906b4df184050e4a5
- * sha256:    208a0d369ee70d4fc14c7ca3a876dc6549e6ca575c36f0440dd2fb462ac773c6   (of PinePaper.js as committed)
+ * Source:    FxTool js/PinePaper.js + js/app.js, at commit origin/main d298609250fc1e15b1dabfd347da84ee3cd5017f
+ * sha256:    2ca1a62c3de3745a95399830407a08765d1e1b39ff6abfc1942e2abeebcc11ac   (of PinePaper.js as committed)
  * Generator: scripts/sync-engine-surface.mjs
  *
  * Every name reachable on `window.app`, with how it gets there. The parity
@@ -16,7 +16,7 @@
 /** How a name lands on `app`. */
 export type EngineMemberKind = 'method' | 'accessor' | 'property' | 'lazy' | 'lazyHeavy' | 'bootstrap';
 
-/** 1843 names, from FxTool/js/PinePaper.js. */
+/** 1845 names, from FxTool/js/PinePaper.js. */
 export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object.freeze({
   __buildFreshness: 'property',
   _aboveHooksHeld: 'property',
@@ -122,6 +122,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   _canvasRevealed: 'property',
   _canvasStyle: 'property',
   _capabilities: 'property',
+  _captionRestore: 'property',
   _captureTimedEvents: 'method',
   _characterDrag: 'property',
   _characterDragEnd: 'method',
@@ -1810,6 +1811,7 @@ export const ENGINE_SURFACE: Readonly<Record<string, EngineMemberKind>> = Object
   transport: 'lazy',
   traverseWorldSceneGraph: 'method',
   triggerDeform: 'method',
+  trimMemory: 'method',
   undo: 'method',
   ungroupSelection: 'method',
   unitToPx: 'method',
