@@ -74,7 +74,7 @@ describe('a property whose first key comes late', () => {
   const red = { toCSS: () => '#ff0000' }, base = [{ time: 0, properties: { x: 5 } }];
   it('is said when it is the only track the item has', () => {
     const said = late([{ time: 2, properties: { opacity: 1 } }], { opacity: 0.2 });
-    expect(said).toContain('opacity (first key at 2 s, now 0.2)'); expect(said).toContain('key it at time 0');
+    expect(said).toContain('opacity (first key at 2 s, now 0.2)'); expect(said).toContain('leadIn');
   });
   it('is silent when the value does not change, or the key is at 0', () => {
     expect(late([{ time: 2, properties: { opacity: 1 } }, { time: 3, properties: { opacity: 0 } }], { opacity: 1 })).toBeUndefined();

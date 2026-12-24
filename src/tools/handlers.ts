@@ -3060,11 +3060,10 @@ export const NESTED_HIDDEN: Readonly<Record<string, readonly string[]>> = {
     'operations[].keyframes[].enterDuration',
     'operations[].keyframes[].hold',
     'operations[].keyframes[].interpolation',
-    'operations[].keyframes[].leadIn',
   ],
-  pinepaper_create_item: ['keyframes[].hold', 'keyframes[].interpolation'],
+  pinepaper_create_item: ['keyframes[].enterDuration', 'keyframes[].hold', 'keyframes[].interpolation'],
   pinepaper_create_scene: ['animations[].startTime'],
-  pinepaper_keyframe_animate: ['keyframes[].hold', 'keyframes[].interpolation'],
+  pinepaper_keyframe_animate: ['keyframes[].enterDuration', 'keyframes[].hold', 'keyframes[].interpolation'],
 };
 
 /** Tools whose schema passes every key through: nothing is dropped. */

@@ -1338,6 +1338,12 @@ if (item && item.data && typeof app.modifyItem === 'function') {
 
   // Ensure item exists and is visible above backgrounds/generators
   code += `\nif (!item) { throw new Error('create returned empty item for ' + ${jsLiteral(itemType)}); }`;
+  // A LEAD-IN ON AN INLINE KEY. The studio reads the item's own look inside create, before the opacity and the other
+  // values set above, so the start of the move is written once the item has them.
+  if (properties.animationType === 'keyframe' && Array.isArray(properties.keyframes)) {
+    const lead = leadInKeysJs(properties.keyframes, { json: JSON.stringify(normalizeKeyframePositions(properties.keyframes)), item: 'item', append: false, timeUnits: undefined, name: '__inlineKeys', fresh: true });
+    if (lead) code += `${lead}\nif (item && item.data) item.data.keyframes = __inlineKeys.map(function(k, i) { return Object.assign({ easing: 'linear' }, k, { index: i }); });`;
+  }
   code += `\nif (item.bringToFront) item.bringToFront();`;
 
   // selectable / isDraggable / isDecorative live on item.data, not in params.
@@ -3299,6 +3305,75 @@ app.animate(item, {
  * silently ignored — the item then stays frozen for the whole animation. Accept
  * both shapes by normalizing { x, y } -> [x, y] before the keyframes are emitted.
  */
+/** Seconds the move INTO a key takes (leadIn, alias enterDuration), 0 when it has none: it starts from the item's own look. */
+function leadInOf(kf: unknown): number {
+  const k = kf as { leadIn?: unknown; enterDuration?: unknown } | null | undefined;
+  const n = Number(k?.leadIn ?? k?.enterDuration);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * A LEAD-IN AS A REAL KEY. The studio moves a leadIn while it draws, but animated SVG, Lottie and widgets are written
+ * from the keys alone, where that move is missing. So the start of the move is added as a key holding the item's own
+ * value, in the page, where that value is known. A property already keyed earlier has its start; one whose own value
+ * cannot be read keeps the leadIn, which the studio still draws. A start before 0 is 0.
+ * Returns the statements that make `name` the list to hand to addAnimation, or '' when no key has a leadIn.
+ */
+function leadInKeysJs(keyframes: readonly unknown[], { json, item, append, timeUnits, name, fresh = false }: { json: string; item: string; append: boolean; timeUnits: unknown; name: string; /** Just created: what is on the item now is its own look. */ fresh?: boolean }): string {
+  if (!(keyframes || []).some((k) => leadInOf(k))) return '';
+  return `
+  const ${name} = (function(keys) {
+    const it = ${item}, d = it.data || {}, unit = ${timeUnits === 'ms' ? 1000 : 1};
+    const track = ${fresh ? '[]' : 'Array.isArray(d.keyframes) ? d.keyframes : []'};
+    // A keyed item is drawn mid-move: what it is without its keys is kept on it.
+    const o = track.length ? d.originalKeyframeState : null, paint = (o && o.paint) || null;
+    const css = function(c) { return typeof c === 'string' ? c : c && !c.gradient && typeof c.toCSS === 'function' ? c.toCSS(false) : undefined; };
+    const own = function(p) {
+      const pos = (o || it).position, sc = (o || it).scaling, b = o ? o.localBounds || o.bounds : it.bounds;
+      switch (p) {
+        case 'position': return pos ? [pos.x, pos.y] : undefined;
+        case 'x': case 'y': return pos ? pos[p] : undefined;
+        case 'opacity': case 'visible': return (o || it)[p];
+        case 'rotation': return o ? o.rotation : typeof app.authoredRotation === 'function' ? app.authoredRotation(it) : it.rotation;
+        case 'scale': case 'scaleX': return sc ? sc.x : 1;
+        case 'scaleY': return sc ? sc.y : 1;
+        case 'color': case 'fillColor': return css(paint ? paint.fillColor : it.fillColor);
+        case 'strokeColor': case 'shadowColor': return css(paint ? paint[p] : it[p]);
+        case 'width': case 'height': return b ? b[p] : undefined;
+        case 'radius': return b ? Math.max(b.width, b.height) / 2 : undefined;
+        default: { const v = paint && paint[p] !== undefined ? paint[p] : it[p]; return ['number', 'string', 'boolean'].indexOf(typeof v) >= 0 ? v : undefined; }
+      }
+    };
+    const added = [];
+    // A move that starts later than 0 has its own value at 0 too: animated SVG draws neither the wait nor the value
+    // before it. Not where another key comes first, whose properties would then move from 0 instead of holding.
+    const times = keys.map(function(k) { return k.time; }).concat(${append} ? track.map(function(k) { return k.time * unit; }) : []);
+    keys = keys.slice().sort(function(a, b) { return a.time - b.time; }).map(function(k, i, all) {
+      const lead = Number(k.leadIn !== undefined ? k.leadIn : k.enterDuration);
+      if (!(lead > 0) || !k.properties) return k;
+      const at = Math.max(0, k.time - lead), start = {}; let left = false;
+      Object.keys(k.properties).forEach(function(p) {
+        const has = function(q) { return q && q.properties && q.properties[p] !== undefined; };
+        if (all.slice(0, i).some(has) || (${append} && track.some(function(q) { return has(q) && q.time < k.time / unit; }))) return;
+        let v; try { v = own(p); } catch (_) { v = undefined; }
+        if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) left = true; else start[p] = v;
+      });
+      if (at < k.time && Object.keys(start).length) {
+        added.push({ time: at, properties: start });
+        if (at > 0 && times.every(function(t) { return t === 0 || t > at || times.indexOf(0) >= 0; })) added.push({ time: 0, properties: Object.assign({}, start) });
+      }
+      const out = Object.assign({}, k); delete out.enterDuration; delete out.leadIn;
+      if (left) out.leadIn = lead / unit;
+      return out;
+    });
+    added.forEach(function(a) {
+      const same = keys.find(function(k) { return k.time === a.time; });
+      if (same) same.properties = Object.assign({}, a.properties, same.properties); else keys.push(a);
+    });
+    return keys.sort(function(a, b) { return a.time - b.time; });
+  })(${json});`;
+}
+
 function normalizeKeyframePositions<T extends { properties?: Record<string, unknown> }>(keyframes: T[]): T[] {
   return (keyframes || []).map((kf) => {
     const rawProps = (kf as any)?.properties;
@@ -3443,6 +3518,8 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
     return `easing ${lname} is on the last keyframe, where it has no effect with easingAt: 'departure': there an easing shapes the move LEAVING its key, and nothing leaves the last one (unless the track loops back to its first key). Put it on the keyframe the move starts from.`;
   }
   const [first, ...later] = [...keyframes].sort((a, b) => a.time - b.time) as Array<{ easing?: unknown }>;
+  // A lead-in is a move arriving at the first key, and its easing shapes it.
+  if (leadInOf(first)) return null;
   const e = first?.easing;
   if (e === undefined || e === null || e === 'linear' || e === 'hold' || e === 'step') return null;
   // One easing written on every key: each move has it, so the first key's copy is nothing to fix.
@@ -3488,8 +3565,8 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   // saying "not the ones it was created with" there would be false. The studio keeps the pre-track state on the item
   // (data.originalKeyframeState); a property it cannot be compared on (a colour, a position object) is still named.
   const firstKeyHead = firstKey ? `the first key is at time ${firstKey.time}: until then the item is drawn with that key's ` : '';
-  const firstKeyTail = ', not the value it was created with. To hold the created look first, add a key at time 0 with the created values, and a second one where the move should begin.';
-  const firstKeyNote = firstKey && firstKey.time > 0 && !append && firstProps.length
+  const firstKeyTail = ', not the value it was created with. To hold the created look first, add a key at time 0 with the created values, and a second one where the move should begin. To move there from the created look, give the first key leadIn: the seconds the move takes.';
+  const firstKeyNote = firstKey && firstKey.time > 0 && !append && firstProps.length && !leadInOf(firstKey)
     ? (itemExpr
       ? `, ...((function() { const fk = ${jsLiteral((firstKey as { properties?: object }).properties ?? {})}; const it = app.getItemById ? app.getItemById(${itemExpr}) : null; const o = it && it.data && it.data.originalKeyframeState; const cur = o ? { x: o.position && o.position.x, y: o.position && o.position.y, opacity: o.opacity, rotation: o.rotation, scale: o.scaling && o.scaling.x, scaleX: o.scaling && o.scaling.x, scaleY: o.scaling && o.scaling.y, fontSize: o.paint && o.paint.fontSize } : {}; const diff = Object.keys(fk).filter(function(k) { return !(typeof cur[k] === 'number' && typeof fk[k] === 'number' && Math.abs(cur[k] - fk[k]) < 1e-6); }); return diff.length ? { firstKeyWarning: ${jsLiteral(firstKeyHead)} + diff.join(', ') + ${jsLiteral(firstKeyTail)} } : {}; })())`
       : `, firstKeyWarning: ${jsLiteral(firstKeyHead + firstProps.join(', ') + firstKeyTail)}`)
@@ -3533,7 +3610,8 @@ function keyTimeGuard(a: {
   const asked = a.keyframes.map((k) => (Number(k.time) || 0) * scale).sort((x, y) => x - y);
   const first = asked.length ? asked[0] : 0;
   const end = asked.length ? asked[asked.length - 1] : 0;
-  const canShift = !a.append && !a.timeOffsetGiven && first > 0 && end - first <= 100;
+  // A lead-in starts before the first key, so a track rewritten to begin at that key would lose it.
+  const canShift = !a.append && !a.timeOffsetGiven && first > 0 && end - first <= 100 && !a.keyframes.some((k) => leadInOf(k));
   const shiftedKfs = canShift ? normalizeKeyframePositions(a.keyframes.map((k) => ({ ...k, time: (Number(k.time) || 0) * scale - first })) as Keyframe[]) : [];
   const shiftedOpts = canShift ? { ...a.opts, timeUnits: 'seconds', timeOffset: first, duration: Math.max(end - first, (Number(a.duration) || 0) * scale - first) } : {};
   const advice = end - first > 100
@@ -3575,13 +3653,13 @@ function keyTimeGuard(a: {
  * `before` declares `name` (the sentence or null) and goes ahead of addAnimation.
  */
 function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, name, joined = false }: { item: string; target: string; append: boolean; name: string; joined?: boolean }): { before: string; field: string } {
-  const first = new Map<string, { time: number; value: unknown }>();
+  const first = new Map<string, { time: number; value: unknown; lead: number }>();
   const start = Math.min(...keyframes.map((k) => Number(k.time)));
   for (const k of keyframes) for (const [p, value] of Object.entries((k as { properties?: object }).properties ?? {})) {
     const time = Number(k.time);
-    if (!first.has(p) || time < first.get(p)!.time) first.set(p, { time, value });
+    if (!first.has(p) || time < first.get(p)!.time) first.set(p, { time, value, lead: leadInOf(k) });
   }
-  const late = [...first].filter(([, f]) => f.time > 0).map(([p, f]) => ({ p, t: f.time, v: f.value, after: !joined && start < f.time }));
+  const late = [...first].filter(([, f]) => f.time > 0 && !f.lead).map(([p, f]) => ({ p, t: f.time, v: f.value, after: !joined && start < f.time }));
   // A new track that starts late has its own warning (firstKeyWarning).
   if (!late.length || (!append && start > 0)) return { before: '', field: '' };
   return {
@@ -3610,7 +3688,7 @@ function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, 
         const v = typeof was === 'number' ? Math.round(was * 1000) / 1000 : was;
         return l.p + ' (first key at ' + l.t + ' s, now ' + JSON.stringify(v) + ')';
       }).filter(Boolean);
-      return said.length ? said.join(', ') + ': the first key\\'s value shows from the first frame, not the value the item has now. To start from that value, key it at time 0 as well; to hold it until the change, repeat it on a key just before.' : null;
+      return said.length ? said.join(', ') + ': the first key\\'s value shows from the first frame, not the value the item has now. To move from that value, give the key leadIn: the seconds the move takes, or key the value at time 0 as well; to hold it until the change, repeat it on a key just before.' : null;
     } catch (_) { return null; }
   })();`,
     field: `, ...(${name} ? { lateKeyWarning: ${name} } : {})`,
@@ -3696,6 +3774,7 @@ function generateKeyframeAnimateCode(
     ? `\n  __warn.push(${JSON.stringify(`times are read as seconds: the track ends at ${__lastTime} s (${(__lastTime / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)});`
     : '';
   const addAnimTarget = itemId.startsWith('$') ? '_targetId' : `${ID}`;
+  const leadKeys = leadInKeysJs(keyframes, { json: keyframesJson, item: '__ki', append, timeUnits, name: '__keys' });
   const late = lateFirstKeyJs(timeUnits === 'ms' ? [] : keyframes, { item: '__ki', target: addAnimTarget, append, name: '__late' });
   const guard = keyTimeGuard({ target: addAnimTarget, item: '__ki', keyframes, timeUnits, append, timeOffsetGiven: timeOffset !== undefined, loop, opts, duration: calculatedDuration });
 
@@ -3726,8 +3805,8 @@ ${guard.before}
       return Math.abs(turn - 180) < 1 ? Math.round(rot * 1000) / 1000 : null;
     } catch (_) { return null; }
   })()` : 'null'};
-${late.before}
-  app.addAnimation(${addAnimTarget}, ${keyframesJson}, __opts);
+${late.before}${leadKeys}
+  app.addAnimation(${addAnimTarget}, ${leadKeys ? '__keys' : keyframesJson}, __opts);
   const __warn = [];${unitsNote}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
 ${guard.after}
@@ -4713,17 +4792,24 @@ export function planKeyframeMerges(
     const mergedKeyframes: KeyframeLike[] = allTimes.map((t) => {
       let properties: Record<string, unknown> = {};
       let easing: string | undefined;
+      let leadIn = 0;
       for (const i of indices) {
         const kfs = operations[i].keyframes || [];
         const sampled = { ...sampleOpTrack(kfs, t) };
+        // A property that starts with a lead-in starts from the item's own look: nothing of it is held back before its key.
+        for (const p of Object.keys(sampled)) {
+          const from = kfs.find((k) => p in extractKfPropsMap(k));
+          if (from && t < from.time && leadInOf(from)) delete sampled[p];
+        }
         for (const [p, spans] of separate) {
           if (p in sampled && (spans.filter((s) => s.from <= t).pop() ?? spans[0]!).track !== kfs) delete sampled[p];
         }
         properties = { ...properties, ...sampled };
         const exact = kfs.find((k) => k.time === t);
         if (exact && exact.easing !== undefined) easing = exact.easing;
+        if (exact && leadInOf(exact)) leadIn = leadInOf(exact);
       }
-      return { time: t, properties, ...(easing !== undefined ? { easing } : {}) };
+      return { time: t, properties, ...(easing !== undefined ? { easing } : {}), ...(leadIn ? { leadIn } : {}) };
     });
 
     plan.merged.set(first, {
@@ -8352,6 +8438,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         const kfHasRotation = Array.isArray(kfSource) && (kfSource as any[]).some((k) => k && k.properties && Object.prototype.hasOwnProperty.call(k.properties, 'rotation'));
         const kfTextKeysJs = unanimatedTextKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
         const kfFilterKeysJs = unanimatedFilterKeysJs(((kfSource || []) as any[]).flatMap((k) => Object.keys((k as { properties?: object }).properties ?? {})));
+        const kfLead = leadInKeysJs((kfSource || []) as unknown[], { json: kfJson, item: '_kfItem', append: kfAppend === true, timeUnits: (op as { timeUnits?: unknown }).timeUnits, name: '_kfKeys' });
         const kfLate = lateFirstKeyJs(op.timeUnits === 'ms' ? [] : ((mergedPayload?.authored ?? kfSource ?? []) as unknown as Keyframe[]), { item: '_kfItem', target: 'targetId', append: kfAppend === true, name: '_kfLate', joined: !!mergedPayload });
         const kfTextCheck = `\nconst _kfIgnored = ${kfTextKeysJs || '[]'};\nconst _kfFilterIgnored = ${kfFilterKeysJs};`;
         const kfIgnored = `, ...(_kfIgnored.length || _kfFilterIgnored.length ? { ignoredProperties: _kfIgnored.concat(_kfFilterIgnored) } : {}), ...(_kfIgnored.length || _kfFilterIgnored.length || _kfFlipRot !== null ? { warning: [_kfFlipRot !== null ? 'this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + _kfFlipRot + ' degrees. Start rotation keys at ' + _kfFlipRot + ', or animate scale instead.' : '', _kfIgnored.length ? _kfIgnored.join(', ') + ${UNANIMATED_TEXT_KEYS_SENTENCE} : '', _kfFilterIgnored.length ? _kfFilterIgnored.join(', ') + ${UNANIMATED_FILTER_KEYS_SENTENCE} : ''].filter(Boolean).join(' ') } : {})`;
@@ -8374,8 +8461,8 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
   } catch (_) { return null; }
 })()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
-${kfGuard.before}${kfLate.before}
-app.addAnimation(targetId, ${kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
+${kfGuard.before}${kfLate.before}${kfLead}
+app.addAnimation(targetId, ${kfLead ? '_kfKeys' : kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
 return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;

@@ -73,6 +73,7 @@ const KEYFRAMES = {
       time: { type: 'number' },
       properties: { type: 'object' },
       easing: { type: 'string' },
+      leadIn: { type: 'number', description: 'seconds the move into a first key takes, from the item\'s own look' },
     },
     required: ['time', 'properties'],
   },
