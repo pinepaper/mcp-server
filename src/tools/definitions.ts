@@ -672,7 +672,7 @@ thousands of authored items.
     annotations: {
       title: 'Modify Item',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
     },
@@ -1433,7 +1433,7 @@ items: [
     annotations: {
       title: 'Batch Modify Items',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
     },
@@ -1657,7 +1657,7 @@ EXAMPLES:
     annotations: {
       title: 'Event Channel',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -1769,7 +1769,7 @@ RETURNS: create → { success, action, eventId }; pulse → { success, action, e
     annotations: {
       title: 'Construction Sequence',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -1811,7 +1811,7 @@ then { action: "play", loop: true }`,
     annotations: {
       title: 'Group / Ungroup',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -2332,7 +2332,7 @@ EXAMPLE: { times: [0, 0.5, 1, 1.5, 2], seed: 42 }`,
     annotations: {
       title: 'Media (Video / Audio)',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },
@@ -2617,7 +2617,7 @@ EXAMPLE: { action: 'apply', itemId: 'title_1', effect: 'decrypt', duration: 3, g
     annotations: {
       title: 'Crop Image',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -2977,7 +2977,7 @@ IMPORT:
     annotations: {
       title: 'Sound Synthesis & Soundtrack',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -3184,7 +3184,7 @@ Every drawn piece is a canvas item: move, restyle, delete, save and undo it by i
     annotations: {
       title: '3D World (Terrain / Actors / Camera)',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -4144,7 +4144,7 @@ There is NO 'slide'. An unknown type is stored and then ignored — the item sit
     annotations: {
       title: 'Keyframe Animation',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
     },
@@ -4957,7 +4957,7 @@ SUPPORTED ANIMATIONS: bounce, breathe, fade, glow, jelly, path, pulse, rotate, s
     annotations: {
       title: 'Manage Scenes',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -5156,7 +5156,7 @@ EXAMPLE:
     annotations: {
       title: 'Pattern',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -5634,7 +5634,7 @@ flags as a badly-composed scene, and they do not survive an artboard change.`,
   {
     name: 'pinepaper_brand_kit',
     annotations: {
-      title: 'Brand Kit', readOnlyHint: false, destructiveHint: false,
+      title: 'Brand Kit', readOnlyHint: false, destructiveHint: true,
       idempotentHint: true, openWorldHint: true,
     },
     description: `Apply a brand kit — colours, fonts and roles — across the scene.
@@ -5694,7 +5694,7 @@ Both actions return a WCAG contrast audit, so you can see failing pairs before s
   {
     name: 'pinepaper_component',
     annotations: {
-      title: 'Component', readOnlyHint: false, destructiveHint: false,
+      title: 'Component', readOnlyHint: false, destructiveHint: true,
       idempotentHint: false, openWorldHint: false,
     },
     description: `Reusable components with per-instance overrides, typed props, variants, and slots — a master and its instances.
@@ -5775,7 +5775,7 @@ Use this to retarget a finished design to another aspect ratio instead of rebuil
   {
     name: 'pinepaper_comment',
     annotations: {
-      title: 'Comment', readOnlyHint: false, destructiveHint: false,
+      title: 'Comment', readOnlyHint: false, destructiveHint: true,
       idempotentHint: false, openWorldHint: false,
     },
     description: `Notes pinned to a place and a moment — review feedback on a scene.
@@ -5928,7 +5928,7 @@ this tool, so a control cannot exist that an agent cannot set.`,
     annotations: {
       title: 'History',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -6029,7 +6029,7 @@ CHAIN ORDER MATTERS: each filter runs on the previous one's output. duotone then
     annotations: {
       title: 'Lasso',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -6097,7 +6097,7 @@ ACTIONS:
     annotations: {
       title: 'Precomp',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -6134,7 +6134,7 @@ ACTIONS:
     annotations: {
       title: 'Background',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -6294,7 +6294,7 @@ EXAMPLE — Choose effect for a victory card:
     annotations: {
       title: 'Deformation',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -6509,7 +6509,7 @@ ACTIONS:
     annotations: {
       title: 'Interaction',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -7224,7 +7224,7 @@ Array of shape definitions including:
     annotations: {
       title: 'Update Connector',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
     },
@@ -7574,7 +7574,7 @@ ACTIONS:
     annotations: {
       title: 'Font Studio',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -8452,7 +8452,7 @@ EXAMPLE: { style: 'ink', duration: 6 }`,
   },
   {
     name: 'pinepaper_look',
-    annotations: { title: 'Look', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Look', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     description: `Restyle what is already drawn — one item, a group and everything in it, or the WHOLE SCENE — as a named look: palette remapped in place (colour keyframes too), strokes, type, image treatment, texture, background and a framing device. Ids, keyframes and relations are kept; it survives a project round trip; remove restores it pixel for pixel. This is "the same subject, in style X".
 
 ACTIONS:
@@ -8729,7 +8729,7 @@ EXAMPLE — a ball comes to life and crosses the frame:
     annotations: {
       title: 'Relight the 3D World',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
     },
@@ -8771,7 +8771,7 @@ EXAMPLE: { action: 'set', lights: [{ type: 'point', x: 1500, y: 200, z: 300, rad
     annotations: {
       title: 'Shader Graph',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -10573,7 +10573,7 @@ VERBOSITY:
     annotations: {
       title: 'Create Chart',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -10682,7 +10682,7 @@ The magic system analyzes canvas content via the design graph, selects type-appr
     annotations: {
       title: 'Physics',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -10796,7 +10796,7 @@ ACTIONS:
   // ---------------------------------------------------------------------------
   {
     name: 'pinepaper_captions',
-    annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId (or the track\'s name). placement.mode: auto-avoid, top-safe, bottom-safe, chest-line, shoulder-callout, diagram-docked.',
     inputSchema: {
       type: 'object',
@@ -10820,7 +10820,7 @@ ACTIONS:
   },
   {
     name: 'pinepaper_speaker_stage',
-    annotations: { title: 'Speaker Stage Director', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Speaker Stage Director', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks. Actions: create, update, add_cue (start, and what changes), remove_cue (cueId), list, remove, enable_depth_behind. All but create and list take itemId.',
     inputSchema: {
       type: 'object',
@@ -10844,7 +10844,7 @@ ACTIONS:
   },
   {
     name: 'pinepaper_explainer_prop',
-    annotations: { title: 'Explainer Props', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Explainer Props', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     description: 'Create, update, list, remove, or clear speech-cued native Paper.js explainer props (note-card, equation-steps, slot-cards, pill-stack, sequence-jumps, table-reveal). Actions: create (type, title, items or headers and rows, start, end), update (itemId), list, remove (itemId), clear (all of them).',
     inputSchema: {
       type: 'object',
