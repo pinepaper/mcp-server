@@ -66,6 +66,17 @@ describe('pinepaper_font, making letters', () => {
     expect(s.seen).toContainEqual(['tidy', { smooth: false }]);
   });
 
+  it('strokes that cross are left alone: the studio would take one for a hole and cut a gap', async () => {
+    const s = studio();
+    const part = (area: number, crosses: boolean) => ({ area, bounds: { center: 0 }, contains: () => true, getIntersections: () => (crosses ? [1] : []) });
+    Object.assign(s.item, { children: [part(9, true), part(5, true)] });
+    const r = await s.call({ action: 'remove_overlap', pathId: 'letter' });
+    expect(r.error).toBe(true);
+    expect(s.item.pathData).toBe('M0 0L5 5');
+    Object.assign(s.item, { children: [part(9, false), part(5, false)] });
+    expect((await s.call({ action: 'remove_overlap', pathId: 'letter' })).error).toBe(false);
+  });
+
   it('an id that is not a path is refused', async () => {
     const s = studio();
     expect((await s.call({ action: 'cleanup_path', pathId: 'gone' })).error).toBe(true);

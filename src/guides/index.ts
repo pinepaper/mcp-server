@@ -99,7 +99,7 @@ Camera pans to follow a target item, keeping it in frame as it moves. The tracke
 
 ${show(CAMERA)}
 
-Export a camera move as a video. A still picture of the same scene can come out shifted: take stills before you add it.
+Export it as a video and check the frames. For a still picture, leave the camera out.
 
 ## Clicks and keys
 
@@ -157,7 +157,7 @@ When you want a particular arrangement, or an arrow between things that are not 
 ${show(...DIAGRAM_BY_HAND)}
 
 - Take the ids from each reply. \`item_1\` and \`item_2\` are what an empty canvas gives.
-- Labels are white, so give the shape a dark \`fillColor\`.
+- Give a shape a \`fillColor\` its label stands out on, and look at the picture.
 - \`boltEnabled: false\` turns off the spark that runs along an arrow.
 - \`pinepaper_auto_layout {"layoutType": "hierarchical", "options": {"direction": "LR"}}\` tidies what is there.
 

@@ -92,6 +92,14 @@ describe('starting on the draw tool set', () => {
     expect(await s.set({ toolkit: 'draw' })).toContain('Toolkit: draw');
   });
 
+  it('tells how to draw when the drawing tool is loaded into another set, once', async () => {
+    const s = await connect({ browserMode: true, executionMode: 'puppeteer', toolkit: 'core' });
+    expect(s.client.getInstructions()).toContain('{load: ["pinepaper_draw"]}');
+    expect(await s.set({ load: ['pinepaper_draw'] })).toContain(drawInstructions());
+    expect(await s.names()).toContain('pinepaper_draw');
+    expect(await s.set({ load: ['pinepaper_draw'] })).not.toContain(drawInstructions());
+  });
+
   it('brings the scene tools along when a group is loaded, each listed once', async () => {
     const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
     const said = await s.set({ load: ['map'] });
