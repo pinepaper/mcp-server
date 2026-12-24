@@ -12,7 +12,7 @@ import type { Made } from './source.js';
 export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
-export const WORDS_SOURCE = String.raw`
+export const WORDS_SOURCE: string = String.raw`
 const words = { on: null, last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null };
 const hearWords = (c) => {
   const paint = c.fillText;
