@@ -1341,7 +1341,7 @@ if (item && item.data && typeof app.modifyItem === 'function') {
   // A LEAD-IN ON AN INLINE KEY. The studio reads the item's own look inside create, before the opacity and the other
   // values set above, so the start of the move is written once the item has them.
   if (properties.animationType === 'keyframe' && Array.isArray(properties.keyframes)) {
-    const lead = leadInKeysJs(properties.keyframes, { json: JSON.stringify(normalizeKeyframePositions(properties.keyframes)), item: 'item', append: false, timeUnits: undefined, name: '__inlineKeys', fresh: true });
+    const lead = leadInKeysJs(properties.keyframes, { json: jsLiteral(normalizeKeyframePositions(properties.keyframes)), item: 'item', append: false, timeUnits: undefined, name: '__inlineKeys', fresh: true });
     if (lead) code += `${lead}\nif (item && item.data) item.data.keyframes = __inlineKeys.map(function(k, i) { return Object.assign({ easing: 'linear' }, k, { index: i }); });`;
   }
   code += `\nif (item.bringToFront) item.bringToFront();`;
@@ -3708,7 +3708,7 @@ function generateKeyframeAnimateCode(
   easingAt?: 'arrival' | 'departure'
 ): string {
   const ID = jsLiteral(itemId); // caller text: a quoted literal, never spliced raw
-  const keyframesJson = JSON.stringify(normalizeKeyframePositions(keyframes), null, 2);
+  const keyframesJson = jsLiteral(normalizeKeyframePositions(keyframes), 2);
   const calculatedDuration = duration || Math.max(...keyframes.map(k => k.time));
 
   const opts: Record<string, unknown> = { duration: calculatedDuration, loop };
@@ -8403,7 +8403,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         const kfSource = mergedPayload
           ? mergedPayload.keyframes
           : (op.keyframes || (op.properties && (op.properties as any).keyframes) || ((op as any).params && (op as any).params.keyframes) || []);
-        const kfJson = JSON.stringify(normalizeKeyframePositions(kfSource as never));
+        const kfJson = jsLiteral(normalizeKeyframePositions(kfSource as never));
         const kfDuration = mergedPayload
           ? mergedPayload.duration
           : (op.duration || (op.properties as any)?.duration || ((kfSource as any[]).length ? Math.max(...(kfSource as any[]).map((k) => Number(k.time) || 0)) : 5));
