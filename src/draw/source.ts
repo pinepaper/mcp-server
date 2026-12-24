@@ -85,28 +85,66 @@ const isHex = (s: string) => /^#[0-9a-f]{3,8}$/i.test(s);
  * swapping two colours swaps them. A name is changed where it stands as whole words ("Fair" is not in "Fairness").
  */
 export function changeText(source: string, change: Readonly<Record<string, string>>): { source: string; counts: Record<string, number> } {
-  const names = Object.keys(change).filter(Boolean).sort((a, b) => b.length - a.length);
+  const { edits, counts } = wordEdits(source, change);
+  return { source: withEdits(source, edits), counts };
+}
+
+interface Edit { start: number; end: number; to: string }
+/** The text with each piece replaced where it stood; the pieces do not overlap. */
+function withEdits(source: string, edits: ReadonlyArray<Edit>): string {
+  let out = '', from = 0;
+  for (const e of [...edits].sort((a, b) => a.start - b.start)) { out += source.slice(from, e.start) + e.to; from = e.end; }
+  return out + source.slice(from);
+}
+
+function wordEdits(source: string, change: Readonly<Record<string, string>>, keep: ReadonlyArray<Edit> = []): { edits: Edit[]; counts: Record<string, number> } {
+  const edits: Edit[] = [], names = Object.keys(change).filter(Boolean).sort((a, b) => b.length - a.length);
   const counts: Record<string, number> = Object.fromEntries(names.map((k) => [k, 0]));
-  if (!names.length) return { source, counts };
+  if (!names.length) return { edits, counts };
   const letter = '[\\p{L}\\p{N}_]';
   const one = (k: string) => {
     const text = k.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&').replace(/[a-f]/gi, (c) => (isHex(k) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c));
     return (new RegExp(`^${letter}`, 'u').test(k) ? `(?<!${letter})` : '') + text + (new RegExp(`${letter}$`, 'u').test(k) ? `(?!${letter})` : '');
   };
   const find = new RegExp(names.map((k) => `(${one(k).replace(/\\-/g, '\\x2d')})`).join('|'), 'gu');
-  let out = '', from = 0;
   for (const q of quotedIn(source)) {
+    if (keep.some((k) => k.start < q.end && q.start < k.end)) continue;
     let hit = false;
     const now = said(source.slice(q.start, q.end)).replace(find, (...m) => {
       const k = names[m.slice(1, names.length + 1).findIndex((g) => g !== undefined)];
       counts[k]++; hit = true;
       return change[k];
     });
-    if (!hit) continue;
-    out += source.slice(from, q.start) + quoted(now, q.quote);
-    from = q.end;
+    if (hit) edits.push({ start: q.start, end: q.end, to: quoted(now, q.quote) });
   }
-  return { source: out + source.slice(from), counts };
+  return { edits, counts };
+}
+
+/** Whether a piece of text can be a piece of code. A plain word or phrase never is, so a word that is not in the film cannot change its code. */
+const isCode = (s: string): boolean => /[(){}[\]=;:,.'"`+*/<>|&?\n]/.test(s);
+
+/**
+ * All the changes of one call. Words and colours change in the drawing's strings. Anything else is a piece of its code, as it
+ * stands in the file, and must be there exactly once, so nobody has to guess which one was meant. The code is found first, in
+ * the drawing as it was, and what is put in its place is not changed again by the words of the same call.
+ */
+export function changeDrawing(source: string, change: Readonly<Record<string, string>>): { source: string; counts: Record<string, number> } | { error: string } {
+  const inWords = wordEdits(source, change).counts, words: Record<string, string> = {}, counts: Record<string, number> = {};
+  const absent: string[] = [], spans: Array<Edit & { key: string }> = [];
+  for (const [key, to] of Object.entries(change)) {
+    if (inWords[key]) { words[key] = to; continue; }
+    const start = key && isCode(key) ? source.indexOf(key) : -1;
+    if (start < 0) { absent.push(key); continue; }
+    const times = source.split(key).length - 1;
+    if (times > 1) return { error: `${JSON.stringify(key.slice(0, 120))} is in the drawing ${times} times: send more of the text round the one to change.` };
+    spans.push({ start, end: start + key.length, key, to }); counts[key.length > 60 ? `${key.slice(0, 57)}...` : key] = 1;
+  }
+  if (absent.length) return { error: `Not in this drawing: ${absent.map((k) => JSON.stringify(k.slice(0, 200))).join(', ')}. Words and colours are found in its strings; code must be sent exactly as it stands, with a little of what is round it.` };
+  spans.sort((a, b) => a.start - b.start);
+  const clash = spans.find((s, i) => i > 0 && s.start < spans[i - 1]!.end);
+  if (clash) return { error: `two changes meet at ${JSON.stringify(clash.key.slice(0, 120))}: send them as one.` };
+  const made = wordEdits(source, words, spans);
+  return { source: withEdits(source, [...spans, ...made.edits]), counts: { ...counts, ...made.counts } };
 }
 
 const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]{1,60}\)/gi;

@@ -8625,7 +8625,7 @@ A rule, layout or shape the studio does not have is refused by name with its lis
 
 The drawing (file, default scene.js in the export folder, or code) has constants, helpers and seeded data at the top, then function draw(ctx, t, {width, height, duration}), which paints the whole frame at t seconds from nothing. image("path or URL") gives a picture for ctx.drawImage. It runs sealed off: no page, no files, no network, and Math.random is seeded. The result is one picture per frame, not editable items; to build editable items use pinepaper_agent_batch_execute.
 
-The drawing is kept beside its film (output.mp4.draw.js). from: "output.mp4" alone lists its words and colours; with change {"old words": "new", "#ff0000": "#00aa77"} and output it films a new version, nothing else to write. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
+The drawing is kept beside its film (output.mp4.draw.js). To change a film: from: "latest" (the newest one, or its name) alone shows its drawing, words and colours and films nothing; then from, output and change {"old words": "new", "#ff0000": "#00aa77", "lerp(80,120,u)": "lerp(80,300,u)"} film a new version, with no file to write. A key is words or a colour in the drawing's strings, or a piece of its code exactly as it stands, found once; to add something, send the line before it, followed by the new code. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
 output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness. An error names the line and the moment it failed.`,
     inputSchema: {
@@ -8635,8 +8635,8 @@ output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pd
         fps: { type: 'integer', description: 'default 30' },
         file: { type: 'string' }, code: { type: 'string', description: 'the drawing itself, instead of file' },
         output: { type: 'string' },
-        from: { type: 'string', description: 'a film made before, to change' },
-        change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words or colours to new' },
+        from: { type: 'string', description: 'a film made before, to change, or "latest"' },
+        change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words, colours or exact code to new' },
       },
     },
   },

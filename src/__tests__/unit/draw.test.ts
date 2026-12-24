@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatOf, gather, paintScale, readDrawing, refreshWorkingCopy } from '../../draw/draw.js';
+import { filmsKept, formatOf, gather, paintScale, readDrawing, refreshWorkingCopy } from '../../draw/draw.js';
 import { jpegSize, pdfOfPicture } from '../../draw/page.js';
-import { changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
+import { changeDrawing, changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -170,6 +170,22 @@ function draw(ctx, t) { say("Harvest\\nFair", 1, 2); say('It\\'s Fairness', 1, 2
     expect(changeText('["#111111","#222222"]', { '#111111': '#222222', '#222222': '#111111' }).source).toBe('["#222222","#111111"]');
     expect(changeText('["Night Tour","Night"]', { Night: 'Day', 'Night Tour': 'Walk' }).source).toBe('["Walk","Day"]');
     expect(changeText('["Été","1.50 (new)"]', { 'Été': 'Hiver', '1.50 (new)': '2-3' }).source).toBe('["Hiver","2-3"]');
+  });
+  it('changes a piece of code that is there once, with words in the same call', () => {
+    const film = `const NAME = 'Ashvale';\nfunction draw(ctx, t) {\n say('Ashvale', -5, -30, 58, '#fff');\n say(NAME, lerp(80, 120, t), 9, 40, '#ffffff');\n}`;
+    const got = changeDrawing(film, { "say('Ashvale', -5, -30, 58": "say('Ashvale', 0, -30, 43", Ashvale: 'Norworth "say(NAME, lerp"', 'lerp(80, 120, t), 9': 'lerp(80, 300, t), 9', '#ffffff': '#00aa77', "'#fff');\n": "'#fff');\n disc(1, 2, 3, '#ffffff');\n" });
+    expect(got).toEqual({
+      source: `const NAME = 'Norworth "say(NAME, lerp"';\nfunction draw(ctx, t) {\n say('Ashvale', 0, -30, 43, '#fff');\n disc(1, 2, 3, '#ffffff');\n say(NAME, lerp(80, 300, t), 9, 40, '#00aa77');\n}`,
+      counts: { "say('Ashvale', -5, -30, 58": 1, 'lerp(80, 120, t), 9': 1, "'#fff');\n": 1, Ashvale: 1, '#ffffff': 1 },
+    });
+  });
+  it('refuses code that is not there, is there twice, or meets another change, and never takes a plain word for code', () => {
+    const film = 'const sun = 1; disc(1,2,3); disc(1,2,3); say("Hello", sun, 2);';
+    const said = (change: Record<string, string>) => (changeDrawing(film, change) as { error: string }).error;
+    expect(said({ 'disc(1,2,4)': 'x' })).toContain('Not in this drawing');
+    expect(said({ 'disc(1,2,3)': 'x' })).toContain('2 times');
+    expect(said({ 'const sun = 1;': 'x', '= 1; disc': 'y' })).toContain('send them as one');
+    for (const word of ['sun', 'const sun', '1']) expect(said({ [word]: 'moon' })).toContain('Not in this drawing');
   });
   it('says how often each was found, so an absent one is known', () => {
     expect(changeText('"a"', { Absent: 'x' })).toEqual({ source: '"a"', counts: { Absent: 0 } });
@@ -337,6 +353,21 @@ describe('pinepaper_draw', () => {
       const last = (r.content!.at(-1) as { text: string }).text;
       expect(readFileSync(/saved in (.*?\.json)/.exec(last)![1], 'utf8')).toBe('{"kind":"pinepaper.project"}');
     });
+    it('finds the film made last, by its drawing, and names the older ones', async () => {
+      const s = studio({ success: true, open: false, media: 0 }), made = { width: 640, height: 360, duration: 2, fps: 30 };
+      expect(text(await handleToolCall('pinepaper_draw', { from: 'latest' }, s.options) as never)).toContain('No film with its drawing');
+      mkdirSync(join(dir, 'ads'));
+      for (const [film, at] of [['old.mp4', 100], ['ads/new.mp4', 300], ['mid.mp4', 200], ['gone.mp4', 900]] as const) {
+        const kept = join(dir, `${film}.draw.js`);
+        writeFileSync(kept, keptText(`const a = "${film}"; function draw() {}`, made)); utimesSync(kept, at, at);
+        if (film !== 'gone.mp4') writeFileSync(join(dir, film), 'film');
+      }
+      expect(await filmsKept()).toEqual(['ads/new.mp4', 'mid.mp4', 'old.mp4']);
+      const r = await handleToolCall('pinepaper_draw', { from: 'latest' }, s.options);
+      expect(JSON.parse(text(r as never).split('\n')[0]!)).toMatchObject({ from: 'ads/new.mp4', olderFilms: ['mid.mp4', 'old.mp4'] });
+      expect(text(r as never).split('\n\n')[1]).toBe('const a = "ads/new.mp4"; function draw() {}');
+      expect(s.asked).toEqual([]);
+    });
     it('brings scene.js up to date after a change, and only where it holds that same drawing', async () => {
       const made = { width: 640, height: 360, duration: 2, fps: 30 }, scene = join(dir, 'scene.js');
       const first = keptText('const a = "Ashvale"; function draw() {}', made), second = keptText('const a = "Norworth"; function draw() {}', { ...made, from: 'a.mp4' });
@@ -360,7 +391,8 @@ describe('pinepaper_draw', () => {
     it('lists a kept drawing without a studio, and refuses a change it cannot make', async () => {
       writeFileSync(join(dir, 'a.mp4.draw.js'), keptText('const a = "Harvest", b = "#ff0000"; function draw() {}', { width: 640, height: 360, duration: 2, fps: 30 }));
       const list = await handleToolCall('pinepaper_draw', { from: 'a.mp4' }, { executionMode: 'code' });
-      expect(list.structuredContent).toMatchObject({ width: 640, duration: 2, words: ['Harvest'], colours: ['#ff0000'] });
+      expect(JSON.parse(text(list as never).split('\n')[0]!)).toMatchObject({ width: 640, duration: 2, words: ['Harvest'], colours: ['#ff0000'] });
+      expect(text(list as never).split('\n\n')[1]).toBe('const a = "Harvest", b = "#ff0000"; function draw() {}');
       const s = studio({ success: true, open: false, media: 0 });
       const absent = await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { Spring: 'x' }, output: 'b.mp4' }, s.options);
       expect(text(absent as never)).toContain('Not in this drawing'); expect(text(absent as never)).toContain('Harvest');
