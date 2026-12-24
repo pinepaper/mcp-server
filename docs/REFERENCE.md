@@ -279,7 +279,7 @@ GitHub can't run scripts inside a README, so the interactive demos live in the e
 - [Solar system, 4-in-1 tabs](https://pinepaper.studio/editor.html?template=solar-system-tabs) — the state machine driving four scenes
 - [Menubar from relations](https://pinepaper.studio/editor.html?template=menubar-from-relations) — WAI-ARIA menubar semantics from the same graph
 
-The same graph drives visuals, keyboard access, and screen-reader roles (WCAG 2.1 AA) — see `pinepaper://docs/relations` from your MCP client.
+The same graph drives visuals, keyboard access, and screen-reader roles. The click and key relations are described by `pinepaper-mcp tools show pinepaper_add_relation`.
 
 ## Run these yourself
 
@@ -364,7 +364,7 @@ If you do not want an agent executing anything, `code` mode is a first-class pat
 
 - **Auto-Connection**: Browser connects automatically on first tool call (headless mode)
 - **Auto-Session**: Agent sessions start automatically — just start creating
-- **Batch Operations**: Execute multiple operations in one call (~10x faster)
+- **Batch Operations**: Execute multiple operations in one call
 - **Smart Exports**: Auto-detect optimal format for Instagram, TikTok, YouTube, etc.
 
 ```
@@ -1113,38 +1113,7 @@ Studio's `app.create` either way.
 
 ### Performance Metrics
 
-**Key Features:**
-- ⚡ Automatic timing for all tool operations
-- 📊 Phase breakdown (validation, code generation, browser execution, screenshots)
-- 🎯 Real-time query via `pinepaper_get_performance_metrics` tool
-- 📈 Export formats: summary, JSON, CSV
-- 💾 In-memory storage (resets on restart)
-- 🚀 Minimal overhead (~1ms per operation)
-
-**Quick Example:**
-
-```
-AI: "Let me check if batch operations are faster"
-→ pinepaper_get_performance_metrics(format: 'summary')
-
-Result:
-  - pinepaper_create_item: avg 145ms
-  - pinepaper_batch_create (10 items): avg 298ms (~30ms per item)
-
-AI: "I'll use batch_create for the next 20 items"
-```
-
-**Configuration:**
-
-```bash
-# Disable metrics if not needed
-export PINEPAPER_METRICS_ENABLED=false
-
-# Increase retention for long sessions
-export PINEPAPER_METRICS_RETENTION=5000
-```
-
-**Learn More:** See [docs/PERFORMANCE_METRICS.md](PERFORMANCE_METRICS.md) for complete documentation.
+The server times every tool call and keeps the numbers in memory until it stops. Read them with `pinepaper_get_performance_metrics`. Settings and details: [Performance metrics](PERFORMANCE_METRICS.md).
 
 ## Programmatic exports
 

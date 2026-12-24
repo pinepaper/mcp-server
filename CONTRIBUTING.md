@@ -168,6 +168,22 @@ bun test --coverage
 - Use descriptive test names
 - Test both success and error cases
 
+### Trying a change by hand
+
+Tests don't show you the picture. After `bun run build`, look at what your change makes:
+
+```bash
+node dist/cli.js doctor --launch
+node dist/cli.js render my-scene.batch.json --format png -o out.png
+node dist/cli.js call pinepaper_get_canvas_size '{}'
+```
+
+To try it from an assistant, point its MCP config at your build, `"command": "node", "args": ["/full/path/to/mcp-server/dist/cli.js"]`, and restart the assistant.
+
+### Guides and docs
+
+The built-in guides are in `src/guides/`. Their examples are data in `src/guides/examples.ts`, so the tests can check them: run a new example and look at the picture before adding it. `bun run check:docs` finds names of tools that don't exist and links that lead nowhere.
+
 ## Pull Request Process
 
 1. Update documentation if needed

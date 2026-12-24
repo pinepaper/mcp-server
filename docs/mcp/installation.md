@@ -108,26 +108,9 @@ After configuring, ask Claude:
 
 > "What PinePaper tools do you have available?"
 
-Claude should respond with a list of available tools including:
-- `pinepaper_create_item`
-- `pinepaper_add_relation`
-- `pinepaper_animate`
-- And more...
+It should name `pinepaper_draw`, which makes films, pictures and pages to print, and a few more for editable scenes. The other tools load when they are needed.
 
-## Available Tools
-
-| Category | Tools |
-|----------|-------|
-| **Canvas** | `set_canvas_size`, `get_canvas_size`, `set_background_color`, `clear_canvas` |
-| **Items** | `create_item`, `modify_item`, `delete_item` |
-| **Relations** | `add_relation`, `remove_relation`, `query_relations` |
-| **Animation** | `animate`, `keyframe_animate`, `play_timeline` |
-| **Generators** | `execute_generator`, `list_generators` |
-| **Effects** | `apply_effect` |
-| **Query** | `get_items`, `get_relation_stats` |
-| **Export** | `export_svg`, `export_training_data` |
-
-See [Tools Specification](mcp/tools-spec.md) for detailed documentation.
+Every tool, setting and command: [Reference](../REFERENCE.md). Which tool for which request: [Workflow guide](../WORKFLOW_GUIDE.md).
 
 ## Troubleshooting
 
