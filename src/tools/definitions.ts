@@ -8792,7 +8792,7 @@ BEATS run one after another: [{ at, verb, ...params }]. Positions are the actor'
 - enter { from (edge), to? }: slides in from an edge with an overshoot.   exit { edge }: a small anticipation, then away off that edge.
 Each verb has a default duration; pass duration to change it.
 
-WHAT IT RETURNS: keyframes written, the duration, and where the actor ends (and whether that is on screen). Beats that overlap inside one call, an unknown verb, or roll / fly without a destination are refused by name. A cross-call overlap merges with a warning by default (1.7.7 behavior); pass onOverlap: "refuse" to reject overlapping calls without changing the track.
+WHAT IT RETURNS: keyframes written, the duration, and where the actor ends (and whether that is on screen). Beats may be sent in several calls and in any order: an earlier beat added later has the ones after it planned again to follow on. Beats that overlap inside one call, an unknown verb, or roll / fly without a destination are refused by name. A cross-call overlap merges with a warning by default (1.7.7 behavior); pass onOverlap: "refuse" to reject overlapping calls without changing the track.
 
 ACTORS: a shape, a group, an imported SVG character, a photo cut-out — anything with one transform. Its own scale and rotation are kept (a beat squashes relative to them). A figure placed by pinepaper_character is several parts with their own tracks and no single transform, so choreograph its parts' group only if you grouped a STATIC figure; otherwise direct it with character beats.
 
@@ -10793,7 +10793,8 @@ ACTIONS:
 - init: Start physics world. Params: gravity ({x, y}, default {x:0, y:980})
 - add_body: Register item as physics body. Params: itemId, bodyType (static|dynamic|kinematic), mass, friction, restitution, fixedRotation, shape (auto|circle|rect)
 - remove_body: Remove from physics. Params: itemId
-- apply_force: Continuous force in px/s². Params: itemId, force ({x, y})
+A push (the next three) is given at the START of the film, every time it is exported.
+- apply_force: One short push, in px/s². Params: itemId, force ({x, y})
 - apply_impulse: Instant velocity change. Params: itemId, impulse ({x, y})
 - set_velocity: Set linear velocity. Params: itemId, velocity ({x, y})
 - get_state: Get body position/velocity/rotation. Params: itemId
@@ -10897,7 +10898,7 @@ ACTIONS:
   {
     name: 'pinepaper_captions',
     annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId.',
+    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId (or the track\'s name). placement.mode: auto-avoid, top-safe, bottom-safe, chest-line, shoulder-callout, diagram-docked.',
     inputSchema: {
       type: 'object',
       properties: {

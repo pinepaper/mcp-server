@@ -1901,7 +1901,11 @@ function executedResult(
   // warnings (e.g. "500 items created one-by-one — prefer a pattern"), item count,
   // and guard trips. Omitted entirely on pre-governor FxTool builds (no report).
   if (report) {
-    const warnings = Array.isArray(report.warnings) ? report.warnings : [];
+    // A reopened scene whose only missing drawing was its captions, which the load has put back: the studio's note is out of date.
+    const back = result as { captionTracks?: number; meta?: { unserialized?: unknown[] } } | null;
+    const redrawn = Boolean(back && typeof back === 'object' && back.captionTracks && back.meta?.unserialized?.length === 0);
+    const stale = (w: unknown) => redrawn && /per-frame drawing function/.test(typeof w === 'string' ? w : String((w as { message?: unknown } | null)?.message ?? ''));
+    const warnings = (Array.isArray(report.warnings) ? report.warnings : []).filter((w) => !stale(w));
     const items = report.items as { created?: number } | undefined;
     const governor: Record<string, unknown> = {};
     if (warnings.length) governor.warnings = env('PINEPAPER_VERBOSE') === '1' ? warnings : compactStringWarnings(warnings);
@@ -1909,7 +1913,7 @@ function executedResult(
     // holds only their sentences; report.engineWarnings holds the objects —
     // {message, code, droppedProperties, itemId, …}). Forwarded whole, so an
     // agent can act on keyframe_track_replaced without parsing prose.
-    const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object') : [];
+    const engineWarnings = Array.isArray(report.engineWarnings) ? report.engineWarnings.filter((w) => w && typeof w === 'object' && !stale(w)) : [];
     if (engineWarnings.length) governor.engineWarnings = env('PINEPAPER_VERBOSE') === '1' ? engineWarnings : compactEngineWarnings(engineWarnings);
     // A call that created NOTHING is the signal that matters, so 0 is always said;
     // a routine positive count only with PINEPAPER_VERBOSE=1.

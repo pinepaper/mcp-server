@@ -6,6 +6,7 @@
  */
 
 import { compileChoreography } from '../tools/choreograph.js';
+import { reshapeOutline } from '../tools/outline.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { noteNotDrawn, prepareSvg } from '../utils/svg-prepare.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
@@ -49,6 +50,18 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  * exactly one item becomes that item's id; anything else is returned unchanged for the studio to answer.
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
+
+/** The caption tracks on the canvas, oldest first, as page code. */
+const CAPTION_TRACKS_JS = "(app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(g) { return g && g.data && g.data.kind === 'captionTrack'; })";
+
+/**
+ * Load a caption track's own fonts, as page code (async; needs `app`). The studio fetches them only once words are drawn, so
+ * the first film of a session had its captions in a stand-in face and every later one did not.
+ */
+const CAPTION_FONTS_JS = "async function(spec) { const ty = (spec && spec.typography) || {}; for (const f of [ty.fontFamily, ty.accentFontFamily]) { if (!f) continue; try { const v = typeof app.checkFont === 'function' ? app.checkFont(f) : null; if (v && v.available === false && typeof app.ensureFontsLoaded === 'function') await app.ensureFontsLoaded('all'); const n = String(f).split(',')[0].trim().replace(/[\"']/g, ''); if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(String(ty.fontWeight || 700) + ' 48px \"' + n + '\"'); } catch (_) { } } }";
+
+/** hh:mm:ss and milliseconds, as SRT and VTT write a time. */
+const CAPTION_TIME_JS = "const ts = function(t, sep) { const ms = Math.max(0, Math.round(t * 1000)); const p = function(n, w) { return String(n).padStart(w, '0'); }; return p(Math.floor(ms / 3600000), 2) + ':' + p(Math.floor(ms / 60000) % 60, 2) + ':' + p(Math.floor(ms / 1000) % 60, 2) + sep + p(ms % 1000, 3); };";
 
 /**
  * The registry entry of an item given by id OR by name, as page code. itemRegistry.get knows ids only, so a step that used
@@ -1426,8 +1439,9 @@ const MODIFY_KNOWN_KEYS: ReadonlySet<string> = new Set([
   'fontStyle', 'leading', 'lineHeight', 'skewX', 'skewY', 'matrix', 'fit', 'direction', 'textDirection', 'dir', 'tabularFigures', 'fontVariantNumeric', 'fontFeatures', 'strokePosition', 'fillOpacity',
 ]);
 
+/** What reshapeOutline changes: numbers, checked in the page against the shape the item is. */
+const OUTLINE_KEYS = ['points', 'sides', 'radius', 'radius1', 'radius2', 'cornerRadius'] as const;
 /** Spellings callers reach for, and the key the engine actually reads. */
-const SET_WHEN_MADE: ReadonlySet<string> = new Set(['points', 'sides', 'radius1', 'radius2', 'cornerRadius']);
 const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
   scaling: 'scale', size: 'width / height', rotate: 'rotation', angle: 'rotation', shear: 'skewX / skewY', skew: 'skewX / skewY',
   alpha: 'opacity', text: 'content', stroke_width: 'strokeWidth', lineWidth: 'strokeWidth',
@@ -2157,6 +2171,14 @@ const __hp = (function (it) {
   // A circle's radius is its size: the studio's modify reads width and height only. Read against the item's own scale, as create's is.
   const newRadius = typeof properties.radius === 'number' && properties.radius > 0 ? properties.radius : null;
   if (newRadius !== null) delete restProperties.radius;
+  const outline: Record<string, number> = {};
+  for (const k of OUTLINE_KEYS) {
+    const v = properties[k];
+    if (typeof v !== 'number' || !Number.isFinite(v) || !(v > 0 || (k === 'cornerRadius' && v === 0))) continue;
+    outline[k] = v;
+    delete (restProperties as Record<string, unknown>)[k];
+    aliased.add(k);
+  }
 
   if (Object.keys(restProperties).length > 0) {
     code += `
@@ -2167,14 +2189,22 @@ if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — not
 if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID} }; }`;
   }
 
-  if (newRadius !== null) {
+  if (Object.keys(outline).length > 0) {
     code += `
-let __radiusSet = false;
+let __shape = null;
 {
-  const __re = ${itemEntryJs(ID)}, __ri = __re && __re.item;
-  if (__ri && (__re.type || (__ri.data && __ri.data.type)) === 'circle') {
+  const __re = ${itemEntryJs(ID)}, __ri = __re && __re.item, __rd = (__ri && __ri.data) || {};
+  const __want = ${jsLiteral(outline)}, __type = __re && (__re.type || __rd.type);
+  if (__ri && __type === 'circle' && __want.radius) {
     const __rs = __ri.scaling || { x: 1, y: 1 };
-    __radiusSet = app.modifyItem(${ID}, { width: ${newRadius * 2} * Math.abs(__rs.x || 1), height: ${newRadius * 2} * Math.abs(__rs.y || 1) }) !== false;
+    app.modifyItem(${ID}, { width: __want.radius * 2 * Math.abs(__rs.x || 1), height: __want.radius * 2 * Math.abs(__rs.y || 1) });
+    const __rest = Object.keys(__want).filter(function (k) { return k !== 'radius'; });
+    __shape = { refused: __rest, why: __rest.length ? __rest.join(', ') + ' does nothing on a circle.' : '' };
+  } else if (__ri) {
+    const __rid = __rd.registryId || ${ID}, __dp = app._initialized && app._initialized.has('deformPresets') ? app.deformPresets : null;
+    const __busy = __dp && __dp._active && __dp._active.has(__rid) ? 'a deform' : (app.getRelations && (app.getRelations(__rid) || []).some(function (r) { return r && r.relation === 'morphs_to'; }) ? 'a morph' : (__rd._trimState && (__rd._trimState.trimStart > 0 || __rd._trimState.trimEnd < 1) ? 'a trim' : ''));
+    __shape = __busy ? { refused: Object.keys(__want), why: Object.keys(__want).join(', ') + ' was not applied: ' + __busy + ' is drawing this outline. Remove it, change the shape, and add it again.' }
+      : (${reshapeOutline.toString()})(__ri, String(__type), __want);
   }
 }`;
   }
@@ -2348,20 +2378,19 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   // report create_item gives, against the engine's modify path (generated).
   if (textStyle && letterSpacingCss(properties.letterSpacing) !== undefined) aliased.add('letterSpacing');
   const wrapHints = modWrap ? modWrap.ignoredHints : {};
-  const modIgnored = Object.keys(properties).filter((k) => !(k === 'radius' && newRadius !== null) && !MODIFY_KNOWN_KEYS.has(k) && !aliased.has(k) && !wrapHints[k]);
+  const modIgnored = Object.keys(properties).filter((k) => !MODIFY_KNOWN_KEYS.has(k) && !aliased.has(k) && !wrapHints[k]);
   const modWrapIgnored = Object.keys(wrapHints);
   const modWrapNotes = [
     ...modWrapIgnored.map((k) => ` ${k} had no effect: ${wrapHints[k]}.`),
     ...(modWrap && modFitGiven && (modWrap.unwrap || modWrap.width !== undefined) ? [' maxWidth was not applied separately: fit wraps the text to fit.maxWidth, and the studio keeps the fit box on later refits.'] : []),
   ];
-  const modWarning = modIgnored.length + modWrapIgnored.length === 0 && modWrapNotes.length === 0 ? '' : `${modIgnored.length + modWrapIgnored.length ? `, ignoredProperties: ${jsLiteral([...modIgnored, ...modWrapIgnored])}` : ''}, warning: ${jsLiteral(
-    ((modIgnored.length ? `${modIgnored.join(', ')} ${modIgnored.length > 1 ? 'are' : 'is'} not read when modifying an item, so ${modIgnored.length > 1 ? 'they had' : 'it had'} no effect.`
+  const modWarnText = ((modIgnored.length ? `${modIgnored.join(', ')} ${modIgnored.length > 1 ? 'are' : 'is'} not read when modifying an item, so ${modIgnored.length > 1 ? 'they had' : 'it had'} no effect.`
     + modIgnored.filter((k) => MODIFY_DID_YOU_MEAN[k]).map((k) => ` Did you mean ${MODIFY_DID_YOU_MEAN[k]} (not ${k})?`).join('') : '')
-    + modIgnored.filter((k) => SET_WHEN_MADE.has(k)).map((k) => ` ${k} is set when the item is made: create a new one with the value you want and delete this one.`).join('')
-    + modWrapNotes.join('')).trim(),
-  )}`;
-  // Only the page knows whether the item is a circle.
-  const radiusReport = newRadius === null ? '' : `, ...(__radiusSet ? {} : { ignoredProperties: ${jsLiteral([...modIgnored, ...modWrapIgnored, 'radius'])}, warning: 'radius changes a circle only, and this item is not one, so it had no effect. Use width and height, or scale.' })`;
+    + modWrapNotes.join('')).trim();
+  const modAllIgnored = [...modIgnored, ...modWrapIgnored];
+  const modWarning = modWarnText === '' ? '' : `${modAllIgnored.length ? `, ignoredProperties: ${jsLiteral(modAllIgnored)}` : ''}, warning: ${jsLiteral(modWarnText)}`;
+  // Only the page knows which shape the item is.
+  const shapeReport = Object.keys(outline).length === 0 ? '' : `, ...(__shape && __shape.refused.length ? { ignoredProperties: ${jsLiteral(modAllIgnored)}.concat(__shape.refused), warning: (${jsLiteral(modWarnText ? modWarnText + ' ' : '')} + __shape.why).trim() } : {})`;
   code += `
 app.historyManager.saveState();
 ${properties.content !== undefined ? `
@@ -2388,7 +2417,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${radiusReport} };`;
+return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport} };`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
   // through to an unconditional success. Async only when a font must load
@@ -6063,55 +6092,88 @@ ${asReturningBody(code)}
   }
 
   generateCaptions(input: CaptionsInput): string {
-    const a = jsLiteral(input);
+    const missing = `{ success: false, action, error: 'Caption track not found' + (a.itemId ? ': ' + a.itemId : '') + '. ' + (tracks.length ? 'On the canvas: ' + tracks.map(idOf).join(', ') + '.' : 'There is none on the canvas.') }`;
+    // The studio knows six placements by name and puts anything else at its default without a word.
+    const plain: Readonly<Record<string, string>> = { top: 'top-safe', bottom: 'bottom-safe', auto: 'auto-avoid', chest: 'chest-line', shoulder: 'shoulder-callout' };
+    const placement = input.placement as Record<string, unknown> | undefined;
+    const mode = placement && typeof placement.mode === 'string' ? placement.mode : undefined;
+    const a = jsLiteral(mode && Object.hasOwn(plain, mode) ? { ...input, placement: { ...placement, mode: plain[mode] } } : input);
     return `
 // Kinetic captions: ${input.action}
 (async function() {
   if (!app.captions) return { success: false, error: 'app.captions unavailable — requires a captions-capable PinePaper Studio build.' };
   const a = ${a};
   const action = a.action;
+  // The studio's own list() looks one level too shallow, and its registry id is not the id create answers with: the
+  // tracks are read off the registry, and one is found by either id or by its name.
+  const tracks = ${CAPTION_TRACKS_JS};
+  const idOf = function(g) { return g.data.id; };
+  const fonts = ${CAPTION_FONTS_JS};
+  // Made, then drawn again in its own font.
+  const made = async function(res) {
+    if (res && res.group) { await fonts(res.spec); await app.captions.update(res.group, {}); }
+    return res;
+  };
+  // What was asked and what the track holds: a name the studio does not know falls back to its default.
+  const kept = function(spec) {
+    const off = [];
+    if (!spec) return {};
+    ['stylePreset', 'backgroundMode'].forEach(function(k) { if (a[k] && spec[k] !== a[k]) off.push(k + ' ' + JSON.stringify(a[k]) + ' (the track has ' + JSON.stringify(spec[k]) + ')'); });
+    if (a.placement && a.placement.mode && (spec.placement || {}).mode !== a.placement.mode) off.push('placement.mode ' + JSON.stringify(a.placement.mode) + ' (the track has ' + JSON.stringify((spec.placement || {}).mode) + ')');
+    return off.length ? { warning: 'not a name this studio knows, so it was not applied: ' + off.join('; ') + '.' } : {};
+  };
+  const track = function() {
+    const ref = a.itemId;
+    if (!ref) return tracks[tracks.length - 1] || null;
+    return tracks.find(function(g) { return g.data.id === ref || g.data.registryId === ref; }) || tracks.find(function(g) { return g.name === ref; }) || null;
+  };
   if (action === 'list') {
-    const list = app.captions.list ? app.captions.list() : [];
-    return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
+    return { success: true, action, count: tracks.length, ids: tracks.map(idOf) };
   }
   if (action === 'remove') {
-    const ok = await app.captions.remove(a.itemId);
-    return { success: Boolean(ok), action, itemId: a.itemId };
+    const target = a.itemId ? track() : null;
+    if (!target) return ${missing};
+    // The item itself: the studio's delete does not find a track by its registry id, and leaves that row behind.
+    const row = target.data.registryId, ok = app.deleteItem(target);
+    if (ok && row && app.itemRegistry.get(row)) app.itemRegistry.unregister(row);
+    return ok ? { success: true, action, itemId: idOf(target) } : { success: false, action, error: 'the studio did not remove the caption track ' + a.itemId };
   }
   if (action === 'export_srt') {
-    const list = app.captions.list ? app.captions.list() : [];
-    const target = a.itemId ? list.find(function(g) { return g && g.data && g.data.id === a.itemId; }) : list[list.length - 1];
-    if (!target || !target.data || !target.data.captionTrackSpec) return { success: false, action, error: 'Caption track not found.' };
-    const srt = app.captions.toSRT ? app.captions.toSRT(target.data.captionTrackSpec) : '';
-    return { success: true, action, itemId: target.data.id, srt };
+    const target = track();
+    if (!target || !target.data.captionTrackSpec) return ${missing};
+    ${CAPTION_TIME_JS}
+    const srt = (target.data.captionTrackSpec.segments || []).map(function(c, i) { return (i + 1) + '\\n' + ts(c.start, ',') + ' --> ' + ts(c.end, ',') + '\\n' + String(c.text || '').trim(); }).join('\\n\\n') + '\\n';
+    return { success: true, action, itemId: idOf(target), srt };
   }
   if (action === 'from_script') {
-    const res = await app.captions.fromScript(a.script || '', a);
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+    const res = await made(await app.captions.fromScript(a.script || '', a));
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
   }
   if (action === 'import_srt') {
-    const res = await app.captions.fromSRT(a.srt || '', a);
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+    const res = await made(await app.captions.fromSRT(a.srt || '', a));
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
   }
   if (action === 'import_vtt') {
-    const res = await app.captions.fromVTT(a.vtt || '', a);
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+    const res = await made(await app.captions.fromVTT(a.vtt || '', a));
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
   }
   if (action === 'transcribe') {
     const target = a.sourceMediaId ? app.getItemById(a.sourceMediaId) : null;
-    const res = await app.captions.transcribe(target, a);
+    const res = await made(await app.captions.transcribe(target, a));
     return { success: true, action, itemId: res && res.id, provider: res && res.provider, model: res && res.model };
   }
   if (action === 'update_style' || action === 'update_placement' || action === 'update_segment') {
     const patch = action === 'update_style'
       ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, a.palette ? { palette: a.palette } : {})
       : (action === 'update_placement' ? { placement: a.placement } : { segments: a.segments });
-    const updated = await app.captions.update(a.itemId, patch);
-    if (!updated) return { success: false, action, error: 'Caption track not found: ' + a.itemId };
-    return { success: true, action, itemId: a.itemId };
+    const target = a.itemId ? track() : null;
+    let updated = target && await app.captions.update(target, patch);
+    if (updated) { await fonts(updated); updated = await app.captions.update(target, {}); }
+    if (!updated) return ${missing};
+    return { success: true, action, itemId: idOf(target), ...kept(updated) };
   }
-  const res = await app.captions.create(a);
-  return { success: true, action: 'create', itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0 };
+  const res = await made(await app.captions.create(a));
+  return { success: true, action: 'create', itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
 })();`.trim();
   }
 
@@ -9355,22 +9417,22 @@ return { success: true, action: ${JSON.stringify(act)}, skeletonId: __skId, resu
     return it && it.className === 'PointText' && typeof it.content === 'string' && it.content.trim() !== '';
   });
   const timed = texts.filter(function(e) { return e.item.data && typeof e.item.data.bornAt === 'number'; });
-  if (!timed.length) {
-    return { success: false, format: ${jsLiteral(fmt)}, error: 'no captions to export: no text item has a lifetime. Stage each caption with properties.bornAt / ttl (seconds) on create_item or modify_item, then export ${fmt}.', untimedText: texts.length };
+  // A caption track holds its lines in its own spec.
+  const lines = [];
+  ${CAPTION_TRACKS_JS}.forEach(function(g) {
+    ((g.data.captionTrackSpec && g.data.captionTrackSpec.segments) || []).forEach(function(c) { if (String(c.text || '').trim()) lines.push({ start: c.start, stop: Math.max(c.start, c.end), text: String(c.text).trim() }); });
+  });
+  if (!timed.length && !lines.length) {
+    return { success: false, format: ${jsLiteral(fmt)}, error: 'no captions to export: there is no caption track, and no text item has a lifetime. Make a track with pinepaper_captions, or stage each caption with properties.bornAt / ttl (seconds) on create_item or modify_item, then export ${fmt}.', untimedText: texts.length };
   }
   const end = ${videoDuration};
-  const ts = function(t, sep) {
-    const ms = Math.max(0, Math.round(t * 1000));
-    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, r = ms % 1000;
-    const p = function(n, w) { return String(n).padStart(w, '0'); };
-    return p(h, 2) + ':' + p(m, 2) + ':' + p(s, 2) + sep + p(r, 3);
-  };
+  ${CAPTION_TIME_JS}
   const cues = timed.map(function(e) {
     const d = e.item.data;
     const start = d.bornAt;
     const stop = typeof d.ttl === 'number' ? start + d.ttl : end;
     return { start: start, stop: Math.max(start, stop), text: e.item.content.trim() };
-  }).sort(function(a, b) { return a.start - b.start; });
+  }).concat(lines).sort(function(a, b) { return a.start - b.start; });
 ${fmt === 'scc' ? `  return { success: true, format: 'scc', sccCues: cues, cues: cues.length, untimedText: texts.length - timed.length };
 ` : ''}  const body = cues.map(function(c, i) {
     return ${fmt === 'srt' ? `(i + 1) + '\\n' + ts(c.start, ',') + ' --> ' + ts(c.stop, ',')` : `ts(c.start, '.') + ' --> ' + ts(c.stop, '.')`} + '\\n' + c.text;
@@ -12273,7 +12335,25 @@ ${(() => {
   if (!__doc || __doc.kind !== 'pinepaper.project') { return { success: false, error: 'not a PinePaper scene file (no kind "pinepaper.project"); nothing was changed' }; }
   const r = app.loadProjectDocument(__doc, { strict: ${strict ? 'true' : 'false'} });
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
-  return { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
+  const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
+  // CAPTION TRACKS COME BACK WITH THEIR LINES AND NOTHING DRAWING THEM: the studio looks for them one level too shallow.
+  // An update that changes nothing binds the drawing again. A studio that finds them itself is left to it.
+  const __tracks = ${CAPTION_TRACKS_JS};
+  if (!__tracks.length || !app.captions || !app.captions.update || (app.captions.list && app.captions.list().length >= __tracks.length)) return __res;
+  return (async function() {
+    for (const g of __tracks) {
+      try { await (${CAPTION_FONTS_JS})(g.data.captionTrackSpec); if (!(await app.captions.update(g, {}))) throw new Error('not found'); }
+      catch (e) { __res.warnings = __res.warnings.concat('the caption track ' + g.data.id + ' came back without its words: ' + ((e && e.message) || e)); continue; }
+      __res.captionTracks = (__res.captionTracks || 0) + 1;
+    }
+    // The page draws them again, so they are not among what is missing.
+    if (__res.captionTracks === __tracks.length && __res.meta && Array.isArray(__res.meta.unserialized)) {
+      const left = __res.meta.unserialized.filter(function(u) { return !(u && /^pp-caption-/.test(String(u.id))); });
+      __res.meta = Object.assign({}, __res.meta, { unserialized: left });
+      if (!left.length) __res.warnings = __res.warnings.filter(function(w) { return !/per-frame drawing function/.test(String(w)); });
+    }
+    return __res;
+  })();
 })();`.trim();
   }
 
@@ -15681,6 +15761,20 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Initialize physics world
 (function() {
   ${guard}
+  // A FILM STARTS THE WORLD OVER: the studio puts every body back at rest, so a push given before the export was lost.
+  // The pushes are kept, and given again whenever the world starts from the beginning. Added before init, so it runs
+  // before the world's own step. Live playback has no scene time and is left alone.
+  const __p = window.__ppPushes = { list: [] };
+  let __last = Infinity;
+  if (typeof app.addOnFrameCallback === 'function') app.addOnFrameCallback('pp-physics-pushes', function(e) {
+    if (!e || typeof e.sceneTime !== 'number') { __last = Infinity; return; }
+    const t = e.sceneTime, w = app.physicsWorld;
+    if (window.__ppPushes === __p && __p.list.length && (t < __last - 1e-6 || t - __last > 0.25)) {
+      w.resetWorld();
+      __p.list.forEach(function(c) { w[c[0]](c[1], c[2]); });
+    }
+    __last = t;
+  }, { persist: 'engine' });
   app.physicsWorld.init({ gravity: ${gravity} });
   return { success: true, action: 'init', gravity: ${gravity} };
 })();`.trim();
@@ -15688,8 +15782,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
       case 'add_body': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for add_body' }; })();`;
         const itemIdStr = JSON.stringify(input.itemId);
-        const config: Record<string, unknown> = {};
-        if (input.bodyType) config.type = input.bodyType;
+        // Always named: the studio makes an unnamed body dynamic and then moves only the items whose type it was told.
+        const config: Record<string, unknown> = { type: input.bodyType || 'dynamic' };
         if (input.mass !== undefined) config.mass = input.mass;
         if (input.friction !== undefined) config.friction = input.friction;
         if (input.restitution !== undefined) config.restitution = input.restitution;
@@ -15702,7 +15796,9 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   const entry = (app.getItemById && app.getItemById(${itemIdStr})) || (app.itemRegistry && (app.itemRegistry.getItem ? app.itemRegistry.getItem(${itemIdStr}) : app.itemRegistry.get(${itemIdStr})));
   const it = entry && (entry.item || entry);
   if (!it) return { error: 'Item not found: ' + ${itemIdStr} };
-  const ok = app.physicsWorld.addBody(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(config)});
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
+  if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
+  const ok = app.physicsWorld.addBody(__id, ${JSON.stringify(config)});
   return { success: ok, action: 'add_body', itemId: ${itemIdStr}, bodyType: ${JSON.stringify(input.bodyType || 'dynamic')} };
 })();`.trim();
       }
@@ -15713,7 +15809,9 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Remove physics body
 (function() {
   ${guard}
-  app.physicsWorld.removeBody(${ITEM_REF_ID_JS}(${itemIdStr}));
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
+  if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
+  app.physicsWorld.removeBody(__id);
   return { success: true, action: 'remove_body', itemId: ${itemIdStr} };
 })();`.trim();
       }
@@ -15725,7 +15823,10 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Apply continuous force
 (function() {
   ${guard}
-  app.physicsWorld.applyForce(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.force)});
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
+  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  if (window.__ppPushes) window.__ppPushes.list.push(['applyForce', __id, ${JSON.stringify(input.force)}]);
+  app.physicsWorld.applyForce(__id, ${JSON.stringify(input.force)});
   return { success: true, action: 'apply_force', itemId: ${itemIdStr}, force: ${JSON.stringify(input.force)} };
 })();`.trim();
       }
@@ -15737,7 +15838,10 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Apply instant impulse
 (function() {
   ${guard}
-  app.physicsWorld.applyImpulse(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.impulse)});
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
+  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, ${JSON.stringify(input.impulse)}]);
+  app.physicsWorld.applyImpulse(__id, ${JSON.stringify(input.impulse)});
   return { success: true, action: 'apply_impulse', itemId: ${itemIdStr}, impulse: ${JSON.stringify(input.impulse)} };
 })();`.trim();
       }
@@ -15749,7 +15853,11 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Set body velocity
 (function() {
   ${guard}
-  app.physicsWorld.setVelocity(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.velocity)});
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
+  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
+  if (window.__ppPushes) window.__ppPushes.list.push(['setVelocity', __id, ${JSON.stringify(input.velocity)}]);
+  app.physicsWorld.setVelocity(__id, ${JSON.stringify(input.velocity)});
   return { success: true, action: 'set_velocity', itemId: ${itemIdStr}, velocity: ${JSON.stringify(input.velocity)} };
 })();`.trim();
       }
@@ -15787,7 +15895,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Create physics joint
 (function() {
   ${guard}
-  const joint = app.physicsWorld.createJoint(${itemIdStr}, ${targetStr}, ${params});
+  const joint = app.physicsWorld.createJoint(${ITEM_REF_ID_JS}(${itemIdStr}), ${ITEM_REF_ID_JS}(${targetStr}), ${params});
   if (!joint) return { error: 'Failed to create joint between ' + ${itemIdStr} + ' and ' + ${targetStr} };
   return { success: true, action: 'create_joint', itemId: ${itemIdStr}, targetItemId: ${targetStr}, jointType: ${JSON.stringify(input.jointType)} };
 })();`.trim();
@@ -17256,9 +17364,25 @@ ${guard}
     : { x: __it.position.x, y: __it.position.y,
       w: __b.width / (Math.abs(__sc.x) || 1), h: __b.height / (Math.abs(__sc.y) || 1),
       sx: __sc.x || 1, sy: __sc.y || 1, rot: (__it.rotation || 0) + __baked, hasTrack: __hasTrack, prevEnd: __hasTrack ? __prevMax : undefined };
-  const __r = (${compileChoreography.toString()})(__actor, __frame, ${S(input.beats)});
+  const __compile = ${compileChoreography.toString()};
+  const __beats = ${S(input.beats)};
+  const __r = __compile(__actor, __frame, __beats);
   if (__r.error) { return { success: false, itemId: ${id}, error: __r.error }; }
-  const __overlaps = __hasTrack && __at0 < __prevMax - 1e-6 && __r.end > __prevMin + 1e-6;
+  // AN EARLIER BEAT ADDED LATER. The beats already on the track were planned from where the actor stood then, so after this
+  // one it would glide back there. The track remembers its beats and where they started; as long as nobody else has keyed
+  // it since, all the beats are planned again as one list, which is the same film as sending them together.
+  const __ours = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'];
+  const __sig = function (keys) {
+    return JSON.stringify((keys || []).filter(function (k) { return k && Object.keys(k.properties || {}).some(function (p) { return __beatProps.indexOf(p) >= 0; }); })
+      .map(function (k) { return [Math.round(k.time * 1000)].concat(__beatProps.map(function (p) { const v = k.properties[p]; return typeof v === 'number' ? Math.round(v * 1000) : v; })); }).sort(function (a, b) { return a[0] - b[0]; }));
+  };
+  const __kept = __it.data && __it.data.ppBeats && __it.data.ppBeats.sig === __sig(__prevAll) ? __it.data.ppBeats : null;
+  let __whole = null;
+  if (__kept && __kept.beats.some(function (b) { return (Number(b.at) || 0) > __at0 + 1e-6; })) {
+    __whole = __compile(__kept.actor, __frame, __beats.concat(__kept.beats));
+    if (__whole.error) __whole = null;
+  }
+  const __overlaps = !__whole && __hasTrack && __at0 < __prevMax - 1e-6 && __r.end > __prevMin + 1e-6;
   ${input.onOverlap === 'refuse'
     ? `if (__overlaps) {
     return { success: false, itemId: ${id}, error: 'beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); beats cannot overlap across calls. Start at or after ' + __prevMax + ' s, or pass all beats in one choreograph call.' };
@@ -17266,33 +17390,42 @@ ${guard}
     : ''}
   const __prev = __prevAll;
   const __prevTimes = __prev.map(function (k) { return k && k.time; });
-  const __ours = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'];
   const __other = __prev.reduce(function (acc, k) { Object.keys((k && k.properties) || {}).forEach(function (p) { if (__ours.indexOf(p) < 0 && acc.indexOf(p) < 0) acc.push(p); }); return acc; }, []);
-  app.addAnimation(${id}, __r.keyframes, { duration: Math.max(__r.end, __prev.reduce(function (m, k) { return Math.max(m, (k && k.time) || 0); }, 0)), loop: false, mode: 'merge', timeUnits: 'seconds' });
+  if (__whole) {
+    __it.data.keyframes = __prevAll.map(function (k) {
+      const p = Object.assign({}, k.properties); __ours.forEach(function (n) { delete p[n]; });
+      return Object.assign({}, k, { properties: p });
+    }).filter(function (k) { return Object.keys(k.properties).length > 0; });
+  }
+  app.addAnimation(${id}, (__whole || __r).keyframes, { duration: Math.max((__whole || __r).end, __prev.reduce(function (m, k) { return Math.max(m, (k && k.time) || 0); }, 0)), loop: false, mode: 'merge', timeUnits: 'seconds' });
   const __now = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes.map(function (k) { return k && k.time; }) : [];
+  if (__it.data) {
+    if (__kept || !__hasTrack) __it.data.ppBeats = { actor: __kept ? __kept.actor : __actor, beats: (__kept ? __kept.beats : []).concat(__beats), sig: __sig(__it.data.keyframes) };
+    else delete __it.data.ppBeats;
+  }
   const __warnings = __anchorWarnings.concat(__r.warnings || []);
   ${input.onOverlap !== 'refuse'
     ? `if (__overlaps) {
     __warnings.push('beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); merged into the existing track. Pass onOverlap: "refuse" to reject overlapping calls.');
   }`
     : ''}
-  // AN EARLIER BEAT ADDED LATER. The beats already on the track were planned from where the actor stood then, so after this
-  // one it glides back to that place. Said with the place and the time, since nothing else in the reply shows it.
-  const __next = __prevBeatKeys.filter(function (k) { return k.time > __r.end + 1e-6; }).sort(function (a, b) { return a.time - b.time; })
+  // Not planned again (the track was keyed by hand, or beats overlap): said with the place and the time.
+  const __next = __whole ? null : __prevBeatKeys.filter(function (k) { return k.time > __r.end + 1e-6; }).sort(function (a, b) { return a.time - b.time; })
     .find(function (k) { return isFinite(k.properties.x) && isFinite(k.properties.y); });
   if (__next && __r.final && Math.hypot(__next.properties.x - __r.final.x, __next.properties.y - __r.final.y) > 2) {
     __warnings.push('these beats end at [' + __r.final.x + ', ' + __r.final.y + '], but the beats already on the track start from [' + Math.round(__next.properties.x) + ', ' + Math.round(__next.properties.y) + '] at ' + __next.time + ' s, so the actor slides back there in between. Send all the beats in one call, or in time order.');
   }
-  if (__prevTimes.length && !__prevTimes.every(function (t) { return __now.indexOf(t) >= 0; })) {
+  if (!__whole && __prevTimes.length && !__prevTimes.every(function (t) { return __now.indexOf(t) >= 0; })) {
     __warnings.push('this studio replaced the existing track of the actor (' + __prevTimes.length + ' key(s)) instead of merging: put the other keys in after choreographing.');
   }
   if (__other.length) {
     __warnings.push('the actor already animates ' + __other.join(', ') + '; the beat keys leave those out, which the engine can break at the beat keys. Re-key ' + __other.join(', ') + ' with every key carrying them, after choreographing.');
   }
   // The centre point: a figure that is only partly cut off is named by its own warning, with the fix.
-  if (__r.final && (__r.final.centreOnScreen === undefined ? !__r.final.onScreen : !__r.final.centreOnScreen)) __warnings.push('after the last beat the actor is off screen at [' + __r.final.x + ', ' + __r.final.y + '].');
+  const __fin = (__whole || __r).final;
+  if (__fin && (__fin.centreOnScreen === undefined ? !__fin.onScreen : !__fin.centreOnScreen)) __warnings.push('after the last beat the actor is off screen at [' + __fin.x + ', ' + __fin.y + '].');
   if (__fr.unbounded && __warnings.some(function (w) { return /off screen/.test(w); })) __warnings.push('the canvas is unbounded, so it has no fixed frame: on-screen was checked against its nominal ' + __fr.width + 'x' + __fr.height + ' artboard. Set a canvas size or preset to fix the frame.');
-  const __res = { success: true, itemId: ${id}, beats: ${input.beats.length}, keyframes: __r.keyframes.length, duration: __r.end, final: __r.final, ...(__r.defaultsUsed ? { defaultsUsed: __r.defaultsUsed } : {}) };
+  const __res = { success: true, itemId: ${id}, beats: ${input.beats.length}, keyframes: (__whole || __r).keyframes.length, duration: (__whole || __r).end, final: (__whole || __r).final, ...(__whole ? { replanned: __kept.beats.length + ' earlier beat(s) planned again to follow on from these' } : {}), ...(__r.defaultsUsed ? { defaultsUsed: __r.defaultsUsed } : {}) };
 ${input.sound ? `  // SOUND ON THE ACTION: one placed sound per moment the motion makes —
   // pop, launch, contact, shake — loud as the moment is strong. A sound that
   // does not place is reported; it never undoes the motion.
