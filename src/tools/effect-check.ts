@@ -44,12 +44,17 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
         keys.forEach(function (k) { Object.keys((k && k.properties) || {}).forEach(function (p) { animated[p] = 1; }); });
         const moves = keys.length || (d.animationType && d.animationType !== 'none');
         const style = {};
-        ['fillColor', 'strokeColor', 'strokeWidth', 'opacity', 'fontSize', 'fontFamily', 'content', 'visible', 'blendMode'].forEach(function (p) {
+        ['fillColor', 'strokeColor', 'strokeWidth', 'opacity', 'fontSize', 'fontFamily', 'content', 'visible', 'blendMode',
+          // Drawn by the item and settable, so a change to one of them is a change (a new dash pattern read as none).
+          'dashArray', 'dashOffset', 'strokeCap', 'strokeJoin', 'leading', 'letterSpacing', 'fontWeight', 'justification'].forEach(function (p) {
           if (!animated[p] && !(p === 'fillColor' && animated.color) && it[p] !== undefined) style[p] = plain(p, it[p]);
         });
         if (!moves && it.position) style.at = [Math.round(it.position.x), Math.round(it.position.y)];
         if (!moves && it.scaling) style.scale = [Math.round(it.scaling.x * 1000), Math.round(it.scaling.y * 1000)];
         if (!moves && typeof it.rotation === 'number') style.rot = Math.round(it.rotation * 100);
+        // A slant or a mirror moves the outline and leaves position, scale and rotation alone; a reorder moves only the index.
+        if (!moves && !playing && Array.isArray(it.segments)) style.outline = it.segments.slice(0, 8).map(function (s) { return [Math.round(s.point.x * 10), Math.round(s.point.y * 10)]; });
+        if (typeof it.index === 'number') style.z = it.index;
         return (e.id || e.itemId) + '|' + (e.type || '') + '|' + S(d) + '|' + S(style);
       }).join('\\n');
     }
