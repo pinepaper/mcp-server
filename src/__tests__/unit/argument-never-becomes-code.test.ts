@@ -48,12 +48,12 @@ describe('pinepaper_font create_glyph', () => {
       content: Array<{ text: string }>;
     };
     const text = reply.content.map((c) => c.text).join('\n');
-    const code = text.slice(text.indexOf('(function'));
+    const code = text.slice(text.indexOf('(async function'));
     // Every appearance of the marker is inside a JSON string literal, so the generated program parses and assigns nothing.
     const g = globalThis as Record<string, unknown>;
     delete g[MARK];
     const fn = new Function('app', `return ${code.slice(0, code.lastIndexOf('})();') + 5)}`);
-    const out = fn({ getItemById: () => null }) as { success: boolean; error: string };
+    const out = await fn({ getItemById: () => null }) as { success: boolean; error: string };
     expect(g[MARK]).toBeUndefined();
     expect(out.success).toBe(false);
     expect(out.error).toContain(pathId);

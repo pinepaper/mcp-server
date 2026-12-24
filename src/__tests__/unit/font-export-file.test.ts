@@ -20,7 +20,7 @@ function controller(fontStudio: Record<string, unknown>) {
     async executeCode(code: string) {
       calls.push(code);
       try {
-        const result = new Function('app', 'btoa', `return ${code}`)({ fontStudio }, (s: string) => Buffer.from(s, 'latin1').toString('base64'));
+        const result = await new Function('app', 'btoa', `return ${code}`)({ fontStudio }, (s: string) => Buffer.from(s, 'latin1').toString('base64'));
         return { success: true, result };
       } catch (e) {
         return { success: false, error: String(e) };
