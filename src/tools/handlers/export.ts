@@ -11,7 +11,7 @@ import { readFile, writeFile, mkdir, stat } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confineAssetPath } from '../../utils/asset-paths.js';
-import { executeOrGenerate, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
+import { executeOrGenerate, recordOpenScene, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
 import { exportFileLink } from '../../utils/export-dir.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ExportSvgInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
@@ -179,6 +179,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
         return errorResult(ErrorCodes.INVALID_PARAMS, stored.error, { projectId: input.projectId }, { toolName: 'pinepaper_export_scene' });
       }
       const { entry } = stored;
+      await recordOpenScene(entry.filePath, 'pinepaper_export_scene', options);
       const result = {
         success: true,
         projectId: entry.projectId,
@@ -206,6 +207,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
       const err = e instanceof ExportStepError ? e : new ExportStepError('write', filePath, errorText(e, 'the file could not be written'));
       return errorResult(ErrorCodes.EXECUTION_ERROR, err.message, err.toData(), { toolName: 'pinepaper_export_scene' });
     }
+    await recordOpenScene(filePath, 'pinepaper_export_scene', options);
     const result = {
       success: true, filePath, bytes: Buffer.byteLength(v.json), counts: v.counts,
       restore: customNames.length ? `pinepaper_import_scene { path: "${filePath}", registerCustomRelations: true }` : `pinepaper_import_scene { path: "${filePath}" }`,

@@ -3996,8 +3996,10 @@ export const QueryOntologyInputSchema = z.object({
     'list_types', 'list_edges', 'list_generators', 'list_effects',
     'list_patterns', 'list_math_functions',
     'type_hierarchy', 'type_children', 'type_properties', 'animatable_properties',
-    'is_subtype', 'edge_info', 'node_type', 'edge_type',
+    'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs',
   ]),
+  /** designs: words to find; none lists the newest. */
+  search: z.string().max(200).optional(),
   ppType: z.string().optional(),
   itemType: z.string().optional(),
   relationName: z.string().optional(),

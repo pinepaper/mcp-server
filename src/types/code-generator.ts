@@ -6751,7 +6751,14 @@ throw new Error('Either svgString or url must be provided');
     };
   }
   var mode = ${JSON.stringify(mode)};
-  var result = (mode === 'op') ? app.validateOp(${opJson}) : app.validateScene();
+  var op = ${opJson};
+  // An item may be named, as everywhere else; the studio's check knows ids only.
+  if (op) ['from', 'to', 'id'].forEach(function(k) {
+    if (typeof op[k] !== 'string' || app.itemRegistry.getAll().some(function(e) { return e.itemId === op[k]; })) return;
+    var hit = app.itemRegistry.getAll().find(function(e) { var d = (e.item && e.item.data) || {}; return d.name === op[k] || d.groupName === op[k] || (e.item && e.item.name === op[k]); });
+    if (hit) op[k] = hit.itemId;
+  });
+  var result = (mode === 'op') ? app.validateOp(op) : app.validateScene();
   return { success: true, mode: mode, ok: result.ok, diagnostics: result.diagnostics };
 })();
 `.trim();
@@ -13985,7 +13992,8 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   if (out && (out.success === false || out.ok === false)) return out;
   if (typeof window !== 'undefined') window.__ppActiveBrand = ${JSON.stringify(input.kit)};
   return Object.assign({}, out, { success: true, action: 'set', active: true,
-    note: 'new shapes take colors.primary and new text colors.text with the heading (32 px and up) or body font, wherever the call names none; noBrand: true opts an item out. The active brand lives with this studio session: set it again after a reload.' });
+    note: 'new shapes take colors.primary and new text colors.text with the heading (32 px and up) or body font, wherever the call names none; noBrand: true opts an item out. The active brand lives with this studio session: set it again after a reload.',
+    inADrawing: 'a pinepaper_draw drawing reads it as brand: brand.colors.primary, secondary, accent, background, text; brand.fonts.heading, body; brand.name. Its fonts are loaded for the drawing.' });
 })();`.trim();
     }
     const opts = JSON.stringify({ ...(input.selectionOnly ? { selectionOnly: true } : {}) });

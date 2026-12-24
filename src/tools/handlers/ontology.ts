@@ -5,7 +5,7 @@
  *   pinepaper_analyze_design   — extract a graph from a template definition
  *                                + emit JSON-LD
  *   pinepaper_validate_design  — schema validation + 5-dim quality scoring
- *   pinepaper_query_ontology   — 14 read-only queries over the vocabulary
+ *   pinepaper_query_ontology   — read-only queries over the vocabulary, and what was made here
  *                                (list_types/edges/generators/effects/patterns/
  *                                math_functions, type hierarchy, subtype check,
  *                                edge/node lookup, etc.)
@@ -145,6 +145,11 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
 
     let result: unknown;
     switch (input.query) {
+      case 'designs': {
+        const { findDesigns } = await import('../../ontology/designs.js');
+        result = await findDesigns(input.search);
+        break;
+      }
       case 'list_types': {
         const entries = Object.entries(PP_VOCABULARY.types);
         const filtered = entries.filter(([_key, def]) => {

@@ -210,9 +210,12 @@ import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studio
 import { formatOf, gather, isStill, paintScale, readDrawing, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
-import { changeText, keptPath, keptText, madeAs, wordsAndColours } from '../draw/source.js';
+import { brandOf, changeText, keptPath, keptText, madeAs, picturesNamed, usesBrand, wordsAndColours } from '../draw/source.js';
+import { readWords, wordFaults } from '../draw/words.js';
+import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
+import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, HOSTED_CHOICE, tooSlow, type Graphics } from '../draw/limits.js';
-import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
+import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
@@ -976,6 +979,8 @@ export interface HandlerOptions {
    * caller, so PINEPAPER_ALLOW_CODE does not apply. Set only in server code; tool arguments cannot reach it.
    */
   serverWrittenCode?: boolean;
+  /** agent_export: this file is a part of a larger job, which writes the record of what was made itself. */
+  noRecord?: boolean;
   /** If true, execute code in browser instead of just generating it */
   executeInBrowser?: boolean;
   /** Browser controller instance (uses singleton if not provided) */
@@ -1595,6 +1600,15 @@ export function finishedNote(sc: Record<string, unknown> | undefined): string | 
   return `All ${frames.fed} frames are in the file, it moves, and no check reported a fault. Look at the sheet once: if nothing is cut off, hidden, colliding, unreadable or missing, this is the final file. Do not export again for size, spacing or colour.`;
 }
 
+/** The record of a finished file made from the open scene's items. A scene without items has none, and nothing here fails the work. */
+export async function recordOpenScene(file: string, madeWith: string, options: HandlerOptions): Promise<void> {
+  if (!recordsOn()) return;
+  try {
+    const got = replyResult(await executeOrGenerate(CAPTURE_GRAPH_CODE, 'What the scene shows', { ...options, screenshotMode: 'never' }, madeWith));
+    if (got.success === true && got.doc && typeof got.doc === 'object') await recordDesign(designOfScene(file, madeWith, got.doc as Record<string, unknown>));
+  } catch { /* the file is made either way */ }
+}
+
 async function finalizeSavedExportOutputs(
   res: CallToolResult,
   input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
@@ -1649,6 +1663,8 @@ async function finalizeSavedExportOutputs(
       changedText += `\nContactSheet: skipped (${sheetRes.reason})`;
     }
   }
+
+  if (!options.noRecord && (fmt === 'mp4' || fmt === 'webm' || fmt === 'gif')) await recordOpenScene(filePath, 'pinepaper_agent_export', options);
 
   if (changedText && res.content && res.content[0] && res.content[0].type === 'text') {
     const t = res.content[0] as TextContent;
@@ -4119,7 +4135,7 @@ async function handleToolCallInner(
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
-        const given = await gather(source, resolveImageSource);
+        let given = await gather(source, resolveImageSource);
         if ('error' in given) return refuse(given.error);
         // A scene that is open is saved first and put back after. One that cannot be is not cleared.
         const looked = await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName);
@@ -4131,6 +4147,13 @@ async function handleToolCallInner(
           return said ? { ...looked, content: [{ type: 'text', text: said }] } : looked;
         }
         if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
+        // The brand that is set now, else the one the film was made with.
+        const brand = usesBrand(source) ? brandOf(scene.brand) ?? was.brand ?? null : null;
+        if (brand) {
+          given = await gather(source, resolveImageSource, brand);
+          if ('error' in given) return refuse(given.error);
+        }
+        const stage = given.stage;
         let held: string | null = null;
         if (scene.open === true) {
           const keep = 'Export or clear it first (pinepaper_set_toolkit {toolkit:"minimal"} has pinepaper_clear_canvas), then draw.';
@@ -4150,13 +4173,13 @@ async function handleToolCallInner(
           ] }, options);
           if (canvas.isError) return canvas;
           try {
-            const spec = { width, height, duration, fps, scale };
-            const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
+            const spec = { width, height, duration, fps, scale, still };
+            const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
-            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true });
+            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true, noRecord: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
             const report = replyResult(await executeOrGenerate(still ? DRAWING_LOOK_CODE : DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
@@ -4164,6 +4187,8 @@ async function handleToolCallInner(
             const wrong = report.success !== true ? String(report.error) : report.failed ? String(report.failed)
               : !still && taken < frames ? `only ${taken} of its ${frames} frames are the drawing's` : null;
             if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
+            const written = readWords(replyResult(await executeOrGenerate(DRAWING_WORDS_CODE, 'What the drawing wrote', options, toolName).catch(() => errorResult(ErrorCodes.EXECUTION_ERROR, 'no notes'))).words);
+            const wordsToCheck = wordFaults(written, { width, height, duration, fps, still });
             const sc = { ...(filmed.structuredContent ?? {}) } as Record<string, unknown>;
             // A page is the picture at its true size on paper; the studio's own PDF would be as large as its pixels.
             if (format === 'pdf') {
@@ -4175,7 +4200,14 @@ async function handleToolCallInner(
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
-            const saved = kept !== null && await writeFile(kept, keptText(source, { width, height, duration, fps })).then(() => true, () => false);
+            const saved = kept !== null && await writeFile(kept, keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}) })).then(() => true, () => false);
+            if (typeof sc.filePath === 'string') await recordDesign({
+              file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
+              // A word seen for a moment is one being typed, not what the film says.
+              texts: written.words.filter((w) => still || w.to - w.from >= .25).map((w) => ({ text: w.text, font: w.font, size: w.size, color: w.color, ...(still ? {} : { from: w.from, to: w.to }) })),
+              colours: [...(brand ? Object.values(brand.colors) : []), ...wordsAndColours(source).colours, ...written.words.map((w) => w.color ?? '')],
+              fonts: written.words.map((w) => w.font), pictures: picturesNamed(source).filter((p) => !p.startsWith('data:')),
+            });
             const notes = [
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
@@ -4184,7 +4216,7 @@ async function handleToolCallInner(
             ];
             const reply = {
               success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }),
-              ...(saved ? { drawing: kept } : {}), ...(changed ? { changed } : {}),
+              ...(saved ? { drawing: kept } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
             };
             return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : (filmed.content ?? []).filter((c) => c.type === 'image'))], structuredContent: reply };
@@ -7093,7 +7125,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const { outputPath: _o, contactSheet: _c, ...segArgs } = args as Record<string, unknown>;
             return finalize(await exportPerScene(segArgs, String(input.format), {
               exec: (c) => ctl.executeCode(c, false, { bypassGovernor: true }),
-              exportOnce: (a) => handleToolCall('pinepaper_agent_export', a, { ...options, staleBuildChecked: true }),
+              exportOnce: (a) => handleToolCall('pinepaper_agent_export', a, { ...options, staleBuildChecked: true, noRecord: true }),
               exportDir: getExportDir(),
               programAudio: (seconds) => renderProgramAudio(ctl, seconds),
               ffmpegConsent: () => maybeEnsureFfmpegConsent('join per-scene cached video segments cleanly'),
@@ -7122,7 +7154,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               exec: (c, takeShot = false, opts = {}) => ctl.executeCode(c, takeShot, opts),
               runWorker: (fn) => (ctl as PinePaperBrowserController).withIsolatedStudioPage(fn),
               generateSegmentCode: (segArgs) => codeGenerator.generateAgentExport(AgentExportInputSchema.parse(segArgs)),
-              exportOnce: (a) => handleToolCall('pinepaper_agent_export', { ...a, parallel: 1 }, { ...options, staleBuildChecked: true }),
+              exportOnce: (a) => handleToolCall('pinepaper_agent_export', { ...a, parallel: 1 }, { ...options, staleBuildChecked: true, noRecord: true }),
               saveRetained: (worker, retained, plat, filePath) => streamRetainedExportToFile(worker, retained, plat, { filePath }),
               saveInline: (data, fmt, plat, filePath) => saveExportToFile(data, fmt, plat, { filePath }),
               exportDir: getExportDir(),

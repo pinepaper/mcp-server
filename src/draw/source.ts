@@ -135,7 +135,28 @@ export function picturesNamed(source: string): string[] {
 }
 
 /** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
-export interface Made { width: number; height: number; duration: number; fps: number }
+export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand }
+
+/** The brand a drawing sees as `brand`: every role is there, filled from the ones the kit names. */
+export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string } }
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export function brandOf(kit: unknown): Brand | null {
+  if (!isObj(kit) || !isObj(kit.colors) || typeof kit.colors.primary !== 'string') return null;
+  const c = kit.colors, f = isObj(kit.fonts) ? kit.fonts : {};
+  const one = (...v: unknown[]) => String(v.find((x) => typeof x === 'string' && x.trim())).slice(0, 80);
+  return {
+    name: typeof kit.name === 'string' ? kit.name.slice(0, 80) : '',
+    colors: { primary: one(c.primary), secondary: one(c.secondary, c.accent, c.primary), accent: one(c.accent, c.secondary, c.primary), background: one(c.background, '#ffffff'), text: one(c.text, '#111111') },
+    fonts: { heading: one(f.heading, f.body, 'Poppins'), body: one(f.body, f.heading, 'Poppins') },
+  };
+}
+/** Whether the drawing's code asks for the brand: `brand.` or `brand` in code, not in its words. */
+export function usesBrand(source: string): boolean {
+  let code = '', from = 0;
+  for (const q of quotedIn(source)) { code += source.slice(from, q.start); from = q.end; }
+  code = (code + source.slice(from)).replace(/\/\/[^\n]*|\/\*[^]*?\*\//g, '');
+  return /(?<![\w$.])brand(?![\w$])/.test(code) && !/\b(?:const|let|var|function)\s+brand(?![\w$])/.test(code);
+}
 const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;
 /** Said under it, for a person who opens the file: what it is, and how to make it again. Comments only, so it is never in the film. */
 const NOTE = `// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
@@ -149,7 +170,8 @@ export const keptText = (source: string, made: Made): string => {
 export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;
-    return Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]]));
+    const brand = brandOf(o.brand);
+    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}) };
   } catch { return {}; }
 }
 /** The file a film's drawing is kept in, beside the film. */

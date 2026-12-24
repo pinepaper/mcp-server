@@ -5,5 +5,5 @@ export const OPEN_SCENE_CODE = `(function() {
   const media = agent && typeof agent.listMedia === 'function' ? agent.listMedia().length : 0;
   const items = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll().length : 0;
   const hooks = typeof app.listRenderHooks === 'function' ? app.listRenderHooks().length : 0;
-  return { success: true, open: items + n(app.textItemGroup) + n(app.patternGroup) + media + hooks > 0 || !!app._world3d, media };
+  return { success: true, open: items + n(app.textItemGroup) + n(app.patternGroup) + media + hooks > 0 || !!app._world3d, media, brand: window.__ppActiveBrand || null };
 })();`;
