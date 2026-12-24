@@ -6,7 +6,7 @@
 import { accessSync, constants, existsSync } from '../../utils/fs.js';
 import { dirname, join, resolve } from 'node:path';
 import { isOfflineMode, probeDesktopHealth, readDesktopDiscovery } from '../../browser/local-studio.js';
-import { PinePaperBrowserController, probeBrowserEnvironment } from '../../browser/puppeteer-controller.js';
+import { browserHowTo, PinePaperBrowserController, probeBrowserEnvironment, type BrowserDriverProbe } from '../../browser/puppeteer-controller.js';
 import { hasFfmpeg, hasFfmpegAddon } from '../../tools/export-file-receipt.js';
 import { FFMPEG_HOW_TO } from '../../utils/capabilities.js';
 import { env } from '../../utils/env.js';
@@ -72,6 +72,55 @@ function checkExportFolder(): DoctorCheck {
   }
 }
 
+/** The driver, then the browser it will start. Nothing here is a pass unless a film could be made with it. */
+export function browserChecks(probe: BrowserDriverProbe, platform: NodeJS.Platform = process.platform): [DoctorCheck, DoctorCheck] {
+  const driver = { id: 'driver', label: 'Browser driver' };
+  const browser = { id: 'browser', label: 'Browser binary' };
+
+  const driverCheck: DoctorCheck = !probe.driver
+    ? {
+      ...driver,
+      status: 'WARN',
+      detail: 'Neither `puppeteer-core` nor `puppeteer` is visible to this run, so it cannot make films (code mode still works).',
+      fix: 'Run it as `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor` (reuses the browser you have), or `npm i -g @pinepaper.studio/mcp-server puppeteer-core`.',
+    }
+    : !probe.meetsMinVersion
+      ? {
+        ...driver,
+        status: 'FAIL',
+        detail: `${probe.driver} v${probe.version} is older than required >= v${probe.minMajor}.`,
+        fix: `Upgrade with \`npm i ${probe.driver}@latest\`.`,
+      }
+      : { ...driver, status: 'PASS', detail: `${probe.driver}${probe.version ? ` v${probe.version}` : ''} (${probe.source})` };
+
+  const found = probe.detectedBrowsers[0];
+  let browserCheck: DoctorCheck;
+  if (probe.chromePathEnv) {
+    browserCheck = probe.chromePathExists
+      ? { ...browser, status: 'PASS', detail: `PINEPAPER_CHROME_PATH=${probe.chromePathEnv}` }
+      : {
+        ...browser,
+        status: 'FAIL',
+        detail: `PINEPAPER_CHROME_PATH does not exist: ${probe.chromePathEnv}`,
+        fix: 'Point PINEPAPER_CHROME_PATH to a valid Chromium/Chrome executable or unset it.',
+      };
+  } else if (probe.driver === 'puppeteer' && probe.managedBrowserPath) {
+    browserCheck = { ...browser, status: 'PASS', detail: `puppeteer's own browser at ${probe.managedBrowserPath}` };
+  } else if (found && probe.driver !== 'puppeteer') {
+    browserCheck = { ...browser, status: 'PASS', detail: `${found.name} at ${found.path}` };
+  } else {
+    browserCheck = {
+      ...browser,
+      status: 'FAIL',
+      detail: probe.driver === 'puppeteer'
+        ? "puppeteer is installed, but the browser it downloads is not on this machine."
+        : 'No Chrome, Chromium, Edge or Brave was found.',
+      fix: browserHowTo(platform),
+    };
+  }
+  return [driverCheck, browserCheck];
+}
+
 async function checkStudioConnectivity(studioUrlRaw: string): Promise<DoctorCheck> {
   // Fetched as given, printed without credentials (a thrown message may quote the URL too).
   const studioUrl = redactUrl(studioUrlRaw);
@@ -133,66 +182,7 @@ export const doctorCommand: CliCommand = {
     const probe = await probeBrowserEnvironment();
     const checks: DoctorCheck[] = [checkNodeRuntime()];
 
-    if (!probe.driver) {
-      checks.push({
-        id: 'driver',
-        status: 'WARN',
-        label: 'Browser driver',
-        detail: 'Neither `puppeteer-core` nor `puppeteer` is visible (code mode still works).',
-        fix: 'Run `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp ...` (reuses installed Chrome) or `npm i -g @pinepaper.studio/mcp-server puppeteer-core`.',
-      });
-    } else if (!probe.meetsMinVersion) {
-      checks.push({
-        id: 'driver',
-        status: 'FAIL',
-        label: 'Browser driver',
-        detail: `${probe.driver} v${probe.version} is older than required >= v${probe.minMajor}.`,
-        fix: `Upgrade with \`npm i ${probe.driver}@latest\`.`,
-      });
-    } else {
-      checks.push({
-        id: 'driver',
-        status: 'PASS',
-        label: 'Browser driver',
-        detail: `${probe.driver}${probe.version ? ` v${probe.version}` : ''} (${probe.source})`,
-      });
-    }
-
-    if (probe.chromePathEnv) {
-      checks.push({
-        id: 'browser',
-        status: probe.chromePathExists ? 'PASS' : 'FAIL',
-        label: 'Browser binary',
-        detail: probe.chromePathExists
-          ? `PINEPAPER_CHROME_PATH=${probe.chromePathEnv}`
-          : `PINEPAPER_CHROME_PATH does not exist: ${probe.chromePathEnv}`,
-        ...(probe.chromePathExists ? {} : { fix: 'Point PINEPAPER_CHROME_PATH to a valid Chromium/Chrome executable or unset it.' }),
-      });
-    } else if (probe.driver === 'puppeteer') {
-      checks.push({
-        id: 'browser',
-        status: 'PASS',
-        label: 'Browser binary',
-        detail: probe.detectedBrowsers.length
-          ? `Puppeteer managed Chrome + detected ${[...new Set(probe.detectedBrowsers.map((b) => b.name))].join(', ')}`
-          : 'Puppeteer managed Chrome',
-      });
-    } else if (probe.detectedBrowsers.length > 0) {
-      checks.push({
-        id: 'browser',
-        status: 'PASS',
-        label: 'Browser binary',
-        detail: `${probe.detectedBrowsers[0].name} at ${probe.detectedBrowsers[0].path}`,
-      });
-    } else {
-      checks.push({
-        id: 'browser',
-        status: 'WARN',
-        label: 'Browser binary',
-        detail: 'No Chrome/Chromium binary detected in standard OS locations.',
-        fix: 'Install Google Chrome or set PINEPAPER_CHROME_PATH to Chromium/Edge/Brave.',
-      });
-    }
+    checks.push(...browserChecks(probe));
 
     if (offline) {
       checks.push({
@@ -277,7 +267,7 @@ export const doctorCommand: CliCommand = {
           status: 'FAIL',
           label: 'Live launch',
           detail: e instanceof Error ? e.message : String(e),
-          fix: 'Verify `browser` and `driver` checks above and retry.',
+          fix: 'Fix the browser and driver checks above first. If both pass, the reason is in this line.',
         });
       } finally {
         await controller.disconnect().catch(() => {});
@@ -295,7 +285,12 @@ export const doctorCommand: CliCommand = {
       console.log(formatCheckLine(c.status, c.label, c.detail, c.fix));
     }
     console.log('');
-    console.log(ok ? 'Environment is healthy.' : 'One or more required checks failed.');
+    const noDriver = checks.some((c) => c.id === 'driver' && c.status === 'WARN');
+    console.log(!ok
+      ? 'Not ready: fix the [FAIL] lines above, then run this again.'
+      : noDriver
+        ? 'Not ready to make films in this run: see the browser driver line.'
+        : 'Environment is healthy.');
     return ok ? 0 : 1;
   },
 };

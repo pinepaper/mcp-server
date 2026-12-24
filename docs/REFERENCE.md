@@ -60,7 +60,7 @@ For other MCP clients: this package does not bundle Puppeteer, so a plain
 }
 ```
 
-Or install globally once (`npm i -g @pinepaper.studio/mcp-server puppeteer-core`) and use `"command": "pinepaper-mcp"`. If the machine has no Chrome-family browser installed, swap `puppeteer-core` for `puppeteer` to fetch Chromium automatically.
+Or install globally once (`npm i -g @pinepaper.studio/mcp-server puppeteer-core`) and use `"command": "pinepaper-mcp"`. If the machine has no Chrome-family browser, install one: on Debian `apt-get install -y chromium`, on Ubuntu `npx -y playwright install --with-deps chromium`. (`puppeteer` in place of `puppeteer-core` downloads its own, but on Linux that needs `unzip` and the browser's system libraries.)
 
 > **Security switches: off by default.** Two capabilities are a security
 > boundary and stay off until you, the person running the server, turn them on.
@@ -149,7 +149,7 @@ pinepaper-mcp render ./my-video -f mp4 -o final.mp4
 pinepaper-mcp benchmark --preset wave --runs 2
 
 # Without installing globally (`npx`):
-npx -y @pinepaper.studio/mcp-server doctor
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch
 npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp render ./my-video -f mp4
 ```
 

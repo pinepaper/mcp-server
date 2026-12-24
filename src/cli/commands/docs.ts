@@ -6,9 +6,13 @@
 import { readFileSync } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { RESOURCE_CONTENTS, RESOURCES } from '../../index.js';
+import { drawInstructions } from '../../draw/instructions.js';
 import { boolFlag, suggestCommand } from '../args.js';
 import { emitJson, PACKAGE_ROOT } from '../output.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
+
+/** The guide an MCP client gets as the server's instructions; the command line had no way to read it. */
+const DRAW_SLUG = 'draw';
 
 interface DocEntry {
   slug: string;
@@ -55,6 +59,7 @@ OPTIONS:
 
 EXAMPLES:
   pinepaper-mcp docs --list
+  pinepaper-mcp docs draw
   pinepaper-mcp docs getting-started
   pinepaper-mcp docs relations
   pinepaper-mcp docs --url skills`;
@@ -97,10 +102,21 @@ function buildCatalog(): DocEntry[] {
       });
     }
   }
+  bySlug.set(DRAW_SLUG, {
+    slug: DRAW_SLUG,
+    uri: 'pinepaper://docs/draw',
+    kind: 'guide',
+    title: 'Drawing guide',
+    description: 'How to write scene.js for pinepaper_draw: films, pictures and pages to print, with every helper',
+    webUrl: 'https://github.com/pinepaper/mcp-server/blob/main/docs/AGENT_INSTALL.md',
+  });
   return [...bySlug.values()];
 }
 
 function readTopicContent(entry: DocEntry): string {
+  if (entry.slug === DRAW_SLUG) {
+    return `${drawInstructions()}\n\nFrom a terminal, step 2 is:\n  pinepaper-mcp call pinepaper_draw '{"width":1280,"height":720,"duration":5,"output":"output.mp4"}'\n`;
+  }
   if (entry.slug === 'readme') return readFileSync(join(PACKAGE_ROOT, 'README.md'), 'utf-8');
   if (entry.slug.startsWith('readme/')) {
     const lang = entry.slug.slice('readme/'.length);

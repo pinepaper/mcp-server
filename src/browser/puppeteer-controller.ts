@@ -15,7 +15,8 @@ import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.j
 import { isPuppeteerTempProfile, parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, warmIdleTimeoutSec, writeBrowserDaemon } from './browser-daemon.js';
 import { createPinnedBrowserProxy, type UnsafeUrlError } from '../utils/safe-fetch.js';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync, rm } from '../utils/fs.js';
+import { existsSync, readdirSync, readFileSync, rm, statSync } from '../utils/fs.js';
+import { homedir } from 'node:os';
 import { isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -694,7 +695,32 @@ export interface BrowserDriverProbe {
   chromePathEnv: string | null;
   chromePathExists: boolean | null;
   detectedBrowsers: DetectedBrowser[];
+  /** puppeteer's own downloaded browser, when it is really on disk (its install step can fail without saying so). */
+  managedBrowserPath: string | null;
 }
+
+/**
+ * Addresses a film does not need: the browser's own housekeeping, and the Studio page's visit statistics and error
+ * reports. The browser this package starts does not look them up. On a machine that asks its owner about each new
+ * address, every one of them was a question to answer before the first film.
+ */
+export const UNUSED_HOSTS: readonly string[] = [
+  // the browser's own
+  'accounts.google.com',
+  'clients2.google.com',
+  'content-autofill.googleapis.com',
+  'optimizationguide-pa.googleapis.com',
+  'update.googleapis.com',
+  'safebrowsing.googleapis.com',
+  'edgedl.me.gvt1.com',
+  // the page's statistics and error reports
+  'www.googletagmanager.com',
+  '*.google-analytics.com',
+  '*.analytics.google.com',
+  'cloudflareinsights.com',
+  'static.cloudflareinsights.com',
+  '*.ingest.us.sentry.io',
+];
 
 const KNOWN_BROWSER_PATHS: Readonly<Partial<Record<NodeJS.Platform, ReadonlyArray<readonly [string, string]>>>> = {
   darwin: [
@@ -724,7 +750,94 @@ const KNOWN_BROWSER_PATHS: Readonly<Partial<Record<NodeJS.Platform, ReadonlyArra
 /** Inspect standard OS locations for Chromium-family binaries without spawning a shell. */
 export function detectInstalledBrowsers(platform: NodeJS.Platform = process.platform): DetectedBrowser[] {
   const candidates = KNOWN_BROWSER_PATHS[platform] ?? [];
-  return candidates.filter(([, p]) => existsSync(p)).map(([name, path]) => ({ name, path }));
+  const installed = candidates
+    .filter(([, p]) => existsSync(p) && !(platform === 'linux' && isSnapStub(p)))
+    .map(([name, path]) => ({ name, path }));
+  return [...installed, ...downloadedBrowsers(platform)];
+}
+
+/** Ubuntu's /usr/bin/chromium-browser is a script that only says to install a snap: not a browser until that is done. */
+export function isSnapStub(path: string, snapInstalled = existsSync('/snap/bin/chromium')): boolean {
+  if (snapInstalled) return false;
+  try {
+    if (statSync(path).size > 16_384) return false;
+    return readFileSync(path, 'utf8').includes('snap install chromium');
+  } catch {
+    return false;
+  }
+}
+
+/** Where Chromium is inside a Playwright download, by platform; the folder name has changed between its versions. */
+const PLAYWRIGHT_BINARIES: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = {
+  linux: ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-linux/chrome'],
+  darwin: ['chrome-mac-arm64', 'chrome-mac-x64', 'chrome-mac'].flatMap((d) => [
+    `${d}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
+    `${d}/Chromium.app/Contents/MacOS/Chromium`,
+  ]),
+  win32: ['chrome-win64/chrome.exe', 'chrome-win/chrome.exe'],
+};
+
+function playwrightCache(platform: NodeJS.Platform): string {
+  const home = homedir();
+  if (platform === 'darwin') return join(home, 'Library', 'Caches', 'ms-playwright');
+  if (platform === 'win32') return join(home, 'AppData', 'Local', 'ms-playwright');
+  return join(home, '.cache', 'ms-playwright');
+}
+
+/** Chromium that Playwright downloaded, newest first. Machines set up for coding agents often have only this one. */
+export function downloadedBrowsers(platform: NodeJS.Platform = process.platform, cache: string = playwrightCache(platform)): DetectedBrowser[] {
+  let folders: string[];
+  try {
+    folders = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d));
+  } catch {
+    return [];
+  }
+  const build = (d: string) => Number(d.slice('chromium-'.length));
+  return folders
+    .sort((a, b) => build(b) - build(a))
+    .flatMap((d) => (PLAYWRIGHT_BINARIES[platform] ?? []).map((rel) => join(cache, d, ...rel.split('/'))))
+    .filter((path) => existsSync(path))
+    .map((path) => ({ name: 'Chromium (Playwright)', path }));
+}
+
+/** How to get a browser this package can start, in commands that work on that system. */
+export function browserHowTo(platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'linux') {
+    return 'On Debian run `apt-get update && apt-get install -y chromium`; on Ubuntu run `npx -y playwright install --with-deps chromium` (each needs root or sudo). A browser that is somewhere else: set PINEPAPER_CHROME_PATH to it.';
+  }
+  return 'Install Chrome from https://www.google.com/chrome/, or set PINEPAPER_CHROME_PATH to Chromium, Edge or Brave.';
+}
+
+/** Why the browser did not start: the first line, and the missing library when there is one further down. */
+export function launchFailureReason(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const first = msg.split('\n')[0].trim();
+  const library = /error while loading shared libraries: ([^\s:]+)/.exec(msg)?.[1];
+  return library && !first.includes(library) ? `${first} Missing library: ${library}` : first;
+}
+
+/**
+ * Refuse UNUSED_HOSTS inside the page too, before it loads: behind a proxy the browser hands names over without
+ * looking them up, so the launch flag alone does nothing there. Best effort: a film does not depend on it.
+ */
+async function quietPage(page: Page): Promise<void> {
+  try {
+    const session = await page.createCDPSession();
+    await session.send('Network.enable');
+    await session.send('Network.setBlockedURLs', { urls: UNUSED_HOSTS.map((h) => `*://${h}/*`) });
+  } catch { /* the page still works, it only asks for more than it needs */ }
+}
+
+/** The browser puppeteer downloaded for itself, or null when the file is not there. */
+async function managedBrowser(full: { mod: PuppeteerModule } | null): Promise<string | null> {
+  if (!full) return null;
+  try {
+    const own = full.mod.default as unknown as { executablePath?: () => string | Promise<string> };
+    const path = await own.executablePath?.();
+    return path && existsSync(path) ? path : null;
+  } catch {
+    return null;
+  }
 }
 
 function majorVersionOf(version: string | null): number {
@@ -762,6 +875,7 @@ export async function probeBrowserEnvironment(): Promise<BrowserDriverProbe> {
     chromePathEnv,
     chromePathExists,
     detectedBrowsers,
+    managedBrowserPath: await managedBrowser(full),
   };
 }
 
@@ -793,10 +907,10 @@ async function loadPuppeteer(): Promise<{
         try {
           return await core.default.launch({ ...opts, executablePath: detectedExe });
         } catch (e) {
-          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          const why = launchFailureReason(e);
           throw new Error(explicitExe
             ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
-            : `The canvas tools tried to start ${detectedExe} via puppeteer-core, and it failed (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH, or install \`puppeteer\`, then retry.`);
+            : `The canvas tools tried to start ${detectedExe} via puppeteer-core, and it failed (${why}). ${browserHowTo()} Then retry.`);
         }
       },
       connect: (opts) => core.default.connect(opts),
@@ -808,12 +922,11 @@ async function loadPuppeteer(): Promise<{
         try {
           return await full.mod.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : {}) });
         } catch (e) {
-          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
-          // A puppeteer upgrade moves the browser build it looks for; until that build is downloaded, every launch
-          // fails, so name the command that fetches it.
+          const why = launchFailureReason(e);
+          // Its download can fail without a word (no unzip on the machine) or be for another puppeteer version.
           throw new Error(explicitExe
             ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
-            : `The canvas tools could not start puppeteer's browser (${why}). Run \`npx puppeteer browsers install chrome-headless-shell\` to download the build puppeteer${full.version ? ' ' + full.version : ''} expects, install Google Chrome, or set PINEPAPER_CHROME_PATH, then retry.`);
+            : `The canvas tools could not start puppeteer's browser (${why}). ${browserHowTo()} Then retry.`);
         }
       },
       connect: (opts) => full.mod.default.connect(opts),
@@ -826,10 +939,10 @@ async function loadPuppeteer(): Promise<{
         try {
           return await core.default.launch({ ...opts, ...(explicitExe ? { executablePath: explicitExe } : { channel: 'chrome' }) });
         } catch (e) {
-          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          const why = launchFailureReason(e);
           throw new Error(explicitExe
             ? `Could not start the browser at PINEPAPER_CHROME_PATH (${explicitExe}): ${why}`
-            : `The canvas tools drive your installed Google Chrome via puppeteer-core, and it could not be started (${why}). Install Chrome from https://www.google.com/chrome/, set PINEPAPER_CHROME_PATH to Chromium/Edge/Brave, or install \`puppeteer\`, then retry.`);
+            : `The canvas tools drive your installed Google Chrome via puppeteer-core, and it could not be started (${why}). ${browserHowTo()} Then retry.`);
         }
       },
       connect: (opts) => core.default.connect(opts),
@@ -906,6 +1019,15 @@ function leftBrowserHandle(proc: NonNullable<ReturnType<Browser['process']>>, pi
   };
 }
 
+/** PINEPAPER_TIMEOUT in ms, or undefined when it is unset or not a positive number (said on stderr). */
+function envTimeoutMs(): number | undefined {
+  const raw = env('PINEPAPER_TIMEOUT');
+  if (!raw) return undefined;
+  const ms = Number(raw);
+  if (!Number.isFinite(ms)) console.error(`[PinePaper] PINEPAPER_TIMEOUT="${raw}" is not a number — ignoring it.`);
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
 export class PinePaperBrowserController {
   private browser: Browser | null = null;
   private page: Page | null = null;
@@ -950,10 +1072,11 @@ export class PinePaperBrowserController {
       headless: config.headless ?? true, // Default to headless for MCP server performance
       viewportWidth: config.viewportWidth || 1280,
       viewportHeight: config.viewportHeight || 800,
-      timeout: config.timeout || 30000,
+      timeout: config.timeout || envTimeoutMs() || 30000,
       agentMode: true, // MCP server always uses agent mode
       waitUntil: config.waitUntil || 'domcontentloaded',
-      proxy: config.proxy || '',
+      // Read here, not only for the MCP server's controller: the CLI commands make their own.
+      proxy: config.proxy ?? env('PINEPAPER_PROXY')?.trim() ?? '',
       governor: config.governor ?? true,
       disableDaemonAttach: this.disableDaemonAttach,
       keepWarm: this.keepWarm,
@@ -982,6 +1105,7 @@ export class PinePaperBrowserController {
       '--no-sandbox',
       '--disable-setuid-sandbox',
       `--window-size=${viewportWidth},${viewportHeight}`,
+      `--host-resolver-rules=${UNUSED_HOSTS.map((h) => `MAP ${h} 127.0.0.1:9`).join(', ')}`,
       ...(this.config.headless
         ? [
           '--disable-extensions',
@@ -989,6 +1113,7 @@ export class PinePaperBrowserController {
           '--disable-sync',
           '--disable-background-networking',
           '--disable-component-update',
+          '--disable-features=AutofillServerCommunication,NetworkTimeServiceQuerying,OptimizationHints',
           '--no-first-run',
         ]
         : []),
@@ -998,7 +1123,8 @@ export class PinePaperBrowserController {
     // checking for every run would be a silent downgrade; here it is the
     // consequence of a flag the operator set for their own interception proxy.
     if (this.config.proxy) {
-      args.push(`--proxy-server=${this.config.proxy}`, '--ignore-certificate-errors');
+      // The unused addresses skip the proxy, so the rule above still stops them on this machine.
+      args.push(`--proxy-server=${this.config.proxy}`, `--proxy-bypass-list=${UNUSED_HOSTS.join(';')}`, '--ignore-certificate-errors');
     }
     return args;
   }
@@ -1179,6 +1305,7 @@ export class PinePaperBrowserController {
       const pages = await workerBrowser.pages();
       const page = pages[0] ?? await workerBrowser.newPage();
       await page.setViewport({ width: this.config.viewportWidth, height: this.config.viewportHeight });
+      await quietPage(page);
       await page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
       await page.waitForFunction(pinePaperIsReady, { polling: 50, timeout: this.config.timeout });
       return await fn({
@@ -1411,6 +1538,7 @@ export class PinePaperBrowserController {
         if (!compatibleUrl) await this.ensureStudioSource();
         page = pages.find((p) => !isDaemonWatchdogUrl(p.url())) ?? await browser.newPage();
         await page.setViewport({ width: viewportWidth, height: viewportHeight });
+        await quietPage(page);
         await page.goto(this.navigationTargetUrl(agentMode), {
           waitUntil: this.config.waitUntil,
           timeout: this.config.timeout,
@@ -1539,6 +1667,7 @@ export class PinePaperBrowserController {
 
       const navUrl = this.navigationTargetUrl(false);
       console.error(`[PinePaper] Navigating to ${redactUrl(this.config.studioUrl)}...`);
+      await quietPage(this.page);
       await this.page.goto(navUrl, {
         waitUntil: this.config.waitUntil,
         timeout: this.config.timeout,
@@ -1910,6 +2039,7 @@ export class PinePaperBrowserController {
     const plant = () => this.plantSessionToken();
     if (!state.hasApp) {
       try {
+        await quietPage(this.page);
         await this.page.goto(this.navigationTargetUrl(true), { waitUntil: this.config.waitUntil, timeout: this.config.timeout });
         await this.waitForPinePaper();
         await plant();
@@ -2270,7 +2400,7 @@ export class PinePaperBrowserController {
       if (opts.canvasOnly === true && this.page) {
         const pixels = await this.page.evaluate(readCanvasPixels).catch(() => null);
         if (pixels) {
-          const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
+          const why = launchFailureReason(e);
           this.lastScreenshotInfo = {
             method: 'canvas',
             differsFromPage: `${fallbackReason ? `${fallbackReason}; ` : ''}the page's own screenshot could not be taken (${why}), so the canvas's own pixels are returned as they are`,
@@ -2432,6 +2562,7 @@ export class PinePaperBrowserController {
         if (!this.isAgentMode) {
           const agentUrl = this.getAgentUrl(this.config.studioUrl);
           console.error(`[PinePaper] Switching to agent mode: ${agentUrl}`);
+          await quietPage(this.page);
           await this.page.goto(agentUrl, {
             waitUntil: this.config.waitUntil,
             timeout: this.config.timeout,
@@ -2530,6 +2661,7 @@ export class PinePaperBrowserController {
       console.error(`[PinePaper] Navigating to agent URL: ${redactUrl(targetUrl)}`);
 
       // Navigate the existing page to PinePaper (converts about:blank to PinePaper)
+      await quietPage(this.page);
       await this.page.goto(navUrl, {
         waitUntil: this.config.waitUntil,
         timeout: this.config.timeout,
@@ -2781,19 +2913,12 @@ export function getBrowserController(
       );
     }
 
-    const envTimeout = Number(env('PINEPAPER_TIMEOUT'));
-    if (env('PINEPAPER_TIMEOUT') && !Number.isFinite(envTimeout)) {
-      console.error(`[PinePaper] PINEPAPER_TIMEOUT="${env('PINEPAPER_TIMEOUT')}" is not a number — ignoring it.`);
-    }
-
     const envStudioUrl = env('PINEPAPER_STUDIO_URL')?.trim();
     const mcpConfig: BrowserControllerConfig = {
       ...config,
       studioUrl: config?.studioUrl ?? (envStudioUrl || undefined),
       headless,
       waitUntil: config?.waitUntil ?? (envWaitUntil && PAGE_WAIT_UNTIL.includes(envWaitUntil) ? envWaitUntil : undefined),
-      timeout: config?.timeout ?? (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : undefined),
-      proxy: config?.proxy ?? env('PINEPAPER_PROXY')?.trim(),
       governor: config?.governor ?? (env('PINEPAPER_GOVERNOR')?.trim().toLowerCase() !== 'off'),
     };
     globalController = new PinePaperBrowserController(mcpConfig);
