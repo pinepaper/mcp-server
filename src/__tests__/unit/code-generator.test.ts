@@ -1614,7 +1614,8 @@ describe('PinePaperCodeGenerator', () => {
           bodyType: 'dynamic',
         } as never);
         expect(code).toContain('app.getItemById && app.getItemById("ball_1")');
-        expect(code).toContain('app.physicsWorld.addBody("ball_1"');
+        // The body is keyed by the item's id, so a name is turned into one first.
+        expect(code).toMatch(/app\.physicsWorld\.addBody\(\(function\(ref\).*\}\)\("ball_1"\)/);
       });
 
       it('batch seeds itemIds from previous batch and saves on completion', () => {

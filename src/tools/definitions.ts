@@ -8281,7 +8281,7 @@ USE WHEN:
 - Checking animated items
 - Scene inspection
 
-THE WHOLE SCENE IN ONE CALL: graph: true returns every item with its keyframe track and its relations (edges with targets and params), plus the declared patterns, so the scene can be read back without a call per item. An image always reports scale and size; other items report scale, rotation and opacity only when they differ from the default.
+THE WHOLE SCENE IN ONE CALL: graph: true returns every item with its words, colours, size, keyframe track and its relations (edges with targets and params), plus the declared patterns, so the scene can be read back without a call per item. An image always reports scale and size; other items report scale, rotation and opacity only when they differ from the default.
 
 AFTER A GENERATOR, THIS IS A PARTIAL VIEW. A generator may register some, all or none of what it paints: measured on a cleared canvas, drawSunsetScene registers 6 of its 27 objects, drawSunburst 1 of 18, and drawPattern none of its 15. That is by design — a large procedural field would cost memory per path — but it means the canvas can look partly addressable while the rest is silently absent, which is worse for a caller than either extreme. Do not infer canvas contents from this after running a generator; ask app.config.currentBackgroundGenerator / generatorParams for what ran.`,
     inputSchema: {

@@ -50,6 +50,13 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
 
+/**
+ * The registry entry of an item given by id OR by name, as page code. itemRegistry.get knows ids only, so a step that used
+ * it found nothing for a name and was skipped while the call answered success. The id is tried first; a name goes through
+ * app.getItemById, as modifyItem's own lookup does.
+ */
+const itemEntryJs = (idExpr: string): string => `((app.itemRegistry && app.itemRegistry.get(${idExpr})) || (function(i) { return i ? ((i.data && app.itemRegistry && app.itemRegistry.get(i.data.registryId || i.data.id)) || { item: i }) : null; })(app.getItemById && app.getItemById(${idExpr})))`;
+
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
@@ -1412,13 +1419,15 @@ app.historyManager[app.historyManager.saveStateDebounced ? 'saveStateDebounced' 
  */
 const MODIFY_KNOWN_KEYS: ReadonlySet<string> = new Set([
   ...MODIFY_CHANGE_READS,
-  ...NORMALIZE_PARAM_READS,
+  // normalizeParams reads points for create; nothing on the modify path does.
+  ...NORMALIZE_PARAM_READS.filter((k) => k !== 'points'),
   'contentType', 'contentFormat', 'countdownTarget', 'countdownEndText',
   'audioGain', 'volume', 'gain', 'bornAt', 'ttl', 'smoothing',
   'fontStyle', 'leading', 'lineHeight', 'skewX', 'skewY', 'matrix', 'fit', 'direction', 'textDirection', 'dir', 'tabularFigures', 'fontVariantNumeric', 'fontFeatures', 'strokePosition', 'fillOpacity',
 ]);
 
 /** Spellings callers reach for, and the key the engine actually reads. */
+const SET_WHEN_MADE: ReadonlySet<string> = new Set(['points', 'sides', 'radius1', 'radius2', 'cornerRadius']);
 const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
   scaling: 'scale', size: 'width / height', rotate: 'rotation', angle: 'rotation', shear: 'skewX / skewY', skew: 'skewX / skewY',
   alpha: 'opacity', text: 'content', stroke_width: 'strokeWidth', lineWidth: 'strokeWidth',
@@ -2035,6 +2044,7 @@ function generateModifyItemCode(
   // The id as a quoted literal everywhere below: an id is caller text ("Bob's hat" is a valid properties.id), and a
   // quote spliced raw ended the string and broke the whole call.
   const ID = jsLiteral(itemId);
+  properties = withRadiusAxes(properties);
   const { contentType, contentFormat, countdownTarget, countdownEndText, ...restProperties } = properties;
   // Aliases for text items: text -> content, textAlign / align -> justification.
   // A key consumed here was applied, so the unread-key report below must not
@@ -2127,6 +2137,27 @@ const __rw = (function () {
 })();`;
   }
 
+  // TEXT KEEPS ITS PLACE. create() centres a text on its point (or holds the anchor it was given); the studio's modify keeps
+  // the baseline, so a larger size or line height pushed the block down. The held point is read before the change and
+  // put back after it. A call that also places the item, or fits it, is left to do that.
+  const holdsText = ['fontSize', 'lineHeight', 'leading'].some((k) => properties[k] !== undefined)
+    && !['x', 'y', 'position', 'fit', 'anchor', 'origin'].some((k) => properties[k] !== undefined);
+  if (holdsText) {
+    code += `
+const __hp = (function (it) {
+  if (!it || it.className !== 'PointText' || (it.data && it.data.fitBox)) return null;
+  const a = String((it.data && (it.data.anchor || it.data.origin)) || ''), up = Math.abs(Number(it.rotation) || 0) < 1e-9;
+  const at = function () { const b = it.bounds, j = it.justification;
+    return { x: up && j === 'left' ? b.left : up && j === 'right' ? b.right : b.center.x, y: up && a.indexOf('top') === 0 ? b.top : up && a.indexOf('bottom') === 0 ? b.bottom : b.center.y }; };
+  const p = at();
+  return function () { const q = at(); if (q.x === p.x && q.y === p.y) return; const o = it.data && it.data.originalPosition; it.position = it.position.add([p.x - q.x, p.y - q.y]); if (o && typeof o.x === 'number') { o.x += p.x - q.x; o.y += p.y - q.y; } };
+})(app.getItemById(${ID}));`;
+  }
+
+  // A circle's radius is its size: the studio's modify reads width and height only. Read against the item's own scale, as create's is.
+  const newRadius = typeof properties.radius === 'number' && properties.radius > 0 ? properties.radius : null;
+  if (newRadius !== null) delete restProperties.radius;
+
   if (Object.keys(restProperties).length > 0) {
     code += `
 _modified = app.modifyItem(${ID}, ${jsLiteral(restProperties, 2)}) !== false;
@@ -2134,6 +2165,38 @@ if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — not
   } else {
     code += `
 if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID} }; }`;
+  }
+
+  if (newRadius !== null) {
+    code += `
+let __radiusSet = false;
+{
+  const __re = ${itemEntryJs(ID)}, __ri = __re && __re.item;
+  if (__ri && (__re.type || (__ri.data && __ri.data.type)) === 'circle') {
+    const __rs = __ri.scaling || { x: 1, y: 1 };
+    __radiusSet = app.modifyItem(${ID}, { width: ${newRadius * 2} * Math.abs(__rs.x || 1), height: ${newRadius * 2} * Math.abs(__rs.y || 1) }) !== false;
+  }
+}`;
+  }
+
+  // THE DASH, ON THE ITEM. The studio records a new dash pattern for a trim to compose with, and draws the old one.
+  const newDash = Array.isArray(properties.dashArray) && properties.dashArray.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0) ? properties.dashArray : null;
+  const newDashOffset = typeof properties.dashOffset === 'number' && Number.isFinite(properties.dashOffset) ? properties.dashOffset : null;
+  const newCap = ['butt', 'round', 'square'].includes(properties.strokeCap as string) ? properties.strokeCap : null;
+  const newJoin = ['miter', 'round', 'bevel'].includes(properties.strokeJoin as string) ? properties.strokeJoin : null;
+  if (newCap) aliased.add('strokeCap');
+  if (newJoin) aliased.add('strokeJoin');
+  if (newDash || newDashOffset !== null || newCap || newJoin) {
+    code += `
+(function (it) {
+  if (!it) return;
+  ${newCap ? `it.strokeCap = ${jsLiteral(newCap)};` : ''}
+  ${newJoin ? `it.strokeJoin = ${jsLiteral(newJoin)};` : ''}
+  const t = it.data && it.data._trimState;
+  if (t && (t.trimStart > 0 || t.trimEnd < 1)) return; // a partly drawn stroke: the trim writes the dash
+  ${newDash ? `it.dashArray = ${jsLiteral(newDash)};` : ''}
+  ${newDashOffset !== null ? `it.dashOffset = ${newDashOffset};` : ''}
+})(app.getItemById(${ID}));`;
   }
 
   if (modGradients.length > 0) {
@@ -2149,7 +2212,7 @@ ${modGradients.map(({ prop, grad }) => generateGradientCode(grad, '_gm', { x: 0,
     if (contentType === null || contentType === 'none' || contentType === '') {
       // Remove dynamic content
       code += `
-const entry = app.itemRegistry.get(${ID});
+const entry = ${itemEntryJs(ID)};
 if (entry && entry.item && app.removeDynamicContent) app.removeDynamicContent(entry.item);`;
     } else {
       // Set dynamic content
@@ -2158,7 +2221,7 @@ if (entry && entry.item && app.removeDynamicContent) app.removeDynamicContent(en
       if (countdownTarget !== undefined) opts.countdownTarget = countdownTarget;
       if (countdownEndText) opts.countdownEndText = countdownEndText;
       code += `
-const entry = app.itemRegistry.get(${ID});
+const entry = ${itemEntryJs(ID)};
 if (entry && entry.item && app.setDynamicContent) app.setDynamicContent(entry.item, ${jsLiteral(contentType)}, ${jsLiteral(opts)});`;
     }
   }
@@ -2172,13 +2235,13 @@ if (entry && entry.item && app.setDynamicContent) app.setDynamicContent(entry.it
   if (levelKey) {
     const level = Math.max(0, Math.min(1, properties[levelKey] as number));
     code += `
-const _ae = app.itemRegistry.get(${ID});
+const _ae = ${itemEntryJs(ID)};
 if (_ae && _ae.type === 'audio') {
   _ae.properties = _ae.properties || {};
   _ae.properties.audioGain = ${level};
   _ae.properties.gain = ${level};
   const _A = (typeof window !== 'undefined') && window.PinePaperAgent;
-  const _m = _A && typeof _A.listMedia === 'function' ? _A.listMedia().find(function(x) { return x.registryId === ${ID}; }) : null;
+  const _m = _A && typeof _A.listMedia === 'function' ? _A.listMedia().find(function(x) { return x.registryId === (_ae.id || _ae.itemId || ${ID}); }) : null;
   if (_m && app.audioLayer && typeof app.audioLayer.setVolume === 'function') app.audioLayer.setVolume(${level}, _m.id);
 }`;
   }
@@ -2187,7 +2250,7 @@ if (_ae && _ae.type === 'audio') {
   // does not pass on; applied to a raster, or to the raster an image group holds.
   if (typeof properties.smoothing === 'string') {
     code += `
-const _sm = app.itemRegistry.get(${ID});
+const _sm = ${itemEntryJs(ID)};
 const _smR = _sm && _sm.item && (_sm.item.className === 'Raster' ? _sm.item
   : (typeof _sm.item.getItem === 'function' ? _sm.item.getItem({ className: 'Raster' }) : null));
 if (_smR) _smR.smoothing = ${jsLiteral(properties.smoothing)};`;
@@ -2198,7 +2261,7 @@ if (_smR) _smR.smoothing = ${jsLiteral(properties.smoothing)};`;
   const fillNone = (v: unknown) => v === null || (typeof v === 'string' && /^(transparent|none)$/i.test(v.trim()));
   if (fillNone(properties.fillColor) || (properties.fillColor === undefined && properties.color !== undefined && fillNone(properties.color))) {
     code += `
-const _nf = app.itemRegistry.get(${ID});
+const _nf = ${itemEntryJs(ID)};
 if (_nf && _nf.item) _nf.item.fillColor = null;`;
   }
 
@@ -2215,7 +2278,7 @@ if (_nf && _nf.item) _nf.item.fillColor = null;`;
   const affine = skewX !== 0 || skewY !== 0 || matrix !== null;
   if (affine) {
     code += `
-const _af = app.itemRegistry.get(${ID});
+const _af = ${itemEntryJs(ID)};
 const _afi = _af && _af.item;
 if (_afi) {
   ${skewX !== 0 || skewY !== 0 ? `_afi.shear(Math.tan(${skewX} * Math.PI / 180), Math.tan(${skewY} * Math.PI / 180), _afi.bounds.center);` : ''}
@@ -2227,14 +2290,14 @@ if (_afi) {
   if (modFit) {
     code += `
 let __textFit = null;
-const _tf = app.itemRegistry.get(${ID});${emitTextFit('_tf && _tf.item', modFit, jsLiteral(anchorHold(properties.anchor ?? properties.origin) ?? null) + " || (_tf && _tf.item && _tf.item.data && _tf.item.data.fitBox && _tf.item.data.fitBox.hold)")}`;
+const _tf = ${itemEntryJs(ID)};${emitTextFit('_tf && _tf.item', modFit, jsLiteral(anchorHold(properties.anchor ?? properties.origin) ?? null) + " || (_tf && _tf.item && _tf.item.data && _tf.item.data.fitBox && _tf.item.data.fitBox.hold)")}`;
   }
 
   const modFitGiven = !!(properties.fit && typeof properties.fit === 'object');
   const modWrapApplies = !!modWrap && (modWrap.unwrap || modWrap.width !== undefined) && !modFitGiven;
   if (modWrapApplies) {
     code += `
-const _tw = app.itemRegistry.get(${ID});${emitTextWrap('_tw && _tw.item', modWrap!.unwrap ? null : modWrap!.width!, anchorHold(properties.anchor ?? properties.origin))}`;
+const _tw = ${itemEntryJs(ID)};${emitTextWrap('_tw && _tw.item', modWrap!.unwrap ? null : modWrap!.width!, anchorHold(properties.anchor ?? properties.origin))}`;
   }
 
   const modRewrap = rewrapsContent && !modFitGiven && !modWrapApplies;
@@ -2260,19 +2323,21 @@ if (__rw) {
   const textStyle = emitTextStyle('_ts && _ts.item', properties);
   if (textStyle) {
     code += `
-const _ts = app.itemRegistry.get(${ID});${textStyle}`;
+const _ts = ${itemEntryJs(ID)};${textStyle}`;
   }
+
+  if (holdsText) code += '\nif (__hp) __hp();';
 
   const modLifetime = properties.bornAt !== undefined || properties.ttl !== undefined;
   if (modLifetime) {
     code += `
 let __lifetime = null;
-const _lt = app.itemRegistry.get(${ID});${emitLifetime('_lt && _lt.item', properties.bornAt, properties.ttl)}`;
+const _lt = ${itemEntryJs(ID)};${emitLifetime('_lt && _lt.item', properties.bornAt, properties.ttl)}`;
   }
 
   if (dataFlags && Object.keys(dataFlags).length > 0) {
     code += `
-const _flagged = app.itemRegistry.get(${ID});
+const _flagged = ${itemEntryJs(ID)};
 if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item.data, ${jsLiteral(dataFlags)});`;
   }
 
@@ -2283,7 +2348,7 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   // report create_item gives, against the engine's modify path (generated).
   if (textStyle && letterSpacingCss(properties.letterSpacing) !== undefined) aliased.add('letterSpacing');
   const wrapHints = modWrap ? modWrap.ignoredHints : {};
-  const modIgnored = Object.keys(properties).filter((k) => !MODIFY_KNOWN_KEYS.has(k) && !aliased.has(k) && !wrapHints[k]);
+  const modIgnored = Object.keys(properties).filter((k) => !(k === 'radius' && newRadius !== null) && !MODIFY_KNOWN_KEYS.has(k) && !aliased.has(k) && !wrapHints[k]);
   const modWrapIgnored = Object.keys(wrapHints);
   const modWrapNotes = [
     ...modWrapIgnored.map((k) => ` ${k} had no effect: ${wrapHints[k]}.`),
@@ -2292,8 +2357,11 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   const modWarning = modIgnored.length + modWrapIgnored.length === 0 && modWrapNotes.length === 0 ? '' : `${modIgnored.length + modWrapIgnored.length ? `, ignoredProperties: ${jsLiteral([...modIgnored, ...modWrapIgnored])}` : ''}, warning: ${jsLiteral(
     ((modIgnored.length ? `${modIgnored.join(', ')} ${modIgnored.length > 1 ? 'are' : 'is'} not read when modifying an item, so ${modIgnored.length > 1 ? 'they had' : 'it had'} no effect.`
     + modIgnored.filter((k) => MODIFY_DID_YOU_MEAN[k]).map((k) => ` Did you mean ${MODIFY_DID_YOU_MEAN[k]} (not ${k})?`).join('') : '')
+    + modIgnored.filter((k) => SET_WHEN_MADE.has(k)).map((k) => ` ${k} is set when the item is made: create a new one with the value you want and delete this one.`).join('')
     + modWrapNotes.join('')).trim(),
   )}`;
+  // Only the page knows whether the item is a circle.
+  const radiusReport = newRadius === null ? '' : `, ...(__radiusSet ? {} : { ignoredProperties: ${jsLiteral([...modIgnored, ...modWrapIgnored, 'radius'])}, warning: 'radius changes a circle only, and this item is not one, so it had no effect. Use width and height, or scale.' })`;
   code += `
 app.historyManager.saveState();
 ${properties.content !== undefined ? `
@@ -2320,7 +2388,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning} };`;
+return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${radiusReport} };`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
   // through to an unconditional success. Async only when a font must load
@@ -3932,7 +4000,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   const shaped = !!region && region.shape !== undefined && region.shape !== 'rect';
   return `${itemId ? `
   {
-    const __se = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(itemId)});
+    const __se = ${itemEntryJs(JSON.stringify(itemId))};
     const __si = __se && __se.item;
     if (!__si) return { success: false, error: ${JSON.stringify(`region.shape names no item "${itemId}" — nothing was drawn. List items with pinepaper_get_items.`)} };
     if (__si.className !== 'Path' && __si.className !== 'CompoundPath') return { success: false, error: ${JSON.stringify(`region.shape item "${itemId}" is a `)} + __si.className + ', and a clip needs a path (a shape, not text, a group or an image) — nothing was drawn.' };
@@ -4089,6 +4157,14 @@ const GET_ITEMS_GRAPH_JS = `(out, entry) => {
   const it = entry.item || {};
   const id = entry.id || entry.itemId;
   const d = it.data || {};
+  // What it says and how it looks, so a scene can be read back without a second call.
+  const css = (c) => { try { return c ? (c.gradient ? 'gradient' : c.toCSS(c.alpha === 1)) : null; } catch (_) { return null; } };
+  if (typeof it.content === 'string') { out.content = d._wrapSource !== undefined && typeof d._wrapSource === 'string' ? d._wrapSource : it.content; if (it.fontSize) out.fontSize = it.fontSize; if (it.fontFamily) out.fontFamily = it.fontFamily; }
+  const fill = css(it.fillColor), stroke = css(it.strokeColor);
+  if (fill) out.fillColor = fill;
+  if (stroke) { out.strokeColor = stroke; out.strokeWidth = it.strokeWidth; }
+  if (!out.size && it.bounds) out.size = { width: Math.round(it.bounds.width * 10) / 10, height: Math.round(it.bounds.height * 10) / 10 };
+  if (it.visible === false) out.visible = false;
   if (d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe') out.animation = { type: d.animationType, ...(typeof d.animationSpeed === 'number' ? { speed: d.animationSpeed } : {}), ...(typeof d.animationIntensity === 'number' ? { intensity: d.animationIntensity } : {}) };
   if (Array.isArray(d.keyframes) && d.keyframes.length) {
     out.keyframes = d.keyframes.map(k => ({ time: k.time, ...(k.easing && k.easing !== 'linear' ? { easing: k.easing } : {}), properties: k.properties || {} }));
@@ -6551,6 +6627,10 @@ throw new Error('Either svgString or url must be provided');
     return i && typeof i.childCount === 'number' && Array.isArray(i.children)
       && i.children.length < i.childCount;
   });
+  var _relations = 0;
+  try {
+    (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach(function (e) { _relations += (app.getRelations(e.id || e.itemId) || []).length; });
+  } catch (_) { /* the engine's count stands */ }
   return {
     success: true,
     ...(_total > _shown ? { truncated:
@@ -6566,7 +6646,8 @@ throw new Error('Either svgString or url must be provided');
     itemCount: ctx.itemCount,
     itemTypes: ctx.itemTypes,
     hasAnimations: ctx.hasAnimations,
-    relationCount: ctx.relationCount,
+    // The engine's own count is 0 for relations it lists in the triples, so they are counted from the items.
+    relationCount: Math.max(Number(ctx.relationCount) || 0, _relations),
     items: ctx.items,
     triples: ctx.triples,
     viewport: ctx.viewport,
@@ -9885,7 +9966,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         const __cw = __as.width, __ch = __as.height;
         let __cta = null;
         ${adOpts?.ctaItemId ? `{
-          const __ce = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(adOpts.ctaItemId)});
+          const __ce = ${itemEntryJs(JSON.stringify(adOpts.ctaItemId))};
           const __cb = __ce && __ce.item && __ce.item.bounds;
           if (!__cb || !(__cb.width > 0) || !(__cw > 0)) {
             result = { success: false, platform, format, error: ${JSON.stringify(`ad.ctaItemId "${adOpts.ctaItemId}" is not an item on the canvas with a size — nothing was exported. List items with pinepaper_get_items.`)} };
@@ -13926,7 +14007,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 (function() {
   if (typeof app.setComponentProps !== 'function') return { success: false, error: 'set_props needs a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio).' };
   ${COMPONENT_UNKNOWN_NAMES_JS}
-  const __e = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(input.instanceId || '')});
+  const __e = ${itemEntryJs(JSON.stringify(input.instanceId || ''))};
   const __cid = __e && __e.item && __e.item.data ? __e.item.data.componentId : null;
   const __unknown = __cid ? __componentUnknown(__cid, ${JSON.stringify(input.props ? Object.keys(input.props) : [])}, ${JSON.stringify(input.variant ?? null)}) : null;
   const r = app.setComponentProps(${args});
@@ -14260,7 +14341,7 @@ ${resolveSource}
         return `
 // Nudge item position
 (function() {
-  const entry = app.itemRegistry.get(${ID});
+  const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   const x = entry.item.position.x + ${dx};
   const y = entry.item.position.y + ${dy};
@@ -14274,7 +14355,7 @@ ${resolveSource}
         return `
 // Flip item ${oneLine(dir)}ly
 (function() {
-  const entry = app.itemRegistry.get(${ID});
+  const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   ${dir === 'horizontal' ? 'entry.item.scale(-1, 1);' : 'entry.item.scale(1, -1);'}
   return { success: true, action: 'flip', itemId: ${ID}, direction: ${JSON.stringify(dir)} };
@@ -14295,7 +14376,7 @@ ${resolveSource}
           return `
 // Reorder item: ${oneLine(order)}
 (function() {
-  const entry = app.itemRegistry.get(${ID});
+  const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   const sibling = ${siblingExpr};
   if (sibling) entry.item.${method}(sibling);
@@ -14305,7 +14386,7 @@ ${resolveSource}
         return `
 // Reorder item: ${oneLine(order)}
 (function() {
-  const entry = app.itemRegistry.get(${ID});
+  const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   entry.item.${method}();
   return { success: true, action: 'reorder', itemId: ${ID}, order: ${JSON.stringify(order)} };
@@ -14482,7 +14563,7 @@ case 'analyze_palette':
   if (!L || typeof L.activate !== 'function' || typeof L.applyLasso !== 'function') {
     return { success: false, action: 'cut', error: 'app.lassoTool unavailable — update PinePaper Studio.' };
   }
-  const entry = app.itemRegistry && app.itemRegistry.get(${JSON.stringify(input.itemId)});
+  const entry = ${itemEntryJs(JSON.stringify(input.itemId))};
   const original = entry && entry.item;
   if (!original) return { success: false, action: 'cut', error: 'no item ' + ${JSON.stringify(input.itemId)} };
   const target = ${keep} ? original.clone() : original;
@@ -14741,7 +14822,7 @@ case 'analyze_palette':
         return `
 // Get item details by ID
 (function() {
-  const entry = app.itemRegistry.get(${JSON.stringify(input.itemId || '')});
+  const entry = ${itemEntryJs(JSON.stringify(input.itemId || ''))};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${jsLiteral(input.itemId)} };
   const item = entry.item;
   return {
@@ -15030,7 +15111,7 @@ case 'analyze_palette':
 // Apply deformation preset
 (function() {
   ${guard}
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   // The engine refuses by name (deform-unknown-preset, deform-no-item, deform-no-geometry), in its return and in the
   // receipt. The return is read, so a refused deform is not a success.
@@ -15055,7 +15136,7 @@ case 'analyze_palette':
 // Trigger one-shot deformation
 (function() {
   ${guard}
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   app.deformPresets.trigger(entry.item, ${jsLiteral(input.preset)}, ${JSON.stringify(params)});
   return { success: true, action: 'trigger', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} };
@@ -15068,7 +15149,7 @@ case 'analyze_palette':
 // Remove deformation and restore geometry
 (function() {
   ${guard}
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   app.deformPresets.remove(entry.item);
   return { success: true, action: 'remove', itemId: ${itemIdStr} };
@@ -15335,7 +15416,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Add behavior to item
 (function() {
   ${guard}
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   const behaviorId = app.interactionSystem.addContinuousBehavior(entry.item, ${jsLiteral(input.behaviorType)}, ${params});
   return { success: true, action: 'add_behavior', itemId: ${itemIdStr}, behaviorType: ${jsLiteral(input.behaviorType)}, behaviorId };
@@ -15348,11 +15429,11 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Remove behavior from item
 (function() {
   ${guard}
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   // The engine's remove returns nothing, so echoing the inputs would let a
   // wrong behaviorId "succeed". Count what went.
-  const __list = function () { const m = app.interactionSystem.continuousBehaviors; const l = m && m.get ? m.get(${itemIdStr}) : null; return (l || []).map(function (b) { return b.id; }); };
+  const __list = function () { const m = app.interactionSystem.continuousBehaviors; const l = m && m.get ? m.get(${ITEM_REF_ID_JS}(${itemIdStr})) : null; return (l || []).map(function (b) { return b.id; }); };
   const __before = __list();
   const __bid = ${behaviorIdStr};
   if (__bid && __before.indexOf(__bid) === -1) {
@@ -15365,7 +15446,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     // item impossible to select or drag.
     const __sys = ['selectable', 'draggable'];
     const __m = app.interactionSystem.continuousBehaviors;
-    ((__m && __m.get ? __m.get(${itemIdStr}) : null) || []).slice()
+    ((__m && __m.get ? __m.get(${ITEM_REF_ID_JS}(${itemIdStr})) : null) || []).slice()
       .filter(function (b) { return __sys.indexOf(b.type) === -1; })
       .forEach(function (b) { app.interactionSystem.removeContinuousBehavior(entry.item, b.id); });
   }
@@ -15621,7 +15702,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   const entry = (app.getItemById && app.getItemById(${itemIdStr})) || (app.itemRegistry && (app.itemRegistry.getItem ? app.itemRegistry.getItem(${itemIdStr}) : app.itemRegistry.get(${itemIdStr})));
   const it = entry && (entry.item || entry);
   if (!it) return { error: 'Item not found: ' + ${itemIdStr} };
-  const ok = app.physicsWorld.addBody(${itemIdStr}, ${JSON.stringify(config)});
+  const ok = app.physicsWorld.addBody(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(config)});
   return { success: ok, action: 'add_body', itemId: ${itemIdStr}, bodyType: ${JSON.stringify(input.bodyType || 'dynamic')} };
 })();`.trim();
       }
@@ -15632,7 +15713,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Remove physics body
 (function() {
   ${guard}
-  app.physicsWorld.removeBody(${itemIdStr});
+  app.physicsWorld.removeBody(${ITEM_REF_ID_JS}(${itemIdStr}));
   return { success: true, action: 'remove_body', itemId: ${itemIdStr} };
 })();`.trim();
       }
@@ -15644,7 +15725,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Apply continuous force
 (function() {
   ${guard}
-  app.physicsWorld.applyForce(${itemIdStr}, ${JSON.stringify(input.force)});
+  app.physicsWorld.applyForce(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.force)});
   return { success: true, action: 'apply_force', itemId: ${itemIdStr}, force: ${JSON.stringify(input.force)} };
 })();`.trim();
       }
@@ -15656,7 +15737,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Apply instant impulse
 (function() {
   ${guard}
-  app.physicsWorld.applyImpulse(${itemIdStr}, ${JSON.stringify(input.impulse)});
+  app.physicsWorld.applyImpulse(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.impulse)});
   return { success: true, action: 'apply_impulse', itemId: ${itemIdStr}, impulse: ${JSON.stringify(input.impulse)} };
 })();`.trim();
       }
@@ -15668,7 +15749,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Set body velocity
 (function() {
   ${guard}
-  app.physicsWorld.setVelocity(${itemIdStr}, ${JSON.stringify(input.velocity)});
+  app.physicsWorld.setVelocity(${ITEM_REF_ID_JS}(${itemIdStr}), ${JSON.stringify(input.velocity)});
   return { success: true, action: 'set_velocity', itemId: ${itemIdStr}, velocity: ${JSON.stringify(input.velocity)} };
 })();`.trim();
       }
@@ -15679,7 +15760,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Get physics body state
 (function() {
   ${guard}
-  const state = app.physicsWorld.getBodyState(${itemIdStr});
+  const state = app.physicsWorld.getBodyState(${ITEM_REF_ID_JS}(${itemIdStr}));
   if (!state) return { error: 'No physics body for item: ' + ${itemIdStr} };
   return { success: true, action: 'get_state', itemId: ${itemIdStr}, ...state };
 })();`.trim();
@@ -15754,7 +15835,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
         return `
 // Get item dimensions
 (function() {
-  const entry = app.itemRegistry.get(${itemIdStr});
+  const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   const b = entry.item.bounds;
   return { success: true, action: 'get_dimensions', itemId: ${itemIdStr}, x: b.x, y: b.y, width: b.width, height: b.height, rotation: typeof app.authoredRotation === 'function' ? app.authoredRotation(entry.item) : ((entry.item.data?._bakedRotation || 0) + (entry.item.rotation || 0)) };
@@ -17195,6 +17276,13 @@ ${guard}
     __warnings.push('beat starts at ' + __at0 + ' s and ends at ' + __r.end + ' s, overlapping the existing track (' + __prevMin + '–' + __prevMax + ' s); merged into the existing track. Pass onOverlap: "refuse" to reject overlapping calls.');
   }`
     : ''}
+  // AN EARLIER BEAT ADDED LATER. The beats already on the track were planned from where the actor stood then, so after this
+  // one it glides back to that place. Said with the place and the time, since nothing else in the reply shows it.
+  const __next = __prevBeatKeys.filter(function (k) { return k.time > __r.end + 1e-6; }).sort(function (a, b) { return a.time - b.time; })
+    .find(function (k) { return isFinite(k.properties.x) && isFinite(k.properties.y); });
+  if (__next && __r.final && Math.hypot(__next.properties.x - __r.final.x, __next.properties.y - __r.final.y) > 2) {
+    __warnings.push('these beats end at [' + __r.final.x + ', ' + __r.final.y + '], but the beats already on the track start from [' + Math.round(__next.properties.x) + ', ' + Math.round(__next.properties.y) + '] at ' + __next.time + ' s, so the actor slides back there in between. Send all the beats in one call, or in time order.');
+  }
   if (__prevTimes.length && !__prevTimes.every(function (t) { return __now.indexOf(t) >= 0; })) {
     __warnings.push('this studio replaced the existing track of the actor (' + __prevTimes.length + ' key(s)) instead of merging: put the other keys in after choreographing.');
   }
@@ -17279,7 +17367,7 @@ ${input.sound ? `  // SOUND ON THE ACTION: one placed sound per moment the motio
     done.push({ at: st.at, duration: st.duration, targetId: tid, easing: st.easing });
   }
   const res = { success: true, itemId: ${S(input.itemId)}, states: done, end: done[done.length - 1].at + done[done.length - 1].duration };
-  const n = app.getRelations ? app.getRelations(${S(input.itemId)}, 'morphs_to').length : null;
+  const n = app.getRelations ? app.getRelations(${ITEM_REF_ID_JS}(${S(input.itemId)}), 'morphs_to').length : null;
   if (n !== null && n < done.length) res.warning = 'only ' + n + ' of ' + done.length + ' morphs are on the element.';
 ${cam ? `  // The camera rides the SAME timing: framing each state as its morph lands.
   {
@@ -17882,7 +17970,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         const seedStr = JSON.stringify(input.seed ?? 1);
         return wrap('Medium: render in thread',
           `  if (typeof app.applyThreadPainting !== 'function') { return { success: false, error: 'thread medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const entry = app.itemRegistry && app.itemRegistry.get(${S(input.itemId)});
+  const entry = ${itemEntryJs(S(input.itemId))};
   const src = entry && entry.item;
   if (!src) { return { success: false, action: 'apply_thread', error: 'no item ' + ${S(input.itemId)} }; }
   // Check the shape BEFORE calling, so the refusal can name the fix. The
@@ -17934,7 +18022,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         });
         return wrap('Medium: rule an item with hatching',
           `  if (typeof app.applyHatching !== 'function') { return { success: false, error: 'hatch medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const entry = app.itemRegistry && app.itemRegistry.get(${S(input.itemId)});
+  const entry = ${itemEntryJs(S(input.itemId))};
   const src = entry && entry.item;
   if (!src) { return { success: false, action: 'apply_hatch', error: 'no item ' + ${S(input.itemId)} }; }
   // Every refusal below is one the engine only console.warns, and production
