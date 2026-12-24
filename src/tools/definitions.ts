@@ -792,7 +792,8 @@ MODIFIABLE PROPERTIES:
 - color/fillColor: Fill color (solid string OR gradient object); null, 'transparent' or 'none' removes the fill
 - fillOpacity (0..1): the solid fill's own alpha, apart from opacity; on the current studio it is kept when a later fillColor changes the fill. The result's fillOpacity says whether the studio applied it.
 - strokeColor: Outline color (solid string OR gradient object)
-- strokeWidth: Outline thickness
+- strokeWidth: Outline thickness; dashArray, dashOffset, strokeCap, strokeJoin
+- radius (circle, polygon, star), points / radius1 / radius2 (star), sides (polygon), cornerRadius (rectangle; 0 squares it)
 - fontSize: Text size
 - content: Text content
 - opacity: Transparency (0-1)

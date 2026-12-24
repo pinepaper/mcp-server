@@ -21,7 +21,7 @@ function studio(items: Any[]) {
     wrapText: (it: Any, w: number) => { it.wrapped = w; return { ok: true, lines: 2 }; },
     getRelations: (id: string) => (id === 'item_1' ? [{ relation: 'orbits', target: 'item_2', params: {} }] : []),
     exportCanvasOntology: () => ({ items: [], itemCount: 0, relationCount: 0 }),
-    physicsWorld: { getBodyState: () => ({}), applyForce: (id: string) => { calls.push({ force: id }); } },
+    physicsWorld: { getBodyState: () => ({}), applyImpulse: (id: string) => { calls.push({ force: id }); } },
   };
   return { app, calls };
 }
@@ -102,4 +102,12 @@ describe('text keeps its place when its size changes', () => {
 it('the scene summary counts its relations', async () => {
   const { app } = studio([path(), path({ name: 'b' })]);
   expect((await run(codeGenerator.generateGetCanvasOntology({}), app)).relationCount).toBe(1);
+});
+
+it('a batch carries the code that changes a shape once, and it still runs', async () => {
+  const operations = Array.from({ length: 100 }, () => ({ type: 'patch', itemId: 'card', properties: { radius: 50 } }));
+  const code = codeGenerator.generateAgentBatchExecute({ operations } as never);
+  expect(code.length).toBeLessThan(400_000);
+  expect(code.split('function reshapeOutline').length).toBe(2);
+  expect(codeGenerator.generateBatchModify({ modifications: operations.map((o) => ({ itemId: o.itemId, params: o.properties })) } as never).split('function reshapeOutline').length).toBe(2);
 });

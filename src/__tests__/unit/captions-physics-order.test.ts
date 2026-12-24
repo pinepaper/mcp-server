@@ -48,10 +48,10 @@ describe('caption tracks', () => {
     expect(updates).toEqual([{}]);
     expect(r).toMatchObject({ success: true, captionTracks: 1, warnings: [], meta: { unserialized: [] } });
   });
-  it('a studio that finds them itself is left to it', async () => {
+  it('a studio that lists them still has them drawn again', async () => {
     const { app, updates } = studio(); app.captions.list = () => [1];
     await run(codeGenerator.generateLoadProject(true), app, { __ppStage: { projectDoc: '{"kind":"pinepaper.project"}' } });
-    expect(updates).toEqual([]);
+    expect(updates).toEqual([{}]);
   });
 });
 
@@ -61,11 +61,11 @@ describe('physics', () => {
     const app: Any = {
       addOnFrameCallback: (id: string, fn: typeof frame) => { log.push('callback ' + id); frame = fn; },
       getItemById: () => ({}),
-      physicsWorld: { init: () => log.push('init'), addBody: (id: string, c: Any) => { added.push(c); return true; }, removeBody() {}, getBodyState: (id: string) => (id === 'gone' ? null : {}), resetWorld: () => log.push('reset'),
+      physicsWorld: { init: () => log.push('init'), addBody: (id: string, c: Any) => { added.push(c); return true; }, removeBody() {}, getBodyState: (id: string) => (id === 'gone' ? null : {}), _worldTime: undefined, resetWorld() { app.physicsWorld._worldTime = 0; return log.push('reset'); },
         setVelocity: (id: string, v: Any) => log.push(`v ${v.x}`), applyImpulse: (id: string, v: Any) => log.push(`i ${v.x}`), applyForce() {} },
     };
     const win: Any = {};
-    return { log, added, tell: (a: Any) => run(codeGenerator.generatePhysics(a as never), app, win), at: (t?: number) => frame(t === undefined ? {} : { sceneTime: t }) };
+    return { log, added, tell: (a: Any) => run(codeGenerator.generatePhysics(a as never), app, win), world: app.physicsWorld, at: (t?: number) => { frame(t === undefined ? {} : { sceneTime: t }); if (t !== undefined) app.physicsWorld._worldTime = t; } };
   };
   it('a push is given again at the start of every film', async () => {
     const w = world();
@@ -75,12 +75,28 @@ describe('physics', () => {
     await w.tell({ action: 'apply_impulse', itemId: 'b', impulse: { x: 3, y: 0 } });
     expect(w.log.slice(0, 2)).toEqual(['callback pp-physics-pushes', 'init']);
     w.log.length = 0;
-    w.at(); w.at(0); w.at(1 / 30); w.at(2 / 30);
-    expect(w.log).toEqual(['reset', 'v 2', 'i 3']);
+    w.at(); w.at(0); w.at(1 / 30);
+    expect(w.log.slice(-3)).toEqual(['reset', 'v 2', 'i 3']);
+    w.log.length = 0; w.at(2 / 30); w.at(3 / 30);
+    expect(w.log).toEqual([]);
     w.at(0);
-    expect(w.log.length).toBe(6);
+    expect(w.log).toEqual(['reset', 'v 2', 'i 3']);
     await w.tell({ action: 'remove_body', itemId: 'b' }); w.log.length = 0; w.at(0);
     expect(w.log).toEqual([]);
+  });
+  it('a reset between two frames at the start does not lose the push', async () => {
+    const w = world();
+    await w.tell({ action: 'init' }); await w.tell({ action: 'set_velocity', itemId: 'b', velocity: { x: 2, y: 0 } });
+    w.at(0); w.world._worldTime = 0.5; w.log.length = 0;
+    w.world.resetWorld(); w.at(0);
+    expect(w.log).toEqual(['reset', 'reset', 'v 2']);
+    w.world._worldTime = 1 / 30; w.log.length = 0; w.at(1 / 30);
+    expect(w.log).toEqual([]);
+  });
+  it('a force is given as the impulse it comes to, so it cannot add up', async () => {
+    const w = world(); await w.tell({ action: 'init' }); w.log.length = 0;
+    await w.tell({ action: 'apply_force', itemId: 'b', force: { x: 600, y: 0 } });
+    expect(w.log).toEqual(['i 10']);
   });
   it('a body is always given its type, and a push without a body is refused', async () => {
     const w = world(); await w.tell({ action: 'add_body', itemId: 'b' });
