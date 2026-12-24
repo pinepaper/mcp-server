@@ -10235,11 +10235,12 @@ NOTE: Requires a studio build with the canvas ontology export. Returns { success
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Analyze a template or scene definition using the PinePaper Design Knowledge Graph.
+    description: `The open scene, or a template definition, as a design graph: what is in it and how its parts are related.
 
 Extracts a typed graph with pp: namespace nodes, edges, patterns, math functions, semantic metadata, and a structural fingerprint. Also produces a JSON-LD export.
 
-INPUT: A template definition object with { id, name, category, data: { items: [...], relations: [...] } }
+INPUT: nothing, to read the open scene; or definition: { id, name, category, data: { items: [...], relations: [...] } }.
+The jsonLd in the reply holds every item's shape, colours, text, place and keyframes: pinepaper_instantiate_ontology { doc: jsonLd } builds the same scene from it.
 
 RETURNS: Graph analysis including node/edge type counts, detected patterns (orbitalComposition, staggeredReveal, maskReveal, etc.), math functions used, semantic inference (mood, intent, audience, contentType), and JSON-LD.
 
@@ -10252,10 +10253,9 @@ USE WHEN:
       properties: {
         definition: {
           type: 'object',
-          description: 'Template or scene definition object',
+          description: 'Leave out to read the open scene. Or a template or scene definition object',
         },
       },
-      required: ['definition'],
     },
   },
   {
@@ -10267,7 +10267,7 @@ USE WHEN:
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Validate and score a template definition against the PinePaper ontology.
+    description: `Validate and score the open scene (send nothing) or a template definition against the PinePaper ontology.
 
 Three-phase analysis:
 1. Schema validation — checks required fields, known item/relation types, keyframe structure, semantic vocabulary compliance
@@ -10276,7 +10276,7 @@ Three-phase analysis:
 
 Quality tiers: basic (<0.4), fair (0.4-0.6), good (0.6-0.8), excellent (>=0.8)
 
-DEFINITION SHAPE (a template document; id, name, category and data are REQUIRED, the rest optional; items and relations sit under data):
+DEFINITION SHAPE, when you send one (a template document; id, name, category and data are REQUIRED, the rest optional; items and relations sit under data):
 { id, name, category, dimensions?: { width, height }, duration? (s), description?, tags?: [..], semantics?: {..},
   data: {
     items: [{ id, type ('circle', 'text' …), x?, y? | position?: [x, y], content?, animationType?, keyframes?: [{ time, properties: {..}, easing? }], mask?: { type } }],
@@ -10297,7 +10297,6 @@ USE WHEN:
           description: 'Template or scene definition object to validate',
         },
       },
-      required: ['definition'],
     },
   },
 

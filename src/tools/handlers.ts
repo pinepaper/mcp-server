@@ -2515,7 +2515,7 @@ export function smoothingLevelField(args: unknown): Record<string, string> {
 }
 
 /** What the page code returned, out of a reply made by executeOrGenerate. */
-function replyResult(reply: CallToolResult): Record<string, unknown> {
+export function replyResult(reply: CallToolResult): Record<string, unknown> {
   const text = reply.content?.find((c): c is TextContent => c.type === 'text')?.text ?? '';
   try {
     const o = JSON.parse(text) as { result?: Record<string, unknown>; error?: { message?: string } };

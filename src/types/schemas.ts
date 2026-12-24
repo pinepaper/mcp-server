@@ -3960,13 +3960,13 @@ export type ImportImageInput = z.infer<typeof ImportImageInputSchema>;
 // =============================================================================
 
 export const AnalyzeDesignInputSchema = z.object({
-  definition: z.object({}).passthrough().describe('A template or scene definition object (same shape as batch_execute operations or template definitions with id, name, category, data: {items, relations})'),
+  definition: z.object({}).passthrough().optional().describe('Leave out to read the open scene. Or a template or scene definition object (same shape as batch_execute operations or template definitions with id, name, category, data: {items, relations})'),
 }).describe('Analyze design input');
 
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
 export const ValidateDesignInputSchema = z.object({
-  definition: z.object({}).passthrough().describe('A template or scene definition object to validate and score'),
+  definition: z.object({}).passthrough().optional().describe('Leave out to read the open scene. Or a template or scene definition object to validate and score'),
 }).describe('Validate design input');
 
 export type ValidateDesignInput = z.infer<typeof ValidateDesignInputSchema>;

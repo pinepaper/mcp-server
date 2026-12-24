@@ -15,7 +15,9 @@
  */
 
 import type { CallToolResult } from '../../mcp/index.js';
-import { errorResult, executeOrGenerate, type HandlerOptions } from '../handlers.js';
+import { errorResult, executeOrGenerate, getExecutionMode, replyResult, type HandlerOptions } from '../handlers.js';
+import { CAPTURE_GRAPH_CODE, definitionOfGraph } from '../../ontology/live-graph.js';
+import type { TemplateDefinition } from '../../ontology/types.js';
 import { ENGINE_EFFECT_TYPES } from '../engine-lists.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import {
@@ -32,6 +34,21 @@ export type OntologyHandler = (
   options: HandlerOptions,
 ) => Promise<CallToolResult>;
 
+const inStudio = (options: HandlerOptions) => !!options.executeInBrowser && (options.executionMode ?? getExecutionMode()) !== 'code';
+
+/** What to read: the definition given, else the scene that is open. */
+async function toRead(given: Record<string, unknown> | undefined, options: HandlerOptions, toolName: string): Promise<{ definition: TemplateDefinition; doc?: Record<string, unknown> } | { refused: CallToolResult }> {
+  if (given) return { definition: given as TemplateDefinition };
+  if (!inStudio(options)) return { refused: errorResult(ErrorCodes.INVALID_INPUT, `${toolName} reads the open scene when no definition is given, and this server runs without a studio (PINEPAPER_EXECUTION_MODE=code). Send a definition.`) };
+  const reply = await executeOrGenerate(CAPTURE_GRAPH_CODE, 'The open scene as a design graph', options, toolName);
+  const got = replyResult(reply);
+  if (reply.isError) return { refused: reply };
+  if (got.success !== true) return { refused: errorResult(ErrorCodes.EXECUTION_ERROR, String(got.error)) };
+  const doc = got.doc as Record<string, unknown>;
+  if (!(doc['pp:nodes'] as unknown[] | undefined)?.length) return { refused: errorResult(ErrorCodes.INVALID_INPUT, 'The canvas has no items to read. A film made with pinepaper_draw is a drawing, not items: pinepaper_query_ontology {query:"designs"} lists those.') };
+  return { definition: definitionOfGraph(doc), doc };
+}
+
 export const ontologyHandlers: Record<string, OntologyHandler> = {
   pinepaper_get_canvas_ontology: async (args, options) => {
     const input = GetCanvasOntologyInputSchema.parse(args);
@@ -43,12 +60,15 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
     return executeOrGenerate(code, 'Captures canvas as pp: ontology', options, 'pinepaper_get_canvas_ontology');
   },
 
-  pinepaper_analyze_design: async (args, _options) => {
+  pinepaper_analyze_design: async (args, options) => {
     const input = AnalyzeDesignInputSchema.parse(args);
+    const read = await toRead(input.definition, options, 'pinepaper_analyze_design');
+    if ('refused' in read) return read.refused;
     const { DesignGraph } = await import('../../ontology/index.js');
     const dg = new DesignGraph();
-    const graph = dg.extractFromDefinition(input.definition as any);
-    const jsonLd = dg.toJsonLd(graph);
+    const graph = dg.extractFromDefinition(read.definition);
+    // The studio's own document of the open scene is the fuller one: groups, masks and the 3D stage are in it.
+    const jsonLd = read.doc ?? dg.toJsonLd(graph);
     return {
       content: [{
         type: 'text' as const,
@@ -72,17 +92,19 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
           semantics: graph.semantics,
           fingerprint: graph.fingerprint,
           jsonLd,
-        }, null, 2),
+        }),
       }],
     };
   },
 
-  pinepaper_validate_design: async (args, _options) => {
+  pinepaper_validate_design: async (args, options) => {
     const input = ValidateDesignInputSchema.parse(args);
+    const read = await toRead(input.definition, options, 'pinepaper_validate_design');
+    if ('refused' in read) return read.refused;
     const { DesignGraph, KnowledgeGraphValidator, validateDefinitionSemantics } = await import('../../ontology/index.js');
     const dg = new DesignGraph();
     const validator = new KnowledgeGraphValidator();
-    const definition = input.definition as any;
+    const definition = read.definition;
     const validation = validator.validateTemplate(definition);
     let quality = null;
     if (validation.valid) {
@@ -115,7 +137,7 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
     );
   },
 
-  pinepaper_query_ontology: async (args, _options) => {
+  pinepaper_query_ontology: async (args, options) => {
     const input = QueryOntologyInputSchema.parse(args);
     const { PP_VOCABULARY, RELATION_TYPE_MAP } = await import('../../ontology/vocabulary.js');
     const { DesignGraph } = await import('../../ontology/design-graph.js');
@@ -146,7 +168,13 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         const filtered = input.category
           ? entries.filter(([, def]) => (def as any).category === input.category)
           : entries;
-        result = Object.fromEntries(filtered);
+        const known = Object.fromEntries(filtered);
+        // The vocabulary describes some; the studio knows which ones it can run. Both, when a studio is there to ask.
+        const live = inStudio(options) ? replyResult(await executeOrGenerate(codeGenerator.generateListGenerators(), 'Generators the studio can run', options, 'pinepaper_query_ontology')) : {};
+        const running = Array.isArray(live.generators) ? (live.generators as Array<{ name: string; category?: string; description?: string }>) : null;
+        if (!running) { result = { ...known, partial: true, note: 'No studio answered, so this is the vocabulary\'s list. pinepaper_list_generators asks the studio.' }; break; }
+        const wanted = input.category ? running.filter((g) => g.category === input.category || (PP_VOCABULARY.generators[g.name] as { category?: string } | undefined)?.category === input.category) : running;
+        result = { ...Object.fromEntries(wanted.map((g) => [g.name, { category: g.category, description: g.description, ...(PP_VOCABULARY.generators[g.name] ?? {}) }])), ...(live.partial ? { partial: true, note: live.note } : {}) };
         break;
       }
       case 'list_effects': {
