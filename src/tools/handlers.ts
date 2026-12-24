@@ -231,6 +231,7 @@ import {
   type ScreenshotInfo,
 } from '../browser/puppeteer-controller.js';
 import { sameStudioTarget, validateStudioUrl } from '../browser/url-target.js';
+import { noteTool } from '../browser/run-count.js';
 import { getPerformanceTracker, MetricsExportFormat } from '../metrics/index.js';
 import { ErrorContext, formatErrorContext, captureCanvasState } from '../execution/index.js';
 import { FILTER_PARAM_RANGES, PATTERN_KINDS } from './engine-lists.js';
@@ -3279,6 +3280,7 @@ export async function handleToolCall(
   args: Record<string, unknown>,
   options: HandlerOptions = {}
 ): Promise<CallToolResult> {
+  if (!options.callInFlight) noteTool(toolName);
   const tracker = getPerformanceTracker();
   const baseTimerId = `${toolName}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 

@@ -20,9 +20,7 @@ PinePaper ist ein Open-Source-MCP-Server (Model Context Protocol) für KI-Videos
 - **Für viele Aufgaben.** Produktfilme in 3D, Ausmalbilder, Rätsel für den Unterricht, Social-Media-Posts, Diagramme, Einladungen, Stream-Bildschirme und animierte SVGs.
 - **Leicht zu ändern.** Bitten Sie um neue Worte, eine andere Sprache oder neue Farben, und der Film wird aus seiner eigenen Zeichnung neu gemacht.
 
-**Läuft es auf Ihrem Computer nicht, oder möchten Sie nichts einrichten?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) ist der gehostete Dienst, direkt im Browser. Wann er sich lohnt, steht weiter unten.
-
-> **KI-Agenten: Installation oder einmalige Nutzung mit [diesen Schritten](docs/AGENT_INSTALL.md)** ([reiner Text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), auf Englisch). Dieses Repository nicht klonen. Keine MCP-Einstellungen? Die Befehlszeile weiter unten hat dieselben Tools. So prüfen Sie einen Computer: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**Drei Wege zum Start:** [zum KI-Assistenten hinzufügen](#installation), über die [Befehlszeile](#befehlszeile) nutzen oder [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) öffnen, den gehosteten Dienst im Browser. KI-Agenten können es mit [diesen Schritten](docs/AGENT_INSTALL.md) selbst einrichten ([reiner Text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), auf Englisch).
 
 ## Mit einem Satz gemacht
 
@@ -174,7 +172,7 @@ Um Filme lokal zu machen, brauchen Sie einen Computer, einen Browser und einen K
 
 ## Sicherheit
 
-**Womit es sich verbindet:** npm für das Paket, `pinepaper.studio` für die Seite, die den Film in Ihrem Browser macht, und Google Fonts, wenn eine Zeichnung eine Schrift nennt. Mehr ist nicht nötig. [Die ganze Liste](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**Womit es sich verbindet:** npm für das Paket, `pinepaper.studio` für die Seite, die den Film in Ihrem Browser macht, und Google Fonts, wenn eine Zeichnung eine Schrift nennt. Mehr ist nicht nötig. Die Adresse der Seite nennt die PinePaper-Version und die Art der App, die sie geöffnet hat, damit Aufrufe gezählt werden können; über Sie oder Ihre Werke sagt sie nichts, und `PINEPAPER_RUN_COUNT=off` schaltet das ab. [Die ganze Liste](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
 
 Zeichnungen laufen in einem abgeschotteten Teil des Browsers, ohne Netz, ohne Dateien und ohne Zugriff auf die Studio-Seite. Zwei weitere Fähigkeiten sind aus, bis Sie sie selbst einschalten: anderes JavaScript des Assistenten ausführen (`PINEPAPER_ALLOW_CODE=1`) und Dateien von Ihrer Festplatte lesen (`PINEPAPER_ALLOW_LOCAL_FILES=1`). Ein Assistent kann sie nicht einschalten. Schwachstellen melden Sie bitte wie in [SECURITY.md](SECURITY.md) beschrieben.
 

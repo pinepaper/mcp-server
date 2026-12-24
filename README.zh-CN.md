@@ -20,9 +20,7 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 - **用途广泛。** 3D 产品短片、涂色页、课堂谜题、社交媒体内容、图表、邀请函、直播画面和动画 SVG。
 - **容易修改。** 想换文字、语言或颜色，说一声，影片就会从它自己的绘图重新生成。
 
-**电脑跑不动，或者不想做任何设置？** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) 是在浏览器中使用的托管服务。什么时候该用它，见下文。
-
-> **AI 智能体：请按[这些步骤](docs/AGENT_INSTALL.md)安装，或只使用一次**（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。不要克隆本仓库。没有 MCP 设置？下方的命令行提供同样的工具。检查电脑：`npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**三种开始方式：**[添加到你的 AI 助手](#安装)，在[命令行](#命令行)中使用，或打开 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)，在浏览器中使用的托管服务。AI 智能体可以按[这些步骤](docs/AGENT_INSTALL.md)自行完成设置（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。
 
 ## 一句话做出来的
 
@@ -174,7 +172,7 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 安全
 
-**它会连接哪里：** npm 用于下载软件包，`pinepaper.studio` 提供在你的浏览器中制作影片的页面，绘图指定字体时会用到 Google Fonts。其他都不是必需的。[完整列表](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
+**它会连接哪里：** npm 用于下载软件包，`pinepaper.studio` 提供在你的浏览器中制作影片的页面，绘图指定字体时会用到 Google Fonts。其他都不是必需的。页面地址会注明是哪个 PinePaper 版本、哪类应用打开了它，用来统计运行次数；其中没有关于你或你的作品的任何信息，设置 `PINEPAPER_RUN_COUNT=off` 即可关闭。[完整列表](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
 
 绘图在浏览器中一个隔离的区域里运行，不能访问网络、文件和 Studio 页面。另外两项更大的权限默认关闭，只有你自己能打开：运行助手编写的其他 JavaScript（`PINEPAPER_ALLOW_CODE=1`），以及读取你磁盘上的文件（`PINEPAPER_ALLOW_LOCAL_FILES=1`）。助手无法打开它们。如发现漏洞，请按 [SECURITY.md](SECURITY.md) 的说明报告。
 

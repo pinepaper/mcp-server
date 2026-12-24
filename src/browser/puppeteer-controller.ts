@@ -11,6 +11,7 @@ import { LAZY_HEAVY_SUBSYSTEMS, LAZY_HEAVY_CLASSES, ENGINE_SURFACE } from '../to
 import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
 import { redactUrl } from '../utils/redact-url.js';
+import { countedUrl, uncountedUrl } from './run-count.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
 import { isPuppeteerTempProfile, parseLoopbackWsUrl, readBrowserDaemon, touchBrowserDaemon, warmIdleTimeoutSec, writeBrowserDaemon } from './browser-daemon.js';
 import { createPinnedBrowserProxy, type UnsafeUrlError } from '../utils/safe-fetch.js';
@@ -1143,7 +1144,7 @@ export class PinePaperBrowserController {
    * Get URL with agent mode parameter
    */
   private getAgentUrl(baseUrl: string): string {
-    const url = new URL(baseUrl);
+    const url = new URL(uncountedUrl(baseUrl));
     url.searchParams.set('agent', '1');
     url.searchParams.set('mode', 'agent');
     return url.toString();
@@ -1539,12 +1540,13 @@ export class PinePaperBrowserController {
         page = pages.find((p) => !isDaemonWatchdogUrl(p.url())) ?? await browser.newPage();
         await page.setViewport({ width: viewportWidth, height: viewportHeight });
         await quietPage(page);
-        await page.goto(this.navigationTargetUrl(agentMode), {
+        await page.goto(countedUrl(this.navigationTargetUrl(agentMode)), {
           waitUntil: this.config.waitUntil,
           timeout: this.config.timeout,
         });
         this.page = page;
         await this.waitForPinePaper();
+        await this.dropCount();
       } else {
         const vp = page.viewport();
         if (!vp || vp.width !== viewportWidth || vp.height !== viewportHeight) {
@@ -1665,7 +1667,7 @@ export class PinePaperBrowserController {
         height: this.config.viewportHeight,
       });
 
-      const navUrl = this.navigationTargetUrl(false);
+      const navUrl = countedUrl(this.navigationTargetUrl(false));
       console.error(`[PinePaper] Navigating to ${redactUrl(this.config.studioUrl)}...`);
       await quietPage(this.page);
       await this.page.goto(navUrl, {
@@ -1674,6 +1676,7 @@ export class PinePaperBrowserController {
       });
 
       await this.waitForPinePaper();
+      await this.dropCount();
 
       this.isConnected = true;
       // A page that loads on an old build (a service worker serving the build before a deploy) is reloaded now,
@@ -1998,6 +2001,15 @@ export class PinePaperBrowserController {
   private async plantSessionToken(): Promise<void> {
     if (!this.page) return;
     try { await this.page.evaluate((t: string) => { (window as any).__ppSessionToken = t; }, this.sessionToken); this.tokenPlanted = true; } catch { /* next call retries */ }
+  }
+
+  /** Take the run count off the loaded page's address (run-count.ts), so a reload is not counted again. */
+  private async dropCount(): Promise<void> {
+    try {
+      const now = this.page!.url();
+      const clean = uncountedUrl(now);
+      if (clean !== now) await this.page!.evaluate((u: string) => { history.replaceState(history.state, '', u); }, clean);
+    } catch { /* the address keeps it; nothing else depends on it */ }
   }
 
   /** The studio URL in agent mode (clean, without embedded tokens). */
@@ -2656,7 +2668,7 @@ export class PinePaperBrowserController {
 
       // Ensure URL has agent parameters (double-check)
       const targetUrl = this.studioTargetUrl();
-      const navUrl = this.navigationTargetUrl(true);
+      const navUrl = countedUrl(this.navigationTargetUrl(true));
 
       console.error(`[PinePaper] Navigating to agent URL: ${redactUrl(targetUrl)}`);
 
@@ -2669,6 +2681,7 @@ export class PinePaperBrowserController {
 
       // Wait for PinePaper to be ready
       await this.waitForPinePaper();
+      await this.dropCount();
 
       this.isConnected = true;
       this.isAgentMode = true;

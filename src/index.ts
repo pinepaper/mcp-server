@@ -59,6 +59,7 @@ import {
 import type { ToolkitProfile } from './tools/toolkits.js';
 import { handleToolCall, ExecutionMode, getExecutionMode, withTiming } from './tools/handlers.js';
 import { getBrowserController, BROWSER_TIME } from './browser/puppeteer-controller.js';
+import { noteMcpClient } from './browser/run-count.js';
 import { setLogServer } from './utils/mcp-log.js';
 import { startProgress } from './utils/progress.js';
 
@@ -5926,6 +5927,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
     const clientVersion = server.getClientVersion();
     // Every client's name, so a profile for it can be made from a real connection rather than a guess.
     console.error(`[client] ${clientVersion?.name ?? '(unnamed)'} ${clientVersion?.version ?? ''} → toolkit=${effectiveToolkit}`);
+    noteMcpClient(clientVersion?.name);
     if (!clientVersion?.name) return;
 
     const profile = getClientProfile(clientVersion.name);

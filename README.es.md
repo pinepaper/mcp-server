@@ -20,9 +20,7 @@ PinePaper es un servidor MCP (Model Context Protocol) de código abierto para v�
 - **Para muchos trabajos.** Vídeos de producto en 3D, dibujos para colorear, pasatiempos para clase, publicaciones para redes, gráficos, invitaciones, pantallas de stream y SVG animados.
 - **Fácil de cambiar.** Pide otras palabras, otro idioma u otros colores, y el vídeo se vuelve a hacer a partir de su propio dibujo.
 
-**¿No funciona en tu ordenador o no quieres configurar nada?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) es el servicio alojado, en tu navegador. Más abajo explicamos cuándo conviene.
-
-> **Agentes de IA: instaladlo o usadlo una sola vez con [estos pasos](docs/AGENT_INSTALL.md)** ([texto plano](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en inglés). No clonéis este repositorio. ¿Sin ajustes de MCP? La línea de comandos, más abajo, tiene las mismas herramientas. Para comprobar un ordenador: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+**Tres formas de empezar:** [añádelo a tu asistente de IA](#instalación), úsalo desde la [línea de comandos](#línea-de-comandos) o abre [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), el servicio alojado, en tu navegador. Los agentes de IA pueden configurarlo por sí mismos con [estos pasos](docs/AGENT_INSTALL.md) ([texto plano](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en inglés).
 
 ## Hecho con una frase
 
@@ -174,7 +172,7 @@ Para hacer vídeos en local necesitas un ordenador, un navegador y un asistente 
 
 ## Seguridad
 
-**A qué se conecta:** npm para el paquete, `pinepaper.studio` para la página que hace el vídeo en tu navegador, y Google Fonts cuando un dibujo nombra una fuente. No hace falta nada más. [La lista completa](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**A qué se conecta:** npm para el paquete, `pinepaper.studio` para la página que hace el vídeo en tu navegador, y Google Fonts cuando un dibujo nombra una fuente. No hace falta nada más. La dirección de la página indica qué versión de PinePaper y qué tipo de aplicación la abrió, para poder contar los usos; no dice nada de ti ni de lo que haces, y `PINEPAPER_RUN_COUNT=off` lo desactiva. [La lista completa](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
 
 Los dibujos se ejecutan en una parte aislada del navegador, sin red, sin archivos y sin acceso a la página de Studio. Dos permisos más amplios están desactivados hasta que tú los actives: ejecutar otro JavaScript escrito por el asistente (`PINEPAPER_ALLOW_CODE=1`) y leer archivos de tu disco (`PINEPAPER_ALLOW_LOCAL_FILES=1`). Un asistente no puede activarlos. Para avisar de una vulnerabilidad, sigue [SECURITY.md](SECURITY.md).
 
