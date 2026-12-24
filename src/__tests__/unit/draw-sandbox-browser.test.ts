@@ -11,7 +11,8 @@ import type { AddressInfo } from 'node:net';
 import type { Browser, Page } from 'puppeteer-core';
 import { detectInstalledBrowsers } from '../../browser/puppeteer-controller.js';
 import { gather } from '../../draw/draw.js';
-import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, installDrawingCode } from '../../draw/sandbox.js';
+import { readWords, wordFaults } from '../../draw/words.js';
+import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, FRAME_PAGE, installDrawingCode } from '../../draw/sandbox.js';
 
 const exe = process.env.PINEPAPER_CHROME_PATH || detectInstalledBrowsers()[0]?.path;
 if (!exe) console.warn('[draw-sandbox-browser] no Chrome-family browser installed: these browser tests are skipped');
@@ -33,8 +34,8 @@ window.film = async (n, fps) => { const c = document.getElementById('c').getCont
   return out; };
 </script>`;
 
-async function draw(source: string, change: (code: string) => string = (c) => c): Promise<Reply> {
-  const given = await gather(source, async () => ({ error: 'none' }));
+async function draw(source: string, change: (code: string) => string = (c) => c, brand: Parameters<typeof gather>[2] = null): Promise<Reply> {
+  const given = await gather(source, async () => ({ error: 'none' }), brand);
   await page.evaluate((k: string, v: string) => { (window as unknown as { __ppStage: unknown }).__ppStage = { [k]: v }; }, DRAW_STAGE_KEY, (given as { stage: string }).stage);
   return (await page.evaluate(change(installDrawingCode(spec)))) as Reply;
 }
@@ -151,4 +152,45 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     const bad = await draw("const fx = shader('void mainImage(out vec4 c, in vec2 p) { c = nothing; }');\nfunction draw(ctx, t) { fx(t); }") as Reply & { graphics?: { ok: boolean } };
     if (bad.success) expect(bad.graphics?.ok).toBe(false); else expect(bad.error).toContain("'nothing'");
   });
+
+  /** Films ten frames and says what is wrong with the words. */
+  const faults = async (body: string, top = '') => {
+    expect((await draw(`${top}\nfunction draw(ctx, t) { box(0, 0, 320, 180, 0, '#ffffff'); ${body} }`)).success).toBe(true);
+    await page.evaluate('film(10, 10)');
+    const notes = readWords(((await page.evaluate(DRAWING_WORDS_CODE)) as { words?: string }).words);
+    return { notes, said: wordFaults(notes, { width: 320, height: 180, duration: 1, fps: 10, still: false }) };
+  };
+  it('names words that lie on each other and words cut off by the frame, with the time', async () => {
+    const over = await faults("say('MIA', 160, 90, 60, '#c00000'); say('INVITED', 160, 80, 40, '#0000c0');");
+    expect(over.said).toEqual([expect.stringMatching(/^"MIA" and "INVITED" are on top of each other at 0\.\d s\.$/)]);
+    const off = await faults("if (t > .35) say('BAKERY', 20, 90, 60, '#c00000', { fit: false });");
+    expect(off.said).toEqual([expect.stringMatching(/^"BAKERY" runs \d+ px off the frame at 0\.5 s\.$/)]);
+  }, 60000);
+  it('says nothing about tight lines, a shadow, words painted over, words passing by, or letters that make one word', async () => {
+    for (const body of [
+      "say('from', 160, 66, 30, '#c00000', { rot: -.1 }); say('$25', 160, 98, 40, '#0000c0', { rot: -.1 });",
+      "say('SALE', 160, 90, 60, '#c00000', { drop: true });",
+      "say('ONE', 160, 90, 60, '#c00000'); box(0, 0, 320, 180, 0, '#ffffff'); say('TWO', 160, 90, 60, '#0000c0');",
+      "say('SWOOSH', -100 + t * 500, 90, 60, '#c00000', { fit: false });",
+    ]) expect({ body, said: (await faults(body)).said }).toEqual({ body, said: [] });
+    const word = await faults("ctx.font = '40px Arial'; ctx.fillStyle = '#c00000'; let x = 40; for (const l of 'LEEWARD') { ctx.fillText(l, x, 100); x += ctx.measureText(l).width; }");
+    expect(word.said).toEqual([]);
+    expect(word.notes.words.map((w) => w.text)).toEqual(['LEEWARD']);
+  }, 60000);
+  it('notes a word with its type, colour and time, and leaves every frame as it was', async () => {
+    const source = "function draw(ctx, t) { ctx.fillStyle = 'rgb(' + Math.floor(random0(t) * 200) + ',0,0)'; ctx.fillRect(0, 0, 9, 9); if (t > .45) say('Open', 160, 90, 40, '#2f855a'); }\nconst random0 = () => Math.random();";
+    expect((await draw(source)).success).toBe(true);
+    const noted = await page.evaluate('film(10, 10)');
+    const { words } = readWords(((await page.evaluate(DRAWING_WORDS_CODE)) as { words?: string }).words);
+    expect(words).toEqual([expect.objectContaining({ text: 'Open', font: 'Poppins', color: '#2f855a', from: 0.5, to: 0.9 })]);
+    expect((await draw(source, (c) => c.replace('t, film: true }', 't }'))).success).toBe(true);
+    expect(await page.evaluate('film(10, 10)')).toEqual(noted);
+  }, 60000);
+  it('gives the drawing the brand, and lets a drawing have a brand of its own', async () => {
+    const brand = { name: 'Oak', colors: { primary: 'rgb(120,0,0)', secondary: '#111111', accent: '#111111', background: '#ffffff', text: '#111111' }, fonts: { heading: 'Anton', body: 'Inter' } };
+    expect((await draw('function draw(ctx) { ctx.fillStyle = brand.colors.primary; ctx.fillRect(0, 0, 320, 180); }', (c) => c, brand)).success).toBe(true);
+    expect(await page.evaluate('film(1, 10)')).toEqual([120]);
+    expect((await draw("const brand = 'rgb(77,0,0)';\nfunction draw(ctx) { ctx.fillStyle = brand; ctx.fillRect(0, 0, 320, 180); }")).success).toBe(true);
+    expect(await page.evaluate('film(1, 10)')).toEqual([77]);
+  }, 60000);
 });

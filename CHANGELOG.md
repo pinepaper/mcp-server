@@ -8,6 +8,11 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **New built-in guides:** short, and every example in them has been run. The drawing guide can now be read by any client (`pinepaper://docs/draw`). The address of a guide that is gone still opens and names the one to read instead.
 - **Drawing from any set of tools:** loading `pinepaper_draw` from another set of tools now also gives the assistant the drawing instructions.
 - **Making a font works again:** creating a letter or a space, exporting the font and importing saved work failed with "opentype.js is not loaded yet". Cleaning up a letter's outline reported success and did nothing. Removing overlaps refuses a letter whose strokes cross, instead of cutting a gap in it. `create_space` now uses the width it is given.
+- **A drawing's words are checked (`pinepaper_draw`):** the reply names words that lie on top of other words, or run off the frame, with the time (`wordsToCheck`). It looks at the letters themselves in the finished frames, so tight lines, shadows and words painted over are left alone.
+- **A drawing can use your brand:** after `pinepaper_brand_kit` `set`, a drawing reads `brand.colors`, `brand.fonts` and `brand.name`. The fonts are loaded for it, and the brand is kept with the film for later changes.
+- **Find what you made before:** each finished film, picture and saved project leaves a small record in the `designs` folder of your export folder. `pinepaper_query_ontology` with `query: "designs"` finds them by words, colour, font, brand or part (`search: "bakery"`, `"green"`, `"#2f855a"`). The records stay on your computer; `PINEPAPER_DESIGN_RECORDS=off` writes none.
+- **The design graph holds the whole scene:** `pinepaper_analyze_design` and `pinepaper_validate_design` read the open scene when you send nothing, and the graph keeps every item's place, size, colours, words and keyframes. Before, `pinepaper_instantiate_ontology` built such a graph back as plain default shapes; now it gives the same scene.
+- **The list of generators** in `pinepaper_query_ontology` is the one the open Studio can run, and `pinepaper_validate` takes item names as well as ids.
 
 ## 1.7.10
 

@@ -10409,11 +10409,14 @@ USE WHEN:
 - Navigating the type hierarchy (parent/child relationships)
 - Understanding how types relate to each other
 
-QUERIES (14):
+QUERIES (15):
+What was made before:
+- designs: films, pictures and saved projects made on this computer, newest first. search: words to find in their name, the words they show, their parts, fonts, brand or colours ("bakery", "green", "#2f855a"). Each gives its file, size, words, colours and fonts.
+
 Listing:
 - list_types: All item types (filter by category, includeAbstract)
 - list_edges: All relation/edge types (filter by category)
-- list_generators: every generator the engine can run — the built-ins AND the registry, merged and awaited, which on a current studio is about 74 rather than the 3 this once reported. A generator you registered at runtime DOES appear. A custom draw function passed to execute_generator does not, because it was never registered; that is the one gap. If the registry chunk has not finished loading the result says partial: true and names the retry rather than presenting the built-ins as the whole set, and an older studio that cannot merge the registry answers with the built-ins under that same flag.
+- list_generators: every generator the engine can run — the built-ins AND the registry, merged and awaited, asked of the open studio. A generator you registered at runtime DOES appear. A custom draw function passed to execute_generator does not, because it was never registered; that is the one gap. If the registry chunk has not finished loading the result says partial: true and names the retry rather than presenting the built-ins as the whole set, and an older studio that cannot merge the registry answers with the built-ins under that same flag.
 - list_effects: All visual effect types
 - list_patterns: All detected design patterns
 - list_math_functions: All math functions used in animations
@@ -10440,10 +10443,11 @@ Lookup:
             'list_types', 'list_edges', 'list_generators', 'list_effects',
             'list_patterns', 'list_math_functions',
             'type_hierarchy', 'type_children', 'type_properties', 'animatable_properties',
-            'is_subtype', 'edge_info', 'node_type', 'edge_type',
+            'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs',
           ],
           description: 'Query type',
         },
+        search: { type: 'string', description: 'Words to find — for designs' },
         ppType: { type: 'string', description: 'pp: namespaced type (e.g. "pp:Circle") — for hierarchy/property queries' },
         itemType: { type: 'string', description: 'PinePaper item type string (e.g. "circle") — for node_type lookup' },
         relationName: { type: 'string', description: 'Relation name (e.g. "orbits") — for edge_type/edge_info lookup' },

@@ -36,6 +36,8 @@ const NAMES = [
   'PINEPAPER_API_KEY', 'PINEPAPER_CLOUD_URL',
   // 'off' turns pinepaper_report_bug off on this machine: not listed, nothing sent
   'PINEPAPER_BUG_REPORTS',
+  // 'off' writes no record of finished films and saved projects in the export folder (ontology/designs.ts)
+  'PINEPAPER_DESIGN_RECORDS',
   // Either one leaves the run count off the Studio page's address (browser/run-count.ts)
   'PINEPAPER_RUN_COUNT', 'DO_NOT_TRACK',
   // '1' answers the confirmation prompts (clear canvas, paid generation) for an unattended run; set by the person, never a tool argument

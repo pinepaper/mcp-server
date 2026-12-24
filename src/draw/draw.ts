@@ -9,7 +9,7 @@ import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
 import { fontsFor } from './fonts.js';
 import { drawingFirstLine, workerScript } from './sandbox.js';
-import { keptPath, picturesNamed } from './source.js';
+import { type Brand, keptPath, picturesNamed, usesBrand } from './source.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
 
@@ -59,11 +59,12 @@ export async function readDrawing(input: DrawInput): Promise<{ source: string } 
 }
 
 /** Everything the sealed worker is given, as the one text staged beside the page code. */
-export async function gather(source: string, resolvePicture: (path: string) => Promise<{ src: string } | { error: string }>): Promise<{ stage: string } | { error: string }> {
+export async function gather(source: string, resolvePicture: (path: string) => Promise<{ src: string } | { error: string }>, brand: Brand | null = null): Promise<{ stage: string } | { error: string }> {
   const names = picturesNamed(source);
   if (names.length > MAX_PICTURES) return { error: `the drawing names ${names.length} pictures; up to ${MAX_PICTURES} are read.` };
   const [fonts, ...pictures] = await Promise.all([
-    fontsFor(source),
+    // The brand's typefaces are named by the brand, not by the drawing.
+    fontsFor(brand && usesBrand(source) ? `${source}\n${Object.values(brand.fonts).join('\n')}` : source),
     ...names.map(async (name) => {
       const got = await resolvePicture(/^(https?:|data:)/i.test(name) ? name : await locate(name));
       if ('error' in got) return got;
@@ -77,5 +78,5 @@ export async function gather(source: string, resolvePicture: (path: string) => P
   const bad = pictures.find((p): p is { error: string } => 'error' in p);
   if (bad) return bad;
   const script = workerScript(source);
-  return { stage: JSON.stringify({ script, firstLine: drawingFirstLine(script), source, fonts, pictures }) };
+  return { stage: JSON.stringify({ script, firstLine: drawingFirstLine(script), source, fonts, pictures, brand }) };
 }
