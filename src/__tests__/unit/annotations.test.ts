@@ -65,4 +65,18 @@ describe('Tool annotations completeness', () => {
       expect((tool as any).annotations?.destructiveHint).toBe(true);
     }
   });
+
+  it('a tool that can remove or replace what is there says so', () => {
+    // The MCP specification: destructiveHint false means the tool only adds.
+    const takesAway = /^(remove|delete|clear|replace|detach|undo|break_apart|ungroup|cut$|update)/;
+    const replaces = ['pinepaper_modify_item', 'pinepaper_batch_modify', 'pinepaper_update_connector', 'pinepaper_crop_image', 'pinepaper_keyframe_animate'];
+    const wrong = PINEPAPER_TOOLS.filter((t) => {
+      const ann = (t as any).annotations;
+      if (ann.readOnlyHint || ann.destructiveHint) return false;
+      const props = (t as any).inputSchema.properties ?? {};
+      const actions: string[] = ['action', 'operation', 'mode', 'op'].flatMap((k) => props[k]?.enum ?? []);
+      return replaces.includes(t.name) || actions.some((a) => takesAway.test(a));
+    }).map((t) => t.name);
+    expect(wrong).toEqual([]);
+  });
 });
