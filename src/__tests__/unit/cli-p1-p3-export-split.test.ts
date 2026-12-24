@@ -328,17 +328,15 @@ describe('P3 One-Way React TSX & HTML5/SVG Export Adapters', () => {
       Number,
       String,
       document: {
-        querySelector: (sel: string) => {
-          const m = /data-item-id="([^"]+)"/.exec(sel);
-          const id = m?.[1] ?? '';
-          return {
+        querySelectorAll: () =>
+          [...b1.files['index.html']!.matchAll(/data-item-id="([^"]+)"/g)].map(([, id]) => ({
+            getAttribute: () => id,
             setAttribute: (k: string, v: string) => {
-              const rec = attrs.get(id) ?? {};
+              const rec = attrs.get(id!) ?? {};
               rec[k] = v;
-              attrs.set(id, rec);
+              attrs.set(id!, rec);
             },
-          };
-        },
+          })),
       },
       window: {},
     };
