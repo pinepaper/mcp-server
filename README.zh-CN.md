@@ -20,6 +20,8 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 - **用途广泛。** 3D 产品短片、涂色页、课堂谜题、社交媒体内容、图表、邀请函、直播画面和动画 SVG。
 - **容易修改。** 想换文字、语言或颜色，说一声，影片就会从它自己的绘图重新生成。
 
+**电脑跑不动，或者不想做任何设置？** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) 是在浏览器中使用的托管服务。什么时候该用它，见下文。
+
 > **AI 智能体：请按[这些步骤](docs/AGENT_INSTALL.md)安装，或只使用一次**（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。不要克隆本仓库。没有 MCP 设置？下方的命令行提供同样的工具。检查电脑：`npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## 一句话做出来的
@@ -153,6 +155,23 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 两者是独立的产品，并不完全相同：同一个要求可能得到不同的结果。助手不会自行把你的工作转到 Cloud。
 
+### 什么时候使用 PinePaper Cloud
+
+在本地制作影片，需要一台电脑、一个浏览器和一个 AI 助手。缺少其中一样，或电脑性能不够时，Cloud 会替你完成那一部分。
+
+| 这些情况用 Cloud | 你能得到什么 |
+|---|---|
+| 你在用手机或平板，或者公司电脑不能安装软件 | 在浏览器中运行，无需安装 |
+| 你没有自己的 AI 助手 | 网站上的聊天功能，已包含 AI 模型 |
+| `doctor --launch` 发现了你无法解决的问题，或者影片在本机要花太久 | 影片在 PinePaper 的服务器上渲染，你的电脑可以做别的事 |
+| 你想从现成的作品开始 | [数百个模板](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)：更换文字、颜色、照片和音乐 |
+| 你想要带旁白的较长故事，或再次使用同一个角色 | 根据一段文字逐场景规划的影片，带音乐和配音；角色可以保存并重复使用 |
+| 需要由你自己的软件来制作影片 | [渲染 API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)，提供密钥、价格估算和 webhook |
+
+**拿不准？** 先运行 `doctor --launch`。如果一切就绪，就用本地版，它是免费的。否则，Cloud 是得到影片的另一种方式。
+
+**费用：** 充值积分，用多少付多少，没有订阅。每次渲染前都会显示价格，渲染失败不收费。**Cloud 目前处于测试阶段，新账号需要[加入等候名单](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)**；[作品库](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)和模板对所有人开放。
+
 ## 安全
 
 **它会连接哪里：** npm 用于下载软件包，`pinepaper.studio` 提供在你的浏览器中制作影片的页面，绘图指定字体时会用到 Google Fonts。其他都不是必需的。[完整列表](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
@@ -172,7 +191,8 @@ FFmpeg 是可选的，并未附带。[什么时候需要自己安装](docs/REFER
 
 - **[参考文档](docs/REFERENCE.md):** 所有工具、设置和命令（英文）
 - **[更新日志](CHANGELOG.md):** 每个版本的变化（英文）
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 浏览器中的编辑器
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 浏览器中的免费编辑器，可以手绘，也可以打开可编辑的场景。无需账号
+- **[文档](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[参与贡献](CONTRIBUTING.md)**
 
 MIT 许可证 · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
