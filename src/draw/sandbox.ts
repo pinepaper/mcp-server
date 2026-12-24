@@ -5,7 +5,8 @@
  * runs in the studio page. It runs in a Worker created by an iframe with sandbox="allow-scripts" (its own opaque origin: none
  * of the studio's storage, cookies or objects) under a policy of default-src 'none' (no request of any kind, and no text turned into code: the drawing is part of the worker's own script). A worker has
  * no document, no navigation and no WebRTC. What goes in is text, the fonts and the pictures the drawing names; what comes
- * out is one bitmap per frame. A drawing that hangs is ended with its frame, so it can hold up nothing but itself.
+ * out is one bitmap per frame and, after the film, a list of the words it wrote (words.ts), which is text of a limited length,
+ * read field by field as data. A drawing that hangs is ended with its frame, so it can hold up nothing but itself.
  *
  * That boundary is the browser's own. Nothing here tries to recognise bad code.
  */

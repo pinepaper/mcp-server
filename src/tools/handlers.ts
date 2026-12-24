@@ -4147,8 +4147,9 @@ async function handleToolCallInner(
           return said ? { ...looked, content: [{ type: 'text', text: said }] } : looked;
         }
         if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
-        // The brand that is set now, else the one the film was made with.
-        const brand = usesBrand(source) ? brandOf(scene.brand) ?? was.brand ?? null : null;
+        // A film changed later keeps the brand it was made with: only what is named in change is different.
+        const asksBrand = usesBrand(source), brand = asksBrand ? was.brand ?? brandOf(scene.brand) : null;
+        if (asksBrand && !brand) return refuse('The drawing reads brand, and no brand is set. Set one with pinepaper_brand_kit {action:"set", kit:{name, colors:{primary}}} (pinepaper_set_toolkit {load:["pinepaper_brand_kit"]} lists it), or write the colours in the drawing.');
         if (brand) {
           given = await gather(source, resolveImageSource, brand);
           if ('error' in given) return refuse(given.error);

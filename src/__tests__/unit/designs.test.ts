@@ -26,6 +26,8 @@ describe('the record of what was made', () => {
     expect(await files('#308459')).toEqual(['one.mp4']);
     expect(await files('anton lane')).toEqual(['two.mp4']);
     expect(await files('boat')).toEqual([]);
+    await film('three.mp4', 'L E EWARD', '#000000');
+    expect(await files('leeward')).toEqual(['three.mp4']);
   });
   it('keeps one record for a file made again, and says when the file is gone', async () => {
     await film('one.mp4', 'First', '#000000'); await film('one.mp4', 'Second', '#000000');
@@ -98,6 +100,11 @@ describe('an open scene as a graph', () => {
   it('gives a group that moves along one axis its place on the other', () => {
     const n = capture([{ 'pp:runtimeType': 'group', 'pp:placement': { position: [400, 300] }, 'pp:motion': { keyframes: [{ time: 0, properties: { x: 400 } }, { time: 2, properties: { x: 900 } }] } }])['pp:nodes'][0];
     expect(n['pp:motion'].keyframes).toEqual([{ time: 0, properties: { x: 400, y: 300 } }, { time: 2, properties: { x: 900, y: 300 } }]);
+  });
+  it('leaves the keyframes of an animated mask to the mask', () => {
+    const mask = { type: 'circle', animated: true, animation: 'iris' }, motion = (properties: object) => capture([{ 'pp:runtimeType': 'rectangle', 'pp:motion': { mask, keyframes: [{ time: 0, properties }] } }])['pp:nodes'][0]['pp:motion'];
+    expect(motion({ centerX: 1, centerY: 1, radius: 0 })).toEqual({ mask });
+    expect(motion({ x: 5 }).keyframes).toHaveLength(1);
   });
   it('says what is missing where there is no studio to read', async () => {
     const r = await handleToolCall('pinepaper_analyze_design', {}, { executionMode: 'code' });

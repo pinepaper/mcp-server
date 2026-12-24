@@ -84,6 +84,13 @@ function changedBox(fa, fb) {
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) for (let c = 0; c < 3; c++) if (a.px[(y * a.w + x) * a.n + c] !== b.px[(y * b.w + x) * b.n + c]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); break; }
   return x1 < 0 ? null : { x0: x0 / a.w, y0: y0 / a.h, x1: x1 / a.w, y1: y1 / a.h };
 }
+/** The share of pixels a person could tell apart: an edge a rounding away is not one. */
+function differs(fa, fb) {
+  const a = png(fa), b = png(fb); let n = 0;
+  if (a.w !== b.w || a.h !== b.h) throw new Error(`sizes differ: ${a.w}x${a.h} and ${b.w}x${b.h}`);
+  for (let i = 0; i < a.w * a.h; i++) { let d = 0; for (let c = 0; c < 3; c++) d += Math.abs(a.px[i * a.n + c] - b.px[i * b.n + c]); if (d > 60) n++; }
+  return n / (a.w * a.h);
+}
 const inside = (b, r) => b.x0 >= r.x0 && b.y0 >= r.y0 && b.x1 <= r.x1 && b.y1 <= r.y1;
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -188,6 +195,18 @@ const CHECKS = {
     let missing = 0, moved = 0;
     for (let i = 0; i < 1000; i++) { const p = got.get(`k${i}`); if (!p) missing++; else if (Math.abs(p.x - at(i)[0]) > 1 || Math.abs(p.y - at(i)[1]) > 1) moved++; }
     check(!missing && !moved, `${missing} missing, ${moved} out of place`);
+  }],
+  graph: ['a scene read into the design graph builds the same scene back', async (s) => {
+    const c = (itemType, name, position, properties) => ({ type: 'create', itemType, name, position, properties });
+    const page = { type: 'set_canvas_size', width: W, height: H };
+    const at = async (t, name) => { const f = join(out, name); await s.call('agent_export', { format: 'png', time: t, outputPath: f }); return f; };
+    await s.batch([...ad, c('rectangle', 'sign', [1000, 600], { width: 260, height: 90, cornerRadius: 20, rotation: -8, fillColor: '#2f855a', strokeColor: '#1c4532', strokeWidth: 5 }), c('star', 'spark', [1080, 120], { points: 7, radius1: 25, radius2: 60, color: '#f6b73c', rotation: 20 }), c('circle', 'ring', [200, 600], { radius: 60, fillColor: 'none', strokeColor: '#111111', strokeWidth: 6, dashArray: [20, 10] })], { clearCanvas: true });
+    const was = [await at(0, 'g0.png'), await at(1, 'g1.png')];
+    const doc = JSON.parse((await s.call('analyze_design', {})).text).jsonLd;
+    await s.batch([page], { clearCanvas: true });
+    await s.call('instantiate_ontology', { doc });
+    for (const [i, name] of ['h0.png', 'h1.png'].entries()) { const d = differs(was[i], await at(i, name)); check(d < 0.0005, `${(d * 100).toFixed(2)}% of the picture at ${i} s is different`); }
+    return `${doc['pp:nodes'].length} items`;
   }],
   svg: ['an imported SVG draws its copies, and says what it leaves out', async (s) => {
     const doc = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">${body}</svg>`;
