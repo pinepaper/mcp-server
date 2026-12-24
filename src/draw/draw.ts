@@ -3,13 +3,13 @@
  * this reads it, gathers the fonts and pictures it names, runs it in the sealed worker (sandbox.ts) and exports the film.
  */
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { readFile, realpath, stat } from '../utils/fs.js';
+import { lstat, readFile, realpath, stat, writeFile } from '../utils/fs.js';
 import { confineAssetPath } from '../utils/asset-paths.js';
 import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
 import { fontsFor } from './fonts.js';
 import { drawingFirstLine, workerScript } from './sandbox.js';
-import { type Brand, keptPath, picturesNamed, usesBrand } from './source.js';
+import { type Brand, drawingAlone, keptPath, picturesNamed, usesBrand } from './source.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
 
@@ -56,6 +56,22 @@ export async function readDrawing(input: DrawInput): Promise<{ source: string } 
   if (!info.isFile()) return { error: `"${name}" is not a file.` };
   if (info.size > DRAW_SOURCE_LIMIT) return { error: `"${name}" is ${Math.round(info.size / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.` };
   return { source: await readFile(confined.path, 'utf8') };
+}
+
+/**
+ * After a film is changed with from, scene.js in the export folder may still hold the film before the change. Whoever edits
+ * scene.js next would undo it. So scene.js is brought up to date, but only where it holds that same drawing: any other
+ * drawing in it is someone's work and stays. The older film keeps its own copy beside it.
+ */
+export async function refreshWorkingCopy(before: string, kept: string): Promise<boolean> {
+  const path = join(getExportDir(), 'scene.js');
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > DRAW_SOURCE_LIMIT * 2) return false;
+    if (drawingAlone(await readFile(path, 'utf8')).trim() !== drawingAlone(before).trim()) return false;
+    await writeFile(path, kept);
+    return true;
+  } catch { return false; }
 }
 
 /** Everything the sealed worker is given, as the one text staged beside the page code. */
