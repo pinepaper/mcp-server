@@ -1439,6 +1439,37 @@ const MODIFY_KNOWN_KEYS: ReadonlySet<string> = new Set([
   'fontStyle', 'leading', 'lineHeight', 'skewX', 'skewY', 'matrix', 'fit', 'direction', 'textDirection', 'dir', 'tabularFigures', 'fontVariantNumeric', 'fontFeatures', 'strokePosition', 'fillOpacity',
 ]);
 
+/** Changes the outline of the item `ref` and answers what was refused, as page code (a function in parentheses). */
+const SHAPE_JS = `(function (ref, want) {
+  const re = ${itemEntryJs('ref')}, it = re && re.item, d = (it && it.data) || {}, type = re && (re.type || d.type), keys = Object.keys(want);
+  if (!it) return null;
+  if (type === 'circle' && want.radius) {
+    const s = it.scaling || { x: 1, y: 1 };
+    app.modifyItem(ref, { width: want.radius * 2 * Math.abs(s.x || 1), height: want.radius * 2 * Math.abs(s.y || 1) });
+    const rest = keys.filter(function (k) { return k !== 'radius'; });
+    return { refused: rest, why: rest.length ? rest.join(', ') + ' does nothing on a circle.' : '' };
+  }
+  const id = d.registryId || ref, dp = app._initialized && app._initialized.has('deformPresets') ? app.deformPresets : null, tr = d._trimState;
+  const busy = dp && dp._active && dp._active.has(id) ? 'a deform'
+    : app.getRelations && (app.getRelations(id) || []).some(function (r) { return r && r.relation === 'morphs_to'; }) ? 'a morph'
+    : tr && (tr.trimStart > 0 || tr.trimEnd < 1) ? 'a trim' : '';
+  if (busy) return { refused: keys, why: keys.join(', ') + ' was not applied: ' + busy + ' is drawing this outline. Remove it, change the shape, and add it again.' };
+  return (${reshapeOutline.toString()})(it, String(type), want);
+})`;
+
+/**
+ * SHAPE_JS once per snippet. Inlined, 100 shape changes in one batch came to 824,000 characters, and the studio stops
+ * guarding code past 400,000.
+ */
+function shareShapeCode(code: string): string {
+  const parts = code.split(SHAPE_JS);
+  if (parts.length < 3) return code;
+  const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
+  if (!open) return code;
+  const at = open.index + open[0].length;
+  return `${parts[0].slice(0, at)}\nconst __ppShape = ${SHAPE_JS};\n${parts[0].slice(at)}${parts.slice(1).map((p) => `__ppShape${p}`).join('')}`;
+}
+
 /** What reshapeOutline changes: numbers, checked in the page against the shape the item is. */
 const OUTLINE_KEYS = ['points', 'sides', 'radius', 'radius1', 'radius2', 'cornerRadius'] as const;
 /** Spellings callers reach for, and the key the engine actually reads. */
@@ -2191,22 +2222,7 @@ if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID
 
   if (Object.keys(outline).length > 0) {
     code += `
-let __shape = null;
-{
-  const __re = ${itemEntryJs(ID)}, __ri = __re && __re.item, __rd = (__ri && __ri.data) || {};
-  const __want = ${jsLiteral(outline)}, __type = __re && (__re.type || __rd.type);
-  if (__ri && __type === 'circle' && __want.radius) {
-    const __rs = __ri.scaling || { x: 1, y: 1 };
-    app.modifyItem(${ID}, { width: __want.radius * 2 * Math.abs(__rs.x || 1), height: __want.radius * 2 * Math.abs(__rs.y || 1) });
-    const __rest = Object.keys(__want).filter(function (k) { return k !== 'radius'; });
-    __shape = { refused: __rest, why: __rest.length ? __rest.join(', ') + ' does nothing on a circle.' : '' };
-  } else if (__ri) {
-    const __rid = __rd.registryId || ${ID}, __dp = app._initialized && app._initialized.has('deformPresets') ? app.deformPresets : null;
-    const __busy = __dp && __dp._active && __dp._active.has(__rid) ? 'a deform' : (app.getRelations && (app.getRelations(__rid) || []).some(function (r) { return r && r.relation === 'morphs_to'; }) ? 'a morph' : (__rd._trimState && (__rd._trimState.trimStart > 0 || __rd._trimState.trimEnd < 1) ? 'a trim' : ''));
-    __shape = __busy ? { refused: Object.keys(__want), why: Object.keys(__want).join(', ') + ' was not applied: ' + __busy + ' is drawing this outline. Remove it, change the shape, and add it again.' }
-      : (${reshapeOutline.toString()})(__ri, String(__type), __want);
-  }
-}`;
+const __shape = ${SHAPE_JS}(${ID}, ${jsLiteral(outline)});`;
   }
 
   // THE DASH, ON THE ITEM. The studio records a new dash pattern for a trim to compose with, and draws the old one.
@@ -6928,6 +6944,10 @@ app.historyManager.saveState();
    * Generate code for batch modifying multiple items
    */
   generateBatchModify(input: z.infer<typeof BatchModifyInputSchema>): string {
+    return shareShapeCode(this.batchModifyCode(input));
+  }
+
+  private batchModifyCode(input: z.infer<typeof BatchModifyInputSchema>): string {
     const validated = BatchModifyInputSchema.parse(input);
     return generateBatchModifyCode(validated.modifications);
   }
@@ -7857,6 +7877,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
    * Generate code for batch execute
    */
   generateAgentBatchExecute(input: AgentBatchExecuteInput): string {
+    return shareShapeCode(this.agentBatchCode(input));
+  }
+
+  private agentBatchCode(input: AgentBatchExecuteInput): string {
     const validated = AgentBatchExecuteInputSchema.parse(input);
     const { atomic, clearCanvas } = validated;
     if (!validated.operations || validated.operations.length === 0) {
@@ -12337,9 +12361,9 @@ ${(() => {
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
   // CAPTION TRACKS COME BACK WITH THEIR LINES AND NOTHING DRAWING THEM: the studio looks for them one level too shallow.
-  // An update that changes nothing binds the drawing again. A studio that finds them itself is left to it.
+  // An update that changes nothing binds the drawing again; on a studio that has done so it changes nothing.
   const __tracks = ${CAPTION_TRACKS_JS};
-  if (!__tracks.length || !app.captions || !app.captions.update || (app.captions.list && app.captions.list().length >= __tracks.length)) return __res;
+  if (!__tracks.length || !app.captions || typeof app.captions.update !== 'function') return __res;
   return (async function() {
     for (const g of __tracks) {
       try { await (${CAPTION_FONTS_JS})(g.data.captionTrackSpec); if (!(await app.captions.update(g, {}))) throw new Error('not found'); }
@@ -15769,7 +15793,9 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (typeof app.addOnFrameCallback === 'function') app.addOnFrameCallback('pp-physics-pushes', function(e) {
     if (!e || typeof e.sceneTime !== 'number') { __last = Infinity; return; }
     const t = e.sceneTime, w = app.physicsWorld;
-    if (window.__ppPushes === __p && __p.list.length && (t < __last - 1e-6 || t - __last > 0.25)) {
+    // At its beginning by its own clock (the studio's reset before an export leaves scene time alone), or behind or far
+    // from the frame before. Giving a push twice at the start is the same as once: the world is put back first.
+    if (window.__ppPushes === __p && __p.list.length && (w._worldTime === 0 || t < __last - 1e-6 || t - __last > 0.25)) {
       w.resetWorld();
       __p.list.forEach(function(c) { w[c[0]](c[1], c[2]); });
     }
@@ -15820,13 +15846,16 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
         if (!input.force) return `(function() { return { error: 'force is required for apply_force' }; })();`;
         const itemIdStr = JSON.stringify(input.itemId);
         return `
-// Apply continuous force
+// Apply a force for one step
 (function() {
   ${guard}
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
   if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
-  if (window.__ppPushes) window.__ppPushes.list.push(['applyForce', __id, ${JSON.stringify(input.force)}]);
-  app.physicsWorld.applyForce(__id, ${JSON.stringify(input.force)});
+  // A force acts for one step, which is an impulse of force x step. As a force it would wait in the body through a reset
+  // and add up; as an impulse it is speed, which the reset clears.
+  const __f = ${JSON.stringify(input.force)}, __dt = app.physicsWorld._fixedDt || 1 / 60, __i = { x: (__f.x || 0) * __dt, y: (__f.y || 0) * __dt };
+  if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, __i]);
+  app.physicsWorld.applyImpulse(__id, __i);
   return { success: true, action: 'apply_force', itemId: ${itemIdStr}, force: ${JSON.stringify(input.force)} };
 })();`.trim();
       }
