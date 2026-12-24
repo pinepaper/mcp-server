@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatOf, gather, paintScale, readDrawing } from '../../draw/draw.js';
+import { formatOf, gather, paintScale, readDrawing, refreshWorkingCopy } from '../../draw/draw.js';
 import { jpegSize, pdfOfPicture } from '../../draw/page.js';
 import { changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
@@ -336,6 +336,26 @@ describe('pinepaper_draw', () => {
       const r = await handleToolCall('pinepaper_draw', call, s.options);
       const last = (r.content!.at(-1) as { text: string }).text;
       expect(readFileSync(/saved in (.*?\.json)/.exec(last)![1], 'utf8')).toBe('{"kind":"pinepaper.project"}');
+    });
+    it('brings scene.js up to date after a change, and only where it holds that same drawing', async () => {
+      const made = { width: 640, height: 360, duration: 2, fps: 30 }, scene = join(dir, 'scene.js');
+      const first = keptText('const a = "Ashvale"; function draw() {}', made), second = keptText('const a = "Norworth"; function draw() {}', { ...made, from: 'a.mp4' });
+      // The copy may have lost its first lines, or gained Windows line ends: it is still that drawing.
+      for (const copy of [first, 'const a = "Ashvale"; function draw() {}\n', first.replace(/\n/g, '\r\n')]) {
+        writeFileSync(scene, copy);
+        expect(await refreshWorkingCopy(first, second)).toBe(true);
+        expect(readFileSync(scene, 'utf8')).toBe(second);
+      }
+      writeFileSync(scene, 'const other = "mine"; function draw() {}');
+      expect(await refreshWorkingCopy(first, second)).toBe(false);
+      expect(readFileSync(scene, 'utf8')).toContain('mine');
+      // A link leads to a file this may not write.
+      writeFileSync(join(dir, 'elsewhere.js'), first); rmSync(scene); symlinkSync(join(dir, 'elsewhere.js'), scene);
+      expect(await refreshWorkingCopy(first, second)).toBe(false);
+      expect(readFileSync(join(dir, 'elsewhere.js'), 'utf8')).toBe(first);
+      rmSync(scene);
+      expect(await refreshWorkingCopy(first, second)).toBe(false);
+      expect(existsSync(scene)).toBe(false);
     });
     it('lists a kept drawing without a studio, and refuses a change it cannot make', async () => {
       writeFileSync(join(dir, 'a.mp4.draw.js'), keptText('const a = "Harvest", b = "#ff0000"; function draw() {}', { width: 640, height: 360, duration: 2, fps: 30 }));

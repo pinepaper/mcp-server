@@ -207,7 +207,7 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { formatOf, gather, isStill, paintScale, readDrawing, resolveDrawingTarget } from '../draw/draw.js';
+import { formatOf, gather, isStill, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeText, keptPath, keptText, madeAs, picturesNamed, usesBrand, wordsAndColours } from '../draw/source.js';
@@ -223,7 +223,7 @@ import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } 
 import { groupProblems, compactExportLint, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
-import { join, extname, resolve, isAbsolute } from 'node:path';
+import { basename, join, extname, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -4201,7 +4201,9 @@ async function handleToolCallInner(
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
-            const saved = kept !== null && await writeFile(kept, keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}) })).then(() => true, () => false);
+            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(input.from ? { from: basename(input.from).replace(/\.draw\.js$/, '') } : {}) });
+            const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
+            const refreshed = saved && !!input.from && await refreshWorkingCopy(drawing.source, keeps);
             if (typeof sc.filePath === 'string') await recordDesign({
               file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
               // A word seen for a moment is one being typed, not what the film says.
@@ -4213,6 +4215,7 @@ async function handleToolCallInner(
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
+              ...(refreshed ? ['scene.js now holds this drawing.'] : []),
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {

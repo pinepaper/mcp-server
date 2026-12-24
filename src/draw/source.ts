@@ -135,7 +135,7 @@ export function picturesNamed(source: string): string[] {
 }
 
 /** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
-export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand }
+export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string }
 
 /** The brand a drawing sees as `brand`: every role is there, filled from the ones the kit names. */
 export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string } }
@@ -176,10 +176,12 @@ const NOTE = `// Made with PinePaper, free and open source: https://github.com/p
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
 `;
-export const keptText = (source: string, made: Made): string => {
+/** The drawing alone, without the lines a kept one starts with. */
+export const drawingAlone = (source: string): string => {
   const drawing = source.replace(FIRST, '').replace(/\r\n/g, '\n');
-  return `// pinepaper_draw ${JSON.stringify(made)}\n${NOTE}${drawing.startsWith(NOTE) ? drawing.slice(NOTE.length) : drawing}`;
+  return drawing.startsWith(NOTE) ? drawing.slice(NOTE.length) : drawing;
 };
+export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${JSON.stringify(made)}\n${NOTE}${drawingAlone(source)}`;
 export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;
