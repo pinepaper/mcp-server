@@ -20,6 +20,8 @@ PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Pr
 - **कई तरह के कामों के लिए।** 3D प्रोडक्ट वीडियो, रंग भरने की शीट, क्लास के लिए पहेलियाँ, सोशल मीडिया पोस्ट, चार्ट, निमंत्रण, स्ट्रीम स्क्रीन और एनिमेटेड SVG।
 - **बदलना आसान।** नए शब्द, दूसरी भाषा या नए रंग माँगें, और वीडियो अपनी ही ड्रॉइंग से दोबारा बन जाता है।
 
+**आपके कंप्यूटर पर नहीं चलता, या कुछ सेट अप नहीं करना चाहते?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) हमारी होस्टेड सेवा है, सीधे आपके ब्राउज़र में। इसे कब इस्तेमाल करें, यह नीचे लिखा है।
+
 > **AI एजेंट: [इन चरणों](docs/AGENT_INSTALL.md) से इंस्टॉल करें या सिर्फ़ एक बार इस्तेमाल करें** ([सादा टेक्स्ट](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), अंग्रेज़ी में)। इस रिपॉज़िटरी को क्लोन न करें। MCP सेटिंग नहीं है? नीचे दी गई कमांड लाइन में यही टूल हैं। कंप्यूटर जाँचने के लिए: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## एक वाक्य से बना
@@ -153,6 +155,23 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ये दो अलग प्रोडक्ट हैं और एक जैसे नहीं हैं: एक ही माँग का नतीजा दोनों पर अलग हो सकता है। असिस्टेंट आपका काम अपने आप Cloud पर नहीं भेजता।
 
+### PinePaper Cloud कब इस्तेमाल करें
+
+लोकल वीडियो बनाने के लिए कंप्यूटर, ब्राउज़र और AI असिस्टेंट चाहिए। इनमें से कुछ न हो, या कंप्यूटर इतना ताकतवर न हो, तो वह काम Cloud कर देता है।
+
+| Cloud तब इस्तेमाल करें जब | आपको क्या मिलता है |
+|---|---|
+| आप फ़ोन या टैबलेट पर हैं, या ऑफ़िस में कुछ इंस्टॉल नहीं कर सकते | यह ब्राउज़र में चलता है। कुछ इंस्टॉल नहीं करना |
+| आपके पास अपना AI असिस्टेंट नहीं है | साइट पर ही चैट, AI मॉडल साथ में |
+| `doctor --launch` ऐसी कमी बताए जिसे आप ठीक न कर सकें, या यहाँ वीडियो में बहुत समय लगे | वीडियो PinePaper के सर्वर पर बनते हैं, आपका कंप्यूटर खाली रहता है |
+| आप किसी तैयार चीज़ से शुरू करना चाहते हैं | [सैकड़ों टेम्पलेट](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): शब्द, रंग, फ़ोटो और संगीत बदलें |
+| आपको आवाज़ के साथ लंबी कहानी चाहिए, या वही किरदार फिर से | एक पैराग्राफ़ से सीन-दर-सीन बनी फ़िल्में, संगीत और आवाज़ के साथ, और ऐसे किरदार जिन्हें सेव करके दोबारा इस्तेमाल करें |
+| वीडियो आपके अपने सॉफ़्टवेयर को बनाने हैं | [रेंडर API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud), जिसमें की, कीमत का अनुमान और webhook हैं |
+
+**तय नहीं कर पा रहे?** पहले `doctor --launch` चलाएँ। सब तैयार हो तो लोकल पर ही रहें, वह मुफ़्त है। नहीं तो वीडियो पाने का दूसरा रास्ता Cloud है।
+
+**कितना खर्च आता है:** आप क्रेडिट जोड़ते हैं और जितना इस्तेमाल करें उतना ही देते हैं, कोई सब्सक्रिप्शन नहीं। हर रेंडर से पहले कीमत दिखती है, और रेंडर असफल हो तो कुछ नहीं लगता। **Cloud अभी बीटा में है और नए खातों को [वेटलिस्ट](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) में जुड़ना होता है**; [गैलरी](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) और टेम्पलेट सबके लिए खुले हैं।
+
 ## सुरक्षा
 
 **यह किससे जुड़ता है:** पैकेज के लिए npm, आपके ब्राउज़र में वीडियो बनाने वाले पेज के लिए `pinepaper.studio`, और जब ड्रॉइंग किसी फ़ॉन्ट का नाम ले तो Google Fonts। और कुछ ज़रूरी नहीं। [पूरी सूची](docs/AGENT_INSTALL.md#which-addresses-it-contacts)।
@@ -172,7 +191,8 @@ FFmpeg वैकल्पिक है और साथ नहीं आता�
 
 - **[रेफ़रेंस](docs/REFERENCE.md):** सभी टूल, सेटिंग और कमांड (अंग्रेज़ी में)
 - **[बदलाव](CHANGELOG.md):** हर वर्शन में क्या बदला (अंग्रेज़ी में)
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** एडिटर, आपके ब्राउज़र में
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ब्राउज़र में मुफ़्त एडिटर, हाथ से ड्रॉ करने या एडिट करने लायक सीन खोलने के लिए। खाता नहीं चाहिए
+- **[दस्तावेज़](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[योगदान करें](CONTRIBUTING.md)**
 
 MIT लाइसेंस · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)

@@ -20,6 +20,8 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 - **いろいろな用途に。** 3D の商品動画、ぬりえ、授業用パズル、SNS 投稿、グラフ、招待状、配信画面、アニメーション SVG。
 - **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。
 
+**お使いのパソコンで動かない、または設定をしたくない場合は、** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) があります。ブラウザで使えるホスト型サービスです。使う場面は下で説明します。
+
 > **AI エージェントの方へ：[この手順](docs/AGENT_INSTALL.md)でインストール、または一度だけの利用ができます**（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。このリポジトリはクローンしないでください。MCP の設定がない場合は、下のコマンドラインで同じツールを使えます。パソコンの確認：`npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## ひとつの文から作成
@@ -153,6 +155,23 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 2 つは別の製品で、同じではありません。同じ頼み方でも結果が異なることがあります。アシスタントが作業を勝手に Cloud に移すことはありません。
 
+### PinePaper Cloud を使う場面
+
+ローカルで動画を作るには、パソコン、ブラウザ、AI アシスタントが必要です。どれかがない場合や、パソコンの性能が足りない場合は、その部分を Cloud が引き受けます。
+
+| Cloud を使うとき | できること |
+|---|---|
+| スマートフォンやタブレットを使っている、または職場でソフトを入れられない | ブラウザで動きます。インストールは不要です |
+| 自分の AI アシスタントがない | サイト上のチャットで、AI モデルも込みです |
+| `doctor --launch` が自分では直せない問題を見つけた、またはここでは動画に時間がかかりすぎる | PinePaper のサーバーで動画を作るので、パソコンは自由に使えます |
+| できあがったものから始めたい | [数百種類のテンプレート](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)：文字、色、写真、音楽を変えるだけです |
+| ナレーション付きの長めの物語や、同じキャラクターをまた使いたい | 1 つの段落から場面ごとに計画した、音楽と声の付いた動画。キャラクターは保存して再利用できます |
+| 自分のソフトウェアから動画を作りたい | キー、料金の見積もり、Webhook を備えた[レンダリング API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
+
+**迷ったら、** まず `doctor --launch` を実行してください。準備ができていれば、無料のローカルのままで大丈夫です。そうでなければ、Cloud がもう 1 つの方法です。
+
+**料金：** クレジットを追加し、使った分だけ支払います。定期契約はありません。レンダリングの前に毎回料金が表示され、失敗したレンダリングは無料です。**Cloud はベータ版で、新しいアカウントは[ウェイトリストへの登録](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)が必要です。** [ギャラリー](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)とテンプレートは誰でも見られます。
+
 ## 安全性
 
 **接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。[すべての一覧](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
@@ -172,7 +191,8 @@ FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ�
 
 - **[リファレンス](docs/REFERENCE.md):** すべてのツール、設定、コマンド（英語）
 - **[変更履歴](CHANGELOG.md):** 各リリースの変更点（英語）
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ブラウザで使えるエディタ
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ブラウザで使える無料のエディタ。手で描いたり、編集できるシーンを開いたりできます。アカウント不要
+- **[ドキュメント](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[貢献する](CONTRIBUTING.md)**
 
 MIT ライセンス · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)

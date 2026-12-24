@@ -21,9 +21,11 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 - **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
 - **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing.
 
+**Can't run it on your computer, or don't want to set anything up?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) is the hosted service, in your browser. [When to use it](#when-to-use-pinepaper-cloud).
+
 > **AI agents: install it or use it in one go with [these steps](docs/AGENT_INSTALL.md)** ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)). Don't clone this repository. No MCP settings? The [command line](#command-line) has the same tools. To check a computer: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
-[Examples](#made-with-one-sentence) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+[Examples](#made-with-one-sentence) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
 ## Made with one sentence
 
@@ -245,9 +247,25 @@ Allow about 1 GB of memory while a film is being made.
 | Account | None | Needed |
 | Runs on | Your computer | PinePaper's servers |
 | Needs | Node and a browser | Nothing installed |
-| Good for | Everyday work, private work, trying things out | Computers that can't run a browser, places where you can't install software, keeping long renders off your computer |
 
 They are separate products and not identical: a request can come out differently on each. Your assistant won't move your work to Cloud by itself. If your computer can't do something Cloud may help with, it tells you, and you choose.
+
+### When to use PinePaper Cloud
+
+You need a computer, a browser and an AI assistant to make films locally. When one of those is missing, or the computer isn't strong enough, Cloud does that part for you.
+
+| Use Cloud when | What it gives you |
+|---|---|
+| You are on a phone or tablet, or can't install software at work | It runs in the browser. There is nothing to install |
+| You have no AI assistant of your own | A chat on the site, with the AI models included |
+| `doctor --launch` finds something you can't fix, or a film would take too long here | Films are rendered on PinePaper's servers, so your computer stays free |
+| You would rather start from something finished | [Hundreds of templates](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): change the words, colours, photo and music |
+| You want a longer story with a voice-over, or the same character again | Films planned scene by scene from a paragraph, with music and a voice, and characters you save and reuse |
+| Your own software has to make the films | A [render API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) with keys, price estimates and webhooks |
+
+**Not sure?** Run `doctor --launch` first. If it says everything is ready, stay local: it is free. If not, Cloud is the other way to get your film.
+
+**What it costs:** you add credits and pay for what you use, with no subscription. You see the price before each render, and a failed render costs nothing. **Cloud is in beta and new accounts [join a waitlist](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)**; the [gallery](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) and templates are open to everyone.
 
 ## What it costs
 
@@ -274,7 +292,8 @@ provide an FFmpeg build. [When you might want your own](docs/REFERENCE.md#ffmpeg
 - **[Reference](docs/REFERENCE.md):** every tool, setting and command, and how to use it from the command line
 - **[Changelog](CHANGELOG.md):** what changed in each release
 - **[Workflow guide](docs/WORKFLOW_GUIDE.md):** patterns for editable scenes
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** the editor, in your browser
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** the free editor in your browser, to draw by hand or open an editable scene. No account
+- **[PinePaper docs](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)** and the [Studio API](https://pinepaper.studio/api/)
 - **[Claude plugin and skills](https://github.com/pinepaper/pinepaper-claude-marketplace)**
 - **[Contributing](CONTRIBUTING.md)**
 

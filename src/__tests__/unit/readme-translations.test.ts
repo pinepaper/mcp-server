@@ -39,6 +39,13 @@ describe.each(LANGS)('README.%s.md', (lang) => {
     for (const s of madeFrom(text)) expect(madeFrom(ENGLISH)).toContain(s);
   });
 
+  it('says when to use Cloud, with the same links, and that new accounts wait', () => {
+    const cloud = (t: string) => [...t.matchAll(/https:\/\/cloud\.pinepaper\.studio[^)\s]*/g)].map((m) => m[0]);
+    expect(cloud(ENGLISH).length).toBeGreaterThan(5);
+    expect([...new Set(cloud(text))].sort()).toEqual([...new Set(cloud(ENGLISH))].sort());
+    expect(cloud(text).some((u) => u.includes('/waitlist'))).toBe(true);
+  });
+
   it('links only to files and headings that exist, and to every other language', () => {
     for (const [, to] of text.matchAll(/(?:\]\(|href="|main\/)((?:docs\/|README|CHANGELOG|SECURITY|CONTRIBUTING|LICENSE)[^)"\s]*)/g)) {
       const [file, heading] = to!.split('#');

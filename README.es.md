@@ -20,6 +20,8 @@ PinePaper es un servidor MCP (Model Context Protocol) de código abierto para v�
 - **Para muchos trabajos.** Vídeos de producto en 3D, dibujos para colorear, pasatiempos para clase, publicaciones para redes, gráficos, invitaciones, pantallas de stream y SVG animados.
 - **Fácil de cambiar.** Pide otras palabras, otro idioma u otros colores, y el vídeo se vuelve a hacer a partir de su propio dibujo.
 
+**¿No funciona en tu ordenador o no quieres configurar nada?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) es el servicio alojado, en tu navegador. Más abajo explicamos cuándo conviene.
+
 > **Agentes de IA: instaladlo o usadlo una sola vez con [estos pasos](docs/AGENT_INSTALL.md)** ([texto plano](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en inglés). No clonéis este repositorio. ¿Sin ajustes de MCP? La línea de comandos, más abajo, tiene las mismas herramientas. Para comprobar un ordenador: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## Hecho con una frase
@@ -153,6 +155,23 @@ Cuenta con 1 GB de memoria, más o menos, mientras se hace un vídeo.
 
 Son productos separados y no son idénticos: una misma petición puede salir distinta en cada uno. Tu asistente no llevará tu trabajo a Cloud por su cuenta.
 
+### Cuándo usar PinePaper Cloud
+
+Para hacer vídeos en local necesitas un ordenador, un navegador y un asistente de IA. Si falta alguno, o el ordenador se queda corto, Cloud hace esa parte por ti.
+
+| Usa Cloud cuando | Qué te da |
+|---|---|
+| Estás en el móvil o la tableta, o no puedes instalar programas en el trabajo | Funciona en el navegador. No hay nada que instalar |
+| No tienes un asistente de IA propio | Un chat en la web, con los modelos de IA incluidos |
+| `doctor --launch` encuentra algo que no puedes arreglar, o un vídeo tardaría demasiado aquí | Los vídeos se generan en los servidores de PinePaper y tu ordenador queda libre |
+| Prefieres partir de algo ya hecho | [Cientos de plantillas](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): cambia las palabras, los colores, la foto y la música |
+| Quieres una historia más larga con voz en off, o repetir el mismo personaje | Vídeos planificados escena a escena a partir de un párrafo, con música y voz, y personajes que guardas y reutilizas |
+| Tu propio software tiene que hacer los vídeos | Una [API de render](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) con claves, estimación de precio y webhooks |
+
+**¿No lo tienes claro?** Ejecuta antes `doctor --launch`. Si dice que todo está listo, quédate en local: es gratis. Si no, Cloud es la otra forma de conseguir tu vídeo.
+
+**Cuánto cuesta:** añades créditos y pagas lo que usas, sin suscripción. Ves el precio antes de cada render, y un render fallido no cuesta nada. **Cloud está en beta y las cuentas nuevas [entran en una lista de espera](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)**; la [galería](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) y las plantillas están abiertas a todos.
+
 ## Seguridad
 
 **A qué se conecta:** npm para el paquete, `pinepaper.studio` para la página que hace el vídeo en tu navegador, y Google Fonts cuando un dibujo nombra una fuente. No hace falta nada más. [La lista completa](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
@@ -172,7 +191,8 @@ FFmpeg es opcional y no está incluido. [Cuándo te puede interesar el tuyo](doc
 
 - **[Referencia](docs/REFERENCE.md):** todas las herramientas, ajustes y comandos (en inglés)
 - **[Cambios](CHANGELOG.md):** qué cambió en cada versión (en inglés)
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** el editor, en tu navegador
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** el editor gratuito en tu navegador, para dibujar a mano o abrir una escena editable. Sin cuenta
+- **[Documentación](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[Contribuir](CONTRIBUTING.md)**
 
 Licencia MIT · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)

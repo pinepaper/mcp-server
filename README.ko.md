@@ -20,6 +20,8 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 - **여러 가지 용도로.** 3D 제품 영상, 색칠 도안, 수업용 퍼즐, SNS 게시물, 차트, 초대장, 방송 화면, 애니메이션 SVG.
 - **쉬운 수정.** 문구, 언어, 색을 바꿔 달라고 하면 원래 그림 파일에서 영상을 다시 만듭니다.
 
+**내 컴퓨터에서 안 되거나 설정하고 싶지 않다면** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) 가 있습니다. 브라우저에서 쓰는 호스팅 서비스입니다. 언제 쓰면 좋은지는 아래에 있습니다.
+
 > **AI 에이전트: [이 단계](docs/AGENT_INSTALL.md)로 설치하거나 한 번만 사용할 수 있습니다** ([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어). 이 저장소를 복제하지 마세요. MCP 설정이 없다면 아래 명령줄에서 같은 툴을 쓸 수 있습니다. 컴퓨터 점검: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## 한 문장으로 만든 것
@@ -153,6 +155,23 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 둘은 별개의 제품이고 똑같지 않습니다. 같은 부탁도 결과가 다를 수 있습니다. 어시스턴트가 작업을 마음대로 Cloud로 옮기지 않습니다.
 
+### PinePaper Cloud를 쓰면 좋은 때
+
+로컬에서 영상을 만들려면 컴퓨터, 브라우저, AI 어시스턴트가 필요합니다. 그중 하나가 없거나 컴퓨터 성능이 부족하면 Cloud가 그 부분을 대신합니다.
+
+| 이럴 때 Cloud를 쓰세요 | 얻는 것 |
+|---|---|
+| 휴대폰이나 태블릿을 쓰거나, 직장에서 프로그램을 설치할 수 없을 때 | 브라우저에서 실행됩니다. 설치할 것이 없습니다 |
+| 내 AI 어시스턴트가 없을 때 | 사이트에서 바로 쓰는 채팅, AI 모델 포함 |
+| `doctor --launch`가 직접 고칠 수 없는 문제를 찾았거나, 여기서는 영상이 너무 오래 걸릴 때 | PinePaper 서버에서 영상을 만들어 내 컴퓨터는 자유롭습니다 |
+| 완성된 것에서 시작하고 싶을 때 | [수백 개의 템플릿](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): 문구, 색, 사진, 음악만 바꾸세요 |
+| 내레이션이 있는 긴 이야기나 같은 캐릭터를 다시 쓰고 싶을 때 | 한 단락에서 장면별로 계획한, 음악과 목소리가 있는 영상, 그리고 저장해 다시 쓰는 캐릭터 |
+| 내 소프트웨어에서 영상을 만들어야 할 때 | 키, 가격 견적, 웹훅을 갖춘 [렌더링 API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
+
+**잘 모르겠다면** 먼저 `doctor --launch` 를 실행하세요. 준비가 되었다면 무료인 로컬을 그대로 쓰면 됩니다. 아니라면 Cloud가 영상을 얻는 다른 방법입니다.
+
+**비용:** 크레딧을 충전하고 쓴 만큼 냅니다. 구독은 없습니다. 렌더링 전에 매번 가격이 보이고, 실패한 렌더링은 무료입니다. **Cloud는 베타이며 새 계정은 [대기 명단에 등록](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)해야 합니다.** [갤러리](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)와 템플릿은 누구나 볼 수 있습니다.
+
 ## 안전
 
 **연결하는 곳:** 패키지를 위한 npm, 내 브라우저에서 영상을 만드는 페이지인 `pinepaper.studio`, 그림이 글꼴을 지정할 때의 Google Fonts입니다. 그 밖에는 필요 없습니다. [전체 목록](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
@@ -172,7 +191,8 @@ FFmpeg는 선택 사항이며 포함되어 있지 않습니다. [직접 설치�
 
 - **[레퍼런스](docs/REFERENCE.md):** 모든 툴, 설정, 명령(영어)
 - **[변경 기록](CHANGELOG.md):** 버전마다 바뀐 점(영어)
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 브라우저에서 쓰는 편집기
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 브라우저에서 쓰는 무료 편집기. 직접 그리거나 편집할 수 있는 장면을 엽니다. 계정 불필요
+- **[문서](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[기여하기](CONTRIBUTING.md)**
 
 MIT 라이선스 · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)

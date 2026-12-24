@@ -20,6 +20,8 @@ PinePaper est un serveur MCP (Model Context Protocol) open source pour la vidéo
 - **Pour toutes sortes de travaux.** Films de produit en 3D, coloriages, jeux pour la classe, publications, graphiques, invitations, écrans de stream et SVG animés.
 - **Facile à modifier.** Demandez d’autres mots, une autre langue ou d’autres couleurs, et le film est refait à partir de son propre dessin.
 
+**Votre ordinateur ne suffit pas, ou vous ne voulez rien configurer ?** [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) est le service hébergé, dans votre navigateur. Quand l’utiliser : voir plus bas.
+
 > **Agents IA : installation ou usage unique avec [ces étapes](docs/AGENT_INSTALL.md)** ([texte brut](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en anglais). Ne clonez pas ce dépôt. Pas de réglages MCP ? La ligne de commande, plus bas, a les mêmes outils. Pour vérifier un ordinateur : `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
 ## Fait avec une seule phrase
@@ -153,6 +155,23 @@ Comptez environ 1 Go de mémoire pendant la création d’un film.
 
 Ce sont deux produits distincts, et ils ne sont pas identiques : une même demande peut donner un résultat différent. Votre assistant n’envoie pas votre travail vers Cloud de lui-même.
 
+### Quand utiliser PinePaper Cloud
+
+Pour créer des films en local, il vous faut un ordinateur, un navigateur et un assistant IA. S’il en manque un, ou si l’ordinateur n’est pas assez puissant, Cloud s’occupe de cette partie.
+
+| Utilisez Cloud quand | Ce que vous obtenez |
+|---|---|
+| Vous êtes sur téléphone ou tablette, ou vous ne pouvez rien installer au travail | Tout se passe dans le navigateur. Rien à installer |
+| Vous n’avez pas d’assistant IA | Un chat sur le site, modèles d’IA compris |
+| `doctor --launch` trouve un problème que vous ne pouvez pas régler, ou un film prendrait trop de temps ici | Les films sont créés sur les serveurs de PinePaper, votre ordinateur reste libre |
+| Vous préférez partir d’un modèle tout prêt | [Des centaines de modèles](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) : changez les mots, les couleurs, la photo et la musique |
+| Vous voulez une histoire plus longue avec une voix off, ou retrouver le même personnage | Des films planifiés scène par scène à partir d’un paragraphe, avec musique et voix, et des personnages à enregistrer et à réutiliser |
+| Votre propre logiciel doit créer les films | Une [API de rendu](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) avec clés, estimation du prix et webhooks |
+
+**Vous hésitez ?** Lancez d’abord `doctor --launch`. Si tout est prêt, restez en local : c’est gratuit. Sinon, Cloud est l’autre moyen d’obtenir votre film.
+
+**Combien ça coûte :** vous ajoutez des crédits et payez ce que vous utilisez, sans abonnement. Vous voyez le prix avant chaque rendu, et un rendu échoué ne coûte rien. **Cloud est en bêta et les nouveaux comptes [passent par une liste d’attente](https://cloud.pinepaper.studio/waitlist?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)** ; la [galerie](https://cloud.pinepaper.studio/gallery?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) et les modèles sont ouverts à tous.
+
 ## Sécurité
 
 **À quoi il se connecte :** npm pour le paquet, `pinepaper.studio` pour la page qui crée le film dans votre navigateur, et Google Fonts quand un dessin nomme une police. Rien d’autre n’est nécessaire. [La liste complète](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
@@ -172,7 +191,8 @@ FFmpeg est facultatif et n’est pas inclus. [Quand vous pourriez vouloir le vô
 
 - **[Référence](docs/REFERENCE.md):** tous les outils, réglages et commandes (en anglais)
 - **[Changements](CHANGELOG.md):** ce qui a changé à chaque version (en anglais)
-- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** l’éditeur, dans votre navigateur
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** l’éditeur gratuit dans votre navigateur, pour dessiner à la main ou ouvrir une scène modifiable. Sans compte
+- **[Documentation](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[Contribuer](CONTRIBUTING.md)**
 
 Licence MIT · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
