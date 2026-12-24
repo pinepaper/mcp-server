@@ -232,6 +232,7 @@ import {
 } from '../browser/puppeteer-controller.js';
 import { sameStudioTarget, validateStudioUrl } from '../browser/url-target.js';
 import { noteTool } from '../browser/run-count.js';
+import { changedValuesField, fixUnusableValues } from './changed-values.js';
 import { getPerformanceTracker, MetricsExportFormat } from '../metrics/index.js';
 import { ErrorContext, formatErrorContext, captureCanvasState } from '../execution/index.js';
 import { FILTER_PARAM_RANGES, PATTERN_KINDS } from './engine-lists.js';
@@ -3320,6 +3321,9 @@ export async function handleToolCall(
     }
     ({ args, renamed, dropped } = normalizeBatchOperationNames(args));
   } else ({ args, dropped } = dropPrivateRelationParams(toolName, args));
+  // A value the studio cannot use is replaced here, for every door that takes item properties, and listed in the reply.
+  const fixed = fixUnusableValues(toolName, args);
+  args = fixed.args;
 
   // IDLE PAUSE (#45): the page is thawed before the call and the idle countdown restarts after it. A controller
   // made DURING the call (the first browser tool) has nothing to thaw; it only starts its countdown at the end.
@@ -3365,6 +3369,7 @@ export async function handleToolCall(
   const folded = withReplyFields(result, {
     ...(reportedRenamed.length && !rejected ? { translatedArguments: reportedRenamed } : {}),
     ...(dropped.length && !rejected ? { droppedArguments: dropped } : {}),
+    ...(rejected ? {} : changedValuesField(fixed.changed)),
     ...(sceneNotes && !rejected ? { ...(sceneNotes.length ? { sceneNotes } : {}), toChangeIt: 'send only the difference: operations:[{"type":"scene","change":{"things":[{"name":"…",…}],"remove":[…]}}] with the same export' } : {}),
     ...(ignoredPaths.length ? { ignoredArguments: ignoredPaths } : {}),
     ...await renderingBuildField(toolName, args, result, options),
@@ -3372,7 +3377,7 @@ export async function handleToolCall(
     ...(ffmpegNotAsked?.length ? { ffmpegNotInstalled: ffmpegNotInstalledNote(ffmpegNotAsked) } : {}),
   });
   if (!folded) {
-    const lines = rejected ? [] : [...(reportedRenamed.length ? [renamedArgumentsNote(reportedRenamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : [])];
+    const lines = rejected ? [] : [...(reportedRenamed.length ? [renamedArgumentsNote(reportedRenamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : []), ...(fixed.changed.length ? [`Changed so the studio could draw it: ${JSON.stringify(changedValuesField(fixed.changed).changedValues)}`] : [])];
     if (ffmpegNotAsked?.length) lines.push(ffmpegNotInstalledNote(ffmpegNotAsked));
     if (lines.length) result.content = [...(result.content ?? []), { type: 'text' as const, text: lines.join(' ') }];
   }

@@ -63,5 +63,7 @@ export function geometryProblems(props: Record<string, unknown> | undefined | nu
       }
     }
   }
+  // On a change, a zero font size leaves the text at a size nobody asked for.
+  if (!itemType && props.fontSize === 0) out.push('fontSize 0 cannot be drawn. Pass a positive fontSize (or opacity: 0 to hide the text); nothing was run.');
   return out;
 }
