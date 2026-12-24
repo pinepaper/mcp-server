@@ -50,6 +50,11 @@ export function geometryProblems(props: Record<string, unknown> | undefined | nu
       out.push(`${k} ${v} is negative, and a size cannot be: the studio would draw something other than what was asked (its absolute value, a flipped shape, or a default). Pass a positive ${k}; nothing was run.`);
     }
   }
+  // Text where opacity takes a number would be read as nothing; refused, as the sizes above are.
+  const o = props.opacity;
+  if (o !== undefined && o !== null && !(typeof o === 'number' ? Number.isFinite(o) : typeof o === 'string' && o.trim() !== '' && Number.isFinite(Number(o)))) {
+    out.push(`opacity must be a number from 0 to 1, not ${JSON.stringify(o).slice(0, 60)}; nothing was run.`);
+  }
   const zeroKeys = itemType ? ZERO_BECOMES_DEFAULT[itemType] : undefined;
   if (zeroKeys) {
     for (const k of zeroKeys) {

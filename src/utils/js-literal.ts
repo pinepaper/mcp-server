@@ -24,3 +24,18 @@ export function jsLiteral(value: unknown, indent?: number): string {
   const json = JSON.stringify(value, null, indent);
   return json === undefined ? 'undefined' : escapeUnsafeChars(json);
 }
+
+/**
+ * A number as a JavaScript literal. Batch options and an item's `properties` are open records, so what a type calls a
+ * number can arrive as text, and text spliced bare into generated code is code. A numeric string counts as its number;
+ * anything else gives `fallback`.
+ */
+export function numberJs(value: unknown, fallback = 0): string {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  return String(Number.isFinite(n) ? n : fallback);
+}
+
+/** A yes/no as a JavaScript literal: true, or the text "true"; anything else is false. */
+export function booleanJs(value: unknown): 'true' | 'false' {
+  return value === true || value === 'true' ? 'true' : 'false';
+}
