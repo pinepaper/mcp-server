@@ -1,6 +1,6 @@
 # PinePaper MCP Server
 
-> Model Context Protocol を通じて AI でアニメーションベクターグラフィックスや MP4 / WebM / SVG 動画を作成
+> AI アシスタントに、動画、ぬりえ、ポスター、動くロゴを頼んでみてください。あなたのパソコンの中で、無料で作られます。
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
@@ -13,25 +13,55 @@
   <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
-*上のバナーは、PinePaper のツール呼び出しから直接エクスポートされたアニメーション SVG です（動画ファイルも GIF も不要）。GitHub 上で開くと実際に動く様子をご覧いただけます。*
+PinePaper は、AI 動画、アニメーション、モーショングラフィックスのためのオープンソースの MCP サーバー（Model Context Protocol）です。Claude Desktop、Claude Code、Cursor、VS Code、Codex、Gemini CLI、Windsurf などの MCP クライアントで使えます。作りたいものを言葉で伝えると、アシスタントが描き、お使いのブラウザが MP4、WebM、GIF、画像、印刷用ページ、アニメーション SVG に仕上げます。
 
-## 概要
+- **無料でオープンソース。** MIT ライセンス。アカウントもクレジットも不要で、透かしも入りません。
+- **あなたのパソコンで作成。** お使いの Chrome、Edge、Brave が PinePaper Studio のページを開き、その中で動画を作ります。
+- **いろいろな用途に。** 3D の商品動画、ぬりえ、授業用パズル、SNS 投稿、グラフ、招待状、配信画面、アニメーション SVG。
+- **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。
 
-PinePaper MCP Server を使うと、AI アシスタントが MCP 経由で [PinePaper Studio](https://pinepaper.studio) 上のグラフィックスやモーション動画を作成・プレビュー・レンダリングできます。MCP ツール呼び出しに対応したあらゆる AI クライアント（Claude、GPT、Gemini、Codex、Cursor、ローカルモデルなど）で動作します。
+> **AI エージェントの方へ：[この手順](docs/AGENT_INSTALL.md)でインストール、または一度だけの利用ができます**（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。このリポジトリはクローンしないでください。MCP の設定がない場合は、下のコマンドラインで同じツールを使えます。パソコンの確認：`npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
 
-描画、アニメーション、図表、地図、3D、物理演算、画像編集、データ可視化、エクスポートにわたる **189 個のツール** を公開しています：
+## ひとつの文から作成
 
-- **ベクター図形・タイポグラフィ・クラフト**：幾何学プリミティブ、文字コラージュ（Letter Collage）、テキスタイル織り模様、刺し子（Sashiko）ステッチ、組み紐（Knot）、ブランドキット
-- **宣言的アニメーションとタイムライン**：振る舞いの関係（`orbits`、`follows`、`morphs_to`）、キーフレーム、スタッガー演出
-- **World3D とインタラクティブシミュレーション**：PBR 環境ライティング / IBL、インスタンス化 3D グリッド、布・熱・気体ソルバー、剛体物理、GLB / BVH エクスポート
-- **数式・ダイアグラム・地理データ**：ネイティブ LaTeX 数式、Expression IR パス、Mermaid インポート、自動レイアウトのフローチャート、棒/折れ線/散布図、地域マップ、3D 地球儀
-- **レビューと配信**：自動 WCAG コントラスト / 点滅チェック、シーンのリント検証、アニメーション SVG、透過 WebM、10-bit HEVC MP4、HTML5 広告、インタラクティブウィジェット
+どの例も、1 台のノートパソコンで、下に書かれた文から作りました。手作業の修正はありません。元の文は英語で、その下は日本語訳です。日本語でも頼めます。
 
-## クイックスタート
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><b>商品ブランド</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/perfume.gif" width="400" alt="商品ブランド"><br><sub>"Make a 5 second 3D film of a glass perfume bottle turning slowly on wet black stone, with soft studio light. The name Noctelle appears under it. 1280x720."<br><i>ガラスの香水瓶が濡れた黒い石の上でゆっくり回る 5 秒の 3D 動画。柔らかなスタジオ照明で、下に Noctelle の名前が現れる。</i></sub></td>
+<td width="50%" valign="top" align="center"><b>ドーナツ店</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/donuts.gif" width="400" alt="ドーナツ店"><br><sub>"Make a cheerful 5 second 3D animation of a donut with pink icing and sprinkles spinning in the air, for a shop called Ring Road Donuts. 1280x720."<br><i>ピンクのアイシングとスプリンクルのドーナツが空中で回る、楽しい 5 秒の 3D アニメーション。Ring Road Donuts という店のために。</i></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><b>Instagram のパン屋</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="Instagram のパン屋"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>Instagram 用の 5 秒の縦型動画：Early Bird Bakery、朝 6 時から焼きたてパン。</i></sub></td>
+<td width="50%" valign="top" align="center"><b>4 歳の子どもの保護者</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 歳の子どもの保護者"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>4 歳の子どものための、やさしい恐竜の印刷用ぬりえ。</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><b>算数の授業</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="算数の授業"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>1/2 と 2/4 が同じ量である理由をピザで見せる、4 年生向けの 6 秒のアニメーション。</i></sub></td>
+<td width="50%" valign="top" align="center"><b>会社の報告</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/kpi.gif" width="400" alt="会社の報告"><br><sub>"Make a 5 second animated chart: weekly orders Monday to Friday were 42, 58, 51, 77 and 96. Highlight Friday. Title: Orders this week. 1280x720."<br><i>5 秒のアニメーショングラフ：月曜から金曜の注文数は 42、58、51、77、96。金曜を強調。</i></sub></td>
+</tr>
+</table>
 
-**Claude Desktop：** [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) をダウンロードして開くだけで、ワンクリックでセットアップできます。
+**[ほかの例と、それぞれの元の文を見る（英語） →](docs/EXAMPLES.md)**
 
-**その他の MCP クライアント**（`puppeteer-core` は既存の Chrome、Chromium、Brave、または Edge を使用するため **ブラウザのダウンロードは 0 MB** です）：
+## インストール
+
+**アシスタントに任せる。** コマンドを実行できるアシスタントに、次の文を貼り付けてください。
+
+```text
+Install PinePaper for me. Follow https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md and send me the test film.
+```
+
+**自分で行う。** [Node](https://nodejs.org) 22.13 以降と、Chrome、Edge、Brave、Chromium のいずれかが必要です。
+
+**Claude Desktop:** [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) をダウンロードして開きます。
+
+**Claude Code:**
+
+```bash
+claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp
+```
+
+**Cursor、VS Code、Codex などのクライアント：** クライアントの MCP 設定に次を追加します。
 
 ```json
 {
@@ -44,48 +74,105 @@ PinePaper MCP Server を使うと、AI アシスタントが MCP 経由で [Pine
 }
 ```
 
-**ヘッドレス CLI と常駐ブラウザデーモン（Warm Daemon）**（バッチ動画レンダリング向けにヘッドレス Chrome を高速再利用）：
+ブラウザがない場合は、先に入れてください。Debian では `apt-get install -y chromium`、Ubuntu では `npx -y playwright install --with-deps chromium` です。ほかの方法は[リファレンス](docs/REFERENCE.md#install-options)にあります。
+
+## コマンドライン
+
+アシスタントにできることは、MCP クライアントなしでターミナルからもできます。最初に一度インストールします。
 
 ```bash
 npm install -g @pinepaper.studio/mcp-server puppeteer-core
-pinepaper-mcp render scene.batch.json -f mp4 --fps 30 --warm -o out.mp4
 ```
 
-**組み込み MIT Agent Skills**（Claude Code、Cursor、Codex、Gemini CLI、Context7、または `npx skills add pinepaper/mcp-server`）：
+または、下のコマンドの前に `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` を付けます。
+
+| コマンド | 内容 |
+|---|---|
+| `pinepaper-mcp doctor --launch` | Node、ブラウザ、Studio、書き出しフォルダを確認し、ブラウザを起動して、直すべき点を伝えます |
+| `pinepaper-mcp browser verify` | ブラウザを起動し、動画と 3D が使えるかを伝えます |
+| `pinepaper-mcp setup cursor` | クライアント用の設定を表示します：`claude-desktop`、`claude-code`、`cursor`、`vscode`、`codex` |
+| `pinepaper-mcp call pinepaper_draw '{"width":1280,"height":720,"duration":5,"output":"film.mp4"}'` | 書き出しフォルダの `scene.js` を動画にします。`call` は名前を指定してどのツールでも実行できます |
+| `pinepaper-mcp tools search chart` | ツールを探します。`tools show <name>` で必要な入力がわかります |
+| `pinepaper-mcp docs --list` | 付属ガイドの一覧です。`docs <name>` で 1 つ表示します |
+| `pinepaper-mcp init my-video` | テンプレートからプロジェクトを始めます |
+| `pinepaper-mcp preview my-video --watch` | 変更に合わせて更新されるウィンドウで開きます |
+| `pinepaper-mcp check my-video` | 書き出す前に間違いを探します |
+| `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4、WebM、GIF、SVG、PNG、PDF を作ります |
+
+スクリプトで読む出力には `--json`、すべてのオプションには `--help` を付けます。残りは[コマンドリファレンス](docs/REFERENCE.md#cli-commands)にあります。
+
+## 最初の頼み方
+
+人に頼むように伝えてください。長さ、サイズ、表示する文字を正確に伝えると効果的です。
+
+| 作りたいもの | 頼み方の例 |
+|---|---|
+| SNS 投稿 | 「Instagram 用の 5 秒の縦型動画を作って。あさひベーカリー、朝 6 時から焼きたてパン。」 |
+| 3D の商品 | 「スタジオ照明の中でゆっくり回るヘッドホンの 5 秒の 3D 動画を作って。」 |
+| ぬりえ | 「4 歳の子ども向けに、やさしい恐竜の印刷用ぬりえを作って。A4、PDF。」 |
+| 数字 | 「1 日ごとの注文数の動くグラフを作って。42、58、51、77、96。金曜を強調して。」 |
+| 別バージョン | 「その動画を英語で、濃い緑の背景でもう一度作って。」 |
+| 編集できるもの | 「PinePaper で、うちのロゴの編集できるシーンを作り、アニメーション SVG で書き出して。」 |
+
+できあがったファイルは `~/Downloads/PinePaper` に保存されます。
+
+### 描画か、編集できるシーンか
+
+**標準は描画です。** アシスタントが 1 つの描画データを書き、動画、画像、ページが返ります。描画データは `output.mp4.draw.js` のような名前で隣に残るので、あとから描き直さずに文字や色を変えられます。
+
+**編集できるシーン**は別々の部品でできていて、動かしたり、見た目を変えたり、つないだり、PinePaper Studio で開いたりできます。PinePaper の名前を出して、アニメーション SVG、Lottie ファイル、フローチャート、地図など、欲しいものを伝えてください。サーバーには全部で **189 個のツール**があり、作業に必要なものだけが読み込まれます。いつもこの方法で始めるには `PINEPAPER_TOOLKIT=minimal` を設定します。
+
+## 自分のパソコンで動きますか？
+
+| お使いの環境 | どうなるか |
+|---|---|
+| 最新の Chrome、Edge、Brave とグラフィックスチップ | 3D を含め、すべて動きます |
+| グラフィックスチップなし、または仮想マシン | 2D は動きます。3D もプロセッサで動きますが、時間がかかります |
+| ブラウザの 3D がオフ | 描画に平面版があれば 3D 部分は平面で描かれ、返答でそう伝えます |
+| 頼んだ動画には遅すぎる | 始める前に止まり、かかるはずだった時間を伝え、軽い案を示します |
+| 起動できるブラウザがない | 何も作られず、返答で何を入れるべきかを伝えます |
+
+始める前に確認するには：
 
 ```bash
-npx skills add pinepaper/mcp-server
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch
 ```
 
-AI に次のように指示してみてください：
+動画の作成中は、約 1 GB のメモリを見込んでください。
 
-> ネオン発光を伴って脈動する赤い HELLO テキストを作成して
-> 太陽と地球を作成し、地球が太陽の周りを公転するようにして
-> 10-bit HEVC で滑らかなダークグラデーションを持つ 1080p キネティックタイポグラフィのプロモ動画をレンダリングして
+## ローカルか Cloud か
 
-<p align="center">
-  <img src="assets/poster-sunburst.svg" width="220" alt="Sunburst poster">
-  <img src="assets/easing-splashes.svg" width="300" alt="Staggered splashes">
-  <img src="assets/live-badge.svg" width="180" alt="LIVE badge">
-</p>
+**まずはローカルで。** このパッケージがそれです。無料で、このページのすべてのツールが入っています。
 
-## 1.6.0 以降の新機能（1.7.9 まで）
+|  | ローカル（このパッケージ） | [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=local_or_cloud) |
+|---|---|---|
+| 料金 | 無料 | 有料、クレジット制（[料金](https://cloud.pinepaper.studio/pricing?utm_source=github&utm_medium=readme&utm_campaign=local_or_cloud)） |
+| アカウント | 不要 | 必要 |
+| 動く場所 | あなたのパソコン | PinePaper のサーバー |
+| 必要なもの | Node とブラウザ | インストール不要 |
 
-- **新機能：1 つの描画コードから動画を作成（`pinepaper_draw`、1.7.8 以降のデフォルト）**：セッションは描画ツールから始まります。動画を頼むと、エージェントが描画コードを書き、PinePaper が撮影します。コードは隔離された環境で動き、ネットワークやファイルにはアクセスできません。できあがるのは完成した動画で、編集可能なシーンではありません。文字と色は後から `from` と `change` で変更できます。最初から編集可能なシーン、静止画、SVG、PDF が必要な場合は `PINEPAPER_TOOLKIT=minimal` を設定してください。
-- **オープンな MIT Agent Skills とスリムツールキット**：デフォルトの `draw`（2 ツール）、`minimal`（約 20 ツール）および `lane`（8 ツール）により `tools/list` のスキーマトークンを最大 95.7% 削減し、18 個の MIT ライセンス `skills/<name>/SKILL.md` バンドルと組み合わせて `pinepaper_set_toolkit` でオンデマンド読み込みできます。非推奨となった `verbose` ワイヤーモードは `compact` にマップされます（詳細ドキュメントは `pinepaper_tool_guide` で取得できます）。
-- **常駐ブラウザデーモンと高速 `/render/index.html` ハーネス**：CLI レンダリング（`--warm`、`browser daemon start/stop`）間で単一の常駐ヘッドレス Chrome プロセスを再利用し、シーン起動が約 6 倍高速化されました。
-- **シネマグレードエンコーダと 10-bit GPU パイプライン**：オプトインの FFmpeg（`PINEPAPER_ALLOW_FFMPEG=1`）により、`--encoder x264`、`x265`、エンドツーエンドの真の 10-bit `x265-10bit --bit-depth 10`（`RGBA16F` -> `yuv420p10le`、BT.709）、GPU リニアライト・モーションブラー（`motionBlur: "auto"`）、グラデーション・ディザリング、デバンディング、VP9 透過 WebM を利用できます。
-- **World3D・キャラクターリグ・LaTeX・品質レビュー**：PBR ライティング / IBL、インスタンス化キューブフィールド、`pinepaper_stick` の関節歩行サイクルと表情アニメーション、ネイティブ LaTeX（`pinepaper_equation`）、刺し子 / 織りクラフトツール、ブランドキット、UI キット、WCAG コントラスト / 点滅監査を追加しました。
-- **セキュリティとオフライン環境向けの堅牢化**：コード実行（`PINEPAPER_ALLOW_CODE`）、ローカルファイル読み取り（`PINEPAPER_ALLOW_LOCAL_FILES`）、FFmpeg はデフォルトで無効化。オフライン版 PinePaper Desktop の自動検出（`PINEPAPER_OFFLINE=1`）、分離ピン留めブラウザプロキシ、IPv6 SSRF ガード、ReDoS 耐性バリデータを導入しました。
+2 つは別の製品で、同じではありません。同じ頼み方でも結果が異なることがあります。アシスタントが作業を勝手に Cloud に移すことはありません。
 
-## ローカル実行とクラウドホスト
+## 安全性
 
-**ローカル実行は無料・プライベートで全機能が使えます。** すべてのアニメーション、ベクター、3D、図表、動画エクスポートツールはアカウントやクレジット不要で動作します。必要なのは Node 22.13+、既存の Chrome / Edge / Brave（または `puppeteer`）、およびレンダリング実行中の約 1 GB の RAM です。`x264` / `x265-10bit` / Linux AAC 再エンコード（`PINEPAPER_ALLOW_FFMPEG=1`）を使う場合は、オプションで FFmpeg をインストールしてください。
+**接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。[すべての一覧](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
 
-**[cloud.pinepaper.studio](https://cloud.pinepaper.studio) は同じサーバーをクラウド上で提供** しており、ローカルインストールやブラウザ不要で HTTP 経由で利用でき、クレジット制課金（任意の `PINEPAPER_API_KEY`）、自動コード修復、サーバー側 FFmpeg エンコードを備えています。
+描画は、ネットワークにもファイルにも Studio のページにも触れられない、ブラウザの隔離された部分で動きます。より広い 2 つの機能は、あなたが自分でオンにするまでオフです。アシスタントが書いた別の JavaScript の実行（`PINEPAPER_ALLOW_CODE=1`）と、ディスク上のファイルの読み取り（`PINEPAPER_ALLOW_LOCAL_FILES=1`）です。アシスタントがオンにすることはできません。脆弱性の報告は [SECURITY.md](SECURITY.md) をご覧ください。
 
-## 詳細情報
+FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ場合](docs/REFERENCE.md#ffmpeg-is-yours-to-install)。
 
-全 189 ツールのリファレンス、ツールキットのトークンガイド、振る舞い関係カタログについては [English reference](docs/REFERENCE.md) をご覧ください。エージェントのワークフローには `pinepaper://docs/agent-guide` または `skills/` を参照してください。
+## うまくいかないとき
 
-MIT ライセンス · [pinepaper.studio](https://pinepaper.studio)
+- **ブラウザが起動しない、何も作られない：** 上の `doctor --launch` のコマンドを実行してください。足りないものを伝えます。
+- **起動直後に「Connection closed」：** このリポジトリのコピーではないフォルダで、インストールのコマンドを実行してください。
+- **文字のフォントが違う：** 見つからなかったフォント名が返答に出ます。別のフォントを頼んでください。
+- **そのほか：** 頼んだ内容と返答を添えて [issue を開く](https://github.com/pinepaper/mcp-server/issues)か、support@pinepaper.studio にご連絡ください。
+
+## もっと知る
+
+- **[リファレンス](docs/REFERENCE.md):** すべてのツール、設定、コマンド（英語）
+- **[変更履歴](CHANGELOG.md):** 各リリースの変更点（英語）
+- **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ブラウザで使えるエディタ
+- **[貢献する](CONTRIBUTING.md)**
+
+MIT ライセンス · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)

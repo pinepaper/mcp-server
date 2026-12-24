@@ -24,6 +24,8 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **More examples:** 33 more films, coloring sheets, lessons, charts and posters, each with the sentence that made it, in [More examples](docs/EXAMPLES.md).
 - **A shorter README:** the full tool list, settings and command line are in [the reference](docs/REFERENCE.md), release notes are in this file, and the README has examples with the sentence that made each one.
 - **Safer changes to a film (`pinepaper_draw`):** a new version can no longer be saved over the film it was made from. An SVG picture that can't be read ends with a message after 5 seconds.
+- **READMEs in eight languages, up to date:** each has the examples, the steps for an AI agent, the command line, `doctor` and what the server connects to.
+- **HTML export of a scene file (`export --target html`):** a background that is not a plain CSS colour is replaced, and the report says so. If you export scene files you received from other people, update to this version.
 - **Works without a shell (`pinepaper_draw`):** the guidance no longer assumes Mac or Linux commands.
 
 ## 1.7.8
