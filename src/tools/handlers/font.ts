@@ -59,8 +59,31 @@ export type FontHandler = (
   options: HandlerOptions,
 ) => Promise<CallToolResult>;
 
+/**
+ * The library the studio builds letters with is fetched the first time it is needed, and only its own font panel asks for
+ * it. A headless studio never opens that panel, so every action that builds a letter asks first.
+ */
+const FONT_LIBRARY_READY = `if (app.fontStudio && app.fontStudio.constructor && typeof app.fontStudio.constructor.ensureOpentype === 'function') await app.fontStudio.constructor.ensureOpentype();`;
+
+/** The path on the canvas with this id: the studio's font functions take the path itself, not its id. */
+const fontPathJs = (pathId: string, action: string) => `const _item = app.getItemById(${jsLiteral(pathId)});
+  if (!_item) { return { success: false, error: 'no item ' + ${jsLiteral(pathId)} + ' — ${action} needs the id of a PATH already on the canvas' }; }
+  if (typeof _item.clone !== 'function' || !_item.curves) {
+    return { success: false, error: 'item ' + ${jsLiteral(pathId)} + ' is a ' + (_item.className || 'non-path') + '; ${action} needs a path. Convert it first, or break a group apart and pass one of its paths.' };
+  }`;
+
+/** Tidy a drawn letter where it is. The studio may hand back a new outline; the item keeps its id and takes that shape. */
+const fontTidyCode = (pathId: string, action: string, call: string) => `(function() {
+  ${fontPathJs(pathId, action)}
+  const _before = _item.pathData;
+  const _out = ${call};
+  if (_out && _out !== _item && _out.pathData) { _item.pathData = _out.pathData; if (typeof _out.remove === 'function') _out.remove(); }
+  return { success: true, pathId: ${jsLiteral(pathId)}, changed: _item.pathData !== _before };
+})();`;
+
 /** The font as bytes the page can hand back: an ArrayBuffer does not survive the trip out of the page, base64 does. */
-const FONT_OTF_CODE = `(function() {
+const FONT_OTF_CODE = `(async function() {
+  ${FONT_LIBRARY_READY}
   var fs = app.fontStudio;
   if (!fs || typeof fs.exportAsOTF !== 'function') return ${olderStudioRefusalJs('app.fontStudio.exportAsOTF unavailable — update the studio.', 'app.fontStudio.exportAsOTF')};
   var buf = fs.exportAsOTF();
@@ -273,13 +296,11 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       // createGlyph(char, paperPath) wants the PAPER PATH — it clones it and
       // reads .bounds and .curves. This passed the registry id string, so the
       // engine read .curves off a string and built a glyph from nothing.
-      const code = `(function() {
-  const _item = app.getItemById(${JSON.stringify(pathId)});
-  if (!_item) { return { success: false, error: 'no item ' + ${JSON.stringify(pathId)} + ' — create_glyph needs the id of a PATH already on the canvas' }; }
-  if (typeof _item.clone !== 'function' || !_item.curves) {
-    return { success: false, error: 'item ' + ${JSON.stringify(pathId)} + ' is a ' + (_item.className || 'non-path') + '; create_glyph needs a path. Convert it first, or break a group apart and pass one of its paths.' };
-  }
-  return app.fontStudio.createGlyph(${JSON.stringify(character)}, _item);
+      const code = `(async function() {
+  ${fontPathJs(pathId, 'create_glyph')}
+  ${FONT_LIBRARY_READY}
+  const _glyph = app.fontStudio.createGlyph(${jsLiteral(character)}, _item);
+  return { success: true, character: ${jsLiteral(character)}, pathId: ${jsLiteral(pathId)}, advanceWidth: _glyph && _glyph.advanceWidth };
 })();`;
       return executeOrGenerate(code, `Create glyph for "${character}" from path ${pathId}`, options, 'pinepaper_font');
     }
@@ -288,9 +309,13 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (width !== undefined && (typeof width !== 'number' || !Number.isFinite(width))) {
         return errorResult(ErrorCodes.INVALID_INPUT, `font create_space width must be a finite number; got ${JSON.stringify(width) ?? String(width)}.`);
       }
-      const code = width !== undefined
-        ? `app.fontStudio.createSpaceGlyph(${width});`
-        : `app.fontStudio.createSpaceGlyph();`;
+      // The studio takes the width from its spacing setting, not as an argument.
+      const code = `(async function() {
+  ${FONT_LIBRARY_READY}
+  ${width !== undefined ? `app.fontStudio.setSpacing({ wordSpacing: ${width} });` : ''}
+  const _glyph = app.fontStudio.createSpaceGlyph();
+  return { success: true, character: ' ', advanceWidth: _glyph && _glyph.advanceWidth };
+})();`;
       return executeOrGenerate(code, `Create space glyph${width ? ` (width: ${width})` : ''}`, options, 'pinepaper_font');
     }
     case 'remove_glyph': {
@@ -311,7 +336,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     case 'export':
       return exportFontFile('otf', args, options);
     case 'load_into_document': {
-      const code = `(function() { return app.fontStudio.loadIntoDocument(); })();`;
+      const code = `(async function() { ${FONT_LIBRARY_READY} return app.fontStudio.loadIntoDocument(); })();`;
       return executeOrGenerate(code, 'Load font into document', options, 'pinepaper_font');
     }
     case 'export_data':
@@ -319,7 +344,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     case 'import_data': {
       const { data } = args as { data: object };
       if (!data || typeof data !== 'object') return errorResult(ErrorCodes.INVALID_INPUT, 'font import_data requires { data: object }');
-      const code = `(function() { return app.fontStudio.importData(${jsLiteral(data)}); })();`;
+      const code = `(async function() { ${FONT_LIBRARY_READY} return app.fontStudio.importData(${jsLiteral(data)}); })();`;
       return executeOrGenerate(code, 'Import font data from JSON', options, 'pinepaper_font');
     }
     case 'clear': {
@@ -329,13 +354,13 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     case 'remove_overlap': {
       const { pathId } = args as { pathId: string };
       if (typeof pathId !== 'string') return errorResult(ErrorCodes.INVALID_INPUT, 'font remove_overlap requires { pathId }');
-      const code = `(function() { return app.fontStudio.removeOverlap(${jsLiteral(pathId)}); })();`;
+      const code = fontTidyCode(pathId, action, 'app.fontStudio.removeOverlap(_item)');
       return executeOrGenerate(code, `Remove overlaps from path ${pathId}`, options, 'pinepaper_font');
     }
     case 'correct_direction': {
       const { pathId } = args as { pathId: string };
       if (typeof pathId !== 'string') return errorResult(ErrorCodes.INVALID_INPUT, 'font correct_direction requires { pathId }');
-      const code = `(function() { return app.fontStudio.correctDirection(${jsLiteral(pathId)}); })();`;
+      const code = fontTidyCode(pathId, action, 'app.fontStudio.correctDirection(_item)');
       return executeOrGenerate(code, `Correct path direction for ${pathId}`, options, 'pinepaper_font');
     }
     case 'cleanup_path': {
@@ -352,10 +377,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (correctDirection !== undefined) optsObj.correctDirection = correctDirection;
       if (smooth !== undefined) optsObj.smooth = smooth;
       if (smoothTolerance !== undefined) optsObj.smoothTolerance = smoothTolerance;
-      const hasOpts = Object.keys(optsObj).length > 0;
-      const code = hasOpts
-        ? `app.fontStudio.cleanupPath(${JSON.stringify(pathId)}, ${JSON.stringify(optsObj)});`
-        : `app.fontStudio.cleanupPath(${JSON.stringify(pathId)});`;
+      const code = fontTidyCode(pathId, action, `app.fontStudio.cleanupPath(_item, ${jsLiteral(optsObj)})`);
       return executeOrGenerate(code, `Cleanup path ${pathId}`, options, 'pinepaper_font');
     }
     case 'measure_text': {
