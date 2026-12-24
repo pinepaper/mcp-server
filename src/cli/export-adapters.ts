@@ -10,6 +10,7 @@ import {
   serializeCanonicalProject,
   type AssetLockFont,
 } from './canonical-ir.js';
+import { isCssColor } from '../types/css-color.js';
 import { confineManifestPath } from './safe-path.js';
 
 export type ExportTarget = 'react' | 'html';
@@ -110,6 +111,7 @@ export interface NormalizedExportScene {
     mapRegionCount: number;
     unserializedHookCount: number;
     fxGraphNodes: number;
+    backgroundReplaced: boolean;
   };
 }
 
@@ -152,6 +154,21 @@ export function normalizePaperColor(val: unknown): string | null {
     }
   }
   return null;
+}
+
+const DEFAULT_BACKGROUND = '#0f172a';
+
+/**
+ * A colour that is safe to write inside a <style> element. The scene file may be someone else's, and nothing escapes
+ * text there: beyond being a colour, it may hold only the characters a colour needs, so no `<`, `;`, `}` or `\\`.
+ */
+export function isStyleSafeColor(value: string): boolean {
+  return isCssColor(value) && /^[#A-Za-z0-9 .,%/()+-]+$/.test(value);
+}
+
+/** One line of Markdown, with nothing a renderer would read as HTML or as a new block. */
+function oneLine(s: string): string {
+  return s.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Convert Paper.js segments array into an SVG path `d` attribute string. */
@@ -270,9 +287,10 @@ export function extractNormalizedScene(doc: unknown): NormalizedExportScene {
   const height = num(canvasObj.height, 1080);
   const fps = Math.max(1, num(animCfg.fps ?? sceneData.fps, 30));
   const duration = Math.max(0.1, num(animCfg.keyframeDuration ?? animCfg.duration ?? sceneData.duration, 5));
-  const backgroundColor =
-    normalizePaperColor(sceneData.backgroundColor ?? animCfg.backgroundColor ?? canvasObj.backgroundColor)
-    || '#0f172a';
+  const wantedBackground =
+    normalizePaperColor(sceneData.backgroundColor ?? animCfg.backgroundColor ?? canvasObj.backgroundColor);
+  const backgroundReplaced = wantedBackground !== null && !isStyleSafeColor(wantedBackground);
+  const backgroundColor = wantedBackground === null || backgroundReplaced ? DEFAULT_BACKGROUND : wantedBackground;
 
   const lock = extractAssetLock(canon);
   const items: NormalizedExportItem[] = [];
@@ -479,6 +497,7 @@ export function extractNormalizedScene(doc: unknown): NormalizedExportScene {
       mapRegionCount: countRecords(snap.mapRegionColors),
       unserializedHookCount: Array.isArray(canon.unserialized) ? canon.unserialized.length : 0,
       fxGraphNodes,
+      backgroundReplaced,
     },
   };
 }
@@ -496,6 +515,9 @@ export function buildCapabilityReport(
   const d = scene.diagnostics;
   const features: CapabilityEntry[] = [];
   const warnings: string[] = [];
+  if (d.backgroundReplaced) {
+    warnings.push(`The scene's background is not a plain CSS colour, so the export uses ${DEFAULT_BACKGROUND}.`);
+  }
 
   const vectorItems = scene.items.filter((i) => i.kind !== 'text' && i.kind !== 'image' && i.kind !== 'group');
   if (vectorItems.length > 0) {
@@ -900,7 +922,7 @@ export function exportToReact(
   ].join('\n');
 
   const readme = [
-    `# ${scene.name} (React TSX Export)`,
+    `# ${oneLine(scene.name)} (React TSX Export)`,
     '',
     'Generated via `pinepaper-mcp export --target react` (one-way deterministic Scene IR export).',
     '',
@@ -1034,11 +1056,16 @@ export function exportToHtml(
     '  const t = Math.max(0, Number(timeSec) || 0);',
     '  const out = {};',
     '  const hasDoc = typeof document !== "undefined" && document !== null;',
+    '  const elements = new Map();',
+    '  if (hasDoc) for (const el of document.querySelectorAll("[data-item-id]")) {',
+    '    const id = el.getAttribute("data-item-id");',
+    '    if (!elements.has(id)) elements.set(id, el);',
+    '  }',
     '  for (const item of SCENE_ITEMS) {',
     '    const st = evalItemAt(item, t, SCENE_META.width, SCENE_META.height);',
     '    out[item.id] = st;',
     '    if (hasDoc) {',
-    '      const el = document.querySelector(`[data-item-id="${item.id}"]`);',
+    '      const el = elements.get(item.id);',
     '      if (el) {',
     '        el.setAttribute("transform", `translate(${st.x} ${st.y}) rotate(${st.rotation}) scale(${st.scaleX} ${st.scaleY})`);',
     '        el.setAttribute("opacity", String(st.opacity));',
@@ -1056,7 +1083,7 @@ export function exportToHtml(
   ].join('\n');
 
   const readme = [
-    `# ${title} (HTML5/SVG Timeline Export)`,
+    `# ${oneLine(title)} (HTML5/SVG Timeline Export)`,
     '',
     'Generated via `pinepaper-mcp export --target html` (one-way deterministic Scene IR export).',
     '',
