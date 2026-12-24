@@ -10,7 +10,8 @@
  *
  * WHAT IT DOES, after tsc:
  *   1. walks the relative imports from zod's entry (index.js, and index.d.ts for the types) and copies exactly those
- *      files to dist/vendor/zod/, unchanged and unminified, with zod's LICENSE and a note of the version;
+ *      files to dist/vendor/zod/, unminified, with zod's LICENSE and a note of the version. They are unchanged but
+ *      for the three places that hand text to the Function constructor (EDITS below), which the server never uses;
  *   2. rewrites the specifier 'zod' in every emitted .js and .d.ts to the relative path of that copy.
  * Source and tests keep importing 'zod' (a devDependency), so the version is still the one package.json and the
  * lockfiles name, and `npm audit` in this repository still covers it.
@@ -18,7 +19,7 @@
  * It runs last in the build, after split-long-strings, so the copy is never rewritten.
  *
  * --check verifies a built dist without changing it: no file names 'zod' as a package, every copied file is
- * byte-identical to the installed zod, and the recorded version is the installed one.
+ * the installed zod's file (with the same edits, where there are any), and the recorded version is the installed one.
  */
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -61,6 +62,36 @@ function closure(entry, types) {
 const files = [...closure('index.js', false), ...closure('index.d.ts', true)].sort();
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
+// The server runs zod with `jitless`, so zod never writes code here. These edits take the ability out of the copy too:
+// each site then does what zod itself does where a browser forbids generated code. Every anchor must be found once, so
+// a zod update that moves one stops the build.
+const NO_CODE = `const F = class { constructor() { throw new Error("generated code is turned off in this copy of zod"); } };`;
+const EDITS = {
+  'v4/core/doc.js': [['const F = Function;', NO_CODE]],
+  'v4/core/compile.js': [['const F = Function;', NO_CODE]],
+  'v4/core/util.js': [['const F = Function;', NO_CODE]],
+};
+const posix = (rel) => rel.split(sep).join('/');
+
+/** What dist gets for one zod file: the installed text, with its edits. */
+function shipped(file) {
+  const raw = readFileSync(file);
+  const edits = EDITS[posix(relative(ZOD, file))];
+  if (!edits) return raw;
+  let text = raw.toString('utf8');
+  for (const [from, to] of edits) {
+    if (text.split(from).length !== 2) fail(`${posix(relative(ZOD, file))}: expected "${from}" exactly once; zod has changed, look at it again`);
+    text = text.replace(from, () => to);
+  }
+  return Buffer.from(text);
+}
+for (const rel of Object.keys(EDITS)) if (!files.includes(join(ZOD, rel))) fail(`${rel} is no longer copied; look at EDITS again`);
+// Any other way to the constructor would be a new site.
+for (const file of files.filter((f) => f.endsWith('.js'))) {
+  const code = shipped(file).toString('utf8').replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
+  if (/\bnew Function\b|=\s*Function\b|(?<![.\w])Function\s*\(|(?<![.\w])eval\s*\(/.test(code)) fail(`${posix(relative(ZOD, file))} can still turn text into code`);
+}
+
 /** dist files that are ours: everything outside the zod copy. */
 function emitted(dir = DIST, out = []) {
   for (const name of readdirSync(dir)) {
@@ -90,7 +121,7 @@ if (CHECK) {
       const rel = relative(ZOD, file);
       const copy = join(OUT, rel);
       if (!existsSync(copy)) problems.push(`dist/vendor/zod/${rel} is missing`);
-      else if (sha(readFileSync(copy)) !== sha(readFileSync(file)) || recorded.files?.[rel.split(sep).join('/')] !== sha(readFileSync(file))) problems.push(`dist/vendor/zod/${rel} is not the installed file`);
+      else if (sha(readFileSync(copy)) !== sha(shipped(file)) || recorded.files?.[rel.split(sep).join('/')] !== sha(readFileSync(file))) problems.push(`dist/vendor/zod/${rel} is not the installed file (with its edits)`);
     }
   }
   if (!existsSync(join(OUT, 'LICENSE'))) problems.push("zod's LICENSE is not in dist/vendor/zod");
@@ -104,7 +135,7 @@ const hashes = {};
 for (const file of files) {
   const rel = relative(ZOD, file);
   mkdirSync(dirname(join(OUT, rel)), { recursive: true });
-  cpSync(file, join(OUT, rel));
+  writeFileSync(join(OUT, rel), shipped(file));
   hashes[rel.split(sep).join('/')] = sha(readFileSync(file));
 }
 cpSync(join(ZOD, 'LICENSE'), join(OUT, 'LICENSE'));
@@ -116,7 +147,8 @@ writeFileSync(
       version: zodPkg.version,
       license: zodPkg.license,
       source: `https://registry.npmjs.org/zod/-/zod-${zodPkg.version}.tgz`,
-      note: "Unmodified compiled files of zod, copied by scripts/vendor-zod.mjs: the files `import { z } from 'zod'` reaches, and their type declarations. sha256 of each file as published follows.",
+      edited: Object.keys(EDITS),
+      note: "Compiled files of zod, copied by scripts/vendor-zod.mjs: the files `import { z } from 'zod'` reaches, and their type declarations. Unmodified, except the files under `edited`, where the Function constructor was replaced by one that throws. sha256 of each file as zod published it follows.",
       files: hashes,
     },
     null,

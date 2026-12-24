@@ -26,6 +26,7 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **Safer changes to a film (`pinepaper_draw`):** a new version can no longer be saved over the film it was made from. An SVG picture that can't be read ends with a message after 5 seconds.
 - **READMEs in eight languages, up to date:** each has the examples, the steps for an AI agent, the command line, `doctor` and what the server connects to.
 - **HTML export of a scene file (`export --target html`):** a background that is not a plain CSS colour is replaced, and the report says so. If you export scene files you received from other people, update to this version.
+- **The bundled zod can't write code:** the server never used that part, and the copy inside the package no longer has it.
 - **Works without a shell (`pinepaper_draw`):** the guidance no longer assumes Mac or Linux commands.
 
 ## 1.7.8
