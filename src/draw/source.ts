@@ -150,11 +150,24 @@ export function brandOf(kit: unknown): Brand | null {
     fonts: { heading: one(f.heading, f.body, 'Poppins'), body: one(f.body, f.heading, 'Poppins') },
   };
 }
+/** Code with its comments taken out, in one pass: a comment that never ends takes the rest with it. */
+function withoutComments(code: string): string {
+  let out = '', from = 0;
+  for (;;) {
+    const line = code.indexOf('//', from), block = code.indexOf('/*', from);
+    if (line < 0 && block < 0) return out + code.slice(from);
+    const isLine = line >= 0 && (block < 0 || line < block), at = isLine ? line : block;
+    const end = isLine ? code.indexOf('\n', at) : code.indexOf('*/', at + 2);
+    out += code.slice(from, at) + ' ';
+    if (end < 0) return out;
+    from = isLine ? end : end + 2;
+  }
+}
 /** Whether the drawing's code asks for the brand: `brand.` or `brand` in code, not in its words. */
 export function usesBrand(source: string): boolean {
   let code = '', from = 0;
   for (const q of quotedIn(source)) { code += source.slice(from, q.start); from = q.end; }
-  code = (code + source.slice(from)).replace(/\/\/[^\n]*|\/\*[^]*?\*\//g, '');
+  code = withoutComments(code + source.slice(from));
   return /(?<![\w$.])brand(?![\w$])/.test(code) && !/\b(?:const|let|var|function)\s+brand(?![\w$])/.test(code);
 }
 const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;
