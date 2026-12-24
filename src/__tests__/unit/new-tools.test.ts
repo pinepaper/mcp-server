@@ -1105,9 +1105,9 @@ describe('Physics code generation', () => {
     expect(code).toContain('"mass":2');
   });
 
-  it('apply_force generates physicsWorld.applyForce call', () => {
+  it('apply_force is given as the impulse one step of it comes to', () => {
     const code = codeGenerator.generatePhysics({ action: 'apply_force', itemId: 'item_1', force: { x: 100, y: 0 } });
-    expect(code).toContain('app.physicsWorld.applyForce');
+    expect(code).toContain('app.physicsWorld.applyImpulse');
   });
 
   it('create_joint generates physicsWorld.createJoint call', () => {
