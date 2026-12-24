@@ -20,14 +20,22 @@ import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
 import { safeFetchDeps } from '../../utils/safe-fetch.js';
 
+const LISTED = ['pinepaper_agent_batch_execute', 'pinepaper_agent_export', 'pinepaper_draw', 'pinepaper_export_scene', 'pinepaper_set_toolkit'];
 const size = { width: 640, height: 360, duration: 2 };
 const text = (r: { content?: Array<{ type: string; text?: string }> }) => r.content?.[0]?.text ?? '';
 
 describe('the draw tool set', () => {
   it('lists the drawing tool and the way to every other tool, in short text', () => {
     const tools = getToolsForToolkit(PINEPAPER_TOOLS, 'draw');
-    expect(tools.map((t) => t.name).sort()).toEqual(['pinepaper_draw', 'pinepaper_set_toolkit']);
-    expect(JSON.stringify(tools).length).toBeLessThan(1600);
+    expect(tools.map((t) => t.name).sort()).toEqual(LISTED);
+    expect(JSON.stringify(tools.filter((t) => /_draw$|_set_toolkit$/.test(t.name))).length).toBeLessThan(1600);
+    // What every session pays before its first message.
+    expect(JSON.stringify(tools).length).toBeLessThan(11_500);
+    // Each says when it is the one to use, and names only tools that are listed too.
+    const text = (n: string) => tools.find((t) => t.name === n)!.description!;
+    expect(text('pinepaper_agent_batch_execute')).toMatch(/^For something the person will keep changing/);
+    expect(text('pinepaper_export_scene')).toContain('{full:true, name}');
+    for (const t of tools) for (const n of JSON.stringify(t).match(/pinepaper_[a-z_]+/g) ?? []) expect(LISTED, `${t.name} -> ${n}`).toContain(n);
     expect(serverInstructions('draw')).toBe(drawInstructions());
     expect(drawInstructions().length).toBeLessThan(4096);
     const prevExport = process.env.PINEPAPER_EXPORT_DIR;
@@ -69,7 +77,7 @@ describe('starting on the draw tool set', () => {
 
   it('is where a session starts, except where there is no browser to draw in', async () => {
     const live = await connect({ browserMode: true, executionMode: 'puppeteer' });
-    expect((await live.names()).sort()).toEqual(['pinepaper_draw', 'pinepaper_set_toolkit']);
+    expect((await live.names()).sort()).toEqual(LISTED);
     expect(live.client.getInstructions()).toBe(drawInstructions());
     const code = await connect({ browserMode: false, executionMode: 'code' });
     expect(await code.names()).not.toContain('pinepaper_draw');

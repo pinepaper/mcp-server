@@ -1,4 +1,4 @@
-/** What the `draw` tool set says to an agent: how to draw a film, and the helpers there are. Its two tools' own text is here too. */
+/** What the `draw` tool set says to an agent: how to draw a film, and the helpers there are. Its tools' own text is here too. */
 import { relative, isAbsolute } from 'node:path';
 import { realpathSync } from '../utils/fs.js';
 import { getExportDir } from '../utils/export-dir.js';
@@ -7,9 +7,23 @@ import { capabilityAllowed } from '../utils/capabilities.js';
 
 export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as const;
 
+/**
+ * Listed beside the drawing tool, so that "keep it editable" has somewhere to go without a switch first: one call builds
+ * separate items, one writes a file, one saves the project. A film or a picture still goes to pinepaper_draw. The batch
+ * and the export keep the starter set's text (tools/lane.ts), after a first line that says when to use them.
+ */
+export const DRAW_EDIT_WHEN = {
+  pinepaper_agent_batch_execute: 'For something the person will keep changing (an editable title, layout or scene), or an animated SVG: builds it from separate, named items. A finished film or picture: pinepaper_draw. ',
+  pinepaper_agent_export: 'Writes what pinepaper_agent_batch_execute built. ',
+} as const;
+export const DRAW_SAVE_SCENE = {
+  description: 'Save what pinepaper_agent_batch_execute built as a project file: {full:true, name}. The person opens it in PinePaper Studio (pinepaper.studio/editor, Projects, Open file) with every item, keyframe and link still editable. Send it whenever they want to edit the result themselves; an SVG or video is not that.',
+  inputSchema: { type: 'object', properties: { full: { type: 'boolean' }, name: { type: 'string' } }, required: ['full'] },
+} as const;
+
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
   pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, or to a picture or printable page (output .png, .jpg, .pdf). Replies with a sheet of frames. Words or colours of a film made before: {from:"output.mp4", change:{"old":"new"}, output:"new.mp4"}; from alone lists them.',
-  pinepaper_set_toolkit: 'Only when asked for something other than a video, picture or printed page: an SVG, a maze, word search or tracing sheet ({load:["generators"]}: they come out correct), a diagram, map, editable scene, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
+  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it: a maze, word search or tracing sheet ({load:["generators"]}: they come out correct), a Lottie file, diagram, map, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
@@ -29,7 +43,8 @@ function drawingPath(): string {
 }
 
 export function drawInstructions(): string {
-  return `You write plain canvas code; PinePaper Studio makes the film, picture or printable PDF. No HTML, libraries or Python.
+  return `Write plain canvas code; PinePaper Studio makes the film, picture or printable PDF. No HTML, libraries or Python.
+To keep it editable: pinepaper_agent_batch_execute.
 1. Write ${drawingPath()}, the whole film in one go; no shell or file tool: send it as code in the call.
  Top level: constants, seeded data. Then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
  Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files outside the export folder (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.

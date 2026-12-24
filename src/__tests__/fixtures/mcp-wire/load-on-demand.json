@@ -38,7 +38,10 @@
     "result": {
       "tools": [
         "pinepaper_draw",
-        "pinepaper_set_toolkit"
+        "pinepaper_set_toolkit",
+        "pinepaper_agent_batch_execute",
+        "pinepaper_agent_export",
+        "pinepaper_export_scene"
       ]
     },
     "jsonrpc": "2.0",
@@ -64,6 +67,7 @@
     "result": {
       "tools": [
         "pinepaper_draw",
+        "pinepaper_export_scene",
         "pinepaper_set_background_color",
         "pinepaper_set_canvas_size",
         "pinepaper_get_canvas_size",
