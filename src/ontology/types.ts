@@ -118,6 +118,8 @@ export interface GraphNode {
   type: string;
   label: string;
   properties: NodeProperties;
+  /** The item as it was written, carried so the document can rebuild it. */
+  authored?: TemplateItem;
 }
 
 export interface NodeProperties {

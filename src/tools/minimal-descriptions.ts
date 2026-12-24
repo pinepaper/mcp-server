@@ -217,7 +217,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
 
   // --- Ontology ---
   pinepaper_get_canvas_ontology: 'Capture live canvas as compact pp: triples + item summary. Prefer over get_items for composition reasoning. maxItems, maxChildren, includeViewport.',
-  pinepaper_analyze_design: 'Analyze template definition → typed graph, patterns, math functions, semantics, fingerprint, JSON-LD.',
+  pinepaper_analyze_design: 'The open scene (send nothing) or a template definition → typed graph, patterns, math functions, semantics, fingerprint, JSON-LD.',
   pinepaper_validate_design: 'Validate + score template definition. 5-dimension quality scoring: completeness, animation, semantics, composition, structure.',
   pinepaper_beat_cuts: 'Cut points on the music (beats/bars), optionally splitting a clip at each. The song is the backbone: cut picture to it. {source|beats, every?: beat|bar|N, range?, clipId?}',
   pinepaper_query_mutations: "A property's keyframe series over time (t, frame, value, easing). {itemId, property?, range?: [from, to]}",

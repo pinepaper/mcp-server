@@ -12,6 +12,7 @@
  * @version 0.4.0
  */
 
+import { carryItem } from './live-graph.js';
 import { PP_VOCABULARY, ITEM_TYPE_MAP, RELATION_TYPE_MAP, DIAGRAM_SHAPE_MAP, CONNECTOR_STYLE_MAP, EASING_TO_MATH } from './vocabulary.js';
 import { PP_SEMANTIC_VOCABULARY } from './semantic-vocabulary.js';
 import type {
@@ -456,6 +457,8 @@ export class DesignGraph {
           };
         }
       }
+      // The node holds what the item looks like, so the document can be built back into the same scene.
+      if (node.authored) carryItem(nodeDoc, node.authored);
       return nodeDoc;
     });
 
@@ -683,7 +686,8 @@ export class DesignGraph {
       pathCurveType = this._detectCurveTypeFromDef(item);
     }
 
-    const hasKeyframes = item.animationType === 'keyframe' && Array.isArray(item.keyframes);
+    // Keyframes are keyframes whether or not animationType says so.
+    const hasKeyframes = Array.isArray(item.keyframes) && item.keyframes.length > 0;
     const easings = this._extractEasings(item.keyframes);
     const hasTrimPath = this._hasTrimPath(item);
     const hasColorAnimation = this._hasColorAnimation(item.keyframes);
@@ -716,6 +720,7 @@ export class DesignGraph {
       type,
       label: item.content || item.label || itemId || item.type || 'item',
       properties,
+      authored: item,
     };
   }
 
