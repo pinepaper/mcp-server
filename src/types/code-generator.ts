@@ -13,7 +13,7 @@ import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
-import { jsLiteral } from '../utils/js-literal.js';
+import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 import { resolveOklchColor } from './css-color.js';
@@ -1274,7 +1274,7 @@ if (item) item.strokeColor = null;`;
 
   // Add opacity support
   if (opacity !== undefined) {
-    code += `\nitem.opacity = ${opacity};`;
+    code += `\nitem.opacity = ${numberJs(opacity, 1)};`;
   }
   if (createVisible !== undefined) {
     code += `
@@ -8462,9 +8462,9 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
 })()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}${kfLate.before}${kfLead}
-app.addAnimation(targetId, ${kfLead ? '_kfKeys' : kfJson}, { duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
+app.addAnimation(targetId, ${kfLead ? '_kfKeys' : kfJson}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
-return { success: true, itemId: targetId, duration: ${kfDuration}, loop: ${kfLoop}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
+return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;
       }
 
@@ -8603,8 +8603,8 @@ return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarg
 
       case 'play_timeline': {
         const ptAction = op.action || 'play';
-        const ptDuration = op.duration || 5;
-        const ptLoop = op.loop ?? false;
+        const ptDuration = numberJs(op.duration || 5, 5);
+        const ptLoop = booleanJs(op.loop);
         if (ptAction === 'play') {
           return `
 app.playKeyframeTimeline(${ptDuration}, ${ptLoop}, { timeUnits: 'seconds' });
@@ -8617,8 +8617,8 @@ return { success: true, action: 'stop' };
 `;
         } else {
           return `
-app.setPlaybackTime(${op.time || 0});
-return { success: true, action: 'seek', time: ${op.time || 0} };
+app.setPlaybackTime(${numberJs(op.time)});
+return { success: true, action: 'seek', time: ${numberJs(op.time)} };
 `;
         }
       }
@@ -12318,8 +12318,8 @@ ${(() => {
   } = {}): string {
     const includeStyles = options.includeStyles !== false;
     const includeMetadata = options.includeMetadata !== false;
-    const selectedOnly = options.selectedOnly || false;
-    const download = options.download || false;
+    const selectedOnly = options.selectedOnly === true;
+    const download = options.download === true;
     const filename = options.filename || 'map-export.geojson';
 
     return `
@@ -12352,7 +12352,7 @@ ${(() => {
     download?: boolean;
     filename?: string;
   } = {}): string {
-    const download = options.download || false;
+    const download = options.download === true;
     const filename = options.filename || 'map-source.geojson';
 
     return `
