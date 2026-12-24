@@ -3313,6 +3313,12 @@ function staleGuardApplies(toolName: string, args: Record<string, unknown>): boo
   return true;
 }
 
+/**
+ * Changed versions pinepaper_draw has filmed since the server started, each with the film it came from. One of these may be
+ * filmed again under its own name, to improve it; the film it came from is still there. Any other film is never replaced by a change.
+ */
+const CHANGED_HERE = new Map<string, string>();
+
 export async function handleToolCall(
   toolName: string,
   args: Record<string, unknown>,
@@ -4125,6 +4131,8 @@ async function handleToolCallInner(
           return { content: [{ type: 'text', text: `${JSON.stringify(holds)}${whole ? `\n\n${shown}` : ''}` }] };
         }
         if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
+        // The film a changed one came from, when that changed one is being improved under its own name.
+        let improves: string | undefined, target: string | undefined;
         if (input.from) {
           const fromFilm = input.from.endsWith('.draw.js') ? input.from.slice(0, -'.draw.js'.length) : input.from;
           const outResolved = resolveExportSubpath(output);
@@ -4132,7 +4140,10 @@ async function handleToolCallInner(
           const fromResolved = await resolveDrawingTarget(fromFilm);
           const outReal = await resolveDrawingTarget(outResolved.fullPath);
           const norm = (p: string) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
-          if (norm(fromResolved) === norm(outReal) || norm(keptPath(fromResolved)) === norm(keptPath(outReal))) {
+          target = norm(outReal);
+          const same = norm(fromResolved) === target || norm(keptPath(fromResolved)) === norm(keptPath(outReal));
+          if (same) improves = CHANGED_HERE.get(target);
+          if (same && improves === undefined) {
             return refuse('output must name a different file than from, so the first film and its drawing are not overwritten.');
           }
         }
@@ -4214,8 +4225,9 @@ async function handleToolCallInner(
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
-            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(input.from ? { from: basename(input.from).replace(/\.draw\.js$/, '') } : {}) });
+            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(input.from ? { from: improves ?? basename(input.from).replace(/\.draw\.js$/, '') } : {}) });
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
+            if (saved && target && input.from) CHANGED_HERE.set(target, improves ?? basename(input.from).replace(/\.draw\.js$/, ''));
             const refreshed = saved && !!input.from && await refreshWorkingCopy(drawing.source, keeps);
             if (typeof sc.filePath === 'string') await recordDesign({
               file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
