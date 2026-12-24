@@ -738,7 +738,7 @@ export function buildScene(given: Rec, index = 0): SceneResult {
         colour = pal.get(cn === 'none' ? undefined : cn, pal.main),
         out: Mark[] = [];
       const word = s.split(/[\s,]+/)[0]!.toLowerCase(),
-        q = (s.slice(word.length).match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? []).map(Number),
+        q = (s.slice(word.length).match(/-?(?:\d+(?:\.\d*)?|\.\d+)(?:e-?\d+)?/g) ?? []).map(Number),
         two = (): P[] => Array.from({ length: Math.floor(q.length / 2) }, (_, j) => [q[2 * j]!, q[2 * j + 1]!] as P),
         n = (r: number): number => clamp(Math.round(2 * Math.sqrt(r * k) + 10), 14, 80),
         put = (pts: P[], closed: boolean, w = w0): void => {
