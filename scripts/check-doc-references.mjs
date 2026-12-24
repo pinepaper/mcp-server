@@ -112,6 +112,8 @@ export async function servedTexts() {
     texts: [
       { where: 'SERVER_INFO.description', text: String(SERVER_INFO.description) },
       { where: 'agent guide', text: AI_AGENT_GUIDE },
+      // A copy of its own, kept in step by hand: registries and the desktop app show it.
+      { where: 'manifest.json', text: readFileSync(join(ROOT, 'manifest.json'), 'utf8') },
       ...Object.entries(RESOURCE_CONTENTS).map(([where, text]) => ({ where, text })),
       ...RESOURCES.map((r) => ({ where: `listed ${r.uri}`, text: `${r.name}\n${r.description}` })),
       // The inputs too: a parameter's description is read as closely as the tool's.

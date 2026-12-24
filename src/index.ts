@@ -416,7 +416,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
               // The client read the drawing set's instructions at the start. These tools have their own, and now is when they are needed.
               + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit, [...loaded])}` : '')
               // Drawing has a way of working and helpers of its own, which the other sets' instructions do not tell.
-              + (!drawingOnly && added.includes('pinepaper_draw') ? `\n\nHOW TO DRAW WITH pinepaper_draw:\n${readGuide(DRAW_GUIDE.uri)}` : ''),
+              + (!drawingOnly && effectiveToolkit !== 'draw' && added.includes('pinepaper_draw') ? `\n\nHOW TO DRAW WITH pinepaper_draw:\n${readGuide(DRAW_GUIDE.uri)}` : ''),
           }],
         };
       }

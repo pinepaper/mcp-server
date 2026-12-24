@@ -96,12 +96,24 @@ describe('examples', () => {
   async function runs({ tool, args }: GuideCall) {
     const props = Object.keys((tools.get(tool)!.inputSchema as { properties: object }).properties);
     expect(Object.keys(args).filter((k) => !props.includes(k)), `${tool} inputs`).toEqual([]);
+    for (const [k, v] of Object.entries(args)) {
+      const allowed = (tools.get(tool)!.inputSchema as { properties: Record<string, { enum?: unknown[] }> }).properties[k]?.enum;
+      if (allowed) expect(allowed, `${tool} ${k}`).toContain(v);
+    }
     const r = await handleToolCall(tool, args, { executionMode: 'code' });
     const text = JSON.stringify(r);
     expect(r.isError ? text.slice(0, 600) : '').toBe('');
     // A name the server had to correct, or dropped, is not one to teach.
     expect(text).not.toMatch(/ignoredArguments|translatedArguments/);
   }
+
+  it('the check refuses a name the server would quietly correct', async () => {
+    for (const bad of [
+      { tool: 'pinepaper_add_filter', args: { filterType: 'saturate', params: { value: 1 } } },
+      { tool: 'pinepaper_connect', args: { sourceItemId: 'a', targetItemId: 'b', animated: true } },
+      { tool: 'pinepaper_agent_batch_execute', args: { operations: [{ type: 'set_canvas_size', presett: 'tiktok' }] } },
+    ]) expect(await runs(bad).then(() => 'accepted', () => 'refused'), bad.tool).toBe('refused');
+  });
 
   for (const [guide, calls] of Object.entries(GUIDE_CALLS)) {
     it(`${guide}: every call is accepted as written`, async () => { for (const c of calls) await runs(c); });

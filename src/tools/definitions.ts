@@ -129,7 +129,7 @@ Every call acts on the live canvas at once. Sending the same batch twice makes e
 
 ─── DRAW IT YOURSELF ───
 
-People, animals, vehicles, buildings, products: DRAW THEM. One path item per part (pathData with C and Q curves), each part named, then a "group" op. Later items are drawn over earlier ones. Circles and rectangles alone look like a placeholder. A whole animal, ready to run: pinepaper://docs/getting-started
+People, animals, vehicles, buildings, products: DRAW THEM. One path item per part (pathData with C and Q curves), each part named, then a "group" op (itemIds, groupName). Later items are drawn over earlier ones. Circles and rectangles alone look like a placeholder. A whole animal, ready to run: pinepaper://docs/getting-started
 
 An SVG is for artwork the person already has (their logo): pinepaper_import_svg. For a stock icon they ask for: pinepaper_search_assets, then pinepaper_import_asset. An imported SVG is ONE item; pinepaper_group {action: "break_apart"} splits it into parts.
 

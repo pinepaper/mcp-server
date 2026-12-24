@@ -18,7 +18,7 @@ const GENERAL_INSTRUCTIONS = `PinePaper Studio makes what the user wants to see.
 A FILM, PICTURE OR PAGE TO PRINT: pinepaper_draw (canvas code in, file out). Not listed: pinepaper_set_toolkit {load: ["pinepaper_draw"]}.
 A SCENE TO KEEP EDITING, or an animated SVG:
 1. Only if a craft tool below fits: pinepaper_agent_start_job {canvasPreset}, then that tool.
-2. pinepaper_agent_batch_execute, ONE call for the rest, with export (or pinepaper_agent_export: MP4, GIF, PNG, SVG, PDF). Draw people, animals and objects yourself: named path parts, then a group op. An SVG import is for artwork the user has.
+2. pinepaper_agent_batch_execute, ONE call for the rest, with export (or pinepaper_agent_export: MP4, GIF, PNG, SVG, PDF). Draw people, animals and objects yourself: named path parts, then a group op (itemIds, groupName). An SVG import is for artwork the user has.
 3. Look once, at the end. Fix all in one more call, else stop.
 Other tools: pinepaper_set_toolkit {load: ["map"]}. Guide: pinepaper://docs/getting-started. Fewer tools: PINEPAPER_TOOLKIT=lane.
 

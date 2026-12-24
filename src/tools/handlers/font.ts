@@ -73,13 +73,25 @@ const fontPathJs = (pathId: string, action: string) => `const _item = app.getIte
   }`;
 
 /** Tidy a drawn letter where it is. The studio may hand back a new outline; the item keeps its id and takes that shape. */
-const fontTidyCode = (pathId: string, action: string, call: string) => `(function() {
+const fontTidyCode = (pathId: string, action: string, call: string, before = '') => `(function() {
   ${fontPathJs(pathId, action)}
+  ${before}
   const _before = _item.pathData;
   const _out = ${call};
   if (_out && _out !== _item && _out.pathData) { _item.pathData = _out.pathData; if (typeof _out.remove === 'function') _out.remove(); }
   return { success: true, pathId: ${jsLiteral(pathId)}, changed: _item.pathData !== _before };
 })();`;
+
+/**
+ * The studio takes a contour whose middle lies inside a larger one for a hole and cuts it out. For a hole that is right; for
+ * a stroke that CROSSES the larger one (a plus, a t) it would leave a gap, so such a letter is refused and not touched.
+ */
+const FONT_CROSSING_STROKES = `const _parts = (_item.children || []).slice().sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+  for (let i = 1; i < _parts.length; i++) for (let j = 0; j < i; j++) {
+    if (_parts[j].contains(_parts[i].bounds.center) && _parts[i].getIntersections(_parts[j]).length) {
+      return { success: false, error: 'remove_overlap would cut a gap where two strokes of this letter cross, so nothing was changed. Draw the letter as one outline instead.' };
+    }
+  }`;
 
 /** The font as bytes the page can hand back: an ArrayBuffer does not survive the trip out of the page, base64 does. */
 const FONT_OTF_CODE = `(async function() {
@@ -354,7 +366,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     case 'remove_overlap': {
       const { pathId } = args as { pathId: string };
       if (typeof pathId !== 'string') return errorResult(ErrorCodes.INVALID_INPUT, 'font remove_overlap requires { pathId }');
-      const code = fontTidyCode(pathId, action, 'app.fontStudio.removeOverlap(_item)');
+      const code = fontTidyCode(pathId, action, 'app.fontStudio.removeOverlap(_item)', FONT_CROSSING_STROKES);
       return executeOrGenerate(code, `Remove overlaps from path ${pathId}`, options, 'pinepaper_font');
     }
     case 'correct_direction': {
