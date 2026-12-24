@@ -21,7 +21,9 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 - **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
 - **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing.
 
-[Examples](#made-with-one-sentence) · [Install](#install) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+> **AI agents: install it or use it in one go with [these steps](docs/AGENT_INSTALL.md)** ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)). Don't clone this repository. No MCP settings? The [command line](#command-line) has the same tools. To check a computer: `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`
+
+[Examples](#made-with-one-sentence) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
 ## Made with one sentence
 
@@ -135,7 +137,13 @@ The exact tool calls behind them are in [the reference](docs/REFERENCE.md#made-w
 
 ## Install
 
-You need [Node](https://nodejs.org) 22.13 or newer and Chrome, Edge, Brave or Chromium.
+**Let your assistant do it.** Paste this to an assistant that can run commands:
+
+```text
+Install PinePaper for me. Follow https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md and send me the test film.
+```
+
+**Or do it yourself.** You need [Node](https://nodejs.org) 22.13 or newer and Chrome, Edge, Brave or Chromium.
 
 **Claude Desktop:** download [pinepaper-mcp-server.mcpb](https://github.com/pinepaper/mcp-server/releases/latest/download/pinepaper-mcp-server.mcpb) and open it.
 
@@ -158,7 +166,32 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-`npx -y @pinepaper.studio/mcp-server setup cursor` prints the settings for your client; `claude-desktop`, `claude-code`, `vscode` and `codex` work too. No Chrome-family browser on the machine? Use `puppeteer` in place of `puppeteer-core`, and it downloads one. More ways to install are in the [reference](docs/REFERENCE.md#install-options).
+`npx -y @pinepaper.studio/mcp-server setup cursor` prints the settings for your client; `claude-desktop`, `claude-code`, `vscode` and `codex` work too. No browser on the machine? Install one first: on Debian `apt-get install -y chromium`, on Ubuntu `npx -y playwright install --with-deps chromium`. More ways to install are in the [reference](docs/REFERENCE.md#install-options).
+
+## Command line
+
+Everything the assistant can do also works from a terminal, with no MCP client. Install it once:
+
+```bash
+npm install -g @pinepaper.studio/mcp-server puppeteer-core
+```
+
+Or put `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` in front of any command below.
+
+| Command | What it does |
+|---|---|
+| `pinepaper-mcp doctor --launch` | Checks Node, the browser, the Studio and the export folder, starts the browser, and says what to fix |
+| `pinepaper-mcp browser verify` | Starts the browser and says whether video and 3D will work |
+| `pinepaper-mcp setup cursor` | Prints the settings for your client: `claude-desktop`, `claude-code`, `cursor`, `vscode`, `codex` |
+| `pinepaper-mcp call pinepaper_draw '{"width":1280,"height":720,"duration":5,"output":"film.mp4"}'` | Films `scene.js` from the export folder. `call` runs any tool by its name |
+| `pinepaper-mcp tools search chart` | Finds tools; `tools show <name>` prints what one takes |
+| `pinepaper-mcp docs --list` | Lists the built-in guides; `docs <name>` prints one |
+| `pinepaper-mcp init my-video` | Starts a project from a template |
+| `pinepaper-mcp preview my-video --watch` | Opens it in a window that follows your changes |
+| `pinepaper-mcp check my-video` | Looks for mistakes before you render |
+| `pinepaper-mcp render my-video -f mp4 -o final.mp4` | Makes the MP4, WebM, GIF, SVG, PNG or PDF |
+
+Add `--json` for output a script can read, and `--help` for every option. The rest, such as `snapshot`, `benchmark` and `browser daemon`, is in the [command reference](docs/REFERENCE.md#cli-commands).
 
 ## First prompts
 
@@ -197,7 +230,7 @@ The main thing it needs is a current browser. When your computer can't do someth
 To check before you begin:
 
 ```bash
-npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp browser verify
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch
 ```
 
 Allow about 1 GB of memory while a film is being made.
@@ -222,6 +255,8 @@ PinePaper itself costs nothing to use locally. Your AI assistant uses its own to
 
 ## Safety
 
+**What it connects to:** npm for the package, `pinepaper.studio` for the page that makes the film in your browser, and Google Fonts when a drawing names a font. Nothing else is needed. [The full list](docs/AGENT_INSTALL.md#which-addresses-it-contacts) says what each address is for and what you can refuse.
+
 Drawings your assistant writes run in a sealed part of the browser, with no network, no files and no access to the Studio page. Two wider abilities are off until you turn them on yourself: running other JavaScript the assistant writes (`PINEPAPER_ALLOW_CODE=1`) and reading files from your disk (`PINEPAPER_ALLOW_LOCAL_FILES=1`). An assistant can't turn them on. Some security scanners flag this package because it runs generated code; [what it runs, and where](docs/REFERENCE.md#security-yes-it-executes-code) is written down. Report a vulnerability as [SECURITY.md](SECURITY.md) describes.
 
 FFmpeg is optional. The MCP server does not include it, and PinePaper does not
@@ -229,7 +264,7 @@ provide an FFmpeg build. [When you might want your own](docs/REFERENCE.md#ffmpeg
 
 ## If something goes wrong
 
-- **"Browser could not start", or nothing is made:** run the `browser verify` command above. It names what is missing.
+- **"Browser could not start", or nothing is made:** run the `doctor --launch` command above. It names what is missing.
 - **"Connection closed" as soon as it starts:** run the install command from a folder other than a copy of this repository. Inside it, `npx` looks for the package in that folder.
 - **Text in the wrong font:** the reply names any font it couldn't find. Ask for another one.
 - **Anything else:** [open an issue](https://github.com/pinepaper/mcp-server/issues) with your request and the reply, or write to support@pinepaper.studio.

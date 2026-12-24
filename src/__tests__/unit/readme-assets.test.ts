@@ -75,7 +75,7 @@ describe('README images', () => {
 
   it('every example it fetches from the repository is there, with the drawing that made it', () => {
     const text = readFileSync(join(ROOT, 'README.md'), 'utf-8');
-    const gifs = [...text.matchAll(/raw\.githubusercontent\.com\/pinepaper\/mcp-server\/main\/([^"\s)]+)/g)].map((m) => m[1]!);
+    const gifs = [...text.matchAll(/raw\.githubusercontent\.com\/pinepaper\/mcp-server\/main\/(docs\/examples\/[^"\s)]+)/g)].map((m) => m[1]!);
     expect(gifs.length).toBeGreaterThan(3);
     for (const g of gifs) {
       expect(existsSync(join(ROOT, g)), g).toBe(true);

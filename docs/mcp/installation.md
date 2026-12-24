@@ -4,16 +4,18 @@ Install the PinePaper MCP Server to create animated graphics with AI assistants 
 
 [![npm version](https://badge.fury.io/js/%40pinepaper.studio%2Fmcp-server.svg)](https://www.npmjs.com/package/@pinepaper.studio/mcp-server)
 
+**Installing for someone, as an AI agent?** Follow [the agent steps](../AGENT_INSTALL.md).
+
 ## Quick Start
 
 ### 1. Install
 
 ```bash
 # Using npm
-npm install -g @pinepaper.studio/mcp-server
+npm install -g @pinepaper.studio/mcp-server puppeteer-core
 
 # Using npx (no installation required)
-npx @pinepaper.studio/mcp-server
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp
 ```
 
 ### 2. Configure Claude Desktop
@@ -29,7 +31,7 @@ Add to your `claude_desktop_config.json`:
   "mcpServers": {
     "pinepaper": {
       "command": "npx",
-      "args": ["-y", "@pinepaper.studio/mcp-server"]
+      "args": ["-y", "-p", "puppeteer-core", "-p", "@pinepaper.studio/mcp-server", "pinepaper-mcp"]
     }
   }
 }
@@ -55,7 +57,7 @@ Try these prompts in Claude Desktop:
 For frequent use, install globally:
 
 ```bash
-npm install -g @pinepaper.studio/mcp-server
+npm install -g @pinepaper.studio/mcp-server puppeteer-core
 ```
 
 Then use in config:
@@ -145,7 +147,7 @@ See [Tools Specification](mcp/tools-spec.md) for detailed documentation.
 
 With enforced agent mode (v1.5.0+), the browser connects automatically on the first tool call. If you see connection errors:
 
-1. Ensure Puppeteer is installed correctly (`npm install puppeteer`)
+1. Run `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --launch`: it says what is missing
 2. Check server logs for browser launch errors
 3. Verify network access to https://pinepaper.studio
 
