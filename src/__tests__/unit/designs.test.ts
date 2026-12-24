@@ -129,6 +129,13 @@ describe('a brand in a drawing', () => {
     expect(usesBrand("const brand = '#fff'; function draw(ctx) { x(brand); }")).toBe(false);
     expect(usesBrand('function draw(ctx) { x(my.brand); }')).toBe(false);
   });
+  it('reads past comments in linear time', () => {
+    expect(usesBrand('/* brand */ function draw() {} // brand')).toBe(false);
+    expect(usesBrand('/* a */ x(brand.name); /* b */')).toBe(true);
+    const t0 = performance.now();
+    for (const long of ['/*' + 'a/*'.repeat(100_000), '//\n/**/'.repeat(50_000)]) expect(usesBrand(long)).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
   it('is kept with the drawing, so a film changed later has the same one', () => {
     const brand = brandOf({ name: 'Oak', colors: { primary: '#2f855a' } })!;
     expect(madeAs(keptText('function draw() {}', { width: 9, height: 9, duration: 1, fps: 30, brand }))).toEqual({ width: 9, height: 9, duration: 1, fps: 30, brand });
