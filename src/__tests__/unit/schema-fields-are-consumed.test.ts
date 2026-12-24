@@ -121,6 +121,8 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
   StickInputSchema: ['trouser', 'withHair', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
+  // The spec goes to the engine whole, and its instance painter reads this one.
+  InstancesInputSchema: ['colorMode'],
   WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels', 'labelColor'],
   GlobeEnableInputSchema: ['momentum', 'showOcean'],
   TourItemInputSchema: ['dwell'],

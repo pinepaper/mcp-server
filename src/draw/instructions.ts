@@ -13,7 +13,7 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
  * and the export keep the starter set's text (tools/lane.ts), after a first line that says when to use them.
  */
 export const DRAW_EDIT_WHEN = {
-  pinepaper_agent_batch_execute: 'For something the person will keep changing (an editable title, layout or scene), or an animated SVG: builds it from separate, named items. A finished film or picture: pinepaper_draw. ',
+  pinepaper_agent_batch_execute: 'For something the person will keep changing (an editable title, layout or scene), or an animated SVG: builds it from separate, named items. Draw a person, an animal or an object yourself: a path per part (pathData with curves), each named, then a group op. A finished film or picture: pinepaper_draw. ',
   pinepaper_agent_export: 'Writes what pinepaper_agent_batch_execute built. ',
 } as const;
 export const DRAW_SAVE_SCENE = {

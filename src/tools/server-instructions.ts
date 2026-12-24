@@ -13,14 +13,14 @@ import { DIRECT_INSTRUCTIONS, EDIT_INSTRUCTIONS, LANE_INSTRUCTIONS, STARTER_INST
 import { drawInstructions } from '../draw/instructions.js';
 import type { ToolkitProfile } from './toolkits.js';
 
-const GENERAL_INSTRUCTIONS = `PinePaper Studio is a canvas animation engine. CRITICAL: for any visual the user asks for (animation, video, graphic, poster, diagram), use these tools. Do NOT write an HTML page, React component or CSS animation instead. If a tool or export fails, report the error; do NOT fall back to HTML.
+const GENERAL_INSTRUCTIONS = `PinePaper Studio makes what the user wants to see. Use these tools, NOT an HTML page, React component or CSS animation. If one fails, report the error.
 
-WORKFLOW (always follow this):
-1. pinepaper_agent_start_job: sets up the canvas (canvasPreset for size)
-2. The craft tool(s) below that fit the brief, then pinepaper_agent_batch_execute for the rest
-3. pinepaper_agent_end_job: a screenshot to show the user
-4. pinepaper_agent_export: MP4, GIF, PNG, SVG or PDF
-A tool that is not listed: pinepaper_set_toolkit {load: ["map"]} (a group or a tool name). Workflows: skill://<name>/SKILL.md. Only shapes, text, keyframes and relations: PINEPAPER_TOOLKIT=lane is smaller.
+A FILM, PICTURE OR PAGE TO PRINT: pinepaper_draw (canvas code in, file out). Not listed: pinepaper_set_toolkit {load: ["pinepaper_draw"]}.
+A SCENE TO KEEP EDITING, or an animated SVG:
+1. Only if a craft tool below fits: pinepaper_agent_start_job {canvasPreset}, then that tool.
+2. pinepaper_agent_batch_execute, ONE call for the rest, with export (or pinepaper_agent_export: MP4, GIF, PNG, SVG, PDF). Draw people, animals and objects yourself: named path parts, then a group op. An SVG import is for artwork the user has.
+3. Look once, at the end. Fix all in one more call, else stop.
+Other tools: pinepaper_set_toolkit {load: ["map"]}. Guide: pinepaper://docs/getting-started. Fewer tools: PINEPAPER_TOOLKIT=lane.
 
 ${CHOOSE_THE_DOOR}`;
 

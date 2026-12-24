@@ -5,7 +5,8 @@
 
 import { readFileSync } from '../../utils/fs.js';
 import { join } from 'node:path';
-import { RESOURCE_CONTENTS, RESOURCES } from '../../index.js';
+import { RESOURCES } from '../../index.js';
+import { MOVED_GUIDES, readGuide } from '../../guides/index.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { boolFlag, suggestCommand } from '../args.js';
 import { emitJson, PACKAGE_ROOT } from '../output.js';
@@ -88,28 +89,6 @@ function buildCatalog(): DocEntry[] {
       webUrl: kind === 'readme' ? 'https://github.com/pinepaper/mcp-server#readme' : 'https://pinepaper.studio/docs',
     });
   }
-  for (const uri of Object.keys(RESOURCE_CONTENTS)) {
-    const slug = slugFromUri(uri);
-    if (!bySlug.has(slug)) {
-      const kind: DocEntry['kind'] = uri.startsWith('pinepaper://examples/') ? 'example' : 'guide';
-      bySlug.set(slug, {
-        slug,
-        uri,
-        kind,
-        title: slug,
-        description: `Built-in ${kind}: ${slug}`,
-        webUrl: 'https://pinepaper.studio/docs',
-      });
-    }
-  }
-  bySlug.set(DRAW_SLUG, {
-    slug: DRAW_SLUG,
-    uri: 'pinepaper://docs/draw',
-    kind: 'guide',
-    title: 'Drawing guide',
-    description: 'How to write scene.js for pinepaper_draw: films, pictures and pages to print, with every helper',
-    webUrl: 'https://github.com/pinepaper/mcp-server/blob/main/docs/AGENT_INSTALL.md',
-  });
   return [...bySlug.values()];
 }
 
@@ -124,7 +103,7 @@ function readTopicContent(entry: DocEntry): string {
     if (!file) throw new Error(`Unknown README locale: ${lang}`);
     return readFileSync(join(PACKAGE_ROOT, file), 'utf-8');
   }
-  const text = RESOURCE_CONTENTS[entry.uri];
+  const text = readGuide(entry.uri);
   if (!text) throw new Error(`No content found for ${entry.uri}`);
   return text;
 }
@@ -192,6 +171,13 @@ export const docsCommand: CliCommand = {
 
     const normalized = topic!.replace(/^pinepaper:\/\/(docs|examples)\//, '');
     const entry = catalog.find((d) => d.slug === normalized || d.slug.toLowerCase() === normalized.toLowerCase());
+    const movedTo = entry ? undefined : MOVED_GUIDES[`pinepaper://docs/${normalized}`] ?? MOVED_GUIDES[`pinepaper://examples/${normalized}`];
+    if (movedTo) {
+      const error = `The guide "${normalized}" is gone. Read this one instead: pinepaper-mcp docs ${slugFromUri(movedTo)}`;
+      if (parsed.json) emitJson('docs', { ok: false, error, suggestion: slugFromUri(movedTo) });
+      else console.error(error);
+      return 1;
+    }
     if (!entry) {
       const hint = suggestCommand(normalized, catalog.map((d) => d.slug));
       if (parsed.json) {

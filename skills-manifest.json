@@ -33,14 +33,14 @@
       "bytes": 1186
     },
     "pinepaper-diagrams-and-charts": {
-      "hash": "8a46a6ce0ce5ea55",
+      "hash": "eeb19bbc24da3edf",
       "files": 1,
-      "bytes": 1261
+      "bytes": 1295
     },
     "pinepaper-edm-stage": {
-      "hash": "57b5f04defc3fad3",
+      "hash": "efdda4332253134e",
       "files": 1,
-      "bytes": 1278
+      "bytes": 1307
     },
     "pinepaper-generative-craft-and-p5": {
       "hash": "d252dee0ea9433a7",
@@ -58,9 +58,9 @@
       "bytes": 1149
     },
     "pinepaper-masks-and-image-compositing": {
-      "hash": "f2325673cd4f0594",
+      "hash": "e99bc4eb807b5831",
       "files": 1,
-      "bytes": 1242
+      "bytes": 1237
     },
     "pinepaper-math-and-scientific-visuals": {
       "hash": "fc2946a3d10a13b3",
@@ -88,9 +88,9 @@
       "bytes": 1737
     },
     "pinepaper-typography-and-letter-collage": {
-      "hash": "5c5bdf9118004f81",
+      "hash": "877bc38c0561c01c",
       "files": 1,
-      "bytes": 1266
+      "bytes": 1268
     }
   }
 }

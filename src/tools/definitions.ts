@@ -107,179 +107,82 @@ export const CHOOSE_THE_DOOR = buildDoorBlock();
 /** The tools the door table sends a model to (the core profile's `craft` seed is held equal to this). */
 export const DOOR_TOOLS: readonly string[] = [...new Set(DOORS.flatMap((d) => d.doors.map((x) => x.tool).filter((t): t is string => !!t)))];
 
-export const AI_AGENT_GUIDE = `⚠️ You are connected to PinePaper Studio via MCP tools. ALWAYS use these tools to create visual content.
-NEVER create standalone HTML pages, React components, or web apps as a substitute. Do NOT use frontend design skills or CSS-only animations instead of PinePaper.
-PinePaper tools ARE the implementation — they generate Paper.js/JavaScript code that runs on the canvas and produce Canvas 2D, SVG, MP4, GIF, PNG exports.
-If a tool fails, report the error — do NOT fall back to generating HTML pages.
+export const AI_AGENT_GUIDE = `You are connected to PinePaper Studio. For anything the person wants to SEE (a film, a picture, a diagram, a page to print), these tools make it. Do not hand over an HTML page, a React component or a CSS animation in their place, and if a tool fails, say so.
+That rule is about SUBSTITUTION, not about formats: \`pinepaper_export_widget_html\` exports a scene as a self-contained web page, \`pinepaper_export_widget\` as an embeddable widget, and \`pinepaper_execute_custom_code\` runs your own Paper.js on the canvas where the host allows it.
 
-THE DOORS THAT ARE OPEN, because four lines of prohibition above this one will otherwise read as a ban on the capability rather than on the substitution:
-- HTML IS a supported output. \`pinepaper_export_widget_html\` exports the scene as a self-contained HTML page, and \`pinepaper_export_widget\` as an embeddable widget. Asked for a web page or an embed, build the scene with tools and export it — that is the intended path, not a workaround.
-- CODE IS a supported input. \`pinepaper_execute_custom_code\` runs Paper.js against the live canvas, and \`pinepaper_execute_generator\` runs a named generator. Reach for them when no tool fits; they are part of the surface, not an escape from it.
-- The rule above is about SUBSTITUTION — writing a CSS animation instead of calling a tool. It is not a rule against the formats themselves, and a model that reads it as one will refuse work this server can do.
-The generated code is shown in tool responses and can be copied into PinePaper's Code Console.
+─── CHOOSE BY WHAT THE PERSON WILL DO WITH IT ───
+
+A FILM, A PICTURE OR A PAGE TO PRINT → pinepaper_draw. You write canvas code, one call makes the file. How: pinepaper://docs/draw. Not in your tool list: pinepaper_set_toolkit {load: ["pinepaper_draw"]}.
+
+A SCENE THEY WILL KEEP EDITING, OR AN ANIMATED SVG → separate, named items on the canvas. The rest of this guide is about that.
 
 ${CHOOSE_THE_DOOR}
 
-THE AGENT LANE — when the job is a scene of shapes, text, keyframes and relations exported to a file (a data animation, a title card, a motion test), and no craft tool above is wanted: PINEPAPER_TOOLKIT=lane (or pinepaper_set_toolkit {toolkit: "lane"}) serves nine tools — pinepaper_agent_batch_execute, pinepaper_keyframe_animate, pinepaper_pattern, pinepaper_agent_export, pinepaper_lint_scene, pinepaper_event (timed and clicked events), pinepaper_clear_canvas (start over), pinepaper_register_custom_relation (a motion of your own), and pinepaper_set_toolkit {load} to add a tool group or a skill's tools — whose descriptions carry the rules that otherwise cost a failed build (the keyframe shape, an item's words and look inside properties, position is the centre). The whole contract is under 10k tokens. PINEPAPER_TOOLKIT=starter serves its first five, for a first scene. PINEPAPER_TOOLKIT=direct serves the leanest 2-tool surface (batch_execute + agent_export) under 1k tokens. For characters, styled scenes, maps, diagrams and sound, load their tools onto the lane (pinepaper_set_toolkit {load}) or use the full surface.
+─── WORKFLOW FOR AN EDITABLE SCENE ───
 
-WORKFLOW — Create → Validate → Iterate:
+1. Only when a craft tool above fits the brief: pinepaper_agent_start_job (canvasPreset) clears and sizes the canvas, then call the craft tool.
+2. pinepaper_agent_batch_execute, ONE call for the rest: canvas size, background, items, motion, and the export. With no craft tool, start it with clearCanvas: true. After one, leave clearCanvas out: it would erase its work.
+3. Look at the result ONCE, at the end: the export's contact sheet, or pinepaper_agent_end_job. Something wrong: fix all of it in one more call. Else stop.
+4. To hand over something editable: pinepaper_export_scene {full: true, name}. The person opens the file in PinePaper Studio.
 
-1. pinepaper_agent_start_job (clearCanvas: true, canvasPreset)
-2. The craft tool(s) above that fit the brief, each called once.
-   Then pinepaper_agent_batch_execute — ONE call for the glue:
-     set_canvas_size → set_background → create items → keyframe_animate / animate → relation → apply_mask → apply_effect → play_timeline
-3. pinepaper_agent_end_job — returns screenshot
-4. Show screenshot to user for validation
-5. If user wants changes → modify specific items or start a new job
+Every call acts on the live canvas at once. Sending the same batch twice makes every item twice: change items with modify and delete, or start again with clearCanvas: true.
 
-⚠️ CRITICAL — Every operation is LIVE on the canvas:
-Every create, animate, relation, or generator call IMMEDIATELY executes on the connected browser canvas.
-Calling the same operation twice creates DUPLICATE elements. There is no "preview" — it's all live.
-If you restart the pipeline or re-call batch_execute, you DOUBLE every item on the canvas.
-To fix mistakes: use modify/delete operations, or start a NEW job with clearCanvas: true.
+─── DRAW IT YOURSELF ───
 
-RULES:
-- NEVER restart the pipeline — one start_job, one batch_execute, one end_job; the craft tools go between them
-- Primitive operations go in the ONE batch_execute — canvas, background, items, animation, masks, effects, playback
-- EXCEPTION: Diagrams (flowcharts, UML) use pinepaper_create_diagram_shape + pinepaper_connect, NOT batch_execute
-- A generator is a BACKDROP: under a composed scene it adds texture; on its own it is the stock look. Prefer a styled scene, a drawn world or a real photo for the ground of a piece
-- Use "$0", "$1" to reference the items a batch makes, in op order (create and group ops are numbered)
+People, animals, vehicles, buildings, products: DRAW THEM. One path item per part (pathData with C and Q curves), each part named, then a "group" op. Later items are drawn over earlier ones. Circles and rectangles alone look like a placeholder. A whole animal, ready to run: pinepaper://docs/getting-started
 
-─── BATCH OPERATIONS (${AgentBatchOperationTypeSchema.options.length} types, in order) ───
+An SVG is for artwork the person already has (their logo): pinepaper_import_svg. For a stock icon they ask for: pinepaper_search_assets, then pinepaper_import_asset. An imported SVG is ONE item; pinepaper_group {action: "break_apart"} splits it into parts.
 
-CANVAS:  set_canvas_size (width/height or preset) → set_background (color) → execute_generator (procedural art)
-ITEMS:   create (itemType, position, properties) → modify (itemId, properties) → delete (itemId) → group (itemIds → one entity)
-ANIMATE: animate (loop presets) → keyframe_animate (timed reveals) → timeline (GSAP-JSON tracks) → pattern (phase_wave/stagger/ring/orbit) → relation (behavioral links)
-EFFECTS: apply_mask (reveal animations) → apply_effect (sparkle/blast/bubbles/fireflies/trail...)
-PLAY:    play_timeline (start playback)
+Photos: pinepaper_import_image. pinepaper_detect_objects finds what is in one (asNodes: true gives items a relation can hold on to: a hat that follows a head), pinepaper_extract_object cuts one thing out.
 
-─── GENERATORS (procedural backdrops — under a scene, not as one) ───
+COMPOSITE OBJECTS: group the parts of ONE object (a car: body, wheels, windows). Ungrouped, dragging the car moves only the piece that was grabbed. Refer to items made in the same batch by name, or as "$0", "$1" in the order they were made. Do not group a whole scene whose things move separately. Grouping can be undone: pinepaper_group {action: "ungroup"}.
 
-Generators fill the canvas with procedural art: richer than a flat colour as a backdrop, but not a composition by themselves.
-Choose based on mood:
-  Dreamy/soft:  drawBokeh, drawGradientMesh, drawOrganicFlow
-  Techy/modern: drawCircuit, drawGrid, drawWindField
-  Nature/warm:  drawSunsetScene, drawSunburst, drawWaves
-  Abstract:     drawGeometricAbstract, drawFluidFlow, drawNoiseTexture
-  Decorative:   drawPattern, drawStackedCircles
+─── BATCH OPERATIONS ───
 
-Generators paint the canvas WITHOUT fully registering what they paint — by
-design, so a large procedural field does not cost memory per path. How much is
-registered varies by generator: drawSunsetScene registers 6 of its 27 objects,
-drawSunburst 1 of 18, drawPattern none of 15. So get_items, modify and the
-ontology see a partial view or nothing at all after one runs. Ask
-app.config.currentBackgroundGenerator and generatorParams for what actually
-ran. To go beyond the parameters, write your own generator function — see
-pinepaper_execute_generator.
+Canvas:  set_canvas_size (width and height, or preset), set_background, execute_generator
+Items:   create, modify, delete, group, import_image, import_svg
+Motion:  keyframe_animate (set times), relation (a behaviour that lasts), animate (a loop: pulse, bounce, swing…), pattern and stagger (many items), timeline
+Look:    apply_mask (uncover), apply_effect (glow, sparkle, confetti…), add_filter
 
-Writing your own also hands you the registration decision, which is what makes
-a thing EDITABLE. app.registerItem(item, type, props) gives an item a registry
-id: the user can select it and change its colour, and tools can modify,
-animate, keyframe and relate it. Without that it is pixels — it exports the
-same and can never be touched again. Register what a person might want to
-change; leave the dense decorative bulk unregistered.
+Items: text, path, circle, rectangle, ellipse, triangle, polygon, star, line, arc, arrow, heart and more. A shader item (water, liquid metal) or a field item (one formula, many marks) is drawn per frame.
+One item can have a loop, keyframes, a relation and a mask at once.
 
-─── ITEMS ───
-
-Shapes: circle, rectangle, star, ellipse, triangle, polygon, line, arc, path, pentagon, hexagon, diamond, arrow, heart
-Surfaces (render-time, evaluated per pixel — not shapes): shader, field
-  shader: a lit surface — water, pond, lake, ocean, liquid, liquid_metal, heatmap, gem_smoke. Set behind:true to put it UNDER the art, which is what scenery wants.
-  field:  one expression, many marks — xExpr/yExpr/count, re-evaluated every frame against t.
-  Both draw in the studio (live, stills, every export) and in a cloud render.
-Text: text (content, fontSize, fontFamily, color, fontWeight)
-  Dynamic text: set contentType on text items → clock (live time), timer (elapsed), countdown (from N seconds), stopwatch (pauseable)
-All items: opacity, shadowColor, shadowBlur, blendMode, strokeColor, strokeWidth
-
-SVG imports for recognizable objects (planes, cars, animals, buildings):
-  pinepaper_search_assets → pinepaper_import_asset (open SVG icon repositories)
-  An imported SVG is ONE opaque item. To move/recolor its parts (a wheel, a window), pinepaper_group action:"break_apart" splits it into individually movable, re-grouped sub-parts.
-
-Photos / raster images (on-device, no upload):
-  pinepaper_detect_objects — find objects (labeled boxes), or asNodes:true to promote each to an image-anchored design NODE (pp:Detected*) you can bind a shape to with a relation (relational compositing — e.g. a hat that follows a detected person as the photo moves).
-  pinepaper_extract_object — crop the best-matching object (label: "cat") out of a photo into its own item.
-
-⚠️ COMPOSITE OBJECTS — GROUP THE PARTS:
-  When the user asks for ONE specific named object built from multiple primitives — a car (body + wheels + windows), a robot, a house, a tree, a snowman, a character — the pieces are INDEPENDENT until grouped. Without grouping, dragging the "car" only moves the piece grabbed; the wheels stay behind, and it can't be moved/animated as one thing.
-  → After creating the parts, add a "group" op listing them (reference batch-created parts as "$0","$1",…). This is the default for any nameable object. Grouping is non-destructive — the user can ungroup anytime (pinepaper_group action:"ungroup"), so grouping is always the safe choice.
-  → Do NOT group a whole scene/infographic whose elements move independently — only group the parts that form ONE object. A scene may contain several groups (e.g. two separate cars).
-
-⚠️ MOVE vs ANIMATE — pick the tool from the user's intent:
-  • Reposition (no time, no path): "put X at (x',y')", "move X to the corner" → modify { x, y }. A single, instant position change — NOT an animation.
-  • Animated A→B move ("animate X moving to (x',y')", "slide it over 2s", "have it drift to the corner") → keyframe_animate with two keyframes: [{time:0, properties:{x,y}}, {time:T, properties:{x',y'}}]. Use this when the user wants the motion itself to be visible.
-  • Follow a multi-point PATH (the user lists several coordinates, or "make X follow this path / trace these points (x1,y1),(x2,y2),…") → relation moves_along_path with params.path = [{x,y},…] (speed, closed, easing optional). One coordinate list = one path-follow, not N separate moves.
-  When the request is ambiguous between a static move and an animated one, a one-shot reposition is the literal reading; only animate if motion/timing/path is implied.
-
-─── ANIMATION (all in batch) ───
-
-Loop presets (animate): bounce, breathe, fade, glow, jelly, path, pulse, rotate, scrollDown, scrollLeft, scrollRight, scrollUp, shake, slideLeftRight, slideUpDown, swing, typewriter, wobble
-Keyframe (keyframe_animate): [{time, properties, easing}] → opacity, scale, scaleX, scaleY, x, y, rotation, fillColor, strokeColor, fontSize
-Relations (relation): orbits, follows, attached_to, points_at, mirrors, parallax, wave_through, morphs_to, group_morphs_to, moves_along_path, is_midpoint_of, is_circumcenter_of, construction_reveal (+ geometric constraints & more in batch_execute schema)
-Masks (apply_mask): wipeLeft, wipeRight, wipeUp, wipeDown, iris, irisOut, star, heart, curtainHorizontal, curtainVertical, cinematic, diagonalWipe, revealUp, revealDown
-Effects (apply_effect): sparkle, blast
-
-Composability: one item can have loop + keyframe + relation + mask simultaneously.
-
-Timing templates (stagger reveals across duration):
-  5s:  bg 0s → elements 1-2s → text 2.5-3.5s → final 4-5s
-  10s: bg 0-1s → elements 1-4s → main 4-7s → details 7-9s → finale 9-10s
+MOVE vs ANIMATE:
+- "Put X at (x, y)", "move X to the corner" → modify {x, y}: at once, no motion.
+- "Slide it over 2 s", "have it drift to the corner" → keyframe_animate with two keyframes. Setting animationType to "keyframe" without keyframes moves nothing.
+- "Follow these points" → one moves_along_path relation with path: [[x, y], …].
+- "The moon orbits the earth", "the label follows the car", a bob or a sway → a relation (orbits, attached_to, time_expression): one line, and it still holds when the other thing moves.
 
 ─── VISUAL COMPOSITION ───
 
-Layer order: background → large shapes (low opacity) → main subjects → text on top
-Color: dark bg (#0f172a) + bright accents (#f472b6, #818cf8, #fbbf24)
-Scale: main subject 40-60% of canvas, supporting elements smaller
-Spacing: distribute across canvas with breathing room, don't cluster
+- Subject first, large: about half of the canvas. Then what it stands on. Then what is behind it, if the piece needs that.
+- Colours come from the subject and the brief: three strong ones, with clear contrast between text and what is under it.
+- Keep everything 5% in from the edge. Set the canvas size in the call and place things for that size.
+- Lines of text: each has its own y, at least 1.4 × the font size apart, and clear of everything that moves.
+- One look carries the piece. No sparkles, rays or grain without a reason.
 
-⚠️ SIZING — All positions and sizes MUST fit within the canvas:
-  Default canvas is 800x600. For infographics/social media, SET A PRESET FIRST.
-  start_job returns canvasSize — use it to calculate positions.
-  Keep all items within 5%-95% of canvas width/height (leave margins).
-  Font sizes relative to canvas: titles ≤ 5% of canvas width, body ≤ 3%.
-  Example for 1080x1080: title fontSize ≤ 54, body ≤ 32, positions 54-1026.
-  Example for 800x600: title fontSize ≤ 40, body ≤ 24, positions 40-760.
+─── GENERATORS ───
 
-⚠️ TEXT OVERLAP — NEVER place multiple text items at the same position:
-  Each text item MUST have a unique Y position. Stack vertically with spacing ≥ fontSize × 1.4.
-  For N words stacked vertically: startY = centerY - (N-1) × spacing / 2, then increment Y by spacing.
-  Example for 5 words at fontSize 48 on 800x600: spacing=67, startY=166, positions: 166, 233, 300, 367, 434.
+A generator is a BACKDROP under a subject; on its own it is the stock look. A plain colour is often better. Soft: drawGradientMesh, drawBokeh, drawOrganicFlow. Technical: drawGrid, drawCircuit. Natural: drawSunsetScene, drawWaves. Exact pages: drawMaze, drawWordSearch, drawTracingSheet.
+Most of what a generator paints is not registered as items, so it cannot be picked or changed afterwards: run it again with other params.
 
-─── DIAGRAMS (flowcharts, UML — do NOT use batch_execute) ───
+─── TOOLS OF THEIR OWN (not batch operations) ───
 
-Diagrams use their own tools, not batch_execute:
-  pinepaper_create_diagram_shape → pinepaper_connect → pinepaper_auto_layout
-Shapes: process (rect), decision (diamond), terminal (rounded), data, document, database, cloud, server
-Workflow: create shapes with positions → connect with arrows → optional auto_layout
-See pinepaper://docs/diagrams for full examples.
+Load a group with pinepaper_set_toolkit {load: ["map"]}. Guides: pinepaper://docs/{map-tools,diagrams,masks,generators,effects-and-filters,fonts,custom-paths,relations}
+- Diagrams: pinepaper_import_mermaid makes shapes, arrows and layout from a few lines of text. To place shapes yourself: pinepaper_create_diagram_shape, pinepaper_connect, pinepaper_auto_layout.
+- Maps: pinepaper_map, pinepaper_map_regions, pinepaper_globe
+- Charts: pinepaper_create_chart
+- Bending and squashing: pinepaper_deform. Game sprites: pinepaper_sprite_sheet
+- Gravity and collisions: pinepaper_physics. Reacting to the pointer: pinepaper_interaction
+- Rulers and snapping: pinepaper_measurement
 
-─── STANDALONE TOOLS (not batch — call directly) ───
-
-Deformation: pinepaper_deform — vertex-level presets (fold, squeeze, twist, ripple, wave, breathe, wobble...)
-  Phase-driven animation: sin, blink, pingpong, elastic, heartbeat, stepped
-  Use for organic motion that keyframes can't achieve.
-
-Sprite Sheets: pinepaper_sprite_sheet — generate from skeleton poses, play, export (PNG + atlas)
-  For character animation and game sprite pipelines.
-
-Interaction: pinepaper_interaction — continuous physics behaviors (repel, attract, follow, orbit, slingshot)
-  For interactive storytelling, quizzes, games. trigger_action for state changes (incrementScore, navigate, showFeedback).
-
-Data Viz: pinepaper_create_chart — create/update/reconfigure/remove charts (bar, line, scatter, area)
-  Pass data as array of objects + options. Auto-animated with expression-driven oscillation.
-
-Magic: pinepaper_magic — ontology-aware auto-animation + style remix
-  One-click animate (mood: calm/professional/energetic/dramatic/whimsical) or remix (cycle colors/fonts).
-
-Physics: pinepaper_physics — rigid body simulation (init, add_body, apply_force, create_joint)
-  For interactive simulations, gravity, collisions. Based on Box2D/Planck.js.
-
-Measurement: pinepaper_measurement — rulers, grid, snap-to-grid, get item dimensions
-  For precise layouts and alignment.
+Fewer tools, for a scene of shapes, text, keyframes and relations alone: pinepaper_set_toolkit {toolkit: "lane"}, or start the server with PINEPAPER_TOOLKIT=lane.
 
 ─── CANVAS & EXPORT ───
 
-Canvas presets (pinepaper_set_canvas_size preset): instagram-post (1080x1080), instagram-story (1080x1920), tiktok (1080x1920), youtube-thumbnail (1280x720), full-hd-1080p (1920x1080), twitter-post (1200x675). Platform names (instagram, youtube) are agent_export's, not canvas presets.
-Export: pinepaper_agent_export (SVG/PNG/GIF/MP4/WebM/PDF, plus WAV for the soundtrack alone), pinepaper_export_svg
-Widget: pinepaper_export_widget (pp:PinePaper ontology JSON), pinepaper_export_widget_html (self-contained HTML with tree-shaken runtime)`;
+Presets: instagram-post (1080x1080), instagram-story and tiktok (1080x1920), youtube-thumbnail (1280x720), full-hd-1080p (1920x1080), twitter-post (1200x675). Platform names (instagram, youtube) belong to pinepaper_agent_export, not to the canvas.
+pinepaper_agent_export: MP4, GIF, WebM, SVG, PNG, PDF, or WAV for the sound alone. "sheet" shows several moments in one picture.
+`;
 
 /*
  * The AI_AGENT_GUIDE constant above is included as a comment in verbose/compact modes
@@ -475,16 +378,15 @@ IMPORTANT:
 - A closed shape with a strokeColor and no fill (fillColor, color) is an OUTLINE; name a fillColor to fill it.
 - If there's a welcome template on the canvas, use pinepaper_clear_canvas first
 - Position defaults to canvas center (400, 300). Use position: {x, y} or [x, y] (both forms accepted) to place elsewhere. Position is the item's bounding-box CENTRE, not its top-left corner.
-- ROTATION is a property, at creation: properties: { rotation: 45 } — degrees, clockwise, about the item's own centre. It does not need a second call, and pinepaper_update_item takes the same property afterwards; keyframe_animate and the driven_by relation both animate it. A radial figure — a sunburst of thin triangles, a clock face, a compass rose — is N creates at rotation: i * (360/N), which is what pinepaper_agent_batch_execute is for. Nothing here needs to be faked with arcs or chevrons.
+- ROTATION is a property, at creation: properties: { rotation: 45 } — degrees, clockwise, about the item's own centre. It does not need a second call, and pinepaper_modify_item takes the same property afterwards; keyframe_animate and the driven_by relation both animate it. A radial figure — a sunburst of thin triangles, a clock face, a compass rose — is N creates at rotation: i * (360/N), which is what pinepaper_agent_batch_execute is for. Nothing here needs to be faked with arcs or chevrons.
   ⚠️ Rotation applies at create and in keyframes; it is BAKED INTO THE GEOMETRY, so reading item.rotation back returns 0. Verify by geometry or pixels, never by re-reading the property — a 12-ray sunburst has 12 visibly different rays that every report rotation 0, and checking the property is how you conclude a working feature does nothing.
 - DO NOT take screenshots after every create operation. Trust the API response - if it returns success, the item was created. Take ONE screenshot at the end to verify the final result.
 
-⚠️ COMPLEX CHARACTERS/ILLUSTRATIONS:
-For requests like "draw a witch", "draw a cat face", "draw a person", or any detailed characters:
-- These are VERY time-consuming to draw with paths (10-20+ operations per character)
-- Use pinepaper_import_svg instead - import pre-made SVG graphics
-- Or compose from simple shapes (circle for head, triangle for hat, etc.)
-- DO NOT attempt pixel-level character drawing with paths
+DRAWING A PERSON, AN ANIMAL OR AN OBJECT ("draw a witch", "a cat face", "a bus"):
+- Draw it yourself: one itemType "path" per part (pathData with C and Q curves), each part named, then group the parts. Ten to twenty parts make a good character.
+- Send them as one pinepaper_agent_batch_execute call, not one call per part. A worked example: pinepaper://docs/getting-started
+- Circles and rectangles alone look like a placeholder: use curves for the outline, plain shapes for eyes and wheels.
+- For a film, a picture or a page to print there is a shorter way: pinepaper://docs/draw
 
 ITEM TYPES:
 
@@ -1114,17 +1016,12 @@ SAMPLING: CMU records at 120fps. fps defaults to 15 because 120 poses per second
     description: `Import an SVG string or SVG from URL onto the canvas. Returns an itemId for the imported graphic.
 
 USE WHEN:
-- User requests complex illustrations (characters, icons, detailed graphics)
-- Importing pre-made SVG assets
-- Adding logos or vector graphics
-- User mentions SVG files or vector graphics
+- The person gives you an SVG, or a link to one: their logo, an icon, a drawing
+- An SVG file has to become part of the scene
+
+NOT FOR a character, an animal or an object you were asked to draw: draw it as named path items (pinepaper_agent_batch_execute), so every part stays editable.
 
 CHECK LINE-ART IMPORTS: fill="none" and stroke-dasharray have been measured to be lost on import — outline icons come in filled, dashed strokes come in solid. For line art, check the result with a screenshot; to fix it, set fillColor: null (and dashArray) on the imported paths with pinepaper_modify_item.
-
-⚠️ RECOMMENDED FOR COMPLEX CHARACTERS:
-Instead of drawing "a witch" or "a cat" with many path operations, use SVG import:
-1. Describe what you need and use a simple placeholder SVG
-2. Or import from a URL if the user provides one
 
 EXAMPLES:
 - Import a simple star SVG: svgString: '<svg viewBox="0 0 100 100"><polygon points="50,5 61,40 98,40 68,62 79,96 50,75 21,96 32,62 2,40 39,40" fill="#fbbf24"/></svg>'
@@ -1328,11 +1225,10 @@ EXAMPLES:
     description: `Search for free SVG assets from open repositories (Iconify, Font Awesome). The result's sources says how each repository answered (ok | timeout | error); one that is down does not hold up the others, and a search that names one repository fails if it is down.
 
 USE WHEN:
-- User wants icons, illustrations, or clipart
-- Need specific symbols (arrows, hearts, animals, rocket, etc.)
-- Want to avoid manual SVG creation
-- Building UI with standard icons
-- Need graphics that are too complex to draw with paths
+- The person asks for a stock icon or clip art
+- A screen or a diagram needs standard icons (search, cart, settings), or a brand's own mark
+
+NOT FOR a character, an animal or a scene you were asked to draw: draw it, as named path items (pinepaper_agent_batch_execute) or with pinepaper_draw.
 
 REPOSITORIES:
 - Iconify: 200,000+ icon sets (various licenses)
@@ -1354,7 +1250,6 @@ EXAMPLES:
 - "rocket icon" → Returns various rocket SVGs
 - "user avatar" → Returns user/profile icons
 - "arrow" → Returns arrow symbols in various styles
-- "cat" → Returns cat illustrations
 - "heart" → Returns heart shapes and icons
 
 PERFORMANCE:
@@ -7482,7 +7377,7 @@ EXAMPLES:
     description: `Load a map and import/export its config. Call action: "load" first.
 
 ACTIONS:
-- load           — { mapId: "usa"|"world"|"worldHighRes"|<custom>, projection?, center?: [lon, lat], options? } — center is the projection's centre; options.scale is the d3 projection scale, UNIT-LESS (hundreds: about 600 fills India on a 1080-tall canvas). center alone does not zoom
+- load           — { mapId: "usa"|"world"|"worldHighRes"|<custom>, projection?, center?: [lon, lat], options? } — center is the projection's centre; options.scale is the d3 projection scale, UNIT-LESS (hundreds: about 600 fills India on a 1080-tall canvas). center alone does not zoom. options.fitBounds: [[west, south], [east, north]] in degrees fills the canvas with that area (mercator, naturalEarth, equalEarth)
 - pan, zoom      — REFUSED: the map has no view transform, and a camera move would change only the studio view, which a canvas export ignores. For a moving frame, keyframe a camera animation and export with framing:"camera"
 - export_config  — {}
 - import_custom  — { url? | geoJson? (geojson accepted), options?: { projection?, fillColor? } }
@@ -10578,7 +10473,7 @@ Lookup:
 
 USE WHEN: You need full parameter docs, examples, or workflow guidance — especially in minimal verbosity mode where tool descriptions are short summaries.
 
-PREFER RESOURCES WHERE POSSIBLE: The full AI Agent Guide is also available via the MCP resources API at pinepaper://docs/agent-guide — clients that support resources should pull it that way rather than calling this tool. Per-domain references live at pinepaper://docs/{generators,relations,masks,diagrams,maps,effects-and-filters,fonts,custom-paths,paperjs-in-pinepaper,templates,customization,getting-started}. Use this tool when the client doesn't support resources or when you want a specific tool's verbose description.
+PREFER RESOURCES WHERE POSSIBLE: The full AI Agent Guide is also available via the MCP resources API at pinepaper://docs/agent-guide — clients that support resources should pull it that way rather than calling this tool. Per-domain references live at pinepaper://docs/{getting-started,draw,custom-paths,relations,map-tools,diagrams,masks,generators,effects-and-filters,fonts}. Use this tool when the client doesn't support resources or when you want a specific tool's verbose description.
 
 THE AGENT LANE: for a scene built from shapes, text, keyframes and relations and exported to a file, an eight-tool lane carries the whole contract in its descriptions (no guide, no lessons file), and lists pinepaper_set_toolkit to load more onto it: start the server with PINEPAPER_TOOLKIT=lane, or pinepaper_set_toolkit {toolkit: "lane"}.
 
