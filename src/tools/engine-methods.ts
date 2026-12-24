@@ -84,6 +84,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   'bringToFront',
   'buildSoundFromText',
   'canvasToGround',
+  'captions.update',
   'captureFrameDataURL',
   'captureFramesAt',
   'captureProjectDocument',
