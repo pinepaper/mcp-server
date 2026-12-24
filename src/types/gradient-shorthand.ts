@@ -89,14 +89,14 @@ function parseAngleToken(token: string): number | null {
   if (lower in DIRECTION_ANGLES) return DIRECTION_ANGLES[lower]!;
   if (lower.endsWith('deg')) {
     const numStr = lower.slice(0, -3).trim();
-    if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(numStr)) {
+    if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(numStr)) {
       const val = Number(numStr);
       if (Number.isFinite(val)) return val;
     }
   }
   // PinePaper shorthand extension: accept bare finite numeric degrees (e.g. linear(180, #a, #b)).
   // Standard CSS requires the `deg` unit for non-zero angles.
-  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(lower)) {
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lower)) {
     const val = Number(lower);
     if (Number.isFinite(val)) return val;
   }
@@ -209,7 +209,7 @@ function parseStopToken(token: string): { color: string; offset: number | null }
     const maybeColor = token.slice(0, lastSpace).trim();
     if (maybeOffset.endsWith('%')) {
       const nStr = maybeOffset.slice(0, -1);
-      if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(nStr)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(nStr)) {
         const pct = Number(nStr) / 100;
         if (pct >= 0 && pct <= 1 && isCssColor(maybeColor)) {
           return { color: maybeColor, offset: Math.round(pct * 10000) / 10000 };

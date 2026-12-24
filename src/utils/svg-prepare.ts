@@ -118,7 +118,7 @@ const round = (n: number) => String(Math.round(n * 1e4) / 1e4);
 
 /** A length in px, or null when it can't be known here. */
 function px(v: string | undefined, whole: number, em = 16): number | null {
-  const m = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(px|pt|em|%)?$/i.exec((v ?? '').trim());
+  const m = /^([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)(px|pt|em|%)?$/i.exec((v ?? '').trim());
   if (!m) return null;
   const n = Number(m[1]);
   const unit = m[2]?.toLowerCase();

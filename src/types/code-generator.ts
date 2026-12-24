@@ -883,7 +883,7 @@ function generateBlendModeCode(itemVarName: string, blendMode: string): string {
 export function pathOriginAnchor(itemType: string, properties: Record<string, unknown>, omitXY: boolean): { x: number; y: number } | null {
   if (itemType !== 'path' || omitXY || typeof properties.pathData !== 'string') return null;
   if (properties.anchor !== 'origin' && properties.origin !== 'origin') return null;
-  const m = /^\s*[Mm]\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*,?\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/.exec(properties.pathData.slice(0, 200));
+  const m = /^\s*[Mm]\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*,?\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)/.exec(properties.pathData.slice(0, 200));
   return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
 }
 

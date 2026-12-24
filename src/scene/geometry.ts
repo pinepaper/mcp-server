@@ -48,7 +48,7 @@ export interface Line {
 
 /** An SVG path string as point lists. Throws on what it cannot read, naming it. */
 export function flatten(d: string, step = 2.2): Line[] {
-  const tok = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
+  const tok = d.match(/[a-zA-Z]|-?(?:\d+(?:\.\d*)?|\.\d+)(?:e-?\d+)?/g) ?? [];
   const out: Line[] = [];
   let cur: P[] = [],
     i = 0,
