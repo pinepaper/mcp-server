@@ -13993,7 +13993,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   if (typeof window !== 'undefined') window.__ppActiveBrand = ${JSON.stringify(input.kit)};
   return Object.assign({}, out, { success: true, action: 'set', active: true,
     note: 'new shapes take colors.primary and new text colors.text with the heading (32 px and up) or body font, wherever the call names none; noBrand: true opts an item out. The active brand lives with this studio session: set it again after a reload.',
-    inADrawing: 'a pinepaper_draw drawing reads it as brand: brand.colors.primary, secondary, accent, background, text; brand.fonts.heading, body; brand.name. Its fonts are loaded for the drawing.' });
+    inADrawing: 'a pinepaper_draw drawing reads it as brand: brand.colors.primary, secondary, accent, background, text; brand.fonts.heading, body; brand.name. Its fonts are used where the drawing tool lists them or this computer has them.' });
 })();`.trim();
     }
     const opts = JSON.stringify({ ...(input.selectionOnly ? { selectionOnly: true } : {}) });

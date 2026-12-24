@@ -107,7 +107,9 @@ export async function findDesigns(ask = '', most = 20): Promise<{ folder: string
   const fits = docs.filter((d) => {
     const colours = strings(d['pp:colours']);
     const text = [d['schema:name'], d['pp:brand'], ...wordsIn(d), ...strings(d['pp:parts']), ...strings(d['pp:fonts']), ...strings(d['pp:pictures']), ...strings(d['pp:relations']), ...colours.map(colourName)].join(' \n ').toLowerCase();
-    return terms.every((t) => { const h = t.startsWith('#') ? hexOf(t) : null; return h ? colours.some((c) => near(c, h)) : text.includes(t === 'gray' ? 'grey' : t); });
+    // A title drawn letter by letter is noted with gaps in it.
+    const joined = wordsIn(d).map((w) => w.replace(/\s+/g, '')).join('\n').toLowerCase();
+    return terms.every((t) => { const h = t.startsWith('#') ? hexOf(t) : null; return h ? colours.some((c) => near(c, h)) : text.includes(t === 'gray' ? 'grey' : t) || (t.length > 3 && joined.includes(t)); });
   }).sort((a, b) => String(b['schema:dateCreated']).localeCompare(String(a['schema:dateCreated'])));
   return {
     folder: dir, total: docs.length, count: fits.length,
