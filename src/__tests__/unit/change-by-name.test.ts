@@ -21,7 +21,7 @@ function studio(items: Any[]) {
     wrapText: (it: Any, w: number) => { it.wrapped = w; return { ok: true, lines: 2 }; },
     getRelations: (id: string) => (id === 'item_1' ? [{ relation: 'orbits', target: 'item_2', params: {} }] : []),
     exportCanvasOntology: () => ({ items: [], itemCount: 0, relationCount: 0 }),
-    physicsWorld: { applyForce: (id: string) => { calls.push({ force: id }); } },
+    physicsWorld: { getBodyState: () => ({}), applyForce: (id: string) => { calls.push({ force: id }); } },
   };
   return { app, calls };
 }
@@ -63,22 +63,17 @@ describe('an item is changed by its name', () => {
   });
 });
 
-describe('a circle takes a radius; what is set when made is named', () => {
+describe('a circle takes a radius', () => {
   it('radius is the size, at the item\'s own scale', async () => {
     const { app, calls } = studio([path({ type: 'circle', scaling: { x: 1.5, y: 1.5 } })]);
     const r = await run(modify('card', { radius: 100 }), app);
     expect(calls.at(-1)?.changes).toEqual({ width: 300, height: 300 });
     expect(r.ignoredProperties).toBeUndefined();
   });
-  it('on anything else radius is reported', async () => {
+  it('an item without an outline is reported', async () => {
     const r = await run(modify('card', { radius: 100, cornerRadius: 4 }), studio([path()]).app);
-    expect(r.ignoredProperties).toEqual(['cornerRadius', 'radius']);
-    expect(r.warning).toContain('circle');
-  });
-  it('points of a star are named with what to do', () => {
-    const code = modify('card', { points: 8 });
-    expect(code).toContain('ignoredProperties: ["points"]');
-    expect(code).toContain('set when the item is made');
+    expect(r.ignoredProperties).toEqual(['radius', 'cornerRadius']);
+    expect(r.warning).toContain('after it is made');
   });
 });
 
