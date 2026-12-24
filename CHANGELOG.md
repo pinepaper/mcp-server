@@ -2,6 +2,13 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## Unreleased
+
+- **One message everywhere:** the instructions an assistant gets on connecting, the agent guide, the tool descriptions, the built-in guides and the skills now say the same thing. A film, a picture or a page to print is drawn with `pinepaper_draw`. Something to keep changing is one `pinepaper_agent_batch_execute` call, with people, animals and objects drawn as named, grouped parts. An SVG import is for artwork you already have.
+- **New built-in guides:** short, and every example in them has been run. The drawing guide can now be read by any client (`pinepaper://docs/draw`). The address of a guide that is gone still opens and names the one to read instead.
+- **Drawing from any set of tools:** loading `pinepaper_draw` from another set of tools now also gives the assistant the drawing instructions.
+- **Making a font works again:** creating a letter or a space, exporting the font and importing saved work failed with "opentype.js is not loaded yet". Cleaning up a letter's outline reported success and did nothing. `create_space` now uses the width it is given.
+
 ## 1.7.10
 
 - **Security fix, please update:** text sent where a few settings take a number or a yes/no (an item's `opacity`, looping keyframes in a batch, two map export options) could run as code in the Studio page, even with "allow code" off. Those values are now always sent as plain numbers or yes/no, and an `opacity` that is not a number is refused by name. A test now checks this for every tool and batch operation.

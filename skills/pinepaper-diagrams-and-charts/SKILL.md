@@ -15,7 +15,7 @@ metadata:
 
 ## Studio Workflow & Art Direction
 1. Load diagram/chart tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["diagram", "pinepaper_create_chart", "pinepaper_execute_generator", "pinepaper_stagger", "pinepaper_export_svg", "pinepaper_capture_frames"]`).
-2. Lay down a crisp dark/light grid backdrop (`pinepaper_execute_generator` `drawGrid`) plus clear header + takeaway callout badge.
+2. Start with the message: a header that says the finding, and the chart or diagram that shows it. A plain background; a grid only if the reader measures against it.
 3. Use `pinepaper_create_chart` (with palette, axis labels, and staggered bar/line growth) or `pinepaper_import_mermaid` -> `pinepaper_auto_layout`.
 4. Prevent label collision: keep node spacing `>= 48px`, font `>= 18px`, and color-code categories consistently.
 5. Run `pinepaper_capture_frames` across entrance (`0.4s`) and full reveal (`2.0s`) before exporting animated SVG or MP4.

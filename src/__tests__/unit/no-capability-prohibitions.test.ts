@@ -25,7 +25,10 @@
 
 import { describe, it, expect } from 'bun:test';
 import { PINEPAPER_TOOLS, AI_AGENT_GUIDE } from '../../tools/definitions.js';
-import { SERVER_INFO, RESOURCE_CONTENTS, RESOURCES } from '../../index.js';
+import { SERVER_INFO, RESOURCES } from '../../index.js';
+import { DRAW_GUIDE, GUIDES, readGuide } from '../../guides/index.js';
+import { serverInstructions } from '../../tools/server-instructions.js';
+import { TOOLKIT_PROFILES_LIST } from '../../tools/toolkits.js';
 import { COMPACT_DESCRIPTIONS } from '../../tools/compact-descriptions.js';
 import { MINIMAL_DESCRIPTIONS } from '../../tools/minimal-descriptions.js';
 import { readFileSync } from 'node:fs';
@@ -80,7 +83,9 @@ function manifestToolText(): Array<{ where: string; text: string }> {
 const servedText = (): Array<{ where: string; text: string }> => [
   { where: 'SERVER_INFO.description', text: SERVER_INFO.description },
   { where: 'pinepaper://docs/agent-guide', text: AI_AGENT_GUIDE },
-  ...Object.entries(RESOURCE_CONTENTS).map(([uri, text]) => ({ where: uri, text })),
+  ...[...GUIDES, DRAW_GUIDE].map(({ uri }) => ({ where: uri, text: readGuide(uri)! })),
+  // What a client is told on connecting, for every set of tools.
+  ...TOOLKIT_PROFILES_LIST.map((p) => ({ where: `instructions:${p}`, text: serverInstructions(p) })),
   ...PINEPAPER_TOOLS.map((t) => ({ where: t.name, text: String(t.description ?? '') })),
   // THE OTHER TWO VERBOSITY TIERS. A model on a compact client never sees the
   // full description — it reads these. A ban here would be invisible to a
@@ -92,7 +97,7 @@ const servedText = (): Array<{ where: string; text: string }> => [
   // hold a ban the served description no longer does — and registries show it.
   ...manifestToolText(),
   // README is served as pinepaper://docs/readme, read from disk at request
-  // time, so RESOURCE_CONTENTS never contains it. Translations are deliberately
+  // time, so the guides never contain it. Translations are deliberately
   // OUT of scope: the door patterns are English regex, and running them over
   // README.zh-CN.md scans nothing while reading as a pass.
   { where: 'pinepaper://docs/readme', text: readFileSync(join(REPO, 'README.md'), 'utf-8') },
