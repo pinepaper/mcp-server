@@ -208,10 +208,10 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
+import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
-import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, usesBrand, wordsAndColours } from '../draw/source.js';
+import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
 import { readWords, wordFaults } from '../draw/words.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
@@ -3314,10 +3314,12 @@ function staleGuardApplies(toolName: string, args: Record<string, unknown>): boo
 }
 
 /**
- * Changed versions pinepaper_draw has filmed since the server started, each with the film it came from. One of these may be
- * filmed again under its own name, to improve it; the film it came from is still there. Any other film is never replaced by a change.
+ * Films pinepaper_draw has made since the server started, each with the film it came from, or null for a first one. One of
+ * these may be fixed under its own name; the drawing before stays beside it. Any other film is never replaced by a change.
  */
-const CHANGED_HERE = new Map<string, string>();
+const MADE_HERE = new Map<string, string | null>();
+/** Older films a change may start from although a newer version is there: the call was sent again after it was told so. */
+const OLDER_WANTED = new Set<string>();
 
 export async function handleToolCall(
   toolName: string,
@@ -4120,10 +4122,12 @@ async function handleToolCallInner(
         const drawing = await readDrawing(input);
         if ('error' in drawing) return refuse(drawing.error);
         const was = madeAs(drawing.source);
+        const fromFilm = input.from ? await resolveDrawingTarget(input.from.endsWith('.draw.js') ? input.from.slice(0, -'.draw.js'.length) : input.from) : '';
         if (listing) {
+          const newer = await newerVersion(fromFilm, '');
           const shown = drawingAlone(drawing.source), whole = shown.length <= DRAWING_SHOWN_LIMIT;
           const holds = {
-            success: true, from: input.from, ...(films.length > 1 ? { olderFilms: films.slice(1, 9) } : {}), ...was, ...wordsAndColours(drawing.source),
+            success: true, from: input.from, ...(newer ? { newerVersion: newer } : {}), ...(films.length > 1 ? { olderFilms: films.slice(1, 9) } : {}), ...was, ...wordsAndColours(drawing.source),
             next: `Nothing was filmed. ${whole ? 'The drawing is below, as it stands' : `The drawing is long: read ${keptPath(input.from!)}`}. Call again with from, change {"old words, colour or exact piece of code":"new"}, all changes at once, and a new output name; width and height for another shape.`,
           };
           // The drawing goes as plain text and not inside the JSON, so a piece of it can be sent back exactly as it is read. One text, so no app
@@ -4132,19 +4136,24 @@ async function handleToolCallInner(
         }
         if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
         // The film a changed one came from, when that changed one is being improved under its own name.
-        let improves: string | undefined, target: string | undefined;
+        let improves: string | null | undefined, older: string | undefined;
+        const norm = (p: string) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
         if (input.from) {
-          const fromFilm = input.from.endsWith('.draw.js') ? input.from.slice(0, -'.draw.js'.length) : input.from;
           const outResolved = resolveExportSubpath(output);
           if (!outResolved.ok) return refuse(outResolved.error);
-          const fromResolved = await resolveDrawingTarget(fromFilm);
           const outReal = await resolveDrawingTarget(outResolved.fullPath);
-          const norm = (p: string) => (process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p);
-          target = norm(outReal);
-          const same = norm(fromResolved) === target || norm(keptPath(fromResolved)) === norm(keptPath(outReal));
-          if (same) improves = CHANGED_HERE.get(target);
+          const target = norm(outReal);
+          const same = norm(fromFilm) === target || norm(keptPath(fromFilm)) === norm(keptPath(outReal));
+          if (same) improves = MADE_HERE.get(target);
+          // A version made later from the same film would be left behind, with whatever it changed.
+          const newer = same ? null : await newerVersion(fromFilm, outReal);
+          if (newer && !OLDER_WANTED.has(`${norm(fromFilm)}\n${newer}`)) {
+            OLDER_WANTED.add(`${norm(fromFilm)}\n${newer}`);
+            return refuse(`${JSON.stringify(newer)} was made later from ${JSON.stringify(basename(fromFilm))}, and this would leave out what it changed. Nothing was filmed. To go on from the newest version use from:${JSON.stringify(newer)}. Only if the person asked for the older one: send this call again as it is.`);
+          }
+          if (newer) older = norm(fromFilm);
           if (same && improves === undefined) {
-            return refuse('output must name a different file than from, so the first film and its drawing are not overwritten.');
+            return refuse('output must name a different file than from: that film was made before this session, so it is not overwritten.');
           }
         }
         let source = drawing.source, changed: Record<string, number> | undefined;
@@ -4225,9 +4234,15 @@ async function handleToolCallInner(
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
-            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(input.from ? { from: improves ?? basename(input.from).replace(/\.draw\.js$/, '') } : {}) });
+            const cameFrom = improves !== undefined ? improves : input.from ? basename(input.from).replace(/\.draw\.js$/, '') : null;
+            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}) });
+            const replaces = improves !== undefined && kept !== null && typeof sc.filePath === 'string' && await writeFile(previousPath(sc.filePath), drawing.source).then(() => true, () => false);
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
-            if (saved && target && input.from) CHANGED_HERE.set(target, improves ?? basename(input.from).replace(/\.draw\.js$/, ''));
+            if (saved && typeof sc.filePath === 'string') {
+              MADE_HERE.set(norm(await resolveDrawingTarget(sc.filePath)), cameFrom);
+              // The next version from the same older film is not asked about again.
+              if (older) OLDER_WANTED.add(`${older}\n${basename(sc.filePath)}`);
+            }
             const refreshed = saved && !!input.from && await refreshWorkingCopy(drawing.source, keeps);
             if (typeof sc.filePath === 'string') await recordDesign({
               file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
@@ -4241,6 +4256,7 @@ async function handleToolCallInner(
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
               ...(refreshed ? ['scene.js now holds this drawing.'] : []),
+              ...(replaces ? [`The drawing before is in ${basename(previousPath(String(sc.filePath)))}.`] : []),
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
