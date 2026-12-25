@@ -38,6 +38,7 @@ import {
   EffectTypeSchema,
   PositionSchema,
   KeyframeSchema,
+  MIDDLE,
 } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 
@@ -410,7 +411,7 @@ describe('Schema Validation', () => {
         itemType: 'circle',
         properties: { radius: 50 },
       });
-      expect(result.position).toEqual({ x: 400, y: 300 });
+      expect(result.position).toEqual(MIDDLE);
     });
 
     it('should use default empty properties', () => {

@@ -71,12 +71,16 @@ export interface ComposedElement {
   width?: number;
   height?: number;
   textAlign?: string;
+  /** Which of the caller's lines a text is. */
+  role?: 'title' | 'subtitle' | 'body';
   /** The upstream `shapeType` ('circle', 'square', 'pill', …) under a generic `type: 'shape'`. */
   shape?: string;
   /** A CSS `clip-path: polygon(...)` the element is cut to (cyberpunk's angular HUD frame). */
   clipPath?: string;
   /** A neon glow colour (`neonGlowHex`). */
   glowHex?: string;
+  /** The outline of a drawn line, as SVG path data. */
+  pathData?: string;
   /** A CSS text-shadow (`textShadow`), e.g. '0 0 12px #00f0ff, 0 0 24px #00f0ff'. */
   textShadow?: string;
 }
@@ -154,6 +158,7 @@ function normalise(style: string, raw: unknown): ComposedScene {
       ...(str(e.clipPathAngle) ? { clipPath: str(e.clipPathAngle) } : {}),
       ...(str(e.neonGlowHex) ? { glowHex: str(e.neonGlowHex) } : {}),
       ...(str(e.textShadow) ? { textShadow: str(e.textShadow) } : {}),
+      ...(str(e.d) ? { pathData: str(e.d) } : {}),
     };
   });
 
@@ -511,7 +516,37 @@ export function listEasings(authoredOnly?: boolean): NamedEasing[] {
 export function compose(style: string, options: ComposeOptions): ComposedScene | null {
   const fn = COMPOSERS[style as DesignStyle];
   if (!fn) return null;
-  return normalise(style, fn({ ...options, subtitle: options.subtitle ?? '', body: options.body ?? '' }));
+  const draw = (o: ComposeOptions) => normalise(style, fn({ ...o, subtitle: o.subtitle ?? '', body: o.body ?? '' }));
+  // Laid out once more with other words: a text that is the same in both is the generator's, also where a short title of the
+  // caller's happens to be in it.
+  const other = draw({ ...options, title: 'q1', ...(options.subtitle ? { subtitle: 'q2' } : {}), ...(options.body ? { body: 'q3' } : {}) });
+  const itsOwn = new Set(other.elements.map((e) => e.content).filter((c): c is string => c !== undefined));
+  return onlyYourWords(draw(options), options, itsOwn);
+}
+
+/**
+ * Nothing is printed that the caller did not write. Several generators set words of their own ("BOOM!", a line of telemetry)
+ * or an empty line, which was drawn as a solid bar. Those go, with the small panel that held nothing else; a label put
+ * before a caller's line ("[NOTICE] :") is taken off it.
+ */
+function onlyYourWords(scene: ComposedScene, options: ComposeOptions, itsOwn: Set<string>): ComposedScene {
+  const yours = (['title', 'subtitle', 'body'] as const).map((role) => ({ role, text: options[role]?.trim() ?? '' })).filter((y) => y.text);
+  const gone: ComposedElement[] = [];
+  const kept: ComposedElement[] = [];
+  for (const el of scene.elements) {
+    if (el.content === undefined) { kept.push(el); continue; }
+    const whose = itsOwn.has(el.content) ? undefined : yours.find((y) => el.content!.toUpperCase().includes(y.text.toUpperCase()));
+    if (!whose) { gone.push(el); continue; }
+    const at = el.content.toUpperCase().indexOf(whose.text.toUpperCase());
+    kept.push({ ...el, role: whose.role, ...(/\p{L}/u.test(el.content.slice(0, at)) ? { content: el.content.slice(at) } : {}) });
+  }
+  const holds = (box: ComposedElement, t: ComposedElement) => {
+    const cx = t.x + (t.width ?? 0) / 2, cy = t.y + (t.height ?? 0) / 2;
+    return cx >= box.x && cx <= box.x + (box.width ?? 0) && cy >= box.y && cy <= box.y + (box.height ?? 0);
+  };
+  const small = (el: ComposedElement) => (el.width ?? 0) * (el.height ?? 0) < 0.2 * scene.width * scene.height;
+  return { ...scene, elements: kept.filter((el) => el.content !== undefined || el.type === 'starburst' || el.type === 'circle' || el.shape === 'circle' || el.type === 'sun_disk'
+    || !small(el) || !gone.some((t) => holds(el, t)) || kept.some((t) => t.content !== undefined && holds(el, t))) };
 }
 
 /**
@@ -727,6 +762,39 @@ function scanlinePath(x: number, y: number, w: number, h: number): string {
   return parts.join(' ');
 }
 
+/** Round dots in rows over a box, every other row shifted, as one compound path's data. */
+function dotsPath(x: number, y: number, w: number, h: number): string {
+  const step = Math.max(w, h) / 36, r = round2(step * 0.2);
+  const parts: string[] = [];
+  for (let row = 0; row * step <= h; row++) for (let at = (row % 2) * step / 2; at <= w; at += step) {
+    parts.push(`M${round2(x + at - r)} ${round2(y + row * step)} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0 Z`);
+  }
+  return parts.join(' ');
+}
+
+/** The floor of a wireframe landscape: lines running to the middle of the far edge, and rows closer together the farther they are. */
+function floorGridPath(x: number, y: number, w: number, h: number): string {
+  const parts = [`M${x} ${y} H${x + w}`];
+  for (let i = -10; i <= 10; i++) parts.push(`M${round2(x + w / 2 + i * w * 0.03)} ${y} L${round2(x + w / 2 + i * w * 0.2)} ${y + h}`);
+  for (let i = 1; i <= 9; i++) parts.push(`M${x} ${round2(y + h * (i / 9) ** 2)} H${x + w}`);
+  return parts.join(' ');
+}
+
+/** Drawn as what they are named; anything else unnamed here stays a rectangle at its bounds. */
+const MOTIFS: Record<string, (x: number, y: number, w: number, h: number) => { pathData: string; line?: boolean }> = {
+  benday_overlay: (x, y, w, h) => ({ pathData: dotsPath(x, y, w, h) }),
+  halftone_overlay: (x, y, w, h) => ({ pathData: dotsPath(x, y, w, h) }),
+  wireframe_grid: (x, y, w, h) => ({ pathData: floorGridPath(x, y, w, h), line: true }),
+  zigzag: (x, y, w, h) => ({ pathData: `M${x} ${y + h}` + [1, 2, 3, 4, 5, 6].map((i) => ` L${round2(x + (w * i) / 6)} ${i % 2 ? y : y + h}`).join(''), line: true }),
+  squiggle: (x, y, w, h) => ({ pathData: `M${x} ${y + h / 2}` + [0, 1, 2, 3].map((i) => ` q${round2(w / 8)} ${i % 2 ? h : -h} ${round2(w / 4)} 0`).join(''), line: true }),
+};
+
+/** The smallest a line may be, as a share of the page's short side: 16 px on a 1080 px poster cannot be read on a phone. */
+const SMALLEST_TEXT = { title: 0, subtitle: 0.034, body: 0.026 } as const;
+
+const textSize = (scene: ComposedScene, el: ComposedElement): number =>
+  Math.max(el.fontSize ?? 0, Math.round((el.role ? SMALLEST_TEXT[el.role] : 0) * Math.min(scene.width, scene.height)));
+
 export function sceneToOps(scene: ComposedScene): Array<Record<string, unknown>> {
   const ops: Array<Record<string, unknown>> = [];
   for (const el of scene.elements) {
@@ -744,7 +812,8 @@ export function sceneToOps(scene: ComposedScene): Array<Record<string, unknown>>
       if (alignment === 'center') x = el.x + w / 2;
       else if (alignment === 'right') x = el.x + w;
       // 'left': x is the left edge, which is what the engine wants for it.
-      if (el.height !== undefined) y = el.y + h / 2;
+      // Without a height the text begins at y, as a box does.
+      y = el.y + (el.height !== undefined ? h : textSize(scene, el) * 1.2) / 2;
     } else if (!authorsOwnCentre) {
       x = el.x + w / 2;
       y = el.y + h / 2;
@@ -787,17 +856,30 @@ export function sceneToOps(scene: ComposedScene): Array<Record<string, unknown>>
       }
     }
 
+    const motif = isText ? undefined : el.pathData ? { pathData: el.pathData, line: true } : w > 0 && h > 0 ? MOTIFS[el.type]?.(el.x, el.y, w, h) : undefined;
+    if (motif) {
+      // An outline in the page's own coordinates stands where they say: x and y would move its middle there.
+      const { fillColor, x: _x, y: _y, ...line } = common;
+      ops.push({ type: 'path', name: el.id, ...line, fillColor: motif.line ? null : fillColor, ...(el.type === 'wireframe_grid' ? { opacity: 0.45 } : {}), pathData: motif.pathData, note: el.type });
+      continue;
+    }
+
     if (isText) {
+      const panel = scene.elements.find((p) => p !== el && p.content === undefined && (p.width ?? 0) * (p.height ?? 0) < 0.2 * scene.width * scene.height
+        && el.width !== undefined && el.height !== undefined && el.x >= p.x && el.y >= p.y && el.x + w <= p.x + (p.width ?? 0) && el.y + h <= p.y + (p.height ?? 0));
       ops.push({
         type: 'text', name: el.id, ...common, content: el.content,
-        ...(el.fontSize !== undefined ? { fontSize: el.fontSize } : {}),
+        ...(el.fontSize !== undefined ? { fontSize: textSize(scene, el) } : {}),
+        fit: { top: el.y, width: w || Math.max(1, scene.width - 2 * el.x), ...(el.height !== undefined ? { height: h } : {}), ...(panel ? { panel: panel.id } : {}) },
         ...(el.fontFamily ? { fontFamily: el.fontFamily } : {}),
         ...(el.fontWeight !== undefined ? { fontWeight: el.fontWeight } : {}),
         alignment,
       });
+    } else if (el.type === 'starburst' && w > 0) {
+      ops.push({ type: 'star', name: el.id, ...common, points: 14, radius1: w / 2, radius2: w * 0.38, note: el.type });
     } else if (el.type === 'circle' || authorsOwnCentre) {
       ops.push({ type: 'circle', name: el.id, ...common, radius: el.radius ?? w / 2 });
-    } else if (el.shape === 'circle' && w > 0 && h > 0) {
+    } else if ((el.shape === 'circle' || el.type === 'sun_disk') && w > 0 && h > 0) {
       // BAUHAUS-CIRCLE: `type: 'shape', shapeType: 'circle'` in a box. It went
       // to the rectangle branch and the red circle rendered as a square. The
       // box is the circle's bounds, so its centre is the box centre (above).

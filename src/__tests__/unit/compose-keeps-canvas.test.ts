@@ -47,7 +47,7 @@ describe('compose keeps your canvas', () => {
     expect(drawn).toContain('fittedToCanvas: __fitReport');
   });
 
-  it('the fit scales and centres every item, and says so', () => {
+  it('the fit scales and centres every item, and says so', async () => {
     const { codeGenerator } = require('../../types/code-generator.js');
     const code = codeGenerator.generateDesignCompose({ width: 1280, height: 720 }, [{ type: 'circle', name: 'c', x: 0, y: 0 }], 'risograph_print', 'w', {}, { width: 1080, height: 1920 });
     const calls: unknown[][] = [];
@@ -55,7 +55,7 @@ describe('compose keeps your canvas', () => {
     const paper = { Point: function (this: any, x: number, y: number) { this.x = x; this.y = y; }, view: { draw() {} } };
     const app = { create: () => item, getItemById: () => item, getCanvasSize: () => ({ width: 1080, height: 1920 }) };
     const body = code.split('\n').filter((l: string) => !l.trim().startsWith('//')).join('\n');
-    const r = new Function('app', 'paper', `return ${body.trim().replace(/;\s*$/, '')}`)(app, paper);
+    const r = await new Function('app', 'paper', `return ${body.trim().replace(/;\s*$/, '')}`)(app, paper);
     expect(r.fittedToCanvas).toMatchObject({ canvas: '1080x1920', layout: '1280x720', scale: 0.844, itemsFitted: 1 });
     expect(r.canvasResized).toBeUndefined();
     expect(r.warning).toBeUndefined();

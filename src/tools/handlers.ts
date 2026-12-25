@@ -200,6 +200,7 @@ import {
   ErrorCodes,
   RelationType,
   ItemType,
+  MIDDLE,
 } from '../types/schemas.js';
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
@@ -2520,15 +2521,20 @@ async function captureSheet(input: z.infer<typeof CaptureFramesInputSchema>, opt
   };
 }
 
+/** A place as the reply names it: the numbers, or the middle of the page when none were given. */
+const placeWords = (at: { x: number; y: number }): { x: string; y: string } =>
+  ({ x: at.x === MIDDLE.x ? 'middle' : String(at.x), y: at.y === MIDDLE.y ? 'middle' : String(at.y) });
+
 /**
  * The canvas the craft tools fill when the call gives no bounds. Asked of the
  * studio, so a portrait or square canvas is filled rather than a 1280x720
  * corner of it; undefined (the generators' own default) without a studio.
  */
 async function craftFrame(options: HandlerOptions): Promise<CraftBounds | undefined> {
-  const ctl = options.browserController;
-  if (!options.executeInBrowser || !ctl || !ctl.connected) return undefined;
+  if ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser || options.deferred) return undefined;
+  const ctl = options.browserController || getBrowserController();
   try {
+    if (!ctl.connected) await ctl.connect();
     const r = await ctl.executeCode(CRAFT_FRAME_JS, false);
     const f = r.success ? (r.result as CraftBounds | null) : null;
     return f && f.width > 0 && f.height > 0 ? f : undefined;
@@ -3575,8 +3581,7 @@ async function handleToolCallInner(
 
         const description = getLocalizedSuccessMessage(i18n, 'itemCreated', {
           itemType: input.itemType,
-          x: input.position.x,
-          y: input.position.y,
+          ...placeWords(input.position),
         });
         return executeOrGenerate(code, description, options, toolName);
       }
@@ -3621,14 +3626,14 @@ async function handleToolCallInner(
       case 'pinepaper_create_glossy_sphere': {
         const input = CreateGlossySphereInputSchema.parse(args);
         const code = codeGenerator.generateCreateGlossySphere(input);
-        const description = `Creates a 3D glossy sphere with ${input.baseColor} color at (${input.position.x}, ${input.position.y})`;
+        const description = `Creates a 3D glossy sphere with ${input.baseColor} color at (${Object.values(placeWords(input.position)).join(', ')})`;
         return executeOrGenerate(code, description, options, 'pinepaper_create_glossy_sphere');
       }
 
       case 'pinepaper_create_diagonal_stripes': {
         const input = CreateDiagonalStripesInputSchema.parse(args);
         const code = codeGenerator.generateCreateDiagonalStripes(input);
-        const description = `Creates diagonal stripes pattern at (${input.position.x}, ${input.position.y}) with ${input.colors.length} colors`;
+        const description = `Creates diagonal stripes pattern at (${Object.values(placeWords(input.position)).join(', ')}) with ${input.colors.length} colors`;
         return executeOrGenerate(code, description, options, 'pinepaper_create_diagonal_stripes');
       }
 
@@ -4405,7 +4410,7 @@ async function handleToolCallInner(
             isError: true,
           };
         }
-        return executeOrGenerate(generateDrawKnots(input), `Draw ${input.points.length} embroidered knot(s)`, options, 'pinepaper_draw_knots');
+        return executeOrGenerate(generateDrawKnots(input, await craftFrame(options)), `Draw ${input.points.length} embroidered knot(s)`, options, 'pinepaper_draw_knots');
       }
 
       case 'pinepaper_draw_sashiko': {
@@ -7984,7 +7989,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               : undefined;
             const collisionReport = collisions.length ? { layoutCollisions: collisions, layoutWarning } : {};
             if (input.draw === false) {
-              return dataResult({ scene, ops, drawn: false, ...(sizeWarning ? { warning: sizeWarning } : {}), ...collisionReport });
+              return dataResult({ scene, ops: ops.map(({ fit: _fit, ...op }) => op), drawn: false, ...(sizeWarning ? { warning: sizeWarning } : {}), ...collisionReport });
             }
             // A style that cannot lay out at your canvas size is fitted into it rather than resizing it.
             const fitTo = sizeFrom === 'canvas' && sizeIgnored && width && height ? { width, height } : undefined;

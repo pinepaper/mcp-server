@@ -42,10 +42,10 @@ describe('world3d create: control', () => {
     expect(calls).toEqual([]);
   });
 
-  it('without control, nothing changes', async () => {
+  it('without control, the world has no figure unless one is asked for', async () => {
     const { app, calls } = studio(true);
     const r = await run(codeGenerator.generateWorld3D({ action: 'create' } as never), app);
-    expect(calls[0][1]).toEqual({});
+    expect(calls[0][1]).toEqual({ character: false });
     expect('control' in r).toBe(false);
   });
 

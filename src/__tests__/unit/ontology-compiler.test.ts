@@ -95,13 +95,13 @@ describe('generateInstantiateOntology codegen', () => {
     expect(/\)\s*;?\s*$/.test(code.trim())).toBe(true);
   });
 
-  it('prefers the studio engine door (app.instantiateOntology) with the raw doc, and keeps the box loop as the fallback', () => {
+  it('prefers the studio engine door (app.instantiateOntology) with the whole doc, and keeps the box loop as the fallback', () => {
     const doc = {
       nodes: [{ id: 'hero', type: 'pp:Disk', 'pp:radius': 40, 'pp:fillColor': '#ff0000', 'pp:keyframeCount': 2 }],
       edges: [],
     };
     const code = codeGenerator.generateInstantiateOntology({ doc, canvas: { width: 800, height: 600 } });
-    // the raw document rides to the engine, facets and all — the server never rewrites it
+    // the whole document rides to the engine; a look written on the node goes into the bag the engine reads it from
     expect(code).toContain("typeof app.instantiateOntology === 'function'");
     // awaitImages: the studio decorates rasters on their 'load' event; the call
     // returns once the last one has landed, so the screenshot after it is whole.
@@ -109,8 +109,9 @@ describe('generateInstantiateOntology codegen', () => {
     expect(code).toContain('await app.instantiateOntology(doc, __opts)');
     // Registry ids, not the document's (gate run 3).
     expect(code).toContain('itemIds: __new');
-    expect(code).toContain('"pp:fillColor":"#ff0000"');
-    expect(code).toContain('"pp:radius":40');
+    expect(code).toContain('"pp:paint":{"fillColor":"#ff0000"}');
+    expect(code).toContain('"pp:geometry":{"radius":40}');
+    expect(code).toContain('"pp:keyframeCount":2');
     // the fallback still exists for older studios and says what it lost
     expect(code).toContain('app.create(op.type');
     expect(code).toContain("engine: 'server-box'");

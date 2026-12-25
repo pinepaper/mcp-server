@@ -383,7 +383,7 @@ IMPORTANT:
 - properties.id chooses the itemId yourself ("sun", "title"): the same call names the same item on every run, so a replay after pinepaper_clear_canvas addresses the same ids. An id a live item already holds gets a suffix ("sun_2"); the returned itemId is always the one to use. Letters, digits, spaces, - and _: an id with a quote, backslash or line break is refused. Without it, ids are item_1, item_2, … and start again at item_1 after a clear.
 - A closed shape with a strokeColor and no fill (fillColor, color) is an OUTLINE; name a fillColor to fill it.
 - If there's a welcome template on the canvas, use pinepaper_clear_canvas first
-- Position defaults to canvas center (400, 300). Use position: {x, y} or [x, y] (both forms accepted) to place elsewhere. Position is the item's bounding-box CENTRE, not its top-left corner.
+- Position defaults to the middle of the page. Use position: {x, y} or [x, y] (both forms accepted) to place elsewhere. Position is the item's bounding-box CENTRE, not its top-left corner.
 - ROTATION is a property, at creation: properties: { rotation: 45 } — degrees, clockwise, about the item's own centre. It does not need a second call, and pinepaper_modify_item takes the same property afterwards; keyframe_animate and the driven_by relation both animate it. A radial figure — a sunburst of thin triangles, a clock face, a compass rose — is N creates at rotation: i * (360/N), which is what pinepaper_agent_batch_execute is for. Nothing here needs to be faked with arcs or chevrons.
   ⚠️ Rotation applies at create and in keyframes; it is BAKED INTO THE GEOMETRY, so reading item.rotation back returns 0. Verify by geometry or pixels, never by re-reading the property — a 12-ray sunburst has 12 visibly different rays that every report rotation 0, and checking the property is how you conclude a working feature does nothing.
 - DO NOT take screenshots after every create operation. Trust the API response - if it returns success, the item was created. Take ONE screenshot at the end to verify the final result.
@@ -1031,8 +1031,6 @@ USE WHEN:
 
 NOT FOR a character, an animal or an object you were asked to draw: draw it as named path items (pinepaper_agent_batch_execute), so every part stays editable.
 
-CHECK LINE-ART IMPORTS: fill="none" and stroke-dasharray have been measured to be lost on import — outline icons come in filled, dashed strokes come in solid. For line art, check the result with a screenshot; to fix it, set fillColor: null (and dashArray) on the imported paths with pinepaper_modify_item.
-
 EXAMPLES:
 - Import a simple star SVG: svgString: '<svg viewBox="0 0 100 100"><polygon points="50,5 61,40 98,40 68,62 79,96 50,75 21,96 32,62 2,40 39,40" fill="#fbbf24"/></svg>'
 - Import from URL: url: "https://example.com/icon.svg"
@@ -1575,7 +1573,7 @@ OPERATIONS (args are positional; points are {x,y}, lines are {p1,p2}, circles ar
 - Angles: angle(a,b,c) → radians at vertex b · angleBisector(a,vertex,c) → line
 - Circles: circle(cx,cy,r) · pointOnCircle(circ,angleRad) · circumcenter(a,b,c) · circleThrough(a,b,c) → circumcircle · incenter(a,b,c) · tangentPointsFromExternal(circ,p) → up to 2 touch points
 
-createAs (optional): also create an item from the result — a vertex-list result → polygon, a circle result → circle, a point result → a small marker. Style keys (color/fillColor/strokeColor/strokeWidth) pass through to app.create. Omit for compute-only.
+createAs (optional): also create an item from the result — a vertex-list result → polygon (one or two points: a marker on each, itemIds), a circle result → circle, a point result → a small marker. Style keys (color/fillColor/strokeColor/strokeWidth) pass through to app.create. Omit for compute-only.
 
 RETURNS: { success, operation, result, itemId } — result is the raw geometry; itemId is set only when createAs created something. null/degenerate constructions return { success:false, ..., error }.
 
@@ -1599,7 +1597,7 @@ For figures that must stay correct as anchors move (GeoGebra-style), use the geo
         },
         createAs: {
           type: 'object',
-          description: 'When present, also create an item from the result (vertex list → polygon, circle → circle, point → marker). Style keys pass through to app.create. Optional itemType / radius for point markers.',
+          description: 'When present, also create an item from the result (vertex list → polygon, circle → circle, one or two points → markers). Style keys pass through to app.create. Optional itemType / radius for point markers.',
         },
       },
       required: ['operation'],
@@ -3126,7 +3124,7 @@ This is not pinepaper_animate: that applies a loop preset to ONE item. This move
     },
     description: `Destructive path operations — the ones that REPLACE or ADD items rather than restyling them.
 
-- boolean: unite | subtract | intersect | exclude | divide. CONSUMES its operands and leaves one result, so the input ids stop existing. The first id is the base; the rest apply to it in order.
+- boolean: unite | subtract | intersect | exclude | divide. CONSUMES its operands and leaves one result, so the input ids stop existing. The first id is the base; the rest apply to it in order. divide leaves its pieces as one item with one fill: pinepaper_group { action: "break_apart" } separates them.
 - simplify: fewer segments, same shape. Higher tolerance is fewer points and a looser curve.
 - outline_stroke: a stroked line becomes a FILLED SHAPE of the same width — the thing you do before exporting to a format with no stroke model, or before a boolean against a line.
 - toggle_closed: open a closed path or close an open one.
@@ -3146,7 +3144,26 @@ The engine names each refusal — "a boolean needs at least two paths", "that pa
         op: { type: 'string', enum: ['unite', 'subtract', 'intersect', 'exclude', 'divide'], description: 'boolean: which operation (default unite).' },
         tolerance: { type: 'number', description: 'simplify: how far the new curve may stray, in canvas units (default 2.5). outline_stroke: flattening tolerance.' },
         kind: { type: 'string', enum: ['concentric', 'radial', 'grid', 'extrude'], description: 'pattern: which repeat (default radial).' },
-        pattern: { type: 'object', description: 'pattern options: { count?, radius?, angle?, phase?, rows?, cols?, gapX?, gapY?, step?, depth?, rotateItems?, shade?, shadeStrength? }. angle and phase are DEGREES. Copies are capped — past a few hundred this is a generator, not a drawing aid.' },
+        pattern: {
+          type: 'object',
+          description: 'pattern options. Angles are DEGREES, distances px.',
+          properties: {
+            count: { type: 'number', description: 'How many copies (2 to 200).' },
+            radius: { type: 'number', description: 'radial: distance from the original.' },
+            angle: { type: 'number', description: 'radial: how much of the circle to spread over (default 360). extrude: which way the stack runs (default 45, down to the right).' },
+            phase: { type: 'number', description: 'radial: where the first copy stands (0 right, 90 below).' },
+            rows: { type: 'number', description: 'grid.' },
+            cols: { type: 'number', description: 'grid.' },
+            gapX: { type: 'number', description: 'grid: middle to middle, across.' },
+            gapY: { type: 'number', description: 'grid: middle to middle, down.' },
+            step: { type: 'number', description: 'concentric: size of each ring against the one before (default 1.25; below 1 goes inward), or, above 3, the gap in px. extrude: px per copy, in place of depth.' },
+            depth: { type: 'number', description: 'extrude: depth of the whole stack (default 72).' },
+            rotateItems: { type: 'boolean', description: 'radial: turn each copy with the circle (default true).' },
+            fade: { type: 'boolean', description: 'concentric: rings fade as they grow (default true).' },
+            shade: { type: 'boolean', description: 'extrude: darker with depth (default true).' },
+            shadeStrength: { type: 'number', description: 'extrude: 0 to 1 (default 0.55).' },
+          },
+        },
         locked: { type: 'boolean', description: 'set_locked: true locks, false unlocks (default true).' },
       },
       required: ['action'],
@@ -3155,30 +3172,25 @@ The engine names each refusal — "a boolean needs at least two paths", "that pa
   {
     name: 'pinepaper_pro_studio',
     annotations: {
-      title: 'Pro Studio (craft audit, technical drawing, handwriting)',
+      title: 'Pro Studio (technical drawing, handwriting)',
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `The studio's craft engine, and technical pieces drawn on the canvas.
+    description: `Technical pieces drawn on the canvas.
 
 ACTIONS:
-- audit_craft: { intent?, mode? ('2d' | '3d' | 'video') } → { score, grade, passed, issueCount, issues } — checks the scene's design graph for missing craft decisions (lighting, depth, motion, hierarchy …). Reads only.
-- enrich_craft: { intent?, mode?, apply? (default true), includeJsonLd? } → { appliedCount, decisions, before, after } — fills the gaps the audit finds and rebuilds the scene from the enriched graph; apply: false returns the decisions without changing anything.
 - kinematics_chart: { chart: { type: 'crank_slider' | 'planetary_gear' | 'cam_follower', …dimensions }, rect?, theme? ('drafting_paper' | 'blueprint_cyan'), title?, bindings? } → { itemId } — position, velocity and acceleration over one cycle. bindings drive 3D world nodes (crank, flywheel, pistons, rods) from the same mechanism on scene time.
 - pde_panel: { width?, height? } → { itemId } — a panel of partial-differential-equation fields (heat, waves, reaction-diffusion) that evolves on scene time, so a video export shows it moving. With mode: 'eckart' (and x?, y? for its centre) it draws the Eckart-Young low-rank approximation still instead.
-- handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes.
+- handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes. Without x or y it is centred on the page; lines break at maxWidth (default: the page). Plain letters, digits and common signs only: é is written e, and what it cannot write is named in the reply.
 
 Every drawn piece is a canvas item: move, restyle, delete, save and undo it by its itemId.`,
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'] },
-        intent: { type: 'string', description: 'audit_craft / enrich_craft: what the piece is for.' },
-        mode: { type: 'string', description: "audit_craft / enrich_craft: '2d', '3d' or 'video'. pde_panel: 'eckart' for the Eckart-Young still." },
-        apply: { type: 'boolean', description: 'enrich_craft: false = decisions only.' },
-        includeJsonLd: { type: 'boolean', description: 'enrich_craft: also return the enriched JSON-LD.' },
+        action: { type: 'string', enum: ['kinematics_chart', 'pde_panel', 'handwriting'] },
+        mode: { type: 'string', description: "pde_panel: 'eckart' for the Eckart-Young still." },
         chart: { type: 'object', description: "kinematics_chart: { type ('crank_slider' | 'planetary_gear' | 'cam_follower'), crankRadius?, rodLength?, cylinders?, cylinderSpacing?, omega?, sampleCount?, planetCount?, orbitRadius?, baseRadius?, lift? }" },
         rect: { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'kinematics_chart: placement (default x 18, y 540, 520 x 156).' },
         theme: { type: 'string', enum: ['drafting_paper', 'blueprint_cyan'] },
@@ -3206,13 +3218,13 @@ Every drawn piece is a canvas item: move, restyle, delete, save and undo it by i
     description: `A real 3D WORLD under the canvas — depth-buffered terrain, sky, sun shadows, an addressable actor stage and a directed camera. ADDITIVE: Paper.js keeps every vector item, hit-test and export path; the world composites underneath the (transparent) Paper canvas.
 
 ACTIONS:
-- create: { spec? ('forest' | 'snowMountain' | 'field' | 'jungle' | a full spec object), character? (true/config → a walkable character), control? (true: a viewer walks the character with the keyboard — arrows/WASD, Space jumps, Shift runs — when the scene plays in the studio; the editor's own shortcuts pause while it is on) } → { configurableKeys, control }
+- create: { spec? ('forest' | 'snowMountain' | 'field' | 'jungle' | 'studio' | a full spec object), character? (true or a config: a blocky figure that can walk; none by default), control? (true: a viewer walks the character with the keyboard — arrows/WASD, Space jumps, Shift runs — when the scene plays in the studio; the editor's own shortcuts pause while it is on) } → { configurableKeys, control }
 - describe: {} → the ENGINE'S OWN parameter schema — every world parameter with type, range and description. Call this before configure; the tool does not restate the schema, so it cannot drift from the engine.
 - configure: { patch } — live deep-merged change to anything describe lists (colours, fog, sun, terrain amplitude/ridge, seed…). Schema-validated: a wrong key errors NAMING the right one, never a silent no-op.
 - add_actor: { actorId?, x, z, height?, sprite? (a canvas item id), live? } → { actorId }. live: true re-rasterizes the item as it animates — a RIGGED character (walk cycle, expressions) PERFORMS in the world instead of standing there as a photograph of itself.
 - remove_actor / list_actors / set_actor_pose: { actorId, pose: { x?, z?, angle? } } — the setter a timeline, sequencer or agent drives frame by frame.
 - set_camera: { camera: { mode: 'follow' | 'fixed' | 'orbit', target? (actorId), radius?, speed?, eye?, lookAt? } }
-- add_object: { object: { x, z, height?, color? } } (y defaults to sitting ON the terrain) / remove_object: { objectId }
+- add_object: { object: { x, z, height?, color? } } — a box (y defaults to sitting ON the terrain); the studio lights it darker than its colour: cube_field with cols 1, rows 1 shows the true one / remove_object: { objectId }
 - remove_world: {} — tears the world down; the Paper canvas was always its own layer and is untouched.
 
 UNITS: positions, sizes, ranges and radii are WORLD units (metres). rotY is RADIANS everywhere on the mesh path (pass mesh.rotYDegrees to write degrees); lathe arc is DEGREES. Colours take hex or [r, g, b] in 0..1. These act on an existing world: call create first.
@@ -3253,7 +3265,7 @@ NAVIGATION, PICKING, CAMERA:
 
 LOOK — image-based lighting and a post-processing stack:
 - set_env_map: { envMap: 'studio_softbox' | 'pro_studio_cyc' | 'warm_loft' | 'outdoor_sky' | 'neon_stage' | { preset, intensity?, rotation? (RADIANS), backdrop? (also show it as the sky) } | false } — lights every PBR surface from a procedural environment.
-- set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, toneMapping? ('aces'|'agx'|'reinhard'|'none'), inkOutline? } | false } — merged into what is set; returns the whole stack.
+- set_post_fx: { postFx: { ao?, bloom?, exposure?, vignette?, dof?, focusDist?, focusRange?, ssr?, toneMapping? ('aces'|'agx'|'reinhard'|'none'), inkOutline? } | false } — merged into what is set; what you do not name stays off. Made for spec 'studio': in an open-air world any of them but a vignette alone swaps the ground for a studio floor.
 - procedural_material: { materialPreset: 'brushed_metal' | 'anodized_grain' | 'carbon_fiber' | 'leatherette' | 'walnut_wood' | 'optical_engraving' | 'silk_weave' | 'water_surface' | 'pond_water' | 'lake_water' | 'liquid_metal', materialOptions? } → the bake's size and uniforms. The textures stay in the studio: on a cloth, pass simulation.proceduralMaterial with the preset name.
 
 SIMULATIONS — each takes { simulation: {…} } and returns the studio's id and stats; positions and sizes in world units:
@@ -3293,7 +3305,7 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         action: { type: 'string', enum: ['create', 'describe', 'configure', 'add_actor', 'remove_actor', 'list_actors', 'set_actor_pose', 'set_camera', 'add_object', 'remove_object', 'remove_world', 'extrude_path', 'lathe_path', 'list_meshes', 'remove_mesh', 'add_light', 'set_light', 'remove_light', 'list_lights', 'add_material', 'set_material', 'remove_material', 'list_materials', 'import_obj', 'import_gltf', 'list_mesh_clips', 'set_mesh_clip', 'set_nav_target', 'get_nav_target', 'ground_height', 'raycast', 'dolly_camera', 'pan_camera', 'world_to_canvas', 'canvas_to_ground', 'add_body', 'remove_body', 'list_bodies', 'step_physics', 'impulse', 'set_velocity', 'fire_projectile', 'line_of_sight', 'set_mesh_instances', 'cube_field', 'animate_mesh_instances', 'add_constraint', 'remove_constraint', 'list_constraints', 'constraint_types', 'set_env_map', 'set_post_fx', 'add_cloth', 'add_soft_body', 'add_thermal_mesh', 'add_gas', 'add_collider', 'blueprint_overlay', 'procedural_material', 'reparent_node', 'get_node_matrix', 'get_node_position', 'set_mesh_morph_weights', 'add_geometry_graph', 'add_material_graph', 'add_text3d', 'add_csg', 'add_convex_hull', 'enable_orbit_controls', 'disable_orbit_controls', 'attach_transform_controls', 'detach_transform_controls', 'set_transform_mode', 'add_lod', 'add_lod_level', 'remove_lod', 'list_lods', 'update_lods', 'enable_chunked_terrain', 'disable_chunked_terrain', 'chunked_terrain_status', 'add_instanced_mesh', 'list_instanced_meshes', 'xr_status', 'enable_xr', 'create_render_target', 'remove_render_target', 'list_render_targets', 'add_render_pass', 'remove_render_pass', 'list_render_passes', 'add_scene_pass', 'add_simulation_pass', 'add_bloom_pass', 'set_render_pipeline_mode', 'register_texture', 'remove_texture', 'list_textures', 'register_shader_material', 'remove_shader_material', 'list_shader_materials', 'add_three_mesh', 'update_mesh_attribute', 'set_portal_mask', 'update_portal_mask', 'remove_portal_mask', 'get_portal_mask', 'list_world_capabilities'], description: 'World operation. extrude_path/lathe_path turn a canvas path into real geometry; lights are capped at 8; a material is shared by every object referencing it; also exposes Three.js parity, LOD, ChunkedTerrain, InstancedMesh, XR, custom ShaderMaterial, multi-pass render graph, and 2D<->3D portal compositor.' },
         spec: {
           anyOf: [{ type: 'string' }, { type: 'object' }],
-          description: "create: preset id ('forest'|'snowMountain'|'field'|'jungle') or a full spec object.",
+          description: "create: preset id ('forest'|'snowMountain'|'field'|'jungle'|'studio') or a full spec object.",
         },
         character: {
           anyOf: [{ type: 'boolean' }, { type: 'object' }],
@@ -3628,7 +3640,9 @@ Accepts the DesignGraph.toJsonLd shape (pp:nodes / pp:edges), a plain { nodes, e
 
 USE WHEN: you have a structured description of a composition (a graph) and want it built as a live, relation-driven scene rather than placing each item by hand.
 
-EXAMPLE doc: { "nodes": [ {"id":"bar","type":"pp:Rectangle","width":300,"height":40}, {"id":"glass","type":"pp:Circle","width":60,"height":60} ], "edges": [ {"type":"on_top_of","source":"glass","target":"bar","params":{"gap":2}} ] } → bar is placed; glass rides on top of it.`,
+A node takes its look the plain way too: color, strokeColor, strokeWidth, opacity, radius, content, fontSize, fontFamily, keyframes …; a key nothing reads is named in the reply.
+
+EXAMPLE doc: { "nodes": [ {"id":"bar","type":"pp:Rectangle","width":300,"height":40,"color":"#1d4ed8"}, {"id":"glass","type":"pp:Circle","width":60,"height":60} ], "edges": [ {"type":"on_top_of","source":"glass","target":"bar","params":{"gap":2}} ] } → bar is placed; glass rides on top of it.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -3947,8 +3961,7 @@ PARAMS ARE DEFINITIONS, not values: { gap: { type: 'number', default: 60, min: 0
 Register a custom relation type with compute and apply functions. For motion without code, use time_expression.
 
 USE WHEN:
-- Creating physics-based behaviors (attraction, repulsion, collision)
-- Building custom animation effects not covered by built-in relations
+- Building a motion no built-in relation makes (repels, orbits, follows and attached_to are built in; a name the studio has is refused)
 - Implementing game mechanics (health bars following characters, damage indicators)
 - Creating procedural animations (wobble, shake, spring physics)
 
@@ -3956,21 +3969,18 @@ COMPUTE FUNCTION (runs in Web Worker - pure math only):
 - Receives: ctx = { fromPosition: {x,y}, toPosition: {x,y}, params, delta, time }
 - Must return: object with computed values (e.g., { x, y, rotation, scale, opacity })
 - No DOM access, no Paper.js - pure JavaScript only
-- Must be stateless
+- Work the result out from time and toPosition (the target). fromPosition is where the last frame left the item: a step added to it (with delta) depends on how long the page has been open, and the exported film does not match what you saw
 
 APPLY FUNCTION (runs on main thread - can use Paper.js):
 - Receives: item (paper.Item), target (paper.Item), computed (from compute), params
 - Updates actual Paper.js item properties
 - Can access full Paper.js API
 
-EXAMPLE - Repulsion:
+EXAMPLE - a moth that circles a lamp on a wavering path (params: { reach: { type: 'number', default: 120 }, turns: { type: 'number', default: 0.25 } }):
 computeFunction: \`
-  const dx = fromPosition.x - toPosition.x;
-  const dy = fromPosition.y - toPosition.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist > params.maxDistance) return fromPosition;
-  const force = (params.maxDistance - dist) / params.maxDistance * params.force;
-  return { x: fromPosition.x + (dx/dist) * force * delta, y: fromPosition.y + (dy/dist) * force * delta };
+  const a = time * params.turns * 2 * Math.PI;
+  const r = params.reach * (1 + 0.25 * Math.sin(3 * a));
+  return { x: toPosition.x + r * Math.cos(a), y: toPosition.y + 0.6 * r * Math.sin(a) };
 \`
 applyFunction: \`
   if (computed) { item.position.x = computed.x; item.position.y = computed.y; }
@@ -3978,7 +3988,7 @@ applyFunction: \`
     inputSchema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'Unique name for the relation type (e.g., "repels", "attracts", "wobbles_with")' },
+        name: { type: 'string', description: 'A name the studio does not have yet (e.g. "circles_like_a_moth")' },
         description: { type: 'string', description: 'Human-readable description' },
         params: {
           type: 'object',
@@ -4406,7 +4416,7 @@ ANIMATION PRESETS:
 
 MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded
 
-KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
+KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' and a 'rounded' mask take x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -4476,9 +4486,9 @@ USE WHEN:
 
 Requires maskType and keyframes array.
 
-KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' takes x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
+KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' and a 'rounded' mask take x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
 
-COORDINATES: a 'rectangle' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.
+COORDINATES: a 'rectangle' or 'rounded' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.
 
 PIVOT: a keyed rotation or scale turns the mask about the point it was drawn around, and x / y place that point. For a rectangle, circle, ellipse and hexagon that is the item's centre and the mask turns in place. A star, triangle and heart are not centred in their bounding box (a triangle's box centre sits about an eighth of the item's height above the item's centre): a current studio turns them about their drawn centre too, but an older studio pivots on the box centre, so they swing around that point and can clip a vertex. pinepaper_get_items reports the masked item's position as the box centre.`,
     inputSchema: {
@@ -4497,7 +4507,7 @@ PIVOT: a keyed rotation or scale turns the mask about the point it was drawn aro
             type: 'object',
             properties: {
               time: { type: 'number', description: 'Time in seconds on the scene clock' },
-              properties: { type: 'object', description: 'x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes.' },
+              properties: { type: 'object', description: 'x, y, width, height together for a rectangle or rounded; radius for a circle; scale for the other shapes.' },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS], description: 'Shapes the move arriving at this key.' },
             },
           },
@@ -8266,7 +8276,7 @@ ACTIONS:
 - create_tracker: { name, initialValue?, keyframes?, expression? } — create a numeric ValueTracker variable on the timeline.
 - animate_tracker: { name, keyframes } — animate a ValueTracker over time [{time, value, easing?}].
 - get_tracker: { name, time? } — inspect ValueTracker value at the given time.
-- always_redraw: { id, preset, fn?, trackers?, ... } — dynamically redraw an item (tangent_line/tangentLine, secant_line/secantLine, riemann_sum/riemannRects, area_under_curve/areaUnderCurve, derivative_callout/valueReadout, point_on_curve/pointOnCurve, custom) every frame as ValueTrackers move.`,
+- always_redraw: { id, preset, fn?, trackers?, ... } — dynamically redraw an item (tangent_line/tangentLine, secant_line/secantLine, riemann_sum/riemannRects, area_under_curve/areaUnderCurve, derivative_callout/valueReadout, point_on_curve/pointOnCurve) every frame as ValueTrackers move. x, y: where the readout's line starts.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -8295,7 +8305,6 @@ ACTIONS:
           enum: [
             'tangent_line', 'secant_line', 'point_on_curve', 'riemann_sum', 'area_under_curve', 'derivative_callout',
             'tangentLine', 'secantLine', 'pointOnCurve', 'riemannRects', 'areaUnderCurve', 'valueReadout',
-            'custom',
           ],
         },
         fn: { type: 'string' },
@@ -8305,7 +8314,7 @@ ACTIONS:
         rect: { type: 'object' },
         domain: { type: 'array', items: { type: 'number' } },
         n: { type: 'integer', minimum: 1 },
-        sample: { type: 'number' },
+        sample: { type: 'string', enum: ['left', 'right', 'midpoint'], description: 'riemann_sum: where each bar takes its height (default left).' },
         samples: { type: 'integer', minimum: 2 },
         style: { type: 'object' },
         decimals: { type: 'integer', minimum: 0 },
@@ -8605,7 +8614,7 @@ EXAMPLE — confetti at 2 s:
 
 ACTIONS:
 - rules: the motion rules (with their params and determinism), layouts and shapes this studio has. Read it before create; the lists are the studio's, not a copy.
-- create: { count, seed?, palette? (up to 16), size? (px or [min, max]), shape?, colorMode? ('random' | 'gradient'), opacity?, x?, y?, init?: { layout, width?, height?, radius?, thickness?, length?, angle? }, motion?: { rule, ...params } } → { itemId, count, drawn, subsampled, path, rule, determinism }.
+- create: { count, seed?, palette? (up to 16), size? (px or [min, max]), shape?, colorMode? ('random' | 'gradient'), opacity?, x?, y?, init?: { layout, width?, height?, radius?, thickness?, length?, angle? }, motion?: { rule, ...params } } → { itemId, count, drawn, subsampled, path, rule, determinism }. x, y is the swarm's middle; without them, a size or a palette it fills the page in a colour that shows on it.
 - modify: { itemId, ...the fields to change } — motion and init merge field by field.
 - describe: { itemId } → its spec, count, drawn, path and determinism.
 

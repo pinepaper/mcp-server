@@ -55,8 +55,8 @@ describe('PinePaperCodeGenerator', () => {
         properties: { radius: 25 },
       });
 
-      expect(code).toContain('x: 400');
-      expect(code).toContain('y: 300');
+      expect(code).toContain('app.canvasSize.width / 2');
+      expect(code).toContain('app.canvasSize.height / 2');
     });
 
     it('should save history, debounced where the studio has it', () => {

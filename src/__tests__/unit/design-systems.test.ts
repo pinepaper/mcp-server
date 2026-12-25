@@ -140,7 +140,7 @@ describe('composing a scene', () => {
       expect(ops.length, `${style} dropped elements`).toBe(scene.elements.length);
       for (const op of ops) {
         expect(op.type).toBeTruthy();
-        expect(op.fillColor).toBeTruthy();
+        expect(op.fillColor || op.strokeColor).toBeTruthy(); // a grid or a zigzag is a line
       }
     }
   });
@@ -222,6 +222,7 @@ describe('sceneToOps anchors where the engine anchors', () => {
       for (const el of scene.elements) {
         if (el.radius !== undefined || el.content) continue;
         const op = ops.find((o) => o.name === el.id)!;
+        if (op.type === 'path' && op.x === undefined) continue; // drawn in the page's own coordinates
         expect(op.x, `${style}/${el.id}`).toBe(el.x + (el.width ?? 0) / 2);
         expect(op.y, `${style}/${el.id}`).toBe(el.y + (el.height ?? 0) / 2);
       }

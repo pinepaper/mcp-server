@@ -65,21 +65,8 @@ describe('world look and simulations', () => {
 });
 
 describe('pinepaper_pro_studio', () => {
-  it('audit_craft passes intent and mode and returns the score', () => {
-    let got: unknown;
-    const r = pro({ action: 'audit_craft', intent: 'product hero', mode: '3d' }, { auditDesignGraph: (o: unknown) => { got = o; return { score: 64, grade: 'C', passed: false, issueCount: 1, issues: [{ rule: 'KEY_LIGHT' }] }; } });
-    expect(got).toEqual({ intent: 'product hero', mode: '3d' });
-    expect(r).toMatchObject({ success: true, score: 64, passed: false });
-  });
-
-  it('enrich_craft leaves the JSON-LD out unless asked, and apply: false is passed', async () => {
-    let got: Record<string, unknown> = {};
-    const app = { enrichDesignGraph: async (o: Record<string, unknown>) => { got = o; return { jsonLd: { big: true }, before: { score: 50 }, after: { score: 85 }, decisions: [{ rule: 'R1' }], appliedCount: 1 }; } };
-    const r = await pro({ action: 'enrich_craft', apply: false }, app);
-    expect(got.apply).toBe(false);
-    expect(r).toMatchObject({ success: true, appliedCount: 1, applied: false, after: { score: 85 } });
-    expect(r.jsonLd).toBeUndefined();
-    expect((await pro({ action: 'enrich_craft', includeJsonLd: true }, app)).jsonLd).toEqual({ big: true });
+  it('the craft audit is not offered: it answered 100 for an empty page, and enriching doubled the drawing', () => {
+    for (const action of ['audit_craft', 'enrich_craft']) expect(ProStudioInputSchema.safeParse({ action }).success).toBe(false);
   });
 
   it('a chart, a PDE panel and handwriting each come back as a registered item', () => {
@@ -137,6 +124,5 @@ describe('pieces the studio registers itself', () => {
     expect(ok({ action: 'pde_panel', mode: 'eckart', x: 10 })).toBe(true);
     expect(ok({ action: 'pde_panel', mode: 'video' })).toBe(false);
     expect(ok({ action: 'pde_panel', x: 10 })).toBe(false);
-    expect(ok({ action: 'audit_craft', mode: 'video' })).toBe(true);
   });
 });
