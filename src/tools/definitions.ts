@@ -2587,7 +2587,7 @@ ACTIONS:
 
 WHAT YOU GET: ordinary keyframe-animated items. It scrubs on the timeline, survives undo and session restore, and exports through the existing MP4 / SMIL / Lottie paths — this is not a frame-callback effect that renders on screen and vanishes from your export. Every effect ends AT REST, so \`duration\` is the settle time and the text is readable afterwards.
 
-COLOR: by default the resting characters are painted with a GRADIENT across the text block — that is what the upstream effects do and what their reference frames show. Pass gradient: false to keep the text's authored fill, or gradientStops to choose your own.
+COLOR: by default the resting characters are painted with a GRADIENT across the text block — that is what the upstream effects do and what their reference frames show. Dark text on a light page keeps its own colour, because most of those gradients end in white. Pass gradient: true or false to decide it, or gradientStops to choose your own.
 
 DETERMINISM: seed defaults to 1, so the same text + effect + seed animates identically every run. Vary seed for a different scatter of the same effect.
 
@@ -2602,7 +2602,7 @@ EXAMPLE: { action: 'apply', itemId: 'title_1', effect: 'decrypt', duration: 3, g
         effect: { type: 'string', description: "apply: effect key from 'list'." },
         duration: { type: 'number', description: 'apply: seconds for the whole effect (default 2.5); ends at rest.' },
         seed: { type: 'number', description: 'apply: PRNG seed (default 1) — same seed reproduces the animation exactly.' },
-        gradient: { type: 'boolean', description: "apply: false keeps the text's authored fill. Default true (gradient across the block)." },
+        gradient: { type: 'boolean', description: "apply: false keeps the text's authored fill. Default true (gradient across the block), except for dark text on a light page." },
         gradientStops: { type: 'array', items: { type: 'string' }, description: 'apply: hex colors overriding the effect gradient.' },
         gradientDirection: { type: 'string', enum: ['vertical', 'horizontal', 'radial', 'diagonal'], description: 'apply: gradient axis.' },
         gradientSteps: { type: 'number', description: 'apply: quantization steps in the gradient ramp.' },

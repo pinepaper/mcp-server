@@ -411,6 +411,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'mapSystem.canvasToGeo',
   'mapSystem.getMapSourceInfo',
   'poseAt',
+  'prepareForExport',
   'relationRegistry.exportForSave',
   'relationRegistry.getRule',
   'relationRegistry.getStats',
