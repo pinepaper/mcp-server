@@ -84,7 +84,7 @@ export function rememberCallJs(tool: string, args: Args, made?: string): string 
 }
 
 /** Page code for every place that empties the page: nothing of the scene before is kept for the next one. */
-export const FORGET_KEPT_JS = `if (typeof window !== 'undefined') { window.__ppKept = []; window.__ppMotions = []; window.__ppLimbs = {}; }`;
+export const FORGET_KEPT_JS = `if (typeof window !== 'undefined') { window.__ppKept = []; window.__ppMotions = []; window.__ppLimbs = {}; window.__ppPageAsked = null; }`;
 
 /**
  * Page code around a save, as two functions. `__ppRest()` puts what is moving where it belongs while it is saved and answers how to set

@@ -1668,7 +1668,7 @@ const LATE_LOOP_JS = `function(it) {
   if (!(Array.isArray(d.keyframes) && d.keyframes.length)) d.keyframes = [{ time: 0, properties: {} }];
 }`;
 /** Page code: takes the delays the items have now, and answers a function that sees to the ones a stagger pattern gave since. */
-const LATE_MEMBERS_JS = `(function() {
+const LATE_MEMBERS_JS = `(() => {
   const all = function() { return (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(i) { return i && i.data; }); };
   const was = new Map(all().map(function(i) { return [i, i.data.animationDelay]; }));
   return function() { all().filter(function(i) { return i.data.animationDelay !== was.get(i); }).forEach(${LATE_LOOP_JS}); };
@@ -3563,13 +3563,30 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
  */
 const GENERATOR_PARAM_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   drawWindField: { direction: 'windDirection', speed: 'windSpeed' },
+  // The names this tool's manual gave until 1.7.12, which the studio took and never read.
+  drawSunsetScene: { sunColor: 'sunCoreColor' },
+  drawStackedCircles: { count: 'circleCount', animationType: 'animation' },
+  drawPattern: { patternType: 'baseShape', size: 'shapeSize', color: 'colors' },
+  drawBokeh: { count: 'circleCount', minRadius: 'minSize', maxRadius: 'maxSize', shadowBlur: 'blurAmount', driftAnimation: 'animated' },
+  drawGradientMesh: { drift: 'animated' },
+  drawFluidFlow: { speed: 'flowSpeed' },
+  drawOrganicFlow: { fillToBottom: 'fillEnabled' },
+  drawGeometricAbstract: { rotation: 'rotationRange' },
+  drawNoiseTexture: { colors: 'color' },
+  drawGlobeWireframe: { wireColor: 'lineColor', glowColor: 'globeColor', highlightColor: 'nodeColor', animationEnabled: 'animated', strokeWidth: 'lineWidth', gridOpacity: 'lineOpacity' },
 };
+/** Settings every generator takes, declared by it or not. */
+const GENERATOR_COMMON_PARAMS = ['interactive', 'clipToCanvas', 'seed', 'opacity', 'timeOffset', 'animation', 'animationSpeed', 'animationIntensity', 'animationWaveform', 'animationOrigin', 'groupMotion'];
+const GENERATOR_INSTEAD: Readonly<Record<string, string>> = { drawGrid: 'drawGrid draws a field of shapes; a grid of lines is pinepaper_create_grid.' };
 function aliasGeneratorParams(name: string, params: Record<string, unknown>): Record<string, unknown> {
   const map = GENERATOR_PARAM_ALIASES[name];
   if (!map) return params;
   const out = { ...params };
   for (const [from, to] of Object.entries(map)) {
-    if (out[from] !== undefined && out[to] === undefined) { out[to] = out[from]; delete out[from]; }
+    if (out[from] === undefined || out[to] !== undefined) continue;
+    // One colour where a list is read, or a list where one is.
+    out[to] = to === 'colors' && !Array.isArray(out[from]) ? [out[from]] : to === 'color' && Array.isArray(out[from]) ? (out[from] as unknown[])[0] : out[from];
+    delete out[from];
   }
   return out;
 }
@@ -4385,11 +4402,20 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   // which is what a phone frame or a chat thread is for, and what pinepaper_group ungroup releases. The studio's
   // own default is false for every generator, so unless the caller says, a foreground one runs with true.
   const __gp = ${paramsJson};
+  if (typeof __gpDefaults === 'object') Object.keys(__gpDefaults).forEach(function(k) { if (__gp[k] === undefined) __gp[k] = __gpDefaults[k]; });
   let __interactiveDefault = false;
   if (__gp && __gp.interactive === undefined && app.generatorRegistry && app.generatorRegistry.get) {
     const __gd = app.generatorRegistry.get(${jsLiteral(generatorName)});
     const __gc = __gd && __gd.category;
     if (__gc === 'ui' || __gc === 'infographics' || __gc === 'captions') { __gp.interactive = true; __interactiveDefault = true; }
+  }
+  // SETTINGS IT DOES NOT HAVE. The studio takes any key and reads its own, so a wrong guess looked like a right one.
+  let __odd = [], __has = [];
+  if (__gp && app.generatorRegistry && app.generatorRegistry.get) {
+    const __gs = app.generatorRegistry.get(${jsLiteral(generatorName)});
+    __has = Object.keys((__gs && __gs.params) || {});
+    const __own = String((__gs && __gs.fn) || '');
+    if (__has.length) __odd = Object.keys(__gp).filter(function(k) { return ${jsLiteral([...GENERATOR_COMMON_PARAMS, 'bgColor'])}.indexOf(k) === -1 && __has.indexOf(k) === -1 && !(/^\\w+$/.test(k) && new RegExp('\\\\b' + k + '\\\\b').test(__own)); });
   }
   // THE STUDIO'S OWN LIST DECIDES. This server's names come from the engine's source and can be ahead of the build a
   // studio serves, and a studio given a name it does not have draws nothing. A studio that cannot say
@@ -4414,8 +4440,13 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
       let __page = '';
       try { __page = String((app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '').trim().toLowerCase(); } catch (_) { __page = ''; }
       const __pageOwn = !!__page && __page !== 'transparent' && __page !== 'none'
-        && ['#fff', '#ffffff', 'white', 'rgb(255, 255, 255)'].indexOf(__page) === -1;
-      if (${region ? 'true' : 'false'} || __pageOwn) { __gp.bgColor = 'none'; __bgDefaulted = true; }
+        && (['#fff', '#ffffff', 'white', 'rgb(255, 255, 255)'].indexOf(__page) === -1 || (typeof window !== 'undefined' && window.__ppPageAsked === __page));
+      if (${region ? 'true' : 'false'} || __pageOwn) {
+        __gp.bgColor = 'none'; __bgDefaulted = true;
+        // Made to glow on its own dark sheet, a drawing blended with "screen" is white on a white page: there it is multiplied.
+        const __bm = __gdb.params.blendMode;
+        if (__gp.blendMode === undefined && __bm && __bm.default === 'screen' && ${PAGE_IS_LIGHT_JS}) __gp.blendMode = 'multiply';
+      }
     }
   }
   // WHAT THE GENERATOR MADE, by id: the registry before and after. A batch's itemIds are its $N slots (create and
@@ -4428,7 +4459,8 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts);
   const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
-  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${jsLiteral(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${jsLiteral(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
+  const __oddNote = __odd.length ? __odd.join(', ') + (__odd.length > 1 ? ' are not settings' : ' is not a setting') + ' of ' + ${jsLiteral(generatorName)} + ', so nothing came of ' + (__odd.length > 1 ? 'them' : 'it') + '. It has: ' + __has.filter(function(k) { return ${jsLiteral(GENERATOR_COMMON_PARAMS)}.indexOf(k) === -1; }).join(', ') + ${jsLiteral(GENERATOR_INSTEAD[generatorName] ? `. ${GENERATOR_INSTEAD[generatorName]}` : '.')} : null;
+  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__oddNote ? { ignoredParams: __odd, paramsWarning: __oddNote } : {}), ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${jsLiteral(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${jsLiteral(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
 /**
@@ -4781,10 +4813,20 @@ app.setPlaybackTime(${time || 0});
 /**
  * Template for setting background color
  */
+/** The patterns pinepaper_background takes by name, and the shape each is a field of. */
+const BACKGROUND_PATTERNS: Readonly<Record<string, string>> = {
+  dots: 'circle', circles: 'circle', squares: 'square', triangles: 'triangle', hexagons: 'hexagon', stars: 'star', diamonds: 'diamond',
+  circle: 'circle', square: 'square', triangle: 'triangle', hexagon: 'hexagon', star: 'star', diamond: 'diamond',
+};
+
+/** Page code: remembers the page colour that was asked for. White is also what a page is that nobody asked about, and a generator covered it. */
+const PAGE_ASKED_JS = `try { if (typeof window !== 'undefined') window.__ppPageAsked = String((app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '').trim().toLowerCase(); } catch (_) { /* no page to read */ }`;
+
 function generateSetBackgroundColorCode(color: string): string {
   return `
 // Set background color
 app.setBackgroundColor(${jsLiteral(color)});
+${PAGE_ASKED_JS}
 ({ success: true, color: ${jsLiteral(color)} });
 `.trim();
 }
@@ -5093,7 +5135,7 @@ const stats = app.getRelationStats();
 /**
  * Template for list generators
  */
-function generateListGeneratorsCode(): string {
+function generateListGeneratorsCode(only: { generatorName?: string; category?: string } = {}): string {
   return `
 // List available generators
 //
@@ -5116,27 +5158,37 @@ function generateListGeneratorsCode(): string {
     // chunk has not landed, so a cold page honestly answers three.
     complete = !generators || generators.pending !== true;
   }
-  // PARAMS ARE THE WHOLE POINT OF ASKING.
-  //
-  // The tool says it lists generators "with their parameters", and an unknown
-  // generatorParams key is accepted in silence — so without the params a wrong
-  // guess looks exactly like a right one.
-  const formatted = (generators || []).map(g => ({
-    name: g.name,
-    displayName: g.displayName || g.name,
-    category: g.category || 'background',
-    description: g.description || '',
-    ...(g.params ? { params: g.params } : {})
-  }));
-
-  return {
-    generators: formatted,
-    count: formatted.length,
-    ...(complete ? {} : {
-      partial: true,
-      note: 'the generator registry had not finished loading, so this is a partial list — the built-ins only. Retry for the full set.',
-    }),
+  generators = generators || [];
+  const partial = complete ? {} : { partial: true, note: 'the generator registry had not finished loading, so this is a partial list — the built-ins only. Retry for the full set.' };
+  const name = ${jsLiteral(only.generatorName ?? null)}, group = ${jsLiteral(only.category ?? null)};
+  const groupOf = function(g) { return g.category || 'background'; };
+  // One line for each setting: what it takes, and what it is when left out.
+  const setting = function(v) {
+    if (!v || typeof v !== 'object') return String(v);
+    const takes = Array.isArray(v.options) ? v.options.map(function(o) { return o && o.value !== undefined ? o.value : o; }).join(' | ') : (v.type || 'value') + (v.min !== undefined && v.max !== undefined ? ' ' + v.min + '..' + v.max : '');
+    return takes + (v.default === undefined ? '' : ' = ' + (typeof v.default === 'string' ? v.default : JSON.stringify(v.default)));
   };
+  const whole = function(g) {
+    const params = {};
+    Object.keys(g.params || {}).forEach(function(k) { params[k] = setting(g.params[k]); });
+    return { name: g.name, displayName: g.displayName || g.name, category: groupOf(g), description: g.description || '', params: params };
+  };
+  if (name) {
+    const g = generators.find(function(x) { return x.name === name; });
+    if (g) return Object.assign({ generators: [whole(g)], count: 1 }, partial);
+    const near = generators.map(function(x) { return x.name; }).filter(function(n) { const a = n.toLowerCase().replace(/^draw/, ''), b = name.toLowerCase().replace(/^draw/, ''); return b.length > 2 && (a.indexOf(b) !== -1 || b.indexOf(a) !== -1); }).slice(0, 5);
+    return Object.assign({ success: false, error: 'no generator is named ' + JSON.stringify(name) + (near.length ? '. Did you mean ' + near.join(', ') + '?' : '. pinepaper_list_generators without a name lists all ' + generators.length + '.') }, partial);
+  }
+  const groups = {};
+  generators.forEach(function(g) { (groups[groupOf(g)] = groups[groupOf(g)] || []).push(g); });
+  if (group) {
+    if (!groups[group]) return Object.assign({ success: false, error: 'no group is named ' + JSON.stringify(group) + '. There are: ' + Object.keys(groups).join(', ') + '.' }, partial);
+    return Object.assign({ generators: groups[group].map(whole), count: groups[group].length }, partial);
+  }
+  // Every setting of every generator is a quarter of a million letters: the list is a name and a line each.
+  const list = {};
+  Object.keys(groups).forEach(function(k) { list[k] = {}; groups[k].forEach(function(g) { const d = String(g.description || g.displayName || ''); list[k][g.name] = d.length > 110 ? d.slice(0, 107) + '...' : d; }); });
+  return Object.assign({ count: generators.length, groups: list, settings: 'pinepaper_list_generators { generatorName } gives the settings of one, { category } those of a whole group' }, partial);
 })();
 `.trim();
 }
@@ -6852,8 +6904,8 @@ ${asReturningBody(code)}
   /**
    * Generate code for listing generators
    */
-  generateListGenerators(): string {
-    return generateListGeneratorsCode();
+  generateListGenerators(only: { generatorName?: string; category?: string } = {}): string {
+    return generateListGeneratorsCode(only);
   }
 
   /**
@@ -8242,6 +8294,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       code += `
   // Set background color
   app.setBackgroundColor(${jsLiteral(backgroundColor)});
+  ${PAGE_ASKED_JS}
 `;
     }
 
@@ -8902,6 +8955,7 @@ return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr, op.p
           return `
 ${clearPriorGradCode}
 app.setBackgroundColor(${jsLiteral(baseSolid)});
+${PAGE_ASKED_JS}
 if (typeof paper !== 'undefined' && paper && paper.Path) {
   const __bgW = (app.canvasSize && app.canvasSize.width) || (paper.view && paper.view.viewSize && paper.view.viewSize.width) || 1080;
   const __bgH = (app.canvasSize && app.canvasSize.height) || (paper.view && paper.view.viewSize && paper.view.viewSize.height) || 1080;
@@ -8928,6 +8982,7 @@ return { success: true, backgroundColor: ${jsLiteral(bgStr)} };
         return `
 ${clearPriorGradCode}
 app.setBackgroundColor(${jsLiteral(bgStr)});
+${PAGE_ASKED_JS}
 return { success: true, backgroundColor: ${jsLiteral(bgStr)} };
 `;
       }
@@ -15398,25 +15453,29 @@ case 'analyze_palette':
   generateBackground(input: BackgroundInput): string {
     switch (input.action) {
       case 'set': {
-        const mode = input.mode || 'color';
-        if (mode === 'generator') {
+        // WHAT WAS GIVEN SAYS WHICH: a pattern or a drawing named without a mode was dropped, and the page turned white.
+        const mode = input.mode ?? (input.generator ? 'generator' : input.pattern ? 'pattern' : 'color');
+        const page = mode !== 'color' && input.color ? `app.setBackgroundColor(${jsLiteral(input.color)});
+  ${PAGE_ASKED_JS}
+  ` : '';
+        if (mode === 'generator' && !input.generator) return `({ success: false, action: 'set', error: 'mode "generator" needs generator: a name from pinepaper_list_generators' });`;
+        if (mode === 'pattern' && !input.pattern) return `({ success: false, action: 'set', error: ${jsLiteral(`mode "pattern" needs pattern: ${Object.keys(BACKGROUND_PATTERNS).join(', ')}`)} });`;
+        if (mode !== 'color') {
+          // A field of the shape over the whole page, in cells as wide as they are high. The studio's own pattern call draws one ring of twelve.
+          const shape = mode === 'pattern' ? BACKGROUND_PATTERNS[String(input.pattern).toLowerCase()] : undefined;
+          if (mode === 'pattern' && !shape) return `({ success: false, action: 'set', error: ${jsLiteral(`no pattern is named ${JSON.stringify(input.pattern)}. There are: ${Object.keys(BACKGROUND_PATTERNS).join(', ')}. More drawings: pinepaper_list_generators, with mode "generator".`)} });`;
+          const name = shape ? 'drawGrid' : input.generator!;
+          const run = this.generateExecuteGenerator({ generatorName: name, params: { ...(shape ? { shape } : {}), ...(input.generatorParams ?? {}) } } as never);
           return `
-// Set background via generator
+// Set background: ${oneLine(shape ? `a field of ${input.pattern}` : name)}
 (async function() {
-  try {
-    await app.executeGenerator(${jsLiteral(input.generator || '')}, ${jsLiteral(input.generatorParams || {})});
-    return { success: true, action: 'set', mode: 'generator', generator: ${jsLiteral(input.generator || '')} };
-  } catch (e) {
-    return { error: 'Failed to set generator background: ' + e.message };
-  }
-})();`.trim();
-        }
-        if (mode === 'pattern') {
-          return `
-// Set background pattern
-(function() {
-  app.setBackgroundPattern(${jsLiteral(input.pattern || '')});
-  return { success: true, action: 'set', mode: 'pattern', pattern: ${jsLiteral(input.pattern || '')} };
+  ${page}${shape ? `const __pg = app.getCanvasSize ? app.getCanvasSize() : null, __cell = __pg && __pg.width ? Math.min(__pg.width, __pg.height) / 7 : 0;
+  const __n = function(v) { return Math.max(2, Math.min(20, Math.round(v / __cell))); };
+  const __gpDefaults = __cell ? { rows: __n(__pg.height), cols: __n(__pg.width) } : {};
+  ` : ''}const r = await (async function() {
+${asReturningBody(run)}
+  })();
+  return Object.assign({ action: 'set', mode: ${jsLiteral(mode)}${shape ? `, pattern: ${jsLiteral(input.pattern)}` : ''} }, r);
 })();`.trim();
         }
         // default: color
@@ -15424,6 +15483,7 @@ case 'analyze_palette':
 // Set background color
 (function() {
   app.setBackgroundColor(${jsLiteral(input.color || '#ffffff')});
+  ${PAGE_ASKED_JS}
   return { success: true, action: 'set', mode: 'color', color: ${jsLiteral(input.color || '#ffffff')} };
 })();`.trim();
       }
@@ -15452,7 +15512,8 @@ case 'analyze_palette':
   let color = css || null;
   if (css.indexOf('rgb') === 0 && open > 0 && close > open) { const p = css.slice(open + 1, close).split(',').join(' ').split('/').join(' ').split(' ').filter(Boolean).map(function (x) { return parseFloat(x); }); color = (p.length > 3 && p[3] === 0) ? 'transparent' : '#' + p.slice(0, 3).map(function (v) { return Math.round(v).toString(16).padStart(2, '0'); }).join(''); }
   const patterns = app.patternGroup && app.patternGroup.children ? app.patternGroup.children.length : 0;
-  return { success: true, action: 'get', mode, color, hasPattern: patterns > 0, hasImage: !!(app.config && app.config.backgroundImage) };
+  const drawing = patterns > 0 && app.config && app.config.currentBackgroundGenerator;
+  return { success: true, action: 'get', mode, color, hasPattern: patterns > 0, ...(drawing ? { generator: drawing } : {}), hasImage: !!(app.config && app.config.backgroundImage) };
 })();`.trim();
       default:
         return `(function() { return { error: 'Unknown background action: ${(input as any).action}' }; })();`;

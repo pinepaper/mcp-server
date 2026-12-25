@@ -215,11 +215,11 @@ describe('radial gradient shorthand geometry', () => {
     //   2) ed4b0d9b: transparent gradient stops resolve to nearest opaque stop RGB
     //   3) 1.7.12: a changed shape keeps the words on it, and a change its keyframes paint over is said
     const golden: Array<[unknown, string]> = [
-      ['#ff8800', 'dd71a26499f8b95b1107ad470b68d2fc78a11466b157da84438518cfc02966ae'],
-      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', '34aefffef1d9e99f6952bae14be548ecdab3b22764afacb1f67c79b0d65a23c1'],
-      ['linear-gradient(to right, red, blue)', 'e74daa55394443209aa3f00dc9e9e8eb8ec6ed9b065054225c0dfa5d336a21c1'],
-      ['radial(#fde68a, #f59e0b 60%, transparent)', 'b9a1d92aca2bf0e4477ba21522cb1b33e026227138af3f313d3d45a99ea28ad2'],
-      ['radial-gradient(coral 0.25, #111827 0.75)', '2b25662e60038c199e0e1d0d200fbd44cff5fccedf4bbf0d2818dd128b095a06'],
+      ['#ff8800', '56861922aa77dd2f274c6c4641fab98a67519bc5fbdb2c49bf669d158cb4ef27'],
+      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'ebb091f36042c2896798f4ffb9b615030a79556ea780b615107962cbc5721085'],
+      ['linear-gradient(to right, red, blue)', 'ebfb5f396fcd1922f59cee1e061d576219ad76a0255d05d8f5afe95e93569f8a'],
+      ['radial(#fde68a, #f59e0b 60%, transparent)', '7ae861961911900c7fe5c388627bdf70791f35993ec2d2b11c4994a92a431cf9'],
+      ['radial-gradient(coral 0.25, #111827 0.75)', '59f594dd4bc7b3ef26b9ca69c03f0f618656837676c51b0cba20207aeb3df650'],
     ];
     for (const [c, hash] of golden) {
       const code = codeGenerator.generateAgentBatchExecute({ operations: [

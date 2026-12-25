@@ -154,6 +154,28 @@ function generatorNames(src) {
 }
 
 /**
+ * THE MANUAL'S SETTINGS: what pinepaper_execute_generator says a generator takes has to be what it declares. It gave names nothing
+ * reads for thirteen of them (drawGrid's gridType, spacing and lineColor), and the studio takes an unknown key without a word.
+ */
+const EVERY_GENERATOR = new Set(['interactive', 'clipToCanvas', 'seed', 'animation', 'animationSpeed', 'animationIntensity', 'animationWaveform', 'animationOrigin']);
+function checkManualSettings(src) {
+  const file = readFileSync(join(REPO, 'src', 'tools', 'definitions.ts'), 'utf8'), from = file.indexOf("name: 'pinepaper_execute_generator'");
+  const manual = file.slice(from, file.indexOf('COMMON PARAMS', from));
+  const starts = [...src.matchAll(/this\.register\(\s*'(draw\w+)'/g)];
+  const own = new Map(starts.map((m, i) => [m[1], src.slice(m.index, starts[i + 1]?.index)]));
+  const wrong = [];
+  for (const [, name, line] of manual.matchAll(/^- (draw\w+): (.*)$/gm)) {
+    if (!own.has(name)) { wrong.push(`${name} is not registered`); continue; }
+    for (const [, inside] of line.matchAll(/\(((?:[^()]|\([^()]*\))*)\)/g)) {
+      const names = inside.split(/,\s+/).map((part) => /^([a-z][A-Za-z0-9]+)(?=$|:| \()/.exec(part)?.[1]);
+      if (names.length < 2 || names.filter(Boolean).length < names.length) continue; // a remark in brackets
+      for (const n of names) if (!EVERY_GENERATOR.has(n) && !new RegExp(`\\b${n}\\s*:`).test(own.get(name))) wrong.push(`${name}: ${n}`);
+    }
+  }
+  if (wrong.length) throw new Error(`sync-engine-lists: the manual of pinepaper_execute_generator names settings the studio does not have: ${wrong.join('; ')}`);
+}
+
+/**
  * SOUND CATALOGUE: INSTRUMENT_NAMES, PERCUSSION_NAMES and SFX_NAMES, read from SoundPresets.js by RUNNING it
  * (a CommonJS module; its relative requires are served from the same committed tree). A scrape of the table
  * literals missed the *_natural instruments, which are assigned after the literal. A stored fixture said
@@ -558,6 +580,7 @@ async function generate() {
   const genSrc = readCommitted(GENERATORS_REL);
   if (!genSrc) throw new Error(`sync-engine-lists: cannot read ${GENERATORS_REL}`);
   const generators = generatorNames(genSrc);
+  checkManualSettings(genSrc);
   const soundSrc = readCommitted(SOUNDS_REL);
   if (!soundSrc) throw new Error(`sync-engine-lists: cannot read ${SOUNDS_REL}`);
   const sounds = soundCatalogue();

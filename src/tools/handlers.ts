@@ -167,6 +167,7 @@ import {
   CutoutStyleInputSchema,
   PrecompInputSchema,
   BackgroundInputSchema,
+  ListGeneratorsInputSchema,
   QueryInputSchema,
   QueryCapabilitiesInputSchema,
   DeformInputSchema,
@@ -2540,7 +2541,14 @@ export function smoothingLevelField(args: unknown): Record<string, string> {
  */
 export function rowFileNames(rows: ReadonlyArray<{ id?: string }>, outputPath: unknown): ((index: number) => string) | null {
   if (typeof outputPath !== 'string' || !outputPath || rows.length < 2) return null;
-  const word = (i: number) => (rows[i]!.id ?? '').normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60);
+  const word = (i: number) => {
+    const w = (rows[i]!.id ?? '').normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-');
+    // No dash or dot at either end, found by walking in from each: a pattern anchored at the end starts over at every dash.
+    let a = 0, b = w.length;
+    while (a < b && (w[a] === '-' || w[a] === '.')) a++;
+    while (b > a && (w[b - 1] === '-' || w[b - 1] === '.')) b--;
+    return w.slice(a, b).slice(0, 60);
+  };
   const words = rows.map((_, i) => word(i).toLowerCase());
   const slash = Math.max(outputPath.lastIndexOf('/'), outputPath.lastIndexOf('\\')), dot = outputPath.lastIndexOf('.');
   const at = dot > slash + 1 ? dot : outputPath.length;
@@ -4868,7 +4876,8 @@ async function handleToolCallInner(
       }
 
       case 'pinepaper_list_generators': {
-        const code = codeGenerator.generateListGenerators();
+        const input = ListGeneratorsInputSchema.parse(args);
+        const code = codeGenerator.generateListGenerators(input);
         return executeOrGenerate(code, 'Lists all available generators', options, 'pinepaper_list_generators');
       }
 

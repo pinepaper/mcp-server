@@ -67,6 +67,9 @@ describe('a batch of pictures', () => {
     expect(names([{ id: 'en' }, { id: 'de' }, {}], 'out/card.png')).toEqual(['out/card-en.png', 'out/card-de.png', 'out/card-3.png']);
     // Two rows with one id, ids that differ only in case, and an id that is no file name.
     expect(names([{ id: 'a' }, { id: 'a' }, { id: 'A' }, { id: '../été 24' }], 'card')).toEqual(['card-1', 'card-2', 'card-3', 'card-été-24']);
+    expect(names([{ id: '--.a.-' }, { id: '...' }], 'card.png')).toEqual(['card-a.png', 'card-2.png']);
+    // An id of nothing but dashes, however long, costs no more than its length.
+    const t0 = performance.now(); names([{ id: `${'-'.repeat(200_000)}x${'-'.repeat(200_000)}y` }, {}], 'card.png'); expect(performance.now() - t0).toBeLessThan(400);
     expect(names([{ id: 'en' }], 'card.png')).toBeNull();
     expect(names([{ id: 'en' }, { id: 'de' }], undefined)).toBeNull();
   });

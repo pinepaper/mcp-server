@@ -4651,6 +4651,11 @@ export const PrecompInputSchema = z.object({
 });
 export type PrecompInput = z.infer<typeof PrecompInputSchema>;
 
+export const ListGeneratorsInputSchema = z.object({
+  generatorName: z.string().optional(),
+  category: z.string().optional(),
+});
+
 export const BackgroundInputSchema = z.object({
   action: z.enum(['set', 'clear', 'get']),
   mode: z.enum(['color', 'pattern', 'generator']).optional(),
