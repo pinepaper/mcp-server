@@ -19,8 +19,8 @@ const near = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 describe('the functions a drawing can call', () => {
   it('are sent only when a drawing calls them, and its own of that name wins', () => {
-    expect(partsUsed('const m = maze(1,2,3,4); function draw() { say(`${chart([1],0,0,1,1).zero}`); }')).toEqual(['maze', 'chart']);
-    expect(partsUsed('// maze(1)\nconst a = "walker(2)"; const fit = (x) => x; fit(2); o.along(3); function draw() {}')).toEqual([]);
+    expect(partsUsed('const m = maze(1,2,3,4); function draw() { say(`${walker(1,2,3).head}`); }')).toEqual(['maze', 'walker']);
+    expect(partsUsed('// maze(1)\nconst a = "walker(2)"; const along = (x) => x; along(2); o.along(3); function draw() {}')).toEqual([]);
     const plain = workerScript('function draw() {}'), with1 = workerScript('const m = maze(1,2,3,4);\nfunction draw() {}');
     expect(plain).not.toContain('carveMaze'); expect(with1).toContain('carveMaze');
     // The line an error names is still the drawing's own.
@@ -29,11 +29,11 @@ describe('the functions a drawing can call', () => {
     expect(() => new Function(workerScript(PARTS.map((p) => `${p.name}();`).join('') + 'function draw() {}'))).not.toThrow();
   });
   it('are found by plain words, in a short reply, without a studio', async () => {
-    for (const [ask, name] of [['a labyrinth', 'maze'], ['word search puzzle', 'wordSearch'], ['handwriting', 'tracing'], ['walking man', 'walker'], ['bar graph', 'chart'], ['vertical', 'fit'], ['plane on a route', 'along'], ['curved text', 'textOn'], ...NAMES.map((n) => [n, n])] as const) expect(findParts(ask)[0]?.name, ask).toBe(name);
+    for (const [ask, name] of [['a labyrinth', 'maze'], ['word search puzzle', 'wordSearch'], ['handwriting', 'tracing'], ['walking man', 'walker'], ['plane on a route', 'along'], ['curved text', 'textOn'], ...NAMES.map((n) => [n, n])] as const) expect(findParts(ask)[0]?.name, ask).toBe(name);
     // About 150 tokens each; a lookup costs less than writing the thing.
     for (const p of PARTS) expect(`${p.call}${p.example}`.length, p.name).toBeLessThan(640);
-    const r = await handleToolCall('pinepaper_draw', { find: 'maze, chart' }, { executionMode: 'code' });
-    expect((r.content![0] as { text: string }).text).toMatch(/^maze: [\s\S]*\nchart: /);
+    const r = await handleToolCall('pinepaper_draw', { find: 'maze, walker' }, { executionMode: 'code' });
+    expect((r.content![0] as { text: string }).text).toMatch(/^maze: [\s\S]*\nwalker: /);
     for (const ask of ['something for a birthday', 'part of the art', 'a']) expect(findParts(ask), ask).toEqual([]);
     expect(partsText('submarine')).toContain('Nothing fits "submarine"');
     const g = await handleToolCall('pinepaper_query_ontology', { query: 'drawing_functions' }, { executionMode: 'code' });
@@ -115,43 +115,16 @@ describe('walker', () => {
   });
 });
 
-describe('chart', () => {
-  it('draws heights that match the figures, from an axis of round numbers', () => {
-    const c = parts.chart([12, 30, 47], 100, 50, 600, 400);
-    expect(c.ticks.map((t: { label: string }) => t.label)).toEqual(['0', '20', '40', '60']);
-    expect(c.zero).toBe(450); expect(c.bars[1].h / c.bars[0].h).toBeCloseTo(2.5, 9); expect(c.bars[2].h).toBeCloseTo(400 * 47 / 60, 9); expect(c.points[2][1]).toBeCloseTo(c.bars[2].y, 9);
-    const half = parts.chart([12, 30, 47], 100, 50, 600, 400, { u: .5 });
-    expect(half.bars[2]).toMatchObject({ v: 23.5, value: 47 }); expect(half.bars[2].h).toBeCloseTo(c.bars[2].h / 2, 9); expect(half.line).toHaveLength(2); expect(half.ticks).toEqual(c.ticks);
-    expect(parts.chart([1, 2], 0, 0, 9, 9, { u: 0 }).line).toHaveLength(1);
-  });
-  it('writes axis numbers that are true to their place', () => {
-    for (const vs of [[1200, 5400], [0.02, 0.09], [-30, 50], [3], [0, 0], [2.4, 9.8], [1e6, 3.2e6], [-5, -2]]) {
-      const c = parts.chart(vs, 0, 0, 100, 100), labels = c.ticks.map((t: { label: string }) => t.label);
-      expect(new Set(labels).size, String(vs)).toBe(labels.length); expect(labels.length).toBeGreaterThan(1); expect(labels.length).toBeLessThan(9);
-      for (const t of c.ticks) { expect(Number(t.label.replace(/,/g, ''))).toBeCloseTo(t.v, 6); expect(t.y).toBeGreaterThan(-1e-6); expect(t.y).toBeLessThan(100 + 1e-6); }
-      for (const [i, b] of c.bars.entries()) expect(b.y).toBeCloseTo(Math.min(c.points[i][1], c.zero), 9);
-    }
-    expect(parts.chart([1200, 5400], 0, 0, 1, 1).ticks.at(-1).label).toBe('6,000');
-    expect(() => parts.chart([1, '2'], 0, 0, 1, 1)).toThrow(/value 2 is "2"/);
-  });
+describe('a wrong call', () => {
   it('refuses a wrong call of any function, and says how to call it', () => {
     // Without this a call with a number left out painted nothing and was reported as made.
-    for (const [name, ...given] of [['maze', 'medium'], ['maze', 10, 10, {}], ['walker'], ['walker', { x: 1 }], ['along', [[0, 0], [9, 9]]], ['along', [[0, 0]], .5], ['along', .5, [[0, 0], [9, 9]]], ['tracing', 'Aa'], ['fit', () => {}], ['textOn', 'HI', 200, 200, 50, '#000'], ['textOn', 'HI', [[0, 9], [9, 9]]], ['wordSearch', 0, 0, 300, ['CAT']], ['chart', [1, 2, 3]], ['chart', { values: [1] }, 0, 0, 1, 1]] as [string, ...unknown[]][]) expect(() => parts[name](...given), name).toThrow(new RegExp(`^${name}: .* must be .*Call it as ${name}\\(`));
+    for (const [name, ...given] of [['maze', 'medium'], ['maze', 10, 10, {}], ['walker'], ['walker', { x: 1 }], ['along', [[0, 0], [9, 9]]], ['along', [[0, 0]], .5], ['along', .5, [[0, 0], [9, 9]]], ['tracing', 'Aa'], ['textOn', 'HI', 200, 200, 50, '#000'], ['textOn', 'HI', [[0, 9], [9, 9]]], ['wordSearch', 0, 0, 300, ['CAT']]] as [string, ...unknown[]][]) expect(() => parts[name](...given), name).toThrow(new RegExp(`^${name}: .* must be .*Call it as ${name}\\(`));
     expect(() => parts.along([[0, 0], [9, 9]])).toThrow('along: u must be a number, not left out. Call it as along(pts,u 0..1,{closed:false})');
     expect(() => parts.along([[0, 0], [9, 9]], NaN)).toThrow('not NaN');
   });
 });
 
-describe('shapes, curves and letters', () => {
-  it('fits a square drawing whole in a tall frame and says how far the frame goes', () => {
-    drawn.length = 0; let e: Record<string, number> = {};
-    parts.fit(1080, 1080, (x: Record<string, number>) => { e = x; parts.say('HI', 540, 100, 50, '#000'); });
-    expect(e).toEqual({ left: -420, top: 0, right: 1500, bottom: 1080 });
-    expect(drawn).toContain('translate(420,0)'); expect(drawn).toContain('scale(1,1)');
-    expect(() => parts.fit(100, 100, () => { throw new Error('x'); })).toThrow('x');
-    // Also after an error, the drawing's own numbers are back.
-    expect(drawn.filter((d) => d.startsWith('save(')).length).toBe(drawn.filter((d) => d.startsWith('restore(')).length);
-  });
+describe('curves and letters', () => {
   it('goes along a curve at an even speed, from its first point to its last', () => {
     const pts = [[0, 0], [100, 0], [400, 0], [500, 300]];
     expect(parts.along(pts, 0).slice(0, 2)).toEqual([0, 0]); expect(near(parts.along(pts, 1), [500, 300])).toBeLessThan(1e-6);

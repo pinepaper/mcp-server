@@ -14,7 +14,7 @@ import { PEN_LETTERS } from './letters.js';
 import { STUDIO_MAZE, STUDIO_WORD_SEARCH } from './studio.js';
 
 export interface Part { name: string; makes: string; words: string; call: string; example: string; source: string;
-  /** What must be given, in order: n number, t text, l list, p points, f function. A wrong call is refused by name instead of painting nothing. */
+  /** What must be given, in order: n number, t text, l list, p points. A wrong call is refused by name instead of painting nothing. */
   takes: string }
 
 export const PARTS: readonly Part[] = [
@@ -121,34 +121,6 @@ return (text, x, y, w, h, o = {}) => {
 };`,
   },
   {
-    name: 'chart', takes: 'values:l x:n y:n w:n h:n', makes: 'bars, a line and round axis numbers that match the figures', words: 'bar line graph data statistics numbers report growth sales plot axis infographic percent',
-    call: 'chart([3,8,5],x,y,w,h,{u:0..1 grown so far, min, max, gap:.35}) = {bars:[{x,y,w,h,v grown value, value, cx},..], line:[[x,y],..] as far as u, points:[[x,y],..], ticks:[{v,y,label},..], zero:y}',
-    example: 'const c = chart(sales,140,160,800,420,{u:out(prog(t,.4,2))}); for (const k of c.ticks) { line([[140,k.y],[940,k.y]],1,"#ddd"); say(k.label,110,k.y,22,"#777") } for (const b of c.bars) { box(b.x,b.y,b.w,b.h,8,"#2a7"); say(Math.round(b.v),b.cx,b.y-22,28,"#222") }',
-    source: `return (values, x, y, w, h, o = {}) => {
-  const vs = values, bad = vs.findIndex((v) => typeof v !== 'number' || !Number.isFinite(v));
-  if (!vs.length || bad >= 0) throw new Error(vs.length ? 'chart takes numbers, and value ' + (bad + 1) + ' is ' + JSON.stringify(vs[bad]) : 'chart needs a list of numbers');
-  const low = o.min === undefined ? Math.min(0, ...vs) : o.min, high = o.max === undefined ? Math.max(0, ...vs) : o.max, span = high - low || 1;
-  const rough = span / 4, ten = Math.pow(10, Math.floor(Math.log10(rough))), step = [1, 2, 2.5, 5, 10].find((m) => m * ten >= rough * .999) * ten;
-  const from = o.min === undefined ? Math.floor(low / step + 1e-9) * step : low, to = o.max === undefined ? Math.ceil(high / step - 1e-9) * step || step : high;
-  const u = clamp(o.u === undefined ? 1 : o.u), Y = (v) => y + h - (v - from) / (to - from) * h, zero = Y(clamp(0, from, to)), each = w / vs.length, gap = o.gap === undefined ? .35 : o.gap;
-  const digits = Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9) + (Math.abs(step / ten - 2.5) < 1e-6 ? 1 : 0))), label = (v) => v.toFixed(digits).replace(/^-(0(\\.0+)?)$/, '$1').replace(/\\B(?=(\\d{3})+(?!\\d))(?<!\\.\\d*)/g, ',');
-  const ticks = []; for (let i = Math.ceil(from / step - 1e-9); i * step <= to + step * 1e-6; i++) ticks.push({ v: i * step, y: Y(i * step), label: label(i * step) });
-  const points = vs.map((v, i) => [x + (i + .5) * each, Y(v)]), far = u * (vs.length - 1), n = Math.floor(far), line = points.slice(0, n + 1);
-  if (far > n) line.push([lerp(points[n][0], points[n + 1][0], far - n), lerp(points[n][1], points[n + 1][1], far - n)]);
-  return { bars: vs.map((value, i) => { const top = lerp(zero, Y(value), u); return { x: x + (i + gap / 2) * each, y: Math.min(top, zero), w: each * (1 - gap), h: Math.abs(zero - top), v: value * u, value, cx: x + (i + .5) * each }; }), line, points, ticks, zero };
-};`,
-  },
-  {
-    name: 'fit', takes: 'oldWidth:n oldHeight:n drawing:f', makes: 'a drawing made for one shape placed whole in another, such as square to tall or wide', words: 'resize reframe size shape aspect vertical portrait landscape story reel tall wide square format',
-    call: 'fit(oldWidth,oldHeight,(e)=>{..draw with the old numbers..},{x:.5,y:.5 where it sits, cover:false}); e = {left,top,right,bottom} of the new frame in the old numbers',
-    example: 'a square film made tall in one call: {from:"a.mp4",width:1080,height:1920,output:"tall.mp4",change:{"its line that paints the backdrop":"the same line fit(1080,1080,(e)=>{","its last line":"the same line },{y:.6});"}}. A ground inside runs from e.left to e.right, down to e.bottom',
-    source: `return (w0, h0, fn, o = {}) => {
-  const k = (o.cover ? Math.max : Math.min)(frame.width / w0, frame.height / h0), X = (frame.width - w0 * k) * (o.x === undefined ? .5 : o.x), Y = (frame.height - h0 * k) * (o.y === undefined ? .5 : o.y), was = across;
-  cx.save(); cx.translate(X, Y); cx.scale(k, k); across = w0;
-  try { fn({ left: 0 - X / k, top: 0 - Y / k, right: (frame.width - X) / k, bottom: (frame.height - Y) / k }); } finally { across = was; cx.restore(); }
-};`,
-  },
-  {
     name: 'along', takes: 'pts:p u:n', makes: 'the place and direction part way along a curve, at an even speed', words: 'path route road follow motion move travel plane car bee flight trail curve map',
     call: 'along(pts,u 0..1,{closed:false}) = [x,y,angle] on the same soft curve that line(pts,w,color,true) draws',
     example: 'const [X,Y,a] = along(route,smooth(prog(t,0,4))); line(route,6,"#ccc",true); at(X,Y,a,1,()=>{..a plane that points right..})',
@@ -182,7 +154,7 @@ const SHARED = String.raw`
 const chance = (seed) => { let s = (Math.imul(Math.round(seed === undefined ? 1 : Number(seed) || 0) + 1, 0x9e3779b1)) | 0; return () => { s = (s + 0x6d2b79f5) | 0; let z = Math.imul(s ^ (s >>> 15), 1 | s); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; };
 const checked = (name, call, takes, fn) => {
   const wants = takes.split(' ').map((q) => q.split(':')), num = (v) => typeof v === 'number' && Number.isFinite(v);
-  const is = { n: [num, 'a number'], t: [(v) => typeof v === 'string' || num(v), 'text'], l: [Array.isArray, 'a list'], f: [(v) => typeof v === 'function', 'a function'], p: [(v) => Array.isArray(v) && v.length > 1 && v.every((q) => Array.isArray(q) && num(q[0]) && num(q[1])), 'a list of two or more [x,y]'] };
+  const is = { n: [num, 'a number'], t: [(v) => typeof v === 'string' || num(v), 'text'], l: [Array.isArray, 'a list'], p: [(v) => Array.isArray(v) && v.length > 1 && v.every((q) => Array.isArray(q) && num(q[0]) && num(q[1])), 'a list of two or more [x,y]'] };
   return (...given) => {
     wants.forEach(([what, kind], i) => { if (!is[kind][0](given[i])) { let had; try { had = typeof given[i] === 'number' ? String(given[i]) : JSON.stringify(given[i]); } catch (e) { had = typeof given[i]; } throw new Error(name + ': ' + what + ' must be ' + is[kind][1] + ', not ' + String(had || (given[i] === undefined ? 'left out' : typeof given[i])).slice(0, 60) + '. Call it as ' + call); } });
     return fn(...given);
