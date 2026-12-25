@@ -352,7 +352,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
     if (first?.type !== 'text') return opened;
     try {
       const o = JSON.parse(first.text) as { result?: { warnings?: unknown[] } & Record<string, unknown> };
-      o.result = { ...o.result, ...(again.madeAgain ? { madeAgain: again.madeAgain } : {}), warnings: [...(o.result?.warnings ?? []), ...again.warnings] };
+      o.result = { ...o.result, ...(again.madeAgain ? { madeAgain: again.madeAgain } : {}), ...(again.counts ? { counts: again.counts } : {}), warnings: [...(o.result?.warnings ?? []), ...again.warnings] };
       return { ...opened, content: [{ type: 'text' as const, text: JSON.stringify(o, null, 2) }, ...opened.content!.slice(1)] };
     } catch { return opened; }
   },

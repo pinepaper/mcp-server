@@ -6,7 +6,8 @@
  * studio is never handed a value below zero, so a studio that draws losses itself draws the same picture.
  *
  * An object: `rows(rows, x, y, type)` gives the rows with numbers for figures, or `error`; `dress(id, rows)` finishes a chart that
- * was made or changed, and gives what the reply has to say; `size(options)` gives the size of a chart that is given none, from the page.
+ * was made or changed, and gives what the reply has to say; `size(options)` gives the size of a chart of which nothing was said, from
+ * the page; `lies(id)` gives its size, and a warning where it leaves the page or covers another chart.
  */
 export const chartFiguresJs = (pageIsLight: string): string => `(() => {
   const cs = app.chartSystem, FONT = 'system-ui, sans-serif';
@@ -127,10 +128,20 @@ export const chartFiguresJs = (pageIsLight: string): string => `(() => {
       }
       return { rows: rows.map((d) => ({ ...d, [y]: num(d[y]) })) };
     },
+    // Only a chart of which neither the place nor the size was said fills the page. Two that were set side by side lay over each other.
     size(o) {
-      const page = app.canvasSize || { width: 800, height: 600 };
-      const w = o.width || (o.height ? Math.min(page.width * 0.8, o.height * 4 / 3) : page.width * 0.8);
-      return { width: Math.round(w), height: Math.round(o.height || Math.min(page.height * 0.65, w * 1.2)) };
+      const page = app.canvasSize || { width: 800, height: 600 }, w = page.width * 0.8;
+      if (['x', 'y', 'width', 'height'].some((k) => o[k] !== undefined && o[k] !== null)) return {};
+      return { width: Math.round(w), height: Math.round(Math.min(page.height * 0.65, w * 1.2)) };
+    },
+    lies(id) {
+      const c = cs.getChart(id), b = c.group && c.group.bounds, page = app.canvasSize, size = { width: c.renderConfig.width, height: c.renderConfig.height };
+      if (!b || !page) return { size };
+      const wrong = [
+        b.left < -1 || b.top < -1 || b.right > page.width + 1 || b.bottom > page.height + 1 ? 'reaches over the edge of the page' : '',
+        cs._charts && Array.from(cs._charts.values()).some((o) => o !== c && o.group && o.group.parent && o.group.bounds.intersects(b)) ? 'lies over another chart' : '',
+      ].filter(Boolean);
+      return { size, ...(wrong.length ? { warning: 'the chart ' + wrong.join(' and ') + ': give x and y (its middle), width and height.' } : {}) };
     },
     dress(id, rows) {
       const chart = cs.getChart(id), c = chart.renderConfig, o = chart.options, type = chart.type, ctx = chart.offCtx;

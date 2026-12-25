@@ -130,6 +130,14 @@ function mapProjections(src) {
   return names;
 }
 
+/** MAPS: the keys of MapSystem's `this.bundledMaps`, what loadMap takes by name. The hand list held three of twenty-two, so the map of a country was refused. */
+function mapNames(src) {
+  const block = blockAfter(src, /this\.bundledMaps = \{/);
+  const names = block ? [...block.matchAll(/^\s*(\w+): '\/data\/maps\//gm)].map((m) => m[1]) : [];
+  if (names.length < 10 || !names.includes('usa')) throw new Error(`sync-engine-lists: the maps in ${MAP_REL} look wrong (${names.length})`);
+  return names;
+}
+
 /** The body of a method or function `head(...) {`, brace-matched; null when it cannot be found. */
 function blockAfter(src, head) {
   const at = src.search(head);
@@ -653,6 +661,7 @@ async function generate() {
   const mapSrc = readCommitted(MAP_REL);
   if (!mapSrc) throw new Error(`sync-engine-lists: cannot read ${MAP_REL}`);
   const projections = mapProjections(mapSrc);
+  const maps = mapNames(mapSrc);
   const design = await designLists();
   if (_tmpRoot.dir) rmSync(_tmpRoot.dir, { recursive: true, force: true });
   const designDigest = digest([PRESETS_REL, COLLAGE_REL, THREAD_REL, SHAPES_REL].map((r) => readCommitted(r) || '').join('\n'));
@@ -708,6 +717,11 @@ ${design.shapes.map((x) => `  { id: '${x.id}', module: '${x.module}' },`).join('
 /** ${projections.length} map projections: the keys of MapSystem.js's projections table. */
 export const ENGINE_MAP_PROJECTIONS = [
 ${list(projections)}
+] as const;
+
+/** ${maps.length} maps the studio brings with it: the keys of MapSystem.js's bundledMaps table. */
+export const ENGINE_MAPS = [
+${list(maps)}
 ] as const;
 
 /** ${sounds.instruments.length} built-in instruments (SoundPresets.js INSTRUMENT_NAMES). A starting set: define_instrument adds to the same live table. */

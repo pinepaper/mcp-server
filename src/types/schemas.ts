@@ -18,7 +18,7 @@ const allowStaleBuildField = z.boolean().optional().describe('Export even if the
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
 import { geometryProblems } from './geometry-check.js';
 import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
-import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
+import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
 
 // =============================================================================
 // COMMON SCHEMAS
@@ -3576,7 +3576,7 @@ export type AnimateLetterCollageInput = z.infer<typeof AnimateLetterCollageInput
 // MAP SCHEMAS
 // =============================================================================
 
-export const MapIdSchema = z.enum(['world', 'worldHighRes', 'usa']).describe('Available map types');
+export const MapIdSchema = z.enum(ENGINE_MAPS).describe('Available map types');
 
 export type MapId = z.infer<typeof MapIdSchema>;
 

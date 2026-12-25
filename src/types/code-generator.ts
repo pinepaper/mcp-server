@@ -2684,6 +2684,22 @@ function resolveChartFields(
 }
 
 /**
+ * Maps the studio cuts out of its world map by the names of the countries. `add` holds countries that map calls otherwise than the cut
+ * does, so that they were left out: Africa had a hole in its middle. `view` is what a person means by the name, where a cut reaches to
+ * islands at the other end of the world, or over the 180th meridian, and the page was mostly empty.
+ */
+const MAP_CUTS: Readonly<Record<string, { add?: readonly string[]; view?: Readonly<Record<string, unknown>> }>> = {
+  africa: { add: ['Dem. Rep. Congo', 'Central African Rep.', "Côte d'Ivoire", 'W. Sahara', 'Cabo Verde', 'São Tomé and Principe'], view: { fitBounds: [[-19, -35.5], [52, 38]] } },
+  europe: { add: ['Bosnia and Herz.'], view: { fitBounds: [[-25, 34], [41, 72]] } },
+  southeastAsia: { add: ['Timor-Leste'] },
+  southAmerica: { view: { fitBounds: [[-81.5, -55.5], [-34.5, 12.8]] } },
+  france: { view: { fitBounds: [[-5.3, 41.3], [9.7, 51.2]] } },
+  india: { view: { fitBounds: [[68, 6.5], [97.5, 36]] } },
+  australia: { view: { fitBounds: [[112.5, -44], [154, -10]] } },
+  russia: { view: { rotate: [-100, 0, 0] } },
+};
+
+/**
  * What a map call gives, in the words of the studio's loadMap(source, options), which nests the colours under `styles` and names two
  * switches differently. `options` comes first, so a field given by name wins over the same key in it.
  *
@@ -2691,9 +2707,10 @@ function resolveChartFields(
  * in the middle after loading (`middle`, see mapInPlaceJs); a centre alone turns the whole map so that it faces that place.
  */
 function mapEngineOptions(raw: Record<string, unknown>, mapId?: string): { engineOptions: Record<string, unknown>; middle: [number, number] | null; notes: string[] } {
-  const { fillColor, strokeColor, strokeWidth, hoverFill, hoverStroke, enableHover, enableClick, options, ...named } = raw;
-  const { center, ...o } = { ...((options && typeof options === 'object' ? options : {}) as Record<string, unknown>), ...named } as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  const { options, ...named } = raw;
+  for (const k of Object.keys(named)) if (named[k] === undefined) delete named[k];
+  const { center, fillColor, strokeColor, strokeWidth, hoverFill, hoverStroke, enableHover, enableClick, ...o } =
+    { ...((options && typeof options === 'object' ? options : {}) as Record<string, unknown>), ...named } as Record<string, unknown>;
   // strokeWidth only survives inside `styles`; the merge overwrites a top-level one with the quality preset's value.
   const styles: Record<string, unknown> = { ...((o.styles as Record<string, unknown>) ?? {}) };
   for (const [k, v] of Object.entries({ fill: fillColor, stroke: strokeColor, strokeWidth, hoverFill, hoverStroke })) if (v !== undefined) styles[k] = v;
@@ -2704,7 +2721,8 @@ function mapEngineOptions(raw: Record<string, unknown>, mapId?: string): { engin
   const notes: string[] = [];
   // Alaska reaches over the 180th meridian: any other projection fits the states to the width of the whole world.
   // A part of the country is drawn the same way without the insets, or Hawaii would stand beside Texas.
-  if (mapId === 'usa' && o.projection === undefined && o.rotate === undefined) o.projection = o.fitBounds !== undefined || o.scale !== undefined ? 'albers' : 'albersUsa';
+  if ((mapId === 'usa' || mapId === 'usaCounties') && o.projection === undefined && o.rotate === undefined) o.projection = o.fitBounds !== undefined || o.scale !== undefined ? 'albers' : 'albersUsa';
+  if (o.projection !== 'orthographic' && center === undefined && [o.scale, o.rotate, o.fitBounds].every((v) => v === undefined)) Object.assign(o, MAP_CUTS[mapId ?? '']?.view);
   const given = Array.isArray(center) && center.length >= 2 && center.every((v) => Number.isFinite(Number(v))) ? [Number(center[0]), Number(center[1])] as [number, number] : null;
   let middle: [number, number] | null = null;
   if (given) {
@@ -2718,6 +2736,26 @@ function mapEngineOptions(raw: Record<string, unknown>, mapId?: string): { engin
   }
   return { engineOptions: o, middle, notes };
 }
+
+/**
+ * Page code (an expression): the refusal of a call on a map that is not there, or null. The studio goes on holding a map that was cleared
+ * or deleted, and took every call on it; after an undo it has the picture of the map, and no more.
+ */
+const NO_MAP_JS = `(() => {
+    const ms = app.mapSystem, g = ms.mapGroup, gone = !!g && typeof g.isInserted === 'function' && !g.isInserted();
+    if (ms.currentMap && !gone) return null;
+    return { success: false, error: g && !gone ? 'the map on the page is a still picture: an undo leaves it so, and a scene saved after one. Load it again with pinepaper_map {action: "load"}: the new one takes its place, without its markers and labels.' : 'no map is loaded. Load one with pinepaper_map {action: "load"} first.' };
+  })()`;
+
+/** Page code once a map is loaded, before a tour begins and when the globe is left: what turned the globe until now runs on every frame, and would go on. */
+export const STOP_GLOBE_JS = `(() => {
+      const ms = app.mapSystem;
+      // First, or stopping a tour paints the new map turned the way the tour stood.
+      ms._motionLOD = false;
+      if (typeof ms.stopWorldTour === 'function') ms.stopWorldTour();
+      (typeof app.getCallbackStats === 'function' ? app.getCallbackStats().callbacks : []).forEach((c) => { if (/^globe_rotation_/.test(c.id)) app.removeOnFrameCallback(c.id); });
+      clearTimeout(ms._globeRotateTimer);
+    })();`;
 
 /**
  * After a map is loaded: the place asked for goes to the middle of the page, whatever the fit made of it. Every repaint (a highlight,
@@ -7276,7 +7314,7 @@ export const SHEET_RUBRIC = {
  * Page code: what a project holds, counted the same way before a save and
  * after a load, so a round trip can be checked (keyframes in = keyframes out).
  */
-const SCENE_COUNTS_JS = `function __ppSceneCounts() {
+export const SCENE_COUNTS_JS = `function __ppSceneCounts() {
   const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
   let animated = 0, keyframes = 0;
   all.forEach(function (e) {
@@ -8174,11 +8212,13 @@ throw new Error('Either svgString or url must be provided');
   const mermaidText = \`${escaped}\`;
   ${options.clearExisting ? `// The studio takes away only earlier imports: a title or a picture stayed under the new diagram. Nothing is cleared for a text it cannot read.
   if (!/^\\s*(---|%%|flowchart|graph|stateDiagram|sequenceDiagram|erDiagram|classDiagram)/.test(mermaidText)) return { success: false, error: 'the first line names no kind of diagram this studio draws (flowchart, graph, stateDiagram, sequenceDiagram, erDiagram, classDiagram). Nothing was cleared.' };
-  const colour = app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor;
+  // The page keeps its colour. One that was given none is written "transparent" too, and setting that made its picture see-through.
+  const colour = String((app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || ''), asked = window.__ppPageAsked;
+  const own = !/^(transparent|none|rgba\\([^)]*,\\s*0(\\.0*)?\\))?$/i.test(colour.trim()) || (typeof app.isPageTransparent === 'function' && app.isPageTransparent());
   const cleared = await (async () => {
 ${asReturningBody(generateClearCanvasCode())}
   })();
-  if (colour) app.setBackgroundColor(colour);
+  if (own) { app.setBackgroundColor(colour); window.__ppPageAsked = asked; }
   ` : ''}const result = app.importMermaid(mermaidText, ${optsJson});
 
   // NEVER RETURN THE RAW NODES. They are Paper.js items, and a Paper item
@@ -8742,26 +8782,29 @@ const base = (kind && kind.defaultSize) || { width: 120, height: 60 };
 const given = { width: ${width || 'null'}, height: ${height || 'null'} };
 const size = { width: given.width || (given.height ? base.width * given.height / base.height : base.width), height: given.height || (given.width ? base.height * given.width / base.width : base.height) };
 const label = ${labelStr}, beneath = ${jsLiteral(['uml-actor', 'server'].includes(shapeType))};
-const words = (w, h) => {
+const words = (room, most, from, least) => {
   const probe = new paper.PointText({ content: '', fontFamily: 'Inter, sans-serif', insert: false });
   const lines = (px) => String(label).split('\\n').flatMap((part) => part.split(' ').reduce((l, word) => {
     probe.content = l.length ? l[l.length - 1] + ' ' + word : word;
-    if (l.length && probe.bounds.width > w * ${across}) l.push(word); else l[Math.max(0, l.length - 1)] = probe.content;
+    if (l.length && probe.bounds.width > room) l.push(word); else l[Math.max(0, l.length - 1)] = probe.content;
     return l;
   }, []));
-  for (let px = Math.max(14, Math.round(Math.min(h * 0.28, w * 0.12))); px >= 10; px--) {
+  for (let px = from; px >= least; px--) {
     probe.fontSize = px;
     const l = lines(px);
     probe.content = l.join('\\n');
-    if (probe.bounds.width <= w * ${across} && l.length * px * 1.2 <= h * ${down}) return { px: px, lines: l, fits: true };
+    if (probe.bounds.width <= room && l.length <= most(px)) return { px: px, lines: l, fits: true };
   }
-  probe.fontSize = 10;
-  return { px: 10, lines: lines(10), fits: false };
+  probe.fontSize = least;
+  return { px: least, lines: lines(least), fits: false };
 };
-let fit = label && !beneath ? words(size.width, size.height) : null;
-for (let i = 0; fit && fit.px < 14 && !given.width && !given.height && i < 12; i++) {
+const inside = (w, h) => words(w * ${across}, (px) => h * ${down} / (px * 1.2), Math.max(14, Math.round(Math.min(h * 0.28, w * 0.12))), 10);
+// The name of a figure or a server stands under it, on up to three lines, little wider than it: on one line it ran into the name beside it.
+const under = (w, h) => words(Math.max(w * 1.25, 96), () => 3, Math.max(12, Math.round(h * 0.12)), 12);
+let fit = label ? (beneath ? under : inside)(size.width, size.height) : null;
+for (let i = 0; fit && !beneath && fit.px < 14 && !given.width && !given.height && i < 12; i++) {
   size.width *= 1.15; size.height *= 1.15;
-  fit = words(size.width, size.height);
+  fit = inside(size.width, size.height);
 }
 const at = { x: ${atJs(position.x)}, y: ${atJs(position.y)} };
 const shapeConfig = {
@@ -8793,18 +8836,20 @@ if (puffs && puffs.className === 'CompoundPath' && typeof puffs.unite === 'funct
   one.insertBelow(puffs);
   puffs.remove();
 }
-` : ''}let tight = false;
+` : ''}let warning = '';
 const said = label && ((shape.data && shape.data.labelText) || (shape.children && Array.from(shape.children).find((c) => 'content' in c)));
 if (said) {
+  said.fontSize = fit.px;
+  said.leading = fit.px * 1.2;
+  said.content = fit.lines.join('\\n');
   if (beneath) {
-    said.fontSize = Math.max(12, Math.round(size.height * 0.12));
-    said.point = [at.x, at.y + size.height / 2 + said.fontSize * 1.2];
+    said.point = [at.x, at.y + size.height / 2 + fit.px * 1.2];
+    const b = said.bounds, page = app.canvasSize;
+    if (!fit.fits) warning = 'the name under it is too long for three lines of 12 px: give a larger shape, or fewer words.';
+    else if (page && (b.left < 0 || b.right > page.width || b.bottom > page.height)) warning = 'the name under it reaches over the edge of the page: move the shape, or give fewer words.';
   } else {
-    tight = !fit.fits;
-    said.fontSize = fit.px;
-    said.leading = fit.px * 1.2;
-    said.content = fit.lines.join('\\n');
     said.position = [at.x, at.y + size.height * ${lower ?? 0}];
+    if (!fit.fits) warning = 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.';
   }
 }
 // The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
@@ -8831,7 +8876,7 @@ try {
 } catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
 
-({ itemId, shapeType: ${jsLiteral(shapeType)}, position: at, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(tight ? { warning: 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.' } : {}) });
+({ itemId, shapeType: ${jsLiteral(shapeType)}, position: at, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(warning ? { warning } : {}) });
 `.trim();
   }
 
@@ -8886,6 +8931,7 @@ if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetI
 
 const config = ${jsLiteral(config, 2)};
 const connector = app.diagramSystem.connect(sourceItem, targetItem, config);
+if (!connector) throw new Error(${jsLiteral(`no port of "${sourceItemId}" lets a line out, or none of "${targetItemId}" lets one in: give one the type "both" with pinepaper_add_ports.`)});
 const connectorId = connector.data?.registryId || connector.id;
 app.historyManager.saveState();
 
@@ -8951,7 +8997,7 @@ if (!__sp || !__tp) {
   return { success: false, error: 'no such port: ' + (!__sp ? ${jsLiteral(sourcePort)} + ' on ' + ${jsLiteral(sourceItemId)} + ' (has: ' + __names(sourceItem) + ')' : ${jsLiteral(targetPort)} + ' on ' + ${jsLiteral(targetItemId)} + ' (has: ' + __names(targetItem) + ')') };
 }
 const connector = app.diagramSystem.connectPorts(__sp, __tp, config);
-if (!connector) { return { success: false, error: 'the diagram system did not create the connector' }; }
+if (!connector) { return { success: false, error: __sp.type === 'input' ? ${jsLiteral(`${sourcePort} on "${sourceItemId}" is an input port, and nothing goes out of one. Use another port, or give it the type "both" with pinepaper_add_ports.`)} : __tp.type === 'output' ? ${jsLiteral(`${targetPort} on "${targetItemId}" is an output port, and nothing comes into one. Use another port, or give it the type "both" with pinepaper_add_ports.`)} : 'the diagram system did not create the connector' }; }
 const connectorId = connector.id || connector.data?.registryId;
 app.historyManager.saveState();
 
@@ -8968,11 +9014,14 @@ app.historyManager.saveState();
 
     if (portType === 'custom' && !ports?.length) return `(function() { return { success: false, error: 'portType "custom" needs ports, e.g. [{"position": "top", "type": "input"}, {"position": "bottom", "type": "output"}].' }; })();`;
     const dropped = [portType !== 'custom' && ports !== undefined && 'ports belongs to portType "custom"', portType !== 'path' && count !== undefined && 'count belongs to portType "path"'].filter(Boolean);
+    // A place given twice, once for each way, is open both ways.
+    const types = new Map<string, string>();
+    if (portType === 'custom') for (const p of ports ?? []) types.set(p.position, types.has(p.position) && types.get(p.position) !== p.type ? 'both' : p.type);
     const add = {
       standard: 'pm.addStandardPorts(item)',
       line: 'pm.addLinePorts(item)',
       path: `pm.addPathPorts(item, ${Math.max(1, Math.round(count ?? 4))})`,
-      custom: `pm.addPorts(item, ${jsLiteral(ports ?? [])})`,
+      custom: `pm.addPorts(item, ${jsLiteral([...types].map(([position, type]) => ({ position, type })))})`,
     }[portType];
 
     return `
@@ -8983,13 +9032,21 @@ const pm = app.diagramSystem.portManager;
 ${portType === 'line' ? `if (!item.firstSegment) throw new Error('line ports are the two ends of a line, and ' + ${jsLiteral(itemId)} + ' is no line: use portType "standard".');
 ` : portType === 'path' ? `if (!item.length || typeof item.getPointAt !== 'function') throw new Error('path ports stand along one outline, and ' + ${jsLiteral(itemId)} + ' has none of its own: use portType "standard".');
 ` : ''}// Every call adds, also a place that is there already: the first port of a name is kept.
-const had = pm.getPorts(item).length;
+const had = pm.getPorts(item).map((p) => p.position), warning = ${jsLiteral(dropped.length ? [`${dropped.join('; ')}, and was left out.`] : [])};
 ${add};
-const names = [];
-item.data.ports = item.data.ports.filter((p) => !names.includes(p.position) && names.push(p.position));
-app.historyManager.saveState();
+const names = [], again = [];
+item.data.ports = item.data.ports.filter((p) => !names.includes(p.position) ? names.push(p.position) : (again.push(p.position), false));
+${types.size ? `// It takes the type asked for, unless a connector there goes the other way: the studio would leave that one out when the scene is opened again.
+const types = {}, lines = (app.diagramSystem.connectorManager && app.diagramSystem.connectorManager.connectors) || [];
+${jsLiteral([...types])}.forEach((ask) => {
+  const port = item.data.ports.find((p) => p.position === ask[0]), end = ask[1] === 'input' ? 'source' : 'target';
+  if (ask[1] !== 'both' && lines.some((c) => c[end + 'Item'] === item && c[end + 'PortData'] && c[end + 'PortData'].position === ask[0])) warning.push(ask[0] + ' stays open both ways: a connector there ' + (end === 'source' ? 'goes out.' : 'comes in.'));
+  else port.type = ask[1];
+  types[ask[0]] = port.type;
+});
+` : ''}app.historyManager.saveState();
 
-({ itemId: ${jsLiteral(itemId)}, portsAdded: names.length - had, portType: ${jsLiteral(portType)}, ports: names${dropped.length ? `, warning: ${jsLiteral(dropped.join('; ') + ', and was left out.')}` : ''} });
+({ itemId: ${jsLiteral(itemId)}, portsAdded: names.length - had.length, portType: ${jsLiteral(portType)}, ports: names${types.size ? ', types' : ''}, ...(again.length ? { alreadyThere: again } : {}), ...(warning.length ? { warning: warning.join(' ') } : {}) });
 `.trim();
   }
 
@@ -12750,7 +12807,10 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
   }
 
   try {
-    const result = await app.mapSystem.loadMap(${jsLiteral(mapId)}, ${optionsStr});
+${MAP_CUTS[mapId]?.add ? `    const __cut = (app.mapSystem.regionFilters || {})[${jsLiteral(mapId)}];
+    if (__cut) ${jsLiteral(MAP_CUTS[mapId]!.add)}.forEach(function (n) { if (__cut.indexOf(n) === -1) __cut.push(n); });
+` : ''}    const result = await app.mapSystem.loadMap(${jsLiteral(mapId)}, ${optionsStr});
+    ${STOP_GLOBE_JS}
     ${mapInPlaceJs(middle)}
     return {
       success: true,
@@ -12787,7 +12847,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return m.get(id) || m.get(String(id).toLowerCase()) || null;
   }
   function __features() {
-    const seen = new Map();
+    const seen = new Map(), g = app.mapSystem.mapGroup;
+    if (g && typeof g.isInserted === 'function' && !g.isInserted()) return [];
     app.mapSystem.regionNameMappings.forEach(function (f) { if (f && !seen.has(f._mapId)) seen.set(f._mapId, f); });
     return Array.from(seen.values());
   }
@@ -12811,7 +12872,10 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       .map(function (f) { return __row(f); });
   }
   // No map loaded: every id is "not on this map", which blames the ids.
-  const __noMap = { success: false, error: 'no map is loaded. Load one with pinepaper_map {action: "load"} first.' };
+  const __noMap = ${NO_MAP_JS} || { success: false, error: 'no map is loaded. Load one with pinepaper_map {action: "load"} first.' };
+  // The studio paints on the next frame, and the step to undo is taken right after the call: whichever came first decided whether one undo
+  // took one colour away or two.
+  function __paint() { const ms = app.mapSystem; if (ms._reRenderMapRaster) ms._reRenderMapRaster(); }
   function __sampleIds() {
     return __features().slice(0, 8).map(function (f) { return f._mapId + ' (' + f._mapName + ')'; }).join(', ');
   }
@@ -12902,6 +12966,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     } else {
       app.mapSystem.highlightRegions(${regionIds}, __style);
     }
+    __paint();
     // READ BACK: every id is resolved and its colour read.
     const __r = __check(${regionIds});
     if (!__r.done.length) {
@@ -12952,6 +13017,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     const __lost = (__ids || []).filter(function (id) { return !__resolve(id); });
     if (__ids && __lost.length === __ids.length) return { success: false, notFound: __lost, error: 'not on this map: ' + __lost.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' };
     app.mapSystem.unhighlightRegions(__ids || 'all');
+    __paint();
     const __after = __overridden().map(function (r) { return r.regionId; });
     return { success: true, cleared: __before.filter(function (id) { return __after.indexOf(id) === -1; }), ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
@@ -13015,7 +13081,11 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
 
   try {${this.mapRegionReadbackJs()}
     if (!__features().length) return __noMap;
-    const __legend = app.mapSystem.applyDataColors(${dataStr}, ${optionsStr});
+${engineOptions.legend === true ? `    // The legend of the call before lay under this one, and neither could be read.
+    Array.from((app.mapSystem.mapGroup && app.mapSystem.mapGroup.children) || []).forEach(function (c) { if (c.data && c.data.ppLegend) c.remove(); });
+` : ''}    const __legend = app.mapSystem.applyDataColors(${dataStr}, ${optionsStr});
+    __paint();
+    if (__legend && __legend.data) __legend.data.ppLegend = true;
     // READ BACK: the engine skips a key it cannot resolve with a
     // console warning, which production strips, so a misspelt key looked coloured.
     const __r = __check(${jsLiteral(Object.keys(validated.data))});
@@ -13057,6 +13127,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
   }
 
   try {${this.mapRegionReadbackJs()}
+    if (${NO_MAP_JS}) return __noMap;
     // addMarker(longitude, latitude, options): one object passed as the
     // longitude would project to NaN, and the engine returns null for it.
     const __o = ${jsLiteral(options)};
@@ -13124,20 +13195,32 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
         return (p[1] > y) !== (q[1] > y) && x > b.left && x < b.right;
       });
     };
+    // With a colour behind it a label was two drawings, and a move by its id took only the words along. It is one shape with a label.
+    const __write = function (id, opts) {
+      const words = app.mapSystem.addRegionLabel(id, opts), box = words && opts.backgroundColor ? words.previousSibling : null;
+      if (!box || box.className !== 'Path' || (box.data && box.data.registryId)) return words;
+      const one = new paper.Group([box, words]);
+      app.mapSystem.mapGroup.addChild(one);
+      Object.assign(one.data, { hasLabel: true, isGroup: true, labelConfig: { content: words.content, backgroundColor: opts.backgroundColor } });
+      [['labelItem', words], ['labelBackground', box], ['shapeItem', box]].forEach(function (l) { Object.defineProperty(one.data, l[0], { value: l[1], enumerable: false, writable: true }); });
+      return one;
+    };
+    // The room of its words; the colour behind them may touch the next one's.
+    const __room = function (label) { return ((label.data && label.data.labelItem) || label).bounds; };
     const __all = __asked || __features().map(function (f) { return [__size(f), f._mapId]; }).filter(function (e) { return e[0] > 0; }).sort(function (a, b) { return b[0] - a[0]; }).map(function (e) { return e[1]; });
     const _labelled = [], _missed = [], _crowded = [];
-    const __boxes = __asked ? [] : Array.from((app.mapSystem.mapGroup && app.mapSystem.mapGroup.children) || []).filter(function (c) { return c.className === 'PointText'; }).map(function (c) { return c.bounds.expand(6, 2); });
+    const __boxes = __asked ? [] : Array.from((app.mapSystem.mapGroup && app.mapSystem.mapGroup.children) || []).filter(function (c) { return c.className === 'PointText' || (c.data && c.data.hasLabel); }).map(function (c) { return __room(c).expand(6, 2); });
     for (const _r of __all) {
       const f = __resolve(_r), info = f && app.mapSystem.getRegionInfo(_r);
       if (!f) { _missed.push(_r); continue; }
       const has = { name: f._mapName, code: f._iso3 || f._mapId, value: info && info.dataValue !== undefined ? info.dataValue : '' };
       const content = String(__words).replace(/[{](name|code|value)[}]/g, function (m, k) { return String(has[k]); }).trim();
       const __opts = Object.assign({ fontColor: __ink(f) }, __look, { content: content });
-      let label = content ? app.mapSystem.addRegionLabel(_r, __opts) : null;
+      let label = content ? __write(_r, __opts) : null;
       if (!label) { _missed.push(_r); continue; }
-      if (!__asked && __boxes.some(function (b) { return b.intersects(label.bounds); })) { _crowded.push(_r); label.remove(); continue; }
-      if (__spills(f, label)) { label.remove(); label = app.mapSystem.addRegionLabel(_r, Object.assign(__opts, { backgroundColor: __land(f) })); }
-      __boxes.push(label.bounds.expand(6, 2));
+      if (!__asked && __boxes.some(function (b) { return b.intersects(__room(label)); })) { _crowded.push(_r); label.remove(); continue; }
+      if (__spills(f, label)) { label.remove(); label = __write(_r, Object.assign(__opts, { backgroundColor: __land(f) })); }
+      __boxes.push(__room(label).expand(6, 2));
       _labelled.push({ region: _r, text: content, itemId: app.itemRegistry.register(label, 'mapLabel', { content: content }, 'user') });
     }
     return { success: _labelled.length > 0, labelled: _labelled, count: _labelled.length,
@@ -13239,6 +13322,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       : `const __geo = ${jsLiteral(validated.geoJson)};
     __turn(__geo);
     const result = await app.mapSystem.importCustomMap(__geo, __opts);`}
+    ${STOP_GLOBE_JS}
     ${mapInPlaceJs(middle)}
     // A summary, not the engine's return: that carries the Paper group and
     // the region Map, which would serialise into a raw Paper.js dump.
@@ -13266,9 +13350,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
   }
 
   try {
-    if (!app.mapSystem.currentMap) {
-      return { success: false, error: 'no map is loaded. Load one with pinepaper_map {action: "load"} first.' };
-    }
+    const __noMap = ${NO_MAP_JS};
+    if (__noMap) return __noMap;
     // canvasToGeo takes ONE [x, y] argument; (x, y) handed it a bare number.
     const coord = typeof app.mapSystem.canvasToGeo === 'function' ? app.mapSystem.canvasToGeo([${validated.x}, ${validated.y}]) : null;
     // The hit test the studio's own hover uses (getRegionAtPoint never existed).
@@ -13343,6 +13426,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'Map system not available' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
   try {
     const result = app.mapSystem.animateRegionsWave({
       duration: ${validated.duration || 10},
@@ -13384,7 +13469,11 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     // The studio stops every region at once. The others are started again; they run on the scene's own clock, so they go on where they were.
     const __tracks = ms._regionAnimations && ms._regionAnimations.forEach ? Array.from(ms._regionAnimations.entries()) : [];
     const __colours = {};
-    __stop.forEach(function (id) { const o = ms.getRegionOverride(id); if (o && o.fill) __colours[id] = o.fill; });
+    // One set going a moment ago has no colour on the page yet: it stays in the first it was given.
+    __stop.forEach(function (id) {
+      const o = ms.getRegionOverride(id), t = __tracks.find(function (x) { return x[0] === id; }), first = t && t[1].keyframes && t[1].keyframes[0];
+      __colours[id] = (o && o.fill) || (first && (first.fillColor || first.color));
+    });
     if (__stop.length < __was.length && !__tracks.length) return { success: false, error: 'this studio can only stop all regions at once: leave the list out to do that.' };
     ms.stopRegionAnimations(__asked ? { regions: __stop } : {});
     const __now = __moving();
@@ -13393,6 +13482,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       ms.animateRegions({ duration: t[1].duration, loop: t[1].loop, regions: { [t[0]]: t[1].keyframes } });
     });
     if (__keep) __stop.forEach(function (id) { if (__colours[id] && !ms.getRegionOverride(id)) ms._setRegionOverride(id, { fill: __colours[id], kind: 'data' }); });
+    __paint();
     const __still = __moving();
     return { success: __stop.every(function (id) { return __still.indexOf(id) === -1; }), stopped: __stop, stillMoving: __still, ...(__unknown.length ? { notMoving: __unknown } : {}) };
   } catch (error) {
@@ -13475,6 +13565,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     const result = app.mapSystem.importRegionDataCSV(${jsLiteral(validated.csvText)}, ${jsLiteral(options)}) || {};
     if (result.success === false) return { success: false, error: result.error || 'the table could not be read' };
     const updated = result.applied ?? result.updatedRegions ?? 0;
+    __paint();
     const missed = (result.errors || []).map(function (e) { return String(e).replace('Region not found: ', ''); });
     if (!updated) return { success: false, notFound: missed, error: 'no region of the table is on this map. Ids on this map include ' + __sampleIds() + '; names work too.' };
     return { success: true, updatedRegions: updated, notFound: missed };
@@ -13514,6 +13605,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       }
       (is() ? __done : __lost).push(id);
     });
+    __paint();
     if (!__done.length) return { success: false, notFound: __lost, error: 'no region was selected. Not on this map: ' + __lost.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' };
     return { success: true, selected: __done, ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
@@ -13602,6 +13694,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'enableGlobeMode unavailable on this build (update the canvas)' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
   try {
     app.mapSystem.enableGlobeMode(${optionsStr});
     return { success: true };
@@ -13629,6 +13723,9 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'rotateGlobeTo unavailable on this build (update the canvas)' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
+  if (!app.mapSystem._globeMode) return { success: false, error: 'the globe is off, and the map does not turn: call pinepaper_globe {action: "enable"} first.' };
   try {
     app.mapSystem.rotateGlobeTo(${validated.lon}, ${validated.lat}${durationArg});
     return { success: true, rotateTo: [${validated.lon}, ${validated.lat}] };
@@ -13656,6 +13753,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'animateGlobeRotation unavailable on this build (update the canvas)' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
   try {
     const callbackId = app.mapSystem.animateGlobeRotation(${optionsStr});
     return { success: true, callbackId: callbackId || null };
@@ -13707,9 +13806,11 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       __features().forEach(function (f) { outer(f).forEach(function (p) { p[0].forEach(function (c) { const d = Math.hypot((c[0] - at[0]) * Math.cos(at[1] * Math.PI / 180), c[1] - at[1]); if (d < away) { away = d; best = f; } }); }); });
       return best;
     };
-    const __lands = byPlace ? opts.coords.map(__in) : [];
+    const __lands = byPlace ? opts.coords.map(__in) : __stops.map(__resolve);
+    const __names = __lands.map(function (f, i) { return (byPlace && opts.names && opts.names[i]) || (f && f._mapName) || ''; });
+    if (!opts.highlightColors || !opts.highlightColors.length) opts.highlightColors = ['#F59E0B', '#EF4444', '#22C55E', '#3B82F6', '#A855F7', '#EC4899'];
     if (byPlace) {
-      opts.names = opts.coords.map(function (c, i) { return (opts.names && opts.names[i]) || (__lands[i] && __lands[i]._mapName) || ''; });
+      opts.names = __names;
       opts.onStop = function (i, stop, color) {
         if (stop && stop.regionId) return;
         ms.unhighlightRegions('all');
@@ -13717,18 +13818,38 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       };
     }
     opts.labelColor = ${jsLiteral(labelColor ?? null)} || (${PAGE_IS_LIGHT_JS} ? '#111827' : '#f8fafc');
+    ${STOP_GLOBE_JS}
     const tourId = ms.worldTour(opts);
     if (!tourId) return { success: false, error: 'the studio did not start the tour: it needs a loaded map and at least two places' };
     // The name stands between the top of the page and the globe, as large as that room lets it be. The studio's place for it is 26 px at the edge.
     const tour = ms._worldTours && ms._worldTours.get(tourId), label = tour && tour.label;
+    // Drawn again by this call when a saved scene is opened (tools/kept.ts), so they do not stay there from the file.
+    [label, tour && tour.arcPath].forEach(function (it) { if (it && it.data) it.data.ppAgain = true; });
     if (label) {
       const page = app.canvasSize || { width: 800, height: 600 }, r = Math.min(page.width, page.height) / 2 - page.width * .05, top = page.height / 2 - r;
       label.fontSize = Math.max(26, Math.min(page.width * .07, top * .6));
       label.fontWeight = 'bold';
       label.point = [page.width / 2, Math.max(label.fontSize, Math.min(top - label.fontSize * .45, top * .75 + label.fontSize * .3))];
     }
-    const dwell = opts.dwell ?? 1.2, travel = opts.travel ?? 1.5;
-    return { success: true, tourId: tourId, stops: byPlace ? opts.names : __stops, seconds: Math.round((opts.loop === false ? __stops.length - 1 : __stops.length) * (dwell + travel) * 100) / 100, ...(__lost.length ? { notFound: __lost } : {}) };
+    const dwell = opts.dwell ?? 1.2, step = dwell + (opts.travel ?? 1.5), last = __stops.length - 1, seconds = opts.loop === false ? last * step + dwell : __stops.length * step;
+    if (opts.loop === false && typeof app.addOnFrameCallback === 'function') {
+      // The studio never comes to the last stop of such a tour: it stays on the way there, under the name and the colour of the stop before.
+      const id = tourId + '_last';
+      let there = false;
+      app.addOnFrameCallback(id, function () {
+        if (!ms._worldTours || !ms._worldTours.has(tourId)) { app.removeOnFrameCallback(id); return; }
+        const now = Number(app.playbackTime) || 0;
+        if ((now >= last * step - .001) === there) return;
+        there = !there;
+        const i = there ? last : Math.min(last - 1, Math.floor(now / step));
+        ms.unhighlightRegions('all');
+        if (__lands[i]) ms.highlightRegions([__lands[i]._mapId], { fill: opts.highlightColors[i % opts.highlightColors.length] });
+        if (label) label.content = __names[i];
+        if (there) { ms._motionLOD = false; ms._reRenderMapRaster(); }
+      }, { engine: true, critical: true });
+      if (typeof app.playKeyframeTimeline === 'function') app.playKeyframeTimeline(seconds, false);
+    }
+    return { success: true, tourId: tourId, stops: byPlace ? __names : __stops, seconds: Math.round(seconds * 100) / 100, ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -13786,6 +13907,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'Item ' + ${jsLiteral(itemId)} + ' not found' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
   try {
     const pinned = app.mapSystem.pinItemToGlobe(item, ${validated.lon}, ${validated.lat}, ${opts});
     return { success: !!pinned, pinned: !!pinned };
@@ -13817,6 +13940,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     return { success: false, error: 'Item ' + ${jsLiteral(itemId)} + ' not found' };
   }
 
+  const __noMap = ${NO_MAP_JS};
+  if (__noMap) return __noMap;
   try {
     ${regions
       ? `if (typeof app.mapSystem.tourRegions !== 'function') { return { success: false, error: 'tourRegions unavailable on this build (update the canvas)' }; }
@@ -13828,8 +13953,9 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     // flies, on every frame and in any order. Turned by the difference from the last frame, since a shape keeps no angle of its own.
     const rule = app.relationRegistry && app.relationRegistry.rules && app.relationRegistry.rules.get('geo_tours');
     if (!rule || !rule.compute || !rule.apply) return { success: true, tourId: tourId, warning: 'the item travels, but this studio gives no way to turn it along its way.' };
-    if (!rule.ppTurned) {
-      const turned = rule.ppTurned = new WeakMap(), compute = rule.compute, apply = rule.apply;
+    if (!rule.ppTurns) {
+      const compute = rule.compute, apply = rule.apply;
+      rule.ppTurns = true;
       rule.compute = function(ctx) {
         const at = compute(ctx);
         if (!at) return at;
@@ -13838,10 +13964,14 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
       };
       rule.apply = function(it, target, out, params) {
         apply(it, target, out, params);
-        if (it && out && typeof out.way === 'number' && turned.has(it)) { it.rotate(out.way - turned.get(it)); turned.set(it, out.way); }
+        const d = it && it.data;
+        if (d && typeof d.ppTourTurn === 'number' && out && typeof out.way === 'number') { it.rotate(out.way - d.ppTourTurn); d.ppTourTurn = out.way; }
       };
     }
-    if (!rule.ppTurned.has(item)) rule.ppTurned.set(item, 0);` : ''}
+    // How far it has been turned goes with the item: a saved file holds the shape as it was turned at that moment.
+    if (typeof item.data.ppTourTurn !== 'number') item.data.ppTourTurn = 0;` : `
+    // Turned by the tour before this one, it stands as it was drawn again.
+    if (item.data && typeof item.data.ppTourTurn === 'number') { item.rotate(-item.data.ppTourTurn); delete item.data.ppTourTurn; }`}
     return { success: true, tourId: tourId };
   } catch (error) {
     return { success: false, error: error.message };
@@ -17565,7 +17695,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   const chartId = app.chartSystem.getLastChartId();
   const said = figures.dress(chartId, read.rows);
   if (said.failed) { app.chartSystem.remove(chartId); return { success: false, error: said.failed }; }
-  return { success: true, action: 'create', chartType: ${jsLiteral(input.chartType)}, chartId, itemId: (group.data && (group.data.registryId || group.data.id)) || null, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${jsLiteral(fields.inferred)}` : ''}, ...said };
+  return { success: true, action: 'create', chartType: ${jsLiteral(input.chartType)}, chartId, itemId: (group.data && (group.data.registryId || group.data.id)) || null, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${jsLiteral(fields.inferred)}` : ''}, ...figures.lies(chartId), ...said };
 })();`.trim();
       }
       case 'update':

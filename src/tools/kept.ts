@@ -31,9 +31,8 @@ const READS = /^(list|get|describe|export|raycast|line_of_sight|ground_height|wo
 
 const RULES: Readonly<Record<string, Rule>> = Object.freeze({
   pinepaper_world3d: { kind: 'world3d', keeps: (a) => !READS.test(a), restarts: one('create', 'remove_world') },
+  // Its markers and labels are items, which the document holds, and its colours are kept as they stand (`regions`).
   pinepaper_map: { kind: 'map', keeps: one('load', 'import_custom', 'pan', 'zoom'), restarts: one('load', 'import_custom') },
-  pinepaper_map_regions: { kind: 'map', keeps: one('highlight', 'unhighlight', 'apply_colors', 'add_marker', 'add_labels') },
-  pinepaper_map_data: { kind: 'map', keeps: one('import_csv') },
   pinepaper_map_animation: { kind: 'map', keeps: one('animate_regions', 'animate_wave', 'stop') },
   pinepaper_globe: { kind: 'map', keeps: () => true },
   pinepaper_physics: { kind: 'physics', keeps: (a) => a !== 'get_state', restarts: one('init') },
@@ -79,6 +78,10 @@ export function rememberCallJs(tool: string, args: Args, made?: string): string 
   // Where the figure set out from: a walk moves its root on and on, and a save caught it on the way.
   const R = app._initialized && app._initialized.has('riggingSystem') ? app.riggingSystem : null, sk = R && R.skeletons && call.args ? R.skeletons.get(call.args.skeletonId) : null;
   if (sk && sk.rootPosition) { const before = kept.find(function(c) { return c.home && c.args && c.args.skeletonId === call.args.skeletonId; }); call.home = before ? before.home : { x: Math.round(sk.rootPosition.x), y: Math.round(sk.rootPosition.y) }; }` : ''}
+${rule.kind === 'map' && made ? `
+  // Without a word a map is drawn in the style of the one before it, and the file is opened where there was none, or another.
+  const style = app.mapSystem && app.mapSystem._currentStyle;
+  if (style && call.args && !(call.args.options && call.args.options.style)) call.args.options = Object.assign({}, call.args.options, { style: style });` : ''}
   kept.push(call);
   window.__ppKept = kept.slice(-${MOST_CALLS});
   return { ok: true };
@@ -127,13 +130,28 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
   const clean = function(o) { try { return JSON.parse(JSON.stringify(o, function(k, v) { return typeof v === 'function' || (k.charAt(0) === '_' && k !== '_director') ? undefined : v; })); } catch (_) { return {}; } };
   const there = function(id) { return !!(app.getItemById && app.getItemById(id)); };
   const kept = {}, lost = [];
-  const calls = (Array.isArray(w.__ppKept) ? w.__ppKept : []).filter(function(c) {
+  const all = Array.isArray(w.__ppKept) ? w.__ppKept : [], ms = had('mapSystem') ? app.mapSystem : null;
+  // After an undo the studio has the picture of a map, and no more: it is saved as that.
+  const map = ms && ms.currentMap && ms.currentMap.projection && all.some(function(c) { return c.kind === 'map' && c.made && there(c.made); }) ? ms : null;
+  const calls = all.filter(function(c) {
     if (c.tooLong) { lost.push(c.kind === 'media' ? 'an uploaded clip or sound that was sent as data and not as a file' : 'a map or 3D scene made from very long data'); return false; }
     if (c.made && !there(c.made)) return false;
+    // Movement of a map that is no longer on the page.
+    if (c.kind === 'map' && !map) return false;
     return !(c.kind === 'physics' && c.args.itemId && !there(c.args.itemId));
   });
   if (calls.length) kept.calls = calls;
   const has = function(kind) { return calls.some(function(c) { return c.kind === kind; }); };
+  // The countries as they stand, whatever coloured them. While a tour runs, the colours are the tour's.
+  try {
+    if (map && !(map._worldTours && map._worldTours.size)) {
+      const own = new Map();
+      map.regionNameMappings.forEach(function(f) { const o = f && map.getRegionOverride(f._mapId); if (o) own.set(f._mapId, clean(o)); });
+      kept.regions = Array.from(own.entries());
+      // A globe that was left stands where its spin or its tour had brought it.
+      if (!map._globeMode && map._mapRenderParams && map._mapRenderParams.projection === 'orthographic') kept.turn = Array.from(map._globeRotation);
+    }
+  } catch (_) { /* no live map */ }
   try {
     const active = had('deformPresets') && app.deformPresets && app.deformPresets._active, list = [];
     if (active && active.forEach) active.forEach(function(st, at) {
@@ -171,7 +189,7 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
     media.forEach(function(m) { if (m && known.indexOf(m.registryId) === -1) lost.push((m.kind === 'video' ? 'the clip ' : 'the sound ') + JSON.stringify(m.name || m.registryId || m.id) + (m.kind === 'video' ? ' (its first picture stays)' : '')); });
   } catch (_) { /* no media */ }
   try { const pw = had('physicsWorld') && app.physicsWorld; if (pw && pw._bodies && pw._bodies.size && !has('physics')) lost.push('falling and colliding bodies'); } catch (_) { /* none */ }
-  try { const ms = had('mapSystem') && app.mapSystem; if (ms && !has('map') && ((ms._regionAnimations && ms._regionAnimations.size) || ms._globeMode)) lost.push('the movement of the map'); } catch (_) { /* none */ }
+  try { if (ms && !has('map') && ((ms._regionAnimations && ms._regionAnimations.size) || ms._globeMode)) lost.push('the movement of the map'); } catch (_) { /* none */ }
   try { if (app._world3d && Array.isArray(app._world3d.meshes) && app._world3d.meshes.length && !has('world3d')) lost.push('the objects of the 3D scene'); } catch (_) { /* none */ }
   if (had('worldRelight') && app.worldRelight && app.worldRelight.active) lost.push('the light set with pinepaper_relight');
   try {
@@ -197,26 +215,54 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
 const ALREADY_JS = `(function() {
   const had = function(name) { return !!(app._initialized && app._initialized.has(name)); }, out = [];
   try { if (had('physicsWorld') && app.physicsWorld._bodies && app.physicsWorld._bodies.size) out.push('physics'); } catch (_) {}
-  try { if (had('mapSystem') && ((app.mapSystem._regionAnimations && app.mapSystem._regionAnimations.size) || app.mapSystem._globeMode)) out.push('map'); } catch (_) {}
+  // The map of the scene before leaves its colours and its globe behind; without a projection there is no live map on this page.
+  try { const ms = had('mapSystem') ? app.mapSystem : null; if (ms && ms.currentMap && ms.currentMap.projection && ((ms._regionAnimations && ms._regionAnimations.size) || ms._globeMode)) out.push('map'); } catch (_) {}
   try { if (app._world3d && Array.isArray(app._world3d.meshes) && app._world3d.meshes.length) out.push('world3d'); } catch (_) {}
   try { const A = window.PinePaperAgent; if (A && typeof A.listMedia === 'function' && A.listMedia().length) out.push('media'); } catch (_) {}
   return { success: true, kinds: out };
 })();`;
 
+/** Page code: the call is remembered under the id the thing keeps, or the next save would find nothing it made. */
+const sameIdJs = (old: string, fresh: string): string => `(Array.isArray(window.__ppKept) ? window.__ppKept : []).forEach(function(c) { if (c.made === ${jsLiteral(fresh)}) c.made = ${jsLiteral(old)}; });`;
+
+/** Page code before a map is loaded for the still one of the file: the studio takes a map it finds for its own, and takes it off the page, with its markers, when it loads another. */
+const STILL_STAYS_JS = `(function() {
+  if (app._initialized && app._initialized.has('mapSystem')) app.mapSystem.mapGroup = null;
+  return { success: true };
+})();`;
+
+/**
+ * Page code after it: the live map draws into the still one, which stays where it lay, with its markers and labels, their ids and what was
+ * changed on them. Only its picture is exchanged. What a call draws when it is made again (`ppAgain`) does not stay beside it.
+ */
+const liveMapJs = (old: string, fresh?: string): string => `(function() {
+  const reg = app.itemRegistry, ms = app.mapSystem, e = reg.get(${jsLiteral(old)}), map = e && e.item, n = ${fresh ? `reg.get(${jsLiteral(fresh)})` : 'null'}, made = n && n.item;
+  if (!ms || !map || made === map) return { success: true };
+  const picture = function(g) { return Array.from((g && g.children) || []).find(function(c) { return c.data && c.data.type === 'map-raster'; }); };
+  const live = picture(made), still = picture(map);
+  if (!live) { if (!ms.mapGroup) ms.mapGroup = map; return { success: true }; }
+  if (still) {
+    const at = still.matrix.clone();
+    if (still.width > 0 && still.height > 0) at.scale(still.width / live.width, still.height / live.height);
+    live.insertAbove(still);
+    live.matrix = at;
+    still.remove();
+  } else map.insertChild(0, live);
+  Array.from(map.children).forEach(function(c) { if (c.data && c.data.ppAgain) c.remove(); });
+  made.remove();
+  reg.unregister(${jsLiteral(fresh ?? '')});
+  ms.mapGroup = map;
+  ${fresh ? sameIdJs(old, fresh) : ''}
+  return { success: true };
+})();`;
+
 /** Page code: the thing made again takes the place, the look and the id of the one the file held as a still. */
-const takeOverJs = (old: string, fresh: string, place: 'fit' | 'matrix' | 'own'): string => `(function() {
+const takeOverJs = (old: string, fresh: string, place: 'matrix' | 'own'): string => `(function() {
   const reg = app.itemRegistry, was = reg.get(${jsLiteral(old)}), now = reg.get(${jsLiteral(fresh)});
+  ${sameIdJs(old, fresh)}
   if (!was || !was.item || !now || !now.item || was.item === now.item) return { success: true, same: true };
   const d = was.item, f = now.item;
-  const place = ${jsLiteral(place)};
-  if (place === 'fit') {
-    const a = d.bounds, b = f.bounds;
-    if (a && b && b.width > 0 && a.width > 0) {
-      const k = a.width / b.width;
-      if (Math.abs(k - 1) > .01 && typeof f.scale === 'function') f.scale(k);
-      f.position = d.position;
-    }
-  } else if (place === 'matrix' && d.matrix && typeof d.matrix.clone === 'function') f.matrix = d.matrix.clone();
+  if (${jsLiteral(place)} === 'matrix' && d.matrix && typeof d.matrix.clone === 'function') f.matrix = d.matrix.clone();
   f.opacity = d.opacity; if (d.blendMode) f.blendMode = d.blendMode; f.visible = d.visible; if (d.name) f.name = d.name;
   const keep = d.data || {}, own = f.data || {};
   f.data = Object.assign({}, keep, own, { name: keep.name !== undefined ? keep.name : own.name, keyframes: keep.keyframes, originalPosition: f.position && f.position.clone ? f.position.clone() : own.originalPosition });
@@ -239,6 +285,15 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
   if (kept.components && kept.components.length) {
     if (!app._components || !app._components.size) { app._components = app._components || new Map(); kept.components.forEach(function(c) { if (c && c.id) app._components.set(c.id, c); }); }
     say('components', true);
+  }
+  const ms = kept.regions && app._initialized && app._initialized.has('mapSystem') ? app.mapSystem : null;
+  if (ms && ms.currentMap && ms.currentMap.projection) {
+    if (kept.turn) ms._globeRotation = kept.turn;
+    ms.unhighlightRegions('all');
+    kept.regions.forEach(function(r) {
+      if (r[1] && r[1].kind === 'selected') (ms._selectedRegions = ms._selectedRegions || new Set()).add(r[0]);
+      ms._setRegionOverride(r[0], r[1]);
+    });
   }
   (kept.deforms || []).forEach(function(d) {
     const own = item(d.id), it = d.behindMask ? ${BEHIND_MASK_JS}(own) : own, dp = app.deformPresets;
@@ -277,7 +332,6 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
     if (reg && reg._cameraAnimation && reg._cameraAnimation.params) say('camera', true);
     else say('camera', app.addRelation('camera', null, 'camera_animates', kept.camera) !== false);
   }
-  if (app.historyManager) app.historyManager.saveState();
   return { success: true, made: made, failed: failed };
 })();`;
 
@@ -315,11 +369,15 @@ export async function makeKeptAgain(
     for (const c of mine) {
       // A clip that could not be uploaded again has nothing to trim.
       if (typeof c.args.id === 'string' && gone.has(c.args.id)) continue;
-      const r = reply(await call(c.tool, c.args));
-      if (!r.ok) { failed.push([kind, r.why]); if (c.made) gone.add(c.made); continue; }
+      const old = c.made && /^[\w-]+$/.test(c.made) ? c.made : undefined, map = kind === 'map' && !!old;
+      if (map) await page(STILL_STAYS_JS).catch(() => undefined);
+      // A globe is where it was turned to, and does not turn there once more.
+      const r = reply(await call(c.tool, c.args.action === 'rotate_to' ? { ...c.args, duration: 0 } : c.args));
+      const fresh = r.ok && old ? madeBy(c.tool, r.result) : undefined;
+      if (map) await page(liveMapJs(old, fresh)).catch(() => undefined);
+      if (!r.ok) { failed.push([kind, r.why]); if (c.made) gone.add(c.made); if (map) break; continue; }
       ok++;
-      const fresh = c.made ? madeBy(c.tool, r.result) : undefined;
-      if (c.made && fresh && fresh !== c.made && /^[\w-]+$/.test(c.made)) await page(takeOverJs(c.made, fresh, kind === 'media' ? 'matrix' : kind === 'map' ? 'fit' : 'own')).catch(() => undefined);
+      if (!map && old && fresh && fresh !== old) await page(takeOverJs(old, fresh, kind === 'media' ? 'matrix' : 'own')).catch(() => undefined);
     }
     if (ok) made.push(kind);
   };
@@ -331,6 +389,8 @@ export async function makeKeptAgain(
   }
   // A figure walks once it stands where it set out from.
   await again('rig');
+  // An undo goes back to the scene as it was opened, and not to a half of it.
+  if (made.length) await page(`(function() { if (app.historyManager) app.historyManager.clearHistory(); return { success: true }; })();`).catch(() => undefined);
   return {
     ...(made.length ? { madeAgain: [...new Set(made)].map((k) => KEPT_WORDS[k] ?? k) } : {}),
     warnings: failed.slice(0, 12).map(([kind, why]) => `${KEPT_WORDS[kind] ?? kind}: not made again (${why})`),
