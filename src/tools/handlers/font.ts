@@ -83,10 +83,19 @@ const fontTidyCode = (pathId: string, action: string, call: string, before = '')
 })();`;
 
 /**
- * The studio takes a contour whose middle lies inside a larger one for a hole and cuts it out. For a hole that is right; for
- * a stroke that CROSSES the larger one (a plus, a t) it would leave a gap, so such a letter is refused and not touched.
+ * An older studio takes a stroke that CROSSES a larger one (a plus, a t) for a hole and cuts it out, which leaves a gap. The
+ * open studio is asked with a plus sign of two bars: joined it covers 500, cut 200. One that cuts is not given such a letter.
  */
-const FONT_CROSSING_STROKES = `const _parts = (_item.children || []).slice().sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+const FONT_CROSSING_STROKES = `const _joins = (() => {
+    try {
+      const plus = new paper.CompoundPath({ children: [[0, 10, 30, 10], [10, 0, 10, 30]].map((r) => new paper.Path.Rectangle(r)), insert: false });
+      const one = app.fontStudio.removeOverlap(plus), whole = Math.abs(one.area) > 400;
+      if (one !== plus) one.remove();
+      plus.remove();
+      return whole;
+    } catch (e) { return false; }
+  })();
+  const _parts = _joins ? [] : (_item.children || []).slice().sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
   for (let i = 1; i < _parts.length; i++) for (let j = 0; j < i; j++) {
     if (_parts[j].contains(_parts[i].bounds.center) && _parts[i].getIntersections(_parts[j]).length) {
       return { success: false, error: 'remove_overlap would cut a gap where two strokes of this letter cross, so nothing was changed. Draw the letter as one outline instead.' };

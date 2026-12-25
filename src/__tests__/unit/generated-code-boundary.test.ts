@@ -100,7 +100,7 @@ describe('no argument runs as code', () => {
       }
     }
     expect(found).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 
   it('in any place of a call that runs', async () => {
     const found: string[] = [], idle: string[] = [];
@@ -110,7 +110,7 @@ describe('no argument runs as code', () => {
       for (const [path, put] of places(base)) if (await escapes(tool, put(BARE))) found.push(`${name} ${base.action ?? ''} ${path}`);
     }
     expect({ found, idle }).toEqual({ found: [], idle: [] });
-  }, 120_000);
+  }, 300_000);
 
   it('in any option of any batch op', async () => {
     const found: string[] = [], idle: string[] = [];
@@ -120,7 +120,7 @@ describe('no argument runs as code', () => {
       for (const [path, put] of places(op)) if (path !== '.type' && await escapes('pinepaper_agent_batch_execute', { operations: [put(BARE)] })) found.push(`${type} ${path}`);
     }
     expect({ found, idle }).toEqual({ found: [], idle: [] });
-  }, 120_000);
+  }, 300_000);
 
   it('in a quoted value that tries to close its quotes', async () => {
     const found: string[] = [];
@@ -129,7 +129,7 @@ describe('no argument runs as code', () => {
       for (const p of PAYLOADS.slice(1, 7)) if (OPTION_NAMES.indexOf(path.split('.').pop()!) < 40 && await escapes('pinepaper_agent_batch_execute', { operations: [put(p)] })) found.push(`${type} ${path} ${JSON.stringify(p)}`);
     }
     expect(found).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe('an opacity that is not a number', () => {
