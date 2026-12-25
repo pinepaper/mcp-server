@@ -5,10 +5,11 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { inPage } from '../helpers/in-page.js';
 
 type Page = Record<string, unknown>;
 type Reply = Record<string, unknown>;
-const run = async (code: string, app: Page, window: Page = {}): Promise<Reply> => await (new Function('app', 'window', 'paper', `return eval(${JSON.stringify(code)})`)(app, window, { Color: class { alpha = 1; red = 1; green = 1; blue = 1; } }) as Promise<Reply>);
+const run = async (code: string, app: Page, window: Page = {}): Promise<Reply> => await (inPage(code, { app, window, paper: { Color: class { alpha = 1; red = 1; green = 1; blue = 1; } } }) as Promise<Reply>);
 
 /** A page whose registry knows ids only, as the studio's does; `asked` is what reached the studio. */
 const page = (names: string[], over: Page = {}) => {

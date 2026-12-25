@@ -3,11 +3,12 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { inPage } from '../helpers/in-page.js';
 
 function studio(opts: { loadable: boolean; availableAtStart?: boolean }) {
   const order: string[] = [];
   let available = !!opts.availableAtStart;
-  const item = { className: 'PointText', data: { registryId: 'item_1' }, bringToFront() {} };
+  const item = { className: 'PointText', data: { registryId: 'item_1' }, bounds: { left: 0, right: 10, center: { x: 5 } }, position: { x: 5, y: 5, add() { return this; } }, bringToFront() {} };
   const app = {
     checkFont: () => { order.push('check'); return { available, reason: available ? '' : 'not installed' }; },
     ensureFontsLoaded: async () => { order.push('ensure'); if (opts.loadable) available = true; return { ok: true }; },
@@ -145,7 +146,7 @@ describe('the face, and not only the family', () => {
     const paper = { PointText, view: { update() {} }, project: { getItems: () => texts } };
     const app = { ...s.app, loadProjectDocument: () => ({ ok: true, counts: { items: texts.length }, warnings: [] }) };
     const code = codeGenerator.generateLoadProject(false).trim();
-    return new Function('app', 'document', 'paper', 'window', `return eval(${JSON.stringify(code)})`)(app, s.document, paper, { __ppStage: { projectDoc: '{"kind":"pinepaper.project"}' } });
+    return inPage(code, { app, document: s.document, paper, window: { __ppStage: { projectDoc: '{"kind":"pinepaper.project"}' } } });
   };
   it('a file that is opened gets the faces its words are drawn in, and is measured again', async () => {
     const s = faces({ has: ['Lilita One', 'Fraunces'] });

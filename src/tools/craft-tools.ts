@@ -41,6 +41,7 @@ import type {
   DrawSubdivisionInput,
   UiKitInput,
 } from '../types/schemas.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 export const CRAFT_TOOL_NAMES = [
   'pinepaper_draw_weave',
@@ -126,7 +127,7 @@ export function craftPrefix(base: string): string {
 function reported(code: string, tool: string): string {
   return `var __before = app.itemRegistry ? app.itemRegistry.getAll().length : 0;
 ${code}
-({ success: true, tool: ${JSON.stringify(tool)}, itemCount: app.itemRegistry ? app.itemRegistry.getAll().length - __before : null });`;
+({ success: true, tool: ${jsLiteral(tool)}, itemCount: app.itemRegistry ? app.itemRegistry.getAll().length - __before : null });`;
 }
 
 export function generateDrawWeave(input: DrawWeaveInput, frame?: CraftBounds): string {
@@ -182,7 +183,7 @@ ${[...new Set(brandFaces.map((f) => f.trim()))].map((f) => ensure(f, '__b')).joi
 ${runtime}
 ${brand ? '' : "  if (typeof window !== 'undefined' && window.__ppActiveBrand) UIKit.brand(window.__ppActiveBrand);\n"}  var __before = app.itemRegistry ? app.itemRegistry.getAll().length : 0;
 ${call}
-  return { success: true, tool: 'pinepaper_ui_kit', action: ${JSON.stringify(input.action)},
+  return { success: true, tool: 'pinepaper_ui_kit', action: ${jsLiteral(input.action)},
     itemCount: app.itemRegistry ? app.itemRegistry.getAll().length - __before : null,
     face: __kitFace, brand: ${brand ? "'call'" : "(typeof window !== 'undefined' && window.__ppActiveBrand) ? 'active brand kit' : 'kit defaults'"},
     ...(__fonts.length ? { fonts: __fonts } : {}) };

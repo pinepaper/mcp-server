@@ -13,6 +13,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const argsOf = (code: string, fn: string): unknown[] => {
   const m = new RegExp(`app\\.mapSystem\\.${fn}\\(([\\s\\S]*?)\\);`).exec(code);
@@ -131,6 +132,6 @@ describe('an unknown itemId is refused, not reported as success', () => {
   });
 
   it('emits valid JavaScript', () => {
-    expect(() => new Function(`return (function(app, paper){ ${code()} });`)).not.toThrow();
+    expect(() => parsesAsPage(code())).not.toThrow();
   });
 });

@@ -12,6 +12,7 @@ import {
 } from './canonical-ir.js';
 import { isCssColor } from '../types/css-color.js';
 import { confineManifestPath } from './safe-path.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 export type ExportTarget = 'react' | 'html';
 export type CapabilityStatus = 'native' | 'approximated' | 'unsupported';
@@ -794,7 +795,7 @@ export function exportToReact(
     "import { PinePaperScene } from './Scene';",
     '',
     'export const COMPOSITION_META = {',
-    `  id: ${JSON.stringify(compId)},`,
+    `  id: ${jsLiteral(compId)},`,
     `  durationInFrames: ${durationInFrames},`,
     `  fps: ${scene.fps},`,
     `  durationSec: ${scene.duration},`,
@@ -819,7 +820,7 @@ export function exportToReact(
     '',
   ].join('\n');
 
-  const sceneHeaderJson = JSON.stringify({
+  const sceneHeaderJson = jsLiteral({
     name: scene.name,
     width: scene.width,
     height: scene.height,
@@ -827,7 +828,7 @@ export function exportToReact(
     duration: scene.duration,
     backgroundColor: scene.backgroundColor,
     audioTracks: scene.audioTracks,
-  }, null, 2);
+  }, 2);
 
   const audioJsx = hasAudio
     ? [
@@ -848,7 +849,7 @@ export function exportToReact(
     `export const SCENE_META = ${sceneHeaderJson} as const;`,
     '',
     'export const SCENE_ITEMS = [',
-    ...scene.items.map((it) => `  ${JSON.stringify(it)},`),
+    ...scene.items.map((it) => `  ${jsLiteral(it)},`),
     '];',
     '',
     ...buildRuntimeEvaluatorLines(),
@@ -1047,7 +1048,7 @@ export function exportToHtml(
     '};',
     '',
     'const SCENE_ITEMS = [',
-    ...scene.items.map((it) => `  ${JSON.stringify(it)},`),
+    ...scene.items.map((it) => `  ${jsLiteral(it)},`),
     '];',
     '',
     ...buildRuntimeEvaluatorLines(),

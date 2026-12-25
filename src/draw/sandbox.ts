@@ -13,6 +13,7 @@
 import { KIT_NAMES, KIT_SOURCE } from './kit.js';
 import { partsSource, partsUsed } from './parts/index.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 /** The hook the drawing is shown through, and the key its film lives under in the page. */
 export const DRAW_HOOK_ID = 'pinepaper_draw';
@@ -64,7 +65,7 @@ async function load(m) {
   hearFonts(cx); hearWords(cx);
   state = 20250101;
   const scope = { ${KIT_NAMES.join(', ')}, image, Math: seeded, Date: Still, performance: { now: () => 0 }, document: page, window: undefined, width: m.width, height: m.height, duration: m.duration, brand: m.brand || null };
-  draw = drawing(...${JSON.stringify(SCOPE)}.map((n) => scope[n]));
+  draw = drawing(...${jsLiteral(SCOPE)}.map((n) => scope[n]));
   if (!draw) throw new Error('the drawing has no function draw(ctx, t, {width, height, duration})');
 }
 function one(m) {
@@ -119,15 +120,15 @@ export const DRAW_STAGE_KEY = 'ppDraw';
 export function installDrawingCode(spec: DrawSpec): string {
   return `
 (async function() {
-  const spec = ${JSON.stringify(spec)};
+  const spec = ${jsLiteral(spec)};
   if (typeof app.registerRenderHook !== 'function' || typeof app.awaitKeyedFilters !== 'function') return { success: false, error: 'this studio is older than this tool: reload it with pinepaper_refresh_page, or update a local studio' };
-  const sent = JSON.parse(window.__ppStage[${JSON.stringify(DRAW_STAGE_KEY)}]);
+  const sent = JSON.parse(window.__ppStage[${jsLiteral(DRAW_STAGE_KEY)}]);
   const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer;
   if (window.__ppDrawing) window.__ppDrawing.close();
   const el = document.createElement('iframe');
   el.setAttribute('sandbox', 'allow-scripts'); el.setAttribute('aria-hidden', 'true');
   el.style.cssText = 'position:fixed;width:1px;height:1px;left:-9px;top:-9px;border:0;visibility:hidden';
-  el.srcdoc = ${JSON.stringify(FRAME_PAGE)};
+  el.srcdoc = ${jsLiteral(FRAME_PAGE)};
   const up = new Promise((r) => { el.onload = r; });
   document.body.appendChild(el); await up;
   const ch = new MessageChannel(), waiting = new Map();
@@ -225,9 +226,9 @@ export function installDrawingCode(spec: DrawSpec): string {
     // Taken off again when the film is done: what is drawn next has nothing of this in it.
     window.__ppDrawWaits = () => { if (app.awaitKeyedFilters === waits) app.awaitKeyedFilters = was; window.__ppDrawWaits = null; };
   }
-  app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
+  app.unregisterRenderHook(${jsLiteral(DRAW_HOOK_ID)});
   await film.go(0);
-  const hook = app.registerRenderHook({ id: ${JSON.stringify(DRAW_HOOK_ID)}, layer: 'above', source: '(ctx, t) => { const d = window.__ppDrawing; if (!d) throw new Error("this drawing is not loaded: call pinepaper_draw again"); d.paint(ctx, t); }' });
+  const hook = app.registerRenderHook({ id: ${jsLiteral(DRAW_HOOK_ID)}, layer: 'above', source: '(ctx, t) => { const d = window.__ppDrawing; if (!d) throw new Error("this drawing is not loaded: call pinepaper_draw again"); d.paint(ctx, t); }' });
   if (!hook || hook.ok === false) { film.close(); return { success: false, error: (hook && hook.error) || 'the drawing could not be shown' }; }
   return { success: true, fontsMissing: faces.missing || [], msPerFrame: Math.round(drawn * 10) / 10, graphics: faces.graphics };
 })();`.trim();
@@ -252,9 +253,9 @@ export const DRAWING_LOOK_CODE = `(function() {
 /** Page code that takes the drawing and everything it put in the page away again. */
 export const DRAWING_DONE_CODE = `(function() {
   if (window.__ppDrawWaits) window.__ppDrawWaits();
-  if (typeof app.unregisterRenderHook === 'function') app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
+  if (typeof app.unregisterRenderHook === 'function') app.unregisterRenderHook(${jsLiteral(DRAW_HOOK_ID)});
   if (window.__ppDrawing) window.__ppDrawing.close();
-  if (window.__ppStage) delete window.__ppStage[${JSON.stringify(DRAW_STAGE_KEY)}];
+  if (window.__ppStage) delete window.__ppStage[${jsLiteral(DRAW_STAGE_KEY)}];
   // The film leaves the clock on its last frames, and a still without a time shows the moment the clock is on.
   if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(0);
   return { success: true };

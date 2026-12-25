@@ -33,20 +33,21 @@ describe('create_scene builds through the engine, not beside it', () => {
     const code = scene({
       items: [{ name: 'e', itemType: 'ellipse', position: { x: 10, y: 20 }, properties: { width: 300, height: 90 } }],
     });
-    expect(code).toContain('"width":300');
-    expect(code).toContain('"height":90');
+    expect(code).toContain('"width": 300');
+    expect(code).toContain('"height": 90');
   });
 
   it('names a type the engine refuses instead of drawing something else', () => {
     // A fallback shape for anything unrecognised would turn a wrong type into
     // a plausible picture and a reported success.
     const code = scene({ items: [{ name: 'x', itemType: 'circle', position: { x: 1, y: 2 } }] });
-    expect(code).toContain('app.create returned nothing for type');
+    expect(code).toContain('the studio made nothing for type');
   });
 
   it('takes the registry id create already minted', () => {
     const code = scene({ items: [{ name: 'x', itemType: 'circle', position: { x: 1, y: 2 } }] });
-    expect(code).toContain('item.data && item.data.id');
+    expect(code).toContain('item.data.registryId');
+    expect(code).not.toContain('app.registerItem(');
   });
 });
 
@@ -70,7 +71,7 @@ describe('a scene animation can start late', () => {
       items: [{ name: 'e', itemType: 'circle', position: { x: 1, y: 2 } }],
       animations: [{ target: 'e', type: 'pulse', startTime: 2.5 }],
     } as never);
-    expect(code).toContain('"animationDelay":2.5');
+    expect(code).toContain('animationDelay: 2.5');
   });
 
   it('says nothing about delay when none was asked for', () => {

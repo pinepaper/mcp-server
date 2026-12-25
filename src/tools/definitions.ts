@@ -539,7 +539,7 @@ of marks, a lit material.
   and height, and set behind:true to place it UNDER the vector art — which is
   what scenery wants, a sea the boats float ON rather than a sheen over them.
 - field: xExpr/yExpr/count draw many marks from one expression, re-evaluated
-  every frame against t. rExpr and aExpr vary size and alpha per mark.
+  every frame against t. rExpr varies the size of each mark.
 Both draw fully in a cloud render; on a local canvas they stand in as a flat
 plate of their own colour so the layout still reads.
 
@@ -609,8 +609,11 @@ FIELD (itemType 'field') — one expression, many marks. The generative form:
 a whole surface as a function of the sample index and the clock, rather than
 thousands of authored items.
 - xExpr, yExpr: expressions for each mark's position
-- rExpr, aExpr: optional radius and alpha per mark. A radius <= 0 is skipped,
+- rExpr: optional, the radius of each mark times radius. <= 0 is skipped,
   so subtracting a threshold draws only the crests of a wave.
+- fill (or color): the marks' colour. opacity: the strength of all marks
+  together, or aExpr for one that changes with t (it is read once a frame,
+  not for each mark).
 - count: how many marks (up to 200000)
 - Variables in scope: i (0..count-1), n (count), t (seconds), u (i/n), pi, e, tau.
   Functions: sin cos tan asin acos atan sinh cosh tanh exp ln log10 log2 sqrt
@@ -10166,14 +10169,14 @@ USE WHEN:
 - Adding custom items to the registry for relation tracking
 
 EXAMPLES:
-- Register custom item: {itemJson: {...}, itemType: "custom-shape"}
-- With properties: {itemJson: {...}, itemType: "logo", properties: {source: "external"}}`,
+- Register custom item: {itemJson: ["Path", {...}], itemType: "custom-shape"}
+- With properties: {itemJson: ["Group", {...}], itemType: "logo", properties: {source: "external"}}`,
     inputSchema: {
       type: 'object',
       properties: {
         itemJson: {
-          type: 'object',
-          description: 'Paper.js item JSON (from item.exportJSON())',
+          anyOf: [{ type: 'array', items: {} }, { type: 'string' }, { type: 'object' }],
+          description: 'What item.exportJSON() gave: its text, or the list in it, such as ["Path", {"segments": [[0,0],[80,0],[40,60]], "closed": true, "fillColor": [0.1,0.6,0.2]}]',
         },
         itemType: {
           type: 'string',

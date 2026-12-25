@@ -3,6 +3,7 @@
  * the strings only. One pass over the text, so a long drawing costs no more than its length; nothing is run.
  */
 import { DRAW_FONTS } from './fonts.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 /** One quoted piece of the drawing. start..end is what stands between the quotes (or between the ${} of a template). */
 export interface Quoted { start: number; end: number; quote: '"' | "'" | '`'; whole: boolean }
@@ -223,7 +224,7 @@ export const drawingAlone = (source: string): string => {
   const drawing = source.replace(FIRST, '').replace(/\r\n/g, '\n');
   return drawing.startsWith(NOTE) ? drawing.slice(NOTE.length) : drawing;
 };
-export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${JSON.stringify(made)}\n${NOTE}${drawingAlone(source)}`;
+export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${jsLiteral(made)}\n${NOTE}${drawingAlone(source)}`;
 export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;

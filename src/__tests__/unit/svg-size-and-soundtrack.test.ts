@@ -6,6 +6,7 @@ import { describe, it, expect } from 'bun:test';
 import { normalizeSvgSize } from '../../utils/svg-size.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { SoundInputSchema } from '../../types/schemas.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>';
 
@@ -37,12 +38,12 @@ describe('import SVG code', () => {
     expect(code).toContain('width="200" height="200"');
     expect(code).toContain('sizeFix:');
     expect(code).toContain('too small to see');
-    expect(() => new Function(`return async () => { ${code} }`)).not.toThrow();
+    expect(() => parsesAsPage(code, true)).not.toThrow();
   });
   it('checks a URL import for a speck too', () => {
     const code = codeGenerator.generateImportSVG(undefined, 'https://example.com/a.svg');
     expect(code).toContain('too small to see');
-    expect(() => new Function(`return async () => { ${code} }`)).not.toThrow();
+    expect(() => parsesAsPage(code, true)).not.toThrow();
   });
 });
 

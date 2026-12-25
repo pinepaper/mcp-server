@@ -13,6 +13,7 @@ import { detectInstalledBrowsers } from '../../browser/puppeteer-controller.js';
 import { gather } from '../../draw/draw.js';
 import { readWords, wordFaults } from '../../draw/words.js';
 import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, FRAME_PAGE, installDrawingCode } from '../../draw/sandbox.js';
+import { jsLiteral } from '../../utils/js-literal.js';
 
 const exe = process.env.PINEPAPER_CHROME_PATH || detectInstalledBrowsers()[0]?.path;
 if (!exe) console.warn('[draw-sandbox-browser] no Chrome-family browser installed: these browser tests are skipped');
@@ -85,7 +86,7 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
 
   it('control: with the policy taken off, the same probes do get out', async () => {
     const open = FRAME_PAGE.replace(/<meta[^>]*>/, '');
-    const got = heard(await draw(probes(), (c) => c.replace(JSON.stringify(FRAME_PAGE), JSON.stringify(open))));
+    const got = heard(await draw(probes(), (c) => c.replace(jsLiteral(FRAME_PAGE), () => jsLiteral(open))));
     for (const k of ['fetch', 'xhr', 'worker', 'eval']) expect(`${k}: ${String(got[k])}`).toStartWith(`${k}: GOT`);
     for (const h of ['/fetch', '/xhr', '/script', '/module', '/font', '/worker', '/events']) expect(hits).toContain(h);
   }, 60000);

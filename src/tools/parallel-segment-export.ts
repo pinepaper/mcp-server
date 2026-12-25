@@ -35,6 +35,7 @@ import {
 } from './export-bitrate-cap.js';
 import { boundedStructured } from './reply-fields.js';
 import { exportFileLink } from '../utils/export-dir.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 /** A caller's label as a file-name part (the same rule as handlers.ts `fileLabel`; kept here so this module does not import the handlers). */
 export const safeFileLabel = (label: unknown): string => String(label ?? '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'export';
@@ -151,7 +152,7 @@ export function readParallelSnapshotCode(o: {
   var world3d = typeof E.sceneHasWorld3D === 'function' ? !!E.sceneHasWorld3D() : !!a._world3d;
   var plan = null;
   if (E.supportsParallelPlan === true && typeof E.planParallelExport === 'function') {
-    try { plan = E.planParallelExport(${JSON.stringify(o)}); } catch (e) { plan = { ok: false, error: String((e && e.message) || e) }; }
+    try { plan = E.planParallelExport(${jsLiteral(o)}); } catch (e) { plan = { ok: false, error: String((e && e.message) || e) }; }
   }
   var callbacks = [];
   try { var cb = a._onFrameCallbacks; if (cb && cb.keys) Array.from(cb.keys()).forEach(function (k) { if (k !== '${ENGINE_OWN_CALLBACK}') callbacks.push(String(k)); }); } catch (e) {}

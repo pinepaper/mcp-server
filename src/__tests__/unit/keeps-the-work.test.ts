@@ -10,10 +10,11 @@ import { join } from 'node:path';
 import { codeGenerator } from '../../types/code-generator.js';
 import { rowFileNames } from '../../tools/handlers.js';
 import { holdOpenScene, keepHeldScene, putHeldSceneBack } from '../../tools/handlers/export.js';
+import { inPage } from '../helpers/in-page.js';
 
 type Page = Record<string, unknown>;
 type Reply = Record<string, unknown>;
-const run = (code: string, app: Page): Promise<Reply> => Promise.resolve(new Function('app', 'window', `return eval(${JSON.stringify(code)})`)(app, {}) as Reply);
+const run = (code: string, app: Page): Promise<Reply> => Promise.resolve(inPage(code, { app, window: {} }) as Reply);
 
 describe('saved scenes', () => {
   /** The studio's scene manager as it answers today: false for a scene it lacks, and only the named scenes kept by a new order. */

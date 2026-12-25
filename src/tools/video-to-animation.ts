@@ -12,6 +12,7 @@
  * is true. That refusal comes back as an error with the engine's own words.
  */
 import { z } from '../utils/zod.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 const FrameSchema = z.object({
   t: z.number().finite(),
@@ -88,7 +89,7 @@ export function v2aStagedPayload(input: VideoToAnimationInput): string | undefin
 
 /** The page code. The payload is read from window.__ppStage[V2A_STAGE_KEY]; everything else is inline. */
 export function generateVideoToAnimationCode(input: VideoToAnimationInput): string {
-  const S = (v: unknown) => JSON.stringify(v ?? null);
+  const S = (v: unknown) => jsLiteral(v ?? null);
   const satire = input.style ? S(input.style) : 'undefined';
   const smoothing = input.smoothing ? S(input.smoothing) : 'undefined';
   const source = input.video !== undefined ? 'video' : input.landmarks ? 'landmarks' : input.frames ? 'frames' : 'stream';

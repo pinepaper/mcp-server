@@ -23,6 +23,7 @@ import { AgentExportInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { ALWAYS_SAVE_FORMATS, getFileExtension } from '../../tools/handlers.js';
 import { enumValues } from '../zod-walk';
+import { inPage } from '../helpers/in-page.js';
 
 const gen = new PinePaperCodeGenerator();
 const emit = (input: Record<string, unknown>) => gen.generateAgentExport(input as any);
@@ -35,8 +36,7 @@ const emit = (input: Record<string, unknown>) => gen.generateAgentExport(input a
  * field, which says nothing about the code under test.
  */
 async function run(code: string, app: Record<string, unknown>): Promise<any> {
-  const out = await new Function('app', 'btoa', 'return eval(' + JSON.stringify(code) + ');')(
-    app, (s: string) => Buffer.from(s, 'binary').toString('base64'));
+  const out = await inPage(code, { app, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64') });
   if (out === undefined) throw new Error('emitted code returned nothing — the harness is broken');
   return out;
 }

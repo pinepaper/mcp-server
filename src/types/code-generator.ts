@@ -360,7 +360,7 @@ function emitBatchPatternJs(p: {
   params?: unknown;
   window?: unknown;
 }): string {
-  const S = (x: unknown) => JSON.stringify(x);
+  const S = (x: unknown) => jsLiteral(x);
   const action = String(p.action || 'create');
   const id = typeof p.id === 'string' && p.id.trim() ? p.id.trim() : null;
   const normWin = normalizePatternWindow(p.window);
@@ -1029,7 +1029,7 @@ function generateCreateItemCode(
       if ('error' in g) {
         return `
 // Create ${oneLine(itemType)} — refused: an unreadable gradient would draw nothing
-({ success: false, error: ${JSON.stringify(g.error)} });`.trim();
+({ success: false, error: ${jsLiteral(g.error)} });`.trim();
       }
       properties = { ...properties, [key]: g.gradient };
     }
@@ -1171,10 +1171,10 @@ function generateCreateItemCode(
   if (typeof app.createEquation !== 'function') {
     return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
-  const __eqRes = await app.createEquation(${JSON.stringify(latex)}, ${JSON.stringify(eqOpts, null, 2)});
+  const __eqRes = await app.createEquation(${jsLiteral(latex)}, ${jsLiteral(eqOpts, 2)});
   const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
   return __eqId
-    ? { itemId: __eqId, type: 'equation',${typeof eqOpts.name === 'string' ? ` name: ${JSON.stringify(eqOpts.name)},` : ''} latex: ${JSON.stringify(latex)}, position: { x: ${position.x}, y: ${position.y} } }
+    ? { itemId: __eqId, type: 'equation',${typeof eqOpts.name === 'string' ? ` name: ${jsLiteral(eqOpts.name)},` : ''} latex: ${jsLiteral(latex)}, position: { x: ${position.x}, y: ${position.y} } }
     : { success: false, error: 'app.createEquation did not create an equation item.' };
 })();`.trim();
   }
@@ -1194,9 +1194,13 @@ function generateCreateItemCode(
     if (itemType === 'shader') {
       const shaderName = params.shader;
       if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
-        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
+        return `({ success: false, error: ${jsLiteral(`shader ${jsLiteral(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
+    // The marks of a field are painted in `fill` and nothing else, at four tenths of its strength: a colour given under another
+    // name was dropped and the marks were see-through white. A colour asked for is that colour, at full strength unless told.
+    const ink = itemType === 'field' ? [params.fill, params.fillColor, params.color].find((c) => typeof c === 'string' && c) : undefined;
+    const marks = ink === undefined ? params : { ...params, fill: resolveOklchColor(ink as string), ...(params.aExpr === undefined ? { opacity: opacity ?? 1 } : {}) };
     const plate: Record<string, unknown> = {
       x: position.x,
       y: position.y,
@@ -1206,14 +1210,14 @@ function generateCreateItemCode(
     };
     if (params.id) plate.id = params.id;
     if (typeof params.name === 'string' && params.name.trim()) plate.name = params.name.trim();
-    if (params.opacity != null) plate.opacity = params.opacity;
+    if (opacity != null) plate.opacity = opacity;
     return `
 // ${oneLine(itemType)} — a render-time surface: a plate tagged with what to draw over it.
-const item = app.create('rectangle', ${JSON.stringify(plate, null, 2)});
+const item = app.create('rectangle', ${jsLiteral(plate, 2)});
 if (item && item.data) {
-  ${typeof plate.name === 'string' ? `item.data.name = ${JSON.stringify(plate.name)};` : ''}
-  item.data.renderAs = ${JSON.stringify(itemType)};
-  item.data.renderParams = ${JSON.stringify(params)};
+  ${typeof plate.name === 'string' ? `item.data.name = ${jsLiteral(plate.name)};` : ''}
+  item.data.renderAs = ${jsLiteral(itemType)};
+  item.data.renderParams = ${jsLiteral(marks)};
   if (typeof app._adoptRenderSurface === 'function') app._adoptRenderSurface(item);
 }
 // The snippet's value is its last statement's, which was the assignment above:
@@ -1222,7 +1226,7 @@ if (item && item.data) {
 // \`}\` as a statement end, so a bare ternary of object literals is not wrapped
 // and its value is lost.
 ((item && item.data)
-  ? { itemId: item.data.registryId, type: ${JSON.stringify(itemType)},${typeof plate.name === 'string' ? ` name: ${JSON.stringify(plate.name)},` : ''} position: { x: ${position.x}, y: ${position.y} } }
+  ? { itemId: item.data.registryId, type: ${jsLiteral(itemType)},${typeof plate.name === 'string' ? ` name: ${jsLiteral(plate.name)},` : ''} position: { x: ${position.x}, y: ${position.y} } }
   : { success: false, error: 'the plate for this ' + ${jsLiteral(itemType)} + ' was not created.' });`;
   }
 
@@ -1262,12 +1266,12 @@ if (item && item.data) {
     if (normalized === 'origin' && !originOk) {
       return `
 // Create ${oneLine(itemType)} — refused: anchor 'origin' is for pathData
-({ success: false, error: ${JSON.stringify("anchor 'origin' places the (0,0) of the path data at the position, so it applies only to itemType 'path' with pathData. Use one of " + ACCEPTED_ANCHORS.join(', ') + ' here.')} });`.trim();
+({ success: false, error: ${jsLiteral("anchor 'origin' places the (0,0) of the path data at the position, so it applies only to itemType 'path' with pathData. Use one of " + ACCEPTED_ANCHORS.join(', ') + ' here.')} });`.trim();
     }
     if (!originOk && !ANCHORS.includes(normalized)) {
       return `
 // Create ${oneLine(itemType)} — refused, rather than silently centred
-({ success: false, error: ${JSON.stringify(
+({ success: false, error: ${jsLiteral(
         `anchor ${JSON.stringify(String(anchorGiven))} is not one of ${ACCEPTED_ANCHORS.join(', ')} (or 'origin' for a pathData path). `
         + 'The engine would leave x/y as the CENTRE and say so only in a console this tool cannot read, '
         + 'so the item would land half its own size away with nothing to explain it.',
@@ -1365,15 +1369,25 @@ if (item) {
 }`;
   }
 
+  // A LABEL MAKES A GROUP of the shape and its words. What is painted here is the shape: put on the group, a colour run, a
+  // dash or "no fill" went over the words too and they were gone. The group is new, so it is given the name as well.
+  const labelled = properties.label !== undefined && properties.label !== null && properties.label !== '';
+  const paint = labelled ? '__shape' : 'item';
+  if (labelled) {
+    code += `
+const __shape = (item && item.data && item.data.hasLabel && item.data.shapeItem) || item;${typeof properties.name === 'string' && properties.name.trim() ? `
+if (item && item.data && !item.data.name) item.data.name = ${jsLiteral(properties.name.trim())};` : ''}`;
+  }
+
   // Add gradient support for colors
   if (color && isGradient(color)) {
-    code += generateGradientCode(color, 'item', position, 'fillColor');
+    code += generateGradientCode(color, paint, position, 'fillColor');
   }
   if (fillColor && isGradient(fillColor)) {
-    code += generateGradientCode(fillColor as Gradient, 'item', position, 'fillColor');
+    code += generateGradientCode(fillColor as Gradient, paint, position, 'fillColor');
   }
   if (strokeColor && isGradient(strokeColor)) {
-    code += generateGradientCode(strokeColor as Gradient, 'item', position, 'strokeColor');
+    code += generateGradientCode(strokeColor as Gradient, paint, position, 'strokeColor');
   }
   // A GRADIENT FILL GETS NO STROKE IT WAS NOT GIVEN. The gradient is assigned after create(), which therefore saw
   // no fill, and the studio's path branch gives a path with no fill its default indigo stroke: a hairline round the
@@ -1381,12 +1395,12 @@ if (item) {
   if (((color && isGradient(color)) || (fillColor && isGradient(fillColor)))
       && strokeColor === undefined && properties.strokeWidth === undefined && !(itemType === 'path' && !closedPath)) {
     code += `
-if (item) item.strokeColor = null;`;
+if (${paint}) ${paint}.strokeColor = null;`;
   }
 
   // Add shadow support
   const shadowCode = generateShadowCode(
-    'item',
+    paint,
     shadowColor as string | undefined,
     shadowBlur as number | undefined,
     shadowOffset as [number, number] | { x?: number; y?: number } | undefined
@@ -1402,7 +1416,7 @@ if (item) item.strokeColor = null;`;
 
   // A circle-outline is a line by its name, and create() filled it all the same.
   const bareLine = itemType === 'circle-outline' && ['fillColor', 'fill', 'gradient'].every((k) => properties[k] === undefined);
-  if (clearFill || outlineOnly || bareLine) code += `\nitem.fillColor = null;`;
+  if (clearFill || outlineOnly || bareLine) code += `\n${paint}.fillColor = null;`;
 
   // DASHES, CAPS AND JOINS FOR EVERY SHAPE. create() applies them only in its
   // path / line / pattern branches; the shared tail sets a stroke's colour and
@@ -1411,9 +1425,9 @@ if (item) item.strokeColor = null;`;
   // cannot catch it). Re-applied here for every type; on a path it repeats the
   // engine's own value.
   const strokeStyle: string[] = [];
-  if (Array.isArray(properties.dashArray)) strokeStyle.push(`item.dashArray = ${jsLiteral(properties.dashArray)};`);
-  if (typeof properties.strokeCap === 'string') strokeStyle.push(`item.strokeCap = ${jsLiteral(properties.strokeCap)};`);
-  if (typeof properties.strokeJoin === 'string') strokeStyle.push(`item.strokeJoin = ${jsLiteral(properties.strokeJoin)};`);
+  if (Array.isArray(properties.dashArray)) strokeStyle.push(`${paint}.dashArray = ${jsLiteral(properties.dashArray)};`);
+  if (typeof properties.strokeCap === 'string') strokeStyle.push(`${paint}.strokeCap = ${jsLiteral(properties.strokeCap)};`);
+  if (typeof properties.strokeJoin === 'string') strokeStyle.push(`${paint}.strokeJoin = ${jsLiteral(properties.strokeJoin)};`);
   if (strokeStyle.length) code += `\n${strokeStyle.join('\n')}`;
 
   // Add opacity support
@@ -1596,11 +1610,52 @@ function shareShapeCode(code: string): string {
 /** What reshapeOutline changes: numbers, checked in the page against the shape the item is. */
 const OUTLINE_KEYS = ['points', 'sides', 'radius', 'radius1', 'radius2', 'cornerRadius'] as const;
 /** Spellings callers reach for, and the key the engine actually reads. */
+/** What a property of an item is called in its keyframes: any of these there wins over a plain change on every frame. */
+const KEYED_AS: Readonly<Record<string, readonly string[]>> = {
+  x: ['x', 'position'], y: ['y', 'position'], position: ['x', 'y', 'position'],
+  color: ['color', 'fillColor'], fill: ['color', 'fillColor'], fillColor: ['color', 'fillColor'],
+  scale: ['scale', 'scaleX', 'scaleY'], scaleX: ['scale', 'scaleX'], scaleY: ['scale', 'scaleY'],
+  ...Object.fromEntries(['opacity', 'rotation', 'strokeColor', 'strokeWidth', 'fontSize', 'letterSpacing', 'shadowBlur', 'shadowColor', 'dashOffset', 'trimStart', 'trimEnd', 'trimOffset', 'skewX', 'skewY'].map((k) => [k, [k]])),
+};
+
 const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
   scaling: 'scale', size: 'width / height', rotate: 'rotation', angle: 'rotation', shear: 'skewX / skewY', skew: 'skewX / skewY',
   alpha: 'opacity', text: 'content', stroke_width: 'strokeWidth', lineWidth: 'strokeWidth',
 };
 
+
+/**
+ * Page code: mirrors an item, and answers why it could not. An item that pulses or bounces gets its size and its turn from the loop on
+ * every frame, always upright, so a mirror set beside it was gone at once: a drawn shape is mirrored in its own lines instead.
+ */
+const MIRROR_JS = `function(it, id, across) {
+  const d = it.data || {}, sm = app.animationStateMachine;
+  const loops = (sm && typeof sm.getLoops === 'function' ? sm.getLoops(id) || [] : []).map(function(l) { return (l && l.type) || l; }).filter(Boolean);
+  if (d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe' && loops.indexOf(d.animationType) === -1) loops.push(d.animationType);
+  const flip = function() {
+    const own = across ? 'flipHorizontal' : 'flipVertical';
+    if (typeof app[own] === 'function') app[own](it); else it.scale(across ? -1 : 1, across ? 1 : -1);
+  };
+  if (!loops.length || it.className === 'Group') { flip(); return null; }
+  if (it.className === 'Path' || it.className === 'CompoundPath') {
+    const rest = it.clone({ insert: false }); rest.matrix = new paper.Matrix();
+    const c = rest.bounds.center, turn = function(p) { return p ? (across ? new paper.Point(2 * c.x - p.x, p.y) : new paper.Point(p.x, 2 * c.y - p.y)) : p; };
+    const back = function(h) { return across ? new paper.Point(-h.x, h.y) : new paper.Point(h.x, -h.y); };
+    (it.children || [it]).forEach(function(path) {
+      (path.segments || []).forEach(function(g) { g.point = turn(g.point); g.handleIn = back(g.handleIn); g.handleOut = back(g.handleOut); });
+    });
+    ['fillColor', 'strokeColor'].forEach(function(k) { const q = it[k]; if (q && q.gradient) { q.origin = turn(q.origin); q.destination = turn(q.destination); if (q.highlight) q.highlight = turn(q.highlight); } });
+    if (d.originalRotation) { it.rotate(-2 * d.originalRotation); d.originalRotation = -d.originalRotation; }
+    if (app.historyManager) app.historyManager.saveState();
+    return null;
+  }
+  const text = it.className === 'PointText', size = loops.filter(function(l) { return l === 'jelly' || l === 'breathe' || (l === 'pulse' && !text); })[0];
+  if (size) return 'this ' + (text ? 'text' : 'picture') + ' runs a ' + size + ' loop, which sets its size on every frame and always upright, so it cannot be mirrored as it is. Mirror it first, put it in a group (pinepaper_group) and give the group the ' + size + '.';
+  flip();
+  d.originalRotation = it.rotation || 0;
+  if (it.scaling) d._cachedOriginalScaling = it.scaling.clone();
+  return null;
+}`;
 
 /** A font weight as CSS writes it in a font shorthand, with its slant: 'bold italic' is 'italic 700'. */
 function cssWeight(weight: unknown): string {
@@ -1667,7 +1722,7 @@ export function emitEnsureFont(family: string, weight?: unknown): string {
   return `
 let __font = null;${face === '400' ? '' : `
 // The face the words are drawn in, not only the family: a bold title was measured in the regular one, and the bold came a moment later.
-try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}); } catch (_) { /* checked below */ }`}
+try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${jsLiteral(primary)}`)}); } catch (_) { /* checked below */ }`}
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
   if (__v0 && __v0.available === false) {
@@ -2385,6 +2440,18 @@ const __hp = (function (it) {
     aliased.add(k);
   }
 
+  // A LABELLED SHAPE IS A GROUP, and the studio paints a group whole: a new outline or colour went over its words too. The words keep theirs.
+  const paints = ['color', 'fill', 'fillColor', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin', 'dashArray', 'shadowColor', 'shadowBlur', 'shadowOffset'].some((k) => properties[k] !== undefined);
+  if (paints) {
+    code += `
+const __words = (function(it) {
+  const words = it && it.data && it.data.hasLabel ? it.data.labelItem : null;
+  if (!words) return null;
+  const was = [${properties.label === undefined ? "'fillColor', " : ''}'strokeColor', 'strokeWidth', 'dashArray', 'shadowColor', 'shadowBlur'].map(function(k) { const v = words[k]; return [k, v && typeof v.clone === 'function' ? v.clone() : v]; });
+  return function() { was.forEach(function(w) { words[w[0]] = w[1]; }); };
+})(app.getItemById && app.getItemById(${ID}));`;
+  }
+
   if (Object.keys(restProperties).length > 0) {
     code += `
 _modified = app.modifyItem(${ID}, ${jsLiteral(restProperties, 2)}) !== false;
@@ -2421,7 +2488,9 @@ const __shape = ${SHAPE_JS}(${ID}, ${jsLiteral(outline)});`;
 
   if (modGradients.length > 0) {
     code += `
-const _gm = app.getItemById(${ID});
+const _gi = app.getItemById(${ID});
+// A shape with a label is a group: the shape takes the colours, not its words.
+const _gm = (_gi && _gi.data && _gi.data.hasLabel && _gi.data.shapeItem) || _gi;
 if (_gm) {
 ${modGradients.map(({ prop, grad }) => generateGradientCode(grad, '_gm', { x: 0, y: 0 }, prop)).join('\n')}
 }`;
@@ -2581,6 +2650,24 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   const modWarning = modWarnText === '' ? '' : `${modAllIgnored.length ? `, ignoredProperties: ${jsLiteral(modAllIgnored)}` : ''}, warning: ${jsLiteral(modWarnText)}`;
   // Only the page knows which shape the item is.
   const shapeReport = Object.keys(outline).length === 0 ? '' : `, ...(__shape && __shape.refused.length ? { ignoredProperties: ${jsLiteral(modAllIgnored)}.concat(__shape.refused), warning: (${jsLiteral(modWarnText ? modWarnText + ' ' : '')} + __shape.why).trim() } : {})`;
+  // SAID, BECAUSE IT DOES NOT SHOW: the item's own keys set these on every frame, over what is written here.
+  const under = Object.keys(properties).filter((k) => KEYED_AS[k]);
+  if (paints) code += '\nif (__words) __words();';
+  if (under.length) {
+    code += `
+const __keyed = (function(it) {
+  const has = {};
+  ((it && it.data && Array.isArray(it.data.keyframes)) ? it.data.keyframes : []).forEach(function(k) { Object.keys((k && k.properties) || {}).forEach(function(p) { has[p] = 1; }); });
+  const hit = ${jsLiteral(under.map((k) => [k, KEYED_AS[k]]))}.filter(function(g) { return g[1].some(function(p) { return has[p]; }); }).map(function(g) { return g[0]; });
+  if (!hit.length) return null;
+  return hit.join(', ') + (hit.length > 1 ? ' are' : ' is') + ' keyframed on this item, so its keys set ' + (hit.length > 1 ? 'them' : 'it') + ' on every frame and this change does not show. Write a key instead: pass atTime here, or pinepaper_keyframe_animate with append: true.'
+    + (hit.some(function(p) { return p === 'x' || p === 'y' || p === 'position'; }) ? ' To move the whole path, use pinepaper_transform { action: "nudge", dx, dy }.' : '');
+})(app.getItemById && app.getItemById(${ID}));`;
+  }
+  if (properties.zIndex !== undefined) {
+    code += `
+const __alone = (function(it) { const all = (it && it.parent && it.parent.children) || []; return all.filter(function(c) { return c && c.data && typeof c.data.zIndex === 'number'; }).length < 2; })(app.getItemById && app.getItemById(${ID}));`;
+  }
   code += `
 app.historyManager.saveState();
 ${properties.content !== undefined ? `
@@ -2607,7 +2694,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport} };`;
+return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
   // through to an unconditional success. Async only when a font must load
@@ -2873,9 +2960,9 @@ function customOptionWarningJs(relationType: unknown, params: unknown, key: 'war
     if (!cr) return {};
     // A custom relation whose compute takes params whole cannot be checked key by key. That is said: a bogus option
     // was stored in silence, where a built-in relation would have named it (custom leg).
-    if (!Array.isArray(cr.reads)) return { optionsNotChecked: ${JSON.stringify(keys)}, optionsNote: ${jsLiteral(relationType)} + ' is a custom relation whose code uses params as a whole, so which of these options it reads could not be checked. A misspelt option is stored and has no effect.' };
-    var skip = ${JSON.stringify([...injected, ...RELATION_LOOP_PARAMS])};
-    var un = ${JSON.stringify(keys)}.filter(function (k) { return cr.reads.indexOf(k) < 0 && skip.indexOf(k) < 0; });
+    if (!Array.isArray(cr.reads)) return { optionsNotChecked: ${jsLiteral(keys)}, optionsNote: ${jsLiteral(relationType)} + ' is a custom relation whose code uses params as a whole, so which of these options it reads could not be checked. A misspelt option is stored and has no effect.' };
+    var skip = ${jsLiteral([...injected, ...RELATION_LOOP_PARAMS])};
+    var un = ${jsLiteral(keys)}.filter(function (k) { return cr.reads.indexOf(k) < 0 && skip.indexOf(k) < 0; });
     if (!un.length) return {};
     return { ignoredOptions: un, ${key}: ${jsLiteral(relationType)} + ' does not read ' + un.join(', ') + ', so ' + (un.length > 1 ? 'they were' : 'it was') + ' ignored. ' + ${jsLiteral(relationType)} + ' reads: ' + cr.reads.join(', ') + '.' };
   } catch (e) { return {}; } })()`;
@@ -2986,6 +3073,43 @@ function eventNameResolveJs(relationType: unknown, paramsVar: string): string {
   })(${paramsVar});`;
 }
 
+/**
+ * What the studio takes from a fixed point when it is not told: statements run just before a relation is made. mirrors without a
+ * centre mirrored about 400,300 on a page of any size; parallax measured from the page's corner and threw the item into it;
+ * after and then read `offset` and never the `delay` beside it. What a caller gives is kept, so a studio that does this itself agrees.
+ */
+function relationDefaultsJs(relationType: unknown, params: unknown, paramsVar: string, srcItem: string, tgtItem: string, update = false): string {
+  const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>;
+  if (relationType === 'after' || relationType === 'then') {
+    return p.delay === undefined ? '' : `if (typeof ${paramsVar}.delay === 'number') { ${paramsVar}.offset = (Number(${paramsVar}.offset) || 0) + ${paramsVar}.delay; delete ${paramsVar}.delay; }`;
+  }
+  if (relationType === 'mirrors') {
+    return p.center != null || update ? '' : `{ const __pg = app.getCanvasSize ? app.getCanvasSize() : app.canvasSize; if (__pg && __pg.width) ${paramsVar}.center = [__pg.width / 2, __pg.height / 2]; }`;
+  }
+  if (relationType === 'parallax' && p.origin == null && (!update || p.depth !== undefined)) {
+    return `(function(p, item, target) {
+    if (!item || !target || !item.position || !target.position) return;
+    // Bound before with another depth: it stands where that one put it, so its own place is worked back from there.
+    const reg = app.relationRegistry, id = item.data && (item.data.registryId || item.data.id);
+    const was = reg && typeof reg.getAssociations === 'function' ? (reg.getAssociations(id, 'parallax') || []).map(function(a) { return a.params; }).filter(function(q) { return q && Array.isArray(q.origin); })[0] : null;
+    // Where each stands at 0 s: its first key on that axis, else where it is.
+    const at0 = function(it, axis, n) {
+      const keys = (it.data && Array.isArray(it.data.keyframes) ? it.data.keyframes : []).slice().sort(function(a, b) { return a.time - b.time; });
+      for (const k of keys) { const q = k.properties || {}; if (typeof q[axis] === 'number') return q[axis]; if (q.position) return Number(q.position[n] !== undefined ? q.position[n] : q.position[axis]); }
+      return it.position[axis];
+    };
+    let d = typeof p.depth === 'number' ? p.depth : 0.5;
+    if (Math.abs(1 - d) < 0.001) d = p.depth = 0.999; // moving exactly with its target leaves no point to measure from
+    p.origin = ['x', 'y'].map(function(axis, n) {
+      const t0 = at0(target, axis, n), d0 = was && typeof was.depth === 'number' ? was.depth : 0.5;
+      const own = was ? was.origin[n] * (1 - d0) + t0 * d0 : at0(item, axis, n);
+      return (own - t0 * d) / (1 - d);
+    });
+  })(${paramsVar}, ${srcItem}, ${tgtItem});`;
+  }
+  return '';
+}
+
 /** Spread into a reply after its own fields: the resolve fields, with an event warning joined onto any warning. */
 const EV_MERGE_JS = (replyVar: string, key = 'warning') => `Object.keys(__ev).forEach(function(k) { if (k !== 'warning') ${replyVar}[k] = __ev[k]; });
   if (__ev.warning) ${replyVar}.${key} = ${replyVar}.${key} ? ${replyVar}.${key} + ' ' + __ev.warning : __ev.warning;`;
@@ -3046,12 +3170,13 @@ function generateAddRelationCode(
         + bad.filter(function(id) { return app._isKnownRelationEndpoint(norm(id + '_torso')); }).map(function(id) { return ' ' + JSON.stringify(id) + ' is the id of a stick figure, which is the prefix of its parts: relate to a part, such as ' + JSON.stringify(id + '_torso') + ' or ' + JSON.stringify(id + '_head') + '.'; }).join('') };
     }
   }
-  const __params = ${relationItemOptionKeys(relationType, params).length ? relationOptionsJs(relationType, params, (r) => `${ITEM_REF_ID_JS}(${jsLiteral(r)})`) : JSON.stringify(params, null, 2)};
+  const __params = ${relationItemOptionKeys(relationType, params).length ? relationOptionsJs(relationType, params, (r) => `${ITEM_REF_ID_JS}(${jsLiteral(r)})`) : jsLiteral(params, 2)};
   ${eventNameResolveJs(relationType, '__params')}
 ${relationType === 'camera_animates' ? `  const __focus = ${cameraFocusJs('__params.keyframes')};
   if (__focus.missing.length) return { success: false, relationType: 'camera_animates', error: 'the camera has nothing to look at: ' + __focus.missing.join('; ') + '. pinepaper_get_items lists ids and names.' };
   if (Array.isArray(__params.keyframes)) __params.keyframes = __focus.keys;
-` : ''}  const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
+` : ''}  ${relationDefaultsJs(relationType, params, '__params', 'app.getItemById(norm(__src))', 'app.getItemById(norm(__tgt))')}
+  const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
   if (!success) {
     const __why = ${relationRefusalReasonJs(jsLiteral(relationType))};
     return { success: false, relationType: ${jsLiteral(relationType)}, error: 'the studio refused the ' + ${jsLiteral(relationType)} + ${noTarget ? `' relation on ' + __src + ' (no target)'` : `' relation between ' + __src + ' and ' + __tgt`} + (__why ? ': ' + __why : '.') };
@@ -3329,7 +3454,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   // The item and the path may be given by name, as in the other relation doors.
   const __ms = ${ITEM_REF_ID_JS}(${jsLiteral(sourceId)});
   const __mr = ${ref ? `${ITEM_REF_ID_JS}(${jsLiteral(ref)})` : 'null'};
-  const params = ${JSON.stringify(params)};
+  const params = ${jsLiteral(params)};
   const hasPoints = Array.isArray(params.path) && params.path.length >= 2;
   // A STUDIO THAT RIDES THE PATH ITSELF. In a newer studio the rule
   // declares duration / delay / offset and, with a path item as its target and
@@ -3342,7 +3467,7 @@ function generateMovesAlongPathCode(sourceId: string, targetId: string | undefin
   if (native && !hasPoints && !params.equation ${ref ? '' : '&& false'}) {
     ${hasDuration ? `params.duration = ${duration};` : ''}
     ${hasDelay ? `params.delay = ${delay};` : ''}
-    ${off ? `params.offset = ${JSON.stringify(off)};` : ''}
+    ${off ? `params.offset = ${jsLiteral(off)};` : ''}
     const okN = app.addRelation(__ms, (__mr === null ? __ms : __mr), 'moves_along_path', params);
     if (!okN) return { success: false, error: 'the studio refused the moves_along_path relation.' };
     app.historyManager.saveState();
@@ -3557,10 +3682,10 @@ function generateAnimateCode(
   if (__warnings.length) out.warning = __warnings.join(' ');`
     : '';
   const animatePayload = isMulti
-    ? `animations: ${JSON.stringify(loops)}`
+    ? `animations: ${jsLiteral(loops)}`
     : `animationType: ${jsLiteral(primaryType)}`;
   const returnFields = isMulti
-    ? `{ success: true, itemId: ${ID}, animationType: ${jsLiteral(primaryType)}, animations: ${JSON.stringify(loops)} }`
+    ? `{ success: true, itemId: ${ID}, animationType: ${jsLiteral(primaryType)}, animations: ${jsLiteral(loops)} }`
     : `{ success: true, itemId: ${ID}, animationType: ${jsLiteral(primaryType)} }`;
   const headerLabel = isMulti ? loops.join(' + ') : primaryType;
   return `
@@ -3719,7 +3844,7 @@ const _targetId = ${targetExpr};
 const _target = (app.getItemById && app.getItemById(_targetId))
   || (app.itemRegistry && app.itemRegistry.get && app.itemRegistry.get(_targetId));
 if (!_target) {
-  return { success: false, error: ${JSON.stringify(itemId)} + ' is not on the canvas, so ' + ${JSON.stringify(what)} + ' would have done nothing. Check the id with pinepaper_get_items — create returns the registry id, not the Paper id.' };
+  return { success: false, error: ${jsLiteral(itemId)} + ' is not on the canvas, so ' + ${jsLiteral(what)} + ' would have done nothing. Check the id with pinepaper_get_items — create returns the registry id, not the Paper id.' };
 }`.trim();
 }
 
@@ -3761,7 +3886,7 @@ function unanimatedTextKeysJs(keys: readonly string[]): string {
     let __l = null;
     try { __l = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; } catch (_) { __l = null; }
     const __names = ((__l && __l.properties) || []).map(function(p) { return p && p.name; });
-    return ${JSON.stringify(spec)}.filter(function(s) { return !s.names.some(function(n) { return __names.indexOf(n) >= 0; }); }).map(function(s) { return s.key; });
+    return ${jsLiteral(spec)}.filter(function(s) { return !s.names.some(function(n) { return __names.indexOf(n) >= 0; }); }).map(function(s) { return s.key; });
   })()`;
 }
 
@@ -3782,7 +3907,7 @@ function unanimatedFilterKeysJs(keys: readonly string[]): string {
     try { __l = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; } catch (_) { __l = null; }
     if (!__l || !__l.properties) return [];
     const __names = __l.properties.map(function(p) { return p && p.name; });
-    return ${JSON.stringify(filterKeys)}.filter(function(k) { return __names.indexOf(k) < 0; });
+    return ${jsLiteral(filterKeys)}.filter(function(k) { return __names.indexOf(k) < 0; });
   })()`;
 }
 const UNANIMATED_FILTER_KEYS_SENTENCE = `' is an image filter setting and not an animatable property, so the key had no effect. Set a fixed value with pinepaper_image_filter or pinepaper_add_filter, and animate opacity or scale for a change over time.'`;
@@ -3819,7 +3944,7 @@ export function firstKeyEasingNoEffect(keyframes: readonly Keyframe[], { append 
   if (e === undefined || e === null || e === 'linear' || e === 'hold' || e === 'step') return null;
   // One easing written on every key: each move has it, so the first key's copy is nothing to fix.
   if (later.every((k) => JSON.stringify(k.easing) === JSON.stringify(e))) return null;
-  const name = typeof e === 'string' ? `'${e}'` : JSON.stringify(e);
+  const name = typeof e === 'string' ? `'${e}'` : jsLiteral(e);
   return `easing ${name} is on the first keyframe, where it has no effect by default: easing shapes the segment ARRIVING at a keyframe. Put it on the keyframe you are moving to, or pass easingAt: 'departure' to read every easing as the move LEAVING its key (current studio).`;
 }
 
@@ -3839,14 +3964,14 @@ function keyframeResultNotes(keyframes: readonly Keyframe[], { append = false, e
   // with no scale beside a new key with one), so that check runs in the page
   // on the result instead (below).
   const gapNote = !append && gaps.length && keyframes.length > 1
-    ? `, ...(${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: ${JSON.stringify(gaps.slice(0, 10))}, gapWarning: ${JSON.stringify(`${gaps.length} keyframe(s) leave out a property other keys animate (${[...new Set(gaps.flatMap((g) => g.missing))].join(', ')}). The engine can break that property's track at such a key; repeat the value on every key — hold it by repeating the previous value.`)} } : {})`
+    ? `, ...(${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: ${jsLiteral(gaps.slice(0, 10))}, gapWarning: ${jsLiteral(`${gaps.length} keyframe(s) leave out a property other keys animate (${[...new Set(gaps.flatMap((g) => g.missing))].join(', ')}). The engine can break that property's track at such a key; repeat the value on every key — hold it by repeating the previous value.`)} } : {})`
     : '';
   // SIZEKEY-PAIR: on an older studio, x (or position) keyed beside fontSize on
   // one text item drifts in an export: the size is applied after the position, and a text resizes around its anchor.
   // Said there, with the two ways that hold; a current studio is quiet.
   const sizekeyPairNote = (allProps.includes('x') || allProps.includes('position')) && allProps.includes('fontSize')
     // A studio that writes text size before position (one with _applyScaleParams) holds x.
-    ? `, ...(typeof app._applyScaleParams !== 'function' ? { sizekeyPairWarning: ${JSON.stringify('x (or position) and fontSize keyed on the same text item drift off the keyed position in an export on this studio (SIZEKEY-PAIR). Animate scaleX / scaleY instead of fontSize, or move a group that holds the text; or update the studio.')} } : {})`
+    ? `, ...(typeof app._applyScaleParams !== 'function' ? { sizekeyPairWarning: ${jsLiteral('x (or position) and fontSize keyed on the same text item drift off the keyed position in an export on this studio (SIZEKEY-PAIR). Animate scaleX / scaleY instead of fontSize, or move a group that holds the text; or update the studio.')} } : {})`
     : '';
   const firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
   const firstEaseCode = easingAt === 'departure' ? 'keyframe_last_easing_unused' : 'keyframe_first_easing_unused';
@@ -3919,21 +4044,21 @@ function keyTimeGuard(a: {
   // The whole earlier track, so a write the studio got wrong can be undone.
   const __prevKfs = (${it} && ${it}.data && Array.isArray(${it}.data.keyframes)) ? ${it}.data.keyframes.map(function(k) { return Object.assign({}, k, { properties: Object.assign({}, k && k.properties) }); }) : [];`;
   const after = `
-  const __asked = ${JSON.stringify(asked)};
+  const __asked = ${jsLiteral(asked)};
   const __storedTimes = function() { return (${it} && ${it}.data && Array.isArray(${it}.data.keyframes)) ? ${it}.data.keyframes.map(function(k) { return k && k.time; }) : []; };
   const __landed = function(shift) { const st = __storedTimes(); return __asked.every(function(t) { return st.some(function(x) { return Math.abs(x + shift - t) < 1e-6; }); }); };
   let __shifted = null;
   // Only a track the studio wrote and this can read is checked; one stored elsewhere is not judged.
   if (${it} && __storedTimes().length && !__landed(0)) {
     const __wrong = __storedTimes();
-    ${canShift ? `app.addAnimation(${a.target}, ${JSON.stringify(shiftedKfs)}, ${JSON.stringify(shiftedOpts)});
+    ${canShift ? `app.addAnimation(${a.target}, ${jsLiteral(shiftedKfs)}, ${jsLiteral(shiftedOpts)});
     if (__landed(${first}) && Math.abs((Number(${it}.data.timeOffset) || 0) - ${first}) < 1e-6) {
       __shifted = { by: ${first}, note: 'this studio cannot hold a key past 100 s in one track, so the keys were written from 0 and the track starts at ${first} s (timeOffset). It plays at the times asked.' };
     } else ` : ''}{
       if (__prevKfs.length) app.addAnimation(${a.target}, __prevKfs, { timeUnits: 'seconds', loop: ${a.loop === true} });
       else if (typeof app.clearKeyframes === 'function') app.clearKeyframes(${it});
       return { success: false, itemId: ${a.target}, code: 'keyframe_times_not_kept',
-        error: 'the studio did not keep the key times: asked ' + __asked[0] + '..' + __asked[__asked.length - 1] + ' s, it stored ' + __wrong.slice(0, 3).join(', ') + (__wrong.length > 3 ? ', ...' : '') + ' s. ' + ${JSON.stringify(advice)} + (__prevKfs.length ? ' The earlier track was put back.' : ' The track was removed.'),
+        error: 'the studio did not keep the key times: asked ' + __asked[0] + '..' + __asked[__asked.length - 1] + ' s, it stored ' + __wrong.slice(0, 3).join(', ') + (__wrong.length > 3 ? ', ...' : '') + ' s. ' + ${jsLiteral(advice)} + (__prevKfs.length ? ' The earlier track was put back.' : ' The track was removed.'),
         askedTimes: __asked.slice(0, 20), storedTimes: __wrong.slice(0, 20) };
     }
   }`;
@@ -3974,7 +4099,7 @@ function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, 
         const own = reg && reg.properties ? reg.properties[p] : undefined;
         return own !== undefined ? own : it.data ? it.data[p] : undefined;
       };
-      const said = ${JSON.stringify(late)}.map(function(l) {
+      const said = ${jsLiteral(late)}.map(function(l) {
         if (had.some(function(k) { return k && k.properties && k.properties[l.p] !== undefined && k.time <= l.t; })) return null;
         if (typeof l.v !== 'string' && l.p !== 'radius' && (l.after || had.some(function(k) { return k && k.time < l.t; }))) return null;
         const was = now(l.p);
@@ -4037,7 +4162,7 @@ function generateKeyframeAnimateCode(
     const __l = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null;
     __audioKeyed = ((__l && __l.properties) || []).filter(function(p) { return p && p.appliesTo === 'audio'; }).map(function(p) { return p.name; });
   } catch (_) { /* treat as unsupported */ }
-  const __unsupported = ${JSON.stringify(levelKeys)}.filter(function(k) { return __audioKeyed.indexOf(k) === -1; });
+  const __unsupported = ${jsLiteral(levelKeys)}.filter(function(k) { return __audioKeyed.indexOf(k) === -1; });
   if (__ae && __ae.type === 'audio' && __unsupported.length) {
     return { success: false, itemId: _targetId, error: __unsupported.join(', ') + ' cannot be keyframed on an audio item in this studio: it mixes each audio clip at one fixed level, so a fade would be accepted and not heard. Nothing was added. '
       + (__audioKeyed.length ? 'Keyable on audio here: ' + __audioKeyed.join(', ') + '. ' : '')
@@ -4058,15 +4183,15 @@ function generateKeyframeAnimateCode(
   if (__filterIgnored.length) __warn.push(__filterIgnored.join(', ') + ${UNANIMATED_FILTER_KEYS_SENTENCE});`;
   const __firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
   const firstEaseWarn = __firstEase ? `
-  __warn.push(${JSON.stringify(__firstEase)});` : '';
+  __warn.push(${jsLiteral(__firstEase)});` : '';
   const easingAtCheck = easingAt !== undefined ? `
-  if (__opts && Object.prototype.hasOwnProperty.call(__opts, 'easingAt')) __warn.push('easingAt ' + ${JSON.stringify(JSON.stringify(easingAt))} + ' was not applied: this studio predates it, so every easing was read as the move ARRIVING at its key. Put each easing on the key the move goes to instead.');` : '';
+  if (__opts && Object.prototype.hasOwnProperty.call(__opts, 'easingAt')) __warn.push('easingAt ' + ${jsLiteral(jsLiteral(easingAt))} + ' was not applied: this studio predates it, so every easing was read as the move ARRIVING at its key. Put each easing on the key the move goes to instead.');` : '';
   const runtimeWarning = `, ...(${textKeysJs ? '__ignored.length || ' : ''}__filterIgnored.length ? { ignoredProperties: ${textKeysJs ? '__ignored.concat(__filterIgnored)' : '__filterIgnored'} } : {}), ...(__warn.length ? { warning: __warn.join(' ') } : {})`;
 
   // Said where the old guess would have read this track differently: a time over 100 with no unit given.
   const __lastTime = Math.max(0, ...keyframes.map((k) => Number(k.time) || 0), Number(duration) || 0);
   const unitsNote = timeUnits === undefined && __lastTime > 100
-    ? `\n  __warn.push(${JSON.stringify(`times are read as seconds: the track ends at ${__lastTime} s (${(__lastTime / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)});`
+    ? `\n  __warn.push(${jsLiteral(`times are read as seconds: the track ends at ${__lastTime} s (${(__lastTime / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)});`
     : '';
   const addAnimTarget = itemId.startsWith('$') ? '_targetId' : `${ID}`;
   const leadKeys = leadInKeysJs(keyframes, { json: keyframesJson, item: '__ki', append, timeUnits, name: '__keys' });
@@ -4085,7 +4210,7 @@ function generateKeyframeAnimateCode(
   // a merge whose new key lands on an existing key's time takes the new key's easing, in silence. The
   // earlier keys' easings, by time, so a collision that changed one can be named.
   const __prevEase = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return [k && k.time, (k && k.easing) || 'linear']; }) : [];
-  const __opts = ${JSON.stringify(opts)};
+  const __opts = ${jsLiteral(opts)};
 ${guard.before}
   // A ROTATION TRACK ON A HORIZONTALLY FLIPPED ITEM. The studio stores that flip as a vertical mirror plus
   // a half turn, and a rotation key replaces rotation outright, so a key at 0 drew the item flipped vertically.
@@ -4141,13 +4266,13 @@ function generateImportMotionCaptureCode(
   // Both FxTool entry points are async and return {ok, ...} rather than throwing, so the failure
   // path is a value the model can read (unmatchedSource/unmatchedTarget tell it exactly which bone
   // names to put in boneMap) instead of an opaque exception.
-  const bvhLiteral = JSON.stringify(bvh);
-  const optsLiteral = JSON.stringify(opts);
+  const bvhLiteral = jsLiteral(bvh);
+  const optsLiteral = jsLiteral(opts);
   if (mode === 'retarget') {
     return `
 // Retarget a BVH clip onto an existing rig — proportions from the rig, motion from the capture
 (async function() {
-  const res = await app.retargetBVH(${bvhLiteral}, ${JSON.stringify(skeletonId ?? '')}, ${optsLiteral});
+  const res = await app.retargetBVH(${bvhLiteral}, ${jsLiteral(skeletonId ?? '')}, ${optsLiteral});
   if (!res || res.ok === false) {
     return { success: false, error: (res && res.error) || 'retarget failed',
              unmatchedSource: res && res.unmatchedSource, unmatchedTarget: res && res.unmatchedTarget };
@@ -4178,7 +4303,7 @@ function generateExecuteGeneratorCode(
     : ` in the shape of ${(region.shape as { itemId: string }).itemId}`;
   return `
 // Execute ${oneLine(generatorName)} generator${oneLine(where)}
-(async function() {${emitGeneratorRun(generatorName, JSON.stringify(params, null, 2), region)}
+(async function() {${emitGeneratorRun(generatorName, jsLiteral(params, 2), region)}
 })();
 `.trim();
 }
@@ -4221,17 +4346,17 @@ export function regionCoverCrop(r: { x: number; y: number; width: number; height
 }
 
 function emitGeneratorRun(generatorName: string, paramsJson: string, region?: GeneratorRegion): string {
-  const options = JSON.stringify(region ? { region } : {});
+  const options = jsLiteral(region ? { region } : {});
   const itemId = region && typeof region.shape === 'object' ? region.shape.itemId : null;
   const shaped = !!region && region.shape !== undefined && region.shape !== 'rect';
   return `
   let __covered = false;
   const __gopts = ${options};${itemId ? `
   {
-    const __se = ${itemEntryJs(JSON.stringify(itemId))};
+    const __se = ${itemEntryJs(jsLiteral(itemId))};
     const __si = __se && __se.item;
-    if (!__si) return { success: false, error: ${JSON.stringify(`region.shape names no item "${itemId}" — nothing was drawn. List items with pinepaper_get_items.`)} };
-    if (__si.className !== 'Path' && __si.className !== 'CompoundPath') return { success: false, error: ${JSON.stringify(`region.shape item "${itemId}" is a `)} + __si.className + ', and a clip needs a path (a shape, not text, a group or an image) — nothing was drawn.' };
+    if (!__si) return { success: false, error: ${jsLiteral(`region.shape names no item "${itemId}" — nothing was drawn. List items with pinepaper_get_items.`)} };
+    if (__si.className !== 'Path' && __si.className !== 'CompoundPath') return { success: false, error: ${jsLiteral(`region.shape item "${itemId}" is a `)} + __si.className + ', and a clip needs a path (a shape, not text, a group or an image) — nothing was drawn.' };
     // The studio knows the shape by its id: a name was passed on as it was, and the pattern covered the page.
     __gopts.region.shape.itemId = __se.itemId || (__si.data && (__si.data.registryId || __si.data.id)) || ${jsLiteral(itemId)};
     // The studio draws patterns behind the items, so a filled shape lies over its own pattern.
@@ -4256,7 +4381,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     const __gl = await app.listGenerators();
     const __gn = Array.isArray(__gl) && __gl.pending !== true ? __gl.map(function(g) { return typeof g === 'string' ? g : g && g.name; }).filter(Boolean) : [];
     if (__gn.length && __gn.indexOf(${jsLiteral(generatorName)}) === -1 && typeof app[${jsLiteral(generatorName)}] !== 'function') {
-      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
+      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(jsLiteral(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
     }
   }
   // A GENERATOR'S OWN BACKDROP OVER THE CALLER'S PAGE. Most of the studio's generators declare a bgColor whose
@@ -4285,7 +4410,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts);
   const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
-  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
+  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${jsLiteral(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${jsLiteral(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
 /**
@@ -4303,7 +4428,7 @@ const item = app.getItemById(${ID});
 if (!item) {
   throw new Error('Item not found: ' + ${ID});
 }
-const __effRes = app.applyEffect(item, ${jsLiteral(effectType)}, ${JSON.stringify(params, null, 2)});
+const __effRes = app.applyEffect(item, ${jsLiteral(effectType)}, ${jsLiteral(params, 2)});
 (__effRes && typeof __effRes === 'object' && (__effRes.success === false || __effRes.ok === false)
   ? { success: false, itemId: ${ID}, effectType: ${jsLiteral(effectType)}, error: __effRes.error || __effRes.reason || 'applyEffect refused' }
   : { success: true, itemId: ${ID}, effectType: ${jsLiteral(effectType)} });
@@ -4487,7 +4612,7 @@ function generatePlayTimelineCode(
   deterministic?: boolean,
   extra?: PlayTimelineExtra
 ): string {
-  const S = (v: unknown) => JSON.stringify(v);
+  const S = (v: unknown) => jsLiteral(v);
   switch (action) {
     case 'set_time_scale': {
       // Deliberately not clamped: 0 freezes the clock without stopping, and a
@@ -4679,7 +4804,7 @@ function generateSetCanvasSizeCode(
     ? preset
     : undefined;
   const sizeArg = effectivePreset
-    ? JSON.stringify(resolveCanvasSizePresetArg(effectivePreset))
+    ? jsLiteral(resolveCanvasSizePresetArg(effectivePreset))
     : `{ width: ${width}, height: ${height} }`;
   return `
 // Set canvas size
@@ -5380,19 +5505,19 @@ function relationItemOptionKeys(relationType: unknown, options: Record<string, u
 
 /** relationOptions as a JS expression, with the options that name items resolved to ids in the page. */
 function relationOptionsJs(relationType: unknown, options: Record<string, unknown>, ref: (raw: string) => string = batchRef): string {
-  const json = JSON.stringify(options);
+  const json = jsLiteral(options);
   const keys = relationItemOptionKeys(relationType, options);
   if (!keys.length) return json;
   const must = (v: unknown) => `__must(${ref(String(v))})`;
-  const fields = keys.map((k) => `${JSON.stringify(k)}: ${Array.isArray(options[k]) ? `[${(options[k] as unknown[]).map(must).join(', ')}]` : must(options[k])}`);
+  const fields = keys.map((k) => `${jsLiteral(k)}: ${Array.isArray(options[k]) ? `[${(options[k] as unknown[]).map(must).join(', ')}]` : must(options[k])}`);
   return `((__must) => Object.assign(${json}, { ${fields.join(', ')} }))((__r) => { const __i = app.getItemById(__r); if (!__i) throw new Error(${jsLiteral(`${String(relationType)}: no item is named or numbered `)} + __r); return (__i.data && (__i.data.registryId || __i.data.id)) || __r; })`;
 }
 
 export function batchRef(raw: string | undefined): string {
   if (typeof raw === 'string' && /^\$\d+$/.test(raw)) return `__ref(${raw.slice(1)})`;
   const s = String(raw);
-  if (!raw || s === 'camera' || /^item_\d+$/.test(s)) return JSON.stringify(s);
-  return `__id(${JSON.stringify(s)})`;
+  if (!raw || s === 'camera' || /^item_\d+$/.test(s)) return jsLiteral(s);
+  return `__id(${jsLiteral(s)})`;
 }
 
 /**
@@ -5418,13 +5543,13 @@ export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]
   if (!boneIds.length) return 'const __poseWarnings = [];';
   return `const __poseWarnings = [];
   try {
-    const __bl = typeof R.listBones === 'function' ? R.listBones(${JSON.stringify(skeletonId)}) : [];
+    const __bl = typeof R.listBones === 'function' ? R.listBones(${jsLiteral(skeletonId)}) : [];
     if (__bl.length) {
       const __by = {}, __byName = {}, __kids = {};
       __bl.forEach(function (b) { __by[b.id] = b; if (b.name) __byName[b.name] = b; if (b.parentBoneId) (__kids[b.parentBoneId] = __kids[b.parentBoneId] || []).push(b.id); });
       const __resBone = function (id) { return __by[id] || __byName[id] || null; };
       const __carries = function (id, seen) { const b = __by[id]; if (!b || seen[id]) return false; seen[id] = true; return (b.attachedItemIds || []).length > 0 || (__kids[id] || []).some(function (k) { return __carries(k, seen); }); };
-      const __asked = ${JSON.stringify([...new Set(boneIds)].filter((k) => k !== 'yaw' && k !== '__yaw' && k !== 'rootRotation' && k !== '__rootRot' && k !== 'boneScales'))};
+      const __asked = ${jsLiteral([...new Set(boneIds)].filter((k) => k !== 'yaw' && k !== '__yaw' && k !== 'rootRotation' && k !== '__rootRot' && k !== 'boneScales'))};
       const __unknown = __asked.filter(function (id) { return !__resBone(id); });
       if (__unknown.length) __poseWarnings.push({ code: 'pose_bone_unknown', bones: __unknown, message: __unknown.join(', ') + (__unknown.length > 1 ? ' are not bones' : ' is not a bone') + ' of this skeleton, so ' + (__unknown.length > 1 ? 'their angles were' : 'its angle was') + ' not applied. list_bones gives the ids.' });
       let __skinned = false;
@@ -5450,7 +5575,7 @@ export function missingEasingsJs(keyframes: ReadonlyArray<unknown>, extra = ''):
   if (named.length === 0) return '';
   return `  let __live = null;
   try { const __p = typeof app.listAnimatableProperties === 'function' ? app.listAnimatableProperties() : null; if (__p && Array.isArray(__p.easings) && __p.easings.length) __live = __p.easings; } catch (e) { __live = null; }
-  const __missing = __live ? ${JSON.stringify(named)}.filter(function(n) { return __live.indexOf(n) === -1; }) : [];
+  const __missing = __live ? ${jsLiteral(named)}.filter(function(n) { return __live.indexOf(n) === -1; }) : [];
   if (__missing.length) { return { success: false${extra}, error: 'this studio has no easing named ' + __missing.join(', ') + '; nothing was written. It has: ' + __live.join(', ') + '.', missingEasings: __missing, availableEasings: __live }; }`;
 }
 
@@ -5519,7 +5644,7 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
   const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
   const keyed = given;
   const spin = 'On this studio a keyed mask rotation is added again on every frame drawn, so the mask keeps turning instead of reaching the keyed angle (drawing one time twice turned it twice). Leave rotation out of the mask keys here; to turn a masked picture, rotate the item.';
-  return `    const __mw = ${JSON.stringify(firstEase ? [firstEase] : [])};
+  return `    const __mw = ${jsLiteral(firstEase ? [firstEase] : [])};
     try {
       const __ms = app.maskingSystem;
       const __d = __ms && __ms.maskedItems && maskedGroup ? __ms.maskedItems.get(maskedGroup.id) : null;
@@ -5531,18 +5656,18 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
           return [b.x, b.y, b.width, b.height, v ? v.x : 0, v ? v.y : 0, c ? c.x : 0, c ? c.y : 0].map(function(v) { return Math.round((Number(v) || 0) * 100); }).join(',');
         };
         const __seen = {};
-        ${JSON.stringify(probe)}.forEach(function(t) { __ms.updateAnimatedMasks(t); __seen[__sig()] = 1; });
+        ${jsLiteral(probe)}.forEach(function(t) { __ms.updateAnimatedMasks(t); __seen[__sig()] = 1; });
         if (${keyed.includes('rotation')}) {
           // A keyed rotation can be ADDED on every draw, turning the mask past its keyed angle and on again on a
           // second pass. Drawn twice at one time, a mask that
           // holds its angle has the same outline; one that turned again is said.
-          const __t = ${JSON.stringify(probe[probe.length - 1] ?? 0)};
+          const __t = ${jsLiteral(probe[probe.length - 1] ?? 0)};
           __ms.updateAnimatedMasks(__t); const __one = __sig();
           __ms.updateAnimatedMasks(__t); const __two = __sig();
-          if (__one !== __two) __mw.push(${JSON.stringify(spin)});
+          if (__one !== __two) __mw.push(${jsLiteral(spin)});
         }
         __ms.updateAnimatedMasks(__back);
-        if (Object.keys(__seen).length < 2) __mw.push(${JSON.stringify(still)});
+        if (Object.keys(__seen).length < 2) __mw.push(${jsLiteral(still)});
       }
     } catch (e) { /* the check is advice: a studio it cannot read is left unjudged */ }`;
 }
@@ -5576,6 +5701,12 @@ function asBulkCreate(code: string): string {
   return code.replace(/(const item = app\.create\((?:\x22[^\x22\n]*\x22|\x27[^\x27\n]*\x27), )\{/g, '$1{ _bulkCreate: true, ');
 }
 
+/** create_item's own code as the body of a function, for a call that makes several: no history step and no redraw of its own. */
+function createItemBody(code: string): string {
+  return asBulkCreate(asReturningBody(code))
+    .replace(/app\.historyManager(?:\.saveState\(\)|\[app\.historyManager\.saveStateDebounced \? 'saveStateDebounced' : 'saveState'\]\(\));/g, '');
+}
+
 function generateBatchCreateCode(items: BatchCreateItem[]): string {
   const blocks = items.map((it, i) => {
     const { x, y, position, ...props } = (it.params || {}) as Record<string, unknown>;
@@ -5583,14 +5714,13 @@ function generateBatchCreateCode(items: BatchCreateItem[]): string {
       : (position && typeof position === 'object') ? { x: Number((position as { x: unknown }).x), y: Number((position as { y: unknown }).y) }
         : { x: typeof x === 'number' ? x : 400, y: typeof y === 'number' ? y : 300 };
     const given = position !== undefined || typeof x === 'number' || typeof y === 'number';
-    const body = asBulkCreate(asReturningBody(generateCreateItemCode(it.type as ItemType, p, props, undefined, given)))
-      .replace(/app\.historyManager(?:\.saveState\(\)|\[app\.historyManager\.saveStateDebounced \? 'saveStateDebounced' : 'saveState'\]\(\));/g, '');
+    const body = createItemBody(generateCreateItemCode(it.type as ItemType, p, props, undefined, given));
     return `
   try {
     const r${i} = await (async function() {
 ${body}
     })();
-    if (r${i} && r${i}.success === false) errors.push(r${i}.code === ${JSON.stringify(STUDIO_TOO_OLD_CODE)} ? older(${i}, r${i}) : { index: ${i}, error: r${i}.error });
+    if (r${i} && r${i}.success === false) errors.push(r${i}.code === ${jsLiteral(STUDIO_TOO_OLD_CODE)} ? older(${i}, r${i}) : { index: ${i}, error: r${i}.error });
     else results.push(Object.assign({ index: ${i} }, r${i}));
   } catch (e) { errors.push({ index: ${i}, error: (e && e.message) || String(e) }); }`;
   });
@@ -5640,9 +5770,9 @@ function generateBatchModifyCode(modifications: BatchModifyItem[]): string {
     return `
   try {
     const r${i} = await ${snippet};
-    if (r${i} && r${i}.success === false) skipped.push({ itemId: ${JSON.stringify(m.itemId)}, reason: r${i}.error || 'not modified' });
-    else { count++; if (r${i} && r${i}.ignoredProperties) ignored.push({ itemId: ${JSON.stringify(m.itemId)}, ignoredProperties: r${i}.ignoredProperties }); }
-  } catch (e) { skipped.push({ itemId: ${JSON.stringify(m.itemId)}, reason: (e && e.message) || String(e) }); }`;
+    if (r${i} && r${i}.success === false) skipped.push({ itemId: ${jsLiteral(m.itemId)}, reason: r${i}.error || 'not modified' });
+    else { count++; if (r${i} && r${i}.ignoredProperties) ignored.push({ itemId: ${jsLiteral(m.itemId)}, ignoredProperties: r${i}.ignoredProperties }); }
+  } catch (e) { skipped.push({ itemId: ${jsLiteral(m.itemId)}, reason: (e && e.message) || String(e) }); }`;
   });
   return `
 // Batch modify ${oneLine(modifications.length)} items — modify_item for each, one history save
@@ -6121,7 +6251,7 @@ export class PinePaperCodeGenerator {
 // Adopt relation preset ${jsLiteral(validated.presetId)} on ${jsLiteral(validated.sourceId)}
 (async function() {
   if (typeof app.applyRelationPreset !== 'function') { return { success: false, error: 'app.applyRelationPreset unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.applyRelationPreset(${ITEM_REF_ID_JS}(${jsLiteral(validated.sourceId)}), ${JSON.stringify(validated.presetId)}, ${JSON.stringify(validated.presetValues ?? {})});
+  const r = await app.applyRelationPreset(${ITEM_REF_ID_JS}(${jsLiteral(validated.sourceId)}), ${jsLiteral(validated.presetId)}, ${jsLiteral(validated.presetValues ?? {})});
   if (!r || r.ok === false) {
     const why = (r && Array.isArray(r.errors))
       ? r.errors.map(function(e) { return e.field + ': ' + e.reason; }).join('; ')
@@ -6130,7 +6260,7 @@ export class PinePaperCodeGenerator {
   }
   // The preset's own type and resolved values come back, so the caller learns
   // what it actually adopted rather than only that something worked.
-  return { success: true, presetId: ${JSON.stringify(validated.presetId)}, relationType: r.relationType, params: r.params, values: r.values };
+  return { success: true, presetId: ${jsLiteral(validated.presetId)}, relationType: r.relationType, params: r.params, values: r.values };
 })();`.trim();
     }
 
@@ -6580,7 +6710,7 @@ ${asReturningBody(code)}
   if (typeof app.createEquation !== 'function') {
     return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
-  const __res = await app.createEquation(${JSON.stringify(input.latex)}, ${JSON.stringify(opts)});
+  const __res = await app.createEquation(${jsLiteral(input.latex)}, ${jsLiteral(opts)});
   const itemId = typeof __res === 'string' ? __res : (__res && __res.data && __res.data.registryId);
   if (!itemId) {
     return { success: false, action: 'create', error: 'app.createEquation failed to produce an item.' };
@@ -6590,7 +6720,7 @@ ${asReturningBody(code)}
     success: true,
     action: 'create',
     itemId,
-    latex: ${JSON.stringify(input.latex)},
+    latex: ${jsLiteral(input.latex)},
     bounds: __it && __it.bounds ? { x: __it.bounds.x, y: __it.bounds.y, width: __it.bounds.width, height: __it.bounds.height } : null,
   };
 })();`.trim();
@@ -6608,7 +6738,7 @@ ${asReturningBody(code)}
     return ${olderStudioRefusalJs('app.morphEquation unavailable — update the studio', 'app.morphEquation')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
-  const r = await app.morphEquation(resolveRef(${JSON.stringify(input.sourceId)}), resolveRef(${JSON.stringify(input.targetId)}), ${JSON.stringify(morphOpts)});
+  const r = await app.morphEquation(resolveRef(${jsLiteral(input.sourceId)}), resolveRef(${jsLiteral(input.targetId)}), ${jsLiteral(morphOpts)});
   return Object.assign({ success: !(r && r.ok === false), action: 'morph' }, r || {});
 })();`.trim();
       }
@@ -6622,8 +6752,8 @@ ${asReturningBody(code)}
   if (typeof app.createValueTracker !== 'function') {
     return ${olderStudioRefusalJs('app.createValueTracker unavailable — update the studio', 'app.createValueTracker')};
   }
-  const t = await app.createValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.initialValue ?? 0)}, ${JSON.stringify(trackerOpts)});
-  return { success: true, action: 'create_tracker', name: ${JSON.stringify(input.name)}, tracker: t };
+  const t = await app.createValueTracker(${jsLiteral(input.name)}, ${jsLiteral(input.initialValue ?? 0)}, ${jsLiteral(trackerOpts)});
+  return { success: true, action: 'create_tracker', name: ${jsLiteral(input.name)}, tracker: t };
 })();`.trim();
       }
       case 'animate_tracker':
@@ -6633,8 +6763,8 @@ ${asReturningBody(code)}
   if (typeof app.animateValueTracker !== 'function') {
     return ${olderStudioRefusalJs('app.animateValueTracker unavailable — update the studio', 'app.animateValueTracker')};
   }
-  const r = await app.animateValueTracker(${JSON.stringify(input.name)}, ${JSON.stringify(input.keyframes)});
-  return { success: true, action: 'animate_tracker', name: ${JSON.stringify(input.name)}, result: r };
+  const r = await app.animateValueTracker(${jsLiteral(input.name)}, ${jsLiteral(input.keyframes)});
+  return { success: true, action: 'animate_tracker', name: ${jsLiteral(input.name)}, result: r };
 })();`.trim();
       case 'get_tracker':
         return `
@@ -6643,8 +6773,8 @@ ${asReturningBody(code)}
   if (typeof app.getValueTrackerValue !== 'function') {
     return ${olderStudioRefusalJs('app.getValueTrackerValue unavailable — update the studio', 'app.getValueTrackerValue')};
   }
-  const val = app.getValueTrackerValue(${JSON.stringify(input.name)}${input.time !== undefined ? `, ${JSON.stringify(input.time)}` : ''});
-  return { success: true, action: 'get_tracker', name: ${JSON.stringify(input.name)}, value: val };
+  const val = app.getValueTrackerValue(${jsLiteral(input.name)}${input.time !== undefined ? `, ${jsLiteral(input.time)}` : ''});
+  return { success: true, action: 'get_tracker', name: ${jsLiteral(input.name)}, value: val };
 })();`.trim();
       case 'always_redraw': {
         const presetMap: Record<string, string> = {
@@ -6677,8 +6807,8 @@ ${asReturningBody(code)}
     return ${olderStudioRefusalJs('app.alwaysRedraw unavailable — update the studio', 'app.alwaysRedraw')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
-  const r = await app.alwaysRedraw(resolveRef(${JSON.stringify(input.id)}), ${JSON.stringify(spec)});
-  return Object.assign({ success: !(r && r.ok === false), action: 'always_redraw', id: ${JSON.stringify(input.id)} }, r || {});
+  const r = await app.alwaysRedraw(resolveRef(${jsLiteral(input.id)}), ${jsLiteral(spec)});
+  return Object.assign({ success: !(r && r.ok === false), action: 'always_redraw', id: ${jsLiteral(input.id)} }, r || {});
 })();`.trim();
       }
     }
@@ -6834,7 +6964,7 @@ const _b = imported.bounds;
 const _tiny = _b && _b.width < 16 && _b.height < 16;
 return { success: true, itemId, changes: _r.changes, position: { x: ${position.x}, y: ${position.y} },
   size: _b ? { width: Math.round(_b.width * 10) / 10, height: Math.round(_b.height * 10) / 10 } : null,
-  ${sizeFix ? `sizeFix: ${JSON.stringify(sizeFix)},` : ''}
+  ${sizeFix ? `sizeFix: ${jsLiteral(sizeFix)},` : ''}
   ${prepared.notDrawn.length ? `notDrawn: ${jsLiteral(prepared.notDrawn)},` : ''}
   ...(_tiny ? { warning: 'the SVG came in at ' + _b.width.toFixed(1) + 'x' + _b.height.toFixed(1) + ' px — too small to see. Pass scale, or give the SVG a width / height in px.' } : {}),
   ...(_inl.notes.length ? { imageWarnings: _inl.notes } : {}) };
@@ -6857,7 +6987,7 @@ throw new Error('Either svgString or url must be provided');
     options: { autoLayout?: boolean; clearExisting?: boolean } = {}
   ): string {
     const escaped = mermaidText.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
-    const optsJson = JSON.stringify(options);
+    const optsJson = jsLiteral(options);
     return `
 // Import Mermaid diagram
 (function() {
@@ -6928,7 +7058,7 @@ throw new Error('Either svgString or url must be provided');
   generateGetCanvasOntology(
     options: { maxItems?: number; maxChildren?: number; includeViewport?: boolean } = {},
   ): string {
-    const optsJson = JSON.stringify(options);
+    const optsJson = jsLiteral(options);
     return `
 // Capture canvas as pp: ontology
 (function() {
@@ -6988,7 +7118,7 @@ throw new Error('Either svgString or url must be provided');
    */
   generateValidate(input: { mode?: 'scene' | 'op'; op?: Record<string, unknown> }): string {
     const mode = input.mode || 'scene';
-    const opJson = JSON.stringify(input.op ?? null);
+    const opJson = jsLiteral(input.op ?? null);
     return `
 // Semantic validation — structured diagnostics
 (function() {
@@ -6998,7 +7128,7 @@ throw new Error('Either svgString or url must be provided');
       error: 'app.validateScene/validateOp not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).',
     };
   }
-  var mode = ${JSON.stringify(mode)};
+  var mode = ${jsLiteral(mode)};
   var op = ${opJson};
   // An item may be named, as everywhere else; the studio's check knows ids only.
   if (op) ['from', 'to', 'id'].forEach(function(k) {
@@ -7025,12 +7155,12 @@ throw new Error('Either svgString or url must be provided');
       : null;
     const hasTarget = cleanTarget && Object.keys(cleanTarget).length > 0;
     const filterArgs = hasTarget
-      ? `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}, ${JSON.stringify(cleanTarget)}`
-      : `${jsLiteral(filterType)}, ${JSON.stringify(params, null, 2)}`;
+      ? `${jsLiteral(filterType)}, ${jsLiteral(params, 2)}, ${jsLiteral(cleanTarget)}`
+      : `${jsLiteral(filterType)}, ${jsLiteral(params, 2)}`;
     return `
 // Add ${oneLine(filterType)} filter
 const filterId = app.filterSystem.addFilter(${filterArgs});
-({ success: true, filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? `, target: ${JSON.stringify(cleanTarget)}` : ''} });
+({ success: true, filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? `, target: ${jsLiteral(cleanTarget)}` : ''} });
 `.trim();
   }
 
@@ -7134,7 +7264,7 @@ app.historyManager.saveState();
     const validated = CreateDiagonalStripesInputSchema.parse(input);
     const { position, width, height, stripeWidth, colors, angle, gap } = validated;
 
-    const colorsJson = JSON.stringify(colors);
+    const colorsJson = jsLiteral(colors);
 
     return `
 // Create diagonal stripes pattern
@@ -7235,191 +7365,146 @@ app.historyManager.saveState();
    */
   generateCreateScene(input: CreateSceneInput): string {
     const validated = CreateSceneInputSchema.parse(input);
-    const {
-      width,
-      height,
-      canvasPreset,
-      items = [],
-      relations = [],
-      animations = [],
-      backgroundColor,
-      backgroundGenerator,
-      clearFirst = true,
-    } = validated;
+    const { width, height, canvasPreset, items = [], relations = [], animations = [], backgroundColor, backgroundGenerator, clearFirst = true } = validated;
 
-    const codeParts: string[] = [];
+    // EVERY PART IS MADE BY THE TOOL THAT MAKES IT ALONE: the items by create_item's code, the moves by animate's, the page and
+    // its drawing by theirs. A second way of doing each dropped a speed, a name, a misspelt property and the background.
+    const codeParts: string[] = ['// Create complete scene', 'const nameToId = {};', 'const results = { items: [], relations: [], animations: [] };',
+      `const problem = function(text) { results.success = false; results.error = (results.error ? results.error + ' ' : '') + text; };`,
+      `const idOf = function(name) {
+  if (Object.prototype.hasOwnProperty.call(nameToId, name)) return nameToId[name];
+  ${clearFirst ? 'return null;' : `const id = ${ITEM_REF_ID_JS}(name); return app.getItemById(id) ? id : null;`}
+};`];
 
-    // Start with a comment
-    codeParts.push('// Create complete scene');
-    codeParts.push('const nameToId = {};');
-    codeParts.push('const results = { items: [], relations: [], animations: [] };');
-
-    if (width !== undefined && height !== undefined) {
-      codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`);
-    } else if (canvasPreset) {
-      codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`);
+    if (width !== undefined && height !== undefined) codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`);
+    else if (canvasPreset) codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`);
+    else {
+      // NO PAGE WAS EVER SET: the picture came out as large as the browser window, with the scene in its top left corner. The page
+      // is the smallest usual one that holds every item.
+      const at = items.map((i) => i.position ?? { x: 400, y: 300 }), x = Math.max(0, ...at.map((p) => p.x)), y = Math.max(0, ...at.map((p) => p.y));
+      const page = [[800, 600], [1280, 720], [1920, 1080], [1080, 1920]].find((p) => x <= p[0]! && y <= p[1]!) ?? [Math.ceil(x * 1.1), Math.ceil(y * 1.1)];
+      codeParts.push(`if (app.canvasSize && app.canvasSize.unbounded && typeof app.setCanvasSize === 'function') {
+  app.setCanvasSize({ width: ${page[0]}, height: ${page[1]} });
+  results.page = { width: ${page[0]}, height: ${page[1]}, note: 'no page size was given or set, so the page is the smallest usual one that holds every item: pass width and height for another' };
+}`);
     }
 
     // Clear canvas if requested
     if (clearFirst) {
       codeParts.push(`
 // Clear canvas
-(function() {
-  const items = app.itemRegistry.getAll();
-  items.forEach(item => {
-    try { item.remove(); } catch(e) {}
-  });
-  app.itemRegistry.clear();
+await (async function() {
+${asReturningBody(generateClearCanvasCode())}
 })();
 {${SCENE_CHAIN_DROP}
 }
 `);
     }
 
-    // Set background color if provided
-    if (backgroundColor) {
-      codeParts.push(`
-// Set background color
-paper.project.activeLayer.children.forEach(c => {
-  if (c.name === 'background') c.remove();
-});
-const bg = new paper.Path.Rectangle({
-  point: [0, 0],
-  size: [paper.view.size.width, paper.view.size.height],
-  fillColor: ${jsLiteral(backgroundColor)},
-  name: 'background'
-});
-bg.sendToBack();
-`);
-    }
+    if (backgroundColor) codeParts.push(`
+// The page's own colour, so it follows the page and is in every export
+await (async function() {
+${asReturningBody(generateSetBackgroundColorCode(backgroundColor))}
+})();`);
 
-    // Execute background generator if provided
-    if (backgroundGenerator) {
-      codeParts.push(`
-// Execute background generator
-const _gen = app.generatorRegistry?.get(${jsLiteral(backgroundGenerator)});
-if (typeof _gen === 'function') {
-  _gen();
-} else if (_gen && typeof _gen.generate === 'function') {
-  _gen.generate();
-}
-`);
-    }
+    if (backgroundGenerator) codeParts.push(`
+// The drawing behind everything
+{
+  const g = await (async function() {
+${asReturningBody(this.generateExecuteGenerator({ generatorName: backgroundGenerator, params: {} } as never))}
+  })();
+  if (g && g.success === false) problem('The background was not drawn: ' + g.error);
+  else results.background = { generator: ${jsLiteral(backgroundGenerator)}, ...(g && g.bgColorNote ? { note: g.bgColorNote } : {}) };
+}`);
 
-    // Create all items
-    for (const item of items) {
-      const { name, itemType, position = { x: 400, y: 300 }, properties = {} } = item;
-
-      // Build properties string
-      // CREATE_SCENE MAKES ITS SHAPES THROUGH app.create.
-      //
-      // app.create is the only thing that knows all 28 item types, the shape
-      // registry's own parameters, anchor, label, rotation and the registry
-      // id. A second implementation of "make a shape" (a per-type switch of
-      // raw Paper constructors) could only ever drift from the first.
-      const sceneParams: Record<string, unknown> = {
-        x: position.x,
-        y: position.y,
-        ...properties,
-      };
-
+    items.forEach((item, i) => {
+      const { name, itemType, position, properties = {} } = item;
+      const props = { ...(properties as Record<string, unknown>), name: (properties as Record<string, unknown>).name ?? name };
+      const code = this.generateCreateItem({ itemType, ...(position ? { position } : {}), properties: props } as never);
       codeParts.push(`
 // Create item: ${oneLine(name)}
-(function() {
-  const item = app.create(${jsLiteral(itemType)}, ${JSON.stringify(sceneParams)});
-  if (!item) {
-    results.items.push({ name: ${jsLiteral(name)}, error: 'app.create returned nothing for type ' + ${jsLiteral(itemType)} + ' — check the type and its properties.' });
-    return;
-  }
-  // create() registers and mints the id; only fall back for an older studio.
-  const itemId = (item.data && item.data.id)
-    ? item.data.id
-    : app.registerItem(item, ${jsLiteral(itemType)}, { source: 'mcp-scene' });
-  if (item.bringToFront) item.bringToFront();
-  nameToId[${jsLiteral(name)}] = itemId;
-  results.items.push({ name: ${jsLiteral(name)}, itemId, type: ${jsLiteral(itemType)} });
-})();`);
-    }
+try {
+  const r = await (async function() {
+${createItemBody(code)}
+  })();
+  if (!r || r.success === false || !r.itemId) throw new Error((r && r.error) || 'the studio made nothing for type ' + ${jsLiteral(itemType)});
+  nameToId[${jsLiteral(name)}] = r.itemId;
+  results.items.push({ name: ${jsLiteral(name)}, itemId: r.itemId, type: ${jsLiteral(itemType)}, ...(r.font && r.font.available === false ? { font: r.font } : {}) });
+  if (r.warning) (results.optionWarnings = results.optionWarnings || []).push(${jsLiteral(name)} + ': ' + r.warning);
+  if (r.ignoredProperties) (results.ignoredOptions = results.ignoredOptions || []).push.apply(results.ignoredOptions, r.ignoredProperties.map(function(k) { return 'items[${i}].properties.' + k; }));
+} catch (e) {
+  results.items.push({ name: ${jsLiteral(name)}, error: (e && e.message) || String(e) });
+  problem(${jsLiteral(name)} + ' was not made: ' + ((e && e.message) || e) + '.');
+}`);
+    });
 
     // Establish relations
     for (const [relationIndex, relation] of relations.entries()) {
       const { source, target, type, params = {} } = relation;
-      const paramsStr = JSON.stringify(params);
       const specProblem = relationSpecProblem(type, params, target, 'no-page');
       if (specProblem) {
         codeParts.push(`
 // Refused relation: ${oneLine(source)} ${oneLine(type)} ${oneLine(target)}
-(results.relationsRefused = results.relationsRefused || []).push(${JSON.stringify({ source, target, type, reason: specProblem })});
-results.success = false;
-results.error = 'refused ' + results.relationsRefused.length + ' relation(s): ' + results.relationsRefused.map(function(r) { return r.type + ' ' + r.source + ' -> ' + r.target + ' (' + r.reason + ')'; }).join('; ') + '. The items were created.';`);
+(results.relationsRefused = results.relationsRefused || []).push(${jsLiteral({ source, target, type, reason: specProblem })});`);
         continue;
       }
-
       codeParts.push(`
 // Add relation: ${oneLine(source)} ${oneLine(type)} ${oneLine(target)}
 (function() {
-  const sourceId = nameToId[${jsLiteral(source)}];
-  const targetId = ${target == null ? 'null' : `nameToId[${jsLiteral(target)}]`};
-  if (sourceId && (${target == null ? 'true' : 'targetId'})) {
-    const params = ${paramsStr};
-    ${eventNameResolveJs(type, 'params')}
-    // A refused relation is not listed as made.
-    if (app.addRelation(sourceId, targetId, ${jsLiteral(type)}, params)) {
-      results.relations.push(Object.assign({ source: ${jsLiteral(source)}, target: ${jsLiteral(target)}, type: ${jsLiteral(type)} }, __ev.eventResolvedTo ? { eventResolvedFrom: __ev.eventResolvedFrom, eventResolvedTo: __ev.eventResolvedTo } : {}));
-      if (__ev.warning) (results.optionWarnings = results.optionWarnings || []).push(__ev.warning);
-      const __o = { _: 0${relationOptionFields(type, params, 'warning')} };
-      if (__o.warning) (results.optionWarnings = results.optionWarnings || []).push(__o.warning);
-      if (__o.ignoredOptions) (results.ignoredOptions = results.ignoredOptions || []).push.apply(results.ignoredOptions, __o.ignoredOptions.map(function(k) { return 'relations[${relationIndex}].params.' + k; }));
-    } else {
-      const __why = ${relationRefusalReasonJs(jsLiteral(type))};
-      (results.relationsRefused = results.relationsRefused || []).push({ source: ${jsLiteral(source)}, target: ${jsLiteral(target)}, type: ${jsLiteral(type)}, reason: __why || 'the studio refused it' });
-      results.success = false;
-      results.error = 'the studio refused ' + results.relationsRefused.length + ' relation(s): ' + results.relationsRefused.map(function(r) { return r.type + ' ' + r.source + ' -> ' + r.target + ' (' + r.reason + ')'; }).join('; ') + '. The items were created.';
-    }
-  }
+  const sourceId = idOf(${jsLiteral(source)});
+  const targetId = ${target == null ? 'null' : `idOf(${jsLiteral(target)})`};
+  const unknown = [${target == null ? '' : `targetId ? null : ${jsLiteral(target)}, `}sourceId ? null : ${jsLiteral(source)}].filter(Boolean);
+  const refuse = function(reason) { (results.relationsRefused = results.relationsRefused || []).push({ source: ${jsLiteral(source)}, target: ${jsLiteral(target)}, type: ${jsLiteral(type)}, reason: reason }); };
+  if (unknown.length) return refuse('no item of this scene is named ' + unknown.map(function(n) { return JSON.stringify(n); }).join(' or '));
+  const params = ${jsLiteral(params)};
+  ${eventNameResolveJs(type, 'params')}
+  ${relationDefaultsJs(type, params, 'params', 'app.getItemById(sourceId)', 'app.getItemById(targetId)')}
+  // A refused relation is not listed as made.
+  if (app.addRelation(sourceId, targetId, ${jsLiteral(type)}, params)) {
+    results.relations.push(Object.assign({ source: ${jsLiteral(source)}, target: ${jsLiteral(target)}, type: ${jsLiteral(type)} }, __ev.eventResolvedTo ? { eventResolvedFrom: __ev.eventResolvedFrom, eventResolvedTo: __ev.eventResolvedTo } : {}));
+    if (__ev.warning) (results.optionWarnings = results.optionWarnings || []).push(__ev.warning);
+    const __o = { _: 0${relationOptionFields(type, params, 'warning')} };
+    if (__o.warning) (results.optionWarnings = results.optionWarnings || []).push(__o.warning);
+    if (__o.ignoredOptions) (results.ignoredOptions = results.ignoredOptions || []).push.apply(results.ignoredOptions, __o.ignoredOptions.map(function(k) { return 'relations[${relationIndex}].params.' + k; }));
+  } else refuse(${relationRefusalReasonJs(jsLiteral(type))} || 'the studio refused it');
 })();
 `);
     }
+    if (relations.length) codeParts.push(`if (results.relationsRefused) problem('refused ' + results.relationsRefused.length + ' relation(s): ' + results.relationsRefused.map(function(r) { return r.type + ' ' + r.source + ' -> ' + r.target + ' (' + r.reason + ')'; }).join('; ') + '.');`);
 
     // Apply animations
     for (const animation of animations) {
       const { target, type, speed = 1.0, startTime, params = {} } = animation;
-      const paramsStr = JSON.stringify({
-        ...params,
-        speed,
-        ...(startTime !== undefined ? { animationDelay: startTime } : {}),
-      });
-
+      const own = params as Record<string, unknown>;
+      const move = this.generateAnimate({ itemId: '__target', animationType: type, speed, ...(startTime !== undefined ? { delay: startTime } : {}),
+        ...(typeof own.intensity === 'number' ? { intensity: own.intensity } : typeof own.animationIntensity === 'number' ? { intensity: own.animationIntensity } : {}) } as never);
       codeParts.push(`
 // Apply animation: ${oneLine(type)} to ${oneLine(target)}
-(function() {
-  const targetId = nameToId[${jsLiteral(target)}];
-  if (targetId) {
-    const targetItem = app.itemRegistry.get(targetId);
-    if (targetItem) {
-      const params = ${paramsStr};
-      // startTime becomes animationDelay, which is what the engine reads
-      // (PinePaper.js stores it on item.data.animationDelay). These are ambient
-      // loops with no end, so there is no duration to map and none is invented
-      // — staggering the STARTS is what makes a scene read as choreographed
-      // rather than everything moving at once from frame zero.
-      app.animate(targetItem, { animationType: ${jsLiteral(type)}, ...params });
-      results.animations.push({ target: ${jsLiteral(target)}, type: ${jsLiteral(type)}${startTime !== undefined ? `, startTime: ${startTime}` : ''} });
-    }
+{
+  const targetId = idOf(${jsLiteral(target)});
+  if (!targetId) problem('no item of this scene is named ' + ${jsLiteral(jsLiteral(target))} + ', so its ' + ${jsLiteral(type)} + ' was not set.');
+  else {
+    const r = await (async function() {
+${asReturningBody(move).replace(/"__target"/g, 'targetId')}
+    })();
+    if (r && r.success === false) problem(${jsLiteral(target)} + ' does not move: ' + r.error);
+    else results.animations.push({ target: ${jsLiteral(target)}, type: ${jsLiteral(type)}${startTime !== undefined ? `, startTime: ${startTime}` : ''} });
   }
-})();
+}
 `);
     }
 
     // Save history and return results
     codeParts.push(`
+if (results.error && results.items.some(function(i) { return i.itemId; })) results.error += ' The rest of the scene was made.';
 // Save history and return results
 app.historyManager.saveState();
+try { if (typeof paper !== 'undefined' && paper.view) paper.view.draw(); } catch (_) { /* the frame loop draws */ }
 return results;
 `);
 
     // ONE (-led FUNCTION. The governor keeps only a (-led snippet's value, so
-    // a statement list ending in a bare \`results;\` would drop every created id.
+    // a statement list ending in a bare `results;` would drop every created id.
     return `(async function() {\n${codeParts.join('\n')}\n})();`;
   }
 
@@ -7434,13 +7519,13 @@ return results;
     const validated = CreateDiagramShapeInputSchema.parse(input);
     const { shapeType, position, width, height, label, style } = validated;
 
-    const styleStr = style ? JSON.stringify(style) : '{}';
+    const styleStr = style ? jsLiteral(style) : '{}';
     const widthVal = width || 120;
     const heightVal = height || 60;
     // JSON.stringify emits a complete escaped literal — hand-rolled quote
     // escaping missed backslashes (CodeQL js/incomplete-sanitization: an input
     // ending in \ escapes the closing quote; 'x\\'; evil()' breaks out).
-    const labelStr = label ? JSON.stringify(label) : 'null';
+    const labelStr = label ? jsLiteral(label) : 'null';
     const hasStroke = !!(style && (style as Record<string, unknown>).strokeColor !== undefined);
 
     return `
@@ -7536,7 +7621,7 @@ const targetItem = app.getItemById(${jsLiteral(targetItemId)});
 if (!sourceItem) throw new Error('Source item not found: ' + ${jsLiteral(sourceItemId)});
 if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetItemId)});
 
-const config = ${JSON.stringify(config, null, 2)};
+const config = ${jsLiteral(config, 2)};
 const connector = app.diagramSystem.connect(sourceItem, targetItem, config);
 const connectorId = connector.data?.registryId || connector.id;
 app.historyManager.saveState();
@@ -7554,8 +7639,8 @@ app.historyManager.saveState();
   connectorId,
   sourceItemId: ${jsLiteral(sourceItemId)},
   targetItemId: ${jsLiteral(targetItemId)},
-  ...(${JSON.stringify(id ?? null)} && connectorId !== ${JSON.stringify(id ?? null)}
-    ? { requestedId: ${JSON.stringify(id ?? null)},
+  ...(${jsLiteral(id ?? null)} && connectorId !== ${jsLiteral(id ?? null)}
+    ? { requestedId: ${jsLiteral(id ?? null)},
         idHonoured: false,
         note: 'this studio dropped the id you asked for and minted its own — use connectorId above for update_connector and remove_connector, not the one you passed.' }
     : {}),
@@ -7575,7 +7660,7 @@ app.historyManager.saveState();
     // here rather than asking callers to nest it, since every other style
     // option they pass is nested and the id is not a style.
     const merged = id ? { ...(config ?? {}), id } : config;
-    const configStr = merged ? JSON.stringify(merged, null, 2) : '{}';
+    const configStr = merged ? jsLiteral(merged, 2) : '{}';
 
     return `
 // Connect ports: ${oneLine(sourceItemId)}:${oneLine(sourcePort)} -> ${oneLine(targetItemId)}:${oneLine(targetPort)}
@@ -7596,11 +7681,11 @@ const __port = function (item, name) {
   if (!p && !(__pm.getPorts(item) || []).length) { app.diagramSystem.addPorts(item); p = __pm.getPort(item, name); }
   return p;
 };
-const __sp = __port(sourceItem, ${JSON.stringify(sourcePort)});
-const __tp = __port(targetItem, ${JSON.stringify(targetPort)});
+const __sp = __port(sourceItem, ${jsLiteral(sourcePort)});
+const __tp = __port(targetItem, ${jsLiteral(targetPort)});
 if (!__sp || !__tp) {
   const __names = function (item) { return (__pm.getPorts(item) || []).map(function (p) { return p.position || p.id; }).join(', '); };
-  return { success: false, error: 'no such port: ' + (!__sp ? ${JSON.stringify(sourcePort)} + ' on ' + ${JSON.stringify(sourceItemId)} + ' (has: ' + __names(sourceItem) + ')' : ${JSON.stringify(targetPort)} + ' on ' + ${JSON.stringify(targetItemId)} + ' (has: ' + __names(targetItem) + ')') };
+  return { success: false, error: 'no such port: ' + (!__sp ? ${jsLiteral(sourcePort)} + ' on ' + ${jsLiteral(sourceItemId)} + ' (has: ' + __names(sourceItem) + ')' : ${jsLiteral(targetPort)} + ' on ' + ${jsLiteral(targetItemId)} + ' (has: ' + __names(targetItem) + ')') };
 }
 const connector = app.diagramSystem.connectPorts(__sp, __tp, config);
 if (!connector) { return { success: false, error: 'the diagram system did not create the connector' }; }
@@ -7656,8 +7741,8 @@ const _added = Array.isArray(result) ? result.length : (result?.portsAdded ?? 0)
     const validated = AutoLayoutInputSchema.parse(input);
     const { layoutType, itemIds, options } = validated;
 
-    const itemIdsStr = itemIds ? JSON.stringify(itemIds) : 'null';
-    const optionsStr = options ? JSON.stringify(options, null, 2) : '{}';
+    const itemIdsStr = itemIds ? jsLiteral(itemIds) : 'null';
+    const optionsStr = options ? jsLiteral(options, 2) : '{}';
 
     return `
 // Apply auto-layout: ${oneLine(layoutType)}
@@ -7716,15 +7801,15 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
 // Update connector: ${oneLine(connectorId)}
 (function() {
   // CONNECTORS LIVE IN THE DIAGRAM SYSTEM, NOT THE ITEM REGISTRY : getItemById never resolves the id connect returned.
-  const __cid = ${JSON.stringify(connectorId)};
+  const __cid = ${jsLiteral(connectorId)};
   const ds = app.diagramSystem;
   const connector = ds && typeof ds.getConnector === 'function' ? ds.getConnector(__cid) : null;
   if (!connector) return { success: false, error: 'Connector not found: ' + __cid + '. Use the connectorId pinepaper_connect returned.' };
   // updateConnector(id, style) takes the STYLE BAG ITSELF. Given
   // { style: {...}, label }, the engine would merge a key named "style" into
   // the connector's style and change nothing it draws.
-  const style = ${JSON.stringify(style ?? {})};
-  const label = ${label === undefined ? 'undefined' : JSON.stringify(label)};
+  const style = ${jsLiteral(style ?? {})};
+  const label = ${label === undefined ? 'undefined' : jsLiteral(label)};
   const labelPosition = ${labelPosition === undefined ? 'undefined' : labelPosition};
   const keys = Object.keys(style);
   if (!keys.length && label === undefined && labelPosition === undefined) {
@@ -7767,7 +7852,7 @@ const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
     return `
 // Remove connector: ${oneLine(connectorId)}
 // Resolved through the diagram system, as update_connector is.
-const __cid = ${JSON.stringify(connectorId)};
+const __cid = ${jsLiteral(connectorId)};
 const connector = (app.diagramSystem && app.diagramSystem.getConnector(__cid)) || app.getItemById(__cid);
 if (!connector) throw new Error('Connector not found: ' + __cid);
 
@@ -7835,7 +7920,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const validated = AgentStartJobInputSchema.parse(input);
     const { name, screenshotPolicy, canvasPreset, clearCanvas, includeOntology } = validated;
 
-    const nameStr = name ? JSON.stringify(name) : 'null';
+    const nameStr = name ? jsLiteral(name) : 'null';
     const policyStr = screenshotPolicy || 'on_complete';
     const shouldClear = clearCanvas !== false;
     const wantOntology = includeOntology !== false;
@@ -8202,8 +8287,8 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     const opCodes = operations.map((op, index) => (
       op.type === 'timeline'
         ? (timelines.plans.has(index)
-          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : (hasNamedRef && isNamedRef(t) ? `__id(${JSON.stringify(t)})` : JSON.stringify(t))))
-          : `return { success: false, error: ${JSON.stringify(timelines.errors.filter((e) => e.path.startsWith(`operations[${index}]`)).map((e) => `${e.path}: ${e.message}`).join('; ') || 'the timeline did not compile')} };`)
+          ? emitTimelineOpBody(timelines.plans.get(index) as TimelinePlan, (t) => (t.startsWith('$') ? `__ref(${t.substring(1)})` : (hasNamedRef && isNamedRef(t) ? `__id(${jsLiteral(t)})` : jsLiteral(t))))
+          : `return { success: false, error: ${jsLiteral(timelines.errors.filter((e) => e.path.startsWith(`operations[${index}]`)).map((e) => `${e.path}: ${e.message}`).join('; ') || 'the timeline did not compile')} };`)
         : this.generateBatchOperationCode(op, index, mergePlan)
     ));
     const needsNamedRef = hasNamedRef || opCodes.some((c) => c.includes('__id('));
@@ -8287,7 +8372,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // AN OLDER STUDIO'S REFUSAL (code STUDIO_TOO_OLD) keeps its code, its build and what is missing on the op, and its
   // short sentence as the op's reason; the advice (what to do) is said once, on the batch.
   const _older = (v) => {
-    if (!v || typeof v !== 'object' || v.code !== ${JSON.stringify(STUDIO_TOO_OLD_CODE)}) return null;
+    if (!v || typeof v !== 'object' || v.code !== ${jsLiteral(STUDIO_TOO_OLD_CODE)}) return null;
     const full = String(v.error || '');
     const short = (typeof v.refusal === 'string' && v.refusal && full.indexOf(v.refusal) === 0) ? v.refusal : full;
     return { code: v.code, studioBuild: v.studioBuild === undefined ? null : v.studioBuild, missing: v.missing, refusal: short, advice: full.slice(short.length).trim() };
@@ -8295,7 +8380,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   const _olderFields = (o) => (o ? { code: o.code, studioBuild: o.studioBuild, missing: o.missing } : {});
   const _adviceOnce = (base) => {
     const o = results.find((r) => r.__advice);
-    return o ? { error: base + (base ? ' ' : '') + o.__advice, code: ${JSON.stringify(STUDIO_TOO_OLD_CODE)}, studioBuild: o.studioBuild } : { error: base };
+    return o ? { error: base + (base ? ' ' : '') + o.__advice, code: ${jsLiteral(STUDIO_TOO_OLD_CODE)}, studioBuild: o.studioBuild } : { error: base };
   };
   const _strip = (list) => list.map((r) => { if (!r.__advice) return r; const c = Object.assign({}, r); delete c.__advice; return c; });
   // Every failed op as { step, itemId, reason }, beside the per-op results.
@@ -8357,13 +8442,13 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       // The item this op acts on, for a failure's itemId: its own id field, else what its result names.
       const o = op as Record<string, unknown>;
       const opItem = [o.itemId, o.targetId, o.sourceId, o.id].find((v) => typeof v === 'string') ?? null;
-      const opItemJs = typeof opItem === 'string' && /^\$\d+$/.test(opItem) ? `__refName(${opItem.slice(1)})` : JSON.stringify(opItem);
+      const opItemJs = typeof opItem === 'string' && /^\$\d+$/.test(opItem) ? `__refName(${opItem.slice(1)})` : jsLiteral(opItem);
       const opStep = typeof o._step === 'string' ? `op ${index}: ${o._step}` : `op ${index} (${op.type})`;
       // The wrapper is the shared __op helper (emitted once, below the history batch), not a copy per op: the
       // copied try/catch and its comments were ~1.5 KB of every op, 4.8 MB of code for 2,000 creates.
       code += `
     // Operation ${oneLine(index)}: ${oneLine(op.type)}
-    await __op(${index}, ${JSON.stringify(op.type)}, ${JSON.stringify(opStep)}, () => ${opItemJs}, ${claimsItemSlot}, async () => {
+    await __op(${index}, ${jsLiteral(op.type)}, ${jsLiteral(opStep)}, () => ${opItemJs}, ${claimsItemSlot}, async () => {
         ${opCode}
     });
 `;
@@ -8489,7 +8574,7 @@ return __created;
 `;
         if (typeof opProps.pivot === 'string' && /(top|bottom|left|right)/i.test(opProps.pivot) && opProps.pivot.toLowerCase() !== 'center' && opProps.anchor == null && opProps.origin == null) {
           const pivotWarn = `pivot:${JSON.stringify(opProps.pivot)} sets rotation pivot only while position remains center; pass anchor:${JSON.stringify(opProps.pivot)} too to place that edge at position, or attach to a rigging bone.`;
-          createCode = createCode.replace('\nreturn __created;\n', `\nif (__created && typeof __created === 'object' && __created.success !== false) {\n  const __pw = ${JSON.stringify(pivotWarn)};\n  __created.warning = __created.warning ? (__created.warning + ' ' + __pw) : __pw;\n}\nreturn __created;\n`);
+          createCode = createCode.replace('\nreturn __created;\n', `\nif (__created && typeof __created === 'object' && __created.success !== false) {\n  const __pw = ${jsLiteral(pivotWarn)};\n  __created.warning = __created.warning ? (__created.warning + ' ' + __pw) : __pw;\n}\nreturn __created;\n`);
         }
         return createCode;
       }
@@ -8568,7 +8653,7 @@ return __r;
 
       case 'animate': {
         const animItemRef = batchRef(op.itemId);
-        const animOpts = JSON.stringify(op.animationOptions || {});
+        const animOpts = jsLiteral(op.animationOptions || {});
         const animLoops: string[] = [];
         if (op.animationType !== undefined && !animLoops.includes(String(op.animationType))) {
           animLoops.push(String(op.animationType));
@@ -8582,11 +8667,11 @@ return __r;
         const isMultiAnim = animLoops.length >= 2;
         const primaryAnim = animLoops[0] ?? String(op.animationType);
         const animPayload = isMultiAnim
-          ? `animations: ${JSON.stringify(animLoops)}`
-          : `animationType: ${JSON.stringify(primaryAnim)}`;
+          ? `animations: ${jsLiteral(animLoops)}`
+          : `animationType: ${jsLiteral(primaryAnim)}`;
         const animReturn = isMultiAnim
-          ? `animationType: ${JSON.stringify(primaryAnim)}, animations: ${JSON.stringify(animLoops)}`
-          : `animationType: ${JSON.stringify(primaryAnim)}`;
+          ? `animationType: ${jsLiteral(primaryAnim)}, animations: ${jsLiteral(animLoops)}`
+          : `animationType: ${jsLiteral(primaryAnim)}`;
         return `
 const targetId = ${animItemRef};
 const item = app.getItemById(targetId);
@@ -8598,7 +8683,7 @@ return { itemId: targetId, ${animReturn}${(() => { const w = animationOptionWarn
 
       case 'relation': {
         if (String(op.relationType) === 'camera_animates') {
-          const camOpts = JSON.stringify(op.relationOptions || {});
+          const camOpts = jsLiteral(op.relationOptions || {});
           const camGuard = relationEasingGuardJs(op.relationType, op.relationOptions);
           return `
 ${camGuard}const __camP = Object.assign({ loop: false, delay: 0 }, ${camOpts});
@@ -8632,7 +8717,7 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
           // An easing name the studio lacks, as pinepaper_add_relation refuses it.
           + relationEasingGuardJs(op.relationType, op.relationOptions);
         if (fireIf) return `
-throw new Error(${JSON.stringify(String(op.relationType) + ': ' + fireIf)});
+throw new Error(${jsLiteral(String(op.relationType) + ': ' + fireIf)});
 `;
         // No targetId is a relation on the item alone (the engine takes a null target, as staggered_with does); a
         // custom relation whose compute ignores the target needed a stand-in before.
@@ -8661,7 +8746,8 @@ const __members = app.itemRegistry.getAll()
   .filter((m) => __matchGlob(__glob, m.name))
   .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 if (!__members.length) throw new Error('no item is named like ' + ${jsLiteral(op.sourceId)} + ': name items with properties.name');`
-            : `const __members = [{ id: ${srcRef} }];
+            // The relation is kept under ids: an update by name found none, though the same names had made it.
+            : `const __members = [{ id: ${ITEM_REF_ID_JS}(${srcRef}) }];
 if (!app.getItemById(__members[0].id)) throw new Error('Source not found: ' + __members[0].id);`;
           // A COLLECTION RULE IS DECLARED ONCE OVER THE SET. phase_wave, ring_forming
           // and flock take their members from params.members (or a group's children) and space them by rank in
@@ -8675,7 +8761,7 @@ if (!app.getItemById(__members[0].id)) throw new Error('Source not found: ' + __
             const ringCentre = rel === 'ring_forming' && noTarget && relParams.center === undefined;
             return `
 ${members}
-const targetId = ${noTarget ? 'null' : tgtRef};
+const targetId = ${noTarget ? 'null' : `${ITEM_REF_ID_JS}(${tgtRef})`};
 const target = ${noTarget ? 'null' : 'app.getItemById(targetId)'};
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}const __ids = __members.map((m) => m.id);
 const __p = Object.assign({}, ${relOpts}${relParams.members === undefined ? ', { members: { ids: __ids } }' : ''});
@@ -8699,11 +8785,12 @@ return { success: true, relationType: ${type}, bound: [__ids[0]], members: __ids
           }
           return `
 ${stepGuard}${members}
-const targetId = ${noTarget ? 'null' : tgtRef};
+const targetId = ${noTarget ? 'null' : `${ITEM_REF_ID_JS}(${tgtRef})`};
 const target = ${noTarget ? 'null' : 'app.getItemById(targetId)'};
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}${op.update === true ? "if (typeof app.modifyRelationParams !== 'function') throw new Error('this studio cannot change a bound relation (app.modifyRelationParams): update PinePaper Studio');\n" : ''}const __done = [], __failed = [];
 __members.forEach((m, i) => {
   const __p = Object.assign({}, ${relOpts}${glob ? `, { index: i, count: __members.length, pattern: ${jsLiteral(op.sourceId)} }` : ''});
+  ${relationDefaultsJs(op.relationType, op.relationOptions, '__p', 'app.getItemById(m.id)', 'target', op.update === true)}
   const ok = ${op.update === true
     ? `${selfTargetModifyJs('m.id', type)}`
     : glob
@@ -8729,17 +8816,18 @@ const target = ${noTarget ? 'null' : 'app.getItemById(targetId)'};
 if (!source) throw new Error('Source not found: ' + sourceId);
 ${noTarget ? '' : "if (!target) throw new Error('Target not found: ' + targetId);\n"}const __relOpts = ${relOpts};
 ${eventNameResolveJs(op.relationType, '__relOpts')}
-${op.relationType === 'link_length' ? linkLengthJs(op.relationOptions) : ''}const relationId = app.addRelation(source, target, ${JSON.stringify(String(op.relationType))}, __relOpts);
+${relationDefaultsJs(op.relationType, op.relationOptions, '__relOpts', 'source', 'target')}
+${op.relationType === 'link_length' ? linkLengthJs(op.relationOptions) : ''}const relationId = app.addRelation(source, target, ${jsLiteral(String(op.relationType))}, __relOpts);
 // NOT BOUND IS NOT A SUCCESS. addRelation answers false
 // when it refuses — spring_follow "not loaded yet" — and this op returned
 // { relationId: false } with nothing marking it failed, so the batch said
 // success over a relation that does not exist.
 if (!relationId) {
   const __why = ${relationRefusalReasonJs(jsLiteral(op.relationType))};
-  return { success: false, relationId: false, sourceId, targetId, relationType: ${JSON.stringify(op.relationType)},
-    error: 'the studio refused the ' + ${JSON.stringify(op.relationType)} + ' relation between ' + sourceId + ' and ' + targetId + ' — nothing was bound' + (__why ? ': ' + __why : '.') };
+  return { success: false, relationId: false, sourceId, targetId, relationType: ${jsLiteral(op.relationType)},
+    error: 'the studio refused the ' + ${jsLiteral(op.relationType)} + ' relation between ' + sourceId + ' and ' + targetId + ' — nothing was bound' + (__why ? ': ' + __why : '.') };
 }
-const __reply = { relationId, sourceId, targetId, relationType: ${JSON.stringify(String(op.relationType))}${relationOptionFields(op.relationType, op.relationOptions, 'warning')} };
+const __reply = { relationId, sourceId, targetId, relationType: ${jsLiteral(String(op.relationType))}${relationOptionFields(op.relationType, op.relationOptions, 'warning')} };
 ${EV_MERGE_JS('__reply')}
 return __reply;
 `;
@@ -8762,13 +8850,13 @@ return { itemId: targetId, deleted: true };
           batchRef(ref),
         );
         const idsArrayExpr = `[${refs.join(', ')}]`;
-        const nameExpr = op.groupName !== undefined ? JSON.stringify(op.groupName) : 'undefined';
+        const nameExpr = op.groupName !== undefined ? jsLiteral(op.groupName) : 'undefined';
         const propsExpr = op.properties && typeof op.properties === 'object' && Object.keys(op.properties).length > 0
-          ? JSON.stringify(op.properties)
+          ? jsLiteral(op.properties)
           : 'null';
         // Returns { groupId, itemId }: the group takes the next $N slot, as a create does.
         return `
-return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr, op.pivot ? JSON.stringify([op.pivot.x, op.pivot.y]) : 'null')}
+return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr, op.pivot ? jsLiteral([op.pivot.x, op.pivot.y]) : 'null')}
 })();
 `;
       }
@@ -8794,7 +8882,7 @@ return (function() {${this.groupCodeBody(idsArrayExpr, nameExpr, propsExpr, op.p
           const gradAssign = generateGradientCode(parsedBgGrad as Gradient, gradVar, { x: 0, y: 0 }, 'fillColor');
           return `
 ${clearPriorGradCode}
-app.setBackgroundColor(${JSON.stringify(baseSolid)});
+app.setBackgroundColor(${jsLiteral(baseSolid)});
 if (typeof paper !== 'undefined' && paper && paper.Path) {
   const __bgW = (app.canvasSize && app.canvasSize.width) || (paper.view && paper.view.viewSize && paper.view.viewSize.width) || 1080;
   const __bgH = (app.canvasSize && app.canvasSize.height) || (paper.view && paper.view.viewSize && paper.view.viewSize.height) || 1080;
@@ -8815,19 +8903,19 @@ if (typeof paper !== 'undefined' && paper && paper.Path) {
     ${gradVar}.sendToBack();
   }
 }
-return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
+return { success: true, backgroundColor: ${jsLiteral(bgStr)} };
 `;
         }
         return `
 ${clearPriorGradCode}
-app.setBackgroundColor(${JSON.stringify(bgStr)});
-return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
+app.setBackgroundColor(${jsLiteral(bgStr)});
+return { success: true, backgroundColor: ${jsLiteral(bgStr)} };
 `;
       }
 
       case 'execute_generator':
         const genName = op.generatorName || 'drawSunburst';
-        const genParams = JSON.stringify(aliasGeneratorParams(genName, (op.generatorParams || {}) as Record<string, unknown>));
+        const genParams = jsLiteral(aliasGeneratorParams(genName, (op.generatorParams || {}) as Record<string, unknown>));
         return `${emitGeneratorRun(genName, genParams, op.generatorRegion as GeneratorRegion | undefined)}
 `;
 
@@ -8838,7 +8926,7 @@ return { success: true, backgroundColor: ${JSON.stringify(bgStr)} };
         const effectivePreset = op.preset && !(isCustomPreset && op.width !== undefined && op.height !== undefined)
           ? op.preset
           : undefined;
-        const sizeArg = effectivePreset ? JSON.stringify(resolveCanvasSizePresetArg(effectivePreset)) : `{ width: ${w}, height: ${h} }`;
+        const sizeArg = effectivePreset ? jsLiteral(resolveCanvasSizePresetArg(effectivePreset)) : `{ width: ${w}, height: ${h} }`;
         return `
 // Read the verdict, as the standalone tool now does: an unknown preset or an
 // out-of-range dimension is refused by name, and reporting the size we ASKED
@@ -8895,7 +8983,7 @@ return { itemId: ${batchRef(op.itemId)}, merged: true, mergedInto: ${foldTarget}
         kfExtra.push(`timeUnits: ${jsLiteral(kfUnits)}`);
         const kfLast = Math.max(0, ...((kfSource || []) as any[]).map((k) => Number(k && k.time) || 0), Number(kfDuration) || 0);
         const kfUnitsNote = !kfUnitsGiven && kfLast > 100
-          ? `, timeUnitsNote: ${JSON.stringify(`times are read as seconds: the track ends at ${kfLast} s (${(kfLast / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)}`
+          ? `, timeUnitsNote: ${jsLiteral(`times are read as seconds: the track ends at ${kfLast} s (${(kfLast / 60).toFixed(1)} min). If you meant milliseconds, pass timeUnits: 'ms'.`)}`
           : '';
         const kfExtraStr = kfExtra.length > 0 ? `, ${kfExtra.join(', ')}` : '';
         const kfGuard = keyTimeGuard({ target: 'targetId', item: '_kfItem', keyframes: (kfSource || []) as Keyframe[], timeUnits: kfUnits as 'seconds' | 'ms',
@@ -8936,7 +9024,7 @@ return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, 
 
       case 'apply_mask': {
         const maskItemRef = batchRef(op.itemId);
-        const maskOpts = JSON.stringify(op.maskOptions || {});
+        const maskOpts = jsLiteral(op.maskOptions || {});
         const preset = op.maskPreset || op.maskType || 'wipeLeft';
         return `
 const targetId = ${maskItemRef};
@@ -8954,7 +9042,7 @@ return { success: !!maskedGroup, itemId: targetId, preset: ${jsLiteral(preset)} 
 
       case 'apply_effect': {
         const effItemRef = batchRef(op.itemId);
-        const effParams = JSON.stringify(op.effectParams || {});
+        const effParams = jsLiteral(op.effectParams || {});
         return `
 const targetId = ${effItemRef};
 const item = app.getItemById(targetId);
@@ -9045,7 +9133,7 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
             filterWarnings.push(`add_filter("${ft}"): unknown param(s) ${badKeys.join(', ')} (valid: ${validKeys.join(', ')})`);
           }
         }
-        const fp = JSON.stringify(rawParams);
+        const fp = jsLiteral(rawParams);
         const hasLayer = op.layer !== undefined;
         const hasItem = op.itemId !== undefined;
         const hasItems = Array.isArray(op.itemIds) && op.itemIds.length > 0;
@@ -9137,7 +9225,7 @@ return { success: true, action: 'seek', time: ${numberJs(op.time)} };
           return `
 const __imgRes = await ${imgCode};
 if (__imgRes && __imgRes.itemId && typeof app.addAnimation === 'function') {
-  try { app.addAnimation(__imgRes.itemId, ${JSON.stringify(imgKfs)}, ${JSON.stringify(kfOpts)}); } catch (_) {}
+  try { app.addAnimation(__imgRes.itemId, ${jsLiteral(imgKfs)}, ${jsLiteral(kfOpts)}); } catch (_) {}
 }
 return __imgRes;`.trim();
         }
@@ -9176,8 +9264,8 @@ const __svgRes = await ${svgCode};
 if (__svgRes && __svgRes.itemId) {
   ${fitJs}
   ${svgOp !== null ? `try { app.modifyItem(__svgRes.itemId, { opacity: ${svgOp} }); } catch (_) {}` : ''}
-  ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${JSON.stringify(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${JSON.stringify(svgName)}; if (__se.item.data) __se.item.data.name = ${JSON.stringify(svgName)}; } } catch (_) {}` : ''}
-  ${svgKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__svgRes.itemId, ${JSON.stringify(svgKfs)}, ${JSON.stringify(svgKfOpts)}); } catch (_) {} }` : ''}
+  ${svgName ? `try { app.modifyItem(__svgRes.itemId, { name: ${jsLiteral(svgName)} }); const __se = app.itemRegistry && app.itemRegistry.get(__svgRes.itemId); if (__se && __se.item) { __se.item.name = ${jsLiteral(svgName)}; if (__se.item.data) __se.item.data.name = ${jsLiteral(svgName)}; } } catch (_) {}` : ''}
+  ${svgKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__svgRes.itemId, ${jsLiteral(svgKfs)}, ${jsLiteral(svgKfOpts)}); } catch (_) {} }` : ''}
 }
 return __svgRes;`.trim();
       }
@@ -9235,8 +9323,8 @@ const __mRes = await ${mCode};
 const __vidId = (__mRes && __mRes.media && (__mRes.media.registryId || __mRes.media.id)) || (__mRes && __mRes.itemId) || null;
 if (__vidId) {
   ${vidOp !== null ? `try { app.modifyItem(__vidId, { opacity: ${vidOp} }); } catch (_) {}` : ''}
-  ${vidName ? `try { app.modifyItem(__vidId, { name: ${JSON.stringify(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${JSON.stringify(vidName)}; if (__ve.item) { __ve.item.name = ${JSON.stringify(vidName)}; if (__ve.item.data) __ve.item.data.name = ${JSON.stringify(vidName)}; } } } catch (_) {}` : ''}
-  ${vidKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__vidId, ${JSON.stringify(vidKfs)}, ${JSON.stringify(vidKfOpts)}); } catch (_) {} }` : ''}
+  ${vidName ? `try { app.modifyItem(__vidId, { name: ${jsLiteral(vidName)} }); const __ve = app.itemRegistry && app.itemRegistry.get(__vidId); if (__ve) { __ve.name = ${jsLiteral(vidName)}; if (__ve.item) { __ve.item.name = ${jsLiteral(vidName)}; if (__ve.item.data) __ve.item.data.name = ${jsLiteral(vidName)}; } } } catch (_) {}` : ''}
+  ${vidKfs ? `if (typeof app.addAnimation === 'function') { try { app.addAnimation(__vidId, ${jsLiteral(vidKfs)}, ${jsLiteral(vidKfOpts)}); } catch (_) {} }` : ''}
 }
 return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
         }
@@ -9255,9 +9343,9 @@ return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
           'render_limbs', 'set_ground_plane', 'plants_on', 'reaches_for',
         ]);
         if (!allowed.has(act)) {
-          return `return { success: false, action: ${JSON.stringify(act)}, error: 'unsupported batch rigging action: ' + ${JSON.stringify(act)} };`;
+          return `return { success: false, action: ${jsLiteral(act)}, error: 'unsupported batch rigging action: ' + ${jsLiteral(act)} };`;
         }
-        const skExpr = ao.skeletonId !== undefined ? `__skRef(${JSON.stringify(String(ao.skeletonId))})` : `(__skRefs[0] || null)`;
+        const skExpr = ao.skeletonId !== undefined ? `__skRef(${jsLiteral(String(ao.skeletonId))})` : `(__skRefs[0] || null)`;
         const itemExpr = ao.itemId !== undefined ? batchRef(String(ao.itemId)) : 'null';
         const targetItemExpr = ao.targetItemId !== undefined ? batchRef(String(ao.targetItemId)) : 'null';
         const degMapToRad = (m: unknown) => (m && typeof m === 'object' && !Array.isArray(m))
@@ -9274,20 +9362,20 @@ return Object.assign({}, __mRes, __vidId ? { itemId: __vidId } : {});`.trim();
   return 'skeleton not found: ' + id + ' (' + hint + '; use "$sk0" for a skeleton created in this batch)';
 };`;
         const missingSkCheck = (fallbackErr: string) => `(typeof R.getSkeleton === 'function' && !R.getSkeleton(__skId)) ? __skMissing(__skId) : ${fallbackErr}`;
-        const rigBody = (inner: string) => `return (async function() { ${guard}\nconst R = await __ensureRig();\nif (!R) return { success: false, action: ${JSON.stringify(act)}, error: 'app.riggingSystem unavailable' };\n${skMissingHelper}\n${inner} })();`;
+        const rigBody = (inner: string) => `return (async function() { ${guard}\nconst R = await __ensureRig();\nif (!R) return { success: false, action: ${jsLiteral(act)}, error: 'app.riggingSystem unavailable' };\n${skMissingHelper}\n${inner} })();`;
         if (act === 'create_skeleton') {
           const rp = Array.isArray(ao.rootPosition)
             ? { x: Number(ao.rootPosition[0]), y: Number(ao.rootPosition[1]) }
             : (ao.rootPosition || { x: 640, y: 360 });
-          return rigBody(`const __skId = R.createSkeleton(${JSON.stringify(ao.name ?? null)}, ${JSON.stringify(rp)});
+          return rigBody(`const __skId = R.createSkeleton(${jsLiteral(ao.name ?? null)}, ${jsLiteral(rp)});
 if (!__skId) return { success: false, action: 'create_skeleton', error: 'createSkeleton returned no id' };
 __skRefs.push(__skId);
 return { success: true, action: 'create_skeleton', skeletonId: __skId, ref: '$sk' + (__skRefs.length - 1) };`);
         }
         if (act === 'apply_rig_preset') {
-          const opts = JSON.stringify(Object.assign({}, ao.options && typeof ao.options === 'object' ? ao.options : {}, ao.name !== undefined ? { name: ao.name } : {}));
+          const opts = jsLiteral(Object.assign({}, ao.options && typeof ao.options === 'object' ? ao.options : {}, ao.name !== undefined ? { name: ao.name } : {}));
           return `return (async function() { if (typeof app.applyRigPreset !== 'function') return { success: false, action: 'apply_rig_preset', error: 'app.applyRigPreset unavailable' };
-const __pr = await app.applyRigPreset(${JSON.stringify(String(ao.preset || ''))}, ${opts});
+const __pr = await app.applyRigPreset(${jsLiteral(String(ao.preset || ''))}, ${opts});
 if (!__pr || __pr.ok === false) return { success: false, action: 'apply_rig_preset', error: (__pr && (__pr.reason || __pr.error)) || 'applyRigPreset failed' };
 if (__pr.skeletonId) __skRefs.push(__pr.skeletonId);
 return Object.assign({ success: true, action: 'apply_rig_preset' }, __pr, __pr.skeletonId ? { ref: '$sk' + (__skRefs.length - 1) } : {}); })();`;
@@ -9305,9 +9393,9 @@ return Object.assign({ success: true, action: 'apply_rig_preset' }, __pr, __pr.s
             ...(ao.socketOffset !== undefined ? { socketOffset: Number(ao.socketOffset) } : {}),
           };
           return rigBody(`const __skId = ${skExpr};
-const __bId = R.addBone(__skId, ${JSON.stringify(cfg)});
+const __bId = R.addBone(__skId, ${jsLiteral(cfg)});
 if (!__bId) return { success: false, action: 'add_bone', error: __skMissing(__skId) };
-return { success: true, action: 'add_bone', skeletonId: __skId, boneId: __bId, name: ${JSON.stringify(ao.name ?? null)} };`);
+return { success: true, action: 'add_bone', skeletonId: __skId, boneId: __bId, name: ${jsLiteral(ao.name ?? null)} };`);
         }
         if (act === 'attach_item') {
           const attOpts = {
@@ -9317,14 +9405,14 @@ return { success: true, action: 'add_bone', skeletonId: __skId, boneId: __bId, n
           };
           return rigBody(`const __skId = ${skExpr};
 const __itId = ${itemExpr};
-const __ok = R.attachItem(__skId, ${JSON.stringify(String(ao.boneId || ''))}, __itId, ${JSON.stringify(attOpts)});
-if (!__ok) return { success: false, action: 'attach_item', error: ${missingSkCheck(`'attachItem failed for bone ' + ${JSON.stringify(String(ao.boneId || ''))} + ' on ' + __skId`)} };
-return { success: true, action: 'attach_item', skeletonId: __skId, boneId: ${JSON.stringify(String(ao.boneId || ''))}, itemId: __itId };`);
+const __ok = R.attachItem(__skId, ${jsLiteral(String(ao.boneId || ''))}, __itId, ${jsLiteral(attOpts)});
+if (!__ok) return { success: false, action: 'attach_item', error: ${missingSkCheck(`'attachItem failed for bone ' + ${jsLiteral(String(ao.boneId || ''))} + ' on ' + __skId`)} };
+return { success: true, action: 'attach_item', skeletonId: __skId, boneId: ${jsLiteral(String(ao.boneId || ''))}, itemId: __itId };`);
         }
         if (act === 'detach_item') {
           return rigBody(`const __skId = ${skExpr};
 const __itId = ${itemExpr};
-const __ok = R.detachItem(__skId, ${JSON.stringify(String(ao.boneId || ''))}, __itId);
+const __ok = R.detachItem(__skId, ${jsLiteral(String(ao.boneId || ''))}, __itId);
 if (!__ok) return { success: false, action: 'detach_item', error: ${missingSkCheck(`'detachItem failed'`)} };
 return { success: true, action: 'detach_item', skeletonId: __skId, itemId: __itId };`);
         }
@@ -9336,7 +9424,7 @@ return { success: true, action: 'detach_item', skeletonId: __skId, itemId: __itI
           );
           return rigBody(`const __skId = ${skExpr};
 const __itId = ${itemExpr};
-const __ok = R.skinPath(__skId, __itId, ${JSON.stringify(skinOpts)});
+const __ok = R.skinPath(__skId, __itId, ${jsLiteral(skinOpts)});
 if (!__ok) return { success: false, action: 'skin_path', error: ${missingSkCheck(`'skinPath failed (item must be a Path/CompoundPath with >=2 segments and valid bones)'`)} };
 return { success: true, action: 'skin_path', skeletonId: __skId, itemId: __itId };`);
         }
@@ -9351,16 +9439,16 @@ return { success: true, action: 'skin_path', skeletonId: __skId, itemId: __itId 
             ...(ao.poleVector !== undefined ? { poleVector: Array.isArray(ao.poleVector) ? { x: Number(ao.poleVector[0]), y: Number(ao.poleVector[1]) } : ao.poleVector } : {}),
           };
           return rigBody(`const __skId = ${skExpr};
-const __cId = R.createIKChain(__skId, ${JSON.stringify(cfg)});
+const __cId = R.createIKChain(__skId, ${jsLiteral(cfg)});
 if (!__cId) return { success: false, action: 'create_ik_chain', error: ${missingSkCheck(`'createIKChain failed (need >=2 valid bones)'`)} };
 return { success: true, action: 'create_ik_chain', skeletonId: __skId, chainId: __cId };`);
         }
         if (act === 'set_ik_target') {
           return rigBody(`const __skId = ${skExpr};
 const __tId = ${targetItemExpr !== 'null' ? targetItemExpr : itemExpr};
-const __ok = R.setIKTarget(__skId, ${JSON.stringify(String(ao.chainId || ''))}, __tId);
+const __ok = R.setIKTarget(__skId, ${jsLiteral(String(ao.chainId || ''))}, __tId);
 if (!__ok) return { success: false, action: 'set_ik_target', error: ${missingSkCheck(`'setIKTarget failed'`)} };
-return { success: true, action: 'set_ik_target', skeletonId: __skId, chainId: ${JSON.stringify(String(ao.chainId || ''))}, targetItemId: __tId };`);
+return { success: true, action: 'set_ik_target', skeletonId: __skId, chainId: ${jsLiteral(String(ao.chainId || ''))}, targetItemId: __tId };`);
         }
         if (act === 'set_target_path') {
           const opts = {
@@ -9368,9 +9456,9 @@ return { success: true, action: 'set_ik_target', skeletonId: __skId, chainId: ${
             ...(ao.loop !== undefined ? { loop: Boolean(ao.loop) } : {}),
           };
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.setTargetPath(__skId, ${JSON.stringify(String(ao.chainId || ''))}, ${JSON.stringify(ao.waypoints || [])}, ${JSON.stringify(opts)});
+const __ok = R.setTargetPath(__skId, ${jsLiteral(String(ao.chainId || ''))}, ${jsLiteral(ao.waypoints || [])}, ${jsLiteral(opts)});
 if (!__ok) return { success: false, action: 'set_target_path', error: ${missingSkCheck(`'setTargetPath failed'`)} };
-return { success: true, action: 'set_target_path', skeletonId: __skId, chainId: ${JSON.stringify(String(ao.chainId || ''))} };`);
+return { success: true, action: 'set_target_path', skeletonId: __skId, chainId: ${jsLiteral(String(ao.chainId || ''))} };`);
         }
         if (act === 'add_pose_keyframe') {
           const opts = {
@@ -9386,7 +9474,7 @@ return { success: true, action: 'set_target_path', skeletonId: __skId, chainId: 
             ? Object.keys(ao.pose as Record<string, unknown>).filter((k) => k !== 'yaw' && k !== '__yaw' && k !== 'rootRotation' && k !== '__rootRot' && k !== 'boneScales')
             : [];
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.addPoseKeyframe(__skId, ${Number(ao.time ?? 0)}, ${JSON.stringify(poseArg)}, ${JSON.stringify(ao.easing ?? 'linear')}, ${JSON.stringify(opts)});
+const __ok = R.addPoseKeyframe(__skId, ${Number(ao.time ?? 0)}, ${jsLiteral(poseArg)}, ${jsLiteral(ao.easing ?? 'linear')}, ${jsLiteral(opts)});
 if (!__ok) return { success: false, action: 'add_pose_keyframe', error: ${missingSkCheck(`'addPoseKeyframe failed for ' + __skId`)} };
 ${warnKeys.length ? `const __poseWarnings = [];
 try {
@@ -9394,7 +9482,7 @@ try {
   if (__bl.length) {
     const __by = {}, __byName = {};
     __bl.forEach(function (b) { __by[b.id] = b; if (b.name) __byName[b.name] = b; });
-    const __unk = ${JSON.stringify(warnKeys)}.filter(function (k) { return !__by[k] && !__byName[k]; });
+    const __unk = ${jsLiteral(warnKeys)}.filter(function (k) { return !__by[k] && !__byName[k]; });
     if (__unk.length) __poseWarnings.push({ code: 'pose_bone_unknown', bones: __unk, message: __unk.join(', ') + ' not found on skeleton ' + __skId });
   }
 } catch (_) {}` : 'const __poseWarnings = [];'}
@@ -9403,7 +9491,7 @@ return Object.assign({ success: true, action: 'add_pose_keyframe', skeletonId: _
         if (act === 'apply_bone_angles') {
           const anglesRad = degMapToRad(ao.boneAngles ?? ao.pose ?? {});
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.applyBoneAngles(__skId, ${JSON.stringify(anglesRad)}, ${JSON.stringify(ao.options || {})});
+const __ok = R.applyBoneAngles(__skId, ${jsLiteral(anglesRad)}, ${jsLiteral(ao.options || {})});
 if (!__ok) return { success: false, action: 'apply_bone_angles', error: ${missingSkCheck(`'applyBoneAngles failed for ' + __skId`)} };
 return { success: true, action: 'apply_bone_angles', skeletonId: __skId };`);
         }
@@ -9412,13 +9500,13 @@ return { success: true, action: 'apply_bone_angles', skeletonId: __skId };`);
             ? (ao.sequence as Array<Record<string, unknown>>).map((k) => (k && k.angles && typeof k.angles === 'object' ? { ...k, angles: degMapToRad(k.angles) } : k))
             : [];
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.playPoseSequence(__skId, ${JSON.stringify(seq)}, ${JSON.stringify(ao.options || {})});
+const __ok = R.playPoseSequence(__skId, ${jsLiteral(seq)}, ${jsLiteral(ao.options || {})});
 if (!__ok) return { success: false, action: 'play_pose_sequence', error: ${missingSkCheck(`'playPoseSequence failed for ' + __skId`)} };
 return { success: true, action: 'play_pose_sequence', skeletonId: __skId, keys: ${seq.length} };`);
         }
         if (act === 'move_root') {
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.moveRoot(__skId, ${JSON.stringify(ao.keyframes || [])}, ${JSON.stringify(ao.options || {})});
+const __ok = R.moveRoot(__skId, ${jsLiteral(ao.keyframes || [])}, ${jsLiteral(ao.options || {})});
 if (!__ok) return { success: false, action: 'move_root', error: ${missingSkCheck(`'moveRoot failed (need non-empty keyframes [{t,x,y}])'`)} };
 return { success: true, action: 'move_root', skeletonId: __skId };`);
         }
@@ -9433,10 +9521,10 @@ return { success: true, action: 'move_root', skeletonId: __skId };`);
             }]
             : [];
           return rigBody(`const __skId = ${skExpr};
-const __res = R.renderLimbs(__skId, ${JSON.stringify(ao.style || ao.options || {})});
-if (__res && typeof window !== 'undefined') { window.__ppLimbs = window.__ppLimbs || {}; window.__ppLimbs[__res.skeletonId || __skId] = ${JSON.stringify(ao.style || ao.options || {})}; }
+const __res = R.renderLimbs(__skId, ${jsLiteral(ao.style || ao.options || {})});
+if (__res && typeof window !== 'undefined') { window.__ppLimbs = window.__ppLimbs || {}; window.__ppLimbs[__res.skeletonId || __skId] = ${jsLiteral(ao.style || ao.options || {})}; }
 if (!__res) return { success: false, action: 'render_limbs', error: ${missingSkCheck(`'renderLimbs failed for ' + __skId`)} };
-return Object.assign({ success: true, action: 'render_limbs', skeletonId: __skId, count: __res.count, sockets: __res.sockets }${rlWarnings.length ? `, { warnings: ${JSON.stringify(rlWarnings)} }` : ''});`);
+return Object.assign({ success: true, action: 'render_limbs', skeletonId: __skId, count: __res.count, sockets: __res.sockets }${rlWarnings.length ? `, { warnings: ${jsLiteral(rlWarnings)} }` : ''});`);
         }
         if (act === 'set_ground_plane') {
           const gpOpts = Object.assign(
@@ -9448,59 +9536,59 @@ return Object.assign({ success: true, action: 'render_limbs', skeletonId: __skId
           );
           const gy = ao.groundY === null ? null : (ao.groundY !== undefined ? Number(ao.groundY) : null);
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.setGroundPlane(__skId, ${JSON.stringify(gy)}, ${JSON.stringify(gpOpts)});
+const __ok = R.setGroundPlane(__skId, ${jsLiteral(gy)}, ${jsLiteral(gpOpts)});
 if (!__ok) return { success: false, action: 'set_ground_plane', error: ${missingSkCheck(`'setGroundPlane failed for ' + __skId`)} };
-return { success: true, action: 'set_ground_plane', skeletonId: __skId, groundY: ${JSON.stringify(gy)} };`);
+return { success: true, action: 'set_ground_plane', skeletonId: __skId, groundY: ${jsLiteral(gy)} };`);
         }
         if (act === 'plants_on') {
           return rigBody(`const __skId = ${skExpr};
 const __tId = ${targetItemExpr !== 'null' ? targetItemExpr : itemExpr};
-const __cId = R.plantsOn(__skId, ${JSON.stringify(String(ao.shinBoneId || ao.boneId || ''))}, __tId, ${JSON.stringify(ao.options || {})});
+const __cId = R.plantsOn(__skId, ${jsLiteral(String(ao.shinBoneId || ao.boneId || ''))}, __tId, ${jsLiteral(ao.options || {})});
 if (!__cId) return { success: false, action: 'plants_on', error: ${missingSkCheck(`'plantsOn failed'`)} };
 return { success: true, action: 'plants_on', skeletonId: __skId, chainId: __cId, targetItemId: __tId };`);
         }
         if (act === 'reaches_for') {
           return rigBody(`const __skId = ${skExpr};
 const __tId = ${targetItemExpr !== 'null' ? targetItemExpr : itemExpr};
-const __cId = R.reachesFor(__skId, ${JSON.stringify(String(ao.endBoneId || ao.boneId || ''))}, __tId, ${JSON.stringify(ao.options || {})});
+const __cId = R.reachesFor(__skId, ${jsLiteral(String(ao.endBoneId || ao.boneId || ''))}, __tId, ${jsLiteral(ao.options || {})});
 if (!__cId) return { success: false, action: 'reaches_for', error: ${missingSkCheck(`'reachesFor failed'`)} };
 return { success: true, action: 'reaches_for', skeletonId: __skId, chainId: __cId, targetItemId: __tId };`);
         }
         if (act === 'add_secondary_motion') {
           return rigBody(`const __skId = ${skExpr};
-const __res = R.addSecondaryMotion(__skId, ${JSON.stringify(ao.boneNames || ao.boneIds || [])}, ${JSON.stringify(ao.options || {})});
+const __res = R.addSecondaryMotion(__skId, ${jsLiteral(ao.boneNames || ao.boneIds || [])}, ${jsLiteral(ao.options || {})});
 if (!__res) return { success: false, action: 'add_secondary_motion', error: 'addSecondaryMotion failed (need >=2 valid bone names)' };
 return { success: true, action: 'add_secondary_motion', skeletonId: __skId };`);
         }
         if (act === 'save_pose') {
           return rigBody(`const __skId = ${skExpr};
-const __pId = R.savePose(__skId, ${JSON.stringify(ao.name ?? null)});
+const __pId = R.savePose(__skId, ${jsLiteral(ao.name ?? null)});
 if (!__pId) return { success: false, action: 'save_pose', error: 'savePose failed' };
 return { success: true, action: 'save_pose', skeletonId: __skId, poseId: __pId };`);
         }
         if (act === 'load_pose') {
-          return rigBody(`const __ok = R.loadPose(${JSON.stringify(String(ao.poseId || ''))});
+          return rigBody(`const __ok = R.loadPose(${jsLiteral(String(ao.poseId || ''))});
 if (!__ok) return { success: false, action: 'load_pose', error: 'loadPose failed' };
-return { success: true, action: 'load_pose', poseId: ${JSON.stringify(String(ao.poseId || ''))} };`);
+return { success: true, action: 'load_pose', poseId: ${jsLiteral(String(ao.poseId || ''))} };`);
         }
         if (act === 'save_shape_key') {
           return rigBody(`const __skId = ${skExpr};
-const __kId = R.saveShapeKey(__skId, ${JSON.stringify(ao.name ?? null)});
+const __kId = R.saveShapeKey(__skId, ${jsLiteral(ao.name ?? null)});
 if (!__kId) return { success: false, action: 'save_shape_key', error: 'saveShapeKey failed' };
 return { success: true, action: 'save_shape_key', skeletonId: __skId, shapeKeyId: __kId };`);
         }
         if (act === 'load_shape_key') {
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.loadShapeKey(__skId, ${JSON.stringify(String(ao.shapeKeyId || ''))}, ${Number(ao.weight ?? 1)});
+const __ok = R.loadShapeKey(__skId, ${jsLiteral(String(ao.shapeKeyId || ''))}, ${Number(ao.weight ?? 1)});
 if (!__ok) return { success: false, action: 'load_shape_key', error: 'loadShapeKey failed' };
 return { success: true, action: 'load_shape_key', skeletonId: __skId };`);
         }
         // auto_breath, auto_idle, auto_walk, auto_jump
         const autoFn = act === 'auto_breath' ? 'autoBreath' : act === 'auto_idle' ? 'autoIdle' : act === 'auto_walk' ? 'autoWalk' : 'autoJump';
         return rigBody(`const __skId = ${skExpr};
-const __res = R.${autoFn}(__skId, ${JSON.stringify(ao.options || {})});
-if (!__res) return { success: false, action: ${JSON.stringify(act)}, error: ${JSON.stringify(autoFn)} + ' failed for ' + __skId };
-return { success: true, action: ${JSON.stringify(act)}, skeletonId: __skId, result: __res };`);
+const __res = R.${autoFn}(__skId, ${jsLiteral(ao.options || {})});
+if (!__res) return { success: false, action: ${jsLiteral(act)}, error: ${jsLiteral(autoFn)} + ' failed for ' + __skId };
+return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: __res };`);
       }
 
       default:
@@ -9530,7 +9618,7 @@ return { success: true, action: ${JSON.stringify(act)}, skeletonId: __skId, resu
   if (!app.exportEngine || typeof app.exportEngine.readExport !== 'function') {
     return { ok: false, reason: 'app.exportEngine.readExport unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  return await app.exportEngine.readExport(${JSON.stringify(exportId)}, ${JSON.stringify(range)});
+  return await app.exportEngine.readExport(${jsLiteral(exportId)}, ${jsLiteral(range)});
 })();`.trim();
   }
 
@@ -9567,7 +9655,7 @@ return { success: true, action: ${JSON.stringify(act)}, skeletonId: __skId, resu
   if (!app.exportEngine || typeof app.exportEngine.releaseExport !== 'function') {
     return { ok: false, reason: 'app.exportEngine.releaseExport unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  return await app.exportEngine.releaseExport(${JSON.stringify(exportId)});
+  return await app.exportEngine.releaseExport(${jsLiteral(exportId)});
 })();`.trim();
   }
 
@@ -9625,7 +9713,7 @@ return { success: true, action: ${JSON.stringify(act)}, skeletonId: __skId, resu
   // A transparent WebM rides the store route too.
   const webmAlpha = format === 'webm' && transparent === true;
   if (webmAlpha) { videoEncodeOpts.transparent = true; if (alphaQuantizer !== undefined) videoEncodeOpts.alphaQuantizer = alphaQuantizer; }
-  const encodeOptsJs = Object.keys(videoEncodeOpts).length ? `, ...${JSON.stringify(videoEncodeOpts)}` : '';
+  const encodeOptsJs = Object.keys(videoEncodeOpts).length ? `, ...${jsLiteral(videoEncodeOpts)}` : '';
     const qualityLevel = quality || 'standard';
     let videoDuration = duration ?? 5;
 
@@ -9823,11 +9911,11 @@ ${fmt === 'scc' ? `  return { success: true, format: 'scc', sccCues: cues, cues:
   // compression (draft 15 / standard 30 / high 60), so "higher quality" also
   // doubled the frame count and the render time — a surprise the schema used
   // to hide because there was no way to ask for one without the other.
-  const settings = ${JSON.stringify(fps !== undefined ? { ...qualitySettings, fps } : qualitySettings)};
+  const settings = ${jsLiteral(fps !== undefined ? { ...qualitySettings, fps } : qualitySettings)};
 ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as a fallback for a
   // studio too old to report one. Named platforms emit a plain object literal
   // just below, so what they render stays readable in the code itself.
-  const __presetDims = ${JSON.stringify(scaled)};
+  const __presetDims = ${jsLiteral(scaled)};
   const __canvasDims = app.canvasSize || (app.view && app.view.viewSize) || null;
   const __even = (n) => Math.max(2, Math.round((n * ${scale !== undefined ? scale : 1}) / 2) * 2);
   // The 4K cap is on scale above 1 only, as it is for a named platform. Applied to every canvas-size export it would
@@ -9847,7 +9935,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   // from the preset's, the canvas aspect is kept and its SHORT edge takes the
   // preset's short edge: 4:5 on instagram is 1080x1350, a square canvas on
   // youtube is 1080x1080. The result says so in platformFit.
-  const __presetBox = ${JSON.stringify(scaled)};
+  const __presetBox = ${jsLiteral(scaled)};
   const __cv = app.canvasSize || (app.view && app.view.viewSize) || null;
   let dimensions = __presetBox;
   let __fit = null;
@@ -9985,7 +10073,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       // The studio runs the GIF budget rule over its size model when it is given the budget.
       maxBytes: ${maxBytes},` : ''}${motionBlur ? `
       // The estimate reports renders (frames x subframes) and renderCost.
-      motionBlur: ${JSON.stringify(motionBlur)},` : ''}
+      motionBlur: ${jsLiteral(motionBlur)},` : ''}
     });
     return {
       success: true,
@@ -10000,7 +10088,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       // this size (delivered as WebM, format_substituted) can end with a size and dimensions the estimate does not have.
       // A studio that ran one (est.budget, est.delivery) answered it: only what it did not run is listed.
       ...(function () {
-        const __nm = ${JSON.stringify(estimateLimits)}.filter(function (l) {
+        const __nm = ${jsLiteral(estimateLimits)}.filter(function (l) {
           if (/GIF budget/.test(l) && est && est.budget) return false;
           if (/^encoder support/.test(l) && est && est.delivery) return false;
           return true;
@@ -10194,7 +10282,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       case 'svg': {
         const __eeSvg = app.exportEngine;
         if (${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} && __eeSvg && typeof __eeSvg.exportSVGDocument === 'function') {
-          const svgDoc = await __eeSvg.exportSVGDocument(${JSON.stringify(svgOpts ?? {})});
+          const svgDoc = await __eeSvg.exportSVGDocument(${jsLiteral(svgOpts ?? {})});
           const parity = (svgDoc && (svgDoc.parity || svgDoc.parityReport)) || null;
           const svgMarkup = (svgDoc && typeof svgDoc.svg === 'string') ? svgDoc.svg : (typeof svgDoc === 'string' ? svgDoc : '');
           result = {
@@ -10218,7 +10306,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             mimeType: 'image/svg+xml',
             size: new Blob([svgString]).size,
             hasAnimations: svgString.includes('<animate') || svgString.includes('@keyframes'),
-            ...(${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} ? { ignoredOptions: ${JSON.stringify(Object.keys(svgOpts ?? {}).filter((k) => (svgOpts as Record<string, unknown>)[k] !== undefined))}, warning: 'This studio is older than these SVG options: they were not applied and the plain animated SVG was returned. Reload the studio page to get the live build.' } : {})
+            ...(${Boolean(svgOpts && (svgOpts.mode !== undefined || svgOpts.textToPath !== undefined || svgOpts.includeParityReport !== undefined || svgOpts.auditOnly !== undefined))} ? { ignoredOptions: ${jsLiteral(Object.keys(svgOpts ?? {}).filter((k) => (svgOpts as Record<string, unknown>)[k] !== undefined))}, warning: 'This studio is older than these SVG options: they were not applied and the plain animated SVG was returned. Reload the studio page to get the live build.' } : {})
           };
         }
         break;
@@ -10267,13 +10355,13 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           }
           result = { success: true, platform, format: 'png', data: regionUrl, mimeType: 'image/png',
             size: Math.round(String(regionUrl).length * 0.75), dimensions: { width: rw, height: rh },
-            region: ${JSON.stringify({ x: region.x, y: region.y, width: region.width, height: region.height })}${regionSrc!.cropped ? `,
+            region: ${jsLiteral({ x: region.x, y: region.y, width: region.width, height: region.height })}${regionSrc!.cropped ? `,
             // A DIFFERENT OUTPUT ASPECT IS A CROP. The studio grew the box to
             // the output's aspect instead, drawing content from outside the region and
             // black past the canvas edge. The server now trims the region about its
             // centre to the output's aspect, so the studio is only asked to scale.
-            croppedTo: ${JSON.stringify({ x: regionSrc!.x, y: regionSrc!.y, width: regionSrc!.width, height: regionSrc!.height })},
-            cropNote: ${JSON.stringify('the output aspect differs from the region\'s, so the region was cropped about its centre to fit (croppedTo); nothing outside the region is drawn.')}` : ''} };
+            croppedTo: ${jsLiteral({ x: regionSrc!.x, y: regionSrc!.y, width: regionSrc!.width, height: regionSrc!.height })},
+            cropNote: ${jsLiteral('the output aspect differs from the region\'s, so the region was cropped about its centre to fit (croppedTo); nothing outside the region is drawn.')}` : ''} };
           if (__excluded && __excluded.length) {
             result.excludedItems = __excluded;
             result.excludedNote = 'centred outside this region, so treated as belonging to a neighbouring region and left out of this image.';
@@ -10373,10 +10461,10 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         const __cw = __as.width, __ch = __as.height;
         let __cta = null;
         ${adOpts?.ctaItemId ? `{
-          const __ce = ${itemEntryJs(JSON.stringify(adOpts.ctaItemId))};
+          const __ce = ${itemEntryJs(jsLiteral(adOpts.ctaItemId))};
           const __cb = __ce && __ce.item && __ce.item.bounds;
           if (!__cb || !(__cb.width > 0) || !(__cw > 0)) {
-            result = { success: false, platform, format, error: ${JSON.stringify(`ad.ctaItemId "${adOpts.ctaItemId}" is not an item on the canvas with a size — nothing was exported. List items with pinepaper_get_items.`)} };
+            result = { success: false, platform, format, error: ${jsLiteral(`ad.ctaItemId "${adOpts.ctaItemId}" is not an item on the canvas with a size — nothing was exported. List items with pinepaper_get_items.`)} };
             break;
           }
           __cta = { left: __cb.x / __cw * 100, top: __cb.y / __ch * 100, width: __cb.width / __cw * 100, height: __cb.height / __ch * 100 };
@@ -10415,7 +10503,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         // loop rides in the BASE settings for a gif, so every route carries it:
         // the direct one below, and also camera framing and a studio without
         // _quickExportVideo, which build from these.
-        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${JSON.stringify(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : ''} };
+        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${jsLiteral(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : ''} };
 
         // THE EXPORT STORE. A long export cannot come back as one base64
         // string: base64 of a gigabyte is larger than the gigabyte, and it
@@ -10544,7 +10632,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           // it, so a GIF with loop set goes straight to videoExporter.export.
           // true = forever, false / 0 / 1 = once, n = n plays.
           const videoResult = __engineBudget ? await app.exportEngine._quickExportVideo('gif', Object.assign({}, baseVideoSettings, { maxBytes: ${maxBytes} }), false) : (format === 'gif' && app.exportEngine.videoExporter && typeof app.exportEngine.videoExporter.export === 'function')
-            ? { blob: await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', loop: ${JSON.stringify(gifLoop)} })) }
+            ? { blob: await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', loop: ${jsLiteral(gifLoop)} })) }
             : await app.exportEngine._quickExportVideo(format, baseVideoSettings, false);` : `const videoResult = __engineBudget ? await app.exportEngine._quickExportVideo('gif', Object.assign({}, baseVideoSettings, { maxBytes: ${maxBytes} }), false) : await app.exportEngine._quickExportVideo(format, baseVideoSettings, false);`}
           if (videoResult && videoResult.blob) {
             result = await deliver(videoResult.blob);
@@ -10596,7 +10684,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               // its settings without width / height, so a "smaller" retry
               // through it came out the same size.
               if (!app.exportEngine.videoExporter || typeof app.exportEngine.videoExporter.export !== 'function') break;
-              const again = await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', width: w, height: h }${gifLoop !== undefined ? `, { loop: ${JSON.stringify(gifLoop)} }` : ''}));
+              const again = await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', width: w, height: h }${gifLoop !== undefined ? `, { loop: ${jsLiteral(gifLoop)} }` : ''}));
               if (!again) break;
               const r2 = await deliver(again);
               const d2 = (await __gifDims(again)) || { width: w, height: h };
@@ -10612,7 +10700,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
               if (best.size <= ${maxBytes}) break;
               if (!(__f >= 5) || __f >= bestFps) continue;
               if (!app.exportEngine.videoExporter || typeof app.exportEngine.videoExporter.export !== 'function') break;
-              const again = await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', fps: __f, width: bestDims.width, height: bestDims.height }${gifLoop !== undefined ? `, { loop: ${JSON.stringify(gifLoop)} }` : ''}));
+              const again = await app.exportEngine.videoExporter.export(Object.assign({}, baseVideoSettings, { format: 'gif', fps: __f, width: bestDims.width, height: bestDims.height }${gifLoop !== undefined ? `, { loop: ${jsLiteral(gifLoop)} }` : ''}));
               if (!again) break;
               const r2 = await deliver(again);
               const d2 = (await __gifDims(again)) || { width: bestDims.width, height: bestDims.height };
@@ -10657,7 +10745,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             result = { success: false, platform, format: 'pdf', error: 'this studio cannot build a multi-page PDF (no PDF library loader or frame capture) — update PinePaper Studio.' }; break;
           }
           const all = SM.listScenes();
-          const wanted = ${JSON.stringify(pdfOpts.pages)};
+          const wanted = ${jsLiteral(pdfOpts.pages)};
           const sceneDimsOf = function(sc) {
             const d = sc && sc.dimensions;
             return d && typeof d.width === 'number' && typeof d.height === 'number' && d.width > 0 && d.height > 0
@@ -10853,7 +10941,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           }
           const pdfOut = await app.exportEngine.exportPDF({
             dpi: ${pdfOpts?.dpi ?? 'settings.dpi'},
-            download: false,${pdfOpts?.searchableText === false ? '\n            searchableText: false,' : ''}${pdfOpts?.paperFormat ? `\n            format: ${JSON.stringify(pdfOpts.paperFormat)},` : ''}${pdfOpts?.orientation ? `\n            orientation: ${JSON.stringify(pdfOpts.orientation)},` : ''}${pdfOpts?.bleed !== undefined ? `\n            includeBleed: ${pdfOpts.bleed > 0}, bleed: ${pdfOpts.bleed},` : ''}${pdfOpts?.trimMarks !== undefined ? `\n            trimMarks: ${pdfOpts.trimMarks},` : ''}${pdfOpts?.perScene !== undefined ? `\n            perScene: ${pdfOpts.perScene},` : ''}${pdfOpts?.vectorText !== undefined ? `\n            vectorText: ${pdfOpts.vectorText},` : ''}${pdfOpts?.embedFonts !== undefined ? `\n            embedFonts: ${pdfOpts.embedFonts},` : ''}${pdfOpts?.hyperlinks !== undefined ? `\n            hyperlinks: ${pdfOpts.hyperlinks},` : ''}${pdfOpts?.tagged !== undefined ? `\n            tagged: ${pdfOpts.tagged},` : ''}${pdfOpts?.pdfA !== undefined ? `\n            pdfA: ${pdfOpts.pdfA},` : ''}${pdfOpts?.metadata ? `\n            metadata: ${JSON.stringify(pdfOpts.metadata)},` : ''}${pdfOpts?.links ? `\n            links: ${JSON.stringify(pdfOpts.links)},` : ''}
+            download: false,${pdfOpts?.searchableText === false ? '\n            searchableText: false,' : ''}${pdfOpts?.paperFormat ? `\n            format: ${jsLiteral(pdfOpts.paperFormat)},` : ''}${pdfOpts?.orientation ? `\n            orientation: ${jsLiteral(pdfOpts.orientation)},` : ''}${pdfOpts?.bleed !== undefined ? `\n            includeBleed: ${pdfOpts.bleed > 0}, bleed: ${pdfOpts.bleed},` : ''}${pdfOpts?.trimMarks !== undefined ? `\n            trimMarks: ${pdfOpts.trimMarks},` : ''}${pdfOpts?.perScene !== undefined ? `\n            perScene: ${pdfOpts.perScene},` : ''}${pdfOpts?.vectorText !== undefined ? `\n            vectorText: ${pdfOpts.vectorText},` : ''}${pdfOpts?.embedFonts !== undefined ? `\n            embedFonts: ${pdfOpts.embedFonts},` : ''}${pdfOpts?.hyperlinks !== undefined ? `\n            hyperlinks: ${pdfOpts.hyperlinks},` : ''}${pdfOpts?.tagged !== undefined ? `\n            tagged: ${pdfOpts.tagged},` : ''}${pdfOpts?.pdfA !== undefined ? `\n            pdfA: ${pdfOpts.pdfA},` : ''}${pdfOpts?.metadata ? `\n            metadata: ${jsLiteral(pdfOpts.metadata)},` : ''}${pdfOpts?.links ? `\n            links: ${jsLiteral(pdfOpts.links)},` : ''}
           });
           const blob = asBlob(pdfOut);
           if (!blob) {
@@ -10878,7 +10966,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
             // an older studio draws no marks on a named sheet. Said unless the file's own record
             // says it drew them.
             ...((pdfOut && pdfOut.print && pdfOut.print.trimMarksDrawn) || (__pee.lastPdfReport && __pee.lastPdfReport.trimMarksDrawn) ? {} : {
-              warnings: [${JSON.stringify(`trimMarks were passed with paperFormat '${pdfOpts.paperFormat}', and this studio draws trim marks only with paperFormat 'custom' (the page is the canvas plus bleed), so this page has none. Any bleed was applied. For marks, pass paperFormat 'custom' on a canvas sized by a print preset (canvasPreset 'print-a4' etc., 300 dpi).`)}],
+              warnings: [${jsLiteral(`trimMarks were passed with paperFormat '${pdfOpts.paperFormat}', and this studio draws trim marks only with paperFormat 'custom' (the page is the canvas plus bleed), so this page has none. Any bleed was applied. For marks, pass paperFormat 'custom' on a canvas sized by a print preset (canvasPreset 'print-a4' etc., 300 dpi).`)}],
             }),` : ''}
           };
         } else {
@@ -11075,7 +11163,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   }` : ''}${layerCache !== undefined ? `
   // LAYER CACHE: said back as asked. A studio that predates the option ignores it and gives no record of it, so this is
   // the request, never a confirmation that the studio applied it.
-  if (result && result.success && (format === 'mp4' || format === 'webm')) result.layerCache = { requested: ${JSON.stringify(layerCache)}, note: 'requested; studio builds that predate layerCache ignore it and use their own default' };` : ''}${headroomDefaulted ? `
+  if (result && result.success && (format === 'mp4' || format === 'webm')) result.layerCache = { requested: ${jsLiteral(layerCache)}, note: 'requested; studio builds that predate layerCache ignore it and use their own default' };` : ''}${headroomDefaulted ? `
   // The applied value is the engine's own report where it gives one
   // (lastVideoReport.headroom), so the result and the report agree.
   if (result && result.success) result.broadcastHeadroom = { value: (__vr && typeof __vr.headroom === 'number') ? __vr.headroom : 12, defaulted: true, note: 'broadcast defaults to 12 luma codes of headroom, which keeps encoder ringing legal; pass broadcastHeadroom: 0 for the full range.' };` : ''}
@@ -11525,8 +11613,8 @@ ${(() => {
     return `
 // Create letter collage
 (function() {
-  const text = ${JSON.stringify(text)};
-  const options = ${JSON.stringify(options, null, 2)};
+  const text = ${jsLiteral(text)};
+  const options = ${jsLiteral(options, 2)};
 
   if (!app.createLetterCollage) {
     return { success: false, error: 'Letter collage feature not available' };
@@ -11572,8 +11660,8 @@ ${(() => {
     return `
 // Animate letter collage: ${oneLine(collageId)}
 (function() {
-  const collageId = ${JSON.stringify(collageId)};
-  const animationType = ${JSON.stringify(animationType)};
+  const collageId = ${jsLiteral(collageId)};
+  const animationType = ${jsLiteral(animationType)};
   const staggerDelay = ${staggerDelay};
   const animationSpeed = ${animationSpeed};
 
@@ -11653,9 +11741,9 @@ ${(() => {
     if (enableClick !== undefined) engineOptions.selectable = enableClick;
 
     const ignored = hoverStroke !== undefined ? ['hoverStroke'] : [];
-    const optionsStr = Object.keys(engineOptions).length > 0 ? JSON.stringify(engineOptions) : '{}';
+    const optionsStr = Object.keys(engineOptions).length > 0 ? jsLiteral(engineOptions) : '{}';
     const warn = ignored.length
-      ? `\n      conditional: ${JSON.stringify(ignored)},\n      note: 'hoverStroke needs a studio recent enough to read it; an older one ignores it and the hover outline stays the base stroke.',`
+      ? `\n      conditional: ${jsLiteral(ignored)},\n      note: 'hoverStroke needs a studio recent enough to read it; an older one ignores it and the hover outline stays the base stroke.',`
       : '';
 
     return `
@@ -11738,7 +11826,7 @@ ${(() => {
    */
   generateHighlightRegions(input: HighlightRegionsInput): string {
     const validated = HighlightRegionsInputSchema.parse(input);
-    const regionIds = JSON.stringify(validated.regionIds);
+    const regionIds = jsLiteral(validated.regionIds);
 
     // highlightRegions(ids, style) reads style.fill / .stroke / .strokeWidth.
     // fillColor / strokeColor are not read there (a highlight would come out
@@ -11761,7 +11849,7 @@ ${(() => {
         style[k] = v;
       }
     }
-    const optionsStr = JSON.stringify(style);
+    const optionsStr = jsLiteral(style);
 
     return `
 // Highlight map regions
@@ -11773,7 +11861,7 @@ ${(() => {
   try {${this.mapRegionReadbackJs()}
     if (!__features().length) return __noMap;
     const __style = ${optionsStr};
-    const __op = ${JSON.stringify(opacity)};
+    const __op = ${jsLiteral(opacity)};
     const __expected = {};
     const __unblended = [];
     if (__op !== null && typeof __style.fill === 'string') {
@@ -11816,7 +11904,7 @@ ${(() => {
           + (__r.notFound.length ? ' Not on this map: ' + __r.notFound.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' : '') };
     }
     // The colour asked for must be the colour drawn, checked on the readback.
-    const __want = ${JSON.stringify(style.fill ?? null)};
+    const __want = ${jsLiteral(style.fill ?? null)};
     if (__want) {
       const __exp = function (d) { return __expected[d.asked] || __want; };
       const __off = __r.done.filter(function (d) { return String(d.fill).toLowerCase() !== String(__exp(d)).toLowerCase(); });
@@ -11843,7 +11931,7 @@ ${(() => {
    */
   generateUnhighlightRegions(input: UnhighlightRegionsInput): string {
     const validated = UnhighlightRegionsInputSchema.parse(input);
-    const regionIds = validated.regionIds === 'all' ? "'all'" : JSON.stringify(validated.regionIds);
+    const regionIds = validated.regionIds === 'all' ? "'all'" : jsLiteral(validated.regionIds);
 
     return `
 // Unhighlight map regions
@@ -11867,7 +11955,7 @@ ${(() => {
    */
   generateApplyDataColors(input: ApplyDataColorsInput): string {
     const validated = ApplyDataColorsInputSchema.parse(input);
-    const dataStr = JSON.stringify(validated.data);
+    const dataStr = jsLiteral(validated.data);
 
     // THE ENGINE TAKES A COLOUR RAMP, NOT THE NAME OF ONE.
     //
@@ -11905,7 +11993,7 @@ ${(() => {
         engineOptions[k] = v;
       }
     }
-    const optionsStr = JSON.stringify(engineOptions);
+    const optionsStr = jsLiteral(engineOptions);
 
     return `
 // Apply choropleth data colors
@@ -11919,7 +12007,7 @@ ${(() => {
     const __legend = app.mapSystem.applyDataColors(${dataStr}, ${optionsStr});
     // READ BACK: the engine skips a key it cannot resolve with a
     // console warning, which production strips, so a misspelt key looked coloured.
-    const __r = __check(${JSON.stringify(Object.keys(validated.data))});
+    const __r = __check(${jsLiteral(Object.keys(validated.data))});
     if (!__r.done.length) {
       return { success: false, unmatched: __r.notFound,
         error: 'no region was coloured: none of the keys is on this map. Ids on this map include ' + __sampleIds() + '; names work too.' };
@@ -11960,7 +12048,7 @@ ${(() => {
   try {
     // addMarker(longitude, latitude, options): one object passed as the
     // longitude would project to NaN, and the engine returns null for it.
-    const __o = ${JSON.stringify(options)};
+    const __o = ${jsLiteral(options)};
     const marker = app.mapSystem.addMarker(__o.lon, __o.lat, __o);
     if (!marker) {
       return { success: false, error: 'no marker was added: [' + __o.lat + ', ' + __o.lon + '] (lat, lon) is outside the visible map, or no map is loaded.' };
@@ -11982,8 +12070,8 @@ ${(() => {
    */
   generateAddMapLabels(input: AddMapLabelsInput): string {
     const validated = AddMapLabelsInputSchema.parse(input);
-    const regionsStr = validated.regions ? JSON.stringify(validated.regions) : 'null';
-    const optionsStr = validated.options ? JSON.stringify(validated.options) : '{}';
+    const regionsStr = validated.regions ? jsLiteral(validated.regions) : 'null';
+    const optionsStr = validated.options ? jsLiteral(validated.options) : '{}';
 
     return `
 // Add map labels
@@ -12075,7 +12163,7 @@ ${(() => {
    */
   generateImportCustomMap(input: ImportCustomMapInput): string {
     const validated = ImportCustomMapInputSchema.parse(input);
-    const optionsStr = validated.options ? JSON.stringify(validated.options) : '{}';
+    const optionsStr = validated.options ? jsLiteral(validated.options) : '{}';
 
     if (validated.url) {
       return `
@@ -12106,7 +12194,7 @@ ${(() => {
   }
 
   try {
-    const result = await app.mapSystem.importCustomMap(${JSON.stringify(validated.geoJson)}, ${optionsStr});
+    const result = await app.mapSystem.importCustomMap(${jsLiteral(validated.geoJson)}, ${optionsStr});
     // A summary, not the engine's return: that carries the Paper group and
     // the region Map, which would serialise into a raw Paper.js dump.
     const __r = result && result.regions;
@@ -12168,7 +12256,7 @@ ${(() => {
    */
   generateAnimateMapRegions(input: AnimateMapRegionsInput): string {
     const validated = AnimateMapRegionsInputSchema.parse(input);
-    const regionsStr = JSON.stringify(validated.regions);
+    const regionsStr = jsLiteral(validated.regions);
 
     return `
 // Animate map regions with keyframes
@@ -12196,7 +12284,7 @@ ${(() => {
    */
   generateAnimateMapWave(input: AnimateMapWaveInput): string {
     const validated = AnimateMapWaveInputSchema.parse(input);
-    const colorsStr = validated.colors ? JSON.stringify(validated.colors) : '["#ef4444", "#fbbf24", "#22c55e", "#3b82f6"]';
+    const colorsStr = validated.colors ? jsLiteral(validated.colors) : '["#ef4444", "#fbbf24", "#22c55e", "#3b82f6"]';
 
     return `
 // Create wave animation across map regions
@@ -12226,7 +12314,7 @@ ${(() => {
    */
   generateStopMapAnimations(input: StopMapAnimationsInput): string {
     const validated = StopMapAnimationsInputSchema.parse(input);
-    const regionsStr = validated.regions ? JSON.stringify(validated.regions) : 'null';
+    const regionsStr = validated.regions ? jsLiteral(validated.regions) : 'null';
 
     return `
 // Stop map region animations
@@ -12334,7 +12422,7 @@ ${(() => {
    */
   generateSelectMapRegions(input: SelectMapRegionsInput): string {
     const validated = SelectMapRegionsInputSchema.parse(input);
-    const regionIds = JSON.stringify(validated.regionIds);
+    const regionIds = jsLiteral(validated.regionIds);
 
     return `
 // Select map regions
@@ -12358,7 +12446,7 @@ ${(() => {
    */
   generateDeselectMapRegions(input: DeselectMapRegionsInput): string {
     const validated = DeselectMapRegionsInputSchema.parse(input);
-    const regionIds = validated.regionIds ? JSON.stringify(validated.regionIds) : 'null';
+    const regionIds = validated.regionIds ? jsLiteral(validated.regionIds) : 'null';
 
     return `
 // Deselect map regions
@@ -12415,7 +12503,7 @@ ${(() => {
    */
   generateGlobeEnable(input: GlobeEnableInput): string {
     const validated = GlobeEnableInputSchema.parse(input);
-    const optionsStr = JSON.stringify(validated);
+    const optionsStr = jsLiteral(validated);
 
     return `
 // Enable globe mode
@@ -12469,7 +12557,7 @@ ${(() => {
    */
   generateGlobeSpin(input: GlobeSpinInput): string {
     const validated = GlobeSpinInputSchema.parse(input);
-    const optionsStr = JSON.stringify(validated);
+    const optionsStr = jsLiteral(validated);
 
     return `
 // Spin globe continuously
@@ -12496,7 +12584,7 @@ ${(() => {
    */
   generateWorldTour(input: WorldTourInput): string {
     const validated = WorldTourInputSchema.parse(input);
-    const optionsStr = JSON.stringify(validated);
+    const optionsStr = jsLiteral(validated);
 
     return `
 // World tour across regions / coordinates
@@ -12523,7 +12611,7 @@ ${(() => {
    */
   generateStopWorldTour(input: StopWorldTourInput): string {
     const validated = StopWorldTourInputSchema.parse(input);
-    const idArg = validated.id !== undefined ? JSON.stringify(validated.id) : '';
+    const idArg = validated.id !== undefined ? jsLiteral(validated.id) : '';
 
     return `
 // Stop world tour
@@ -12551,7 +12639,7 @@ ${(() => {
   generatePinToGlobe(input: PinToGlobeInput): string {
     const validated = PinToGlobeInputSchema.parse(input);
     const itemId = validated.itemId;
-    const opts = JSON.stringify({ hideOnFarSide: validated.hideOnFarSide });
+    const opts = jsLiteral({ hideOnFarSide: validated.hideOnFarSide });
 
     return `
 // Pin item to globe coordinate
@@ -12563,7 +12651,7 @@ ${(() => {
     return { success: false, error: 'pinItemToGlobe unavailable on this build (update the canvas)' };
   }
 
-  const item = (app.getItemById && app.getItemById(${JSON.stringify(itemId)})) || (app.itemRegistry && app.itemRegistry.get && app.itemRegistry.get(${JSON.stringify(itemId)}) && (app.itemRegistry.get(${JSON.stringify(itemId)}).item || app.itemRegistry.get(${JSON.stringify(itemId)})));
+  const item = (app.getItemById && app.getItemById(${jsLiteral(itemId)})) || (app.itemRegistry && app.itemRegistry.get && app.itemRegistry.get(${jsLiteral(itemId)}) && (app.itemRegistry.get(${jsLiteral(itemId)}).item || app.itemRegistry.get(${jsLiteral(itemId)})));
   if (!item) {
     return { success: false, error: 'Item ' + ${jsLiteral(itemId)} + ' not found' };
   }
@@ -12585,7 +12673,7 @@ ${(() => {
     const validated = TourItemInputSchema.parse(input);
     const itemId = validated.itemId;
     const { itemId: _omit, regions, coords, ...rest } = validated;
-    const optsStr = JSON.stringify(rest);
+    const optsStr = jsLiteral(rest);
 
     return `
 // Tour item along regions / coordinates
@@ -12594,7 +12682,7 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  const item = (app.getItemById && app.getItemById(${JSON.stringify(itemId)})) || (app.itemRegistry && app.itemRegistry.get && app.itemRegistry.get(${JSON.stringify(itemId)}) && (app.itemRegistry.get(${JSON.stringify(itemId)}).item || app.itemRegistry.get(${JSON.stringify(itemId)})));
+  const item = (app.getItemById && app.getItemById(${jsLiteral(itemId)})) || (app.itemRegistry && app.itemRegistry.get && app.itemRegistry.get(${jsLiteral(itemId)}) && (app.itemRegistry.get(${jsLiteral(itemId)}).item || app.itemRegistry.get(${jsLiteral(itemId)})));
   if (!item) {
     return { success: false, error: 'Item ' + ${jsLiteral(itemId)} + ' not found' };
   }
@@ -12602,9 +12690,9 @@ ${(() => {
   try {
     ${regions
       ? `if (typeof app.mapSystem.tourRegions !== 'function') { return { success: false, error: 'tourRegions unavailable on this build (update the canvas)' }; }
-    const tourId = app.mapSystem.tourRegions(item, ${JSON.stringify(regions)}, ${optsStr});`
+    const tourId = app.mapSystem.tourRegions(item, ${jsLiteral(regions)}, ${optsStr});`
       : `if (typeof app.mapSystem.tourItemAlongCoords !== 'function') { return { success: false, error: 'tourItemAlongCoords unavailable on this build (update the canvas)' }; }
-    const tourId = app.mapSystem.tourItemAlongCoords(item, ${JSON.stringify(coords || [])}, ${optsStr});`}
+    const tourId = app.mapSystem.tourItemAlongCoords(item, ${jsLiteral(coords || [])}, ${optsStr});`}
     return { success: true, tourId: tourId || null };
   } catch (error) {
     return { success: false, error: error.message };
@@ -12643,7 +12731,7 @@ ${(() => {
 // Place a UI onto a screen in a photo
 (async function() {
   if (typeof app.placeOnSurface !== 'function') { return { success: false, error: 'app.placeOnSurface unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.placeOnSurface(${JSON.stringify(photoId)}, ${JSON.stringify(sourceId)}, ${JSON.stringify(opts)});
+  const r = await app.placeOnSurface(${jsLiteral(photoId)}, ${jsLiteral(sourceId)}, ${jsLiteral(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the UI could not be placed' }; }
   return { success: true, photoId: r.id, slot: r.slot, quad: r.quad, detected: r.detected || null,
     key: r.key, matteCoverage: r.matteCoverage, ...(r.lostSlots && r.lostSlots.length ? { lostSlots: r.lostSlots } : {}) };
@@ -12879,7 +12967,7 @@ ${(() => {
       includeMetadata: ${includeMetadata},
       selectedOnly: ${selectedOnly},
       download: ${download},
-      filename: ${JSON.stringify(filename)}
+      filename: ${jsLiteral(filename)}
     });
     return result;
   } catch (error) {
@@ -12911,7 +12999,7 @@ ${(() => {
     // downloadOriginalGeoJSON(filename) hands it to the browser.
     // exportOriginalGeoJSON has never existed.
     const result = ${download}
-      ? app.mapSystem.downloadOriginalGeoJSON(${JSON.stringify(filename)})
+      ? app.mapSystem.downloadOriginalGeoJSON(${jsLiteral(filename)})
       : app.mapSystem.getOriginalGeoJSON();
     if (result === null || result === undefined) {
       return { success: false, error: 'no map is loaded, so there is no source GeoJSON to return' };
@@ -12953,8 +13041,8 @@ ${(() => {
     itemType: string;
     properties?: Record<string, unknown>;
   }): string {
-    const itemJsonStr = JSON.stringify(input.itemJson);
-    const propertiesStr = input.properties ? JSON.stringify(input.properties) : '{}';
+    const itemJsonStr = jsLiteral(input.itemJson);
+    const propertiesStr = input.properties ? jsLiteral(input.properties) : '{}';
 
     return `
 // Register Paper.js item
@@ -12973,13 +13061,14 @@ ${(() => {
     // REGISTER THROUGH THE ENGINE. The registry has no set(), and an id
     // invented here could collide. The registry's own register() mints the id, never steals a live one, treats
     // re-registration as an update, and returns the id it assigned.
-    // importJSON already put the item in the active layer.
+    // importJSON put the item in the active layer, which no picture is made from: it was listed and never seen, nor saved.
+    if (app.textItemGroup && item.parent !== app.textItemGroup) app.textItemGroup.addChild(item);
     if (!app.itemRegistry || typeof app.itemRegistry.register !== 'function') {
       try { item.remove(); } catch (e) {}
       return { success: false, error: 'app.itemRegistry.register unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
     }
     const customProps = ${propertiesStr};
-    const itemId = app.itemRegistry.register(item, ${JSON.stringify(input.itemType)}, customProps, 'import');
+    const itemId = app.itemRegistry.register(item, ${jsLiteral(input.itemType)}, customProps, 'import');
     if (!itemId) {
       try { item.remove(); } catch (e) {}
       return { success: false, error: 'the registry refused the item' };
@@ -12989,7 +13078,7 @@ ${(() => {
     return {
       success: true,
       itemId: itemId,
-      type: ${JSON.stringify(input.itemType)},
+      type: ${jsLiteral(input.itemType)},
       position: item.position ? { x: item.position.x, y: item.position.y } : null,
       bounds: item.bounds ? {
         x: item.bounds.x,
@@ -13011,8 +13100,8 @@ ${(() => {
 
   generateRegisterCustomRelation(input: RegisterCustomRelationInput): string {
     const validated = RegisterCustomRelationInputSchema.parse(input);
-    const paramsStr = validated.params ? JSON.stringify(validated.params) : '{}';
-    const templatesStr = validated.templates ? JSON.stringify(validated.templates) : '[]';
+    const paramsStr = validated.params ? jsLiteral(validated.params) : '{}';
+    const templatesStr = validated.templates ? jsLiteral(validated.templates) : '[]';
     const wrapFnBody = (src: string, args: string): string => {
       const trimmed = src.trim();
       if (/^(?:async\s+)?function(?:\s+[\w$]+)?\s*\(/.test(trimmed) || /^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(trimmed)) {
@@ -13028,7 +13117,7 @@ ${(() => {
 (function() {
   try {
     app.registerRelationRule(${jsLiteral(validated.name)}, {
-      description: ${JSON.stringify(validated.description || '')},
+      description: ${jsLiteral(validated.description || '')},
       params: ${paramsStr},
       compute: (ctx) => {
         const { fromPosition, toPosition, params, delta, time } = ctx;
@@ -13118,9 +13207,9 @@ ${(() => {
 
   generateApplyAnimatedMask(input: ApplyAnimatedMaskInput): string {
     const validated = ApplyAnimatedMaskInputSchema.parse(input);
-    const optionsStr = validated.options ? JSON.stringify(validated.options) : '{}';
-    const keyframesStr = validated.keyframes ? JSON.stringify(validated.keyframes) : 'null';
-    const maskOptionsStr = validated.maskOptions ? JSON.stringify(validated.maskOptions) : '{}';
+    const optionsStr = validated.options ? jsLiteral(validated.options) : '{}';
+    const keyframesStr = validated.keyframes ? jsLiteral(validated.keyframes) : 'null';
+    const maskOptionsStr = validated.maskOptions ? jsLiteral(validated.maskOptions) : '{}';
 
     const preset = validated.preset || validated.maskType || 'wipeLeft';
 
@@ -13136,7 +13225,7 @@ ${(() => {
       : 'rectangle';
     // An easing name the studio lacks is refused before the item is masked (the schema's list can be ahead of an
     // older studio's table).
-    const maskEasingCheck = missingEasingsJs([...(validated.keyframes ?? []), { easing: validated.options?.easing }], `, itemId: ${JSON.stringify(validated.itemId)}`);
+    const maskEasingCheck = missingEasingsJs([...(validated.keyframes ?? []), { easing: validated.options?.easing }], `, itemId: ${jsLiteral(validated.itemId)}`);
     // Per-preset options. Custom keyframes are an animated-mask extension —
     // when supplied, fall through to maskingSystem.applyCustomMask instead.
     return `
@@ -13180,8 +13269,8 @@ ${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw
 
   generateApplyCustomMask(input: ApplyCustomMaskInput): string {
     const validated = ApplyCustomMaskInputSchema.parse(input);
-    const keyframesStr = JSON.stringify(validated.keyframes);
-    const maskOptionsStr = validated.maskOptions ? JSON.stringify(validated.maskOptions) : '{}';
+    const keyframesStr = jsLiteral(validated.keyframes);
+    const maskOptionsStr = validated.maskOptions ? jsLiteral(validated.maskOptions) : '{}';
 
     return `
 // Apply custom mask to ${oneLine(validated.itemId)}
@@ -13192,7 +13281,7 @@ ${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw
   const item = app.getItemById(${jsLiteral(validated.itemId)});
   if (!item) return { success: false, error: 'Item not found: ' + ${jsLiteral(validated.itemId)} };
 
-${missingEasingsJs(validated.keyframes, `, itemId: ${JSON.stringify(validated.itemId)}`)}
+${missingEasingsJs(validated.keyframes, `, itemId: ${jsLiteral(validated.itemId)}`)}
   try {
     const maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(validated.maskType)}, ${keyframesStr}, ${maskOptionsStr});
 ${maskKeyWarningsJs(validated.keyframes)}
@@ -13245,12 +13334,12 @@ ${maskKeyWarningsJs(validated.keyframes)}
    */
   generateListItemAnimatableProperties(itemId: string): string {
     return `
-// Animatable properties of ${JSON.stringify(itemId)}
+// Animatable properties of ${jsLiteral(itemId)}
 (function() {
   if (typeof app.listAnimatableProperties !== 'function') {
     return { success: false, error: 'app.listAnimatableProperties unavailable — update the studio. The keyframe tool lists the properties it accepts in its own description meanwhile.' };
   }
-  const item = app.getItemById(${JSON.stringify(itemId)});
+  const item = app.getItemById(${jsLiteral(itemId)});
   if (!item) { return { success: false, error: 'no item ' + ${jsLiteral(itemId)} }; }
   const r = app.listAnimatableProperties(item);
   return { success: true, ...r };
@@ -13306,8 +13395,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
     return `
 // Get available easing functions
 (function() {
-  const fallback = ${JSON.stringify(KEYFRAME_EASINGS)};
-  const descriptions = ${JSON.stringify(EASING_DESCRIPTIONS)};
+  const fallback = ${jsLiteral(KEYFRAME_EASINGS)};
+  const descriptions = ${jsLiteral(EASING_DESCRIPTIONS)};
   let live = null;
   try {
     const r = typeof app !== 'undefined' && app && typeof app.listAnimatableProperties === 'function'
@@ -13331,7 +13420,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
   return {
     // From the enum the mask tools validate against, so nothing listed here
     // is refused by them.
-    maskTypes: ${JSON.stringify(MaskTypeSchema.options)}
+    maskTypes: ${jsLiteral(MaskTypeSchema.options)}
   };
 })();
 `.trim();
@@ -13342,7 +13431,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
 // Get available mask animation presets
 (function() {
   return {
-    animations: ${JSON.stringify(MaskPresetSchema.options)}
+    animations: ${jsLiteral(MaskPresetSchema.options)}
   };
 })();
 `.trim();
@@ -13392,7 +13481,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
   }
   // AN UNKNOWN ID IS AN ERROR, NOT A SUCCESS. loadTemplate on an id that does
   // not exist changes nothing. The nearest real ids are offered.
-  const __tid = ${JSON.stringify(templateId)};
+  const __tid = ${jsLiteral(templateId)};
   // The built-in catalogue loads LAZILY: on a fresh page getAllTemplates() is
   // [] until it does, which made every id look unknown. Load it first, as
   // loadTemplate itself does, and count the cloud templates it falls back to.
@@ -13666,8 +13755,8 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
 (async function() {
   ${guard}
   try {
-    const result = await app.sceneManager.saveCurrentAsScene(${JSON.stringify(input.name || 'Untitled Scene')});
-    return { success: true, action: 'save', sceneId: result?.id || result, name: ${JSON.stringify(input.name || 'Untitled Scene')} };
+    const result = await app.sceneManager.saveCurrentAsScene(${jsLiteral(input.name || 'Untitled Scene')});
+    return { success: true, action: 'save', sceneId: result?.id || result, name: ${jsLiteral(input.name || 'Untitled Scene')} };
   } catch (e) {
     return { error: 'Failed to save scene: ' + e.message };
   }
@@ -13775,7 +13864,7 @@ ${savedScenesJs('info', [input.sceneId])}
 (function() {
   ${guard}
   try {
-    const json = ${JSON.stringify(input.scenesJson)};
+    const json = ${jsLiteral(input.scenesJson)};
     app.sceneManager.importScenes(json${input.merge !== undefined ? `, { merge: ${input.merge} }` : ''});
     return { success: true, action: 'import'${input.merge !== undefined ? `, merge: ${input.merge}` : ''} };
   } catch (e) {
@@ -13798,9 +13887,9 @@ ${savedScenesJs('info', [input.sceneId])}
         if (input.loop !== undefined) opts.push(`loop: ${input.loop}`);
         if (input.autoPlay !== undefined) opts.push(`autoPlay: ${input.autoPlay}`);
         if (input.defaultDuration !== undefined) opts.push(`defaultDuration: ${input.defaultDuration * 1000}`);
-        if (input.defaultTransition !== undefined) opts.push(`defaultTransition: ${JSON.stringify(input.defaultTransition)}`);
+        if (input.defaultTransition !== undefined) opts.push(`defaultTransition: ${jsLiteral(input.defaultTransition)}`);
         if (input.transitionDuration !== undefined) opts.push(`transitionDuration: ${input.transitionDuration * 1000}`);
-        if (input.cutSound !== undefined) opts.push(`cutSound: ${JSON.stringify(input.cutSound)}`);
+        if (input.cutSound !== undefined) opts.push(`cutSound: ${jsLiteral(input.cutSound)}`);
         const optsStr = opts.length > 0 ? `, { ${opts.join(', ')} }` : '';
         return `
 // Create scene chain for sequential playback
@@ -13908,7 +13997,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 
   generateSceneGraph(input: SceneGraphInput): string {
     const validated = SceneGraphInputSchema.parse(input);
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
 
     if (validated.action === 'validate') {
       return `
@@ -13969,7 +14058,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 
   generateSequence(input: SequenceInput): string {
     const validated = SequenceInputSchema.parse(input);
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
 
     if (validated.action === 'list_forms') {
       return `
@@ -14033,7 +14122,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
    */
   generatePattern(input: PatternInput): string {
     const v = PatternInputSchema.parse(input);
-    const S = (x: unknown) => JSON.stringify(x);
+    const S = (x: unknown) => jsLiteral(x);
     const need = (fn: string) => `if (typeof app.${fn} !== 'function') return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs pattern support (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     const idNeeded = v.action !== 'list' && !v.id ? `return { success: false, error: '${v.action} needs the pattern id' };` : '';
     // A member nobody answers to is said, as the manual promises; and a ring or an orbit without a centre turns around the middle of
@@ -14082,12 +14171,12 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
       case 'remove':
         body = `${need('removePattern')}
   const had = app.removePattern(${S(v.id)});
-  return had ? { success: true, removed: ${S(v.id)} } : { success: false, error: 'no pattern ' + ${S(JSON.stringify(v.id ?? ''))} };`;
+  return had ? { success: true, removed: ${S(v.id)} } : { success: false, error: 'no pattern ' + ${S(jsLiteral(v.id ?? ''))} };`;
         break;
       case 'get':
         body = `${need('getPattern')}
   const p = app.getPattern(${S(v.id)});
-  return p ? Object.assign({ success: true }, p) : { success: false, error: 'no pattern ' + ${S(JSON.stringify(v.id ?? ''))} };`;
+  return p ? Object.assign({ success: true }, p) : { success: false, error: 'no pattern ' + ${S(jsLiteral(v.id ?? ''))} };`;
         break;
       default:
         body = `${need('listPatterns')}
@@ -14102,7 +14191,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 
   generateStagger(input: StaggerInput): string {
     const validated = StaggerInputSchema.parse(input);
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
 
     if (validated.action === 'list_origins') {
       return `
@@ -14184,7 +14273,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
 
   generateFlip(input: FlipInput): string {
     const validated = FlipInputSchema.parse(input);
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
 
     if (validated.action === 'record') {
       return `
@@ -14365,7 +14454,7 @@ ${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_se
 (function() {
   const b = (typeof window !== 'undefined' && window.__ppActiveBrand) || null;
   ${input.action === 'clear' ? 'if (typeof window !== "undefined") window.__ppActiveBrand = null;' : ''}
-  return { success: true, action: ${JSON.stringify(input.action)}, ${input.action === 'clear' ? 'cleared: !!b' : 'brand: b'} };
+  return { success: true, action: ${jsLiteral(input.action)}, ${input.action === 'clear' ? 'cleared: !!b' : 'brand: b'} };
 })();`.trim();
     }
     if (input.action === 'set') {
@@ -14375,15 +14464,15 @@ ${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_se
 (async function() {
   const out = await ${applied.replace(/^\/\/[^\n]*\n/, '').replace(/;\s*$/, '')};
   if (out && (out.success === false || out.ok === false)) return out;
-  if (typeof window !== 'undefined') window.__ppActiveBrand = ${JSON.stringify(input.kit)};
+  if (typeof window !== 'undefined') window.__ppActiveBrand = ${jsLiteral(input.kit)};
   return Object.assign({}, out, { success: true, action: 'set', active: true,
     note: 'new shapes take colors.primary and new text colors.text with the heading (32 px and up) or body font, wherever the call names none; noBrand: true opts an item out. The active brand lives with this studio session: set it again after a reload.',
     inADrawing: 'a pinepaper_draw drawing reads it as brand: brand.colors.primary, secondary, accent, background, text; brand.fonts.heading, body; brand.name. Its fonts are used where the drawing tool lists them or this computer has them.' });
 })();`.trim();
     }
-    const opts = JSON.stringify({ ...(input.selectionOnly ? { selectionOnly: true } : {}) });
+    const opts = jsLiteral({ ...(input.selectionOnly ? { selectionOnly: true } : {}) });
     const method = input.action === 'plan' ? 'planBrandKit' : 'applyBrandKit';
-    const facade = this._facadeCall(method, `${JSON.stringify(input.kit)}, ${opts}`,
+    const facade = this._facadeCall(method, `${jsLiteral(input.kit)}, ${opts}`,
       `Brand kit: ${input.action}`);
     // A KIT'S FONTS ARE LOADED BEFORE IT RESTYLES TEXT — the same fallback as
     // create_item (see emitEnsureFont): otherwise a kit naming Anton would have
@@ -14405,7 +14494,7 @@ ${loads}
   }
 
   generateComponent(input: ComponentInput): string {
-    const ids = JSON.stringify(input.itemIds || []);
+    const ids = jsLiteral(input.itemIds || []);
     switch (input.action) {
       case 'define': {
         const defineOpts = {
@@ -14425,7 +14514,7 @@ ${loads}
 ${input.props || input.variants || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
 ` : ''}  const items = ${ids}.map((id) => app.itemRegistry.get(id)?.item).filter(Boolean);
   if (!items.length) return { success: false, error: 'no live items for the given ids' };
-  const r = app.defineComponent(items, ${JSON.stringify(defineOpts)});
+  const r = app.defineComponent(items, ${jsLiteral(defineOpts)});
   return { success: r.ok !== false, ...r };
 })();`.trim();
       }
@@ -14475,8 +14564,8 @@ ${input.props || input.variants || input.slots ? `  if (typeof app.setComponentP
   if (typeof app.instantiateComponent !== 'function') return { success: false, error: 'app.instantiateComponent() unavailable — update PinePaper Studio.' };
 ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
 ` : ''}  ${COMPONENT_UNKNOWN_NAMES_JS}
-  const __unknown = __componentUnknown(${JSON.stringify(input.componentId || '')}, ${JSON.stringify(input.props ? Object.keys(input.props) : [])}, ${JSON.stringify(input.variant ?? null)});
-  const r = app.instantiateComponent(${JSON.stringify(input.componentId || '')}, ${JSON.stringify(instOpts)});
+  const __unknown = __componentUnknown(${jsLiteral(input.componentId || '')}, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)});
+  const r = app.instantiateComponent(${jsLiteral(input.componentId || '')}, ${jsLiteral(instOpts)});
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the component was not placed' };
   const parts = [];
   const walk = function(n) { if (!n) return; if (n.data && n.data.componentKey) parts.push(Object.assign({ key: n.data.componentKey, type: n.className }, typeof n.content === 'string' ? { content: n.content } : {}, n.name ? { name: n.name } : {})); (n.children || []).forEach(walk); };
@@ -14491,33 +14580,33 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
       }
       case 'set_override':
         return this._facadeCall('setComponentOverride',
-          `${JSON.stringify(input.instanceId || '')}, ${JSON.stringify(input.componentKey || '')}, ${JSON.stringify(input.prop || '')}, ${JSON.stringify(input.value ?? null)}`,
+          `${jsLiteral(input.instanceId || '')}, ${jsLiteral(input.componentKey || '')}, ${jsLiteral(input.prop || '')}, ${jsLiteral(input.value ?? null)}`,
           'Component: set override');
       case 'set_props': {
         const args = [
-          JSON.stringify(input.instanceId || ''),
-          JSON.stringify(input.props || {}),
-          ...(input.variant !== undefined ? [JSON.stringify(input.variant)] : []),
+          jsLiteral(input.instanceId || ''),
+          jsLiteral(input.props || {}),
+          ...(input.variant !== undefined ? [jsLiteral(input.variant)] : []),
         ].join(', ');
         return `
 // Component: set props
 (function() {
   if (typeof app.setComponentProps !== 'function') return { success: false, error: 'set_props needs a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio).' };
   ${COMPONENT_UNKNOWN_NAMES_JS}
-  const __e = ${itemEntryJs(JSON.stringify(input.instanceId || ''))};
+  const __e = ${itemEntryJs(jsLiteral(input.instanceId || ''))};
   const __cid = __e && __e.item && __e.item.data ? __e.item.data.componentId : null;
-  const __unknown = __cid ? __componentUnknown(__cid, ${JSON.stringify(input.props ? Object.keys(input.props) : [])}, ${JSON.stringify(input.variant ?? null)}) : null;
+  const __unknown = __cid ? __componentUnknown(__cid, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)}) : null;
   const r = app.setComponentProps(${args});
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the props were not set' };
   return Object.assign({ success: true }, __unknown ? { warning: __unknown } : {});
 })();`.trim();
       }
       case 'sync':
-        return this._facadeCall('syncComponent', JSON.stringify(input.componentId || ''), 'Component: sync');
+        return this._facadeCall('syncComponent', jsLiteral(input.componentId || ''), 'Component: sync');
       case 'update_from_instance':
-        return this._facadeCall('updateComponentFromInstance', JSON.stringify(input.instanceId || ''), 'Component: update from instance');
+        return this._facadeCall('updateComponentFromInstance', jsLiteral(input.instanceId || ''), 'Component: update from instance');
       case 'detach':
-        return this._facadeCall('detachComponentInstance', JSON.stringify(input.instanceId || ''), 'Component: detach');
+        return this._facadeCall('detachComponentInstance', jsLiteral(input.instanceId || ''), 'Component: detach');
     }
   }
 
@@ -14527,13 +14616,13 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         return this._facadeCall('listArtboardPresets', '', 'Artboard: list presets');
       case 'set': {
         const target = input.preset
-          ? JSON.stringify(input.preset)
-          : JSON.stringify({ width: input.width, height: input.height });
+          ? jsLiteral(input.preset)
+          : jsLiteral({ width: input.width, height: input.height });
         return this._facadeCall('setArtboard', target, 'Artboard: set');
       }
       case 'set_constraints':
         return this._facadeCall('setItemConstraints',
-          `${JSON.stringify(input.itemId || '')}, ${JSON.stringify({
+          `${jsLiteral(input.itemId || '')}, ${jsLiteral({
             ...(input.horizontal ? { horizontal: input.horizontal } : {}),
             ...(input.vertical ? { vertical: input.vertical } : {}),
           })}`, 'Artboard: set constraints');
@@ -14552,15 +14641,15 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
           ...(input.time !== undefined ? { time: input.time } : {}),
         })}${input.itemId ? ', { itemId: __n.ids[0] }' : ''})`, 'Comment: add', input.itemId ? namedItemsJs(jsLiteral(input.itemId)) : '');
       case 'list':
-        return this._facadeCall('listComments', JSON.stringify({
+        return this._facadeCall('listComments', jsLiteral({
           ...(input.time !== undefined ? { time: input.time } : {}),
           ...(input.includeResolved ? { includeResolved: true } : {}),
         }), 'Comment: list');
       case 'resolve':
         return this._facadeCall('resolveComment',
-          `${JSON.stringify(input.id || '')}, ${input.resolved === false ? 'false' : 'true'}`, 'Comment: resolve');
+          `${jsLiteral(input.id || '')}, ${input.resolved === false ? 'false' : 'true'}`, 'Comment: resolve');
       case 'delete':
-        return this._facadeCall('deleteComment', JSON.stringify(input.id || ''), 'Comment: delete');
+        return this._facadeCall('deleteComment', jsLiteral(input.id || ''), 'Comment: delete');
     }
   }
 
@@ -14610,7 +14699,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         return this._facadeCall('listStyles', '', 'Compose: list styles');
       case 'set_treatment':
         return this._facadeCall('setCollageTreatment',
-          `${JSON.stringify(input.rootId || '')}, ${JSON.stringify(input.treatment || '')}, ${JSON.stringify({ ...(input.loop ? { loop: true } : {}) })}`,
+          `${jsLiteral(input.rootId || '')}, ${jsLiteral(input.treatment || '')}, ${jsLiteral({ ...(input.loop ? { loop: true } : {}) })}`,
           'Compose: set treatment');
       case 'apply':
       default:
@@ -14621,7 +14710,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         // happened to name. A capability gap reads as model bias from outside.
         {
           const apply = this._facadeCall('composeCollage',
-          `${JSON.stringify(input.pattern || '')}, ${JSON.stringify(input.itemIds || [])}, ${JSON.stringify({
+          `${jsLiteral(input.pattern || '')}, ${jsLiteral(input.itemIds || [])}, ${jsLiteral({
             ...(input.treatment ? { treatment: input.treatment } : {}),
             ...(input.applyCamera === false ? { applyCamera: false } : {}),
             ...(input.loop ? { loop: true } : {}),
@@ -14651,8 +14740,8 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 (async function() {
   if (typeof app.listReveals === 'function') {
     const __keys = (app.listReveals() || []).map(function (r) { return r && r.key; });
-    if (__keys.length && __keys.indexOf(${JSON.stringify(input.reveal)}) === -1) {
-      return { success: false, error: 'unknown reveal ' + ${JSON.stringify(JSON.stringify(input.reveal))} + ' — known: ' + __keys.join(', ') + '. Nothing was changed.' };
+    if (__keys.length && __keys.indexOf(${jsLiteral(input.reveal)}) === -1) {
+      return { success: false, error: 'unknown reveal ' + ${jsLiteral(jsLiteral(input.reveal))} + ' — known: ' + __keys.join(', ') + '. Nothing was changed.' };
     }
   }
   return await ${apply.replace(/^\/\/[^\n]*\n/, '').replace(/;\s*$/, '')};
@@ -14670,7 +14759,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
     // URL, which analyzeAudio does accept; either id resolves to that here.
     // Anything else (asset id, data:, URL) passes through untouched.
     // @engine-methods analyzeAudio animateToBeat
-    const resolveSource = `  let __src = ${JSON.stringify(input.source || '')};
+    const resolveSource = `  let __src = ${jsLiteral(input.source || '')};
   // A large source was staged beside the code (see the handler); read it back.
   if (__src.indexOf('__ppStage:') === 0) {
     const __staged = window.__ppStage && window.__ppStage[__src.slice('__ppStage:'.length)];
@@ -14711,12 +14800,12 @@ ${resolveSource}
 
     if (input.action === 'analyze') {
       return call('analyzeAudio',
-        `__src, ${JSON.stringify({
+        `__src, ${jsLiteral({
           ...(input.sensitivity !== undefined ? { sensitivity: input.sensitivity } : {}),
           ...(input.minGap !== undefined ? { minGap: input.minGap } : {}),
         })}`, 'Audio: analyze beats');
     }
-    const opts = JSON.stringify({
+    const opts = jsLiteral({
       ...(input.beats ? { beats: input.beats } : {}),
       ...(input.grid ? { grid: true } : {}),
       ...(input.property ? { property: input.property } : {}),
@@ -14733,7 +14822,7 @@ ${resolveSource}
 
   generateTemplateParams(input: TemplateParamsInput): string {
     if (input.action === 'get') {
-      return this._facadeCall('getTemplateParams', JSON.stringify(input.templateId), 'Template params: get');
+      return this._facadeCall('getTemplateParams', jsLiteral(input.templateId), 'Template params: get');
     }
     // AN UNDECLARED PARAM CHANGES NOTHING, AND THAT IS SAID.
     // apply {templateId:'sale-announcement', params:{headline, date}} loads
@@ -14748,17 +14837,17 @@ ${resolveSource}
   if (typeof app.applyTemplateWithParams !== 'function') {
     return { success: false, error: 'app.applyTemplateWithParams() unavailable — update PinePaper Studio to a build that has it.' };
   }
-  const given = ${JSON.stringify(Object.keys(params))};
+  const given = ${jsLiteral(Object.keys(params))};
   let declared = null;
   if (typeof app.getTemplateParams === 'function') {
     try {
-      const d = await app.getTemplateParams(${JSON.stringify(input.templateId)});
+      const d = await app.getTemplateParams(${jsLiteral(input.templateId)});
       if (d && Array.isArray(d.params)) declared = d.params.map(function(p) { return p && (p.name || p.key || p.id); }).filter(Boolean);
     } catch (_) { /* reported as unknown below */ }
   }
-  const r = await app.applyTemplateWithParams(${JSON.stringify(input.templateId)}, ${JSON.stringify(params)});
+  const r = await app.applyTemplateWithParams(${jsLiteral(input.templateId)}, ${jsLiteral(params)});
   const out = (r && typeof r === 'object' && 'ok' in r) ? Object.assign({ success: r.ok !== false }, r)
-    : { success: r !== false, templateId: ${JSON.stringify(input.templateId)} };
+    : { success: r !== false, templateId: ${jsLiteral(input.templateId)} };
   if (given.length && declared) {
     const ignored = given.filter(function(k) { return declared.indexOf(k) === -1; });
     if (ignored.length) {
@@ -14777,7 +14866,7 @@ ${resolveSource}
 
   generateSceneDiff(input: SceneDiffInput): string {
     if (input.action === 'version') {
-      return this._facadeCall('diffAgainstVersion', JSON.stringify(input.versionId || ''), 'Scene diff: vs version');
+      return this._facadeCall('diffAgainstVersion', jsLiteral(input.versionId || ''), 'Scene diff: vs version');
     }
 
     // "NO CHANGES" AND "THE SNAPSHOTS DO NOT REFLECT THE CANVAS" ARE DIFFERENT
@@ -14825,7 +14914,7 @@ ${resolveSource}
 
   generateTransform(input: TransformInput): string {
     // Every id is a quoted literal: an id with a quote in it was a syntax error, and an id is caller text.
-    const ID = JSON.stringify(input.itemId || '');
+    const ID = jsLiteral(input.itemId || '');
     switch (input.action) {
       case 'fit': {
         const mode = input.mode || 'contain';
@@ -14837,17 +14926,17 @@ ${resolveSource}
   // id space from canvas item ids. PinePaperAgent.fitToFrame resolves either.
   const A = (typeof window !== 'undefined') && window.PinePaperAgent;
   if (A && typeof A.fitToFrame === 'function') {
-    const ok = A.fitToFrame(${ID}, ${JSON.stringify(mode)});
+    const ok = A.fitToFrame(${ID}, ${jsLiteral(mode)});
     return ok
-      ? { success: true, action: 'fit', itemId: ${ID}, mode: ${JSON.stringify(mode)} }
+      ? { success: true, action: 'fit', itemId: ${ID}, mode: ${jsLiteral(mode)} }
       : { success: false, error: 'Item not found or not fittable: ' + ${ID} };
   }
   if (typeof app.fitToFrame !== 'function') {
     return { success: false, error: 'fitToFrame unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const ok = app.fitToFrame(${ID}, ${JSON.stringify(mode)});
+  const ok = app.fitToFrame(${ID}, ${jsLiteral(mode)});
   return ok
-    ? { success: true, action: 'fit', itemId: ${ID}, mode: ${JSON.stringify(mode)} }
+    ? { success: true, action: 'fit', itemId: ${ID}, mode: ${jsLiteral(mode)} }
     : { success: false, error: 'Item not found: ' + ${ID} };
 })();`.trim();
       }
@@ -14865,9 +14954,20 @@ ${resolveSource}
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   const x = entry.item.position.x + ${dx};
   const y = entry.item.position.y + ${dy};
+  // Keys place the item on every frame: moved beside them it jumped back at once, so the keys move with it.
+  let movedKeys = 0;
+  for (const k of (entry.item.data && Array.isArray(entry.item.data.keyframes) ? entry.item.data.keyframes : [])) {
+    const q = k && k.properties; let hit = false;
+    if (!q) continue;
+    if (typeof q.x === 'number') { q.x += ${dx}; hit = true; }
+    if (typeof q.y === 'number') { q.y += ${dy}; hit = true; }
+    if (Array.isArray(q.position)) { q.position = [q.position[0] + ${dx}, q.position[1] + ${dy}]; hit = true; }
+    else if (q.position && typeof q.position.x === 'number') { q.position = { x: q.position.x + ${dx}, y: q.position.y + ${dy} }; hit = true; }
+    if (hit) movedKeys++;
+  }
   if (typeof app.modifyItem === 'function') app.modifyItem(${ID}, { x: x, y: y });
   else { entry.item.position.x = x; entry.item.position.y = y; }
-  return { success: true, action: 'nudge', itemId: ${ID}, dx: ${dx}, dy: ${dy}, position: { x: entry.item.position.x, y: entry.item.position.y } };
+  return { success: true, action: 'nudge', itemId: ${ID}, dx: ${dx}, dy: ${dy}, position: { x: entry.item.position.x, y: entry.item.position.y }, ...(movedKeys ? { movedKeys: movedKeys } : {}) };
 })();`.trim();
       }
       case 'flip': {
@@ -14877,8 +14977,9 @@ ${resolveSource}
 (function() {
   const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
-  ${dir === 'horizontal' ? 'entry.item.scale(-1, 1);' : 'entry.item.scale(1, -1);'}
-  return { success: true, action: 'flip', itemId: ${ID}, direction: ${JSON.stringify(dir)} };
+  const refused = (${MIRROR_JS})(entry.item, entry.itemId || entry.id, ${dir === 'horizontal'});
+  if (refused) return { success: false, action: 'flip', itemId: ${ID}, error: refused };
+  return { success: true, action: 'flip', itemId: ${ID}, direction: ${jsLiteral(dir)} };
 })();`.trim();
       }
       case 'reorder': {
@@ -14900,7 +15001,7 @@ ${resolveSource}
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   const sibling = ${siblingExpr};
   if (sibling) entry.item.${method}(sibling);
-  return { success: true, action: 'reorder', itemId: ${ID}, order: ${JSON.stringify(order)} };
+  return { success: true, action: 'reorder', itemId: ${ID}, order: ${jsLiteral(order)} };
 })();`.trim();
         }
         return `
@@ -14909,7 +15010,7 @@ ${resolveSource}
   const entry = ${itemEntryJs(ID)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${ID} };
   entry.item.${method}();
-  return { success: true, action: 'reorder', itemId: ${ID}, order: ${JSON.stringify(order)} };
+  return { success: true, action: 'reorder', itemId: ${ID}, order: ${jsLiteral(order)} };
 })();`.trim();
       }
       default:
@@ -14985,9 +15086,9 @@ ${resolveSource}
     // facades. The previous emitter called app.imageTools.applyFilter, a
     // method that never existed — the tool errored on every use.
     const resolve = `  const item = (typeof app._resolveRaster === 'function')
-    ? app._resolveRaster(${JSON.stringify(input.itemId)})
-    : (app.itemRegistry ? app.itemRegistry.getItem(${JSON.stringify(input.itemId)}) : null);
-  if (!item) return { success: false, error: 'Item not found or not a raster: ' + ${JSON.stringify(input.itemId)} };
+    ? app._resolveRaster(${jsLiteral(input.itemId)})
+    : (app.itemRegistry ? app.itemRegistry.getItem(${jsLiteral(input.itemId)}) : null);
+  if (!item) return { success: false, error: 'Item not found or not a raster: ' + ${jsLiteral(input.itemId)} };
   if (typeof app.applyImageFilter !== 'function') return { success: false, error: 'GPU image filters unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     switch (input.action) {
       case 'apply':
@@ -14996,14 +15097,14 @@ ${resolveSource}
 (async function() {
 ${resolve}
   try {
-    const r = await app.applyImageFilter(item, ${JSON.stringify(input.filterName || '')}, ${JSON.stringify(filterParams)});
+    const r = await app.applyImageFilter(item, ${jsLiteral(input.filterName || '')}, ${jsLiteral(filterParams)});
     // applyImageFilter THROWS for a missing raster and answers the item
     // otherwise; a falsy answer is a refusal it did not raise.
     if (r === false || r === null) {
-      return { success: false, action: 'apply', itemId: ${JSON.stringify(input.itemId)},
+      return { success: false, action: 'apply', itemId: ${jsLiteral(input.itemId)},
         error: 'the filter did not apply — ' + ${jsLiteral(input.filterName || '')} + ' may not be available on this studio.' };
     }
-    return { success: true, action: 'apply', itemId: ${JSON.stringify(input.itemId)}, filter: ${JSON.stringify(input.filterName || '')}${input.filterName === 'bloom' ? `, ...(typeof app._writeRasterPixels !== 'function' ? { warning: 'on this studio bloom is drawn inside the image\\'s own pixels, so its halo stops at the image edge (BLOOMCLIP). For a halo past the edge, use pinepaper_apply_effect glow or a shadow, or update the studio.' } : {})` : ''} };
+    return { success: true, action: 'apply', itemId: ${jsLiteral(input.itemId)}, filter: ${jsLiteral(input.filterName || '')}${input.filterName === 'bloom' ? `, ...(typeof app._writeRasterPixels !== 'function' ? { warning: 'on this studio bloom is drawn inside the image\\'s own pixels, so its halo stops at the image edge (BLOOMCLIP). For a halo past the edge, use pinepaper_apply_effect glow or a shadow, or update the studio.' } : {})` : ''} };
   } catch (e) {
     return { success: false, action: 'apply', error: 'Failed to apply filter: ' + e.message };
   }
@@ -15014,9 +15115,9 @@ ${resolve}
 (async function() {
 ${resolve}
   try {
-    const filters = ${JSON.stringify(chainFilters)};
+    const filters = ${jsLiteral(chainFilters)};
     await app.applyImageFilterChain(item, filters);
-    return { success: true, action: 'chain', itemId: ${JSON.stringify(input.itemId)}, filterCount: filters.length };
+    return { success: true, action: 'chain', itemId: ${jsLiteral(input.itemId)}, filterCount: filters.length };
   } catch (e) {
     return { success: false, action: 'chain', error: 'Failed to apply filter chain: ' + e.message };
   }
@@ -15029,7 +15130,7 @@ case 'analyze_palette':
 (async function() {
   if (typeof app.analyzePalette !== 'function') { return { success: false, error: 'app.analyzePalette unavailable — the studio page is older than this tool, which needs a palette-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
-    const r = await app.analyzePalette(${JSON.stringify(input.itemId)}, ${JSON.stringify({ ...(input.maxSwatches !== undefined ? { maxSwatches: input.maxSwatches } : {}) })});
+    const r = await app.analyzePalette(${jsLiteral(input.itemId)}, ${jsLiteral({ ...(input.maxSwatches !== undefined ? { maxSwatches: input.maxSwatches } : {}) })});
     // swatches: [{hex, share, …}] largest-first — feed hex values straight into
     // recolor_palette mapping or the paletteMap filter's swatches[].
     return { success: true, width: r.width, height: r.height, opaquePixels: r.opaquePixels, swatches: r.swatches };
@@ -15043,8 +15144,8 @@ case 'analyze_palette':
 (async function() {
   if (typeof app.recolorPalette !== 'function') { return { success: false, error: 'app.recolorPalette unavailable — the studio page is older than this tool, which needs a palette-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   try {
-    await app.recolorPalette(${JSON.stringify(input.itemId)}, ${JSON.stringify(input.mapping)}, ${JSON.stringify({ ...(input.amount !== undefined ? { amount: input.amount } : {}), ...(input.preserveShading !== undefined ? { preserveShading: input.preserveShading } : {}) })});
-    return { success: true, action: 'recolor_palette', itemId: ${JSON.stringify(input.itemId)} };
+    await app.recolorPalette(${jsLiteral(input.itemId)}, ${jsLiteral(input.mapping)}, ${jsLiteral({ ...(input.amount !== undefined ? { amount: input.amount } : {}), ...(input.preserveShading !== undefined ? { preserveShading: input.preserveShading } : {}) })});
+    return { success: true, action: 'recolor_palette', itemId: ${jsLiteral(input.itemId)} };
   } catch (e) {
     return { success: false, error: e && e.message ? e.message : String(e) };
   }
@@ -15089,9 +15190,9 @@ case 'analyze_palette':
   if (!L || typeof L.activate !== 'function' || typeof L.applyLasso !== 'function') {
     return { success: false, action: 'cut', error: 'app.lassoTool unavailable — update PinePaper Studio.' };
   }
-  const entry = ${itemEntryJs(JSON.stringify(input.itemId))};
+  const entry = ${itemEntryJs(jsLiteral(input.itemId))};
   const original = entry && entry.item;
-  if (!original) return { success: false, action: 'cut', error: 'no item ' + ${JSON.stringify(input.itemId)} };
+  if (!original) return { success: false, action: 'cut', error: 'no item ' + ${jsLiteral(input.itemId)} };
   const target = ${keep} ? original.clone() : original;
   // A clone carries a COPY of data — including the registry id — and
   // applyLasso deletes by that id, which would take the original anyway.
@@ -15099,7 +15200,7 @@ case 'analyze_palette':
     target.data = Object.assign({}, target.data);
     delete target.data.registryId; delete target.data.id;
   }
-  const pts = ${JSON.stringify(pts)}.map(function(p) { return new paper.Point(p.x, p.y); });
+  const pts = ${jsLiteral(pts)}.map(function(p) { return new paper.Point(p.x, p.y); });
   const first = pts[0];
   let skipped = 0;
   L.activate(target);
@@ -15127,7 +15228,7 @@ case 'analyze_palette':
     }
     let cutoutId = cutout.data && (cutout.data.registryId || cutout.data.id);
     if (!cutoutId && typeof app.registerItem === 'function') cutoutId = app.registerItem(cutout, 'image', { source: 'mcp-lasso' });
-    return { success: true, action: 'cut', cutoutId: cutoutId, originalId: ${JSON.stringify(input.itemId)},
+    return { success: true, action: 'cut', cutoutId: cutoutId, originalId: ${jsLiteral(input.itemId)},
       originalKept: ${keep}, vertices: pts.length - skipped, skipped: skipped,
       bounds: { x: cutout.bounds.x, y: cutout.bounds.y, width: cutout.bounds.width, height: cutout.bounds.height } };
   } catch (e) {
@@ -15143,7 +15244,7 @@ case 'analyze_palette':
       case 'apply':
         return `
 // Lasso — refused, rather than calling into a method that does not exist
-({ success: false, action: ${JSON.stringify(input.action)}, error: ${JSON.stringify(why)} });`.trim();
+({ success: false, action: ${jsLiteral(input.action)}, error: ${jsLiteral(why)} });`.trim();
       default:
         return `(function() { return { error: 'Unknown lasso action: ${(input as any).action}' }; })();`;
     }
@@ -15163,18 +15264,18 @@ case 'analyze_palette':
 (async function() {
   ${guard}
   try {
-    const target = app.getItemById && app.getItemById(${JSON.stringify(input.itemId || '')});
+    const target = app.getItemById && app.getItemById(${jsLiteral(input.itemId || '')});
     if (!target) {
-      return { success: false, action: 'apply', error: 'no item ' + ${JSON.stringify(input.itemId || '')} + ' — applyPreset takes a live item, so the id has to resolve first.' };
+      return { success: false, action: 'apply', error: 'no item ' + ${jsLiteral(input.itemId || '')} + ' — applyPreset takes a live item, so the id has to resolve first.' };
     }
-    const result = await app.cutoutStyles.applyPreset(target, ${JSON.stringify(input.preset || '')}, ${JSON.stringify(input.options || {})});
+    const result = await app.cutoutStyles.applyPreset(target, ${jsLiteral(input.preset || '')}, ${jsLiteral(input.options || {})});
     // An unknown preset returns the very item it was given, unchanged — so a
     // truthy result proves nothing. The engine records the refusal on it.
     const cutRej = result && result.data && result.data.cutoutStyleRejected;
     if (cutRej) {
-      return { success: false, action: 'apply', itemId: ${JSON.stringify(input.itemId || '')}, error: 'Unknown cutout preset "' + cutRej.requested + '" — the item is UNCHANGED.', requested: cutRej.requested, known: cutRej.known };
+      return { success: false, action: 'apply', itemId: ${jsLiteral(input.itemId || '')}, error: 'Unknown cutout preset "' + cutRej.requested + '" — the item is UNCHANGED.', requested: cutRej.requested, known: cutRej.known };
     }
-    return { success: true, action: 'apply', itemId: ${JSON.stringify(input.itemId || '')}, preset: ${JSON.stringify(input.preset || '')} };
+    return { success: true, action: 'apply', itemId: ${jsLiteral(input.itemId || '')}, preset: ${jsLiteral(input.preset || '')} };
   } catch (e) {
     return { error: 'Failed to apply cutout style: ' + e.message };
   }
@@ -15208,8 +15309,8 @@ case 'analyze_palette':
         return `
 // Create precomp from items
 (function() {
-  const itemIds = ${JSON.stringify(input.itemIds || [])};
-  const opts = ${JSON.stringify(opts)};
+  const itemIds = ${jsLiteral(input.itemIds || [])};
+  const opts = ${jsLiteral(opts)};
 
   // createPrecomp wants LIVE ITEMS. Handing it registry ids put strings into
   // Paper.js's insertChildren, which fails as "l._remove is not a function" —
@@ -15236,7 +15337,7 @@ case 'analyze_palette':
   // listPrecomps and every other tool use — is on the group's data.
   const _d = (precomp && precomp.data) || {};
   const _pid = _d.registryId || _d.id || (precomp && precomp.id !== undefined ? precomp.id : precomp);
-  return { success: true, action: 'create', precompId: String(_pid), itemCount: items.length, name: ${JSON.stringify(input.name || '')} };
+  return { success: true, action: 'create', precompId: String(_pid), itemCount: items.length, name: ${jsLiteral(input.name || '')} };
 })();`.trim();
       }
       case 'add':
@@ -15247,13 +15348,13 @@ case 'analyze_palette':
   // that is read rather than reported as success.
   // The engine takes the ITEM, not its id (it clones it); an id string makes
   // add throw. Resolved here, and a miss named.
-  const _item = app.getItemById(${JSON.stringify(input.itemId || '')});
-  if (!_item) return { success: false, action: 'add', error: 'no item ' + ${JSON.stringify(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
-  const _ok = app.addToPrecomp(${JSON.stringify(input.precompId || '')}, _item);
+  const _item = app.getItemById(${jsLiteral(input.itemId || '')});
+  if (!_item) return { success: false, action: 'add', error: 'no item ' + ${jsLiteral(jsLiteral(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
+  const _ok = app.addToPrecomp(${jsLiteral(input.precompId || '')}, _item);
   if (_ok === false || _ok === null || _ok === undefined) {
     return { success: false, action: 'add', error: 'nothing was added — check the precompId (create returns it as a string) and the itemId with pinepaper_get_items.' };
   }
-  return { success: true, action: 'add', precompId: ${JSON.stringify(input.precompId || '')}, itemId: ${JSON.stringify(input.itemId || '')} };
+  return { success: true, action: 'add', precompId: ${jsLiteral(input.precompId || '')}, itemId: ${jsLiteral(input.itemId || '')} };
 })();`.trim();
       case 'remove':
         return `
@@ -15261,13 +15362,13 @@ case 'analyze_palette':
 (function() {
   // The item, not its id (the engine checks item.parent); and its answer is
   // read — null means nothing was removed.
-  const _item = app.getItemById(${JSON.stringify(input.itemId || '')});
-  if (!_item) return { success: false, action: 'remove', error: 'no item ' + ${JSON.stringify(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
-  const _r = app.removeFromPrecomp(${JSON.stringify(input.precompId || '')}, _item);
+  const _item = app.getItemById(${jsLiteral(input.itemId || '')});
+  if (!_item) return { success: false, action: 'remove', error: 'no item ' + ${jsLiteral(jsLiteral(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
+  const _r = app.removeFromPrecomp(${jsLiteral(input.precompId || '')}, _item);
   if (_r === null || _r === undefined || _r === false) {
     return { success: false, action: 'remove', error: 'nothing was removed — the item is not in that precomp, or the precompId is not a precomp (create returns it; list shows them).' };
   }
-  return { success: true, action: 'remove', precompId: ${JSON.stringify(input.precompId || '')}, itemId: ${JSON.stringify(input.itemId || '')} };
+  return { success: true, action: 'remove', precompId: ${jsLiteral(input.precompId || '')}, itemId: ${jsLiteral(input.itemId || '')} };
 })();`.trim();
       default:
         return `(function() { return { error: 'Unknown precomp action: ${(input as any).action}' }; })();`;
@@ -15283,8 +15384,8 @@ case 'analyze_palette':
 // Set background via generator
 (async function() {
   try {
-    await app.executeGenerator(${JSON.stringify(input.generator || '')}, ${JSON.stringify(input.generatorParams || {})});
-    return { success: true, action: 'set', mode: 'generator', generator: ${JSON.stringify(input.generator || '')} };
+    await app.executeGenerator(${jsLiteral(input.generator || '')}, ${jsLiteral(input.generatorParams || {})});
+    return { success: true, action: 'set', mode: 'generator', generator: ${jsLiteral(input.generator || '')} };
   } catch (e) {
     return { error: 'Failed to set generator background: ' + e.message };
   }
@@ -15294,16 +15395,16 @@ case 'analyze_palette':
           return `
 // Set background pattern
 (function() {
-  app.setBackgroundPattern(${JSON.stringify(input.pattern || '')});
-  return { success: true, action: 'set', mode: 'pattern', pattern: ${JSON.stringify(input.pattern || '')} };
+  app.setBackgroundPattern(${jsLiteral(input.pattern || '')});
+  return { success: true, action: 'set', mode: 'pattern', pattern: ${jsLiteral(input.pattern || '')} };
 })();`.trim();
         }
         // default: color
         return `
 // Set background color
 (function() {
-  app.setBackgroundColor(${JSON.stringify(input.color || '#ffffff')});
-  return { success: true, action: 'set', mode: 'color', color: ${JSON.stringify(input.color || '#ffffff')} };
+  app.setBackgroundColor(${jsLiteral(input.color || '#ffffff')});
+  return { success: true, action: 'set', mode: 'color', color: ${jsLiteral(input.color || '#ffffff')} };
 })();`.trim();
       }
       case 'clear':
@@ -15348,12 +15449,12 @@ case 'analyze_palette':
         return `
 // Get item details by ID
 (function() {
-  const entry = ${itemEntryJs(JSON.stringify(input.itemId || ''))};
+  const entry = ${itemEntryJs(jsLiteral(input.itemId || ''))};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${jsLiteral(input.itemId)} };
   const item = entry.item;
   return {
     success: true, action: 'get_by_id',
-    itemId: ${JSON.stringify(input.itemId || '')},
+    itemId: ${jsLiteral(input.itemId || '')},
     type: item.data?.itemType || item.className,
     position: { x: item.position.x, y: item.position.y },
     bounds: item.bounds ? { x: item.bounds.x, y: item.bounds.y, width: item.bounds.width, height: item.bounds.height } : null,
@@ -15402,7 +15503,7 @@ case 'analyze_palette':
 
   generateQueryCapabilities(input: QueryCapabilitiesInput): string {
     const validated = QueryCapabilitiesInputSchema.parse(input);
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     // Warming is the engine's default and the honest answer, so the argument is
     // omitted unless the caller explicitly opted out — no reason to spend bytes
     // restating a default.
@@ -15632,7 +15733,7 @@ case 'analyze_palette':
         if (input.maxDisplacement !== undefined) params.maxDisplacement = input.maxDisplacement;
         if (input.speed !== undefined) params.speed = input.speed;
         if (input.steps !== undefined) params.steps = input.steps;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Apply deformation preset
 (function() {
@@ -15641,7 +15742,7 @@ case 'analyze_palette':
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
   // The engine refuses by name (deform-unknown-preset, deform-no-item, deform-no-geometry), in its return and in the
   // receipt. The return is read, so a refused deform is not a success.
-  const __r = app.deformPresets.apply(entry.item, ${jsLiteral(input.preset)}, ${JSON.stringify(params)});
+  const __r = app.deformPresets.apply(entry.item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
   const __rw = (app.lastReceipt && Array.isArray(app.lastReceipt.warnings) ? app.lastReceipt.warnings : [])
     .filter(function (w) { return w && /^deform-/.test(String(w.kind || w.code || '')); });
   if (__r === false || (__r && (__r.ok === false || __r.success === false)) || __rw.length) {
@@ -15657,20 +15758,20 @@ case 'analyze_palette':
         const params: Record<string, unknown> = {};
         if (input.amplitude !== undefined) params.amplitude = input.amplitude;
         if (input.speed !== undefined) params.speed = input.speed;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Trigger one-shot deformation
 (function() {
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  app.deformPresets.trigger(entry.item, ${jsLiteral(input.preset)}, ${JSON.stringify(params)});
+  app.deformPresets.trigger(entry.item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
   return { success: true, action: 'trigger', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} };
 })();`.trim();
       }
       case 'remove': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for deform remove' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Remove deformation and restore geometry
 (function() {
@@ -15829,7 +15930,7 @@ ${track}
   // ===========================================================================
 
   generatePenFigure(input: PenFigureInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const missing = `if (typeof app.listFigures !== 'function' || typeof app.createFigure !== 'function') {
     return { success: false, error: 'This studio has no pen figures (app.createFigure). Nothing was drawn.' };
   }`;
@@ -15896,7 +15997,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Generate sprite sheet from skeleton
 (async function() {
   ${guard}
-  const sheet = await app.generateSpriteSheet(${JSON.stringify(input.skeletonId || '')}, ${JSON.stringify(opts)});
+  const sheet = await app.generateSpriteSheet(${jsLiteral(input.skeletonId || '')}, ${jsLiteral(opts)});
   return { success: true, action: 'generate', spriteSheetId: sheet.id, name: sheet.name, width: sheet.atlasWidth, height: sheet.atlasHeight, frameCount: sheet.frames?.size ?? sheet.frames?.length ?? 0 };
 })();`.trim();
       }
@@ -15911,7 +16012,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Play sprite sheet animation
 (async function() {
   ${guard}
-  const player = await app.playSpriteSheet(${JSON.stringify(input.spriteSheetId || '')}, ${JSON.stringify(opts)});
+  const player = await app.playSpriteSheet(${jsLiteral(input.spriteSheetId || '')}, ${jsLiteral(opts)});
   return { success: true, action: 'play', playerId: player.id };
 })();`.trim();
       }
@@ -15920,7 +16021,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Export sprite sheet
 (async function() {
   ${guard}
-  const result = await app.exportSpriteSheet(${JSON.stringify(input.spriteSheetId || '')}, { format: ${jsLiteral(input.format || 'png')}, download: true, includeMetadata: true });
+  const result = await app.exportSpriteSheet(${jsLiteral(input.spriteSheetId || '')}, { format: ${jsLiteral(input.format || 'png')}, download: true, includeMetadata: true });
   return { success: true, action: 'export', format: ${jsLiteral(input.format || 'png')} };
 })();`.trim();
       default:
@@ -15936,8 +16037,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     const guard = `if (!app.interactionSystem) return { error: 'InteractionSystem not available' };`;
     switch (input.action) {
       case 'add_behavior': {
-        const itemIdStr = JSON.stringify(input.itemId || '');
-        const params = JSON.stringify(input.params || {});
+        const itemIdStr = jsLiteral(input.itemId || '');
+        const params = jsLiteral(input.params || {});
         return `
 // Add behavior to item
 (function() {
@@ -15958,8 +16059,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 })();`.trim();
       }
       case 'remove_behavior': {
-        const itemIdStr = JSON.stringify(input.itemId || '');
-        const behaviorIdStr = JSON.stringify(input.behaviorId || '');
+        const itemIdStr = jsLiteral(input.itemId || '');
+        const behaviorIdStr = jsLiteral(input.behaviorId || '');
         return `
 // Remove behavior from item
 (function() {
@@ -16001,7 +16102,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
           if (Array.isArray(many)) raw.items = many; else if (typeof one === 'string') raw.items = [one];
         }
         if (input.actionType === 'incrementScore' && raw.points === undefined && typeof raw.amount === 'number') raw.points = raw.amount;
-        const params = JSON.stringify(raw);
+        const params = jsLiteral(raw);
         return `
 // Trigger interaction action
 (function() {
@@ -16044,7 +16145,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Export widget (pp:PinePaper ontology JSON)
 (async function() {
   if (!app.exportEngine || !app.exportEngine.exportWidget) return { error: 'Widget export not available' };
-  const result = await app.exportEngine.exportWidget(${JSON.stringify(opts)});
+  const result = await app.exportEngine.exportWidget(${jsLiteral(opts)});
   if (!result || typeof result.json !== 'string' || result.json.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidget returned no scene JSON' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
@@ -16080,7 +16181,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Export widget as self-contained HTML
 (async function() {
   if (!app.exportEngine || !app.exportEngine.exportWidgetHTML) return { error: 'Widget HTML export not available' };
-  const result = await app.exportEngine.exportWidgetHTML(${JSON.stringify(opts)});
+  const result = await app.exportEngine.exportWidgetHTML(${jsLiteral(opts)});
   if (!result || typeof result.html !== 'string' || result.html.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidgetHTML returned no page' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
@@ -16096,11 +16197,11 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   // mirrored in the screen-reader text #w-desc. Both carry the alt; a literal
   // <canvas> is labelled too when a page has one. RegExp from strings, so no
   // backslash escapes pass through this template.
-  const __alt = __esc(${JSON.stringify(input.alt)});
+  const __alt = __esc(${jsLiteral(input.alt)});
   __html = __html.replace(new RegExp('<div id="w"([^>]*?)aria-label="[^"]*"', 'i'), function(m, mid) { __applied.push('widget-label'); return '<div id="w"' + mid + 'aria-label="' + __alt + '"'; });
   __html = __html.replace(new RegExp('(<div[^>]*id="w-desc"[^>]*>)[^<]*(</div>)', 'i'), function(m, open, close) { __applied.push('widget-desc'); return open + __alt + close; });
   __html = __html.replace(new RegExp('<canvas(?=[\\\\s>])', 'i'), function(m) { __applied.push('canvas'); return m + ' role="img" aria-label="' + __alt + '"'; });
-  __html = __html.replace(/<head>/i, function(m) { __applied.push('meta'); return m + '<meta name="description" content="' + __esc(${JSON.stringify(input.alt)}) + '">'; });` : ''}
+  __html = __html.replace(/<head>/i, function(m) { __applied.push('meta'); return m + '<meta name="description" content="' + __esc(${jsLiteral(input.alt)}) + '">'; });` : ''}
   result.html = __html;
   result.a11y = __applied;` : ''}
   return { success: true, html: result.html,${input.lang || input.dir || input.alt ? ' a11y: result.a11y,' : ''} estimatedSize: result.estimatedSize, analysis: { itemTypes: [...result.analysis.itemTypes], relationTypes: [...result.analysis.relationTypes], hasSimpleAnimations: result.analysis.hasSimpleAnimations, hasKeyframeAnimations: result.analysis.hasKeyframeAnimations, hasMasks: result.analysis.hasMasks } };
@@ -16118,23 +16219,23 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
         if (!input.data) return `(function() { return { error: 'data is required for create' }; })();`;
         const fields = resolveChartFields(input.chartType, input.data, input.options || {});
         if ('error' in fields) return `(function() { return { success: false, error: ${jsLiteral(fields.error)} }; })();`;
-        const dataStr = JSON.stringify(input.data);
-        const optsStr = JSON.stringify(fields.options);
+        const dataStr = jsLiteral(input.data);
+        const optsStr = jsLiteral(fields.options);
         return `
 // Create chart
 (function() {
   ${guard}
-  const group = app.createChart(${JSON.stringify(input.chartType)}, ${dataStr}, ${optsStr});
+  const group = app.createChart(${jsLiteral(input.chartType)}, ${dataStr}, ${optsStr});
   if (!group) return { error: 'Failed to create chart' };
   const chartId = app.chartSystem.getLastChartId();
-  return { success: true, action: 'create', chartType: ${JSON.stringify(input.chartType)}, chartId, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${JSON.stringify(fields.inferred)}` : ''} };
+  return { success: true, action: 'create', chartType: ${jsLiteral(input.chartType)}, chartId, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${jsLiteral(fields.inferred)}` : ''} };
 })();`.trim();
       }
       case 'update': {
         if (!input.chartId) return `(function() { return { error: 'chartId is required for update' }; })();`;
-        const chartIdStr = JSON.stringify(input.chartId);
-        const dataStr = JSON.stringify(input.data || []);
-        const optsStr = JSON.stringify(input.options || {});
+        const chartIdStr = jsLiteral(input.chartId);
+        const dataStr = jsLiteral(input.data || []);
+        const optsStr = jsLiteral(input.options || {});
         return `
 // Update chart data
 (function() {
@@ -16147,8 +16248,8 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       }
       case 'reconfigure': {
         if (!input.chartId) return `(function() { return { error: 'chartId is required for reconfigure' }; })();`;
-        const chartIdStr = JSON.stringify(input.chartId);
-        const optsStr = JSON.stringify(input.options || {});
+        const chartIdStr = jsLiteral(input.chartId);
+        const optsStr = jsLiteral(input.options || {});
         return `
 // Reconfigure chart styling
 (function() {
@@ -16161,7 +16262,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       }
       case 'remove': {
         if (!input.chartId) return `(function() { return { error: 'chartId is required for remove' }; })();`;
-        const chartIdStr = JSON.stringify(input.chartId);
+        const chartIdStr = jsLiteral(input.chartId);
         return `
 // Remove chart
 (function() {
@@ -16190,7 +16291,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Magic auto-animate
 (async function() {
   ${guard}
-  const result = await app.magicSystem.autoAnimate(${JSON.stringify(opts)});
+  const result = await app.magicSystem.autoAnimate(${jsLiteral(opts)});
   return { success: true, action: 'animate', itemsAnimated: result.count, mood: result.energy, type: result.type };
 })();`.trim();
       }
@@ -16201,7 +16302,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Magic style remix
 (async function() {
   ${guard}
-  const result = await app.magicSystem.remixStyle(${JSON.stringify(opts)});
+  const result = await app.magicSystem.remixStyle(${jsLiteral(opts)});
   return { success: true, action: 'remix', itemsRemixed: result.count, palette: result.palette };
 })();`.trim();
       }
@@ -16218,7 +16319,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
     const guard = `if (!app.physicsWorld) return { error: 'PhysicsWorld not available' };`;
     switch (input.action) {
       case 'init': {
-        const gravity = JSON.stringify(input.gravity || { x: 0, y: 980 });
+        const gravity = jsLiteral(input.gravity || { x: 0, y: 980 });
         return `
 // Initialize physics world
 (function() {
@@ -16245,7 +16346,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       }
       case 'add_body': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for add_body' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         // Always named: the studio makes an unnamed body dynamic and then moves only the items whose type it was told.
         const config: Record<string, unknown> = { type: input.bodyType || 'dynamic' };
         if (input.mass !== undefined) config.mass = input.mass;
@@ -16262,13 +16363,13 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   if (!it) return { error: 'Item not found: ' + ${itemIdStr} };
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
   if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
-  const ok = app.physicsWorld.addBody(__id, ${JSON.stringify(config)});
-  return { success: ok, action: 'add_body', itemId: ${itemIdStr}, bodyType: ${JSON.stringify(input.bodyType || 'dynamic')} };
+  const ok = app.physicsWorld.addBody(__id, ${jsLiteral(config)});
+  return { success: ok, action: 'add_body', itemId: ${itemIdStr}, bodyType: ${jsLiteral(input.bodyType || 'dynamic')} };
 })();`.trim();
       }
       case 'remove_body': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for remove_body' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Remove physics body
 (function() {
@@ -16282,7 +16383,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       case 'apply_force': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for apply_force' }; })();`;
         if (!input.force) return `(function() { return { error: 'force is required for apply_force' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Apply a force for one step
 (function() {
@@ -16291,31 +16392,31 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
   // A force acts for one step, which is an impulse of force x step. As a force it would wait in the body through a reset
   // and add up; as an impulse it is speed, which the reset clears.
-  const __f = ${JSON.stringify(input.force)}, __dt = app.physicsWorld._fixedDt || 1 / 60, __i = { x: (__f.x || 0) * __dt, y: (__f.y || 0) * __dt };
+  const __f = ${jsLiteral(input.force)}, __dt = app.physicsWorld._fixedDt || 1 / 60, __i = { x: (__f.x || 0) * __dt, y: (__f.y || 0) * __dt };
   if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, __i]);
   app.physicsWorld.applyImpulse(__id, __i);
-  return { success: true, action: 'apply_force', itemId: ${itemIdStr}, force: ${JSON.stringify(input.force)} };
+  return { success: true, action: 'apply_force', itemId: ${itemIdStr}, force: ${jsLiteral(input.force)} };
 })();`.trim();
       }
       case 'apply_impulse': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for apply_impulse' }; })();`;
         if (!input.impulse) return `(function() { return { error: 'impulse is required for apply_impulse' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Apply instant impulse
 (function() {
   ${guard}
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
   if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
-  if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, ${JSON.stringify(input.impulse)}]);
-  app.physicsWorld.applyImpulse(__id, ${JSON.stringify(input.impulse)});
-  return { success: true, action: 'apply_impulse', itemId: ${itemIdStr}, impulse: ${JSON.stringify(input.impulse)} };
+  if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, ${jsLiteral(input.impulse)}]);
+  app.physicsWorld.applyImpulse(__id, ${jsLiteral(input.impulse)});
+  return { success: true, action: 'apply_impulse', itemId: ${itemIdStr}, impulse: ${jsLiteral(input.impulse)} };
 })();`.trim();
       }
       case 'set_velocity': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for set_velocity' }; })();`;
         if (!input.velocity) return `(function() { return { error: 'velocity is required for set_velocity' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Set body velocity
 (function() {
@@ -16323,14 +16424,14 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
   if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
   if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
-  if (window.__ppPushes) window.__ppPushes.list.push(['setVelocity', __id, ${JSON.stringify(input.velocity)}]);
-  app.physicsWorld.setVelocity(__id, ${JSON.stringify(input.velocity)});
-  return { success: true, action: 'set_velocity', itemId: ${itemIdStr}, velocity: ${JSON.stringify(input.velocity)} };
+  if (window.__ppPushes) window.__ppPushes.list.push(['setVelocity', __id, ${jsLiteral(input.velocity)}]);
+  app.physicsWorld.setVelocity(__id, ${jsLiteral(input.velocity)});
+  return { success: true, action: 'set_velocity', itemId: ${itemIdStr}, velocity: ${jsLiteral(input.velocity)} };
 })();`.trim();
       }
       case 'get_state': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for get_state' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Get physics body state
 (function() {
@@ -16355,16 +16456,16 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
         if (!input.itemId) return `(function() { return { error: 'itemId is required for create_joint' }; })();`;
         if (!input.targetItemId) return `(function() { return { error: 'targetItemId is required for create_joint' }; })();`;
         if (!input.jointType) return `(function() { return { error: 'jointType is required for create_joint' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
-        const targetStr = JSON.stringify(input.targetItemId);
-        const params = JSON.stringify({ type: input.jointType, ...(input.jointParams || {}) });
+        const itemIdStr = jsLiteral(input.itemId);
+        const targetStr = jsLiteral(input.targetItemId);
+        const params = jsLiteral({ type: input.jointType, ...(input.jointParams || {}) });
         return `
 // Create physics joint
 (function() {
   ${guard}
   const joint = app.physicsWorld.createJoint(${ITEM_REF_ID_JS}(${itemIdStr}), ${ITEM_REF_ID_JS}(${targetStr}), ${params});
   if (!joint) return { error: 'Failed to create joint between ' + ${itemIdStr} + ' and ' + ${targetStr} };
-  return { success: true, action: 'create_joint', itemId: ${itemIdStr}, targetItemId: ${targetStr}, jointType: ${JSON.stringify(input.jointType)} };
+  return { success: true, action: 'create_joint', itemId: ${itemIdStr}, targetItemId: ${targetStr}, jointType: ${jsLiteral(input.jointType)} };
 })();`.trim();
       }
       default:
@@ -16406,7 +16507,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       // No measurementSystem guard — reads from itemRegistry directly
       case 'get_dimensions': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for get_dimensions' }; })();`;
-        const itemIdStr = JSON.stringify(input.itemId);
+        const itemIdStr = jsLiteral(input.itemId);
         return `
 // Get item dimensions
 (function() {
@@ -16447,7 +16548,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       forward: 'bringForward',
       backward: 'sendBackward',
     }[input.action];
-    const id = JSON.stringify(input.itemId);
+    const id = jsLiteral(input.itemId);
     return `
 // Arrange ${oneLine(input.itemId)} → ${oneLine(input.action)}
 (function() {
@@ -16485,7 +16586,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   }`;
 
   generateDetectObjects(input: DetectObjectsInput): string {
-    const args = JSON.stringify({
+    const args = jsLiteral({
       ...(input.itemId !== undefined ? { itemId: input.itemId } : {}),
       ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
       ...(input.asNodes !== undefined ? { asNodes: input.asNodes } : {}),
@@ -16526,7 +16627,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Styled scene${input.style ? ` (${oneLine(input.style.replace(/[\r\n]/g, ' '))})` : ''}
 (async function() {
   if (typeof app.styledScene !== 'function') { return { success: false, error: 'app.styledScene unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.styledScene(${JSON.stringify(input.spec ?? {})}, ${JSON.stringify(opts)});
+  const r = await app.styledScene(${jsLiteral(input.spec ?? {})}, ${jsLiteral(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the styled scene was refused' }; }
   const notes = ['export for ' + r.duration + ' s (agent_export duration: ' + r.duration + '): the scene runs that long'];
   if (r.style === 'dither' || r.style === 'ascii') notes.push(r.style + ' needs a Chrome renderer (WebKit ignores the canvas filter it uses)');
@@ -16536,7 +16637,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   }
 
   generateExtractObject(input: ExtractObjectInput): string {
-    const args = JSON.stringify({
+    const args = jsLiteral({
       ...(input.label !== undefined ? { label: input.label } : {}),
       ...(input.itemId !== undefined ? { itemId: input.itemId } : {}),
       ...(input.x !== undefined ? { x: input.x } : {}),
@@ -16609,7 +16710,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   };`;
     if (input.action === 'shots') {
       const shotsJson = jsLiteral(input.shots ?? []);
-      const opts = JSON.stringify({ loop: !!input.loop });
+      const opts = jsLiteral({ loop: !!input.loop });
       return `
 // Camera director — apply explicit shot list
 (function() {
@@ -16629,7 +16730,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
     ...(plan.missing.length ? { notFound: plan.missing } : {}) };
 })();`.trim();
     }
-    const opts = JSON.stringify({
+    const opts = jsLiteral({
       ...(input.order !== undefined ? { order: input.order } : {}),
       ...(input.hold !== undefined ? { hold: input.hold } : {}),
       ...(input.establishing !== undefined ? { establishing: input.establishing } : {}),
@@ -16727,7 +16828,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
    */
   generateGroup(input: GroupInput): string {
     if (input.action === 'break_apart') {
-      const idExpr = JSON.stringify(input.itemId || '');
+      const idExpr = jsLiteral(input.itemId || '');
       return `
 // Break apart ${oneLine(input.itemId || '')} into movable parts
 (function() {
@@ -16742,7 +16843,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 })();`.trim();
     }
     if (input.action === 'ungroup') {
-      const idExpr = JSON.stringify(input.groupId || '');
+      const idExpr = jsLiteral(input.groupId || '');
       return `
 // Ungroup ${oneLine(input.groupId || '')}
 (function() {
@@ -16797,8 +16898,8 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   return { success: true, ungrouped: true, groupId: gid };
 })();`.trim();
     }
-    const idsArrayExpr = JSON.stringify(input.itemIds ?? []);
-    const nameExpr = input.groupName !== undefined ? JSON.stringify(input.groupName) : 'undefined';
+    const idsArrayExpr = jsLiteral(input.itemIds ?? []);
+    const nameExpr = input.groupName !== undefined ? jsLiteral(input.groupName) : 'undefined';
     return `
 // Group ${oneLine((input.itemIds || []).length)} items${input.groupName ? ` as ${jsLiteral(input.groupName)}` : ''}
 (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
@@ -16813,7 +16914,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
     const guard = `const v = app.sceneValidator;
   if (!v) return { success: false, error: 'app.sceneValidator unavailable — the studio page is older than this tool, which needs a build with the OntologyValidator (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     if (input.ops) {
-      const opsJson = JSON.stringify(input.ops);
+      const opsJson = jsLiteral(input.ops);
       return `
 // Pre-validate proposed ops against the live scene
 (function() {
@@ -16948,7 +17049,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
 
   generateCaptureFrames(input: CaptureFramesInput): string {
-    const timesJson = JSON.stringify(input.times ?? []);
+    const timesJson = jsLiteral(input.times ?? []);
     const seed = input.seed !== undefined ? input.seed : 0;
     const includeDataUrls = !!input.includeDataUrls;
     return `
@@ -17022,7 +17123,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const n = times.length;
     const columns = sheet.columns ?? Math.min(6, Math.max(1, Math.ceil(Math.sqrt(n))));
     const mime = sheet.format === 'png' ? 'image/png' : 'image/jpeg';
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     return `
 // Contact sheet of ${oneLine(n)} frame(s)
 (async function() {
@@ -17102,13 +17203,13 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const stepDocGuard = stepNoTarget.length
       ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) return { success: false, error: ${jsLiteral('nothing was built: ' + stepNoTarget.join(' | '))} };\n`
       : '';
-    const opsJson = JSON.stringify(ops, null, 2);
-    const diagJson = JSON.stringify(diagnostics);
-    const docJson = JSON.stringify(input.doc);
+    const opsJson = jsLiteral(ops, 2);
+    const diagJson = jsLiteral(diagnostics);
+    const docJson = jsLiteral(input.doc);
     // awaitImages: the studio decorates a raster (fit, keyframes, mask) on its
     // 'load' event and re-runs its finalize steps when the last one lands; a
     // tool call that screenshots next wants that to have happened.
-    const engineOptsJson = JSON.stringify({
+    const engineOptsJson = jsLiteral({
       canvas: input.canvas,
       defaultGeometry: input.defaultGeometry,
       ...(input.placement ? { placement: input.placement } : {}),
@@ -17190,7 +17291,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
    * unrelated item pairs already in a structural configuration. Read-only/advisory.
    */
   generateLintScene(input: LintSceneInput): string {
-    const optsJson = JSON.stringify({
+    const optsJson = jsLiteral({
       ...(input.eps !== undefined ? { eps: input.eps } : {}),
       ...(input.cap !== undefined ? { cap: input.cap } : {}),
     });
@@ -17316,7 +17417,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const bytes = Uint8Array.from(bin, function(c) { return c.charCodeAt(0); });
     const ext = (mime.split('/')[1] || ${jsLiteral(kind === 'audio' ? 'mp3' : 'mp4')}).replace(/[^a-z0-9]/gi, '');
     return new File([bytes], '${kind}.' + ext, { type: mime });
-  })(${JSON.stringify(url ?? '')})`;
+  })(${jsLiteral(url ?? '')})`;
     // TWO ID SPACES, AND THE CALLER HOLDS THE WRONG ONE.
     //
     // upload answers {id, registryId}; every other tool on this surface speaks
@@ -17325,7 +17426,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // layers, which are keyed by MEDIA id — so set_playback_rate with the
     // registryId returned false, reported as a failure with no reason. Either
     // form is resolved here; a miss names the id and what was looked for.
-    const resolveMedia = `  const __ref = ${JSON.stringify(input.id ?? '')};
+    const resolveMedia = `  const __ref = ${jsLiteral(input.id ?? '')};
   const __m = (typeof A.listMedia === 'function')
     ? A.listMedia().find(function(x) { return x.id === __ref || x.registryId === __ref; })
     : null;
@@ -17333,7 +17434,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   const __miss = { success: false, error: 'no uploaded audio or video matches ' + JSON.stringify(__ref) + ' — pass the id or registryId that upload returned (media list shows both).' };`;
     switch (input.action) {
       case 'upload_video': {
-        const opts = JSON.stringify({
+        const opts = jsLiteral({
           ...(input.position ? { position: input.position } : {}),
           ...(input.scale !== undefined ? { scale: input.scale } : {}),
           ...(input.fit !== undefined ? { fit: input.fit } : {}),
@@ -17350,7 +17451,7 @@ ${guard}
 })();`.trim();
       }
       case 'upload_audio': {
-        const opts = JSON.stringify({
+        const opts = jsLiteral({
           ...(input.volume !== undefined ? { volume: input.volume } : {}),
           ...(input.loop !== undefined ? { loop: input.loop } : {}),
           ...(input.muted !== undefined ? { muted: input.muted } : {}),
@@ -17428,7 +17529,7 @@ ${input.timeOffset !== undefined ? `  // Moving the clip is the 4th argument, wh
 (async function() {
 ${guard}
   if (typeof A.splitMedia !== 'function') { return { success: false, action: 'split', error: 'this studio is too old to split a clip (no splitMedia) — nothing was changed.' }; }
-  const r = await A.splitMedia(${JSON.stringify(input.id)}, ${input.at});
+  const r = await A.splitMedia(${jsLiteral(input.id)}, ${input.at});
   if (!r || r.ok === false) return { success: false, action: 'split', error: (r && r.reason) || 'the studio refused the split' };
   return Object.assign({ success: true, action: 'split' }, r);
 })();`.trim();
@@ -17444,7 +17545,7 @@ ${guard}
 (async function() {
 ${guard}
   if (typeof A.sequenceMedia !== 'function') { return { success: false, action: 'sequence', error: 'this studio is too old to sequence media (no sequenceMedia) — nothing was changed.' }; }
-  const r = await A.sequenceMedia(${JSON.stringify(seqOpts)});
+  const r = await A.sequenceMedia(${jsLiteral(seqOpts)});
   if (!r || r.ok === false) return { success: false, action: 'sequence', error: (r && r.reason) || 'the studio refused the sequence' };
   const __n = Array.isArray(r.placed) ? r.placed.length : 0;
   const __asked = ${input.ids ? input.ids.length : 0};
@@ -17460,7 +17561,7 @@ ${guard}
 (function() {
 ${guard}
   if (typeof A.addTransition !== 'function') { return { success: false, action: 'add_transition', error: 'this studio is too old for clip transitions (no addTransition) — nothing was changed.' }; }
-  const r = A.addTransition(${JSON.stringify(input.fromItemId)}, ${JSON.stringify(input.toItemId)}, ${JSON.stringify(input.transition ?? {})});
+  const r = A.addTransition(${jsLiteral(input.fromItemId)}, ${jsLiteral(input.toItemId)}, ${jsLiteral(input.transition ?? {})});
   if (!r || r.ok === false) return { success: false, action: 'add_transition', error: (r && r.reason) || 'the studio refused the transition' };
   return Object.assign({ success: true, action: 'add_transition' }, r);
 })();`.trim();
@@ -17469,7 +17570,7 @@ ${guard}
       // facades), not the agent media API, so they carry their own guards.
       // The facades snapshot history themselves; no saveState here.
       case 'set_time_remap': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         return `
 // Remap a clip's time — speed ramps, freeze frames, reverse (null clears)
 (function() {
@@ -17508,7 +17609,7 @@ ${guard}
 })();`.trim();
       }
       case 'speed_ramp': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         return `
 // Speed ramp: consecutive {duration, speed} segments compiled to a remap curve
 (function() {
@@ -17547,7 +17648,7 @@ ${guard}
 })();`.trim();
       }
       case 'match_cut': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         const opts = S({
           ...(input.subject !== undefined ? { subject: input.subject } : {}),
           ...(input.label !== undefined ? { label: input.label } : {}),
@@ -17570,7 +17671,7 @@ ${guard}
 })();`.trim();
       }
       case 'apply_track_matte': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         const opts = S({
           ...(input.channel !== undefined ? { channel: input.channel } : {}),
           ...(input.invert !== undefined ? { invert: input.invert } : {}),
@@ -17602,7 +17703,7 @@ ${guard}
 })();`.trim();
       }
       case 'remove_track_matte': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         return `
 // Track matte: take it off — the image goes back to its uncut pixels
 (async function() {
@@ -17613,7 +17714,7 @@ ${guard}
 })();`.trim();
       }
       case 'analyze_reference': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         return `
 // Measure a reference video's FORMAT: cuts, shot lengths, colours, pacing, beat
 (async function() {
@@ -17632,7 +17733,7 @@ ${guard}
       }
 
       case 'remake_from_reference': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         const opts = {
           texts: input.texts ?? [],
           ...(input.duration !== undefined ? { duration: input.duration } : {}),
@@ -17654,7 +17755,7 @@ ${guard}
       }
 
       case 'stop_live_matte': {
-        const S = (v: unknown) => JSON.stringify(v);
+        const S = (v: unknown) => jsLiteral(v);
         return `
 // Stop a live matte, leaving the last cut in place
 (function() {
@@ -17674,7 +17775,7 @@ ${guard}
    * All three facades return their own {ok, …} envelopes; forwarded as-is.
    */
   generateTextStyle(input: TextStyleInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     switch (input.action) {
       case 'apply_style': {
         const opts = S({
@@ -17841,7 +17942,7 @@ ${guard}
    * the way keyframe_animate reads its own.
    */
   generateChoreograph(input: ChoreographInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const id = S(input.itemId);
     return `
 // Choreograph ${oneLine(input.beats.length)} beat(s) for ${oneLine(input.itemId)}
@@ -17998,7 +18099,7 @@ ${input.sound ? `  // SOUND ON THE ACTION: one placed sound per moment the motio
    * reference shapes, and riding the camera on the same curve. Compiled here to that chain, a camera track and sounds.
    */
   generateMorphSequence(input: MorphSequenceInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     // hideTarget: per state, else the call's, else true (the reference is hidden). morphs_to reads it: false keeps a named target on screen.
     const states = [...input.states].sort((a, b) => a.at - b.at).map((st) => ({ at: st.at, duration: st.duration ?? 0.8, to: st.to ?? null, shape: st.shape ?? null,
       // A state's own easing, else the call's. The camera move that rides the morph takes the same one unless the
@@ -18081,7 +18182,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    * refused by name and nothing is drawn.
    */
   generateOriginalCharacter(input: OriginalCharacterInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = `if (typeof app.createCharacter !== 'function') { return { success: false, error: 'this studio has no original characters (app.createCharacter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     switch (input.action) {
       case 'bases':
@@ -18153,7 +18254,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   generateCharacterAction(input: CharacterActionInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const targetId = input.characterId || input.itemId;
     const act = String(input.action || 'walk').toLowerCase();
     const speed = input.speed || 100;
@@ -18202,7 +18303,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   generateCharacterPose(input: CharacterPoseInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const targetId = input.characterId || input.itemId;
     const expr = String(input.expression || 'smile').toLowerCase();
     const duration = input.duration !== undefined ? input.duration : null;
@@ -18247,7 +18348,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    * the finished style.
    */
   generateLook(input: LookInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = `if (typeof app.applyLook !== 'function') { return { success: false, error: 'this studio has no looks (app.applyLook) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     const target = S(input.target ?? 'scene');
     switch (input.action) {
@@ -18412,7 +18513,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 
   /** pinepaper_render_hook: drawing saved as source, re-installed on load. */
   generateRenderHook(input: RenderHookInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = `if (typeof app.registerRenderHook !== 'function') { return { success: false, error: 'this studio has no saved render hooks (app.registerRenderHook) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     if (input.action === 'list') {
       return `(function() {\n  ${guard}\n  return { success: true, action: 'list', hooks: app.listRenderHooks() };\n})();`;
@@ -18432,7 +18533,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   }
 
   generateRelight(input: RelightInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const missing = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no relight pass (app.${fn}) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     switch (input.action) {
       case 'set': {
@@ -18492,7 +18593,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
    * applying to 'scene' returns the processed frame and changes nothing.
    */
   generateShaderGraph(input: ShaderGraphInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const ref = input.graph ?? input.graphId;
     const head = `  if (!app.shaderGraph || typeof app.shaderGraph.create !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no shader graph (app.shaderGraph) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     const fail = `(r && ((r.errors && r.errors.join('; ')) || r.reason)) || 'the shader graph call failed'`;
@@ -18544,7 +18645,7 @@ ${body}
    * medium in prose, which is the failure the axis was built to prevent.
    */
   generateDesignMedium(input: DesignMediumInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const wrap = (comment: string, body: string) => `\n// ${comment}\n(function() {\n${body}\n})();`.trim();
     switch (input.action) {
       case 'apply':
@@ -18642,8 +18743,8 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
           ...(input.gapLen !== undefined ? { gapLen: input.gapLen } : {}),
           ...(input.gridSize !== undefined ? { gridSize: input.gridSize } : {}),
         });
-        const roughStr = JSON.stringify(input.roughness ?? 0);
-        const seedStr = JSON.stringify(input.seed ?? 1);
+        const roughStr = jsLiteral(input.roughness ?? 0);
+        const seedStr = jsLiteral(input.seed ?? 1);
         return wrap('Medium: render in thread',
           `  if (typeof app.applyThreadPainting !== 'function') { return { success: false, error: 'thread medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const entry = ${itemEntryJs(S(input.itemId))};
@@ -18751,7 +18852,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   }
 
   generateTextEffect(input: TextEffectInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     switch (input.action) {
       case 'apply': {
         // options spreads FIRST so the named fields win on collision — the
@@ -18847,7 +18948,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * and the result is deliberately inert until something animates the pieces.
    */
   generateShatterImage(input: ShatterImageInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const opts = S({
       ...(input.pieces !== undefined ? { pieces: input.pieces } : {}),
       ...(input.rows !== undefined ? { rows: input.rows } : {}),
@@ -18872,7 +18973,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * loading (the cold-boot rigging-rules trap is handled inside it).
    */
   generateImportLayeredCharacter(input: ImportLayeredCharacterInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const opts = S({
       ...(input.position !== undefined ? { position: input.position } : {}),
       ...(input.scale !== undefined ? { scale: input.scale } : {}),
@@ -18945,7 +19046,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * moves_along_path, collisionRects feed pinepaper_physics.
    */
   generateGame(input: GameInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     switch (input.action) {
       case 'pathfind': {
         const opts = S({ ...(input.diagonal !== undefined ? { diagonal: input.diagonal } : {}) });
@@ -18994,7 +19095,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * saved and undone like any item.
    */
   generateProStudio(input: ProStudioInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const older = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const craftOpts = { ...(input.intent !== undefined ? { intent: input.intent } : {}), ...(input.mode !== undefined ? { mode: input.mode } : {}) };
     switch (input.action) {
@@ -19090,7 +19191,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   }
 
   generateWorld3D(input: World3DInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const needWorld = `  if (!app._world3d) { return { success: false, error: "no 3D world — call pinepaper_world3d create first" }; }`;
     switch (input.action) {
       case 'create': {
@@ -19379,7 +19480,7 @@ ${needWorld}
   // @engine-methods removeWorldConstraint
   if (typeof app.removeWorldConstraint !== 'function') { return { success: false, error: 'app.removeWorldConstraint unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const ok = !!app.removeWorldConstraint(${S(input.constraintId)});
-  return ok ? { success: true, removed: ${S(input.constraintId)} } : { success: false, error: 'no world constraint ' + ${S(JSON.stringify(input.constraintId ?? ''))} + ' (list_constraints shows the ids)' };
+  return ok ? { success: true, removed: ${S(input.constraintId)} } : { success: false, error: 'no world constraint ' + ${S(jsLiteral(input.constraintId ?? ''))} + ' (list_constraints shows the ids)' };
 })();`.trim();
 
       case 'list_constraints':
@@ -20248,7 +20349,7 @@ ${needWorld}
    * work out.
    */
   generateDesignCompose(scene: { width: number; height: number; backgroundHex?: string }, ops: Array<Record<string, unknown>>, style: string, sizeWarning?: string, report: Record<string, unknown> = {}, fitTo?: { width: number; height: number }): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const groundOp = fitTo ? ops.find((o) => o.type === 'rectangle' && Number(o.width) * Number(o.height) >= 0.9 * scene.width * scene.height) : undefined;
     const ground = typeof groundOp?.fillColor === 'string' ? groundOp.fillColor : undefined;
     return `
@@ -20312,7 +20413,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
    * capped swarm says so (drawn vs count) in the call that made it.
    */
   generateInstances(input: InstancesInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const { action, itemId, name, ...rest } = input;
     const spec: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) spec[k] = v;
@@ -20366,7 +20467,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
   }
 
   generateStick(input: StickInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const { action, ...rest } = input;
     const opts: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) opts[k] = v;
@@ -20425,7 +20526,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
    * from it, rather than discovering the reading by looking at the result.
    */
   generateStory(input: StoryInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     // nav decides the story's FORM: 'scenes' = a scene chain (video),
     // 'panels' = tabs (widget). storyFromText reads options.nav; a spec carries
     // its own nav, which a top-level nav fills in when the spec has none.
@@ -20506,7 +20607,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
    */
   // @engine-methods exportLottie exportDotLottie exportEngine.exportToStore exportEngine.readExport exportEngine.releaseExport
   generateInterchange(input: InterchangeInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = (fn: string) =>
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const opts = S(input.options ?? {});
@@ -20597,7 +20698,7 @@ ${guard('exportPNGSequence')}
   // The studio does not size a sequence to the scene: without duration / fps
   // it writes its own default (e.g. 45 frames = 3 s at 15 fps for a 1 s
   // scene, most of them duplicates). Said in the result when that happens.
-  const __pngSeqDefaults = ${JSON.stringify((() => {
+  const __pngSeqDefaults = ${jsLiteral((() => {
     const o = (input.options ?? {}) as Record<string, unknown>;
     const missing = ['duration', 'fps'].filter((k) => o[k] === undefined);
     return missing.length ? { defaultsUsed: missing, note: `${missing.join(' and ')} not given, so the studio's own default length was used — it does not follow the scene (it can be 45 or 90 frames). Pass options.duration and options.fps to match the scene.` } : {};
@@ -20640,7 +20741,7 @@ ${guard('exportPNGSequence')}
    * (`create`, `timbre_from_path`) goes through PinePaper directly.
    */
   generateSound(input: SoundInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = (fn: string) =>
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const simple = (fn: string, args: string, key: string, label: string) => key === 'played' ? `
@@ -20894,7 +20995,7 @@ ${guard('timbreFromPath')}
    * \"ripple\" (frame-callback limit reached?)" into undefined.
    */
   generateMotion(input: MotionInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     if (input.action === 'list') {
       return `
 // The engine's own motion catalogue — motions, waveforms, origins, knobs
@@ -20938,7 +21039,7 @@ ${guard('timbreFromPath')}
    * wording for one condition is the thing to avoid, not the guard.
    */
   generatePathOp(input: PathOpInput): string {
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     const guard = (fn: string) =>
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     // Paper items in the engine's answer become their registry ids: spread
@@ -21024,12 +21125,12 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    * The replacement raster keeps the item's registry id.
    */
   generateCropImage(input: CropImageInput): string {
-    const opts = input.aspectRatio ? JSON.stringify({ aspectRatio: input.aspectRatio }) : '{}';
+    const opts = input.aspectRatio ? jsLiteral({ aspectRatio: input.aspectRatio }) : '{}';
     return `
 // Crop image ${oneLine(input.itemId)}
 (async function() {
   if (typeof app.cropImage !== 'function') { return { success: false, error: 'app.cropImage unavailable — the studio page is older than this tool, which needs a build with one-shot image ops (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const result = await app.cropImage(${JSON.stringify(input.itemId)}, ${JSON.stringify(input.rect)}, ${opts});
+  const result = await app.cropImage(${jsLiteral(input.itemId)}, ${jsLiteral(input.rect)}, ${opts});
   if (!result) { return { success: false, error: 'crop failed — item is not a raster or rect does not intersect it' }; }
   return { success: true, itemId: result.data.id, width: Math.round(result.width), height: Math.round(result.height) };
 })();`.trim();
@@ -21040,7 +21141,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    * Threshold/smoothing auto-estimate when omitted.
    */
   generateChromaKey(input: ChromaKeyInput): string {
-    const opts = JSON.stringify({
+    const opts = jsLiteral({
       ...(input.color !== undefined ? { color: input.color } : {}),
       ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
       ...(input.smoothing !== undefined ? { smoothing: input.smoothing } : {}),
@@ -21049,7 +21150,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Chroma-key image ${oneLine(input.itemId)}
 (async function() {
   if (typeof app.applyChromaKey !== 'function') { return { success: false, error: 'app.applyChromaKey unavailable — the studio page is older than this tool, which needs a build with one-shot image ops (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const result = await app.applyChromaKey(${JSON.stringify(input.itemId)}, ${opts});
+  const result = await app.applyChromaKey(${jsLiteral(input.itemId)}, ${opts});
   if (!result) { return { success: false, error: 'chroma key failed — item is not a raster or the color is invalid' }; }
   return { success: true, itemId: result.data.id, params: result.data.chromaKeyParams };
 })();`.trim();
@@ -21064,7 +21165,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
     const g = `  const R = app.riggingSystem;
   if (!R) { return { success: false, error: 'app.riggingSystem unavailable — the studio page is older than this tool, which needs a rigging-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     const wrap = (comment: string, body: string) => `\n// ${comment}\n(function() {\n${g}\n${body}\n})();`.trim();
-    const S = (v: unknown) => JSON.stringify(v);
+    const S = (v: unknown) => jsLiteral(v);
     switch (input.action) {
       case 'create_skeleton': {
         const root = input.rootPosition ? S(input.rootPosition) : S({ x: 400, y: 300 });
@@ -21489,8 +21590,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (!cs) return { success: false, error: 'app.constructionSequence unavailable — the studio page is older than this tool, which needs a build with the construction-sequence library (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     switch (input.action) {
       case 'build': {
-        const stepsJson = JSON.stringify(input.steps ?? []);
-        const opts = JSON.stringify({
+        const stepsJson = jsLiteral(input.steps ?? []);
+        const opts = jsLiteral({
           ...(input.stepDuration !== undefined ? { stepDuration: input.stepDuration } : {}),
           ...(input.fadeIn !== undefined ? { fadeIn: input.fadeIn } : {}),
         });
@@ -21511,8 +21612,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 })();`.trim();
       }
       case 'play': {
-        const seqArg = input.sequenceId ? JSON.stringify(input.sequenceId) : 'null';
-        const opts = JSON.stringify({
+        const seqArg = input.sequenceId ? jsLiteral(input.sequenceId) : 'null';
+        const opts = jsLiteral({
           loop: !!input.loop,
           ...(input.duration !== undefined ? { duration: input.duration } : {}),
         });
@@ -21528,7 +21629,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 })();`.trim();
       }
       case 'clear': {
-        const seqArg = input.sequenceId ? JSON.stringify(input.sequenceId) : 'null';
+        const seqArg = input.sequenceId ? jsLiteral(input.sequenceId) : 'null';
         return `
 // Clear construction sequence
 (function() {
@@ -21561,9 +21662,9 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    * documented composition: app.create('polygon', { points: app.geometry.regularPolygon(...) }).
    */
   generateGeometry(input: GeometryInput): string {
-    const op = JSON.stringify(input.operation);
-    const argsJson = JSON.stringify(input.args ?? []);
-    const createAsJson = input.createAs ? JSON.stringify(input.createAs) : 'null';
+    const op = jsLiteral(input.operation);
+    const argsJson = jsLiteral(input.args ?? []);
+    const createAsJson = input.createAs ? jsLiteral(input.createAs) : 'null';
     return `
 // Geometry construction: ${oneLine(input.operation)}
 (function() {
@@ -21620,14 +21721,14 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Integrate an ODE and return the SOLUTION — nothing is drawn
 (async function() {
   if (typeof app.solveODE !== 'function') { return { success: false, error: 'app.solveODE unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const sol = await app.solveODE(${JSON.stringify({ equations: ode.equations, initialState: ode.initialState, tEnd: ode.tEnd, dt: ode.dt })}, ${JSON.stringify(ode.method ?? 'rk4')});
+  const sol = await app.solveODE(${jsLiteral({ equations: ode.equations, initialState: ode.initialState, tEnd: ode.tEnd, dt: ode.dt })}, ${jsLiteral(ode.method ?? 'rk4')});
   if (!sol) { return { success: false, error: 'the solver returned nothing — check the equations and the initial state length' }; }
-  return { success: true, method: ${JSON.stringify(ode.method ?? 'rk4')}, solution: sol };
+  return { success: true, method: ${jsLiteral(ode.method ?? 'rk4')}, solution: sol };
 })();`.trim();
     }
 
-    const optsJson = JSON.stringify(input);
-    const kindJson = JSON.stringify(input.kind);
+    const optsJson = jsLiteral(input);
+    const kindJson = jsLiteral(input.kind);
     return `
 // Equation-driven path: ${oneLine(input.kind)}${oneLine(input.preset ? ' ' + input.preset : '')}
 (function() {
@@ -21651,8 +21752,8 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
    */
   generateEvent(input: EventInput): string {
     if (input.action === 'create') {
-      const nameJson = JSON.stringify(input.name);
-      const optsJson = JSON.stringify({ payloadType: input.payloadType, x: input.x, y: input.y, ...(input.at !== undefined ? { at: input.at } : {}) });
+      const nameJson = jsLiteral(input.name);
+      const optsJson = jsLiteral({ payloadType: input.payloadType, x: input.x, y: input.y, ...(input.at !== undefined ? { at: input.at } : {}) });
       return `
 // Create event: ${oneLine(input.name)}
 (function() {
@@ -21662,13 +21763,13 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   const eventId = app.createEvent(${nameJson}, ${optsJson});
   if (!eventId) { return { success: false, error: 'Event creation failed' }; }
   if (app.historyManager) app.historyManager.saveState();
-  return { success: true, action: 'create', eventId${input.at !== undefined ? `, at: ${JSON.stringify(input.at)}` : ''} };
+  return { success: true, action: 'create', eventId${input.at !== undefined ? `, at: ${jsLiteral(input.at)}` : ''} };
 })();`.trim();
     }
     if (input.action !== 'pulse') return generateContraptionCode(input);
     // pulse — a runtime fire, not a scene edit (no history save)
-    const eventIdJson = JSON.stringify(input.eventId);
-    const payloadJson = JSON.stringify(input.payload ?? null);
+    const eventIdJson = jsLiteral(input.eventId);
+    const payloadJson = jsLiteral(input.payload ?? null);
     return `
 // Pulse event: ${oneLine(input.eventId)}
 (function() {
@@ -21830,10 +21931,10 @@ const plate = (function(r) {
     if (m) it = app.getItemById(m.registryId);
   }
   return it;
-})(${JSON.stringify(plateRef)});
+})(${jsLiteral(plateRef)});
 const cs = app.getCanvasSize();
 const W = cs.width, H = cs.height, mx = Math.round(W * 0.05), my = Math.round(H * 0.05);
-const LAYERS = ${JSON.stringify(layers)};
+const LAYERS = ${jsLiteral(layers)};
 const SPEC = {
   headline: { size: 0.075, font: 'Anton', where: 'top' },
   subhead: { size: 0.036, font: 'Inter', where: 'top' },
@@ -21947,6 +22048,9 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
   const NEW = ${jsLiteral(props)};
   const track = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
   const animated = track.reduce(function(a, k) { Object.keys((k && k.properties) || {}).forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []);
+  // One colour under two names is two tracks, and the one there before won: the new key takes the name the item's keys have.
+  const paint = animated.indexOf('fillColor') < 0 && animated.indexOf('color') >= 0 ? 'color' : 'fillColor';
+  ['color', 'fill', 'fillColor'].forEach(function(k) { if (k !== paint && NEW[k] !== undefined) { if (NEW[paint] === undefined) NEW[paint] = NEW[k]; delete NEW[k]; } });
   // The static value of a property the track does not animate yet.
   const read = function(p) {
     const c = function(v) { return v && typeof v.toCSS === 'function' ? v.toCSS(true) : v; };

@@ -18,6 +18,7 @@ import { ErrorCodes } from '../../types/schemas.js';
 import { emitTextLayersPlacement } from '../../types/code-generator.js';
 import { env } from '../../utils/env.js';
 import { trustedFetch } from '../../utils/safe-fetch.js';
+import { jsLiteral } from '../../utils/js-literal.js';
 
 const GenerateInputSchema = z.object({
   prompt: z.string().min(1),
@@ -206,9 +207,9 @@ async function placeAsset(cfg: { base: string; key: string }, asset: GenAsset, m
   // Cover fills the canvas (the overflow is outside the frame); contain fits
   // inside it. Centred either way. A video's media id resolves to its item.
   const fit = await handleToolCall('pinepaper_execute_custom_code', {
-    code: `let it = app.getItemById(${JSON.stringify(ref)});
+    code: `let it = app.getItemById(${jsLiteral(ref)});
 if (!it && window.PinePaperAgent && typeof window.PinePaperAgent.listMedia === 'function') {
-  const m = window.PinePaperAgent.listMedia().find(function(x) { return x.id === ${JSON.stringify(ref)} || x.registryId === ${JSON.stringify(ref)}; });
+  const m = window.PinePaperAgent.listMedia().find(function(x) { return x.id === ${jsLiteral(ref)} || x.registryId === ${jsLiteral(ref)}; });
   if (m) it = app.getItemById(m.registryId);
 }
 const cs = app.getCanvasSize(); const b = it && it.bounds;

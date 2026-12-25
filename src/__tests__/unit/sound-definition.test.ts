@@ -20,6 +20,7 @@ import { SoundInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { enumValues, shapeOf } from '../zod-walk';
 import { ENGINE_INSTRUMENTS, ENGINE_PERCUSSION, ENGINE_SFX } from '../../tools/engine-lists.js';
+import { inPage } from '../helpers/in-page.js';
 
 const gen = new PinePaperCodeGenerator();
 
@@ -27,8 +28,7 @@ const gen = new PinePaperCodeGenerator();
 function run(code: string, app: Record<string, unknown>): any {
   // eval, not `'return ' + code`: every emitter opens with a // comment and
   // ASI would end the statement, returning undefined for every case.
-  const out = new Function('app', 'btoa', 'return eval(' + JSON.stringify(code) + ');')(
-    app, (s: string) => Buffer.from(s, 'binary').toString('base64'));
+  const out = inPage(code, { app, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64') });
   if (out === undefined) throw new Error('emitted code returned nothing — the harness is broken');
   return out;
 }

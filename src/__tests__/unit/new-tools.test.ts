@@ -33,6 +33,7 @@ import { codeGenerator } from '../../types/code-generator.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { TOOL_TAGS, getToolsForToolkit } from '../../tools/toolkits.js';
 import { MINIMAL_DESCRIPTIONS } from '../../tools/minimal-descriptions.js';
+import { inPage } from '../helpers/in-page.js';
 
 // =============================================================================
 // PLAY TIMELINE ENHANCEMENT
@@ -169,14 +170,15 @@ describe('Transform code generation', () => {
     expect(code).toContain('app.modifyItem("item_1", { x: x, y: y })');
   });
 
-  it('flip horizontal uses scale(-1, 1)', () => {
-    const code = codeGenerator.generateTransform({ action: 'flip', itemId: 'item_1', direction: 'horizontal' });
-    expect(code).toContain('entry.item.scale(-1, 1)');
-  });
-
-  it('flip vertical uses scale(1, -1)', () => {
-    const code = codeGenerator.generateTransform({ action: 'flip', itemId: 'item_1', direction: 'vertical' });
-    expect(code).toContain('entry.item.scale(1, -1)');
+  it('a flip is the studio\'s own, or a scale by -1 where it has none', () => {
+    const flip = (direction: string, own = {}) => {
+      const asked: unknown[] = []; const item = { className: 'Path', data: {}, scale: (x: number, y: number) => asked.push([x, y]) };
+      const app = { itemRegistry: { get: () => ({ itemId: 'item_1', item }) }, ...Object.fromEntries(Object.keys(own).map((k) => [k, () => asked.push(k)])) };
+      expect(inPage(codeGenerator.generateTransform({ action: 'flip', itemId: 'item_1', direction } as never), { app })).toMatchObject({ success: true, direction });
+      return asked;
+    };
+    expect(flip('horizontal')).toEqual([[-1, 1]]); expect(flip('vertical')).toEqual([[1, -1]]);
+    expect(flip('horizontal', { flipHorizontal: 1, flipVertical: 1 })).toEqual(['flipHorizontal']); expect(flip('vertical', { flipHorizontal: 1, flipVertical: 1 })).toEqual(['flipVertical']);
   });
 
   it('reorder bringToFront calls bringToFront()', () => {

@@ -12,6 +12,7 @@
 import { codeAlone } from '../source.js';
 import { PEN_LETTERS } from './letters.js';
 import { STUDIO_MAZE, STUDIO_WORD_SEARCH } from './studio.js';
+import { jsLiteral } from '../../utils/js-literal.js';
 
 export interface Part { name: string; makes: string; words: string; call: string; example: string; source: string;
   /** What must be given, in order: n number, t text, l list, p points. A wrong call is refused by name instead of painting nothing. */
@@ -62,7 +63,7 @@ return (words, x, y, size, o = {}) => {
     name: 'tracing', takes: 'text:t x:n y:n w:n h:n', makes: 'one row of handwriting practice: guide lines, a letter to copy, then the same in dots to trace, each with a dot where the pen starts; on rows from 96 high the letter to copy has its strokes numbered', words: 'letters handwriting writing practice worksheet dotted alphabet numbers name school kids printable',
     call: 'tracing(text,x,y,w,h,{model:true, color:"#222", dots:"#8a8f98", guide:"#9db7d5", start:"#2e8b47"|false, times}) fills the row in that box: as many copies as fit, or times',
     example: 'in draw, 120 high for a small child: ["r","Aa","cat"].forEach((s,i)=>tracing(s,60,220+i*150,696,120))',
-    source: `const PEN = ${JSON.stringify(PEN_LETTERS)};
+    source: `const PEN = ${jsLiteral(PEN_LETTERS)};
 return (text, x, y, w, h, o = {}) => {
   const said = String(text), letters = [...said], pen = letters.every((c) => PEN[c]), dots = o.dots || '#8a8f98', color = o.color || '#222', guide = o.guide || '#9db7d5';
   // Where the pen starts, on a letter or two; the order of the strokes on one letter to copy, where the numbers have room.
@@ -201,7 +202,7 @@ export function partsUsed(source: string): string[] {
 const callOf = (p: Part) => p.call.split(/ = | draws |; /)[0]!;
 /** Their code, to run before the drawing; nothing when it calls none. */
 export function partsSource(names: readonly string[]): string {
-  return names.length ? SHARED + PARTS.filter((p) => names.includes(p.name)).map((p) => `const ${p.name} = checked(${JSON.stringify(p.name)}, ${JSON.stringify(callOf(p))}, ${JSON.stringify(p.takes)}, (() => {\n${p.source}\n})());\n`).join('') : '';
+  return names.length ? SHARED + PARTS.filter((p) => names.includes(p.name)).map((p) => `const ${p.name} = checked(${jsLiteral(p.name)}, ${jsLiteral(callOf(p))}, ${jsLiteral(p.takes)}, (() => {\n${p.source}\n})());\n`).join('') : '';
 }
 
 /** What fits a search, best first; every word counts and none has to. */

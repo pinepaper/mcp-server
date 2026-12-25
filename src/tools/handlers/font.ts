@@ -189,12 +189,12 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
   if (typeof app.checkFont !== 'function') {
     return ${olderStudioRefusalJs('app.checkFont unavailable — update the studio. document.fonts.check() is not a substitute: it returns true for a family that does not exist.', 'app.checkFont')};
   }
-  const r = app.checkFont(${JSON.stringify(name)}${text !== undefined ? `, ${JSON.stringify(text)}` : ''});
+  const r = app.checkFont(${jsLiteral(name)}${text !== undefined ? `, ${jsLiteral(text)}` : ''});
   // LOADED, BUT DRAWS NONE OF THIS TEXT. The studio measures availability against the text given, so a
   // loaded family (Anton) checked against characters it has no glyphs for came back available: false, which this tool
   // calls "not loaded yet". Checked again without the text: if the family is loaded, that is what is said.
   if (r && r.available === false && ${text !== undefined ? 'true' : 'false'} && typeof r.covered === 'string' && r.covered === '') {
-    const bare = app.checkFont(${JSON.stringify(name)});
+    const bare = app.checkFont(${jsLiteral(name)});
     if (bare && bare.available === true) {
       r.available = true;
       r.drawsText = false;
@@ -210,7 +210,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     if (typeof app.listFonts === 'function') {
       try {
         const l = await app.listFonts({});
-        const fam = ${JSON.stringify(name.split(',')[0].trim().replace(/^['"]|['"]$/g, ''))}.toLowerCase();
+        const fam = ${jsLiteral(name.split(',')[0].trim().replace(/^['"]|['"]$/g, ''))}.toLowerCase();
         const hit = l && Array.isArray(l.families) && l.families.find(function(f) { return String(f.name || f.family || '').toLowerCase() === fam; });
         if (hit) r.loadable = 'yes — in the studio catalogue';
       } catch (_) { /* keep unknown */ }
@@ -234,7 +234,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
     return ${olderStudioRefusalJs('app.checkFont unavailable — update the studio.', 'app.checkFont')};
   }${emitEnsureFont(name)}
   if (__font && __font.available === false) return { success: false, action: 'load', ...__font, error: __font.warning };
-  return { success: true, action: 'load', family: ${JSON.stringify(name)}, available: true, ...(__font || { alreadyLoaded: true }) };
+  return { success: true, action: 'load', family: ${jsLiteral(name)}, available: true, ...(__font || { alreadyLoaded: true }) };
 })();`;
       return executeOrGenerate(code, `Load font "${name}"`, options, 'pinepaper_font');
     }
@@ -268,7 +268,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
   if (typeof app.listFonts !== 'function') {
     return ${olderStudioRefusalJs('app.listFonts unavailable — update the studio. Font families can still be SET by name on a text item; this action only lists them.', 'app.listFonts')};
   }
-  const r = await app.listFonts(${JSON.stringify(opts)});
+  const r = await app.listFonts(${jsLiteral(opts)});
   return { success: true, ...r };
 })();`;
       return executeOrGenerate(code, 'List available font families', options, 'pinepaper_font');
@@ -418,7 +418,7 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
   if (typeof app.measureText !== 'function') {
     return ${olderStudioRefusalJs('app.measureText unavailable — update the studio.', 'app.measureText')};
   }
-  const m = app.measureText(${JSON.stringify(spec)});
+  const m = app.measureText(${jsLiteral(spec)});
   return { success: true, action: 'measure_text', ...(m || {}) };
 })();`;
       return executeOrGenerate(code, 'Measure text layout & metrics', options, 'pinepaper_font');
@@ -475,13 +475,13 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (!source) {
         return errorResult(ErrorCodes.INVALID_INPUT, 'font register_font requires one of { url, dataUrl, base64, filePath }.');
       }
-      const descLiteral = descriptors ? JSON.stringify(descriptors) : 'undefined';
+      const descLiteral = descriptors ? jsLiteral(descriptors) : 'undefined';
       const code = `(async function() {
   if (typeof app.registerFont !== 'function') {
     return ${olderStudioRefusalJs('app.registerFont unavailable — update the studio.', 'app.registerFont')};
   }
-  const r = await app.registerFont(${JSON.stringify(name.trim())}, ${JSON.stringify(source)}, ${descLiteral});
-  return { success: true, action: 'register_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
+  const r = await app.registerFont(${jsLiteral(name.trim())}, ${jsLiteral(source)}, ${descLiteral});
+  return { success: true, action: 'register_font', ...(r || { family: ${jsLiteral(name.trim())} }) };
 })();`;
       return executeOrGenerate(code, `Register font "${name.trim()}"`, options, 'pinepaper_font');
     }
@@ -490,13 +490,13 @@ async function dispatchFontAction(args: Record<string, unknown>, options: Handle
       if (typeof name !== 'string' || !name.trim()) {
         return errorResult(ErrorCodes.INVALID_INPUT, 'font load_google_font requires { family | name }.');
       }
-      const weightsArg = Array.isArray(weights) && weights.length ? JSON.stringify(weights) : 'undefined';
+      const weightsArg = Array.isArray(weights) && weights.length ? jsLiteral(weights) : 'undefined';
       const code = `(async function() {
   if (typeof app.loadGoogleFont !== 'function') {
     return ${olderStudioRefusalJs('app.loadGoogleFont unavailable — update the studio.', 'app.loadGoogleFont')};
   }
-  const r = await app.loadGoogleFont(${JSON.stringify(name.trim())}, ${weightsArg});
-  return { success: true, action: 'load_google_font', ...(r || { family: ${JSON.stringify(name.trim())} }) };
+  const r = await app.loadGoogleFont(${jsLiteral(name.trim())}, ${weightsArg});
+  return { success: true, action: 'load_google_font', ...(r || { family: ${jsLiteral(name.trim())} }) };
 })();`;
       return executeOrGenerate(code, `Load Google Font "${name.trim()}"`, options, 'pinepaper_font');
     }
