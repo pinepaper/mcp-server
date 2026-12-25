@@ -6233,10 +6233,11 @@ ${asReturningBody(code)}
   const action = a.action;
   const __id = ${ITEM_REF_ID_JS};
   if (a.itemId !== undefined) a.itemId = __id(a.itemId);
-  // The stage draws a grey figure when it cannot find its speaker, which looks like a result.
+  // With no such item, and no video it could take instead, the stage draws a grey figure, which looks like a result. A clip
+  // also answers to its media id, which is not an item's.
   if (a.speakerItemId !== undefined) {
-    const __speaker = __id(a.speakerItemId);
-    if (typeof app.getItemById === 'function' && !app.getItemById(__speaker)) return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.' };
+    const __speaker = __id(a.speakerItemId), __videos = app.videoLayer && app.videoLayer.videos;
+    if (action === 'create' && !app.getItemById(__speaker) && !(__videos && __videos.size)) return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.' };
     a.speakerItemId = __speaker;
   }
   if (action === 'list') {

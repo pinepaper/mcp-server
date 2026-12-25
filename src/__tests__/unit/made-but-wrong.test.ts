@@ -54,6 +54,11 @@ describe('a speaker stage', () => {
     expect(await stage('nobody')).toMatchObject({ success: false, error: expect.stringContaining('"nobody" is not on the canvas') });
     expect(asked.length).toBe(1);
   });
+  it('leaves a clip to the studio, which also knows it by its media id', async () => {
+    const page = { ...app, videoLayer: { videos: new Map([['vraster_1', {}]]) } };
+    expect((await run(codeGenerator.generateSpeakerStage({ action: 'create', speakerItemId: 'vraster_1' } as never), page)).success).toBe(true);
+    expect(asked.at(-1)).toMatchObject({ speakerItemId: 'vraster_1' });
+  });
 });
 
 describe('the label of a diagram box', () => {
