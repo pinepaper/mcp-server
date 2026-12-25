@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'bun:test';
 import { listSkillsMetadata, getSkillBundle } from '../../skills/catalog.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
-import { unknownLoadNames, getToolsForToolkit, DEFAULT_TOOLKIT, type ToolkitProfile } from '../../tools/toolkits.js';
+import { TOOL_TAGS, getToolsForToolkit, DEFAULT_TOOLKIT, type ToolkitProfile } from '../../tools/toolkits.js';
 
 type Prop = { enum?: unknown[] };
 const TOOLS = new Map(PINEPAPER_TOOLS.map((t) => [t.name, (t.inputSchema as { properties?: Record<string, Prop> }).properties ?? {}]));
@@ -27,7 +27,7 @@ describe('what a skill names exists', () => {
     for (const s of skills) for (const line of s.lines) {
       for (const m of line.matchAll(/load: (\[[^\]]*\])/g)) {
         seen++;
-        const unknown = unknownLoadNames(JSON.parse(m[1]!) as string[], NAMES);
+        const unknown = (JSON.parse(m[1]!) as string[]).filter((n) => !TOOL_TAGS[n] && !NAMES.has(n));
         if (unknown.length) bad.push(`${s.name}: ${unknown.join(', ')}`);
       }
     }

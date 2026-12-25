@@ -163,8 +163,8 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 | 내 AI 어시스턴트가 없을 때 | 사이트에서 바로 쓰는 채팅, AI 모델 포함 |
 | `doctor --launch`가 직접 고칠 수 없는 문제를 찾았거나, 여기서는 영상이 너무 오래 걸릴 때 | PinePaper 서버에서 영상을 만들어 내 컴퓨터는 자유롭습니다 |
 | 완성된 것에서 시작하고 싶을 때 | [수백 개의 템플릿](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): 문구, 색, 사진, 음악만 바꾸세요 |
-| 내레이션이 있는 긴 이야기나 같은 캐릭터를 다시 쓰고 싶을 때 | 한 단락에서 장면별로 계획한, 음악과 목소리가 있는 영상, 그리고 저장해 다시 쓰는 캐릭터 |
-| 내 소프트웨어에서 영상을 만들어야 할 때 | 키, 가격 견적, 웹훅을 갖춘 [렌더링 API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
+| 파일이 아니라 공유할 링크가 필요할 때 | 영상을 전용 페이지로 게시하세요: 전체 공개, 링크로만 공개, 비공개 또는 비밀번호 보호 |
+| 내 소프트웨어에서 영상을 만들어야 할 때 | 키와 가격 견적을 갖춘 [렌더링 API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
 
 **잘 모르겠다면** 먼저 `doctor --launch` 를 실행하세요. 준비가 되었다면 무료인 로컬을 그대로 쓰면 됩니다. 아니라면 Cloud가 영상을 얻는 다른 방법입니다.
 

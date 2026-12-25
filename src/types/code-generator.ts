@@ -4566,6 +4566,21 @@ const ID_COUNTER_RESET = `
   if (typeof window !== 'undefined') window.__pinepaper_batch_item_ids = [];`;
 
 /**
+ * A CHAIN OF SCENES GOES WITH A CLEAR. A film export plays the chain whenever there is one, whatever is on the canvas, and
+ * the studio's clearCanvas keeps it for the editor's Scenes panel. So a film made after a story was the story again, and a
+ * drawing could not be filmed at all. The saved scenes stay: a film in several scenes is built with a clear between them.
+ */
+const SCENE_CHAIN_DROP = `
+  let __chainDropped = 0;
+  const __sm = app._initialized && app._initialized.has('sceneManager') ? app.sceneManager : null;
+  if (__sm && Array.isArray(__sm.sceneChain) && __sm.sceneChain.length) {
+    __chainDropped = __sm.sceneChain.length;
+    try { if (__sm.isPlayingChain && typeof __sm.stopChain === 'function') __sm.stopChain(); } catch (_) { /* keep clearing */ }
+    __sm.sceneChain = [];
+    __sm.chainIndex = 0;
+  }`;
+
+/**
  * Template for clearing all items from canvas
  */
 function generateClearCanvasCode(): string {
@@ -4589,6 +4604,7 @@ if (typeof app.clearCanvas === 'function') {
   if (app.relationRegistry) app.relationRegistry.clear();
 }
 ${ID_COUNTER_RESET}
+${SCENE_CHAIN_DROP}
 // A rule outlives app.clearCanvas, and would go on running in the next scene against its item ids.
 let __rulesRemoved = 0;
 if (typeof app.listContraptions === 'function' && typeof app.removeContraption === 'function') {
@@ -4599,7 +4615,7 @@ if (app.historyManager) app.historyManager.saveState();
 
 const remaining = app.itemRegistry ? app.itemRegistry.getAll().length : 0;
 
-({ success: true, ...(__rulesRemoved ? { contraptionsRemoved: __rulesRemoved } : {}), removedCount: Math.max(0, before - remaining), remainingItems: remaining, mediaRemoved: __mediaRemoved });
+({ success: true, ...(__rulesRemoved ? { contraptionsRemoved: __rulesRemoved } : {}), ...(__chainDropped ? { sceneChainDropped: __chainDropped } : {}), removedCount: Math.max(0, before - remaining), remainingItems: remaining, mediaRemoved: __mediaRemoved });
 `.trim();
 }
 
@@ -6215,6 +6231,14 @@ ${asReturningBody(code)}
   if (!app.speakerStage) return { success: false, error: 'app.speakerStage unavailable — requires a SpeakerStage-capable PinePaper Studio build.' };
   const a = ${a};
   const action = a.action;
+  const __id = ${ITEM_REF_ID_JS};
+  if (a.itemId !== undefined) a.itemId = __id(a.itemId);
+  // The stage draws a grey figure when it cannot find its speaker, which looks like a result.
+  if (a.speakerItemId !== undefined) {
+    const __speaker = __id(a.speakerItemId);
+    if (typeof app.getItemById === 'function' && !app.getItemById(__speaker)) return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.' };
+    a.speakerItemId = __speaker;
+  }
   if (action === 'list') {
     const list = app.speakerStage.list();
     return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
@@ -6268,6 +6292,7 @@ ${asReturningBody(code)}
   if (!app.explainerProps) return { success: false, error: 'app.explainerProps unavailable — requires an ExplainerProps-capable PinePaper Studio build.' };
   const a = ${a};
   const action = a.action;
+  if (a.itemId !== undefined) a.itemId = ${ITEM_REF_ID_JS}(a.itemId);
   if (action === 'list') {
     const list = app.explainerProps.list();
     return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
@@ -7207,6 +7232,18 @@ const shapeConfig = {
 const shape = app.diagramSystem.createShape(${jsLiteral(shapeType)}, shapeConfig);
 if (!shape) throw new Error('createShape returned nothing for shapeType ' + ${jsLiteral(shapeType)} + ' — call pinepaper_get_diagram_shapes for the registered types.');
 const itemId = shape.data?.registryId || shape.id;
+// The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
+// better on its own box over the page, as the studio's Mermaid import does.
+try {
+  const text = shape.data && shape.data.labelText, body = text && shape.children && shape.children[0] !== text ? shape.children[0] : null;
+  if (text && body) {
+    const rgba = (c) => { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return [k.red, k.green, k.blue, k.alpha === undefined ? 1 : k.alpha]; };
+    const page = rgba(typeof app.exportPageColor === 'function' ? app.exportPageColor() : '#ffffff');
+    const box = body.fillColor && (shape.data.labelPosition || 'center') === 'center' ? rgba(body.fillColor) : [0, 0, 0, 0];
+    const light = [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => { const v = box[i] * box[3] + page[i] * (1 - box[3]); return sum + share * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
+    if (Number.isFinite(light)) text.fillColor = light > 0.2 ? '#0f172a' : '#ffffff';
+  }
+} catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
 
 ({ itemId, shapeType: ${jsLiteral(shapeType)}, position: { x: ${position.x}, y: ${position.y} } });
@@ -7587,7 +7624,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (app.patternGroup) app.patternGroup.removeChildren();
     if (app.itemRegistry) app.itemRegistry.clear();
     if (app.relationRegistry) app.relationRegistry.clear();
-  }${ID_COUNTER_RESET}
+  }${ID_COUNTER_RESET}${SCENE_CHAIN_DROP}
 `;
     }
 
@@ -7842,14 +7879,14 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (app.patternGroup) app.patternGroup.removeChildren();
     if (app.itemRegistry) app.itemRegistry.clear();
     if (app.relationRegistry) app.relationRegistry.clear();
-  }${ID_COUNTER_RESET}
+  }${ID_COUNTER_RESET}${SCENE_CHAIN_DROP}
 `;
     } else {
       code += `
   // Clear items but preserve background
   if (app.textItemGroup) app.textItemGroup.removeChildren();
   if (app.itemRegistry) app.itemRegistry.clear();
-  if (app.relationRegistry) app.relationRegistry.clear();${ID_COUNTER_RESET}
+  if (app.relationRegistry) app.relationRegistry.clear();${ID_COUNTER_RESET}${SCENE_CHAIN_DROP}
 `;
     }
 
@@ -10008,7 +10045,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           const pngScale = pngBoard.width > 0 ? dimensions.width / pngBoard.width : 1;
           // The engine evaluates the scene at time itself (keyframes, relations, loops); without it, a playing
           // scene's still is left as the live frame.
-          const png = await app.exportEngine.exportPNG({ scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {})${(format === 'png' || format === 'webp') && transparent !== undefined ? `, transparent: ${transparent === true}` : ''} });
+          const png = await app.exportEngine.exportPNG({ download: false, scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {})${(format === 'png' || format === 'webp') && transparent !== undefined ? `, transparent: ${transparent === true}` : ''} });
           const dataUrl = (png && png.dataUrl) ? png.dataUrl : png;
           result = {
             success: true,
@@ -13453,6 +13490,9 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
 // Create scene chain for sequential playback
 (function() {
   ${guard}
+  const __saved = app.sceneManager.scenes instanceof Map ? app.sceneManager.scenes : null;
+  const __absent = __saved ? ${JSON.stringify(input.sceneIds)}.filter((id) => !__saved.has(id)) : [];
+  if (__absent.length) return { success: false, action: 'create_chain', error: 'no saved scene ' + __absent.join(', ') + '. Saved: ' + ([...__saved.keys()].join(', ') || 'none') + '. Save each scene first (pinepaper_manage_scenes {action:"save", name}) and pass the sceneId it returns.' };
   const __cr = app.sceneManager.createChain(${JSON.stringify(input.sceneIds)}${optsStr});
   // An unknown cut sound comes back {ok:false, reason}; a
   // studio without cut sounds ignores the option, which the cuts readback shows.

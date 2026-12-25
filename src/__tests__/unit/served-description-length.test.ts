@@ -6,11 +6,11 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { getToolsForVerbosity } from '../../tools/definitions.js';
-import { getToolsForToolkit, type ToolkitProfile } from '../../tools/toolkits.js';
+import { DEFAULT_TOOLKIT, getToolsForToolkit, type ToolkitProfile } from '../../tools/toolkits.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { LANE_TOOLS, MAX_SERVED_TEXT } from '../../tools/lane.js';
 
-const PROFILES: ToolkitProfile[] = ['minimal', 'lane', 'starter', 'direct', 'edit', 'core', 'agent', 'full'];
+const PROFILES: ToolkitProfile[] = [DEFAULT_TOOLKIT, 'minimal', 'lane', 'starter', 'direct', 'edit', 'core', 'agent', 'full'];
 
 describe('served tool descriptions', () => {
   for (const profile of PROFILES) {

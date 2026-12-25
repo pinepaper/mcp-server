@@ -60,7 +60,7 @@ describe('one message, wherever a model reads it', () => {
 
   it('the default set says it beside its tool', () => {
     expect(serverInstructions('draw')).toContain('To keep it editable: pinepaper_agent_batch_execute');
-    expect(DRAW_EDIT_WHEN.pinepaper_agent_batch_execute).toMatch(/yourself: a path per part/);
+    expect(DRAW_EDIT_WHEN.pinepaper_agent_batch_execute).toMatch(/yourself: a named path per part/);
   });
 });
 

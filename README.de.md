@@ -163,8 +163,8 @@ Um Filme lokal zu machen, brauchen Sie einen Computer, einen Browser und einen K
 | Sie keinen eigenen KI-Assistenten haben | Einen Chat auf der Website, KI-Modelle inklusive |
 | `doctor --launch` etwas findet, das Sie nicht beheben können, oder ein Film hier zu lange dauern würde | Filme werden auf den Servern von PinePaper gerendert, Ihr Computer bleibt frei |
 | Sie lieber mit etwas Fertigem beginnen | [Hunderte Vorlagen](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): Worte, Farben, Foto und Musik ändern |
-| Sie eine längere Geschichte mit Sprecherstimme möchten oder dieselbe Figur noch einmal | Filme, die aus einem Absatz Szene für Szene geplant werden, mit Musik und Stimme, und Figuren zum Speichern und Wiederverwenden |
-| Ihre eigene Software die Filme machen soll | Eine [Render-API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) mit Schlüsseln, Preisschätzung und Webhooks |
+| Sie einen Link zum Teilen möchten statt einer Datei | Ihr Film auf einer eigenen Seite: öffentlich, nur per Link, privat oder mit Passwort |
+| Ihre eigene Software die Filme machen soll | Eine [Render-API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) mit Schlüsseln und Preisschätzung |
 
 **Nicht sicher?** Führen Sie zuerst `doctor --launch` aus. Ist alles bereit, bleiben Sie lokal: Es ist kostenlos. Wenn nicht, ist Cloud der andere Weg zu Ihrem Film.
 
