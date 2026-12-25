@@ -121,6 +121,18 @@ export const REST_JS = `const __ppRest = function() {
 };`;
 
 /**
+ * Page code: the camera move as it was asked for, `() => params | null`. A studio adds a length of 2 s to one that states none and runs
+ * it to its last key all the same; written down with that length, a longer move stopped halfway when it came back.
+ */
+export const CAMERA_ASKED_JS = `(() => {
+  const cam = app.relationRegistry && app.relationRegistry._cameraAnimation, p = cam && cam.params;
+  if (!p || !Array.isArray(p.keyframes) || !p.keyframes.length) return null;
+  const asked = JSON.parse(JSON.stringify(p, (k, v) => (typeof v === 'function' || (k.charAt(0) === '_' && k !== '_director') ? undefined : v)));
+  if (p._durationAuto) delete asked.duration;
+  return asked;
+})`;
+
+/**
  * Page code: what the document in `doc` does not hold, as `{ kept, saved, lost }`. `kept` goes into the file, `saved` names its kinds,
  * and `lost` says what can be kept neither way.
  */
@@ -178,8 +190,8 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
     });
     if (limbs.length) kept.limbs = limbs;
   } catch (_) { /* no rig */ }
-  const cam = app.relationRegistry && app.relationRegistry._cameraAnimation;
-  if (cam && cam.params && Array.isArray(cam.params.keyframes) && cam.params.keyframes.length) kept.camera = clean(cam.params);
+  const camera = ${CAMERA_ASKED_JS}();
+  if (camera) kept.camera = camera;
   if (app._components && app._components.size) kept.components = clean(Array.from(app._components.values()));
 
   // What neither holds.

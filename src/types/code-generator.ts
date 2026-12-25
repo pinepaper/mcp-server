@@ -27,7 +27,9 @@ import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 import { resolveOklchColor } from './css-color.js';
-import { SCENE_ADVICE_JS } from './scene-advice.js';
+import { SCENE_ADVICE_JS, SCENE_MOTION_JS } from './scene-advice.js';
+import { FULL_PAGE_JS, PAGE_PICTURE_JS } from './page-look.js';
+import { MASK_KEYS, MASK_KEYS_SENTENCE, shapeWithoutKeys } from './mask-keys.js';
 import { SOUND_CHECK_JS, SOUND_LENGTH_JS } from './sound-check.js';
 import { CAPABILITY_DOORS } from './capability-doors.js';
 import { chartFiguresJs } from './chart-figures.js';
@@ -154,6 +156,51 @@ const GO_ON_JS = `(() => {
 })`;
 
 /**
+ * Keep a chain of scenes as it is while something looks at the page, as page code: `() => goOn`. Its scenes change by the clock, so the next
+ * one could come in the middle of a look; and the page before a look comes back from a snapshot, which starts a playing chain at the
+ * beginning of its scene and makes one that ends go round. It waits, and `goOn()` gives it what was left of its scene.
+ */
+const CHAIN_WAITS_JS = `(() => {
+  const sm = app._initialized && app._initialized.has && app._initialized.has('sceneManager') ? app.sceneManager : null;
+  if (!sm) return () => undefined;
+  const loop = sm.chainLoop, plays = !!sm.isPlayingChain && typeof sm.holdChain === 'function' && typeof sm.releaseChain === 'function';
+  if (!plays) return () => { sm.chainLoop = loop; };
+  const waited = !!sm._chainHeld, paused = !!sm._isPaused;
+  sm.holdChain();
+  const kept = { _chainHeld: sm._chainHeld, _chainToken: sm._chainToken, _chainPrev: sm._chainPrev, _chainAt: sm._chainAt, _chainElapsed: sm._chainElapsed, chainIndex: sm.chainIndex, chainLoop: loop, isPlayingChain: true, _isPaused: paused };
+  sm.isPlayingChain = false;
+  return () => { Object.assign(sm, kept); if (!waited) sm.releaseChain(); };
+})`;
+
+/** Where the page stands and whether it plays, as page code: `() => back`. A look at another second calls `back()` and the page goes on as before. */
+const PAGE_BACK_JS = `(() => {
+  const chainOn = ${CHAIN_WAITS_JS}();
+  const at = app.playbackTime || 0, keyed = typeof app.keyframeClockTime === 'function' ? app.keyframeClockTime() : at;
+  const playing = !!app.isPlayingKeyframes, paused = !!(app.transport && app.transport.isPaused);
+  return () => {
+    ${HOLD_AT_JS}(at);
+    // Keyframes that were not playing stood at their own second, which is not the one loops had reached.
+    if (keyed !== at) { app.setPlaybackTime(keyed); app.playbackTime = at; }
+    if (playing) app.resumeKeyframeTimeline();
+    else if (!paused) ${UNPAUSE_JS}();
+    chainOn();
+  };
+})`;
+
+/**
+ * The picture a film shows at a second of a chain where one scene blends into the next, as page code:
+ * `async (t, kind, options) => dataUrl | null`. A still and a screenshot showed the new scene alone there. Null where this studio cannot.
+ */
+const BLENDED_JS = `(async (t, kind, options) => {
+  if (typeof app.captureFramesAtAsync !== 'function' || typeof app._frameCapture !== 'function') return null;
+  const look = ${PAGE_PICTURE_JS}(kind);
+  try {
+    const url = (await app.captureFramesAtAsync([t], { seed: 0, capture: (c) => look.draw(options, c) }))[0];
+    return typeof url === 'string' && url.indexOf('data:image/png;base64,') === 0 ? url : null;
+  } catch (_) { return null; }
+})`;
+
+/**
  * Put the scene a chain shows at a second on the page, as page code: `async (t) => { local, scene, blending, back } | null`. A still of a
  * chain drew the scene that was open at every second, while its film went from one to the next. Null when there is no chain to follow.
  */
@@ -224,29 +271,129 @@ const PAGE_COVER_JS = `(() => {
   return Object.assign({}, back ? { backgroundDrawing: cfg.currentBackgroundGenerator || back + ' shapes' } : {}, cfg.backgroundImage ? { backgroundImage: true } : {}, loose ? { looseDrawings: loose } : {});
 })`;
 
+/** Whether a point is in a box, as page code: `(bounds, point) => boolean`. */
+const IN_BOX_JS = '((b, p) => !!b && p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height)';
+
+/**
+ * Everything that is drawn, from the back to the front, as page code: `() => [{ item, strength, masks, open, at }]`. `strength` is how strongly it
+ * shows, its own opacity and that of every group around it; `masks` are those around it, `open(point)` whether all of them are open at a
+ * point, and `at(point)` whether it is drawn there: by its outline, for a disc does not reach into the corners of its box. What lies
+ * behind some words comes before them and is `at` their middle.
+ */
+const DRAWN_JS = `(() => {
+  const list = [], inBox = ${IN_BOX_JS}, isAt = (it, p) => (it.bounds && typeof it.contains === 'function' ? it.contains(p) : inBox(it.bounds, p));
+  const walk = (it, strength, clips) => {
+    const d = (it && it.data) || {};
+    if (!it || it.visible === false || d.isSystemItem || d.isSelectionUI || d.isRigGhost || it.guide) return;
+    const s = strength * (typeof it.opacity === 'number' ? it.opacity : 1);
+    if (s < 0.02) return;
+    if (it.children && it.className !== 'CompoundPath') {
+      const kids = Array.from(it.children), open = it.clipped === false ? clips : clips.concat(kids.filter((k) => k && k.clipMask));
+      kids.forEach((k) => walk(k, s, open));
+    } else if (!it.clipMask) {
+      const isOpen = (p) => clips.every((c) => isAt(c, p));
+      list.push({ item: it, strength: s, masks: clips, open: isOpen, at: (p) => isAt(it, p) && isOpen(p) });
+    }
+  };
+  if (typeof paper !== 'undefined' && paper.project && paper.project.layers) Array.from(paper.project.layers).forEach((l) => walk(l, 1, []));
+  else (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach((e) => walk(e && e.item, 1, []));
+  return list;
+})`;
+
 /**
  * The studio's own look at the scene, as page code: `(options) => result`. It reads the page's colour only as "#rrggbb" and is handed
  * "rgb(…)", so on a coloured page it took no notice of a card between the page and the words. The colour is handed over as it is read.
+ * And it takes the box of a thing for the thing: words beside a dark disc, or beside the opening of a mask, were judged as if they stood
+ * on it. Such words are judged once more, by the studio itself, with what lies there only by its box out of the way.
+ * Words on a photo or on a 3D world it judges against the page behind that, which nobody sees there: nothing is said of those.
  */
 const LINT_SCENE_JS = `((options) => {
   const own = app.exportPageColor, had = Object.prototype.hasOwnProperty.call(app, 'exportPageColor');
-  if (typeof own !== 'function' || typeof paper === 'undefined' || !paper.Color) return app.lintScene(options);
-  app.exportPageColor = function() { const c = own.apply(app, arguments); try { const p = new paper.Color(c); return p.alpha === 1 ? p.toCSS(true) : c; } catch (_) { return c; } };
-  try { return app.lintScene(options); } finally { if (had) app.exportPageColor = own; else delete app.exportPageColor; }
+  const look = (o) => {
+    if (typeof own !== 'function' || typeof paper === 'undefined' || !paper.Color) return app.lintScene(o);
+    app.exportPageColor = function() { const c = own.apply(app, arguments); try { const p = new paper.Color(c); return p.alpha === 1 ? p.toCSS(true) : c; } catch (_) { return c; } };
+    try { return app.lintScene(o); } finally { if (had) app.exportPageColor = own; else delete app.exportPageColor; }
+  };
+  const seen = look(options);
+  if (!seen || !Array.isArray(seen.warnings)) return seen;
+  const drawn = ${DRAWN_JS}(), inBox = ${IN_BOX_JS}, again = new Map(), unknown = [];
+  const name = (it) => (it.data && (it.data.name || it.data.registryId)) || it.name || null;
+  const about = (w, words) => w && w.code === 'TEXT_LOW_CONTRAST' && words.some((it) => (w.itemId || null) === name(it) && String(w.message || '').indexOf('"' + String(it.content).slice(0, 32) + '"') >= 0);
+  drawn.forEach((e, i) => {
+    const it = e.item;
+    if (it.className !== 'PointText' || !String(it.content || '').trim() || !it.bounds) return;
+    const middle = it.bounds.center;
+    // A photo or a 3D world has no colour to judge by. A card over it has.
+    const ground = drawn.slice(0, i).reverse().find((b) => b.item.className !== 'PointText' && b.at(middle) && (b.item.className === 'Raster' || b.item.className === 'SymbolItem' || (b.item.fillColor && (b.item.fillColor.alpha === undefined ? 1 : b.item.fillColor.alpha) * b.strength >= 0.98)));
+    if (ground ? !ground.item.fillColor : app._world3d) { unknown.push(it); return; }
+    const boxed = drawn.slice(0, i).filter((b) => b.item.className !== 'PointText' && b.item.fillColor && inBox(b.item.bounds, middle) && !b.at(middle)).map((b) => b.item);
+    const key = boxed.map((b) => b.id).join();
+    if (boxed.length && (again.has(key) || again.size < 12)) again.set(key, { boxed: boxed, words: (again.get(key) || { words: [] }).words.concat(it) });
+  });
+  again.forEach((g) => {
+    g.boxed.forEach((b) => { b.visible = false; });
+    try {
+      const r = look({ warningsOnly: true });
+      if (r && Array.isArray(r.warnings)) seen.warnings = seen.warnings.filter((w) => !about(w, g.words)).concat(r.warnings.filter((w) => about(w, g.words)));
+    } finally { g.boxed.forEach((b) => { b.visible = true; }); }
+  });
+  if (unknown.length) seen.warnings = seen.warnings.filter((w) => !about(w, unknown));
+  return seen;
 })`;
 
-/** How long the scene on the page is by what it holds, in seconds, as page code; 0 when nothing in it ends. */
-const SCENE_SECONDS_JS = `(() => {
-  let end = Number(app.keyframeDuration) || 0;
-  const reach = (t) => { if (Number.isFinite(t) && t > end) end = t; };
-  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach((e) => {
-    const d = (e && e.item && e.item.data) || {};
-    if (Array.isArray(d.keyframes)) d.keyframes.forEach((k) => reach(Number(k && k.time) + (Number(d.timeOffset) || 0)));
-    if (typeof d.bornAt === 'number') reach(d.bornAt + (typeof d.ttl === 'number' ? d.ttl : 1));
+/** Whether the picture of the page changes in its first seconds, as page code: `async () => boolean | null`, null where no frame can be drawn. */
+const FRAMES_MOVE_JS = `(async () => {
+  const cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : typeof app.captureFramesAt === 'function' ? app.captureFramesAt.bind(app) : null;
+  if (!cap) return null;
+  const look = ${PAGE_PICTURE_JS}('film'), back = ${PAGE_BACK_JS}(), size = typeof app._frameCapture === 'function' ? { width: 320, format: 'png' } : null;
+  // The times are uneven, so a loop cannot land on whole periods and look still.
+  try { return new Set(await cap([0, 0.37, 1.13, 2.9], { seed: 0, capture: (c) => look.draw(size, c) })).size > 1; } catch (_) { return null; } finally { back(); }
+})`;
+
+/**
+ * When everything has come onto a page that is empty at a second, as page code: `async (t) => second | null`, null where something is on
+ * it at t, or nothing ever comes. A still of a card that slides in was an empty page. A thing counts by how strongly it shows and by how
+ * much of it is on the page and let through by its masks, so one that waits beside the page, or has faded away again, is not there. What
+ * a generator draws is the ground of the page, and so is what is as large as the page, unless nothing else ever comes. The second is one
+ * where the picture has come to rest: not the middle of a fade, a mask that is not quite open, or the top of a bounce.
+ */
+const ALL_THERE_AT_JS = `(async (t) => {
+  if (typeof app.sceneAt !== 'function' || !app.canvasSize) return null;
+  const page = { x: 0, y: 0, width: app.canvasSize.width, height: app.canvasSize.height }, back = ${PAGE_BACK_JS}();
+  // How wide and how tall the part is that all these boxes share. A line has no height of its own and is there all the same.
+  const shared = (boxes) => [['x', 'width'], ['y', 'height']].map((k) => {
+    const size = Math.min.apply(null, boxes.map((b) => b[k[0]] + b[k[1]])) - Math.max.apply(null, boxes.map((b) => b[k[0]]));
+    return size >= 0 && boxes[0][k[1]] < 1 ? 1 : size;
   });
-  const camera = app.relationRegistry && app.relationRegistry._cameraAnimation;
-  if (camera && camera.params && Array.isArray(camera.params.keyframes)) camera.params.keyframes.forEach((k) => reach(Number(k && k.time)));
-  return end;
+  const shown = (s) => {
+    app.sceneAt(s);
+    const sum = { things: 0, sheets: 0 };
+    ${DRAWN_JS}().forEach((e) => {
+      const b = e.item.bounds;
+      if (!b || e.item.content === '') return;
+      for (let n = e.item; n; n = n.parent) if (n === app.patternGroup) return;
+      const whole = shared([b, page]), part = shared([b, page].concat(e.masks.map((m) => m.bounds).filter(Boolean)));
+      if (!(part[0] >= 1 && part[1] >= 1)) return;
+      // A round mask reaches into the corners last, long after its box has.
+      const spots = [[0, 0], [0, 1], [1, 0], [1, 1], [.5, .5]].filter((q) => e.open({ x: Math.max(b.x, 0) + 1 + q[0] * Math.max(whole[0] - 2, 0), y: Math.max(b.y, 0) + 1 + q[1] * Math.max(whole[1] - 2, 0) }));
+      sum[whole[0] >= page.width - 1 && whole[1] >= page.height - 1 ? 'sheets' : 'things'] += e.strength * Math.sqrt(part[0] * part[1]) * (1 + spots.length);
+    });
+    return sum;
+  };
+  try {
+    const first = shown(t);
+    if (first.things > 0) return null;
+    // Words that type themselves have no end anybody wrote down: the length a film has by itself is looked through.
+    const m = await ${SCENE_MOTION_JS}(null), last = m.own || (m.moves.length ? 5 : 0), at = Array.from({ length: 21 }, (_, i) => Math.round(last * (i + 1) * 5) / 100);
+    const seen = last > 0 ? at.map(shown) : [];
+    const came = (what) => {
+      const sums = seen.map((v) => v[what]), full = Math.max.apply(null, sums), rests = sums.map((v, i) => i + 1 < sums.length && Math.abs(sums[i + 1] - v) < full * 0.002);
+      const most = Math.max.apply(null, sums.map((v, i) => (rests[i] ? v : 0))), settles = most > full * 0.5;
+      return full > 0 ? at[sums.findIndex((v, i) => (settles ? rests[i] && v > most * 0.98 : v > full * 0.98))] : null;
+    };
+    const things = came('things');
+    return things !== null || first.sheets > 0 ? things : came('sheets');
+  } catch (_) { return null; } finally { back(); }
 })`;
 
 /** The second the places in a reply belong to, as page code; empty on a page where nothing has moved yet. */
@@ -292,20 +439,18 @@ if (app.canvasSize && app.canvasSize.width > 0) ${item}.translate(new paper.Poin
 
 /**
  * Page code `(item, colours) => colour | null`: the first of the colours that can be read where the item stands, or null when what is
- * under it is a photo or cannot be told. Under it is the topmost filled shape that holds its middle, or the page.
+ * under it is a photo or cannot be told. Under it is the topmost filled shape behind its middle, or the page.
  */
 const READABLE_INK_JS = `(function(it, colours) {
   const css = function(c) { try { return new paper.Color(c); } catch (e) { return null; } };
   const light = function(c) { const f = function(v) { return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c.red) + .7152 * f(c.green) + .0722 * f(c.blue); };
   const at = it && it.position;
   if (!at) return null;
-  let ground = null, top = -1;
-  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach(function(e) {
-    const o = e && e.item, b = o && o.bounds;
-    if (!o || o === it || o.visible === false || o.parent !== it.parent || !(o.index < it.index) || o.index < top || !b || typeof o.content === 'string' || !(o.opacity > .5)) return;
-    if (!(at.x >= b.x && at.x <= b.x + b.width && at.y >= b.y && at.y <= b.y + b.height)) return;
-    const c = o.className === 'Raster' ? 'photo' : o.fillColor && !o.fillColor.gradient && o.fillColor.alpha > .5 ? o.fillColor : o.children ? 'photo' : null;
-    if (c) { ground = c; top = o.index; }
+  const drawn = ${DRAWN_JS}(), own = drawn.findIndex(function(e) { return e.item === it; });
+  let ground = null;
+  (own < 0 ? drawn : drawn.slice(0, own)).forEach(function(e) {
+    const o = e.item, c = typeof o.content === 'string' ? null : o.className === 'Raster' ? 'photo' : o.fillColor && !o.fillColor.gradient && o.fillColor.alpha > .5 ? o.fillColor : null;
+    if (c && e.strength > .5 && e.at(at)) ground = c;
   });
   if (ground === 'photo') return null;
   if (!ground) ground = css((typeof app.exportPageColor === 'function' && app.exportPageColor()) || '#ffffff');
@@ -5983,6 +6128,9 @@ const ID_COUNTER_RESET = `
  * drawing could not be filmed at all. The saved scenes stay: a film in several scenes is built with a clear between them.
  */
 const SCENE_CHAIN_DROP = `
+  // The length and the loop of the old scene's timeline outlive it, and the next film was as long as the one before.
+  if (app.isPlayingKeyframes && typeof app.stopKeyframeTimeline === 'function') app.stopKeyframeTimeline();
+  app.keyframeDuration = 0; app.keyframeLoop = false;
   // A page held by a seek or a pause would hold what is drawn on it next.
   if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}();
   let __chainDropped = 0;
@@ -6765,19 +6913,22 @@ function relationEasingCheckJs(relationType: string, params: Record<string, unkn
 /**
  * A rounded mask keyed by x, y, width and height. The studio moves its first four points only, and an outline with round
  * corners has eight, so it came out torn. Here each such key becomes the whole outline, corners included; the studio holds
- * an outline until the next key, so the way between two keys is written out. Page code: a function of the item, the mask's
- * shape and its keys, that answers the keys to use.
+ * an outline until the next key, so the way between two keys is written out. A plain rectangle needs it when its keys give
+ * a scale beside the sides, which the studio does not read there. Page code: a function of the item, the mask's shape and
+ * its keys, that answers the keys to use.
  */
 const ROUNDED_MASK_KEYS_JS = `(function(item, type, keys) {
   const SIDES = ['x', 'y', 'width', 'height'], ms = app.maskingSystem;
-  if (type !== 'rounded' || !Array.isArray(keys) || !keys.some(function(k) { return SIDES.some(function(s) { return typeof (k.properties || {})[s] === 'number'; }); })) return keys;
-  if (typeof ms._interpolateMaskState !== 'function') throw new Error("this studio cannot move a rounded mask by x, y, width and height: key its scale, or use maskType 'rectangle'");
+  const given = function(names) { return Array.isArray(keys) && keys.some(function(k) { return names.some(function(s) { return typeof (k.properties || {})[s] === 'number'; }); }); };
+  if (!given(SIDES) || !(type === 'rounded' || (type === 'rectangle' && given(['scale'])))) return keys;
+  if (typeof ms._interpolateMaskState !== 'function') throw new Error('this studio cannot move a ' + type + " mask by these keys: key its scale alone, or a maskType 'rectangle' by its sides alone");
   const b = item.bounds, r = function(v) { return Math.round(v * 100) / 100; };
   const list = keys.slice().sort(function(p, q) { return p.time - q.time; });
   const outline = function(t) {
     const s = ms._interpolateMaskState(list, t, 'linear') || {}, n = function(k) { return typeof s[k] === 'number' ? s[k] : b[k]; };
     const w = Math.max(1, n('width')), h = Math.max(1, n('height'));
-    const path = new paper.Path.Rectangle({ rectangle: [n('x'), n('y'), w, h], radius: Math.min(w, h) * .15, insert: false });
+    const path = new paper.Path.Rectangle({ rectangle: [n('x'), n('y'), w, h], radius: type === 'rounded' ? Math.min(w, h) * .15 : 0, insert: false });
+    if (typeof s.scale === 'number') path.scale(Math.max(.01, s.scale));
     if (typeof s.rotation === 'number') path.rotate(s.rotation);
     return { time: t, properties: { pathSegments: path.segments.map(function(g) { return { point: [r(g.point.x), r(g.point.y)], handleIn: [r(g.handleIn.x), r(g.handleIn.y)], handleOut: [r(g.handleOut.x), r(g.handleOut.y)] }; }) } };
   };
@@ -6795,8 +6946,8 @@ const ROUNDED_MASK_KEYS_JS = `(function(item, type, keys) {
 })`;
 
 /** A mask of a shape and keys of its own, as the studio's door for masks takes it: that one keeps the keys of the item. */
-const customMaskJs = (shape: string, keyframes: unknown): string => shape === 'rounded'
-  ? `function(it) { return { maskType: 'rounded', keyframes: ${ROUNDED_MASK_KEYS_JS}(it, 'rounded', ${jsLiteral(keyframes)}) }; }`
+const customMaskJs = (shape: string, keyframes: unknown): string => shape === 'rounded' || shape === 'rectangle'
+  ? `function(it) { return { maskType: ${jsLiteral(shape)}, keyframes: ${ROUNDED_MASK_KEYS_JS}(it, ${jsLiteral(shape)}, ${jsLiteral(keyframes)}) }; }`
   : `function() { return { maskType: ${jsLiteral(shape)}, keyframes: ${jsLiteral(keyframes)} }; }`;
 
 function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?: object; easing?: unknown }>): string {
@@ -6808,7 +6959,7 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
   const firstEase = typeof fe === 'string' && fe !== 'linear'
     ? `easing ${JSON.stringify(fe)} is on the first mask keyframe, where it has no effect: a mask keyframe's easing shapes the move ARRIVING at it. Put it on the keyframe the mask moves to.`
     : null;
-  const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle or rounded mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
+  const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. What moves one: ${MASK_KEYS_SENTENCE}.`;
   const keyed = given;
   const spin = 'On this studio a keyed mask rotation is added again on every frame drawn, so the mask keeps turning instead of reaching the keyed angle (drawing one time twice turned it twice). Leave rotation out of the mask keys here; to turn a masked picture, rotate the item.';
   return `    const __mw = ${jsLiteral(firstEase ? [firstEase] : [])};
@@ -9398,16 +9549,19 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // Close the studio's job. It never reloads.
   try { if (typeof window !== 'undefined' && window.PinePaperAgent && window.PinePaperAgent.endJob) window.PinePaperAgent.endJob(); } catch (_) { /* older studio */ }
   const result = { success: true, jobEnded: true };
-  const __seen = ${SCENE_ADVICE_JS};${shouldAnalyze ? `
+  const __seen = ${SCENE_ADVICE_JS}(await ${SCENE_MOTION_JS}(${FRAMES_MOVE_JS}));${shouldAnalyze ? `
   result.analysis = __seen.analysis;
   result.recommendations = __seen.recommendations;` : ''}${takeScreenshot ? `
   // The page itself, not the editor around it, at the moment the scene has reached.
-  const __t = __seen.moments[__seen.moments.length - 1], __was = typeof app.playbackTime === 'number' ? app.playbackTime : 0;
+  const __t = __seen.moments[__seen.moments.length - 1], __look = ${PAGE_PICTURE_JS}('still'), __back = ${PAGE_BACK_JS}(), __wide = { width: Math.min(1280, __seen.analysis.canvasSize.width || 1280), format: 'png' };
   const __cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : typeof app.captureFramesAt === 'function' ? app.captureFramesAt.bind(app) : null;
-  const __shot = __cap ? (await __cap([__t], { seed: 0, width: Math.min(1280, __seen.analysis.canvasSize.width || 1280), format: 'png' }))[0]
-    : typeof app.captureFrameDataURL === 'function' ? app.captureFrameDataURL() : null;
-  if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(__was);
-  if (typeof __shot === 'string' && __shot.indexOf('data:') === 0) { result.screenshot = __shot; result.moments = __seen.moments; result.playhead = __was; }
+  let __shot = null;
+  try { __shot = __cap ? (await __cap([__t], { seed: 0, capture: function(c) { return __look.draw(typeof app._frameCapture === 'function' ? __wide : null, c); } }))[0] : __look.draw(null); }
+  finally { __back(); }
+  if (typeof __shot === 'string' && __shot.indexOf('data:') === 0) {
+    result.screenshot = await __look.edges(__shot, __look.ground()); result.moments = __seen.moments;
+    if (typeof app.isPageTransparent === 'function' && app.isPageTransparent()) result.pageNote = 'The page was made transparent: a png keeps that, a film shows it on white.';
+  }
   else result.warning = 'no picture could be taken; export a png to look at the page.';` : ''}
   return result;
 })();`.trim();
@@ -10275,6 +10429,14 @@ return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, 
         const maskItemRef = batchRef(op.itemId);
         const maskOpts = jsLiteral(op.maskOptions || {});
         const preset = op.maskPreset || op.maskType || 'wipeLeft';
+        const maskKeys = (op as { keyframes?: unknown }).keyframes;
+        // With keys of its own it is the mask pinepaper_apply_animated_mask makes.
+        if (Array.isArray(maskKeys) && maskKeys.length) return `
+const targetId = ${maskItemRef};
+${asReturningBody(this.generateApplyAnimatedMask({ itemId: '__target', keyframes: maskKeys, ...(op.maskPreset ? { preset: op.maskPreset } : {}), ...(op.maskType ? { maskType: op.maskType } : {}), ...(op.maskOptions ? { maskOptions: op.maskOptions } : {}) } as never)).replace(/"__target"/g, 'targetId')}
+`;
+        const noKeys = shapeWithoutKeys(op.maskType, op.maskPreset, MaskPresetSchema.options);
+        if (noKeys) return `\nthrow new Error(${jsLiteral(noKeys)});\n`;
         return `
 const targetId = ${maskItemRef};
 const item = app.getItemById(targetId);
@@ -10953,6 +11115,8 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
     const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
+    const opaque = ['mp4', 'gif', 'jpg', 'pdf'].includes(exportFormat) || (exportFormat === 'webm' && !webmAlpha);
+    const stillFormat = ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat), backAfter = stillFormat || opaque;
 
     // AUDIO-ONLY EXPORT, off the visual path entirely.
     //
@@ -11367,7 +11531,11 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   });
 
   let result = { success: false, platform, format, quality, framing };
-  // THE MOMENT A STILL SHOWS. With no time, a still of a scene that is playing
+${backAfter ? `  // What waits or is changed for the export comes back whichever way it ends.
+${stillFormat ? `  const __chainOn = ${CHAIN_WAITS_JS}();
+` : ''}${opaque ? `  const __pageBack = ${FULL_PAGE_JS}();
+` : ''}  try {
+` : ''}  // THE MOMENT A STILL SHOWS. With no time, a still of a scene that is playing
   // would be whatever frame the live playhead had reached when the call
   // landed, different on every run. A playing scene's still is its first
   // frame (time 0), and the result says so; a stopped
@@ -11398,7 +11566,16 @@ ${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(expor
   const __chain = await ${CHAIN_SCENE_JS}(__stillT);
   if (__chain) {
     __stillT = __chain.local;
-    __stillTimeNote = 'second ${stillTime} of the chain: scene ' + JSON.stringify(__chain.scene) + ' at its own second ' + Math.round(__chain.local * 1000) / 1000 + (__chain.blending ? '. The film is still blending in from the scene before; this still shows the new scene alone.' : '.');
+    __stillTimeNote = 'second ${stillTime} of the chain: scene ' + JSON.stringify(__chain.scene) + ' at its own second ' + Math.round(__chain.local * 1000) / 1000 + (__chain.blending ? ', still blending with the scene before it; this still shows the new scene alone.' : '.');
+  }
+` : ''}${['png', 'jpg', 'webp', 'pdf'].includes(exportFormat) ? `  // A STILL IS NOT THE EMPTY PAGE BEFORE ANYTHING HAS COME. Only the first moment gives way, and only where nobody chose it.
+  {
+    const __at = __stillT !== null ? __stillT : (typeof app.playbackTime === 'number' ? app.playbackTime : 0), __all = await ${ALL_THERE_AT_JS}(__at), __say = (n) => String(Math.round(n * 100) / 100);
+    if (__all !== null && ${stillTime === undefined} && __at === 0) {
+      __stillT = __all;
+      const __many = app.sceneManager && Array.isArray(app.sceneManager.sceneChain) ? app.sceneManager.sceneChain.length : 0;
+      __stillTimeNote = 'only the background is there at the first moment, so this still shows second ' + __say(__all) + ', when everything is there. Pass time for another moment' + (__many > 1 ? '; it is the scene open on the page, not a moment of the chain of ' + __many + ' scenes.' : '.');
+    } else if (__all !== null) __stillTimeNote = (__stillTimeNote ? __stillTimeNote + ' ' : '') + 'Only the background is there at second ' + __say(__at) + '; everything is there at second ' + __say(__all) + '.';
   }
 ` : ''}  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
   // MCP's frame callback are applied by the frame loop, and a seek does not run
@@ -11582,21 +11759,12 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  // THE PAG
           // scene's still is left as the live frame.
           const png = await app.exportEngine.exportPNG({ download: false, scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {})${(format === 'png' || format === 'webp') && transparent !== undefined ? `, transparent: ${transparent === true}` : ''} });
           let dataUrl = (png && png.dataUrl) ? png.dataUrl : png;
-          // Past the page's edge a camera saw nothing in a still, and the page's colour in the film.
-          if (__cameraStill && ${transparent !== true} && typeof app.exportPageColor === 'function' && typeof Image !== 'undefined') {
-            try {
-              const img = new Image();
-              img.src = dataUrl;
-              await img.decode();
-              const under = document.createElement('canvas');
-              under.width = img.naturalWidth; under.height = img.naturalHeight;
-              const ink = under.getContext('2d');
-              ink.fillStyle = app.exportPageColor();
-              ink.fillRect(0, 0, under.width, under.height);
-              ink.drawImage(img, 0, 0);
-              dataUrl = under.toDataURL('image/png');
-            } catch (_) { /* the still stands as the studio drew it */ }
+${stillTime !== undefined ? `          if (__chain && __chain.blending) {
+            const both = await ${BLENDED_JS}(${stillTime}, ${transparent === true ? "'clear'" : transparent === false ? "'film'" : "'still'"}, { scale: pngScale, format: 'png' });
+            if (both) { dataUrl = both; __stillTimeNote = String(__stillTimeNote).replace('; this still shows the new scene alone.', ', as in the film.'); }
           }
+` : ''}          // Past the page's edge a camera saw nothing in a still, and the page's colour in the film.
+          if (__cameraStill && ${transparent !== true}) { const look = ${PAGE_PICTURE_JS}(${transparent === false ? "'film'" : "'still'"}); dataUrl = await look.edges(dataUrl, look.ground()); }
           result = {
             success: true,
             platform,
@@ -12541,7 +12709,7 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  if (__grou
   if (__stillT !== null) {
     try { if (typeof app.sceneAt === 'function') app.sceneAt(__prevT); else app.setPlaybackTime(__prevT); } catch (_) { /* the still is already rendered */ }
     if (__pausedForStill) { try { app.resumeKeyframeTimeline(); } catch (_) { /* the still is already rendered */ } }
-    if (result && result.success) { result.time = ${stillTime !== undefined ? stillTime : '__stillT'}; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
+    if (result && result.success) result.time = ${stillTime !== undefined ? stillTime : '__stillT'};
     // PARTICLES GROW ONLY WHILE A FILM RUNS. A still at second 3 shows confetti as it looks in the first tenth of a second, so
     // it reads as an effect that does nothing.
     if (result && result.success && __stillT > 0 && app._initialized && app._initialized.has('effectSystem')
@@ -12549,6 +12717,7 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  if (__grou
       result.effectsNote = 'an effect made of particles (confetti, sparkle, smoke, rain, snow, bubbles) grows only while a film plays: this still shows it as it begins. Judge it in a film or its contact sheet.';
     }
   }
+  if (__stillTimeNote && result && result.success) result.stillTimeNote = __stillTimeNote;
 ${stillTime === undefined ? `  if (__stillT === null && result && result.success && app.playbackTime > 0 && ['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(format) !== -1) result.time = Math.round(app.playbackTime * 1000) / 1000;
 ` : ''}${stillTime !== undefined && exportFormat === 'svg' ? `  if (result && result.success && result.hasAnimations) {
     delete result.time;
@@ -12610,7 +12779,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
   }
 
   return result;
-})();
+${backAfter ? `  } finally {${stillFormat ? ' __chainOn();' : ''}${opaque ? ' __pageBack();' : ''} }
+` : ''}})();
 `.trim();
   }
 
@@ -12622,8 +12792,8 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
 
     return `
 // Analyze canvas content
-(function() {
-  const __seen = ${SCENE_ADVICE_JS};
+(async function() {
+  const __seen = ${SCENE_ADVICE_JS}(await ${SCENE_MOTION_JS}(${FRAMES_MOVE_JS}));
   return { success: true, analysis: __seen.analysis, recommendations: __seen.recommendations, suggestedPlatforms: __seen.suggestedPlatforms };
 })();`.trim();
   }
@@ -14515,9 +14685,14 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
     const maskOptionsStr = validated.maskOptions ? jsLiteral(validated.maskOptions) : '{}';
 
     const preset = validated.preset || validated.maskType || 'wipeLeft';
+    const noKeys = validated.keyframes?.length ? null : shapeWithoutKeys(validated.maskType, validated.preset, MaskPresetSchema.options);
+    if (noKeys) return `(function() { return { success: false, itemId: ${jsLiteral(validated.itemId)}, error: ${jsLiteral(noKeys)} }; })();`;
 
-    // The shape of a mask with keys of its own. (With no preset the shape stood for the preset too, and a star was a rectangle.)
-    const customShape = validated.maskType ?? 'rectangle';
+    // A MASK SHAPE, NOT AN ANIMATION PRESET. applyCustomMask(item, maskType, keyframes, options) wants a shape, and with keys of
+    // its own a mask is the one that was named: maskType, or the shape the preset is drawn with. A maskType without a preset stood in
+    // for the preset too, and was then drawn as a rectangle. Keys that give a box draw a box.
+    const boxed = (validated.keyframes ?? []).some((k) => k.properties.width !== undefined || k.properties.height !== undefined);
+    const customShape = validated.maskType ?? (boxed ? 'rectangle' : { iris: 'circle', irisOut: 'circle', star: 'star', heart: 'heart' }[preset as string] ?? 'rectangle');
     // An easing name the studio lacks is refused before the item is masked (the schema's list can be ahead of an
     // older studio's table).
     const maskEasingCheck = missingEasingsJs([...(validated.keyframes ?? []), { easing: validated.options?.easing }], `, itemId: ${jsLiteral(validated.itemId)}`);
@@ -14547,7 +14722,7 @@ ${maskEasingCheck}
       };
     }
 ${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw = [];'}
-    return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, preset: ${jsLiteral(preset)} }, __mw.length ? { warnings: __mw } : {});
+    return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, ${validated.keyframes ? `maskType: ${jsLiteral(customShape)}${validated.preset ? `, preset: ${jsLiteral(preset)}` : ''}` : `preset: ${jsLiteral(preset)}`} }, __mw.length ? { warnings: __mw } : {});
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -14642,14 +14817,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
     return `
 // Get animatable properties for mask types
 (function() {
-  // Written from what each shape draws when one property is keyed. Opacity, radiusX, radiusY and cornerRadius draw nothing on any of them.
-  const shape = { properties: ['x', 'y', 'scale', 'rotation'], description: 'x / y are its centre; scale 1 is the size of the item' };
-  return {
-    rectangle: { properties: ['x', 'y', 'width', 'height', 'rotation'], description: 'x / y are its top-left corner; give x, y, width and height together' },
-    circle: { properties: ['x', 'y', 'radius', 'scale'], description: 'x / y are its centre; radius in pixels, or scale, not both' },
-    ellipse: shape, star: shape, triangle: shape, hexagon: shape, heart: shape,
-    rounded: { properties: ['scale', 'rotation'], description: 'turns and grows about its centre; its place and corners are fixed' }
-  };
+  return ${jsLiteral(MASK_KEYS)};
 })();
 `.trim();
   }
@@ -15932,27 +16100,32 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
     }
   }
 
-  /** Hold the page at a second for a picture; `window.__ppShotBack` puts it back as it was. */
+  /** Hold the page at a second and draw its `picture` there; `window.__ppShotBack` puts the page back as it was. */
   generateHoldForShot(time: number): string {
     const t = Number(time) || 0;
     return `
 // Hold the page at second ${t} for a picture
 (async function() {
-  const at = app.playbackTime || 0, keyed = typeof app.keyframeClockTime === 'function' ? app.keyframeClockTime() : at;
-  const playing = !!app.isPlayingKeyframes, paused = !!(app.transport && app.transport.isPaused);
-  const chain = await ${CHAIN_SCENE_JS}(${t});
-  ${HOLD_AT_JS}(chain ? chain.local : ${t});
+  const back = ${PAGE_BACK_JS}();
+  let chain = null;
+  const giveBack = async () => { delete window.__ppShotBack; try { if (chain) await chain.back(); } finally { back(); } };
+  try {
+  chain = await ${CHAIN_SCENE_JS}(${t});
+  const at = chain ? chain.local : ${t}, look = ${PAGE_PICTURE_JS}('still'), size = app.canvasSize || {};
+  const how = Object.assign({ format: 'png' }, !size.unbounded && size.width > 0 ? { width: Math.min(Math.round(size.width), 1280) } : {});
+  ${HOLD_AT_JS}(at);
+  if (typeof app.awaitMediaAt === 'function') { try { await app.awaitMediaAt(at); } catch (_) { /* the page is drawn either way */ } }
+  // A scene that was loaded a moment ago starts to play by itself. The picture is drawn right after the page is held, with nothing between.
+  ${HOLD_AT_JS}(at);
   if (typeof paper !== 'undefined' && paper.view && typeof paper.view.update === 'function') paper.view.update();
-  window.__ppShotBack = async () => {
-    delete window.__ppShotBack;
-    if (chain) await chain.back();
-    ${HOLD_AT_JS}(at);
-    // Keyframes that were not playing stood at their own second, which is not the one loops had reached.
-    if (keyed !== at) { app.setPlaybackTime(keyed); app.playbackTime = at; }
-    if (playing) app.resumeKeyframeTimeline();
-    else if (!paused) ${UNPAUSE_JS}();
-  };
-  return { ok: true${''}, ...(chain ? { scene: chain.scene, blending: chain.blending } : {}) };
+  let picture = null;
+  try { picture = await look.edges(look.draw(how), look.ground()); } catch (_) { /* the page itself is photographed */ }
+  // Where one scene blends into the next the page holds only one of them.
+  const both = chain && chain.blending ? await ${BLENDED_JS}(${t}, 'still', how) : null;
+  if (both) picture = both;
+  window.__ppShotBack = giveBack;
+  return { ok: true, ...(chain ? { scene: chain.scene, blending: chain.blending } : {}), ...(both ? { blended: true } : {}), ...(typeof picture === 'string' && picture.indexOf('data:image/png;base64,') === 0 ? { picture: picture.slice(picture.indexOf(',') + 1) } : {}) };
+  } catch (e) { await giveBack(); throw e; }
 })();`.trim();
   }
 
@@ -15962,15 +16135,13 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
     return preset && preset.animatedFormat !== preset.staticFormat ? preset.animatedFormat : null;
   }
 
-  /** Whether the page moves, by the studio's own check of what a still would lose, and how long it is. */
-  generateDoesItMove(): string {
+  /** Whether the page moves and how long it is, read as the advice for an export reads it. Without `look` no picture is drawn to tell. */
+  generateDoesItMove(look = true): string {
     return `
 // Does the scene move, and for how long
-(function() {
-  const sm = app.sceneManager, chain = sm && typeof sm.hasRenderableChain === 'function' && sm.hasRenderableChain() && typeof sm.chainDuration === 'function' ? sm.chainDuration() : 0;
-  const ee = app.exportEngine, seen = ee && typeof ee.exportFidelity === 'function' ? ee.exportFidelity('png') : null;
-  const camera = app.relationRegistry && app.relationRegistry._cameraAnimation;
-  return { moves: chain > 0 || !!camera || !!(seen && (seen.warnings || []).some(function(w) { return w && w.code === 'animation'; })), seconds: chain || ${SCENE_SECONDS_JS}() };
+(async function() {
+  const m = await ${SCENE_MOTION_JS}(${look ? FRAMES_MOVE_JS : 'null'});
+  return { moves: m.moves.length > 0, seconds: m.chain || m.own };
 })();`.trim();
   }
 
@@ -18453,7 +18624,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   generateAccessibilityCheck(input: AccessibilityCheckInput): string {
     const checks = input.checks ?? ['contrast', 'flash'];
     const fps = input.fps ?? 20;
-    const own = `Math.min(60, ${SCENE_SECONDS_JS}() || 5)`;
+    const own = `Math.min(60, (await ${SCENE_MOTION_JS}(null)).own || 5)`;
     return `
 // Accessibility measurements (${oneLine(checks.join(', '))})
 (async function() {
@@ -18472,37 +18643,25 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   // the playhead is moved, lifetimes applied, and put back.
   const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
   ${REG_ID_JS}
-  // Everything drawn, from the back to the front, with how strongly it shows: an item's own opacity and that of every group around it.
-  const drawn = function() {
-    const list = [];
-    const walk = function(it, strength) {
-      const d = (it && it.data) || {};
-      if (!it || it.visible === false || d.isSystemItem || d.isSelectionUI || d.isRigGhost || it.guide) return;
-      const s = strength * (typeof it.opacity === 'number' ? it.opacity : 1);
-      if (s < 0.02) return;
-      if (it.children && it.className !== 'CompoundPath') { Array.from(it.children).forEach(function(k) { walk(k, s); }); return; }
-      if (!it.clipMask) list.push({ item: it, strength: s });
-    };
-    if (typeof paper !== 'undefined' && paper.project && paper.project.layers) Array.from(paper.project.layers).forEach(function(l) { walk(l, 1); });
-    else all.forEach(function(e) { walk(e && e.item, 1); });
-    return list;
-  };
   const weaken = function(c, s) { return c && Object.assign({}, c, { a: c.a * s }); };
-  const covers = function(it, p) { return !!it.bounds && it.bounds.contains(p) && (it.closed === false || typeof it.contains !== 'function' || it.className === 'Raster' || it.contains(p)); };
   const snap = function(t) {
-    const list = drawn();
+    const list = ${DRAWN_JS}();
     return list.map(function(e, at) {
       const it = e.item;
       if (it.className !== 'PointText' || String(it.content || '').trim() === '') return null;
       const c = it.bounds.center, w = String(it.fontWeight || '');
+      // A mask that opens over the words hides them until it does.
+      if (!e.open(c)) return null;
       // What lies under the words, one on the other: a colour, the colours of a gradient, or a picture.
-      const under = list.slice(0, at).filter(function(b) { return b.item.className !== 'PointText' && covers(b.item, c); }).map(function(b) {
+      const under = list.slice(0, at).filter(function(b) { return b.item.className !== 'PointText' && b.at(c); }).map(function(b) {
         const f = b.item.fillColor, id = __ppRegId(b.item) || undefined;
         if (b.item.className === 'Raster' || b.item.className === 'SymbolItem') return { id: id, picture: true, strength: b.strength };
         if (f && f.gradient) return { id: id, colors: f.gradient.stops.map(function(s) { return weaken(rgba(s.color), b.strength); }).filter(Boolean) };
         const flat = rgba(f);
         return flat && flat.a > 0 ? { id: id, colors: [weaken(flat, b.strength)] } : null;
       }).filter(Boolean);
+      // A 3D world lies under everything, and hides the page.
+      if (app._world3d) under.unshift({ picture: true });
       return { id: __ppRegId(it) || String(it.content).trim().slice(0, 20), t: t, content: String(it.content), fill: weaken(rgba(it.fillColor), e.strength), strength: e.strength, fontSize: (it.fontSize || 0) * (it.scaling ? Math.abs(it.scaling.y) || 1 : 1),
         bold: w === 'bold' || Number(w) >= 700, behind: null, under: under };
     }).filter(Boolean);
@@ -18541,15 +18700,15 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const W = 48, H = 27;
     const small = document.createElement('canvas');
     small.width = W; small.height = H;
-    const ctx = small.getContext('2d', { willReadFrequently: true });
+    const ctx = small.getContext('2d', { willReadFrequently: true }), film = ${PAGE_PICTURE_JS}('film');
     const lut = Array.from({ length: 256 }, function(_, v) { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
     const whole = ${input.duration !== undefined ? 'length' : `chain && typeof chain.chainDuration === 'function' ? Math.min(60, chain.chainDuration() || length) : length`};
     const times = Array.from({ length: Math.min(1200, Math.max(3, Math.round(whole * ${fps}))) }, function(_, i) { return i / ${fps}; });
     // Waits for video per frame where the studio can.
     const __cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : app.captureFramesAt.bind(app);
     out.series = await __cap(times, { capture: function(c) {
-      // Transparent canvas shows the page's CSS background, so composite on it.
-      ctx.fillStyle = out.page || '#ffffff';
+      // On the colour the film is drawn on: a page without one is white there, and here each frame lay on the one before.
+      ctx.fillStyle = film.ground() || '#ffffff';
       ctx.fillRect(0, 0, W, H);
       ctx.drawImage(c, 0, 0, W, H);
       const px = ctx.getImageData(0, 0, W, H).data;
@@ -18608,20 +18767,18 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     try { __firstSeek = await app.awaitMediaAt(${timesJson}[0]); } catch (e) { __firstSeek = { error: String(e && e.message || e) }; }
   }
   const __cap = __waits ? app.captureFramesAtAsync.bind(app) : app.captureFramesAt.bind(app);
-  const frames = await __cap(${timesJson}, {
-    seed: ${seed},
-    capture: function(c, t, i) {
-      // Prefer app.captureFrameDataURL(): it renders only the used region, so an
-      // unbounded canvas's fill-workspace margin is never baked into the frame.
-      // Fall back to the raw canvas toDataURL on pre-capture-region studio builds.
-      const url = (typeof app.captureFrameDataURL === 'function')
-        ? app.captureFrameDataURL()
-        : ((c && c.toDataURL) ? c.toDataURL() : '');
-      const f = { index: i, time: t, hash: hashStr(url), bytes: url.length };
-      if (includeDataUrls) f.dataUrl = url;
-      return f;
-    }
+  // The picture is handed back as it is, because the studio blends a cut between two scenes into a picture and into nothing else.
+  // app.captureFrameDataURL() renders only the used region, so an unbounded canvas's fill-workspace margin is never baked in.
+  const __look = ${PAGE_PICTURE_JS}('still'), __under = [], __back = ${PAGE_BACK_JS}();
+  let __urls;
+  try { __urls = await __cap(${timesJson}, { seed: ${seed}, capture: function(c, t, i) { __under[i] = __look.ground(); return __look.draw(null, c); } }); }
+  finally { __back(); }
+  const frames = __urls.map(function(u, i) {
+    const url = u || '', f = { index: i, time: ${timesJson}[i], hash: hashStr(url), bytes: url.length };
+    if (includeDataUrls) f.dataUrl = url;
+    return f;
   });
+  if (includeDataUrls) await Promise.all(frames.map(async function(f, i) { f.dataUrl = await __look.edges(f.dataUrl, __under[i]); }));
   const uniqueHashes = new Set(frames.map(function(f) { return f.hash; })).size;
   return { success: true, seed: ${seed}, frameCount: frames.length, uniqueHashes: uniqueHashes, allIdentical: uniqueHashes <= 1,
     videoWait: __waits ? 'awaited per frame' : 'not supported by this studio (frames may show a video before its seek lands)',
@@ -18635,9 +18792,9 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
    * A contact sheet: capture at the planned times and tile them into one
    * image in the page. On a studio with sized capture
    * (captureFramesAt(times, { width, format })) the engine renders each frame
-   * small; on an older one the full frame is scaled while tiling.
+   * small; on an older one the full frame is scaled while tiling. `transparent` is for a film exported so.
    */
-  generateCaptureSheet(input: CaptureFramesInput): string {
+  generateCaptureSheet(input: CaptureFramesInput, film: { transparent?: boolean } = {}): string {
     const sheet = input.sheet!;
     const { times, labels } = sheetTimes(input.times, sheet);
     const n = times.length;
@@ -18656,11 +18813,11 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   const columns = ${columns};
   const sized = typeof app._frameCapture === 'function';
   const cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : app.captureFramesAt.bind(app);
-  const urls = sized
-    ? await cap(times, { seed: ${input.seed ?? 0}, width: tileW, format: 'png' })
-    : await cap(times, { seed: ${input.seed ?? 0}, capture: function(c) {
-        return typeof app.captureFrameDataURL === 'function' ? app.captureFrameDataURL() : (c && c.toDataURL ? c.toDataURL() : '');
-      } });
+  const look = ${PAGE_PICTURE_JS}(${film.transparent ? "'clear'" : "'film'"}), back = ${PAGE_BACK_JS}(), under = [];
+  let urls;
+  try {
+    urls = await cap(times, { seed: ${input.seed ?? 0}, capture: function(c, t, i) { under[i] = look.ground(); return look.draw(sized ? { width: tileW, format: 'png' } : null, c); } });
+  } finally { back(); }
   const imgs = await Promise.all(urls.map(function(u) {
     return new Promise(function(res) { const im = new Image(); im.onload = function() { res(im); }; im.onerror = function() { res(null); }; im.src = u; });
   }));
@@ -18677,8 +18834,14 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   imgs.forEach(function(im, i) {
     const x = gap + (i % columns) * (tileW + gap);
     const y = gap + Math.floor(i / columns) * (tileH + gap);
-    if (im) g.drawImage(im, x, y, tileW, tileH);
-    else { g.fillStyle = '#802020'; g.fillRect(x, y, tileW, tileH); }
+    if (!im) { g.fillStyle = '#802020'; g.fillRect(x, y, tileW, tileH); }
+    else {
+      // A film with its transparency stands on two greys, where light and dark can both be seen.
+      g.fillStyle = under[i] || '#8f8f8f'; g.fillRect(x, y, tileW, tileH);
+      const s = tileW / 32;
+      if (!under[i]) { g.fillStyle = '#a3a3a3'; for (let n = 0; n * s < tileH; n++) for (let k = n % 2; k < 32; k += 2) g.fillRect(x + k * s, y + n * s, s, Math.min(s, tileH - n * s)); }
+      g.drawImage(im, x, y, tileW, tileH);
+    }
     if (${sheet.labels ? 'true' : 'false'}) {
       const text = labels[i];
       g.font = '600 13px system-ui, sans-serif';
@@ -18751,13 +18914,13 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // otherwise, which would put items at (540,540) on a 640x360 canvas.
     const __opts = ${engineOptsJson};
     // An empty page takes the size the document was made on; a page with items on it keeps its own, and that is said.
-    let __sizeNote = null;
+    let __sizes = '';
     const __want = __opts.canvas ? null : doc['pp:dimensions'], __ww = __want && Number(__want['schema:width']), __wh = __want && Number(__want['schema:height']);
     const __have = app.getCanvasSize ? app.getCanvasSize() : null;
     if (__ww > 0 && __wh > 0 && __have && (Math.abs(__have.width - __ww) > 1 || Math.abs(__have.height - __wh) > 1)) {
       const __full = app.itemRegistry && app.itemRegistry.getAll && app.itemRegistry.getAll().length > 0;
       if (!__full && typeof app.setCanvasSize === 'function') app.setCanvasSize({ width: __ww, height: __wh });
-      else __sizeNote = 'the document was made on a page of ' + __ww + 'x' + __wh + ' and this page is ' + __have.width + 'x' + __have.height + ': its items keep their own places. Build it on an empty page to get its size.';
+      else __sizes = 'the document was made on a page of ' + __ww + 'x' + __wh + ' and this page is ' + __have.width + 'x' + __have.height;
     }
     if (!__opts.canvas && app.getCanvasSize) { const __c = app.getCanvasSize(); if (__c && __c.width > 0) __opts.canvas = { width: __c.width, height: __c.height }; }
     // REGISTRY IDS. The engine returns the DOCUMENT's ids ("bar"), which no
@@ -18766,6 +18929,12 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     const __before = new Set(__all().map(function (e) { return e.itemId; }));
     const r = await app.instantiateOntology(doc, __opts);
     const diags = r.diagnostics || [];
+    // What became of the drawing is the studio's to say: one that runs over the page is made smaller and centred, any other stays.
+    const __fit = r.fit, __moved = __fit && __fit.fitted ? 'the drawing ran over the page, so it was made ' + __fit.scale + ' times as large and centred, and its items are not at the places written in the document' + (__fit.clamped ? '; part of it still runs over the edge' : '') + '.' : '';
+    const __warn = [
+      __sizes ? __sizes + (__moved ? '. T' + __moved.slice(1) : __fit ? ': its items keep their own places.' : '.') + ' Build it on an empty page to get its size.' : __moved,
+      ${unread.length ? jsLiteral(`nothing reads ${unread.slice(0, 12).join(', ')}${unread.length > 12 ? ` and ${unread.length - 12} more` : ''}, so ${unread.length > 1 ? 'they' : 'it'} changed nothing in the picture.`) : "''"},
+    ].filter(Boolean).join(' ');
     const __new = __all().filter(function (e) { return !__before.has(e.itemId) && e.item && e.item.data && e.item.data._origin === 'ontology'; }).map(function (e) { return e.itemId; });
     const docIds = r.itemIds || [];
     const idMap = {};
@@ -18776,7 +18945,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
       itemIds: __new, itemCount: __new.length, docIds: docIds,
       ...(Object.keys(idMap).length ? { idMap: idMap } : { note: 'document ids could not be paired with registry ids one to one; use itemIds' }),
       canvas: __opts.canvas || null,
-      ...(__sizeNote ? { warning: __sizeNote } : {}),
+      ...(__warn ? { warning: __warn } : {}),
       // Every count the engine returns, not a chosen three. imagesFailed is the
       // one that matters most: a raster that never decoded leaves a scene that
       // looks built and is not, and dropping the count is how that becomes
@@ -18787,8 +18956,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
       interactionsApplied: r.interactionsApplied, effectsApplied: r.effectsApplied,
       groupsCreated: r.groupsCreated, nested: r.nested,
       imagesFailed: r.imagesFailed, backgroundApplied: r.backgroundApplied, duration: r.duration,
-      diagnostics: diags, errors: [],${unread.length ? `
-      warning: ${jsLiteral(`nothing reads ${unread.slice(0, 12).join(', ')}${unread.length > 12 ? ` and ${unread.length - 12} more` : ''}, so ${unread.length > 1 ? 'they' : 'it'} changed nothing in the picture.`)},` : ''}
+      diagnostics: diags, errors: [],
     };
   }
   if (typeof app.create !== 'function' || typeof app.addRelation !== 'function') {

@@ -16,6 +16,7 @@
  * playhead and live transforms, so during playback every no-op looked changed.
  */
 import { jsLiteral } from '../utils/js-literal.js';
+import { CAMERA_ASKED_JS } from './kept.js';
 
 /** In-page fingerprint, shared by both probes. */
 const FINGERPRINT_JS = `function __ppFingerprint() {
@@ -128,17 +129,50 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
  * The step an undo would go back from. A call that changed the scene and recorded no step of its own (a page colour, a mirroring, a
  * new order, a pattern, a filter, an effect, a camera move) shared the step of whatever came next, or of nothing: one undo took away
  * the thing made before it as well, and redo never brought the change back. It is recorded here, once, for every such call; one that
- * records its own, or has one waiting (the studio groups calls that follow each other at once), is left alone.
+ * records its own, or has one waiting, is left alone.
+ *
+ * A step that waits for the studio's timer is taken at once. Left waiting, it was taken in the middle of the next call, without what
+ * that one changed, or during an export, where a studio records nothing, and was lost. Where a step takes more than an eighth of a second
+ * (many thousands of items) the timer stays: from there on the studio itself waits longer and puts calls in quick succession into one step.
  */
 const HISTORY_MARK_JS = `function __ppHistoryMark() {
   const h = app.historyManager;
   if (!h || !Array.isArray(h.history) || typeof h.saveState !== 'function') return null;
   return { length: h.history.length, index: h.currentIndex, top: h.history[h.currentIndex] };
+}
+function __ppLandStep() {
+  const h = app.historyManager;
+  if (h && h._saveDebounceTimer && typeof h._flushPendingSave === 'function' && !(h._lastSnapshotCostMs > 125)) h._flushPendingSave();
 }`;
+
+/**
+ * The camera in those steps. A step lists the relations of the items, and the camera is on none of them: an undo left it on the page. A
+ * newer studio writes it into that list itself; an older one reads it there and never writes it. So it is written where it is missing,
+ * and going back to a step without one takes the camera away and shows the whole page again. Page code that runs before any call that may
+ * make a camera, once for a page.
+ */
+export const CAMERA_IN_STEPS_JS = `try { (() => {
+  const h = app.historyManager, reg = app.relationRegistry;
+  if (!h || !reg || h.__ppCamera || typeof h.captureSnapshot !== 'function' || typeof h.applySnapshot !== 'function') return;
+  const take = h.captureSnapshot, put = h.applySnapshot, named = (s) => (Array.isArray(s.relationData) ? s.relationData : []).some((r) => r && r.relation === 'camera_animates');
+  h.__ppCamera = true;
+  h.captureSnapshot = function () {
+    const s = take.apply(this, arguments), params = s && !named(s) ? ${CAMERA_ASKED_JS}() : null;
+    if (params) s.relationData = (s.relationData || []).concat({ fromId: 'camera', toId: null, relation: 'camera_animates', params });
+    return s;
+  };
+  h.applySnapshot = function (s) {
+    const had = !!reg._cameraAnimation, r = put.apply(this, arguments);
+    if (had && s && !named(s) && typeof app.fitView === 'function') app.fitView();
+    return r;
+  };
+})(); } catch (e) { /* the steps are as the studio makes them */ }`;
 
 export const EFFECT_BEFORE_JS: string = `(function () {
   ${FINGERPRINT_JS}
   ${HISTORY_MARK_JS}
+  ${CAMERA_IN_STEPS_JS}
+  try { __ppLandStep(); } catch (e) { /* it is taken by the studio's timer */ }
   window.__ppEffectBefore = __ppFingerprint();
   try { window.__ppHistoryBefore = __ppHistoryMark(); } catch (e) { window.__ppHistoryBefore = null; }
   return { ok: true };
@@ -161,6 +195,7 @@ export function effectAfterJs(ids: string[]): string {
       if (typeof h.saveStateDebounced === 'function') h.saveStateDebounced(); else h.saveState();
       stepSaved = true;
     }
+    __ppLandStep();
   } catch (e) { /* the change stands without a step of its own */ }
   window.__ppHistoryBefore = null;
   const ids = ${jsLiteral(ids)};

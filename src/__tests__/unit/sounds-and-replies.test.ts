@@ -1,7 +1,7 @@
 /** Replies an assistant can read, and sounds that are what they are called. */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
-import { SCENE_ADVICE_JS } from '../../types/scene-advice.js';
+import { SCENE_ADVICE_JS, SCENE_MOTION_JS } from '../../types/scene-advice.js';
 import { CaptionsInputSchema, SpeakerStageInputSchema } from '../../types/schemas.js';
 import { beatGrid, cutPoints, tempoCandidates } from '../../utils/beats.js';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -92,12 +92,12 @@ describe('a graph node that is joined to nothing is said', () => {
 });
 
 describe('advice for an export', () => {
-  const scene = (width: number, height: number, items: Any[] = [], more: Any = {}) => run(SCENE_ADVICE_JS, {
+  const scene = (width: number, height: number, items: Any[] = [], more: Any = {}) => run(`(async () => ${SCENE_ADVICE_JS}(await ${SCENE_MOTION_JS}(null)))()`, {
     getCanvasSize: () => ({ width, height }), itemRegistry: { getAll: () => items.map((item) => ({ item })) }, ...more,
   });
   const text = { className: 'PointText', data: {} };
-  it('a poster with a tied label is a still', () => {
-    const r = scene(1080, 1080, [text], {
+  it('a poster with a tied label is a still', async () => {
+    const r = await scene(1080, 1080, [text], {
       relationRegistry: { getStats: () => ({ activeItems: 1, associationsByType: { attached_to: 1 } }) },
       exportEngine: { analyzeComplexity: () => ({ relationAnimations: 0, relationTypes: [] }) },
     });
@@ -105,28 +105,28 @@ describe('advice for an export', () => {
     expect(r.recommendations.map((x: Any) => x.format)).toEqual(['png', 'svg']);
     expect(r.moments).toEqual([0]);
   });
-  it('a phone film is an MP4 first, looked at up to its last change', () => {
-    const r = scene(1080, 1920, [{ data: { timeOffset: 1, keyframes: [{ time: 0 }, { time: 3 }] } }]);
+  it('a phone film is an MP4 first, looked at up to its last change', async () => {
+    const r = await scene(1080, 1920, [{ data: { timeOffset: 1, keyframes: [{ time: 0 }, { time: 3 }] } }]);
     expect(r.recommendations[0]).toMatchObject({ platform: 'instagram-story', format: 'mp4' });
     expect(r.recommendations[0].duration).toBe(4);
     expect(r.moments).toEqual([0.4, 1.6, 2.8, 4]);
     // The end of a chain of scenes is its start again.
-    const chain = scene(1920, 1080, [], { _initialized: new Set(['sceneManager']), sceneManager: { sceneChain: [{ duration: 5000 }, { duration: 5000 }] } });
+    const chain = await scene(1920, 1080, [], { _initialized: new Set(['sceneManager']), sceneManager: { sceneChain: [{ duration: 5000 }, { duration: 5000 }] } });
     expect(chain.recommendations[0].duration).toBe(10);
     expect(chain.moments[3]).toBe(9.4);
   });
-  it('a letter or A4 page is a PDF, and a page of no platform\'s shape keeps its own', () => {
-    expect(scene(816, 1056, [text]).recommendations[0]).toMatchObject({ platform: 'print-letter', format: 'pdf' });
-    expect(scene(1123, 794, [text]).recommendations[0]).toMatchObject({ platform: 'print-a4-landscape', format: 'pdf' });
-    expect(scene(1080, 1350, [text])).toMatchObject({ suggestedPlatforms: ['auto'], recommendations: [{ platform: 'auto', format: 'png' }, {}] });
-    expect(scene(1920, 1080, [text]).suggestedPlatforms).not.toContain('instagram');
+  it('a letter or A4 page is a PDF, and a page of no platform\'s shape keeps its own', async () => {
+    expect((await scene(816, 1056, [text])).recommendations[0]).toMatchObject({ platform: 'print-letter', format: 'pdf' });
+    expect((await scene(1123, 794, [text])).recommendations[0]).toMatchObject({ platform: 'print-a4-landscape', format: 'pdf' });
+    expect(await scene(1080, 1350, [text])).toMatchObject({ suggestedPlatforms: ['auto'], recommendations: [{ platform: 'auto', format: 'png' }, {}] });
+    expect((await scene(1920, 1080, [text])).suggestedPlatforms).not.toContain('instagram');
   });
-  it('what a generator draws, a camera and an orbit are motion', () => {
-    expect(scene(100, 100, [], { _onFrameCallbacks: new Map([['waves', 1]]) }).analysis.hasAnimations).toBe(true);
-    const stage = (cues: Any[]) => scene(100, 100, [{ data: { speakerStageSpec: { cues } } }], { _onFrameCallbacks: new Map([['speakerStage:s', 1]]) }).analysis.hasAnimations;
-    expect([stage([{ start: 0 }]), stage([{ start: 0 }, { start: 3 }])]).toEqual([false, true]);
-    expect(scene(100, 100, [], { relationRegistry: { _cameraAnimation: { params: { keyframes: [{ time: 5 }] } } } }).moments[3]).toBe(5);
-    expect(scene(100, 100, [], { exportEngine: { analyzeComplexity: () => ({ relationAnimations: 1, relationTypes: ['orbits'] }) } }).analysis.animationTypes).toEqual(['orbits']);
+  it('what a generator draws, a camera and an orbit are motion', async () => {
+    expect((await scene(100, 100, [], { _onFrameCallbacks: new Map([['waves', 1]]) })).analysis.hasAnimations).toBe(true);
+    const stage = async (cues: Any[]) => (await scene(100, 100, [{ data: { speakerStageSpec: { cues } } }], { _onFrameCallbacks: new Map([['speakerStage:s', 1]]) })).analysis.hasAnimations;
+    expect([await stage([{ start: 0 }]), await stage([{ start: 0 }, { start: 3 }])]).toEqual([false, true]);
+    expect((await scene(100, 100, [], { relationRegistry: { _cameraAnimation: { params: { keyframes: [{ time: 5 }] } } } })).moments[3]).toBe(5);
+    expect((await scene(100, 100, [], { exportEngine: { analyzeComplexity: () => ({ relationAnimations: 1, relationTypes: ['orbits'] }) } })).analysis.animationTypes).toEqual(['orbits']);
   });
 });
 

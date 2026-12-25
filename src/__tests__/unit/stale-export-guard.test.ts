@@ -359,8 +359,8 @@ describe('the command line', () => {
         const sent = others.slice(before);
         expect(refused.code).not.toBe(0);
         expect(probes).toBeGreaterThanOrEqual(1);
-        // Loading the scene runs code; the export itself must not have been sent.
-        expect(sent.some((c) => /svgString|exportAnimatedSVG|capture/i.test(c) && !/agent_reset|clear/i.test(c))).toBe(false);
+        // Loading the scene runs code; the export itself must not have been sent. An undo step (captureSnapshot) is no picture.
+        expect(sent.some((c) => /svgString|exportAnimatedSVG|capture(?!Snapshot)/i.test(c) && !/agent_reset|clear/i.test(c))).toBe(false);
         probes = 0;
         const allowed = await cli([...argv(sc.file), '--allow-stale-build']);
         expect(probes).toBe(0);

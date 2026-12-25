@@ -31,7 +31,7 @@ export function withBags(doc: Json): { doc: Json; unread: string[] } {
   const nodes = (doc[at] as unknown[]).map((n) => {
     if (!isObj(n)) return n;
     const out: Json = {};
-    // A node that has bags came from a studio, and its other pp: keys are the studio's own notes.
+    // A node that has bags came from a studio, and its other keys with a prefix (pp:, schema:, rdfs:) are the studio's own notes.
     const written = !Object.keys(BAGS).some((b) => isObj(n[b]));
     const put = (key: string, value: unknown): void => {
       const bare = written && key.startsWith('pp:') ? key.slice(3) : key;
@@ -50,7 +50,7 @@ export function withBags(doc: Json): { doc: Json; unread: string[] } {
         for (const [k, v] of Object.entries(value)) if (n[k] === undefined) put(k, v);
       } else {
         if (out[key] === undefined) out[key] = value;
-        if (!/^(@|pp:)/.test(key) && !READ_ON_THE_NODE.has(key)) unread.push(`${String(n['@id'] ?? n.id ?? '?')}.${key}`);
+        if (!(written ? /^(@|pp:)/ : /^@|:/).test(key) && !READ_ON_THE_NODE.has(key)) unread.push(`${String(n['@id'] ?? n.id ?? '?')}.${key}`);
       }
     };
     for (const [k, v] of Object.entries(n)) put(k, v);
