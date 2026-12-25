@@ -18,6 +18,7 @@ import { TOOL_TAGS } from './toolkits.js';
 import { GUARDED_TOOLS, ALLOW_STALE_BUILD_PROPERTY } from './stale-build-guard.js';
 import { STICK_GAITS, STICK_POSES, STICK_SEQUENCES, STICK_EXPRESSIONS, STICK_PROPS } from './stick-vocabulary.js';
 import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema, GRADIENT_DITHER_DOC } from '../types/schemas.js';
+import { MASK_KEYS_SENTENCE } from '../types/mask-keys.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
 import { ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
@@ -4416,7 +4417,7 @@ ANIMATION PRESETS:
 
 MASK TYPES: rectangle, circle, ellipse, star, triangle, hexagon, heart, rounded
 
-KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: a 'rectangle' and a 'rounded' mask take x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
+KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover the last key). What moves the mask depends on its shape: ${MASK_KEYS_SENTENCE}. Keys that give none of these leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -4438,7 +4439,7 @@ KEYFRAMES: time is in SECONDS on the scene clock (set options.duration to cover 
             type: 'object',
             properties: {
               time: { type: 'number', description: 'Time in seconds on the scene clock' },
-              properties: { type: 'object', description: 'What the mask is at this key: x, y, width, height together for a rectangle; radius for a circle; scale for the other shapes.' },
+              properties: { type: 'object', description: `What the mask is at this key: ${MASK_KEYS_SENTENCE}.` },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS] },
             },
             required: ['time', 'properties'],
@@ -4486,7 +4487,7 @@ USE WHEN:
 
 Requires maskType and keyframes array.
 
-KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: a 'rectangle' and a 'rounded' mask take x, y, width and height TOGETHER on every key (canvas coordinates; x / y are the top-left corner), a 'circle' takes radius, and the other shapes take scale (1 = the item's size). Keys that give none of these (width and height with no x, for example) leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
+KEYFRAMES: time is in SECONDS on the scene clock. What moves the mask depends on its shape: ${MASK_KEYS_SENTENCE}. Keys that give none of these leave the mask still, and the result's warnings say so. A keyframe's easing shapes the move ARRIVING at it, so it has no effect on the first key.
 
 COORDINATES: a 'rectangle' or 'rounded' mask's x / y are its TOP-LEFT corner (measured: {x:540, y:620, width:800, height:800} reads back as bounds [540, 620, 800, 800]) — unlike items, which are placed by their centre. Convert before masking an item you placed by centre.
 
@@ -4507,7 +4508,7 @@ PIVOT: a keyed rotation or scale turns the mask about the point it was drawn aro
             type: 'object',
             properties: {
               time: { type: 'number', description: 'Time in seconds on the scene clock' },
-              properties: { type: 'object', description: 'x, y, width, height together for a rectangle or rounded; radius for a circle; scale for the other shapes.' },
+              properties: { type: 'object', description: 'What the mask is at this key, as said above.' },
               easing: { type: 'string', enum: [...KEYFRAME_EASINGS], description: 'Shapes the move arriving at this key.' },
             },
           },
@@ -8981,7 +8982,7 @@ Returns a base64-encoded PNG image of the canvas.`,
       properties: {
         canvasOnly: {
           type: 'boolean',
-          description: 'The picture of the design alone (default: true). Where the studio offers its own frame, the picture is that frame: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the selection marks. Otherwise the canvas\'s own pixels are read when they are what the page shows in its box. The editor\'s own controls over the canvas (zoom buttons, artboard label, panel toggle) are left out, as before, and named in controlsLeftOut. When the pixels are not the picture (transparent pixels over the page, another element above the canvas or showing through it, a CSS transform, filter, clip, mask or opacity), the canvas element is captured as the page shows it. The reply names the method (frame, canvas or element) and, on a fallback, the reason. Pass false to always capture the element (or fullPage: true for the viewport).',
+          description: 'The picture of the design alone (default: true). Where the studio offers its own frame, the picture is that frame: the artboard cropped to its edges at any zoom or pan, at most 1280 px wide, without the selection marks, on the page colour an export has (white when none was set). Otherwise the canvas\'s own pixels are read when they are what the page shows in its box. The editor\'s own controls over the canvas (zoom buttons, artboard label, panel toggle) are left out, as before, and named in controlsLeftOut. When the pixels are not the picture (transparent pixels over the page, another element above the canvas or showing through it, a CSS transform, filter, clip, mask or opacity), the canvas element is captured as the page shows it. The reply names the method (frame, canvas or element) and, on a fallback, the reason. Pass false to always capture the element (or fullPage: true for the viewport).',
         },
         fallback: {
           type: 'boolean',
@@ -9406,7 +9407,7 @@ ANIMATION:
   MOVE vs ANIMATE vs PATH (pick by intent): instant reposition → modify {x,y}. Animated A→B move → keyframe_animate two keyframes [{time:0,{x,y}},{time:T,{x',y'}}]. Follow a multi-point path the user lists → relation moves_along_path {params:{path:[{x,y},…]}}.
 
 EFFECTS:
-  apply_mask — Reveal effect: {itemId, maskPreset, maskOptions}
+  apply_mask — Reveal effect: {itemId, maskPreset, maskOptions}, or a shape with keys of its own: {itemId, maskType, keyframes: [{time, properties: {scale}}, …]}
     maskPreset: wipeLeft, wipeRight, wipeUp, wipeDown, iris, irisOut, star, heart, curtainHorizontal, curtainVertical, cinematic, diagonalWipe, revealUp, revealDown
   apply_effect — Visual effect: {itemId, effectType, effectParams}
     effectType: ${EFFECT_TYPES_LIST}
@@ -9799,7 +9800,7 @@ FRAMING: canvas (default, full canvas) | camera (camera_animates first-keyframe 
 ⚠️ When user asks for "video", always use format: "mp4".
 
 EXAMPLES:
-- {platform: "instagram"} — the format of the table: a film of the scene's own length when it moves, else a picture (a time, a region or a file name with an ending decides first)
+- {platform: "instagram"} — the format of the table: a film of the scene's own length when it moves (a gif stops at 15 s), else a picture (a time, a region or a file name with an ending decides first)
 - {platform: "instagram", format: "mp4"} — force MP4
 - {platform: "web", format: "svg"} — animated SVG
 - {platform: "youtube", format: "mp4", framing: "camera"} — render only what the camera frames during the walkthrough
@@ -9867,7 +9868,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         quantizer: { type: 'integer', minimum: 0, maximum: 63, description: "mp4 / webm: a fixed quality instead of a bitrate (H.264 0-51, VP9 0-63; lower is better and bigger). A deterministic export already uses one (23 for H.264). Lower it when faint, fine detail (thin low-contrast lines, soft gradients) holds or freezes between frames in the file: the encoder skips blocks it judges unchanged at the default. Not with bitrate, minBitrate, bitrateMode or broadcast. The receipt's video.quantizer says what was used. Where the encoder has no quantizer mode for the codec it is not used, and the result says quantizer_not_applied." },
         audioCodec: { type: 'string', enum: ['any', 'aac'], description: "mp4 only: 'aac' demands an AAC soundtrack. Chromium on Linux has no AAC encoder (macOS and Windows do) and could only make Opus: there the server re-encodes the audio with the user's own FFmpeg when it may run it, and otherwise the export is refused (code audio_codec_unavailable, no file) with how to allow it. 'any' (default) muxes Opus there with the audio_codec_opus warning (whatsappSafe: false). Silent MP4s are AAC everywhere. Without it: where the browser could only make Opus (Chromium on Linux), the audio is re-encoded to AAC with FFmpeg (video copied; result.audioDelivered, and file.sha256 is the delivered file). FFmpeg is the user's to install and allow: PINEPAPER_ALLOW_FFMPEG=1 in the server's env, or the Claude Desktop extension; PinePaper provides none. Without it, a social platform (instagram, tiktok, twitter, linkedin) is refused by name and anything else keeps the Opus file with a note." },
         maxBytes: { type: 'integer', minimum: 1, description: 'gif only: size budget in bytes (email: 1000000). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. result.budget reports each attempt and met; met: false with a warning means the smallest try is still over.' },
-        time: { type: 'number', minimum: 0, description: 'Stills only (png / jpg / webp / svg / pdf): render at this time in seconds; the playhead is put back afterwards. Without it a still is whatever frame the playhead is on, so repeated runs can differ.' },
+        time: { type: 'number', minimum: 0, description: 'Stills only (png / jpg / webp / svg / pdf): render at this time in seconds; the playhead is put back afterwards. Without it a still is the first frame, or, where only the background is there at first, the moment when everything has come; a page held by a seek is shown as it is held. The reply names the second.' },
         pdf: {
           type: 'object',
           description: "pdf only: print options. paperFormat 'a4' | 'a3' | 'letter' | … | 'custom' (canvas size, default); orientation; bleed in mm (> 0 includes the bleed area); trimMarks adds crop marks; dpi 72–600. With paperFormat 'custom' the page is the canvas plus bleed; on a named size the trim is that sheet and the page is the sheet plus 2 x bleed. trimMarks adds an 8 mm margin per side for the marks where the studio draws them; a studio that draws none on a named size says so in the result's warnings, and the result's print record (where present) says what the page carries. The canvas's physical size comes from its preset's DPI: start the job with canvasPreset 'print-a4' / 'print-letter' / 'print-a4-landscape' / 'print-letter-landscape' (300 dpi) for print; a hand-sized canvas is read at 96 dpi.",

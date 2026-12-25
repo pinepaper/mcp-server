@@ -6,6 +6,7 @@
  * check them against the real inputs, and scripts/check-doc-references.mjs checks every tool and guide named.
  */
 import { AI_AGENT_GUIDE } from '../tools/definitions.js';
+import { MASK_KEYS_SENTENCE } from '../types/mask-keys.js';
 import { drawInstructions } from '../draw/instructions.js';
 import {
   CAMERA, DIAGRAM_BY_HAND, DRAWN_CAT, EFFECT, FILTERS, FLOWCHART, FONT_CHECK, FONT_MAKE, GENERATOR, MAP_WAVE, MASKED_WORDS,
@@ -178,11 +179,7 @@ Presets: \`wipeLeft\`, \`wipeRight\`, \`wipeUp\`, \`wipeDown\`, \`diagonalWipe\`
 
 ${show(MASK_KEYS)}
 
-What moves the mask depends on its shape:
-
-- \`circle\`: \`radius\`
-- \`rectangle\`: \`x\`, \`y\`, \`width\` and \`height\` together on every key; \`x\` and \`y\` are its top-left corner
-- the others: \`scale\`, where 1 is the item's own size
+What moves the mask depends on its shape: ${MASK_KEYS_SENTENCE}.
 
 \`time\` is in seconds. An \`easing\` shapes the move that arrives at its key.
 

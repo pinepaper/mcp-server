@@ -133,6 +133,8 @@ import {
   AgentBatchOperationSchema,
   AgentExportFormatSchema,
   AgentExportInputSchema,
+  GIF_MAX_DURATION_S,
+  VIDEO_MAX_DURATION_S,
   ExportStoreInputSchema,
   AgentAnalyzeInputSchema,
   // Letter collage schemas
@@ -225,7 +227,7 @@ import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CO
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
-import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
+import { CAMERA_IN_STEPS_JS, EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
 import { groupProblems, compactExportLint, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
@@ -1557,6 +1559,7 @@ export async function createExportContactSheet(
   sheetPath: string,
   durationSec: number,
   options: HandlerOptions,
+  film: { transparent?: boolean } = {},
 ): Promise<{ ok: true; sheetPath: string; from: 'file' | 'scene'; small?: string } | { ok: false; reason: string }> {
   const fromFile = await createVideoContactSheet(videoPath, sheetPath, durationSec);
   if (fromFile.ok) return { ...fromFile, from: 'file' };
@@ -1567,7 +1570,7 @@ export async function createExportContactSheet(
       times: CONTACT_SHEET_FRACTIONS.map((f) => Number((f * durationSec).toFixed(3))),
       sheet: { columns: 4, tileWidth, format },
     });
-    const shot = await controller.executeCode(codeGenerator.generateCaptureSheet(input), false, { governorTimeoutMs: 60_000 });
+    const shot = await controller.executeCode(codeGenerator.generateCaptureSheet(input, film), false, { governorTimeoutMs: 60_000 });
     const value = (shot.result ?? {}) as { success?: boolean; dataUrl?: string };
     const start = `data:image/${format};base64,`;
     return shot.success && value.success !== false && value.dataUrl?.startsWith(start) ? value.dataUrl.slice(start.length) : undefined;
@@ -1622,7 +1625,7 @@ export async function recordOpenScene(file: string, madeWith: string, options: H
 
 async function finalizeSavedExportOutputs(
   res: CallToolResult,
-  input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string },
+  input: { format?: unknown; duration?: number; outputPath?: string; contactSheet?: boolean | string; transparent?: boolean },
   resolvedOutTarget: string | null,
   resolvedSheetTarget: string | null,
   options: HandlerOptions,
@@ -1659,7 +1662,7 @@ async function finalizeSavedExportOutputs(
     if (!sheetOk.ok) return { ...res, content: [...(res.content ?? []), { type: 'text', text: `${changedText}\nNO CONTACT SHEET: ${sheetOk.error}` }] };
     const vid = sc.video as { duration?: unknown; encode?: { durationS?: unknown } } | undefined;
     const dur = Number(vid?.duration ?? vid?.encode?.durationS ?? input.duration ?? 4);
-    const sheetRes = await createExportContactSheet(filePath, targetSheet, Number.isFinite(dur) && dur > 0 ? dur : 4, options);
+    const sheetRes = await createExportContactSheet(filePath, targetSheet, Number.isFinite(dur) && dur > 0 ? dur : 4, options, { transparent: fmt === 'webm' && input.transparent === true });
     if (sheetRes.ok) {
       sc.contactSheetPath = sheetRes.sheetPath;
       sc.contactSheetFrom = sheetRes.from;
@@ -2334,7 +2337,7 @@ export async function studioJobGate(
 async function markItemsBeforeRun(controller: RollbackController): Promise<boolean> {
   try {
     const r = await controller.executeCode(
-      MARK_ITEMS_BEFORE_RUN,
+      `${CAMERA_IN_STEPS_JS}\n${MARK_ITEMS_BEFORE_RUN}`,
       false,
       { bypassGovernor: true },
     );
@@ -3284,7 +3287,7 @@ export const BATCH_OP_READS: Readonly<Record<string, readonly string[]>> = {
   set_background: ['backgroundColor', 'color', 'properties'],
   execute_generator: ['generatorName', 'generatorParams', 'generatorRegion'],
   set_canvas_size: ['height', 'preset', 'width'],
-  apply_mask: ['itemId', 'maskOptions', 'maskPreset', 'maskType'],
+  apply_mask: ['itemId', 'keyframes', 'maskOptions', 'maskPreset', 'maskType'],
   apply_effect: ['effectParams', 'effectType', 'itemId'],
   add_filter: ['filterType', 'itemId', 'itemIds', 'layer', 'namePattern', 'params'],
   pattern: ['action', 'id', 'kind', 'members', 'params', 'window'],
@@ -5402,8 +5405,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const page = async (code: string) => (await controller.executeCode(code, false, { bypassGovernor: true }).catch(() => null))?.result as Record<string, unknown> | undefined;
         const held = time === undefined ? undefined : await page(codeGenerator.generateHoldForShot(time));
         if (time !== undefined && held?.ok !== true) return errorResult(ErrorCodes.SCREENSHOT_FAILED, `the page could not be put at second ${time}, so no picture was taken. pinepaper_agent_export with format "png" and time draws one.`, undefined, { toolName: 'pinepaper_browser_screenshot' });
-        const screenshot = await controller.takeScreenshot({ canvasOnly, fullPage, ...(args.fallback === false ? { fallback: false } : {}) });
-        if (held) await page('(async function() { if (typeof window.__ppShotBack === "function") await window.__ppShotBack(); return { ok: true }; })();');
+        // The picture was drawn where the page was held: by the next call a scene that was just loaded has gone on.
+        const drawn = canvasOnly && args.fallback !== false && typeof held?.picture === 'string' ? held.picture : undefined;
+        let screenshot: string | undefined;
+        try { screenshot = drawn ?? await controller.takeScreenshot({ canvasOnly, fullPage, ...(args.fallback === false ? { fallback: false } : {}) }); }
+        finally { if (held) await page('(async function() { if (typeof window.__ppShotBack === "function") await window.__ppShotBack(); return { ok: true }; })();'); }
 
         if (!screenshot) {
           // Capture canvas state for debugging
@@ -5421,10 +5427,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
 
         // Which picture this is: the canvas's own pixels, or the canvas as the page shows it, and why it fell back.
-        const info = (controller as { lastScreenshotInfo?: ScreenshotInfo | null }).lastScreenshotInfo;
+        const info = drawn ? { method: 'frame' as const } : (controller as { lastScreenshotInfo?: ScreenshotInfo | null }).lastScreenshotInfo;
         const shot = screenshotResult(screenshot);
         const second = held
-          ? { second: time, moving: undefined, ...(held.scene ? { scene: held.scene } : {}), ...(held.blending ? { blending: 'the film is still blending in from the scene before' } : {}) }
+          ? { second: time, moving: undefined, ...(held.scene ? { scene: held.scene } : {}), ...(held.blending ? { blending: `the film is still blending with the scene before${drawn && held.blended ? ', and this is its picture' : '; this shows the new scene alone'}` } : {}) }
           : {};
         if (info) shot.content.push({ type: 'text', text: JSON.stringify({ screenshot: { ...info, ...second } }) } as TextContent);
         return shot;
@@ -6167,14 +6173,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         // A film is shown at four moments: its last one alone may be the moment everything has left.
         const moments = Array.isArray(endJobResult?.moments) ? endJobResult.moments as number[] : [];
-        const playhead = Number(endJobResult?.playhead) || 0;
-        if (endJobResult) { delete endJobResult.moments; delete endJobResult.playhead; }
+        if (endJobResult) delete endJobResult.moments;
         if (moments.length > 1) {
           const wide = Number(endJobResult.analysis?.canvasSize?.width) || 1280, tall = Number(endJobResult.analysis?.canvasSize?.height) || 720;
           const film = await endJobController.executeCode(codeGenerator.generateCaptureSheet(CaptureFramesInputSchema.parse({
             times: moments, sheet: { columns: wide >= tall ? 2 : 4, tileWidth: wide >= tall ? 640 : 360, format: 'png' },
           })), false, { governorTimeoutMs: 120_000 }).catch(() => null);
-          await endJobController.executeCode(`if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(${playhead});`, false, { bypassGovernor: true }).catch(() => undefined);
           const sheet = (film?.result ?? {}) as { dataUrl?: unknown };
           if (film?.success && typeof sheet.dataUrl === 'string') {
             endJobResult.screenshot = sheet.dataUrl;
@@ -6849,7 +6853,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             } catch { /* non-JSON reply */ }
           }
           if (failedCount === 0) {
-            const expRes = await handleToolCall('pinepaper_agent_export', input.export, {
+            // As the caller wrote it: a length the schema filled in would count as asked for, and cut a longer scene there.
+            const expRes = await handleToolCall('pinepaper_agent_export', (args as { export: Record<string, unknown> }).export, {
               ...options,
               saveToFile: true,
               staleBuildChecked: true,
@@ -6869,6 +6874,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 ...(sc?.filePath !== undefined ? { filePath: sc.filePath } : {}),
                 ...(sc?.fileSize !== undefined ? { fileSize: sc.fileSize } : {}),
                 ...(sc?.format !== undefined ? { format: sc.format } : {}),
+                ...(sc?.formatNote !== undefined ? { formatNote: sc.formatNote } : {}),
+                ...(sc?.lengthNote !== undefined ? { lengthNote: sc.lengthNote } : {}),
+                ...(sc?.stillTimeNote !== undefined ? { time: sc.time, stillTimeNote: sc.stillTimeNote } : {}),
                 ...(sc?.contactSheetPath !== undefined ? { contactSheetPath: sc.contactSheetPath } : {}),
                 ...(sc?.contactSheetFrom !== undefined ? { contactSheetFrom: sc.contactSheetFrom } : {}),
                 ...(sc?.contactSheetShown === true ? { contactSheetShown: true } : {}),
@@ -7145,26 +7153,39 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
         const finalize = async (res: CallToolResult) => {
           const out = await finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget, options);
-          return formatNote && !out.isError ? { ...out, content: [...out.content, { type: 'text' as const, text: `FORMAT: ${formatNote}` }] } : out;
+          const notes = { ...(formatNote ? { formatNote } : {}), ...(lengthNote ? { lengthNote } : {}) };
+          if (out.isError || !Object.keys(notes).length) return out;
+          const text = formatNote ? `FORMAT: ${formatNote}` : `LENGTH: ${lengthNote}`;
+          // A film made in parts comes back from this same tool, with its note on it.
+          const said = out.content.some((c) => c.type === 'text' && c.text === text);
+          return { ...out, ...(out.structuredContent ? { structuredContent: { ...out.structuredContent, ...notes } } : {}), content: said ? out.content : [...out.content, { type: 'text' as const, text }] };
         };
         const bgExecMode = options.executionMode ?? getExecutionMode();
         // A MOVING SCENE GOES TO A PLATFORM AS A FILM. Without a format it came back as one picture, where the manual promises the
-        // format of the platform. A file name with an ending, a second to show or a region asks for what it says.
-        let formatNote: string | undefined;
-        if ((input.format === undefined || input.format === 'auto') && bgExecMode !== 'code' && options.executeInBrowser && !options._backgroundRunner) {
-          const named = extname(input.outputPath ?? '').slice(1).toLowerCase();
-          const asked = AgentExportFormatSchema.safeParse(named === 'jpeg' ? 'jpg' : named);
+        // format of the platform. A file name with an ending, a second to show or a region asks for what it says. A film whose format
+        // was picked here is as long as its scene; one asked for by its format takes the usual 5 s, and what that leaves out is said.
+        let formatNote: string | undefined, lengthNote: string | undefined;
+        if (bgExecMode !== 'code' && options.executeInBrowser && !options._backgroundRunner) {
+          const unasked = input.format === undefined || input.format === 'auto', given = args as Record<string, unknown>;
+          const named = AgentExportFormatSchema.safeParse(extname(input.outputPath ?? '').slice(1).toLowerCase().replace(/^jpeg$/, 'jpg'));
+          const byPlatform = unasked && !named.success && input.time === undefined && !input.region ? codeGenerator.movingFormatOf(input.platform) : null;
+          const film = String(unasked ? (named.success ? named.data : byPlatform) : input.format), isFilm = /^(mp4|webm|gif|apng)$/.test(film);
+          const timed = ['duration', 'frames', 'startTime', 'perScene'].some((k) => given[k] !== undefined);
+          const page = options.browserController || getBrowserController();
+          const looked = isFilm && page.connected && (byPlatform || !timed) ? await page.executeCode(codeGenerator.generateDoesItMove(!!byPlatform), false, { bypassGovernor: true }).catch(() => null) : null;
+          const seen = looked?.result as { moves?: unknown; seconds?: unknown } | null | undefined;
+          const whole = !timed && typeof seen?.seconds === 'number' ? seen.seconds : 0, most = film === 'gif' ? GIF_MAX_DURATION_S : VIDEO_MAX_DURATION_S;
+          const secs = (n: number) => `${Math.round(n * 100) / 100} s`, aFilm = `${film === 'gif' || film === 'webm' ? 'a' : 'an'} ${film}`;
           let picked: { format?: string; duration?: number } = {};
-          if (asked.success) picked = { format: asked.data };
-          else if (input.time === undefined && !input.region && (options.browserController || getBrowserController()).connected) {
-            const film = codeGenerator.movingFormatOf(input.platform);
-            const looked = film ? await (options.browserController || getBrowserController()).executeCode(codeGenerator.generateDoesItMove(), false, { bypassGovernor: true }).catch(() => null) : null;
-            const seen = looked?.result as { moves?: unknown; seconds?: unknown } | null | undefined;
-            if (film && seen?.moves === true) {
-              const own = typeof seen.seconds === 'number' && seen.seconds > 0 ? Math.min(seen.seconds, film === 'gif' ? 15 : 60) : undefined;
-              picked = { format: film, ...((args as { duration?: unknown }).duration === undefined && own ? { duration: own } : {}) };
-              formatNote = `the scene moves, so ${input.platform} gets ${film === 'mp4' ? 'an mp4' : 'a gif'}${picked.duration ? ` of ${Math.round(picked.duration * 100) / 100} s, its own length` : ''}. For a picture pass format "png".`;
-            }
+          if (unasked && (named.success || (byPlatform && seen?.moves === true))) {
+            const own = whole > 0 ? Math.min(Math.max(whole, 0.5), most) : undefined;
+            picked = { format: film, ...(own ? { duration: own } : {}) };
+            const length = whole > most ? ` of its first ${secs(most)}: the scene is ${secs(whole)} and ${aFilm} stops there. ${film === 'gif' ? `For all of it pass format "mp4" and duration: ${Math.min(VIDEO_MAX_DURATION_S, Math.ceil(whole * 100) / 100)}.` : 'Export the rest with startTime.'}`
+              : own ? ` of ${secs(own)}${own === whole ? ', its own length' : ', the shortest there is'}.` : timed ? '.' : ` of ${secs(input.duration)}: nothing in it ends, so pass duration for another length.`;
+            if (byPlatform) formatNote = `the scene moves, so ${input.platform} gets ${aFilm}${length} For a picture pass format "png".`;
+            else if (looked) formatNote = `${aFilm}${length}`;
+          } else if (whole > input.duration + 0.05) {
+            lengthNote = `the scene is ${secs(whole)} and this film stops at ${secs(input.duration)}, the length without a duration. For all of it pass duration: ${Math.min(most, Math.ceil(whole * 100) / 100)}${whole > most ? ' (the most a ' + film + ' takes)' : ''}.`;
           }
           if (picked.format) {
             Object.assign(input, picked);
@@ -7284,6 +7305,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             exportId: record.exportId,
             platform: input.platform,
             format: input.format || 'auto',
+            ...(formatNote ? { formatNote } : {}),
+            ...(lengthNote ? { lengthNote } : {}),
             poll: `pinepaper_export_store { action: "status", exportId: "${record.exportId}" }`,
             retrieve: `pinepaper_export_store { action: "result", exportId: "${record.exportId}" }`,
             cancel: `pinepaper_export_store { action: "cancel", exportId: "${record.exportId}" }`,

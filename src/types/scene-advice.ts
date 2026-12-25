@@ -1,9 +1,76 @@
 /**
- * What is on the canvas and how to export it, as page code: read by agent_analyze and by agent_end_job, which had two
- * copies that gave different advice. A scene moves when something in it changes with time. A link alone does not make it
- * move: a label tied to a still shape is still.
+ * What on the page moves and until when, as page code: `async (framesMove) => { moves, last, leaves, own, chain }`. One reading for every
+ * answer about a film: the advice, the moments it is looked at, the format a platform gets, and how long an export or a check runs. They
+ * read different things, so a number that counts up, words that come and go and captions were called a still and went out as a picture.
+ *
+ * `moves` names each kind of movement; `last` is the second of the last change and `leaves` the last second something goes away, 0 when
+ * nothing ends; `own` is the length of the open scene, with the time its timeline was given to play; `chain` that of a chain of scenes.
+ * Some things may draw every frame and still stand still (an imported icon, a 3D world nobody moves), and others move in ways no list
+ * here has. Where only those are found, `framesMove` looks at the picture itself: true, false, or null where it cannot tell.
  */
-export const SCENE_ADVICE_JS: string = `(function() {
+export const SCENE_MOTION_JS: string = `(async (framesMove) => {
+  const moves = new Set(), perhaps = new Set();
+  let last = 0, leaves = 0;
+  const until = (t) => { if (Number.isFinite(t) && t > last) last = t; };
+  const goes = (t) => { until(t); if (Number.isFinite(t) && t > leaves) leaves = t; };
+  const has = (name) => !!(app._initialized && app._initialized.has && app._initialized.has(name));
+  const count = (c) => !c ? 0 : typeof c.size === 'number' ? c.size : typeof c.length === 'number' ? c.length : Object.keys(c).length;
+  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach((entry) => {
+    const data = (entry && entry.item && entry.item.data) || {};
+    // 'none' is what a still item stores.
+    if (data.animationType && data.animationType !== 'none') moves.add(data.animationType);
+    // The keys of a mask take the place of those of the item in it, which are kept beside them.
+    const keys = [].concat(Array.isArray(data.keyframes) ? data.keyframes : [], Array.isArray(data.contentKeyframes) ? data.contentKeyframes : []);
+    if (keys.length > 1 || data.animation || data.keyframeAnimation) moves.add('keyframe');
+    keys.forEach((k) => until((Number(data.timeOffset) || 0) + (Number(k && k.time) || 0)));
+    const c = data.counter;
+    if (c && typeof c.from === 'number' && typeof c.to === 'number' && c.from !== c.to) { moves.add('counter'); until((Number(c.start) || 0) + (typeof c.duration === 'number' ? c.duration : 1)); }
+    // What comes and stays is given a second on the page.
+    if (typeof data.bornAt === 'number' && (data.bornAt > 0 || typeof data.ttl === 'number')) { moves.add('timed'); if (typeof data.ttl === 'number') goes(data.bornAt + data.ttl); else until(data.bornAt + 1); }
+    const said = (data.captionTrackSpec && data.captionTrackSpec.segments) || [];
+    if (said.length) { moves.add('captions'); said.forEach((line) => goes(Number(line && line.end))); }
+    if (data.isEvent && Array.isArray(data.fireAt)) data.fireAt.forEach((t) => until(Number(t) + 1));
+    if (data.emitter) moves.add('particles');
+    // A blink is over in a tenth of a second, between two looks at the picture.
+    if (((data.associations || {}).expresses || []).some((face) => Number(face && face.params && face.params.interval) > 0)) moves.add('expresses');
+    const cues = (data.speakerStageSpec && data.speakerStageSpec.cues) || [];
+    if (cues.length > 1) { moves.add('speaker stage'); cues.forEach((cue) => until((Number(cue.start) || 0) + 1)); }
+  });
+  const rel = app.relationRegistry, cam = rel && rel._cameraAnimation && rel._cameraAnimation.params;
+  if (cam) { moves.add('camera'); (Array.isArray(cam.keyframes) ? cam.keyframes : []).forEach((k) => until(Number(k && k.time) || 0)); }
+  if (has('riggingSystem') && app.riggingSystem.skeletons && app.riggingSystem.skeletons.forEach) app.riggingSystem.skeletons.forEach((rig) => {
+    const poses = (rig && rig.poseKeyframes) || [];
+    if (poses.length > 1) { moves.add('poses'); poses.forEach((k) => until(Number(k && k.time) || 0)); }
+  });
+  // The studio's own reading of what moves: the links that move something by themselves, and whatever is tied to it.
+  let seen = null;
+  try { seen = app.exportEngine.analyzeComplexity(); } catch (_) { /* a studio without it: the links themselves are asked */ }
+  if (seen) {
+    if (seen.relationAnimations > 0) (seen.relationTypes && seen.relationTypes.length ? seen.relationTypes : ['relation']).forEach((t) => moves.add(t));
+    if (seen.timedEvents > 0) moves.add('event');
+    if (seen.timeDrawnItems > 0) perhaps.add('drawn per frame');
+    if (seen.hasWorld3D) perhaps.add('3d');
+  } else if (rel && typeof rel.getStats === 'function') Object.keys((rel.getStats() || {}).associationsByType || {}).forEach((t) => perhaps.add(t));
+  // Generators and hooks draw from a frame callback, and effects, clips and scene chains live outside the items.
+  // A speaker stage is drawn that way too, and stands still until it has a second cue.
+  if (app._onFrameCallbacks && Array.from(app._onFrameCallbacks.keys()).some((id) => !/^speakerStage:/.test(id))) perhaps.add('drawn per frame');
+  if (has('effectSystem') && count(app.effectSystem.activeEffects)) perhaps.add('effect');
+  if (has('videoLayer') && count(app.videoLayer.videos)) moves.add('video');
+  const links = has('sceneManager') && app.sceneManager.sceneChain;
+  const chain = count(links) > 1 ? links.reduce((s, c) => s + (Number(c.duration) || 0) / 1000, 0) : 0;
+  if (count(links) > 1) moves.add('scenes');
+  const differ = moves.size || !framesMove ? null : await framesMove();
+  if (differ === true && !perhaps.size) perhaps.add('drawn per frame');
+  if (differ !== false) perhaps.forEach((name) => moves.add(name));
+  return { moves: Array.from(moves), last: last, leaves: leaves, own: Math.max(last, Number(app.keyframeDuration) || 0), chain: chain };
+})`;
+
+/**
+ * What is on the canvas and how to export it, as page code: `(motion) => advice`, read by agent_analyze and by agent_end_job, which had two
+ * copies that gave different advice. A scene moves when something in it changes with time. A link alone does not make it move: a label
+ * tied to a still shape is still.
+ */
+export const SCENE_ADVICE_JS: string = `((motion) => {
   const analysis = {
     hasAnimations: false, animationTypes: [], colorComplexity: 'simple', itemCount: 0, canvasSize: { width: 0, height: 0 },
     hasRelations: false, relationTypes: [], hasGradients: false, hasShadows: false, hasText: false, hasImages: false,
@@ -15,55 +82,25 @@ export const SCENE_ADVICE_JS: string = `(function() {
 
   const items = app.itemRegistry ? app.itemRegistry.getAll() : [];
   analysis.itemCount = items.length;
-  const moves = new Set();
-  let end = 0;
   items.forEach(function(entry) {
-    const item = entry.item, data = (item && item.data) || {};
+    const item = entry.item;
     if (!item) return;
     if (entry.type === 'text' || item.className === 'PointText') analysis.hasText = true;
     if (item.className === 'Raster') analysis.hasImages = true;
-    // 'none' is what a still item stores.
-    if (data.animationType && data.animationType !== 'none') moves.add(data.animationType);
-    const keys = Array.isArray(data.keyframes) ? data.keyframes : [];
-    if (keys.length > 1 || data.animation || data.keyframeAnimation) moves.add('keyframe');
-    keys.forEach(function(k) { end = Math.max(end, (Number(data.timeOffset) || 0) + (Number(k && k.time) || 0)); });
-    if (data.emitter) moves.add('particles');
-    const cues = data.speakerStageSpec && data.speakerStageSpec.cues;
-    if (cues && cues.length > 1) { moves.add('speaker stage'); cues.forEach(function(c) { end = Math.max(end, (Number(c.start) || 0) + 1); }); }
     if ((item.fillColor && item.fillColor.gradient) || (item.strokeColor && item.strokeColor.gradient)) analysis.hasGradients = true;
     if (item.shadowColor && item.shadowBlur) analysis.hasShadows = true;
   });
-  const has = function(name) { return !!(app._initialized && app._initialized.has && app._initialized.has(name)); };
-  const count = function(c) { return !c ? 0 : typeof c.size === 'number' ? c.size : typeof c.length === 'number' ? c.length : Object.keys(c).length; };
   const rel = app.relationRegistry;
   if (rel) {
     const stats = typeof rel.getStats === 'function' ? rel.getStats() : null;
     analysis.relationTypes = Object.keys((stats && stats.associationsByType) || {});
     analysis.hasRelations = !!stats && (stats.activeItems > 0 || analysis.relationTypes.length > 0);
-    const cam = rel._cameraAnimation && rel._cameraAnimation.params;
-    if (cam) { moves.add('camera'); (Array.isArray(cam.keyframes) ? cam.keyframes : []).forEach(function(k) { end = Math.max(end, Number(k && k.time) || 0); }); }
   }
-  // The studio's own reading of what moves: the links that move something by themselves, and whatever is tied to it.
-  let seen = null;
-  try { seen = app.exportEngine.analyzeComplexity(); } catch (_) { /* a studio without it: the links themselves are asked */ }
-  if (seen) {
-    if (seen.relationAnimations > 0) (seen.relationTypes && seen.relationTypes.length ? seen.relationTypes : ['relation']).forEach(function(t) { moves.add(t); });
-    if (seen.timedEvents > 0) moves.add('event');
-    if (seen.timeDrawnItems > 0) moves.add('drawn per frame');
-    if (seen.hasWorld3D) moves.add('3d');
-  } else analysis.relationTypes.forEach(function(t) { moves.add(t); });
-  // Generators and hooks draw from a frame callback, and effects, clips and scene chains live outside the items.
-  // A speaker stage is drawn that way too, and stands still until it has a second cue.
-  if (app._onFrameCallbacks && Array.from(app._onFrameCallbacks.keys()).some(function(id) { return !/^speakerStage:/.test(id); })) moves.add('drawn per frame');
-  if (has('effectSystem') && count(app.effectSystem.activeEffects)) moves.add('effect');
-  if (has('videoLayer') && count(app.videoLayer.videos)) moves.add('video');
-  const chain = has('sceneManager') && app.sceneManager.sceneChain;
-  if (count(chain) > 1) { moves.add('scenes'); end = chain.reduce(function(s, c) { return s + (Number(c.duration) || 0) / 1000; }, 0); }
-  // The last frame of a chain is where it starts over, so the last look falls just before it.
-  const length = end, lastLook = count(chain) > 1 ? end * 0.94 : end;
+  // The last frame of a chain is where it starts over, and at the second words leave they are gone: the last look falls just before.
+  const end = motion.chain || motion.last, length = motion.chain || motion.own, lastLook = motion.chain || motion.leaves >= motion.last ? end * 0.94 : end;
 
-  analysis.animationTypes = Array.from(moves);
-  analysis.hasAnimations = moves.size > 0;
+  analysis.animationTypes = motion.moves;
+  analysis.hasAnimations = motion.moves.length > 0;
   if (analysis.hasGradients) analysis.colorComplexity = 'gradient';
   else if (analysis.itemCount > 20 || analysis.hasShadows) analysis.colorComplexity = 'complex';
 
@@ -88,4 +125,4 @@ export const SCENE_ADVICE_JS: string = `(function() {
   const last = analysis.hasAnimations ? Math.min(600, lastLook > 0 ? lastLook : 2) : 0;
   const moments = last ? [0.1, 0.4, 0.7, 1].map(function(p) { return Math.round(last * p * 100) / 100; }) : [0];
   return { analysis: analysis, recommendations: recommendations, suggestedPlatforms: paper.length && !analysis.hasAnimations ? paper : screens.length ? screens : ['auto'], moments: moments };
-})()`;
+})`;

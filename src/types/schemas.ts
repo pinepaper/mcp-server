@@ -3135,7 +3135,7 @@ export const AgentExportInputSchema = z.object({
   outputPath: z.string().min(1).optional().describe('Relative filename or subpath inside the export folder (e.g. "output.mp4"). Moves the exported file there cleanly instead of keeping an auto-timestamped filename.'),
   contactSheet: z.union([z.boolean(), z.string().min(1)]).optional().describe('Video exports (mp4/webm/gif): a 4x2 sheet of 8 frames as one PNG, to check the video with one read (true -> "<stem>_sheet.png", or a filename like "sheet.png"). Drawn from the file when FFmpeg is allowed, otherwise from the scene; contactSheetFrom in the reply says which.'),
   contactSheetOnly: z.boolean().optional().describe('Fast ~2s preview: capture a 2x2 4-frame browser contact sheet PNG directly instead of encoding a full video.'),
-  time: z.number().min(0).optional().describe('Stills only (png / jpg / webp / svg / pdf): render the scene at this time in seconds. Without it a still is taken at wherever the playhead happens to be, so two identical runs can differ.'),
+  time: z.number().min(0).optional().describe('Stills only (png / jpg / webp / svg / pdf): render the scene at this time in seconds. Without it a still is the first frame, or, where only the background is there at first, the moment when everything has come; a page held by a seek is shown as it is held.'),
   region: z.object({
     x: z.number(), y: z.number(),
     width: z.number().positive(), height: z.number().positive(),

@@ -10,6 +10,7 @@ import { mcpLog } from '../utils/mcp-log.js';
 import { LAZY_HEAVY_SUBSYSTEMS, LAZY_HEAVY_CLASSES, ENGINE_SURFACE } from '../tools/engine-surface.js';
 import { env } from '../utils/env.js';
 import { jsLiteral } from '../utils/js-literal.js';
+import { PAGE_PICTURE_JS } from '../types/page-look.js';
 import { redactUrl } from '../utils/redact-url.js';
 import { countedUrl, uncountedUrl } from './run-count.js';
 import { resolveStudioSource, type ResolvedStudioSource } from './local-studio.js';
@@ -83,41 +84,23 @@ export interface ScreenshotInfo {
 type CanvasReadOutcome = { data?: string; reason?: string; controls?: string[] };
 
 /**
- * Runs IN THE PAGE (passed to page.evaluate, so it closes over nothing). The studio's own frame of the design, as a
- * base64 PNG: `app.captureFrameDataURL` draws the artboard (or the camera's framing, or the artwork's own bounds on an
- * unbounded canvas) and nothing of the editor around it, so the picture is cropped to the design at any zoom or pan.
- * At most 1280 px wide on a bounded canvas, so a 4K artboard is not sent whole. Returns null where the page has no
- * studio, the studio is older than the call, or the call fails: the caller then reads the canvas itself.
+ * Page code (an expression). The studio's own frame of the design, as a base64 PNG: `app.captureFrameDataURL` draws the artboard
+ * (or the camera's framing, or the artwork's own bounds on an unbounded canvas) and nothing of the editor around it, so the picture
+ * is cropped to the design at any zoom or pan. At most 1280 px wide on a bounded canvas, so a 4K artboard is not sent whole. Null
+ * where the page has no studio, the studio is older than the call, or the call fails: the caller then reads the canvas itself.
  */
-export function captureStudioFrame(): string | null {
-  const prefix = 'data:image/png;base64,';
-  const win = window as unknown as {
-    app?: {
-      canvasSize?: { width?: number; unbounded?: boolean };
-      playbackTime?: number;
-      captureFrameDataURL?: (opts?: Record<string, unknown>) => string;
-    };
-  };
-  const app = win.app;
+const STUDIO_FRAME_JS = `(async () => {
+  const app = window.app, prefix = 'data:image/png;base64,';
   if (!app || typeof app.captureFrameDataURL !== 'function') return null;
   try {
-    const unbounded = Boolean(app.canvasSize?.unbounded);
-    const cw = Number(app.canvasSize?.width);
-    const captureOpts: Record<string, unknown> = { format: 'png' };
-    if (!unbounded && Number.isFinite(cw) && cw > 0) {
-      captureOpts.width = Math.min(Math.round(cw), 1280);
-    }
-    const frameUrl = app.captureFrameDataURL(captureOpts);
-    if (typeof frameUrl === 'string' && frameUrl.startsWith(prefix) && frameUrl.length > prefix.length) {
-      // The second this frame shows: the page moves on before the reply can ask.
-      (win as { __ppShotAt?: number }).__ppShotAt = app.playbackTime;
-      return frameUrl.slice(prefix.length);
-    }
-  } catch {
-    // An older or busy studio: the canvas is read instead.
-  }
-  return null;
-}
+    const look = ${PAGE_PICTURE_JS}('still'), size = app.canvasSize || {}, width = Number(size.width);
+    const url = look.draw(!size.unbounded && Number.isFinite(width) && width > 0 ? { format: 'png', width: Math.min(Math.round(width), 1280) } : { format: 'png' });
+    if (typeof url !== 'string' || !url.startsWith(prefix) || url.length === prefix.length) return null;
+    // The second this frame shows: the page moves on before the reply can ask.
+    window.__ppShotAt = app.playbackTime;
+    return (await look.edges(url, look.ground())).slice(prefix.length);
+  } catch (_) { return null; }
+})()`;
 
 /** Runs IN THE PAGE. The second the picture just taken shows; empty for a page that stands at its start. */
 export async function shownSecond(): Promise<{ second?: number; moving?: string }> {
@@ -2401,7 +2384,7 @@ export class PinePaperBrowserController {
         // THE STUDIO'S OWN FRAME COMES FIRST. app.captureFrameDataURL draws the design itself, cropped to the
         // artboard, whatever the editor's zoom, pan or panels. Where the studio has no such call (an older build, a
         // page that is not the studio) or it fails, the canvas is read as in 2.
-        const frame = raw ? null : await this.page.evaluate(captureStudioFrame).catch(() => null);
+        const frame = raw ? null : await (this.page.evaluate(STUDIO_FRAME_JS) as Promise<string | null>).catch(() => null);
         if (frame) {
           this.lastScreenshotInfo = { method: 'frame' };
           return frame;

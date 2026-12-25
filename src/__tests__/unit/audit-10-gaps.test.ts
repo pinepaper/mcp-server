@@ -261,7 +261,7 @@ describe('equation, export, font, telemetry, screenshot and shape options', () =
     const ctl = new PinePaperBrowserController();
     const calls: Array<Record<string, unknown>> = [];
     (ctl as unknown as { page: unknown }).page = {
-      evaluate: async (fn: () => string | null) => {
+      evaluate: async (fn: string | (() => string | null)) => {
         const origWin = (globalThis as { window?: unknown }).window;
         const origDoc = (globalThis as { document?: unknown }).document;
         try {
@@ -275,7 +275,7 @@ describe('equation, export, font, telemetry, screenshot and shape options', () =
             },
           };
           (globalThis as { document: unknown }).document = { querySelector: () => null };
-          return fn();
+          return typeof fn === 'string' ? await new Function(`return ${fn}`)() : fn();
         } finally {
           if (origWin === undefined) delete (globalThis as { window?: unknown }).window;
           else (globalThis as { window: unknown }).window = origWin;
@@ -290,7 +290,7 @@ describe('equation, export, font, telemetry, screenshot and shape options', () =
 
     // Fallback to raw canvas.toDataURL when captureFrameDataURL is unavailable
     (ctl as unknown as { page: unknown }).page = {
-      evaluate: async (fn: () => string | null) => {
+      evaluate: async (fn: string | (() => string | null)) => {
         const origWin = (globalThis as { window?: unknown }).window;
         const origDoc = (globalThis as { document?: unknown }).document;
         try {
@@ -298,7 +298,7 @@ describe('equation, export, font, telemetry, screenshot and shape options', () =
           (globalThis as { document: unknown }).document = {
             querySelector: () => ({ toDataURL: () => 'data:image/png;base64,FALLBACKCANVAS' }),
           };
-          return fn();
+          return typeof fn === 'string' ? await new Function(`return ${fn}`)() : fn();
         } finally {
           if (origWin === undefined) delete (globalThis as { window?: unknown }).window;
           else (globalThis as { window: unknown }).window = origWin;
