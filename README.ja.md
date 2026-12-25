@@ -163,8 +163,8 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 | 自分の AI アシスタントがない | サイト上のチャットで、AI モデルも込みです |
 | `doctor --launch` が自分では直せない問題を見つけた、またはここでは動画に時間がかかりすぎる | PinePaper のサーバーで動画を作るので、パソコンは自由に使えます |
 | できあがったものから始めたい | [数百種類のテンプレート](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)：文字、色、写真、音楽を変えるだけです |
-| ナレーション付きの長めの物語や、同じキャラクターをまた使いたい | 1 つの段落から場面ごとに計画した、音楽と声の付いた動画。キャラクターは保存して再利用できます |
-| 自分のソフトウェアから動画を作りたい | キー、料金の見積もり、Webhook を備えた[レンダリング API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
+| ファイルではなく、共有できるリンクがほしい | 動画を専用ページで公開できます。全体公開、リンクを知っている人だけ、非公開、パスワード付きから選べます |
+| 自分のソフトウェアから動画を作りたい | キーと料金の見積もりを備えた[レンダリング API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) |
 
 **迷ったら、** まず `doctor --launch` を実行してください。準備ができていれば、無料のローカルのままで大丈夫です。そうでなければ、Cloud がもう 1 つの方法です。
 

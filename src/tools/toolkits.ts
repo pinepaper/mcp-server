@@ -8,7 +8,7 @@
  * Handler dispatch is NOT filtered — hidden tools still execute if called directly.
  */
 
-import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, LANE_TOOLS, STARTER_TOOL_NAMES } from './lane.js';
+import { applyLane, DIRECT_TOOL_NAMES, EDIT_TOOL_NAMES, LANE_TOOLS, STARTER_TOOL_NAMES, withoutEvents } from './lane.js';
 import { DRAW_DESCRIPTIONS, DRAW_EDIT_WHEN, DRAW_SAVE_SCENE, DRAW_SCHEMAS, DRAW_TOOL_NAMES } from '../draw/instructions.js';
 import { env } from '../utils/env.js';
 import { bugReportsEnabled } from '../utils/bug-reports.js';
@@ -124,7 +124,6 @@ export const TOOL_TAGS: Record<string, string[]> = {
     // above it, where the bones and poses are already known and only the
     // performance is asked for.
     'pinepaper_character',
-    'pinepaper_design_system',
     'pinepaper_stick',
     'pinepaper_story',
   ],
@@ -231,6 +230,7 @@ export const TOOL_TAGS: Record<string, string[]> = {
   // Design-system surface (1.6.4): reusable styling, reusable structure, and
   // retargeting a finished design to another frame.
   design_system: [
+    'pinepaper_design_system',
     'pinepaper_compose',
     'pinepaper_brand_kit',
     'pinepaper_component',
@@ -512,11 +512,6 @@ function loadedNames(load: readonly string[]): Set<string> {
   return out;
 }
 
-/** What `load` accepts: a tag group, or a tool's own name. Unknown entries come back to be refused by name. */
-export function unknownLoadNames(load: readonly string[], allToolNames: ReadonlySet<string>): string[] {
-  return load.filter((n) => !TOOL_TAGS[n] && !allToolNames.has(n));
-}
-
 /**
  * Filter tools based on a toolkit profile.
  * Returns only the tools whose names appear in the selected profile's tag groups.
@@ -567,7 +562,7 @@ function toolsForProfile<T extends Tool>(tools: T[], profile: ToolkitProfile, lo
       const name = t.name as (typeof DRAW_TOOL_NAMES)[number];
       return { ...t, description: DRAW_DESCRIPTIONS[name], inputSchema: DRAW_SCHEMAS[name] };
     });
-    const editing = applyLane(tools, Object.keys(DRAW_EDIT_WHEN)).map((t) => ({ ...t, description: DRAW_EDIT_WHEN[t.name as keyof typeof DRAW_EDIT_WHEN] + t.description }));
+    const editing = applyLane(tools, Object.keys(DRAW_EDIT_WHEN)).map((t) => ({ ...t, description: DRAW_EDIT_WHEN[t.name as keyof typeof DRAW_EDIT_WHEN] + withoutEvents(t.description ?? '') }));
     const save = tools.filter((t) => t.name === 'pinepaper_export_scene').map((t) => ({ ...t, ...DRAW_SAVE_SCENE }));
     return [...drawing, ...editing, ...save];
   }

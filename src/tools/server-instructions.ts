@@ -48,7 +48,7 @@ export function designText(dir: string | null, loaded: readonly string[] = []): 
     : `1. First and only Bash call (no ls): cat > s.py <<'E' ... E; python3 s.py Script: import sys;sys.path.insert(0,${JSON.stringify(dir)});from pp import * (all below: do not open it), canvas(..) first, back to front, save() last.`;
   return `PinePaper Studio: you design, PinePaper draws. No HTML/CSS. ${loaded.length
     ? `You loaded ${loaded.join(', ')}: use those tools for what they are for. The rest of the picture is made as below, in the same scene, without clearCanvas once their work is on it.`
-    : 'NEVER load render_hook/execute_custom_code, start_job, set_toolkit, tool_guide.'}
+    : 'NEVER load render_hook/execute_custom_code, start_job, tool_guide.'}
 ${how}
 2. pinepaper_agent_batch_execute {clearCanvas:true,${dir === null ? 'operations:[..]' : 'operationsFile:"scene.batch.json"'},export:{format:"mp4",fps:30,duration:D,outputPath:"output.mp4",contactSheet:true}}
 No shell: send operations:[..] in the call instead.

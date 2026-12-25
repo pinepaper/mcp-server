@@ -54,9 +54,10 @@ import {
   isToolkitExplicitlySet,
   isVerbosityExplicitlySet,
   getClientProfile,
-  unknownLoadNames,
+  CLOUD_API_KEY_TOOLS,
   TOOL_TAGS,
 } from './tools/toolkits.js';
+import { nearestTools, resolveLoad } from './tools/load-words.js';
 import type { ToolkitProfile } from './tools/toolkits.js';
 import { handleToolCall, ExecutionMode, getExecutionMode, withTiming } from './tools/handlers.js';
 import { getBrowserController, BROWSER_TIME } from './browser/puppeteer-controller.js';
@@ -373,18 +374,17 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
           effectiveToolkit = input.toolkit;
           changed = true;
         }
-        // LOAD: groups or tools on top of the profile, kept for the session. Refused whole when a name is unknown,
+        // LOAD: groups, tools or everyday words on top of the profile, kept for the session. Refused whole when a word is unknown,
         // so a typo is said rather than half-applied.
-        if (input.load?.length) {
-          const unknown = unknownLoadNames(input.load, new Set(PINEPAPER_TOOLS.map((t) => t.name)));
-          if (unknown.length) {
-            return {
-              content: [{ type: 'text' as const, text: `Not loaded: ${unknown.join(', ')} ${unknown.length > 1 ? 'are' : 'is'} neither a tool group nor a tool. Groups: ${Object.keys(TOOL_TAGS).join(', ')}. A tool's own name works too.` }],
-              isError: true,
-            };
-          }
-          for (const n of input.load) if (!loaded.has(n)) { loaded.add(n); changed = true; }
+        const asked = resolveLoad(input.load ?? [], PINEPAPER_TOOLS);
+        if (asked.unknown.length) {
+          const near = [...new Set(asked.unknown.flatMap((w) => nearestTools(w, PINEPAPER_TOOLS)))].slice(0, 6);
+          return {
+            content: [{ type: 'text' as const, text: `Not loaded: ${asked.unknown.join(', ')} ${asked.unknown.length > 1 ? 'are' : 'is'} not a word, group or tool here.${near.length ? ` Nearest: ${near.join(', ')}.` : ''} Everyday words work: sound, captions, chart, diagram, map, character, brand, text, story, image, icon, video, 3d, lottie, widget. Groups: ${Object.keys(TOOL_TAGS).join(', ')}. A tool's own name works too.` }],
+            isError: true,
+          };
         }
+        for (const n of asked.names) if (!loaded.has(n)) { loaded.add(n); changed = true; }
         let verbosityDeprecatedNote = '';
         if (input.verbosity) {
           const normalized = normalizeWireVerbosity(input.verbosity);
@@ -404,7 +404,9 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
         if (changed) {
           server.sendToolListChanged().catch(() => {});
         }
-        const already = (input.load ?? []).filter((n) => before.has(n));
+        const already = asked.names.filter((n) => before.has(n));
+        // A tool that needs a Cloud key is never listed without one, so loading it by name has to say why nothing came.
+        const keyed = asked.names.filter((n) => CLOUD_API_KEY_TOOLS.has(n) && !tools.some((t) => t.name === n));
         return {
           content: [{
             type: 'text' as const,
@@ -413,6 +415,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
               + (loaded.size ? `\nLoaded: ${[...loaded].join(', ')}` : '')
               + (added.length ? `\nNow listed: ${added.join(', ')}` : '')
               + (already.length ? `\nAlready listed: ${already.join(', ')}` : '')
+              + (keyed.length ? `\nNot listed without a PinePaper Cloud key (PINEPAPER_API_KEY, paid): ${keyed.join(', ')}` : '')
+              + asked.notes.map((n) => `\n${n}`).join('')
               // The client read the drawing set's instructions at the start. These tools have their own, and now is when they are needed.
               + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit, [...loaded])}` : '')
               // Drawing has a way of working and helpers of its own, which the other sets' instructions do not tell.

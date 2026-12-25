@@ -3391,7 +3391,7 @@ The knowledge of how a figure is built and how it moves lives in the graph; this
              { at: 1.8, channel: "say", until: 4.2 },
              { at: 5.0, channel: "headTurn", value: -0.8 } ] }
 
-CHANNELS ARE DECLARED BY THE CONCEPT, not by you. Ask pinepaper_query_ontology for a concept to see the ones it has. Four kinds exist:
+CHANNELS ARE DECLARED BY THE CONCEPT, not by you: a beat that names another is refused with the ones it has. Four kinds exist:
 - transform: one part deformed with an attack, a hold and a release — a blink is the eyes flattening in scaleY and easing back. This is what gives a gesture a MIDDLE; a swap between two drawings has only two ends and reads as flashing.
 - cycle: a repeating throw that runs for as long as you ask — a pigeon's head bob, a tail flick. Amplitude is a fraction of the part, so it means the same at any size.
 - shift: every part moved together, for a turn a flat drawing cannot rotate into.
@@ -10524,7 +10524,7 @@ CATEGORIES: agent, browser, canvas, core, import, assets, batch, relations, anim
     description: `Load more tools, or switch the toolkit profile and/or verbosity, at runtime. The tools/list updates immediately.
 
 A session starts on DRAW (one tool that films a drawing). The MINIMAL tools (the agent workflow, browser, canvas, export and the guide) build editable scenes. Everything else loads on demand:
-- load: ["map"] adds a group; load: ["<a tool's name>"] adds one tool. Loaded tools stay for the session, and the tools they name come with them.
+- load: ["sound"] adds the tools an everyday word stands for (sound, captions, chart, diagram, map, brand, lottie, 3d); a group's name or a tool's own name works too. Loaded tools stay for the session, and the tools they name come with them.
 - Groups: ${Object.keys(TOOL_TAGS).join(', ')}.
 
 USE WHEN:

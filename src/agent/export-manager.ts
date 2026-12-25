@@ -335,7 +335,7 @@ export class SmartExportManager {
   // app.exportPrintPNG, which has never existed, so the branch never fired and
   // every print-resolution export quietly took the screen-resolution path.
   if (app.exportEngine && typeof app.exportEngine.exportPNG === 'function' && ${dpi} >= 150) {
-    const dataUrl = await app.exportEngine.exportPNG({ dpi: ${dpi} });
+    const dataUrl = await app.exportEngine.exportPNG({ download: false, dpi: ${dpi} });
     return {
       success: true,
       format: 'png',
@@ -454,6 +454,7 @@ export class SmartExportManager {
   }
 
   const blob = await app.exportEngine.exportPDF({
+    download: false,
     dpi: ${dpi},
     includeBleed: false
   });

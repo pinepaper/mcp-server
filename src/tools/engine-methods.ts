@@ -381,6 +381,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'exportEngine.addTextLayer',
   'exportEngine.embedTextFonts',
   'exportFrameRect',
+  'exportPageColor',
   'exportStaticSVG',
   'exportTemplate',
   'exportTemplateExact',

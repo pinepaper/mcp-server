@@ -258,8 +258,8 @@ You need a computer, a browser and an AI assistant to make films locally. When o
 | You have no AI assistant of your own | A chat on the site, with the AI models included |
 | `doctor --launch` finds something you can't fix, or a film would take too long here | Films are rendered on PinePaper's servers, so your computer stays free |
 | You would rather start from something finished | [Hundreds of templates](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): change the words, colours, photo and music |
-| You want a longer story with a voice-over, or the same character again | Films planned scene by scene from a paragraph, with music and a voice, and characters you save and reuse |
-| Your own software has to make the films | A [render API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) with keys, price estimates and webhooks |
+| You want a link to share, not a file | Publish your film to a page of its own: public, unlisted, private or with a password |
+| Your own software has to make the films | A [render API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) with keys and price estimates |
 
 **Not sure?** Run `doctor --launch` first. If it says everything is ready, stay local: it is free. If not, Cloud is the other way to get your film.
 

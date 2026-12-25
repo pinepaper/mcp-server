@@ -44,7 +44,7 @@ describe('a still of a moving scene', () => {
   it('without time, a still of a playing scene is the first frame, said in the result', () => {
     const code = codeGenerator.generateAgentExport({ format: 'png' } as never);
     expect(code).toContain('__stillT');
-    expect(code).toMatch(/exportPNG\(\{ scale: pngScale, \.\.\.\(__stillT !== null \? \{ time: __stillT \} : \{\}\) \}\)/);
+    expect(code).toMatch(/exportPNG\(\{ download: false, scale: pngScale, \.\.\.\(__stillT !== null \? \{ time: __stillT \} : \{\}\) \}\)/);
     expect(code).toContain('stillTimeNote');
   });
 

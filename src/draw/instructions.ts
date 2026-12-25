@@ -13,7 +13,7 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
  * and the export keep the starter set's text (tools/lane.ts), after a first line that says when to use them.
  */
 export const DRAW_EDIT_WHEN = {
-  pinepaper_agent_batch_execute: 'For something the person will keep changing (an editable title, layout or scene), or an animated SVG: builds it from separate, named items. Draw a person, an animal or an object yourself: a path per part (pathData with curves), each named, then a group op (itemIds, groupName). A finished film or picture: pinepaper_draw. ',
+  pinepaper_agent_batch_execute: 'For something the person will keep changing (editable title, layout, scene), or an animated SVG: separate, named items. Draw a person, animal or object yourself: a named path per part (pathData with curves), then a group op. Finished film or picture: pinepaper_draw. ',
   pinepaper_agent_export: 'Writes what pinepaper_agent_batch_execute built. ',
 } as const;
 export const DRAW_SAVE_SCENE = {
@@ -23,7 +23,7 @@ export const DRAW_SAVE_SCENE = {
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
   pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, picture or printable page. {find:"maze"} tells how to call what is hard to draw right: maze, wordSearch, tracing, walker, along, textOn. To change a film: {from:"latest"} shows its drawing. Then every edit in one call: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for a new shape.',
-  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it: a Lottie file, diagram, map, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
+  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it, by an everyday word: {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a landscape with a camera and models. {toolkit:"minimal"} for the scene tools.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {

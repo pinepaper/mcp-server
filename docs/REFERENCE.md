@@ -201,9 +201,9 @@ Studio also publishes an Agent Skills discovery manifest at `https://pinepaper.s
 
 **Verbosity tiers** (`PINEPAPER_VERBOSITY`): `verbose`, `compact` (default), `minimal`.
 
-**Load on demand.** Every client starts on `draw` (from 1.7.8; before that `minimal`, and up to 1.7.2 `core`). Loading anything from there brings the `minimal` tools along. When a task needs more, the model calls `pinepaper_set_toolkit` with `load`: a group (`{"load": ["map"]}`, `["diagram"]`, `["font"]`, `["physics"]`, …) or a tool's own name. The tools are added for the session, along with any tools they mention, and the client is told the list changed. The server logs each client's name at start-up.
+**Load on demand.** Every client starts on `draw` (from 1.7.8; before that `minimal`, and up to 1.7.2 `core`). Loading anything from there brings the `minimal` tools along. When a task needs more, the model calls `pinepaper_set_toolkit` with `load`: an everyday word (`{"load": ["sound"]}`, `["chart"]`, `["3d"]`), a group (`["map"]`, `["diagram"]`, …) or a tool's own name. The tools are added for the session, along with any tools they mention, and the client is told the list changed. The server logs each client's name at start-up.
 
-`PINEPAPER_TOOLKIT` always wins. You can also hand-pick tools with `PINEPAPER_TOOLS` (comma-separated names), or switch profiles at runtime with the `pinepaper_set_toolkit` tool. Start with `pinepaper_tool_guide` to have the server explain its own surface.
+`PINEPAPER_TOOLKIT` always wins. You can also switch profiles at runtime with the `pinepaper_set_toolkit` tool. Start with `pinepaper_tool_guide` to have the server explain its own surface.
 
 ## Made with tool calls
 
@@ -941,7 +941,7 @@ The server does not draw anything itself. It validates a tool call, generates Ja
 
 > Installing pulls Chrome down through Puppeteer (~320 MB). If that is more than
 > the machine can spare, [cloud.pinepaper.studio](https://cloud.pinepaper.studio)
-> runs the same server over HTTP with nothing to install.
+> runs on PinePaper's servers with nothing to install. It is a separate, paid service.
 
 ```bash
 git clone https://github.com/pinepaper/mcp-server.git
@@ -1088,7 +1088,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for detailed guidelines.
 | `PINEPAPER_EXPORT_DIR` | Directory for exported files | `~/Downloads/PinePaper` (`<tmpdir>/pinepaper-exports` where there is no Downloads folder) |
 | `PINEPAPER_LOCALE` | Language locale code | `en` |
 | `PINEPAPER_TOOLKIT` | Toolkit profile (`core`/`full`/`agent`/`diagram`/`map`/`font`/`minimal`/`lane`/`draw`) | `draw` (`minimal` from 1.7.3 to 1.7.7, `core` up to 1.7.2) |
-| `PINEPAPER_TOOLS` | Explicit comma-separated tool allowlist | unset |
 | `PINEPAPER_VERBOSITY` | Description verbosity (`verbose`/`compact`/`minimal`) | `compact` |
 | `PINEPAPER_TOOL_VERBOSITY` | Deprecated alias for `PINEPAPER_VERBOSITY` | unset |
 | `PINEPAPER_METRICS_ENABLED` | Enable performance metrics tracking | `true` |

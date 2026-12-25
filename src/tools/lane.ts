@@ -357,12 +357,12 @@ Every call acts on the live canvas at once: re-sending a batch ADDS its items ag
 Report a tool error as it is; do not write HTML or other code instead of these tools.
 Events, starting over and custom relations are in the nine-tool lane, PINEPAPER_TOOLKIT=lane. For characters, styled scenes, maps, diagrams or sound, the full surface is PINEPAPER_TOOLKIT=agent.`;
 
+/** A batch description without its event examples, for a set that does not list the tool that makes events. */
+export const withoutEvents = (description: string): string => description.split('\n').filter((line) => !/on_event_|on_click_fire|pinepaper_event/.test(line)).join('\n');
+
 /** The lane's batch and lint descriptions, without the tools this profile leaves out. */
 const STARTER_DESCRIPTIONS: Partial<Record<string, string>> = {
-  pinepaper_agent_batch_execute: LANE_TOOLS.pinepaper_agent_batch_execute.description
-    .split('\n')
-    .filter((line) => !/on_event_|on_click_fire|pinepaper_event/.test(line))
-    .join('\n')
+  pinepaper_agent_batch_execute: withoutEvents(LANE_TOOLS.pinepaper_agent_batch_execute.description)
     .replace(/ after pinepaper_clear_canvas/g, ''),
   pinepaper_lint_scene: LANE_TOOLS.pinepaper_lint_scene.description
     .replace('each pinepaper_register_custom_relation definition the scene uses', 'each custom definition the scene uses'),
