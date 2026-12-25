@@ -2440,7 +2440,7 @@ ACTIONS:
 - set_font_axes: { itemId, axes: { weight?, width?, slant? } } — STANDARD variable-font axes only (Canvas 2D has no font-variation-settings, so custom foundry axes are unreachable — platform limit, stated, not silent). Returns {applied, rejected}: CHECK rejected — an axis silently ignored is the failure this surface exists to prevent. All three are ordinary animatable properties: keyframe fontWeight and type breathes between weights.
 - list_styles: {} — styles + palettes + axes, for pickers. Call this first; styleKey strings come from here.
 - list: {} — the same as list_styles.
-- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? (dark on a light page, white on a dark one), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 125 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused. It writes the Latin alphabet with its accents; a text in another script is refused, with the letters named.
+- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? (dark on a light page, white on a dark one), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 125 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused. It writes a to z with their accents, ß æ œ ø ł đ ð ħ ı, digits and the signs of a keyboard; a text with any other letter is refused, with the letters named.
 - wrap: { itemId, maxWidth } — breaks a text item into lines no wider than maxWidth (canvas units). unwrap: { itemId } — restores the single line; wrap is not destructive.
 - to_collage: { itemId, text?, collageOptions? } — rebuilds a text item as a letter collage (same vocabulary as pinepaper_create_letter_collage), under its name and at its size; text defaults to the item's content.
 
@@ -2714,7 +2714,7 @@ EXAMPLE: { itemId: 'item_7', color: '#00b140', threshold: 60, smoothing: 12 }`,
 
 Deliberately INERT: the pieces land exactly where the picture was, so the canvas looks unchanged until something animates them (per-tile keyframes, blast/scatter relations, physics bodies, staggered_with). The GROUP takes over the original's id, name, movement and relations.
 
-Params: { itemId, pieces? (≈100; grid solves for square-ish tiles at source aspect, so 100 of a 3:2 photo → 12×8), rows?/cols? (exact grid, override pieces), keepSource? (hide-don't-delete the original so the photo can be restored) }
+Params: { itemId, pieces? (≈100; grid solves for square-ish tiles at source aspect, so 100 of a 3:2 photo → 12×8), rows?/cols? (exact grid, override pieces) }. The photo stays, hidden, under an id of its own (sourceId): a second call by the name cuts it anew, and the earlier pieces go.
 Returns: { groupId (= the original id, adopted), tiles, rows, cols }
 
 RECIPE — assemble-from-pieces: shatter with keepSource, keyframe each tile from a random offscreen position to {x:0,y:0} delta, stagger by index, then swap the source back on completion.`,
@@ -2725,7 +2725,7 @@ RECIPE — assemble-from-pieces: shatter with keepSource, keyframe each tile fro
         pieces: { type: 'number', description: 'Approximate piece count (default 100).' },
         rows: { type: 'number', description: 'Exact grid rows — overrides pieces.' },
         cols: { type: 'number', description: 'Exact grid cols — overrides pieces.' },
-        keepSource: { type: 'boolean', description: 'Keep the original hidden for later restore.' },
+        keepSource: { type: 'boolean', description: 'No longer needed: the photo is always kept, hidden, for the next cut.' },
       },
       required: ['itemId'],
     },
@@ -6331,7 +6331,7 @@ ACTIONS:
 - trigger: One-shot deformation (auto-removes). Params: itemId, preset, amplitude, speed
 - remove: Restore original geometry. Params: itemId
 
-Words are bent as outlines of their letters (the reply names the new item). A picture cannot be bent: it is only stretched, turned or moved, and the reply says so.
+Words, alone or in a group, are bent as outlines of their letters, under the same name and id: move, recolour, animate or reword them as before. That needs a web font in a weight it has a file for (Poppins without a fontWeight); other words, and most styled titles, only move as a whole, and the reply says so. A picture cannot be bent: it is only stretched, turned or moved, and the reply says so.
 
 PRESETS: fold, squeeze, squash, pinch, bulge, twist, ripple, wave, breathe, melt, shear, inflate, wobble, fluid_bleed
 
@@ -7726,7 +7726,7 @@ STYLE TYPES:
 - paperCut: Shadow/depth like cut paper
 - fold: Origami-style folded letters
 - gradient: Each letter with gradient fill (gradientPalette, default rainbow)
-- image: the letters are cut out of a picture on the page: imageItemId, its id or name
+- image: the letters are cut out of a picture on the page: imageItemId, its id or name (a photo; for a second word it is copied)
 - particle: Each glyph sampled into a cloud of colored dots (re-typable "particle font"); reuses tile palettes. Optional particleSpacing / particleDotSize tune density.
 
 TILE PALETTES:

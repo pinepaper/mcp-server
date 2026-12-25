@@ -20,8 +20,8 @@ describe('design_medium apply', () => {
 
   it('goes through app.applyMedium with the options, and never returns the Paper item', () => {
     const code = gen.generateDesignMedium(DesignMediumInputSchema.parse({ action: 'apply', itemId: 'item_3', medium: 'cutPaper', options: { color: '#f39c12', shadow: true } }) as never);
-    expect(code).toContain('.open("item_3", { again: true })');
-    expect(code).toContain('app.applyMedium(__at.ref, "cutPaper", {"color":"#f39c12","shadow":true})');
+    expect(code).toContain('.draw("item_3", ');
+    expect(code).toContain('const __how = {"color":"#f39c12","shadow":true}');
     expect(code).toContain('itemId: r.id');
     expect(code).not.toMatch(/item: r\.item/);
   });

@@ -77,7 +77,7 @@ describe('the capability lives in apply_thread, with more of the engine than bef
 
   it('applies hand wobble here, since the engine has no such option', () => {
     const code = gen({ action: 'apply_thread', itemId: 'i', roughness: 0.6, seed: 4 });
-    expect(code).toContain('const rough = 0.6');
+    expect(code).toContain('rough = 0.6');
     // Every point of every stitch, each with its own phase off the seed — not
     // the first two points of whatever length the contour happens to be.
     expect(code).toContain('for (let j = 0; j < line.segments.length; j++)');
@@ -93,7 +93,7 @@ describe('the capability lives in apply_thread, with more of the engine than bef
 
   it('zero roughness leaves the stitches exactly as the engine laid them', () => {
     const code = gen({ action: 'apply_thread', itemId: 'i' });
-    expect(code).toContain('const rough = 0');
+    expect(code).toContain('rough = 0;');
     expect(code).toContain('if (rough > 0');
   });
 });

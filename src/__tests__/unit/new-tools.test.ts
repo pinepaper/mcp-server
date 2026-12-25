@@ -666,7 +666,7 @@ describe('DeformInputSchema', () => {
 describe('Deform code generation', () => {
   it('apply generates deformPresets.apply call', () => {
     const code = codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'ripple', amplitude: 0.5, phase: 'elastic' });
-    expect(code).toContain("app.deformPresets.apply");
+    expect(code).toContain('dp.apply(');
     expect(code).toContain('"ripple"');
     expect(code).toContain('"amplitude":0.5');
     expect(code).toContain('"phase":"elastic"');
@@ -674,7 +674,7 @@ describe('Deform code generation', () => {
 
   it('trigger generates deformPresets.trigger call', () => {
     const code = codeGenerator.generateDeform({ action: 'trigger', itemId: 'item_1', preset: 'squeeze' });
-    expect(code).toContain('app.deformPresets.trigger');
+    expect(code).toContain('"phase":"once"');
     expect(code).toContain('"squeeze"');
   });
 
@@ -686,12 +686,6 @@ describe('Deform code generation', () => {
   it('includes deformPresets guard', () => {
     const code = codeGenerator.generateDeform({ action: 'apply', itemId: 'x', preset: 'fold' });
     expect(code).toContain("if (!app.deformPresets) return { error: 'DeformPresets not available' }");
-  });
-
-  it('is sync IIFE', () => {
-    const code = codeGenerator.generateDeform({ action: 'apply', itemId: 'x', preset: 'fold' });
-    expect(code).toContain('(function()');
-    expect(code).not.toContain('async');
   });
 
   it('apply without preset returns error', () => {

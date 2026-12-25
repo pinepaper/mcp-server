@@ -415,15 +415,15 @@ describe('a deform bends what it is given, or says that it cannot', () => {
   };
   const deform = (o: Props) => codeGenerator.generateDeform({ action: 'apply', itemId: 'a', preset: 'wave', ...o } as never);
 
-  it('pinch and fold stop short of nothing, unless full strength is asked for', () => {
+  it('pinch and fold stop short of nothing, unless full strength is asked for', async () => {
     const app = studio({ className: 'Path' });
-    for (const o of [{ preset: 'pinch' }, { preset: 'fold' }, { preset: 'fold', amplitude: 1 }, { preset: 'wave' }]) run(deform(o), app);
+    for (const o of [{ preset: 'pinch' }, { preset: 'fold' }, { preset: 'fold', amplitude: 1 }, { preset: 'wave' }]) await run(deform(o), app);
     expect(app.seen.map((s) => s.params.amplitude)).toEqual([0.4, 0.4, 1, undefined]);
   });
 
-  it('loop false plays once, there and back, and a phase that repeats is named', () => {
+  it('loop false plays once, there and back, and a phase that repeats is named', async () => {
     const app = studio({ className: 'Path' });
-    expect(run(deform({ loop: false, phase: 'heartbeat' }), app).note).toContain('heartbeat');
+    expect((await run(deform({ loop: false, phase: 'heartbeat' }), app)).note).toContain('heartbeat');
     expect(app.seen[0]!.params).toMatchObject({ phase: 'once', loop: false });
     const once = app.phases.once!;
     expect([0, 0.5, 0.999].map((t) => Math.round(once(t, 1) * 10) / 10)).toEqual([0, 1, 0]);
@@ -431,26 +431,21 @@ describe('a deform bends what it is given, or says that it cannot', () => {
     expect(once(1, 1)).toBe(1);
   });
 
-  it('a picture is only stretched, and the reply says so', () => {
-    expect(run(deform({}), studio({ className: 'Raster' })).warning).toContain('a picture has no outline');
-    expect(run(deform({ preset: 'squash' }), studio({ className: 'Raster' })).warning).toBeUndefined();
-    expect(run(deform({}), studio({ className: 'Path' })).warning).toBeUndefined();
+  it('a picture is only stretched, and the reply says so', async () => {
+    expect((await run(deform({}), studio({ className: 'Raster' }))).warning).toContain('a picture has no outline');
+    expect((await run(deform({ preset: 'squash' }), studio({ className: 'Raster' }))).warning).toBeUndefined();
+    expect((await run(deform({}), studio({ className: 'Path' }))).warning).toBeUndefined();
   });
 
-  it('words are bent as their letters, and be still by their own name', async () => {
-    const text: Props = { className: 'PointText', data: {} };
-    const app = studio(text, { textToOutlines: async () => { text.data.outlinedBy = 'o'; return { ok: true, id: 'o' }; } });
-    expect(await run(deform({}), app)).toMatchObject({ success: true, outlines: 'o' });
-    expect(app.seen[0]!.it.name).toBe('outlines');
-    run(deform({ action: 'remove' }), app);
-    expect(app.seen[1]!.removed.name).toBe('outlines');
+  it('words the studio keeps behind outlines of its own are bent there', async () => {
+    const app = studio({ className: 'PointText', data: { outlinedBy: 'o' } });
+    await run(deform({}), app); await run(deform({ action: 'remove' }), app);
+    expect([app.seen[0]!.it.name, app.seen[1]!.removed.name]).toEqual(['outlines', 'outlines']);
   });
 
-  it('words with a motion of their own, or in a face that cannot be read, stay words, and that is said', async () => {
+  it('words in a face that cannot be read stay words, and that is said', async () => {
     const refused = studio({ className: 'PointText', data: {} }, { textToOutlines: async () => ({ ok: false, error: 'no font file' }) });
     expect((await run(deform({}), refused)).warning).toContain('no font file');
-    const moving = studio({ className: 'PointText', data: { keyframes: [{}] } }, { textToOutlines: async () => { throw new Error('not asked'); } });
-    expect((await run(deform({}), moving)).warning).toContain('deform it first');
   });
 });
 

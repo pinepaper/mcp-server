@@ -11,6 +11,8 @@
  */
 import type { CallToolResult } from '../mcp/index.js';
 import { jsLiteral } from '../utils/js-literal.js';
+import { BEND_JS } from './at-rest.js';
+import { BEHIND_MASK_JS } from './masked-keys.js';
 
 type Args = Record<string, unknown>;
 export interface KeptCall { tool: string; args: Args; made?: string }
@@ -134,9 +136,11 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
   const has = function(kind) { return calls.some(function(c) { return c.kind === kind; }); };
   try {
     const active = had('deformPresets') && app.deformPresets && app.deformPresets._active, list = [];
-    if (active && active.forEach) active.forEach(function(st, id) {
-      if (typeof id !== 'string' || !there(id)) return;
-      list.push({ id: id, layers: [[st.presetName, clean(st.params)]].concat((st.stack || []).map(function(l) { return [l.presetName, clean(l.params)]; })) });
+    if (active && active.forEach) active.forEach(function(st, at) {
+      // What is bent behind a mask has no id of its own: it goes under the one of the masked item.
+      const unit = typeof at === 'string' ? null : st.item && st.item.parent, id = unit ? (unit.data || {}).id : at;
+      if (typeof id !== 'string' || !there(id) || (unit && !unit.data.masked)) return;
+      list.push(Object.assign({ id: id, layers: [[st.presetName, clean(st.params)]].concat((st.stack || []).map(function(l) { return [l.presetName, clean(l.params)]; })) }, unit ? { behindMask: true } : {}));
     });
     if (list.length) kept.deforms = list;
   } catch (_) { /* named by the check below */ }
@@ -237,12 +241,10 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
     say('components', true);
   }
   (kept.deforms || []).forEach(function(d) {
-    const it = item(d.id), dp = app.deformPresets;
+    const own = item(d.id), it = d.behindMask ? ${BEHIND_MASK_JS}(own) : own, dp = app.deformPresets;
     if (!it || !dp) return say('deforms', false, 'no item ' + d.id);
-    if (dp._active && dp._active.has(d.id)) return say('deforms', true);
-    let ok = true;
-    d.layers.forEach(function(l, i) { if (dp.apply(it, l[0], Object.assign({}, l[1], i ? { stack: true } : {})) === false) ok = false; });
-    say('deforms', ok, d.id + ' was not bent');
+    if (dp._active && dp._active.has(d.behindMask ? it.id : d.id)) return say('deforms', true);
+    say('deforms', (${BEND_JS}).again(it, d.layers), d.id + ' was not bent');
   });
   for (const m of kept.motions || []) {
     const ids = m.ids.filter(function(id) { return !!item(id); });

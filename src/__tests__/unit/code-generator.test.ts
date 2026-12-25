@@ -524,7 +524,7 @@ describe('PinePaperCodeGenerator', () => {
       });
       expect(code).toContain('"item_5"');
       expect(code).toContain('app.getItemById(targetId)');
-      expect(code).toContain('item.remove()');
+      expect(code).toContain('it.remove()');
     });
 
     it('should generate code for animate operation', () => {
