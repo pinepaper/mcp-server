@@ -131,13 +131,13 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_apply_template: 'Apply pre-built template (templateId), or list available (listOnly:true). DESTRUCTIVE: replaces canvas.',
 
   // --- Diagrams ---
-  pinepaper_create_diagram_shape: `Create diagram shape. shapeType: ${DIAGRAM_SHAPES}. position: {x,y}. text: string.`,
+  pinepaper_create_diagram_shape: `Create diagram shape. shapeType: ${DIAGRAM_SHAPES}. position: {x,y}. label: string. name.`,
   pinepaper_connect: 'Connect items. sourceId, targetId. style: arrow|line. routing: orthogonal|straight|curved.',
   pinepaper_connect_ports: 'Connect specific ports on items.',
   pinepaper_add_ports: 'Add connection ports to an existing item.',
   pinepaper_auto_layout: 'Auto-layout diagrams. algorithm: hierarchical|force|radial|grid. direction: TB|BT|LR|RL.',
   pinepaper_get_diagram_shapes: 'List available diagram shape types.',
-  pinepaper_update_connector: 'Update connector style, label, or routing.',
+  pinepaper_update_connector: 'Update connector style, label, routing or flow.',
   pinepaper_remove_connector: 'Remove a connector.',
   pinepaper_diagram_mode: 'Toggle diagram editing mode. action: activate|deactivate|toggle|setMode.',
 

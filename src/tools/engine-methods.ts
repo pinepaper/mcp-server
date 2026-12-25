@@ -364,6 +364,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
  */
 export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   '_adoptRenderSurface',
+  '_applyChangesToItem',
   '_loadLatexMath',
   '_reportUnanimatedKeys',
   '_resolveId',
@@ -410,6 +411,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'isPageTransparent',
   'itemRegistry.rebind',
   'keyframeClockTime',
+  'letterCollage.create',
   'listContraptions',
   'listFontAxes',
   'listGenerators',
