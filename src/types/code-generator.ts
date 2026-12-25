@@ -70,6 +70,17 @@ const CAPTION_TIME_JS = "const ts = function(t, sep) { const ms = Math.max(0, Ma
  */
 const itemEntryJs = (idExpr: string): string => `((app.itemRegistry && app.itemRegistry.get(${idExpr})) || (function(i) { return i ? ((i.data && app.itemRegistry && app.itemRegistry.get(i.data.registryId || i.data.id)) || { item: i }) : null; })(app.getItemById && app.getItemById(${idExpr})))`;
 
+/**
+ * Saved scenes named in a call, as page code: `__ids` holds their ids. The studio answers false for a scene it does not
+ * have and throws nothing, so load, delete and rename of one answered success. A scene's own name stands for it when one
+ * scene has it; what no scene is called is refused with the scenes there are.
+ */
+const savedScenesJs = (action: string, refs: ReadonlyArray<string | undefined>): string => `
+  const __saved = app.sceneManager.scenes instanceof Map ? app.sceneManager.scenes : null;
+  const __ids = ${jsLiteral(refs.map((r) => r ?? ''))}.map((ref) => { if (!__saved || __saved.has(ref)) return ref; const named = [...__saved].filter((e) => e[1] && e[1].name === ref); return named.length === 1 ? named[0][0] : ref; });
+  const __absent = __saved ? __ids.filter((id) => !__saved.has(id)) : [];
+  if (__absent.length) return { success: false, action: ${jsLiteral(action)}, error: (__absent.some(Boolean) ? 'no saved scene ' + __absent.filter(Boolean).join(', ') : ${jsLiteral(action)} + ' needs sceneId') + '. Saved: ' + ([...__saved].map((e) => e[0] + (e[1] && e[1].name ? ' (' + e[1].name + ')' : '')).join(', ') || 'none') + '. Save a scene with pinepaper_manage_scenes {action:"save", name} and pass the sceneId it returns.' };`;
+
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
@@ -13481,10 +13492,14 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Load scene
 (async function() {
-  ${guard}
+  ${guard}${savedScenesJs('load', [input.sceneId])}
   try {
-    await app.sceneManager.loadScene(${JSON.stringify(input.sceneId)}${input.transition ? `, { transition: ${JSON.stringify(input.transition)} }` : ''});
-    return { success: true, action: 'load', sceneId: ${JSON.stringify(input.sceneId)}${input.transition ? `, transition: ${JSON.stringify(input.transition)}` : ''} };
+    const loaded = await app.sceneManager.loadScene(__ids[0]${input.transition ? `, { transition: ${jsLiteral(input.transition)} }` : ''});
+    if (loaded === false) return { success: false, action: 'load', error: 'the studio did not load ' + __ids[0] };
+    // A film export plays the chain while there is one, whichever scene is on the canvas.
+    const chain = Array.isArray(app.sceneManager.sceneChain) ? app.sceneManager.sceneChain.length : 0;
+    return { success: true, action: 'load', sceneId: __ids[0]${input.transition ? `, transition: ${jsLiteral(input.transition)}` : ''},
+      ...(chain ? { note: 'A chain of ' + chain + ' scene' + (chain > 1 ? 's' : '') + ' is set, and a film export plays that chain, not only this scene. To film this scene alone: pinepaper_scene_playback {action:"create_chain", sceneIds:["' + __ids[0] + '"]}.' } : {}) };
   } catch (e) {
     return { error: 'Failed to load scene: ' + e.message };
   }
@@ -13505,9 +13520,9 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Delete scene
 (function() {
-  ${guard}
-  app.sceneManager.deleteScene(${JSON.stringify(input.sceneId)});
-  return { success: true, action: 'delete', sceneId: ${JSON.stringify(input.sceneId)} };
+  ${guard}${savedScenesJs('delete', [input.sceneId])}
+  app.sceneManager.deleteScene(__ids[0]);
+  return { success: true, action: 'delete', sceneId: __ids[0] };
 })();
 `.trim();
 
@@ -13515,9 +13530,10 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Rename scene
 (function() {
-  ${guard}
-  app.sceneManager.renameScene(${JSON.stringify(input.sceneId)}, ${JSON.stringify(input.name)});
-  return { success: true, action: 'rename', sceneId: ${JSON.stringify(input.sceneId)}, name: ${JSON.stringify(input.name)} };
+  ${guard}${savedScenesJs('rename', [input.sceneId])}
+  ${input.name ? '' : `return { success: false, action: 'rename', error: 'rename needs name' };`}
+  app.sceneManager.renameScene(__ids[0], ${jsLiteral(input.name)});
+  return { success: true, action: 'rename', sceneId: __ids[0], name: ${jsLiteral(input.name)} };
 })();
 `.trim();
 
@@ -13525,9 +13541,9 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Duplicate scene
 (function() {
-  ${guard}
-  const result = app.sceneManager.duplicateScene(${JSON.stringify(input.sceneId)});
-  return { success: true, action: 'duplicate', originalId: ${JSON.stringify(input.sceneId)}, newScene: result };
+  ${guard}${savedScenesJs('duplicate', [input.sceneId])}
+  const result = app.sceneManager.duplicateScene(__ids[0]);
+  return { success: true, action: 'duplicate', originalId: __ids[0], newScene: result };
 })();
 `.trim();
 
@@ -13535,9 +13551,13 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Reorder scenes
 (function() {
-  ${guard}
-  app.sceneManager.reorderScenes(${JSON.stringify(input.sceneIds)});
-  return { success: true, action: 'reorder', order: ${JSON.stringify(input.sceneIds)} };
+  ${guard}${savedScenesJs('reorder', input.sceneIds?.length ? input.sceneIds : [undefined])}
+  // The studio keeps only the scenes it is given, so the ones not named were deleted. They follow, in the order they had.
+  const __first = __ids.filter((id, i) => __ids.indexOf(id) === i);
+  const __rest = (__saved ? app.sceneManager.listScenes().map((x) => x.id) : []).filter((id) => __first.indexOf(id) === -1);
+  const __order = __first.concat(__rest);
+  if (app.sceneManager.reorderScenes(__order) === false) return { success: false, action: 'reorder', error: 'the studio refused this order' };
+  return { success: true, action: 'reorder', order: __order, ...(__rest.length ? { note: 'not named, so kept at the end: ' + __rest.join(', ') } : {}) };
 })();
 `.trim();
 
@@ -13546,8 +13566,9 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
 // Get scene info
 (function() {
   ${guard}
-  const scene = app.sceneManager.getScene(${JSON.stringify(input.sceneId)});
-  if (!scene) return { error: 'Scene not found: ' + ${jsLiteral(input.sceneId)} };
+${savedScenesJs('info', [input.sceneId])}
+  const scene = app.sceneManager.getScene(__ids[0]);
+  if (!scene) return { error: 'Scene not found: ' + __ids[0] };
   return { success: true, action: 'info', scene: scene };
 })();
 `.trim();
@@ -13598,15 +13619,12 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
         return `
 // Create scene chain for sequential playback
 (function() {
-  ${guard}
-  const __saved = app.sceneManager.scenes instanceof Map ? app.sceneManager.scenes : null;
-  const __absent = __saved ? ${JSON.stringify(input.sceneIds)}.filter((id) => !__saved.has(id)) : [];
-  if (__absent.length) return { success: false, action: 'create_chain', error: 'no saved scene ' + __absent.join(', ') + '. Saved: ' + ([...__saved.keys()].join(', ') || 'none') + '. Save each scene first (pinepaper_manage_scenes {action:"save", name}) and pass the sceneId it returns.' };
-  const __cr = app.sceneManager.createChain(${JSON.stringify(input.sceneIds)}${optsStr});
+  ${guard}${savedScenesJs('create_chain', input.sceneIds?.length ? input.sceneIds : [undefined])}
+  const __cr = app.sceneManager.createChain(__ids${optsStr});
   // An unknown cut sound comes back {ok:false, reason}; a
   // studio without cut sounds ignores the option, which the cuts readback shows.
   if (__cr && __cr.ok === false) { return { success: false, action: 'create_chain', error: __cr.reason || 'the chain was refused' }; }
-  const __res = { success: true, action: 'create_chain', sceneIds: ${JSON.stringify(input.sceneIds)}${input.loop !== undefined ? `, loop: ${input.loop}` : ''}${input.defaultDuration !== undefined ? `, defaultDuration: ${input.defaultDuration}` : ''} };
+  const __res = { success: true, action: 'create_chain', sceneIds: __ids${input.loop !== undefined ? `, loop: ${input.loop}` : ''}${input.defaultDuration !== undefined ? `, defaultDuration: ${input.defaultDuration}` : ''} };
 ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.sceneManager.getChainCuts ? app.sceneManager.getChainCuts() : null);
   if (__cuts) __res.cuts = __cuts;
   else __res.warning = 'this studio placed no cut sounds: it predates them. The chain plays without them.';
@@ -14030,23 +14048,34 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   generateSelection(input: SelectionInput): string {
     switch (input.action) {
       case 'select': {
-        const ids = JSON.stringify(input.itemIds || []);
         const mode = input.mode || 'replace';
         return `
 // Select items
 (function() {
-  const ids = ${ids};
-  if (ids.length === 0) return { error: 'No itemIds provided' };
-  ${mode === 'replace' ? 'app.deselectAll();' : ''}
-  const selected = [];
-  for (const id of ids) {
-    const entry = app.itemRegistry.get(id);
-    if (entry && entry.item) {
-      ${mode === 'remove' ? 'entry.item.selected = false;' : 'app.select(entry.item, false);'}
-      selected.push(id);
-    }
+  ${REG_ID_JS}
+  const asked = ${jsLiteral(input.itemIds || [])};
+  if (asked.length === 0) return { success: false, action: 'select', error: 'No itemIds provided' };
+  const found = [], notFound = [], locked = [], removed = [];
+  for (const id of asked) {
+    const entry = ${itemEntryJs('id')};
+    if (entry && entry.item) found.push([id, entry.item]); else notFound.push(id);
   }
-  return { success: true, action: 'select', mode: ${jsLiteral(mode)}, selected };
+  if (!found.length) return { success: false, action: 'select', error: 'no item ' + notFound.join(', ') + ' is on the canvas; pinepaper_get_items lists ids and names' };
+  ${mode === 'replace' ? 'app.deselectAll();' : ''}
+  for (const pair of found) {
+    const id = pair[0], item = pair[1];
+${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_selected" read; the flag on the item is only its outline.
+    item.selected = false;
+    const at = Array.isArray(app.selectedItems) ? app.selectedItems.indexOf(item) : -1;
+    if (at !== -1) app.selectedItems.splice(at, 1);
+    removed.push(id);` : `    if (typeof app.isItemLocked === 'function' && app.isItemLocked(item)) { locked.push(id); continue; }
+    app.select(item, false);`}
+  }
+  ${mode === 'remove' ? `if (typeof app.updateSelectionVisuals === 'function') app.updateSelectionVisuals();` : ''}
+  const selected = (typeof app.getSelectedItems === 'function' ? app.getSelectedItems() : found.map((f) => f[1])).map((it) => __ppRegId(it)).filter(Boolean);
+  return { success: true, action: 'select', mode: ${jsLiteral(mode)}, selected, count: selected.length,
+    ...(removed.length ? { removed } : {}), ...(notFound.length ? { notFound } : {}),
+    ...(locked.length ? { locked, note: 'locked, so not selected: ' + locked.join(', ') + '. Unlock with pinepaper_path {action:"set_locked", itemId, locked:false}.' } : {}) };
 })();`.trim();
       }
       case 'select_all':
@@ -16173,7 +16202,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   const item = app.getItemById(${id});
   if (!item) return { success: false, error: 'Item not found: ' + ${id} };
   if (typeof app.${method} !== 'function') return { success: false, error: 'app.${method} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
-  app.select(${id});
+  // The item itself: a query string is read as an id only when it begins with "item_", so a name or an id of one's own chose nothing.
+  app.select(item);
   app.${method}();
   return { success: true, itemId: ${id}, action: ${jsLiteral(input.action)} };
 })();`.trim();
@@ -20152,7 +20182,13 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
 (async function() {
 ${guard(fn)}
   ${TO_DATA_URL_JS}
-  const out = await app.${fn}(${opts});
+  // The studio's baker reads entry.id and the registry's entries carry itemId, so with a link in the scene every item was baked,
+  // and put back, as one: the open scene ended on a single spot. For the length of the export an entry answers to both.
+  const __reg = app.itemRegistry, __all = __reg && __reg.getAll;
+  const __own = !!__reg && Object.prototype.hasOwnProperty.call(__reg, 'getAll');
+  if (typeof __all === 'function') __reg.getAll = function () { return __all.apply(__reg, arguments).map(function (e) { return e && e.id === undefined && e.itemId ? Object.assign({}, e, { id: e.itemId }) : e; }); };
+  let out;
+  try { out = await app.${fn}(${opts}); } finally { if (typeof __all === 'function') { if (__own) __reg.getAll = __all; else delete __reg.getAll; } }
   if (!out) { return { success: false, error: '${fn} produced nothing — the scene may have no animatable content' }; }
   ${input.action === 'export_lottie'
     ? `return { success: true, format: 'lottie', data: out };`

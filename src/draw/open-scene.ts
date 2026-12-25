@@ -8,5 +8,5 @@ export const OPEN_SCENE_CODE = `(function() {
   const size = typeof app.getCanvasSize === 'function' ? app.getCanvasSize() : null;
   const color = (typeof app.exportPageColor === 'function' && app.exportPageColor()) || (app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '';
   const page = size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height, color: String(color || '#ffffff') } : null;
-  return { success: true, open: items + n(app.textItemGroup) + n(app.patternGroup) + media + hooks > 0 || !!app._world3d, media, page, brand: window.__ppActiveBrand || null };
+  return { success: true, open: items + n(app.textItemGroup) + n(app.patternGroup) + media + hooks > 0 || !!app._world3d, media, page, items, brand: window.__ppActiveBrand || null };
 })();`;

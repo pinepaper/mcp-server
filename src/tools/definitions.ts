@@ -2056,7 +2056,7 @@ EXAMPLE:
             },
           },
         },
-        export: { type: 'object', description: 'pinepaper_agent_export options for every row (format, platform, quality, duration, ad, …).' },
+        export: { type: 'object', description: 'pinepaper_agent_export options for every row (format, platform, quality, duration, ad, …). With outputPath each row gets a file of its own: "card.png" becomes card-en.png, card-de.png (the row id, or its number).' },
         estimateOnly: { type: 'boolean', description: 'Validate and return the plan without rendering.' },
       },
       required: ['rows', 'export'],
