@@ -158,7 +158,7 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
   } catch (_) { /* no rig */ }
   const cam = app.relationRegistry && app.relationRegistry._cameraAnimation;
   if (cam && cam.params && Array.isArray(cam.params.keyframes) && cam.params.keyframes.length) kept.camera = clean(cam.params);
-  if (app._components && typeof app._components.values === 'function' && app._components.size) kept.components = clean(Array.from(app._components.values()));
+  if (app._components && app._components.size) kept.components = clean(Array.from(app._components.values()));
 
   // What neither holds.
   try {

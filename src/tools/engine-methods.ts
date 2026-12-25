@@ -100,6 +100,7 @@ export const REQUIRED_ENGINE_METHODS: readonly string[] = [
   'createEquationPath',
   'createEvent',
   'createFigure',
+  'createGrid',
   'createGroupItem',
   'createKinematicsChart',
   'createPdePanel',
