@@ -2182,6 +2182,7 @@ export type DiagramToolMode = z.infer<typeof DiagramToolModeSchema>;
  */
 export const CreateDiagramShapeInputSchema = z.object({
   shapeType: DiagramShapeTypeSchema,
+  name: z.string().optional().describe('Name of the shape: every later call takes it in place of the id'),
   position: PositionSchema.optional().default(MIDDLE),
   width: z.number().optional().describe('Shape width in pixels'),
   height: z.number().optional().describe('Shape height in pixels'),
@@ -2317,7 +2318,7 @@ export type GetDiagramShapesInput = z.infer<typeof GetDiagramShapesInputSchema>;
 // report success. The Paper names are mapped; anything else is refused
 // with the keys that work.
 const CONNECTOR_STYLE_ALIASES: Record<string, string> = { strokeColor: 'lineColor', color: 'lineColor', strokeWidth: 'lineWidth', width: 'lineWidth' };
-const CONNECTOR_STYLE_KEYS = ['lineColor', 'lineWidth', 'headStyle', 'tailStyle', 'routing', 'lineStyle'];
+const CONNECTOR_STYLE_KEYS = ['lineColor', 'lineWidth', 'headStyle', 'tailStyle', 'routing', 'lineStyle', 'flow'];
 export const UpdateConnectorInputSchema = z.object({
   connectorId: z.string().describe('Connector ID to update'),
   style: z.preprocess((v) => {
@@ -2335,8 +2336,10 @@ export const UpdateConnectorInputSchema = z.object({
     tailStyle: ArrowHeadStyleSchema.optional(),
     routing: ConnectorRoutingSchema.optional(),
     lineStyle: ConnectorLineStyleSchema.optional(),
+    flow: z.boolean().optional(),
   }, { error: (iss) => (iss.code === 'unrecognized_keys' ? `a connector's style takes ${CONNECTOR_STYLE_KEYS.join(', ')} (strokeColor, strokeWidth and dashArray are accepted for lineColor, lineWidth and lineStyle)` : undefined) }).strict()).optional(),
   label: z.string().optional().describe('Update connector label'),
+  flow: z.boolean().optional().describe('true: the line runs as moving dashes toward the target; false: it stands still'),
   labelPosition: z.number().min(0).max(1).optional().describe('Label position along path (0-1)'),
 });
 

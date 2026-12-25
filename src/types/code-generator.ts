@@ -21,6 +21,7 @@ import { HANDWRITING_LETTERS_JS } from '../tools/handwriting.js';
 import { HAND_WOBBLE_JS, STYLE_IN_PLACE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
 import { AT_REST_JS, BEND_JS, KEEP_MIRROR_JS } from '../tools/at-rest.js';
 import { parseCssColor, relativeLuminance } from '../utils/a11y.js';
+import { CHART_JS, CONNECTORS_FOLLOW_JS, LABEL_JS, pageRebuiltJs } from '../tools/page-rebuilt.js';
 import { BEHIND_MASK_JS, ORIGINAL_JS, KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, MASK_OFF_JS, PUT_MASK_JS } from '../tools/masked-keys.js';
 import { FIGURE_ACTS, figureActJs } from '../character/figure-acts.js';
 import { CONFIG_KEY_SOURCES, NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -2182,12 +2183,83 @@ const SHAPE_JS = `(function (ref, want) {
   return (${reshapeOutline.toString()})(it, String(type), want);
 })`;
 
-/** Page code `(item, keys)`: remembers how the words on a labelled shape look, and answers a function that puts it back. Null without words. */
+/** How much of a shape's box words may take, across and down, and where their middle lies (a share of the height, from the centre). */
+const DIAGRAM_ROOM: Readonly<Record<string, readonly number[]>> = {
+  decision: [0.62, 0.42], diamond: [0.62, 0.42], triangle: [0.5, 0.34, 0.2], star: [0.46, 0.3, 0.04], heart: [0.66, 0.42, -0.06], arrow: [0.62, 0.42], 'arrow-right': [0.62, 0.42],
+  circle: [0.72, 0.62], disk: [0.72, 0.62], 'circle-outline': [0.72, 0.62], ellipse: [0.74, 0.62], 'uml-usecase': [0.74, 0.62], hexagon: [0.68, 0.6], pentagon: [0.62, 0.52, 0.05], polygon: [0.62, 0.52],
+  data: [0.66, 0.8], preparation: [0.72, 0.8], database: [0.86, 0.6, 0.08], document: [0.86, 0.66, -0.06], cloud: [0.74, 0.56], 'uml-class': [0.9, 0.3, -1 / 3],
+};
+const DIAGRAM_ROOM_ELSE: readonly number[] = [0.86, 0.8];
+/** Kinds whose name stands under them. */
+const NAMED_BENEATH: readonly string[] = ['uml-actor', 'server'];
+
+/** Page code `(label, room, most, from, least) => { px, lines, fits }`: words broken at their spaces into a width, in the largest size that takes no more lines than `most(px)`. */
+const WORDS_IN_ROOM_JS = `(function(label, room, most, from, least) {
+  const probe = new paper.PointText({ content: '', fontFamily: 'Inter, sans-serif', insert: false });
+  const lines = (px) => String(label).split('\\n').flatMap((part) => part.split(' ').reduce((l, word) => {
+    probe.content = l.length ? l[l.length - 1] + ' ' + word : word;
+    if (l.length && probe.bounds.width > room) l.push(word); else l[Math.max(0, l.length - 1)] = probe.content;
+    return l;
+  }, []));
+  for (let px = from; px >= least; px--) {
+    probe.fontSize = px;
+    const l = lines(px);
+    probe.content = l.join('\\n');
+    if (probe.bounds.width <= room && l.length <= most(px)) return { px: px, lines: l, fits: true };
+  }
+  probe.fontSize = least;
+  return { px: least, lines: lines(least), fits: false };
+})`;
+
+/**
+ * Page code `(shape, only)`: the studio writes every label of a diagram in white, and most boxes are pale tints. The label takes whichever of
+ * dark and white reads better on its own box over the page, as the studio's Mermaid import does. With `only`, a label in another colour stays.
+ */
+const LABEL_READS_JS = `(function(shape, only) {
+  const rgba = (c) => { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return [k.red, k.green, k.blue, k.alpha === undefined ? 1 : k.alpha]; };
+  const lightOf = (over, under) => [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => { const v = over[i] * over[3] + under[i] * (1 - over[3]); return sum + share * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
+  const page = rgba(typeof app.exportPageColor === 'function' ? app.exportPageColor() : '#ffffff');
+  const parts = shape.children ? Array.from(shape.children) : [];
+  const own = shape.data && shape.data.labelText, body = parts[0] && !('content' in parts[0]) ? parts[0] : null;
+  for (const text of own && own.parent === shape ? [own] : parts.filter((c) => 'content' in c)) {
+    if (only && !/^(#0f172a|#ffffff|white)$/i.test(String(text.fillColor && text.fillColor.toCSS ? text.fillColor.toCSS(true) : text.fillColor))) continue;
+    const box = body && body.fillColor && (shape.data.labelPosition || 'center') === 'center' ? rgba(body.fillColor) : [0, 0, 0, 0];
+    const light = lightOf(box, page);
+    if (Number.isFinite(light)) text.fillColor = light > 0.2 ? '#0f172a' : '#ffffff';
+  }
+  return { rgba: rgba, lightOf: lightOf, page: page, parts: parts };
+})`;
+
+/**
+ * Page code `(item, label)`: new words on a shape of a diagram, broken and sized into it as when it was made; answers what the reply says.
+ * The studio knows a label only on its own labelled shapes: it put a second one over the first.
+ */
+const RELABEL_DIAGRAM_JS = `(function(it, label) {
+  const l = ${LABEL_JS}(it), words = l.words, o = label && typeof label === 'object' ? label : { content: label };
+  if (label === null || label === false || o.content === '') { words.remove(); it.data.hasLabel = false; return { label: null }; }
+  if (it.data.labelConfig) Object.assign(it.data.labelConfig, o);
+  if (o.color !== undefined) words.fillColor = o.color;
+  if (o.fontFamily !== undefined) words.fontFamily = o.fontFamily;
+  if (o.fontWeight !== undefined) words.fontWeight = o.fontWeight;
+  if (o.visible !== undefined) words.visible = o.visible;
+  const kind = String(it.data.shapeType), room = ${jsLiteral(DIAGRAM_ROOM)}[kind] || ${jsLiteral(DIAGRAM_ROOM_ELSE)}, beneath = ${jsLiteral(NAMED_BENEATH)}.includes(kind);
+  const box = Array.from(it.children).filter((c) => !('content' in c)).map((c) => c.bounds).reduce((a, b) => a ? a.unite(b) : b, null);
+  if (!box) { if (o.content !== undefined) words.content = String(o.content); return { label: words.content }; }
+  const k = Math.abs((words.scaling && words.scaling.x) || 1), px = Number(o.fontSize) > 0 ? Number(o.fontSize) : words.fontSize, w = box.width / k, h = box.height / k;
+  const said = o.content === undefined ? String(words.content).split('\\n').join(' ') : String(o.content), least = Math.min(px, 10);
+  const fit = beneath ? ${WORDS_IN_ROOM_JS}(said, Math.max(w * 1.25, 96), () => 3, px, Math.min(px, 12)) : ${WORDS_IN_ROOM_JS}(said, w * room[0], (s) => h * room[1] / (s * 1.2), px, least);
+  words.fontSize = fit.px; words.leading = fit.px * 1.2; words.content = fit.lines.join('\\n');
+  words.position = beneath ? [box.center.x, box.bottom + words.bounds.height / 2 + fit.px * 0.2] : [box.center.x, box.center.y + box.height * (room[2] || 0)];
+  return { label: words.content, ...(fit.fits ? {} : { labelWarning: 'the words do not fit into the shape at ' + fit.px + ' px: make it larger, or give fewer words.' }) };
+})`;
+
+/** Page code `(item, keys)`: remembers how the words on a shape look, and answers a function that puts it back. Null without words. The words of a diagram shape keep their colour too, unless they cannot be read on the new one. */
 const KEEP_WORDS_JS = `(function(it, keys) {
-  const words = it && it.data && it.data.hasLabel ? it.data.labelItem : null;
+  const l = ${LABEL_JS}(it), words = l && l.words;
   if (!words) return null;
+  if (l.diagram && keys.indexOf('fillColor') < 0) keys = keys.concat('fillColor');
   const was = keys.map(function(k) { const v = words[k]; return [k, v && typeof v.clone === 'function' ? v.clone() : v]; });
-  return function() { was.forEach(function(w) { words[w[0]] = w[1]; }); };
+  return function() { was.forEach(function(w) { words[w[0]] = w[1]; }); if (l.diagram) { try { ${LABEL_READS_JS}(it, true); } catch (e) { /* a gradient box: the words keep their colour */ } } };
 })`;
 
 /**
@@ -2206,9 +2278,9 @@ const NEW_SIZE_JS = `(function(it, want) {
     if (!(was.w > 0) || !(was.h > 0)) return none;
     return { with: one === 'height' ? { height: want.width * was.h / was.w } : { width: want.height * was.w / was.h }, after: none.after };
   }
-  if (!d.hasLabel || it.className !== 'Group') return none;
-  const kids = Array.from(it.children || []), kid = function(test) { return kids.filter(function(c) { return c && !c.clipMask && test(c.data || {}, c); })[0]; };
-  const words = d.labelItem || kid(function(k) { return k.isLabel; }), plate = d.labelBackground || kid(function(k) { return k.isLabelBackground; }), shape = d.shapeItem || kid(function(k, c) { return c !== words && c !== plate; });
+  const label = it.className === 'Group' ? ${LABEL_JS}(it) : null;
+  if (!label) return none;
+  const words = label.words, plate = d.labelBackground && d.labelBackground.parent === it ? d.labelBackground : null, shape = label.shape;
   if (!words || !shape || !shape.bounds) return none;
   const K = 0.5522847498, len = function(p, q) { return Math.hypot(p.x - q.x, p.y - q.y); }, own = shape.data || (shape.data = {}), slant = (Number(own._bakedRotation) || 0) + (Number(shape.rotation) || 0);
   // One made turned has its turn in the shape, under words that lie level: it is stretched along its own sides, and not the group.
@@ -2259,8 +2331,9 @@ const ONE_NAMED_JS = `(function(ref) {
  * guarding code past 400,000.
  */
 function shareShapeCode(code: string): string {
-  return ([['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS], ['__ppWords', KEEP_WORDS_JS], ['__ppKeyed', KEYED_SAID_JS], ['__ppOne', ONE_NAMED_JS],
-    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS], ['__ppMirror', KEEP_MIRROR_JS], ['__ppNewSize', NEW_SIZE_JS]] as const).reduce((out, [name, piece]) => {
+  // The longest first: a piece that is taken out of the middle of a longer one leaves that one unrecognised.
+  return ([['__ppMirror', KEEP_MIRROR_JS], ['__ppNewSize', NEW_SIZE_JS], ['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS], ['__ppWords', KEEP_WORDS_JS], ['__ppRelabel', RELABEL_DIAGRAM_JS], ['__ppReads', LABEL_READS_JS], ['__ppInRoom', WORDS_IN_ROOM_JS], ['__ppLabel', LABEL_JS], ['__ppKeyed', KEYED_SAID_JS], ['__ppOne', ONE_NAMED_JS],
+    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS]] as Array<[string, string]>).sort((a, b) => b[1].length - a[1].length).reduce((out, [name, piece]) => {
     const parts = out.split(piece);
     if (parts.length < 3) return out;
     const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
@@ -3088,6 +3161,30 @@ const TURN_OUTLINES_JS = `(function(geo) {
     })`;
 
 /**
+ * Page code `(connector, given, label) => what the reply says`: the studio answers a second line between the same two sides with the first
+ * one, unchanged. That line takes what the call wrote.
+ */
+const ALREADY_JOINED_JS = `(function(connector, given, label) {
+  const keys = Object.keys(given);
+  if (keys.length) app.diagramSystem.updateConnector(connector.id, given);
+  if (label !== undefined) connector.setLabel(label, connector.labelPosition);
+  const now = keys.map(function(k) { return k.replace('Enabled', ''); }).concat(label !== undefined ? ['label'] : []);
+  return { alreadyConnected: true, ...(now.length ? { changed: now } : {}),
+    warning: 'these two were already joined there by ' + connector.id + ', so no second line was drawn' + (now.length ? '; that one now has the ' + now.join(', ') + ' of this call' : ', and nothing was changed') + '. pinepaper_update_connector changes a line, pinepaper_remove_connector takes it off.' };
+})`;
+/** The style a call wrote itself, without what stands in for what it left out. */
+const givenLine = (given: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [k, from] of [['routing', 'routing'], ['lineStyle', 'lineStyle'], ['headStyle', 'headStyle'], ['tailStyle', 'tailStyle'], ['curvature', 'curvature'], ['lineColor', 'strokeColor'], ['lineWidth', 'strokeWidth']] as const) {
+    const v = given[k] ?? given[from];
+    if (v !== undefined) out[k] = v;
+  }
+  const flow = given.flow ?? given.boltEnabled;
+  if (flow !== undefined) out.flowEnabled = flow;
+  return out;
+};
+
+/**
  * A connector that shows a flow. The studio keeps settings for a travelling bolt and draws none; what it does draw, also in a film,
  * is a dashed line that runs toward the target. The bolt is switched off by name, so that a studio that draws one shows it only when asked.
  */
@@ -3361,13 +3458,21 @@ const __placed = (function(it) {
 })(app.getItemById && app.getItemById(${ID}));`;
   }
 
+  // THE WORDS ON A SHAPE. The studio changes those of its own labelled shapes, when it can find them; a diagram shape has words of its own.
+  const labels = properties.label !== undefined;
+  if (labels) {
+    code += `
+const __li = app.getItemById && app.getItemById(${ID}), __lab = ${LABEL_JS}(__li), __dia = !!(__lab && __lab.diagram);
+if (!__lab && __li && __li.data && __li.data.hasLabel) return { success: false, error: 'the words of ' + ${ID} + ' are not to be found on it, so they were not changed. Delete it and make it again with its label.' };`;
+  }
+  const changes = (json: string) => !labels ? json : `(function(c) { if (__dia) delete c.label; return c; })(${json})`;
   if (Object.keys(restProperties).length > 0) {
     const sizes = ['scale', 'scaleX', 'scaleY'].some((k) => restProperties[k] !== undefined);
     const stretches = restProperties.width !== undefined || restProperties.height !== undefined;
     code += `${sizes ? `
 const __mirror = ${KEEP_MIRROR_JS}(app.getItemById && app.getItemById(${ID}));` : ''}${stretches ? `
 const __size = ${NEW_SIZE_JS}(app.getItemById && app.getItemById(${ID}), ${jsLiteral({ width: restProperties.width, height: restProperties.height })});` : ''}
-_modified = app.modifyItem(${ID}, ${stretches ? `Object.assign(${jsLiteral(restProperties, 2)}, __size.with)` : jsLiteral(restProperties, 2)}) !== false;${sizes ? '\n__mirror();' : ''}${stretches ? '\nif (_modified) __size.after();' : ''}
+_modified = app.modifyItem(${ID}, ${stretches ? `Object.assign(${changes(jsLiteral(restProperties, 2))}, __size.with)` : changes(jsLiteral(restProperties, 2))}) !== false;${sizes ? '\n__mirror();' : ''}${stretches ? '\nif (_modified) __size.after();' : ''}
 if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — nothing was modified' }; }${reshapes ? '\nconst __centre = __placed();' : ''}`;
   } else {
     code += `
@@ -3404,7 +3509,7 @@ const __shape = ${SHAPE_JS}(${ID}, ${jsLiteral(outline)});`;
     code += `
 const _gi = app.getItemById(${ID});
 // A shape with a label is a group: the shape takes the colours, not its words.
-const _gm = (_gi && _gi.data && _gi.data.hasLabel && _gi.data.shapeItem) || _gi;
+const _gm = (${LABEL_JS}(_gi) || {}).shape || _gi;
 if (_gm) {
 ${modGradients.map(({ prop, grad }) => generateGradientCode(grad, '_gm', { x: 0, y: 0 }, prop)).join('\n')}
 }`;
@@ -3567,6 +3672,14 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   // SAID, BECAUSE IT DOES NOT SHOW: the item's own keys set these on every frame, over what is written here.
   const under = Object.keys(properties).filter((k) => KEYED_AS[k]);
   if (paints) code += '\nif (__words) __words();';
+  if (labels) code += `\nconst __said = (function(it) {
+  // A shape of a diagram that had no words was given a small white label by the studio.
+  const late = !__lab && !!it.data && it.data.diagramShape && it.data.hasLabel;
+  if (!__dia && !late) return {};
+  const said = ${RELABEL_DIAGRAM_JS}(it, ${jsLiteral(properties.label)});
+  if (late) { try { ${LABEL_READS_JS}(it, true); } catch (e) { /* a gradient box keeps it */ } }
+  return said;
+})(app.getItemById(${ID}));`;
   if (under.length) {
     code += `
 const __keyed = ${KEYED_SAID_JS}(app.getItemById && app.getItemById(${ID}), ${jsLiteral(under.map((k) => [k, KEYED_AS[k]]))});`;
@@ -3602,7 +3715,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${reshapes ? ', ...(__centre || {})' : ''}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };
+return { success: true, itemId: ${ID}${labels ? ', ...__said' : ''}${reshapes ? ', ...(__centre || {})' : ''}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };
 } finally { __rest(); }`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
@@ -3678,12 +3791,16 @@ function generateDeleteItemCode(itemId: string): string {
   }
   // What a painted, cut or bent item was drawn from waits beside it, hidden: it goes too.
   const waits = ${ORIGINAL_JS}(app.getItemById && app.getItemById(${ID}));
+  const cm = app._initialized && app._initialized.has('diagramSystem') ? app.diagramSystem.connectorManager : null;
+  // Its arrows go first, so that one step back brings all of it.
+  const arrows = cm && cm.getConnectorsForItem && cm.removeConnector ? cm.getConnectorsForItem(app.getItemById(${ID})) : [];
+  arrows.forEach(function(c) { cm.removeConnector(c); });
   const ok = app.deleteItem(${ID});
   if (ok && waits) { waits.remove(); if (app.itemRegistry) app.itemRegistry.unregister(waits.data.id); if (app.historyManager) app.historyManager.saveState(); }
   if (!ok) {
     return { success: false, error: 'Item not found: ' + ${ID} };
   }
-  return { success: true, itemId: ${ID} };
+  return { success: true, itemId: ${ID}, ...(arrows.length ? { connectorsRemoved: arrows.length } : {}) };
 })();
 `.trim();
 }
@@ -8659,6 +8776,7 @@ ${asReturningBody(generateClearCanvasCode())}
   })();
   if (own) { app.setBackgroundColor(colour); window.__ppPageAsked = asked; }
   ` : ''}const result = app.importMermaid(mermaidText, ${optsJson});
+  ${CONNECTORS_FOLLOW_JS};
 
   // NEVER RETURN THE RAW NODES. They are Paper.js items, and a Paper item
   // refers to its project, which refers back — JSON.stringify dies on the cycle
@@ -9196,15 +9314,10 @@ return results;
    */
   generateCreateDiagramShape(input: CreateDiagramShapeInput): string {
     const validated = CreateDiagramShapeInputSchema.parse(input);
-    const { shapeType, position, width, height, label, style } = validated;
+    const { shapeType, name, position, width, height, label, style } = validated;
 
     const styleStr = style ? jsLiteral(style) : '{}';
-    // How much of a shape's box words may take, across and down, and where their middle lies (a share of the height, from the centre).
-    const [across, down, lower] = ({
-      decision: [0.62, 0.42], diamond: [0.62, 0.42], triangle: [0.5, 0.34, 0.2], star: [0.46, 0.3, 0.04], heart: [0.66, 0.42, -0.06], arrow: [0.62, 0.42], 'arrow-right': [0.62, 0.42],
-      circle: [0.72, 0.62], disk: [0.72, 0.62], 'circle-outline': [0.72, 0.62], ellipse: [0.74, 0.62], 'uml-usecase': [0.74, 0.62], hexagon: [0.68, 0.6], pentagon: [0.62, 0.52, 0.05], polygon: [0.62, 0.52],
-      data: [0.66, 0.8], preparation: [0.72, 0.8], database: [0.86, 0.6, 0.08], document: [0.86, 0.66, -0.06], cloud: [0.74, 0.56], 'uml-class': [0.9, 0.3, -1 / 3],
-    } as Record<string, number[]>)[shapeType] ?? [0.86, 0.8];
+    const [across, down, lower] = DIAGRAM_ROOM[shapeType] ?? DIAGRAM_ROOM_ELSE;
     // JSON.stringify emits a complete escaped literal — hand-rolled quote
     // escaping missed backslashes (CodeQL js/incomplete-sanitization: an input
     // ending in \ escapes the closing quote; 'x\\'; evil()' breaks out).
@@ -9220,23 +9333,8 @@ const kind = app.diagramSystem.shapeLibrary && app.diagramSystem.shapeLibrary.ge
 const base = (kind && kind.defaultSize) || { width: 120, height: 60 };
 const given = { width: ${width || 'null'}, height: ${height || 'null'} };
 const size = { width: given.width || (given.height ? base.width * given.height / base.height : base.width), height: given.height || (given.width ? base.height * given.width / base.width : base.height) };
-const label = ${labelStr}, beneath = ${jsLiteral(['uml-actor', 'server'].includes(shapeType))};
-const words = (room, most, from, least) => {
-  const probe = new paper.PointText({ content: '', fontFamily: 'Inter, sans-serif', insert: false });
-  const lines = (px) => String(label).split('\\n').flatMap((part) => part.split(' ').reduce((l, word) => {
-    probe.content = l.length ? l[l.length - 1] + ' ' + word : word;
-    if (l.length && probe.bounds.width > room) l.push(word); else l[Math.max(0, l.length - 1)] = probe.content;
-    return l;
-  }, []));
-  for (let px = from; px >= least; px--) {
-    probe.fontSize = px;
-    const l = lines(px);
-    probe.content = l.join('\\n');
-    if (probe.bounds.width <= room && l.length <= most(px)) return { px: px, lines: l, fits: true };
-  }
-  probe.fontSize = least;
-  return { px: least, lines: lines(least), fits: false };
-};
+const label = ${labelStr}, beneath = ${jsLiteral(NAMED_BENEATH.includes(shapeType))};
+const words = (room, most, from, least) => ${WORDS_IN_ROOM_JS}(label, room, most, from, least);
 const inside = (w, h) => words(w * ${across}, (px) => h * ${down} / (px * 1.2), Math.max(14, Math.round(Math.min(h * 0.28, w * 0.12))), 10);
 // The name of a figure or a server stands under it, on up to three lines, little wider than it: on one line it ran into the name beside it.
 const under = (w, h) => words(Math.max(w * 1.25, 96), () => 3, Math.max(12, Math.round(h * 0.12)), 12);
@@ -9266,7 +9364,7 @@ if (kind && typeof kind.create === 'function' && !kind.ppLabels) {
 const shape = app.diagramSystem.createShape(${jsLiteral(shapeType)}, shapeConfig);
 if (!shape) throw new Error('createShape returned nothing for shapeType ' + ${jsLiteral(shapeType)} + ' — call pinepaper_get_diagram_shapes for the registered types.');
 const itemId = shape.data?.registryId || shape.id;
-${shapeType === 'cloud' ? `// The studio's cloud is six circles, each with its own outline. They become one shape.
+${name ? `shape.name = ${jsLiteral(name)}; if (shape.data) shape.data.name = shape.name;\n` : ''}${shapeType === 'cloud' ? `// The studio's cloud is six circles, each with its own outline. They become one shape.
 const puffs = shape.children && shape.children[0];
 if (puffs && puffs.className === 'CompoundPath' && typeof puffs.unite === 'function') {
   const middle = new paper.Path.Ellipse({ center: [at.x, at.y], radius: [size.width * 0.38, size.height * 0.3], insert: false });
@@ -9291,19 +9389,8 @@ if (said) {
     if (!fit.fits) warning = 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.';
   }
 }
-// The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
-// better on its own box over the page, as the studio's Mermaid import does.
 try {
-  const rgba = (c) => { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return [k.red, k.green, k.blue, k.alpha === undefined ? 1 : k.alpha]; };
-  const lightOf = (over, under) => [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => { const v = over[i] * over[3] + under[i] * (1 - over[3]); return sum + share * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
-  const page = rgba(typeof app.exportPageColor === 'function' ? app.exportPageColor() : '#ffffff');
-  const parts = shape.children ? Array.from(shape.children) : [];
-  const own = shape.data && shape.data.labelText, body = parts[0] && !('content' in parts[0]) ? parts[0] : null;
-  for (const text of own ? [own] : parts.filter((c) => 'content' in c)) {
-    const box = body && body.fillColor && (shape.data.labelPosition || 'center') === 'center' ? rgba(body.fillColor) : [0, 0, 0, 0];
-    const light = lightOf(box, page);
-    if (Number.isFinite(light)) text.fillColor = light > 0.2 ? '#0f172a' : '#ffffff';
-  }
+  const reads = ${LABEL_READS_JS}(shape), page = reads.page, parts = reads.parts, rgba = reads.rgba, lightOf = reads.lightOf;
   // A shape that is only lines (the stick figure) is drawn near white: on a light page nothing was seen of it.
   if (${!hasStroke} && parts.length && !parts.some((c) => c.fillColor && !('content' in c))) {
     const pageLight = lightOf(page, page);
@@ -9315,14 +9402,15 @@ try {
 } catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
 
-({ itemId, shapeType: ${jsLiteral(shapeType)}, position: at, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(warning ? { warning } : {}) });
+({ itemId, ${name ? `name: ${jsLiteral(name)}, ` : ''}shapeType: ${jsLiteral(shapeType)}, position: at, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(warning ? { warning } : {}) });
 `.trim();
   }
 
   /**
    * Generate code for connecting two items
    */
-  generateConnect(input: ConnectInput): string {
+  /** `written`: the call as it came, before anything stands in for what it left out. */
+  generateConnect(input: ConnectInput, written: Record<string, unknown> = input): string {
     const validated = ConnectInputSchema.parse(input);
     const {
       id,
@@ -9369,9 +9457,26 @@ if (!sourceItem) throw new Error('Source item not found: ' + ${jsLiteral(sourceI
 if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetItemId)});
 
 const config = ${jsLiteral(config, 2)};
-const connector = app.diagramSystem.connect(sourceItem, targetItem, config);
+const before = new Set((app.diagramSystem.connectorManager && app.diagramSystem.connectorManager.connectors) || []);
+let connector = app.diagramSystem.connect(sourceItem, targetItem, config);
+// A line back: the studio answers it with the line there, turned the wrong way. It takes other sides: those that face each other the other
+// way, or a bend under or beside both, or the corners.
+if (connector && before.has(connector) && connector.sourceItem === targetItem && connector.targetItem === sourceItem) {
+  const pm = app.diagramSystem.portManager, there = [connector.targetPortData, connector.sourcePortData], S = sourceItem.bounds, T = targetItem.bounds;
+  const flat = there.every((p) => /^(left|right)$/.test(p.position)), up = there.every((p) => /^(top|bottom)$/.test(p.position));
+  const [far, near] = flat ? ['bottom', 'top'] : ['right', 'left'];
+  const sides = !flat && !up ? null : ${jsLiteral(routing)} === 'direct' ? 'corners' : T[near] > S[far] + 60 ? [far, near] : S[near] > T[far] + 60 ? [near, far] : Math.abs(S[far] - T[far]) < ${routing === 'curved' ? 120 : 50} ? [far, far] : 'corners';
+  const ends = !sides ? [] : [sourceItem, targetItem].map((it, i) => {
+    const at = sides === 'corners' ? (flat ? 'bottom-' + there[i].position : there[i].position + '-right') : sides[i], open = there[i].type !== 'input' && there[i].type !== 'output';
+    // Only a shape that is open both ways gets a port it had not; one with ports for coming and going keeps to them.
+    if (!pm.getPort(it, at) && open) pm.addPorts(it, [{ position: at, type: 'both' }]);
+    return pm.getPort(it, at);
+  });
+  connector = (ends[0] && ends[1] && app.diagramSystem.connectPorts(ends[0], ends[1], config)) || connector;
+}
 if (!connector) throw new Error(${jsLiteral(`no port of "${sourceItemId}" lets a line out, or none of "${targetItemId}" lets one in: give one the type "both" with pinepaper_add_ports.`)});
 const connectorId = connector.data?.registryId || connector.id;
+${CONNECTORS_FOLLOW_JS};
 app.historyManager.saveState();
 
 // A REQUESTED id IS NOT NECESSARILY THE id YOU GOT.
@@ -9387,7 +9492,8 @@ app.historyManager.saveState();
   connectorId,${boltNote(validated.boltEnabled, boltColor)}
   sourceItemId: ${jsLiteral(sourceItemId)},
   targetItemId: ${jsLiteral(targetItemId)},
-  ...(${jsLiteral(id ?? null)} && connectorId !== ${jsLiteral(id ?? null)}
+  ...(before.has(connector) ? ${ALREADY_JOINED_JS}(connector, connector.sourceItem === sourceItem ? ${jsLiteral(givenLine(written))} : {}, connector.sourceItem === sourceItem ? ${jsLiteral(written.label)} : undefined) : {}),
+  ...(!before.has(connector) && ${jsLiteral(id ?? null)} && connectorId !== ${jsLiteral(id ?? null)}
     ? { requestedId: ${jsLiteral(id ?? null)},
         idHonoured: false,
         note: 'this studio dropped the id you asked for and minted its own — use connectorId above for update_connector and remove_connector, not the one you passed.' }
@@ -9435,12 +9541,14 @@ if (!__sp || !__tp) {
   const __names = function (item) { return (__pm.getPorts(item) || []).map(function (p) { return p.position || p.id; }).join(', '); };
   return { success: false, error: 'no such port: ' + (!__sp ? ${jsLiteral(sourcePort)} + ' on ' + ${jsLiteral(sourceItemId)} + ' (has: ' + __names(sourceItem) + ')' : ${jsLiteral(targetPort)} + ' on ' + ${jsLiteral(targetItemId)} + ' (has: ' + __names(targetItem) + ')') };
 }
+const before = new Set((app.diagramSystem.connectorManager && app.diagramSystem.connectorManager.connectors) || []);
 const connector = app.diagramSystem.connectPorts(__sp, __tp, config);
 if (!connector) { return { success: false, error: __sp.type === 'input' ? ${jsLiteral(`${sourcePort} on "${sourceItemId}" is an input port, and nothing goes out of one. Use another port, or give it the type "both" with pinepaper_add_ports.`)} : __tp.type === 'output' ? ${jsLiteral(`${targetPort} on "${targetItemId}" is an output port, and nothing comes into one. Use another port, or give it the type "both" with pinepaper_add_ports.`)} : 'the diagram system did not create the connector' }; }
 const connectorId = connector.id || connector.data?.registryId;
+${CONNECTORS_FOLLOW_JS};
 app.historyManager.saveState();
 
-({ connectorId,${boltNote(boltEnabled, boltColor)} sourceItemId: ${jsLiteral(sourceItemId)}, sourcePort: ${jsLiteral(sourcePort)}, targetItemId: ${jsLiteral(targetItemId)}, targetPort: ${jsLiteral(targetPort)} });
+({ connectorId,${boltNote(boltEnabled, boltColor)} sourceItemId: ${jsLiteral(sourceItemId)}, sourcePort: ${jsLiteral(sourcePort)}, targetItemId: ${jsLiteral(targetItemId)}, targetPort: ${jsLiteral(targetPort)}, ...(before.has(connector) ? ${ALREADY_JOINED_JS}(connector, connector.sourceItem === sourceItem ? ${jsLiteral(givenLine(config ?? {}))} : {}, connector.sourceItem === sourceItem ? ${jsLiteral(config?.label)} : undefined) : {}) });
 `.trim();
   }
 
@@ -9524,8 +9632,36 @@ const wide = Math.max(...items.map((it) => it.bounds.width)), high = Math.max(..
 options.nodeSpacing = (across ? high : wide) + (options.nodeSpacing ?? 40);
 options.levelSpacing = (across ? wide : high) + (options.levelSpacing ?? 70);
 ` : ''}
+// What stays where it is and would be under the diagram. A backdrop, which holds half of the boxes or more, is meant to be.
+const own = new Set(items), inside = (it) => { for (let n = it; n; n = n.parent) if (own.has(n)) return true; return false; }, holds = (it) => items.some((o) => { for (let n = o; n; n = n.parent) if (n === it) return true; return false; });
+const under = () => (app.itemRegistry?.getAll?.() ?? []).map((e) => {
+  const it = e.item || e, b = it && it.bounds;
+  // The lines of the diagram are on the list too, in groups the studio makes for them.
+  if (it && it.children && it.children.length && Array.from(it.children).every((c) => c.data && c.data.isConnector)) return null;
+  if (!b || it.visible === false || it.opacity === 0 || !it.parent || inside(it) || holds(it)) return null;
+  const hit = items.filter((a) => { const n = b.intersect(a.bounds); return n.width > 2 && n.height > 2; });
+  return hit.length && hit.filter((a) => b.contains(a.bounds)).length * 2 < items.length ? { bounds: b, name: it.name || (it.data && it.data.name) || (typeof it.content === 'string' ? it.content : '') || e.itemId || e.id } : null;
+}).filter(Boolean);
+const wasWide = items.map((it) => it.bounds.width);
 await ds.applyLayout(items, ${jsLiteral(engineType)}, options);
-${rings ? `// The studio reads none of the four settings of the rings: the items keep their direction from the hub and take the distances given.
+${rings ? '' : `// The studio lays out over the whole page. Where that covers a title, the page is taken without it, as long as enough is left.
+const le = ds.layoutEngine, area = le && typeof le._frame === 'function' ? le._frame() : null;
+if (area) {
+  let free = { x: area.x || 0, y: area.y || 0, width: area.width, height: area.height };
+  for (let n = 0; n < 3 && under().length; n++) {
+    under().forEach(({ bounds: b }) => {
+      const r = free.x + free.width, f = free.y + free.height, gap = 10;
+      if (b.right <= free.x || b.left >= r || b.bottom <= free.y || b.top >= f) return;
+      free = [{ ...free, y: b.bottom + gap, height: f - b.bottom - gap }, { ...free, height: b.top - gap - free.y }, { ...free, x: b.right + gap, width: r - b.right - gap }, { ...free, width: b.left - gap - free.x }]
+        .sort((p, q) => Math.max(0, q.width) * Math.max(0, q.height) - Math.max(0, p.width) * Math.max(0, p.height))[0];
+    });
+    if (!(free.width > 0 && free.height > 0 && free.width * free.height >= area.width * area.height * 0.4)) break;
+    items.forEach((it, i) => { const w = it.bounds.width; if (w > 0 && Math.abs(w / wasWide[i] - 1) > 0.001) it.scale(wasWide[i] / w, it.position); });
+    le._frame = () => free;
+    try { await ds.applyLayout(items, ${jsLiteral(engineType)}, options); } finally { delete le._frame; }
+  }
+}
+`}${rings ? `// The studio reads none of the four settings of the rings: the items keep their direction from the hub and take the distances given.
 const size = app.canvasSize || { width: 800, height: 600 }, mid = { x: size.width / 2, y: size.height / 2 };
 const to = { x: ${centerX ?? 'mid.x'}, y: ${centerY ?? 'mid.y'} };
 const depth = new Map(), links = (cm && cm.connectors || []).filter((c) => items.includes(c.sourceItem) && items.includes(c.targetItem));
@@ -9549,7 +9685,8 @@ items.forEach((a, i) => {
   if (page && (b.left < -1 || b.top < -1 || b.right > page.width + 1 || b.bottom > page.height + 1)) out.push(a);
   items.slice(i + 1).forEach((c) => { const n = b.intersect(c.bounds); if (n.width > 2 && n.height > 2) over.push(c); });
 });
-const warning = (over.length ? 'some items lie over each other: give more spacing, or smaller items. ' : '') + (out.length ? out.length + ' items reach over the edge of the page.' : '');
+const others = under().map((e) => JSON.stringify(e.name));
+const warning = (others.length ? 'the diagram now lies over ' + others.slice(0, 5).join(', ') + (others.length > 5 ? ' and ' + (others.length - 5) + ' more' : '') + ', which stayed in place: move that, or ${layoutType === 'radial' ? 'give centerX, centerY, startRadius and radiusStep for smaller rings' : 'move the boxes with pinepaper_transform'}. ' : '') + (over.length ? 'some items lie over each other: give more spacing, or smaller items. ' : '') + (out.length ? out.length + ' items reach over the edge of the page.' : '');
 return { layoutType: ${jsLiteral(layoutType)}, itemsAffected: items.length, ${itemIds ? `${NOT_FOUND_JS}, ` : ''}...(warning ? { warning: warning.trim() } : {}), success: true };
 })();
 `.trim();
@@ -9581,7 +9718,9 @@ const shapes = (category ? _lib.getByCategory(category) : _lib.getAll()).map((k)
    */
   generateUpdateConnector(input: UpdateConnectorInput): string {
     const validated = UpdateConnectorInputSchema.parse(input);
-    const { connectorId, style, label, labelPosition } = validated;
+    const { connectorId, label, labelPosition } = validated;
+    const { flow: styleFlow, ...look } = validated.style ?? {};
+    const flow = validated.flow ?? styleFlow, style = { ...look, ...(flow === undefined ? {} : { flowEnabled: flow }) };
 
     return `
 // Update connector: ${oneLine(connectorId)}
@@ -9594,12 +9733,12 @@ const shapes = (category ? _lib.getByCategory(category) : _lib.getAll()).map((k)
   // updateConnector(id, style) takes the STYLE BAG ITSELF. Given
   // { style: {...}, label }, the engine would merge a key named "style" into
   // the connector's style and change nothing it draws.
-  const style = ${jsLiteral(style ?? {})};
+  const style = ${jsLiteral(style)};
   const label = ${label === undefined ? 'undefined' : jsLiteral(label)};
   const labelPosition = ${labelPosition === undefined ? 'undefined' : labelPosition};
   const keys = Object.keys(style);
   if (!keys.length && label === undefined && labelPosition === undefined) {
-    return { success: false, error: 'nothing to update: pass style, label or labelPosition' };
+    return { success: false, error: 'nothing to update: pass style, label, labelPosition or flow' };
   }
   const applied = [];
   if (keys.length) {
@@ -9610,7 +9749,7 @@ const shapes = (category ? _lib.getByCategory(category) : _lib.getAll()).map((k)
     if (!res || res.ok === false) return { success: false, error: (res && res.reason) || 'the connector could not be updated' };
     const unchanged = keys.filter(function (k) { return connector.style[k] !== style[k]; });
     if (unchanged.length) return { success: false, error: 'the studio did not take ' + unchanged.join(', ') };
-    keys.forEach(function (k) { applied.push('style.' + k); });
+    keys.forEach(function (k) { applied.push(k === 'flowEnabled' ? 'flow' : 'style.' + k); });
   }
   if (label !== undefined || labelPosition !== undefined) {
     connector.setLabel(label !== undefined ? label : connector.label, labelPosition !== undefined ? labelPosition : connector.labelPosition);
@@ -14532,7 +14671,11 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
   try { __doc = JSON.parse(text); } catch (e) { return { success: false, error: 'not a PinePaper scene file (not JSON); nothing was changed' }; }
   if (!__doc || __doc.kind !== 'pinepaper.project') { return { success: false, error: 'not a PinePaper scene file (no kind "pinepaper.project"); nothing was changed' }; }
   const r = app.loadProjectDocument(__doc, { strict: ${strict ? 'true' : 'false'} });
-  if (r && r.ok !== false) { ${FORGET_KEPT_JS} if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}(); }
+  if (r && r.ok !== false) { ${FORGET_KEPT_JS} if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}();
+    // The charts known so far were on the page before this one; an item of the file may have the id of one of them.
+    const __cs = app._initialized && app._initialized.has('chartSystem') ? app.chartSystem : null;
+    if (__cs && __cs._charts) __cs._charts.clear();
+    ${pageRebuiltJs(() => chartFiguresJs(PAGE_IS_LIGHT_JS))}; }
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
   // THE TYPEFACES OF THE WORDS. A file names them and does not hold them: a title in a web face opened in a plain one.
@@ -16863,6 +17006,7 @@ ${resolveSource}
   const before = app.historyManager.currentIndex;
   const straight = ${BENDS_LOST_JS};
   app.historyManager.undo();
+  ${pageRebuiltJs(() => chartFiguresJs(PAGE_IS_LIGHT_JS))};
   // With nothing to go back to the studio does nothing and says nothing.
   const undone = before === undefined || app.historyManager.currentIndex !== before;
   return { success: true, action: 'undo', undone, ...straight(), ...(undone ? {} : { note: 'there was nothing to undo' }) };
@@ -16875,6 +17019,7 @@ ${resolveSource}
   const before = app.historyManager.currentIndex;
   const straight = ${BENDS_LOST_JS};
   app.historyManager.redo();
+  ${pageRebuiltJs(() => chartFiguresJs(PAGE_IS_LIGHT_JS))};
   // With nothing to go forward to the studio does nothing and says nothing.
   const redone = before === undefined || app.historyManager.currentIndex !== before;
   return { success: true, action: 'redo', redone, ...straight(), ...(redone ? {} : { note: 'there was nothing to redo' }) };
@@ -18169,9 +18314,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Change a chart: its rows, its options, or both
 (function() {
   ${guard}
-  const chart = app.chartSystem.getChart(${chartIdStr});
-  if (!chart) return { error: 'Chart not found: ' + ${chartIdStr} };
   const figures = ${chartFiguresJs(PAGE_IS_LIGHT_JS)};
+  const found = ${CHART_JS}(${chartIdStr}, () => figures), chart = found.chart;
+  if (!chart) return { success: false, error: found.error };
   const opts = ${jsLiteral(input.options || {})}, given = ${jsLiteral(input.action === 'update' && input.data && input.data.length ? input.data : null)}, kept = chart.renderConfig.figures;
   if (!given && !(kept && kept.rows)) return { success: false, error: 'this chart was not made by this tool, so its rows are not known: give them as data, with action "update".' };
   const o = Object.assign({}, chart.options, opts);
@@ -18193,6 +18338,8 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Remove chart
 (function() {
   ${guard}
+  const found = ${CHART_JS}(${chartIdStr}, null);
+  if (!found.chart) return { success: false, error: found.error };
   app.chartSystem.remove(${chartIdStr});
   return { success: true, action: 'remove', chartId: ${chartIdStr} };
 })();`.trim();

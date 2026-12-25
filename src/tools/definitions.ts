@@ -6759,6 +6759,10 @@ Use pinepaper_auto_layout to automatically arrange shapes in a clean layout.`,
           enum: ENGINE_SHAPES.map((x) => x.id),
           description: 'Type of diagram shape to create',
         },
+        name: {
+          type: 'string',
+          description: 'Name of the shape: later calls take it in place of the id',
+        },
         position: {
           type: 'object',
           properties: {
@@ -6848,7 +6852,8 @@ EXAMPLES:
 
 RETURNS:
 - connectorId: ID of the connector (use for updates/removal)
-- sourceItemId, targetItemId: Connected items`,
+- sourceItemId, targetItemId: Connected items
+- alreadyConnected: the two were joined there before; that line took what this call wrote, and no second one was drawn`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -7260,6 +7265,7 @@ USE WHEN:
 
 UPDATABLE PROPERTIES:
 - style: lineColor, lineWidth, headStyle, tailStyle, routing, lineStyle
+- flow: true makes the line run as moving dashes toward the target, false stops it
 - label: Text label on the connector
 - labelPosition: Position along path (0-1, where 0.5 is middle)
 
@@ -7284,8 +7290,13 @@ EXAMPLES:
             tailStyle: { type: 'string', enum: ['classic', 'stealth', 'sharp', 'open', 'diamond', 'circle', 'none'] },
             routing: { type: 'string', enum: ['direct', 'orthogonal', 'curved'] },
             lineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+            flow: { type: 'boolean' },
           },
           description: 'Style properties to update',
+        },
+        flow: {
+          type: 'boolean',
+          description: 'true: moving dashes toward the target; false: a line that stands still',
         },
         label: {
           type: 'string',
@@ -10602,8 +10613,8 @@ OPTIONS (vary by chart type):
       slanted   — force −45° rotation
       vertical  — force −90° rotation
       truncate  — ellipsis when label exceeds slot (uses ctx.measureText; override char cap with labelTruncateMaxChars)
-      wrap      — split on last space before midpoint, up to two lines
-    Bottom-margin is capped at 25% (slanted) / 35% (vertical) of chart height, so changing labelFontSize shifts labels inside a stable budget rather than shrinking the bars.
+      wrap      — over two lines, broken at a space
+    Names that would be cut are broken at their spaces, written smaller (down to 11 px, unless labelFontSize is given) and given more room; one that still is cut is named in nameWarning.
 - Line: lineColor, lineWidth, xLabel, yLabel
 - Scatter: dotColor, dotRadius
 - Area: fillColor, lineColor, lineWidth

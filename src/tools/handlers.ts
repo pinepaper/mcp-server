@@ -6039,7 +6039,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
       case 'pinepaper_connect': {
         const input = ConnectInputSchema.parse(args);
-        const code = codeGenerator.generateConnect(input);
+        const code = codeGenerator.generateConnect(input, args as Record<string, unknown>);
         const description = `Connects ${input.sourceItemId} → ${input.targetItemId} with ${input.routing || 'orthogonal'} routing`;
         return executeOrGenerate(code, description, options, 'pinepaper_connect');
       }
