@@ -208,6 +208,7 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
+import { partsText, partsUsed } from '../draw/parts/index.js';
 import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
@@ -4106,6 +4107,7 @@ async function handleToolCallInner(
 
       case 'pinepaper_draw': {
         const input = DrawInputSchema.parse(args);
+        if (input.find) return { content: [{ type: 'text', text: partsText(input.find) + (input.code || input.file || input.from ? '\nNothing was filmed: send the drawing again without find.' : '') }] };
         // "latest" is the film made last, unless a film has that name.
         const films = input.from === LATEST ? await filmsKept() : [];
         const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
@@ -4249,7 +4251,7 @@ async function handleToolCallInner(
               // A word seen for a moment is one being typed, not what the film says.
               texts: written.words.filter((w) => still || w.to - w.from >= .25).map((w) => ({ text: w.text, font: w.font, size: w.size, color: w.color, ...(still ? {} : { from: w.from, to: w.to }) })),
               colours: [...(brand ? Object.values(brand.colors) : []), ...wordsAndColours(source).colours, ...written.words.map((w) => w.color ?? '')],
-              fonts: written.words.map((w) => w.font), pictures: picturesNamed(source).filter((p) => !p.startsWith('data:')),
+              fonts: written.words.map((w) => w.font), pictures: picturesNamed(source).filter((p) => !p.startsWith('data:')), functions: partsUsed(source),
             });
             const notes = [
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),

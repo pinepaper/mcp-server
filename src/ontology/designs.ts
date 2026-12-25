@@ -15,7 +15,7 @@ import { existsSync, mkdir, readFile, readdirSync, writeFile } from '../utils/fs
 export interface DesignText { text: string; font?: string; size?: number; color?: string | null; from?: number; to?: number }
 export interface Design {
   file: string; madeWith: string; width?: number; height?: number; duration?: number;
-  texts: DesignText[]; colours: string[]; fonts: string[]; pictures?: string[]; parts?: string[]; relations?: string[]; brand?: string;
+  texts: DesignText[]; colours: string[]; fonts: string[]; pictures?: string[]; parts?: string[]; relations?: string[]; brand?: string; /** The drawing functions it calls (draw/parts). */ functions?: string[];
 }
 
 const folder = () => join(getExportDir(), 'designs');
@@ -80,6 +80,7 @@ export async function recordDesign(d: Design): Promise<string | null> {
     ...(d.pictures?.length ? { 'pp:pictures': once(d.pictures, 24) } : {}),
     ...(d.parts?.length ? { 'pp:parts': once(d.parts, 80) } : {}),
     ...(d.relations?.length ? { 'pp:relations': once(d.relations, 24) } : {}),
+    ...(d.functions?.length ? { 'pp:functions': once(d.functions, 24) } : {}),
     'pp:nodes': d.texts.slice(0, 80).map((t) => ({
       '@type': 'pp:Text', 'pp:text': { content: t.text, ...(t.font ? { fontFamily: t.font } : {}), ...(t.size ? { fontSize: t.size } : {}) },
       ...(t.color ? { 'pp:paint': { fillColor: t.color } } : {}), ...(t.from !== undefined && t.to !== undefined ? { 'pp:shown': [t.from, t.to] } : {}),
@@ -106,7 +107,7 @@ export async function findDesigns(ask = '', most = 20): Promise<{ folder: string
   const terms = ask.toLowerCase().split(/[\s,]+/).filter(Boolean);
   const fits = docs.filter((d) => {
     const colours = strings(d['pp:colours']);
-    const text = [d['schema:name'], d['pp:brand'], ...wordsIn(d), ...strings(d['pp:parts']), ...strings(d['pp:fonts']), ...strings(d['pp:pictures']), ...strings(d['pp:relations']), ...colours.map(colourName)].join(' \n ').toLowerCase();
+    const text = [d['schema:name'], d['pp:brand'], ...wordsIn(d), ...strings(d['pp:parts']), ...strings(d['pp:fonts']), ...strings(d['pp:pictures']), ...strings(d['pp:relations']), ...strings(d['pp:functions']), ...colours.map(colourName)].join(' \n ').toLowerCase();
     // A title drawn letter by letter is noted with gaps in it.
     const joined = wordsIn(d).map((w) => w.replace(/\s+/g, '')).join('\n').toLowerCase();
     return terms.every((t) => { const h = t.startsWith('#') ? hexOf(t) : null; return h ? colours.some((c) => near(c, h)) : text.includes(t === 'gray' ? 'grey' : t) || (t.length > 3 && joined.includes(t)); });
@@ -117,7 +118,7 @@ export async function findDesigns(ask = '', most = 20): Promise<{ folder: string
       file: d['pp:file'], ...(existsSync(String(d['pp:file'])) ? {} : { gone: true }), madeWith: d['pp:madeWith'], made: d['schema:dateCreated'],
       ...(d['pp:dimensions'] ? { size: `${(d['pp:dimensions'] as Doc)['schema:width']}x${(d['pp:dimensions'] as Doc)['schema:height']}` } : {}), ...(d['pp:duration'] ? { duration: d['pp:duration'] } : {}),
       ...(d['pp:brand'] ? { brand: d['pp:brand'] } : {}), words: wordsIn(d).slice(0, 12), colours: strings(d['pp:colours']).slice(0, 8), fonts: strings(d['pp:fonts']),
-      ...(strings(d['pp:parts']).length ? { parts: strings(d['pp:parts']).slice(0, 20) } : {}),
+      ...(strings(d['pp:functions']).length ? { functions: strings(d['pp:functions']) } : {}), ...(strings(d['pp:parts']).length ? { parts: strings(d['pp:parts']).slice(0, 20) } : {}),
     })),
   };
 }

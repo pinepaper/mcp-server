@@ -3996,9 +3996,9 @@ export const QueryOntologyInputSchema = z.object({
     'list_types', 'list_edges', 'list_generators', 'list_effects',
     'list_patterns', 'list_math_functions',
     'type_hierarchy', 'type_children', 'type_properties', 'animatable_properties',
-    'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs',
+    'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs', 'drawing_functions',
   ]),
-  /** designs: words to find; none lists the newest. */
+  /** designs, drawing_functions: words to find; none lists the newest, or all. */
   search: z.string().max(200).optional(),
   ppType: z.string().optional(),
   itemType: z.string().optional(),
@@ -5441,6 +5441,8 @@ export const DRAW_SOURCE_LIMIT = 200_000;
 export const DrawInputSchema = z.object({
   file: z.string().min(1).optional(),
   code: z.string().min(1).max(DRAW_SOURCE_LIMIT).optional(),
+  /** Words for a function a drawing can call (src/draw/parts): answers with how to call it, and films nothing. */
+  find: z.string().min(1).max(200).optional(),
   /** A film made before: its drawing is kept beside it, with its size and length. */
   from: z.string().min(1).optional(),
   /** Old words or colours to new ones, in the drawing's strings; or a piece of its code, as it stands, to new code. */

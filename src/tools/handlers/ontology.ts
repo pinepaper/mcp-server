@@ -150,6 +150,11 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         result = await findDesigns(input.search);
         break;
       }
+      case 'drawing_functions': {
+        const { findParts, PARTS } = await import('../../draw/parts/index.js');
+        result = (input.search ? findParts(input.search) : PARTS).map((p) => ({ '@type': 'pp:DrawingFunction', '@id': `pp:draw/${p.name}`, name: p.name, makes: p.makes, call: p.call, example: p.example }));
+        break;
+      }
       case 'list_types': {
         const entries = Object.entries(PP_VOCABULARY.types);
         const filtered = entries.filter(([_key, def]) => {

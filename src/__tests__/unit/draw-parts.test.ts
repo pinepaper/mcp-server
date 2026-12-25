@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
+import { findParts, PARTS, partsSource, partsText, partsUsed } from '../../draw/parts/index.js';
+import { drawingFirstLine, workerScript } from '../../draw/sandbox.js';
+import { DRAW_DESCRIPTIONS } from '../../draw/instructions.js';
+import { findDesigns, recordDesign } from '../../ontology/designs.js';
+import { handleToolCall } from '../../tools/handlers.js';
+
+type P = [number, number];
+const NAMES = PARTS.map((p) => p.name);
+const frame = { width: 1920, height: 1080 };
+const drawn: string[] = [];
+const cx = new Proxy({} as Record<string, unknown>, { get: (t, k) => t[k as string] ?? ((...a: unknown[]) => { drawn.push(`${String(k)}(${a.join(',')})`); return { width: 40 }; }), set: (t, k, v) => { t[k as string] = v; return true; } });
+const parts = new Function('cx', 'frame', 'random', 'Path2D', `${KIT_SOURCE}${partsSource(NAMES)}; return { ${[...NAMES, 'say'].join(', ')} };`)(cx, frame, () => { throw new Error('a part used the drawing\'s own random numbers'); }, class { constructor(readonly d: string) {} }) as Record<string, (...a: unknown[]) => any>;
+const near = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+describe('the functions a drawing can call', () => {
+  it('are sent only when a drawing calls them, and its own of that name wins', () => {
+    expect(partsUsed('const m = maze(1,2,3,4); function draw() { say(`${chart([1],0,0,1,1).zero}`); }')).toEqual(['maze', 'chart']);
+    expect(partsUsed('// maze(1)\nconst a = "walker(2)"; const fit = (x) => x; fit(2); o.along(3); function draw() {}')).toEqual([]);
+    const plain = workerScript('function draw() {}'), with1 = workerScript('const m = maze(1,2,3,4);\nfunction draw() {}');
+    expect(plain).not.toContain('carveMaze'); expect(with1).toContain('carveMaze');
+    // The line an error names is still the drawing's own.
+    expect(with1.split('\n')[drawingFirstLine(with1) - 1]).toBe('const m = maze(1,2,3,4);');
+    for (const n of NAMES) { expect(KIT_NAMES as readonly string[]).not.toContain(n); expect(DRAW_DESCRIPTIONS.pinepaper_draw).toContain(n); }
+    expect(() => new Function(workerScript(PARTS.map((p) => `${p.name}();`).join('') + 'function draw() {}'))).not.toThrow();
+  });
+  it('are found by plain words, in a short reply, without a studio', async () => {
+    for (const [ask, name] of [['a labyrinth', 'maze'], ['word search puzzle', 'wordSearch'], ['handwriting', 'tracing'], ['walking man', 'walker'], ['bar graph', 'chart'], ['vertical', 'fit'], ['plane on a route', 'along'], ['curved text', 'textOn'], ...NAMES.map((n) => [n, n])] as const) expect(findParts(ask)[0]?.name, ask).toBe(name);
+    // About 150 tokens each; a lookup costs less than writing the thing.
+    for (const p of PARTS) expect(`${p.call}${p.example}`.length, p.name).toBeLessThan(640);
+    const r = await handleToolCall('pinepaper_draw', { find: 'maze, chart' }, { executionMode: 'code' });
+    expect((r.content![0] as { text: string }).text).toMatch(/^maze: [\s\S]*\nchart: /);
+    for (const ask of ['something for a birthday', 'part of the art', 'a']) expect(findParts(ask), ask).toEqual([]);
+    expect(partsText('submarine')).toContain('Nothing fits "submarine"');
+    const g = await handleToolCall('pinepaper_query_ontology', { query: 'drawing_functions' }, { executionMode: 'code' });
+    expect((g.content![0] as { text: string }).text).toContain('pp:draw/walker');
+  });
+  it('are in the record of a film, so films that use one can be found', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pp-parts-'))), was = process.env.PINEPAPER_EXPORT_DIR; process.env.PINEPAPER_EXPORT_DIR = dir;
+    try {
+      for (const [file, functions] of [['a.pdf', ['maze']], ['b.mp4', []]] as const) await recordDesign({ file: join(dir, file), madeWith: 'pinepaper_draw', texts: [], colours: [], fonts: [], functions: [...functions] });
+      const found = await findDesigns('maze');
+      expect(found.count).toBe(1); expect(found.designs[0]).toMatchObject({ functions: ['maze'] });
+    } finally { if (was === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = was; rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('maze', () => {
+  it('has one way through at every level, the path crosses no wall, and a seed gives the same maze', () => {
+    for (const level of ['easy', 'medium', 'hard', 'expert']) for (const seed of [1, 2, 3]) {
+      const m = parts.maze(80, 200, 656, 760, { level, seed });
+      expect(m.path[0]).toEqual(m.start); expect(m.path.at(-1)).toEqual(m.end);
+      const crosses = (a: P, b: P) => m.walls.some(([p, q]: [P, P]) => p[0] === q[0] ? (a[0] - p[0]) * (b[0] - p[0]) < -1e-6 && a[1] > p[1] && a[1] < q[1] : (a[1] - p[1]) * (b[1] - p[1]) < -1e-6 && a[0] > p[0] && a[0] < q[0]);
+      for (let i = 1; i < m.path.length; i++) { expect(near(m.path[i - 1], m.path[i])).toBeLessThan(m.cell * 1.001); expect(crosses(m.path[i - 1], m.path[i])).toBe(false); }
+      // A maze with one way between any two cells has exactly cells - 1 openings.
+      const inner = m.walls.reduce((n: number, [p, q]: [P, P]) => n + near(p, q) / m.cell, 0) - 2 * (m.cols + m.rows) + 2;
+      expect(Math.round(m.cols * (m.rows - 1) + m.rows * (m.cols - 1) - inner)).toBe(m.cols * m.rows - 1);
+      for (const [p, q] of m.walls) for (const c of [p, q]) { expect(c[0]).toBeGreaterThanOrEqual(80 - 1e-6); expect(c[0]).toBeLessThanOrEqual(736 + 1e-6); expect(c[1]).toBeGreaterThanOrEqual(200 - 1e-6); expect(c[1]).toBeLessThanOrEqual(960 + 1e-6); }
+      expect(parts.maze(80, 200, 656, 760, { level, seed })).toEqual(m);
+    }
+    expect(parts.maze(0, 0, 100, 100, { seed: 1 })).not.toEqual(parts.maze(0, 0, 100, 100, { seed: 2 }));
+    expect(() => parts.maze(0, 0, 1, 1, { level: 'huge' })).toThrow(/easy, medium/);
+  });
+});
+
+describe('wordSearch', () => {
+  it('holds every word exactly once, where its answer says', () => {
+    const words = ['OCEAN', 'WHALE', 'Ice cream', 'CRAB', 'CORAL', 'SQUID', 'TURTLE', 'EEL', 'SHARK'];
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = parts.wordSearch(words, 100, 200, 600, { seed }), n = Math.sqrt(w.letters.length), at = (r: number, c: number) => (r < 0 || c < 0 || r >= n || c >= n ? '' : w.letters[r * n + c][0]);
+      expect(w.letters.every((l: unknown[]) => /^[A-Z]$/.test(String(l[0])))).toBe(true);
+      expect(w.answers.map((a: { word: string }) => a.word)).toEqual(words);
+      for (const a of w.answers) {
+        const plain = a.word.toUpperCase().replace(' ', ''), read = [...plain].map((_, i) => { const u = i / (plain.length - 1), x = a.from[0] + (a.to[0] - a.from[0]) * u, y = a.from[1] + (a.to[1] - a.from[1]) * u; return w.letters.find((l: [string, number, number]) => near([l[1], l[2]], [x, y]) < 1)?.[0]; }).join('');
+        expect(read).toBe(plain);
+        let times = 0;
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1], [-1, 1]]) if ([...plain].every((l, k) => at(r + k * dr!, c + k * dc!) === l)) times++;
+        expect(times, `${plain} seed ${seed}`).toBe(1);
+      }
+    }
+  });
+  it('refuses what it cannot hold instead of leaving a word out', () => {
+    expect(() => parts.wordSearch(['CAFÉ'], 0, 0, 9)).toThrow(/A to Z, not "CAFÉ"/); expect(() => parts.wordSearch(['CAT', 'cat'], 0, 0, 9)).toThrow(/twice/); expect(() => parts.wordSearch([], 0, 0, 9)).toThrow();
+  });
+});
+
+describe('walker', () => {
+  it('never slides a foot that carries weight, keeps limbs their length and stays above the ground', () => {
+    for (const dir of [1, -1]) {
+      const h = 400, L = .25 * h; let planted = 0;
+      const at = (d: number) => parts.walker(1000 + d * dir, 800, h, { from: 1000, dir });
+      for (let d = 0; d < 900; d += 3) {
+        const a = at(d), b = at(d + 3); let down = 0;
+        for (const s of ['near', 'far']) {
+          expect(near(a.hip, a[s].knee)).toBeCloseTo(L, 1); expect(near(a[s].knee, a[s].ankle)).toBeCloseTo(L, 1);
+          // The knee is ahead of the line from hip to ankle.
+          expect((a[s].knee[0] - (a.hip[0] + a[s].ankle[0]) / 2) * dir).toBeGreaterThan(-1);
+          for (const p of ['heel', 'toe']) { expect(a[s][p][1]).toBeLessThan(800 + 1); if (Math.abs(a[s][p][1] - 800) < 1e-6 && Math.abs(b[s][p][1] - 800) < 1e-6) { expect(Math.abs(a[s][p][0] - b[s][p][0])).toBeLessThan(1e-6); down++; } }
+          for (const j of ['knee', 'ankle', 'heel', 'toe', 'hand']) expect(near(a[s][j], b[s][j]), `${j} at ${d}`).toBeLessThan(16);
+        }
+        if (down) planted++;
+      }
+      // One foot or the other is always on the ground.
+      expect(planted).toBeGreaterThan(295);
+    }
+  });
+  it('comes to stand with both feet flat', () => {
+    const p = parts.walker(777, 800, 400, { from: 0, stop: 1 });
+    for (const s of ['near', 'far']) { expect(p[s].heel[1]).toBeCloseTo(800, 6); expect(p[s].toe[1]).toBeCloseTo(800, 6); expect(Math.abs(p[s].ankle[0] - 777)).toBeLessThan(20); }
+    expect(p.head[1]).toBeGreaterThan(400);
+  });
+});
+
+describe('chart', () => {
+  it('draws heights that match the figures, from an axis of round numbers', () => {
+    const c = parts.chart([12, 30, 47], 100, 50, 600, 400);
+    expect(c.ticks.map((t: { label: string }) => t.label)).toEqual(['0', '20', '40', '60']);
+    expect(c.zero).toBe(450); expect(c.bars[1].h / c.bars[0].h).toBeCloseTo(2.5, 9); expect(c.bars[2].h).toBeCloseTo(400 * 47 / 60, 9); expect(c.points[2][1]).toBeCloseTo(c.bars[2].y, 9);
+    const half = parts.chart([12, 30, 47], 100, 50, 600, 400, { u: .5 });
+    expect(half.bars[2]).toMatchObject({ v: 23.5, value: 47 }); expect(half.bars[2].h).toBeCloseTo(c.bars[2].h / 2, 9); expect(half.line).toHaveLength(2); expect(half.ticks).toEqual(c.ticks);
+    expect(parts.chart([1, 2], 0, 0, 9, 9, { u: 0 }).line).toHaveLength(1);
+  });
+  it('writes axis numbers that are true to their place', () => {
+    for (const vs of [[1200, 5400], [0.02, 0.09], [-30, 50], [3], [0, 0], [2.4, 9.8], [1e6, 3.2e6], [-5, -2]]) {
+      const c = parts.chart(vs, 0, 0, 100, 100), labels = c.ticks.map((t: { label: string }) => t.label);
+      expect(new Set(labels).size, String(vs)).toBe(labels.length); expect(labels.length).toBeGreaterThan(1); expect(labels.length).toBeLessThan(9);
+      for (const t of c.ticks) { expect(Number(t.label.replace(/,/g, ''))).toBeCloseTo(t.v, 6); expect(t.y).toBeGreaterThan(-1e-6); expect(t.y).toBeLessThan(100 + 1e-6); }
+      for (const [i, b] of c.bars.entries()) expect(b.y).toBeCloseTo(Math.min(c.points[i][1], c.zero), 9);
+    }
+    expect(parts.chart([1200, 5400], 0, 0, 1, 1).ticks.at(-1).label).toBe('6,000');
+    expect(() => parts.chart([1, '2'], 0, 0, 1, 1)).toThrow(/value 2 is "2"/);
+  });
+  it('refuses a wrong call of any function, and says how to call it', () => {
+    // Without this a call with a number left out painted nothing and was reported as made.
+    for (const [name, ...given] of [['maze', 'medium'], ['maze', 10, 10, {}], ['walker'], ['walker', { x: 1 }], ['along', [[0, 0], [9, 9]]], ['along', [[0, 0]], .5], ['along', .5, [[0, 0], [9, 9]]], ['tracing', 'Aa'], ['fit', () => {}], ['textOn', 'HI', 200, 200, 50, '#000'], ['textOn', 'HI', [[0, 9], [9, 9]]], ['wordSearch', 0, 0, 300, ['CAT']], ['chart', [1, 2, 3]], ['chart', { values: [1] }, 0, 0, 1, 1]] as [string, ...unknown[]][]) expect(() => parts[name](...given), name).toThrow(new RegExp(`^${name}: .* must be .*Call it as ${name}\\(`));
+    expect(() => parts.along([[0, 0], [9, 9]])).toThrow('along: u must be a number, not left out. Call it as along(pts,u 0..1,{closed:false})');
+    expect(() => parts.along([[0, 0], [9, 9]], NaN)).toThrow('not NaN');
+  });
+});
+
+describe('shapes, curves and letters', () => {
+  it('fits a square drawing whole in a tall frame and says how far the frame goes', () => {
+    drawn.length = 0; let e: Record<string, number> = {};
+    parts.fit(1080, 1080, (x: Record<string, number>) => { e = x; parts.say('HI', 540, 100, 50, '#000'); });
+    expect(e).toEqual({ left: -420, top: 0, right: 1500, bottom: 1080 });
+    expect(drawn).toContain('translate(420,0)'); expect(drawn).toContain('scale(1,1)');
+    expect(() => parts.fit(100, 100, () => { throw new Error('x'); })).toThrow('x');
+    // Also after an error, the drawing's own numbers are back.
+    expect(drawn.filter((d) => d.startsWith('save(')).length).toBe(drawn.filter((d) => d.startsWith('restore(')).length);
+  });
+  it('goes along a curve at an even speed, from its first point to its last', () => {
+    const pts = [[0, 0], [100, 0], [400, 0], [500, 300]];
+    expect(parts.along(pts, 0).slice(0, 2)).toEqual([0, 0]); expect(near(parts.along(pts, 1), [500, 300])).toBeLessThan(1e-6);
+    const steps = Array.from({ length: 50 }, (_, i) => near(parts.along(pts, i / 50), parts.along(pts, (i + 1) / 50)));
+    expect(Math.max(...steps) / Math.min(...steps)).toBeLessThan(1.05);
+    const ring = [[0, -10], [10, 0], [0, 10], [-10, 0]]; expect(near(parts.along(ring, 0, { closed: true }), parts.along(ring, 1, { closed: true }))).toBeLessThan(1e-6);
+  });
+  it('sets every letter, and has a pen stroke for each letter and figure', () => {
+    drawn.length = 0; parts.textOn('OPEN', [[0, 0], [900, 0]], 40, '#000');
+    expect(drawn.filter((d) => d.startsWith('fillText')).map((d) => d[9])).toEqual(['O', 'P', 'E', 'N']);
+    // Letters and figures never fall back to a font's outline, which would be dotted twice over.
+    drawn.length = 0; for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') expect(parts.tracing(c, 0, 0, 700, 100)).toBeGreaterThan(1);
+    expect(drawn.some((d) => d.startsWith('strokeText') || d.startsWith('fillText'))).toBe(false);
+    parts.tracing('é', 0, 0, 700, 100); expect(drawn.some((d) => d.startsWith('strokeText(é'))).toBe(true);
+    expect(parts.tracing('Aa', 0, 0, 700, 100, { times: 3 })).toBe(3); expect(parts.tracing('a very long line of words', 0, 0, 300, 100)).toBe(1);
+  });
+});

@@ -204,7 +204,7 @@ ${show(GENERATOR)}
 | Natural | \`drawSunsetScene\`, \`drawWaves\`, \`drawPeaks\` |
 | Bold | \`drawSunburst\`, \`drawHalftone\`, \`drawTruchet\` |
 
-Pages that must be exactly right, and that a generator gets right every time: \`drawMaze\`, \`drawWordSearch\`, \`drawTracingSheet\`.
+Pages that must be exactly right, and that a generator gets right every time: \`drawMaze\`, \`drawWordSearch\`, \`drawTracingSheet\`. In a drawing, the functions \`maze\`, \`wordSearch\` and \`tracing\` do the same: \`pinepaper_draw\` with \`find: "maze"\` tells how.
 
 The page is dark unless you give \`bgColor\`. Most of what a generator paints cannot be picked and changed afterwards. To change it, run it again with other \`params\`. For a pattern of your own, draw it with \`pinepaper_draw\`.
 
