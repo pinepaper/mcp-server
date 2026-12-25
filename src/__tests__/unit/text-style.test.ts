@@ -42,7 +42,7 @@ describe('generateTextStyle codegen', () => {
       action: 'apply_style', itemId: 't1', styleKey: 'arcade', fontFamily: 'suggested', variant: 2,
     }));
     expect(c).toContain('.open("t1", ');
-    expect(c).toContain('app.applyTextStyle(__at.ref, "arcade"');
+    expect(c).toContain('(__at.ref, __was, "arcade"');
     expect(c).toContain('"fontFamily":"suggested"');
     expect(c).toContain('"variant":2');
     // r.id IS the caller's id (the group adopts it) — the result must carry it

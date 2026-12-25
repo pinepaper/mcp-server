@@ -292,10 +292,12 @@ describe('what is drawn from an item', () => {
     expect(await app.modify('ball', { content: 'Moon' })).toMatchObject({ success: false, error: 'this item has no words to change' });
   });
   it('a photo cut a second time is cut whole, from the original', () => {
-    const app = paints(); app.shatterImage = (ref: Any, o: Any) => { const it = app.getItemById(ref) ?? ref; app.cut = [it, o.keepSource]; const made = new Item('Group', it.position.x, it.position.y, 90, 60); made.parent = app.page; app.page.children.push(made); app.itemRegistry.register(made, 'shatter'); if (o.keepSource) it.visible = false; else it.remove(); return { ok: true, id: made.data.id, groupId: made.data.id, tiles: [], rows: 1, cols: 1 }; };
+    const app = paints(); app.shatterImage = (ref: Any, o: Any) => { const it = app.getItemById(ref) ?? ref; app.cut = [it, o.keepSource]; const made = new Item('Group', it.position.x, it.position.y, 90, 60); made.parent = app.page; app.page.children.push(made); app.itemRegistry.register(made, 'shatter'); const piece = new Item('Raster', 1, 1, 9, 9); piece.parent = made; made.children = [piece]; app.itemRegistry.register(piece, 'piece'); (app.pieces ??= []).push(piece.data.id); if (o.keepSource) it.visible = false; else it.remove(); return { ok: true, id: made.data.id, groupId: made.data.id, tiles: [], rows: 1, cols: 1 }; };
     const photo = app.add(new Item('Raster', 300, 200, 90, 60), { name: 'photo' });
     for (const pieces of [12, 4]) expect(app.run(g.generateShatterImage({ itemId: 'photo', pieces }))).toMatchObject({ success: true });
     expect(app.cut).toEqual([photo, true]);
+    // The pieces of the first cut are gone, by their ids too.
+    expect(app.pieces.map((id: string) => !!app.getItemById(id))).toEqual([false, true]);
     expect(shown(app)).toEqual([app.getItemById('photo')]); expect(app.getItemById('photo').data.id).toBe('item_1');
   });
   it('behind a mask is drawn there, and the mask stays the item', async () => {

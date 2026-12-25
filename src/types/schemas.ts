@@ -5188,7 +5188,7 @@ export const TextStyleInputSchema = z.object({
   collageOptions: z.record(z.string(), z.unknown()).optional().describe('to_collage: style, palette and the rest, same vocabulary as pinepaper_create_letter_collage.'),
   itemId: z.string().optional().describe('Text item id — apply_style / set_font_axes.'),
   styleKey: z.string().optional().describe("apply_style: style name from list_styles (e.g. 'stacked', 'arcade' — the pixel/arcade styles suggest their own face)."),
-  palette: z.union([z.string(), z.array(z.string())]).optional().describe('apply_style: a named colourway or an explicit color array.'),
+  palette: z.union([z.string(), z.array(z.string())]).optional().describe('apply_style: a palette by name, or four colours: main, second, dark, light; or one or two, for the plate and the letters on it.'),
   variant: z.number().optional().describe('apply_style: variation index within the style.'),
   content: z.string().optional().describe('apply_style: replace the text content while styling.'),
   fontFamily: z.string().optional().describe("apply_style: font override. 'suggested' opts into the face the style was designed around (arcade wants a pixel face) — never automatic."),

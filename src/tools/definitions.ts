@@ -710,6 +710,7 @@ MODIFIABLE PROPERTIES:
 - content: Text content
 - opacity: Transparency (0-1)
 - rotation: Rotation in degrees
+- width, height: a photo given one of them keeps its proportions; both together stretch it. A shape with a label keeps its letters and round corners in form
 - skewX / skewY: shear in degrees about the item's centre; matrix: [a, b, c, d, tx, ty] affine. For mockups (a box face, a screen at an angle). APPLIED to the current shape, so calling again compounds — the result's affine says so.
 - scale / scaleX / scaleY: an ABSOLUTE scale factor (1 = the item unscaled). It replaces any earlier scale, including the fit an imported image was given by maxWidth / maxHeight; a keyframed scale is different, it multiplies the scale the item already has
 - shadowColor: Shadow color
@@ -2441,9 +2442,9 @@ ACTIONS:
 - set_font_axes: { itemId, axes: { weight?, width?, slant? } } — STANDARD variable-font axes only (Canvas 2D has no font-variation-settings, so custom foundry axes are unreachable — platform limit, stated, not silent). Returns {applied, rejected}: CHECK rejected — an axis silently ignored is the failure this surface exists to prevent. All three are ordinary animatable properties: keyframe fontWeight and type breathes between weights.
 - list_styles: {} — styles + palettes + axes, for pickers. Call this first; styleKey strings come from here.
 - list: {} — the same as list_styles.
-- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? (dark on a light page, white on a dark one), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 125 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused. It writes a to z with their accents, ß æ œ ø ł đ ð ħ ı, digits and the signs of a keyboard; a text with any other letter is refused, with the letters named.
+- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? (dark on a light page, white on a dark one), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 200 to 240 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused. It writes a to z with their accents, ß æ œ ø ł đ ð ħ ı, digits and the signs of a keyboard; a text with any other letter is refused, with the letters named.
 - wrap: { itemId, maxWidth } — breaks a text item into lines no wider than maxWidth (canvas units). unwrap: { itemId } — restores the single line; wrap is not destructive.
-- to_collage: { itemId, text?, collageOptions? } — rebuilds a text item as a letter collage (same vocabulary as pinepaper_create_letter_collage), under its name and at its size; text defaults to the item's content.
+- to_collage: { itemId, text?, collageOptions? } — rebuilds a text item as a letter collage (same vocabulary as pinepaper_create_letter_collage), under its name, with its turn and at its size. The cards stand wider than the letters did: a row that would run off the page is made smaller, and the reply says the size (collageOptions.fontSize sets your own). text defaults to the item's content.
 
 OVER PHOTOGRAPHS, PASS A PALETTE — NEVER THE DEFAULT. Measured on a real
 render of captions over photographs: highlighter, sticker, caption and badge
@@ -2471,7 +2472,7 @@ EXAMPLE: { action: 'apply_style', itemId: 'title_1', styleKey: 'arcade', fontFam
         styleKey: { type: 'string', description: 'apply_style: style name from list_styles.' },
         palette: {
           anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
-          description: 'apply_style: named colourway (string) or explicit color array.',
+          description: 'apply_style: a palette by name (list_styles), or four colours in this order: main, second (the plate of sticker and highlighter), dark, light. Or one or two: the first for the plate (for the letters, where the style has none), the second for the letters on it (or what lines them).',
         },
         variant: { type: 'number', description: 'apply_style: variation index within the style.' },
         content: { type: 'string', description: 'apply_style: replace the text while styling.' },
@@ -10799,7 +10800,7 @@ ACTIONS:
   {
     name: 'pinepaper_captions',
     annotations: { title: 'Kinetic Captions', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId (or the track\'s name). placement.mode: auto-avoid, top-safe, bottom-safe, chest-line, shoulder-callout, diagram-docked.',
+    description: 'Create, import (SRT/VTT), transcribe, style, place, list, remove, or export kinetic speech-synced caption tracks. Actions: create (segments), from_script (script, aligned offline), import_srt (srt), import_vtt (vtt), transcribe (sourceMediaId), update_style (stylePreset, which brings its own background, backgroundMode, palette), update_placement (placement), update_segment (segments), list, remove, export_srt (itemId, or the newest track). The update actions and remove take itemId (or the track\'s name). placement.mode: auto-avoid, top-safe, bottom-safe, chest-line, shoulder-callout, diagram-docked.',
     inputSchema: {
       type: 'object',
       properties: {

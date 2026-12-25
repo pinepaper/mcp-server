@@ -16,10 +16,11 @@ import { EFFECT_PARAM_KEYS, EMITTER_SPEC_KEYS } from '../tools/engine-lists.js';
 import { noLoopMessage, unknownLoops } from '../ontology/hints.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
-import { FORGET_KEPT_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
+import { FORGET_KEPT_JS, GOES_ON_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
 import { HANDWRITING_LETTERS_JS } from '../tools/handwriting.js';
-import { HAND_WOBBLE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
-import { AT_REST_JS, BEND_JS } from '../tools/at-rest.js';
+import { HAND_WOBBLE_JS, STYLE_IN_PLACE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
+import { AT_REST_JS, BEND_JS, KEEP_MIRROR_JS } from '../tools/at-rest.js';
+import { parseCssColor, relativeLuminance } from '../utils/a11y.js';
 import { BEHIND_MASK_JS, ORIGINAL_JS, KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, MASK_OFF_JS, PUT_MASK_JS } from '../tools/masked-keys.js';
 import { FIGURE_ACTS, figureActJs } from '../character/figure-acts.js';
 import { CONFIG_KEY_SOURCES, NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -2190,6 +2191,59 @@ const KEEP_WORDS_JS = `(function(it, keys) {
 })`;
 
 /**
+ * Page code `(item, { width, height }) => { with, after }`, around a new width or height. A photo given one of the two takes the other in
+ * proportion (`with`): squashed photos are never what a width alone meant. A labelled shape is stretched by the studio as one picture, its letters
+ * and its round corners with it: `after` gives them back their form. They grow with the shape when it grows both ways.
+ */
+const NEW_SIZE_JS = `(function(it, want) {
+  const none = { with: {}, after: function() {} }, one = typeof want.width === 'number' ? (want.height === undefined ? 'height' : null) : typeof want.height === 'number' && want.width === undefined ? 'width' : null;
+  if (!it) return none;
+  const d = it.data || {}, abs = function(v) { return Math.abs(Number(v)) || 1; }, across = function(i, b) { const s = i.applyMatrix === false && i.scaling ? i.scaling : { x: 1, y: 1 }; return { w: b.width * abs(s.x), h: b.height * abs(s.y) }; };
+  // At rest a mask stands open, and its item is not clipped.
+  const seen = it.className === 'Raster' ? it : d.masked ? Array.from(it.children || []).filter(function(c) { return c && !c.clipMask && c.visible !== false; })[0] : null;
+  if (one && seen && seen.className === 'Raster') {
+    const was = across(it, it.className === 'Raster' || it.applyMatrix === false ? it.internalBounds || it.bounds : it.bounds);
+    if (!(was.w > 0) || !(was.h > 0)) return none;
+    return { with: one === 'height' ? { height: want.width * was.h / was.w } : { width: want.height * was.w / was.h }, after: none.after };
+  }
+  if (!d.hasLabel || it.className !== 'Group') return none;
+  const kids = Array.from(it.children || []), kid = function(test) { return kids.filter(function(c) { return c && !c.clipMask && test(c.data || {}, c); })[0]; };
+  const words = d.labelItem || kid(function(k) { return k.isLabel; }), plate = d.labelBackground || kid(function(k) { return k.isLabelBackground; }), shape = d.shapeItem || kid(function(k, c) { return c !== words && c !== plate; });
+  if (!words || !shape || !shape.bounds) return none;
+  const K = 0.5522847498, len = function(p, q) { return Math.hypot(p.x - q.x, p.y - q.y); }, own = shape.data || (shape.data = {}), slant = (Number(own._bakedRotation) || 0) + (Number(shape.rotation) || 0);
+  // One made turned has its turn in the shape, under words that lie level: it is stretched along its own sides, and not the group.
+  const inner = Math.abs(slant % 180) > .01 && typeof app._applyChangesToItem === 'function', g = across(it, { width: 1, height: 1 });
+  // Measured upright: a turn drawn into the points is taken out for as long as it takes.
+  const turn = it.applyMatrix === false || inner ? 0 : Number(d._bakedRotation) || 0;
+  const upright = function(work) { const c = it.bounds.center; if (turn) it.rotate(-turn, c); try { return work(); } finally { if (turn) it.rotate(turn, c); } };
+  const box = function() {
+    const f = across(it, { width: 1, height: 1 }), o = across(shape, { width: 1, height: 1 }), fw = f.w * o.w, fh = f.h * o.h, q = shape.className === 'Path' && shape.segments && shape.segments.length === 8 ? shape.segments : null;
+    if (q) {
+      const long = function(h) { return Math.hypot(h.x, h.y) / K; }, rx = Math.max(long(q[0].handleIn), long(q[0].handleOut)), ry = Math.max(long(q[1].handleIn), long(q[1].handleOut));
+      const w = len(q[3].point, q[4].point) + 2 * rx, h = len(q[1].point, q[2].point) + 2 * ry;
+      if (rx > .01 && ry > .01 && w > 0 && h > 0) return { w: w * fw, h: h * fh, r: Math.min(rx * fw, ry * fh) };
+    }
+    if (inner) { const was = shape.data._bakedRotation, c = shape.bounds.center, by = Number(was) || 0; if (by) shape.rotate(-by, c); const b = shape.applyMatrix === false ? shape.internalBounds : shape.bounds, r = { w: b.width * fw, h: b.height * fh }; if (by) shape.rotate(by, c); return r; }
+    return { w: shape.bounds.width * f.w, h: shape.bounds.height * f.h };
+  };
+  const was = upright(box), c0 = shape.bounds.center, at = words.bounds, inside = at && at.width > 0 && Math.abs(at.center.x - c0.x) < shape.bounds.width / 2 && Math.abs(at.center.y - c0.y) < shape.bounds.height / 2;
+  const text = inside ? across(it, at) : null;
+  if (!(was.w > 0) || !(was.h > 0)) return none;
+  return { with: inner ? { width: undefined, height: undefined } : {}, after: function() { upright(() => {
+    if (inner) { const to = {}; if (want.width !== undefined) to.width = want.width / g.w; if (want.height !== undefined) to.height = want.height / g.h; app._applyChangesToItem(shape, to); }
+    const now = box(), kx = now.w / was.w, ky = now.h / was.h, k = Math.min(kx, ky), even = Math.abs(kx / ky - 1) < 1e-3;
+    if (!(k > 0) || (even && !inner)) return;
+    // Words shrink only as far as a smaller shape asks of them.
+    const fit = text ? Math.min(1, now.w * .88 / text.w, now.h * .88 / text.h) : 1, size = even || k >= 1 ? k : Math.max(k, fit), c = words.bounds.center.clone();
+    [words, plate].forEach(function(i) { if (i) i.scale(inner ? size : size / kx, inner ? size : size / ky, c); });
+    if (!was.r || even) return;
+    const before = [own.targetWidth, own.targetHeight, own.cornerRadius];
+    own.targetWidth = now.w; own.targetHeight = now.h;
+    if ((${reshapeOutline.toString()})(shape, 'rectangle', { cornerRadius: was.r * Math.max(1, k) }).refused.length) { own.targetWidth = before[0]; own.targetHeight = before[1]; own.cornerRadius = before[2]; }
+  }); } };
+})`;
+
+/**
  * Page code `(ref)`: the id a change goes to, or an error. A name held by several items is refused, not resolved: getItemById
  * answers the first holder, so a change by name would go to whichever came first.
  */
@@ -2206,7 +2260,7 @@ const ONE_NAMED_JS = `(function(ref) {
  */
 function shareShapeCode(code: string): string {
   return ([['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS], ['__ppWords', KEEP_WORDS_JS], ['__ppKeyed', KEYED_SAID_JS], ['__ppOne', ONE_NAMED_JS],
-    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS]] as const).reduce((out, [name, piece]) => {
+    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS], ['__ppMirror', KEEP_MIRROR_JS], ['__ppNewSize', NEW_SIZE_JS]] as const).reduce((out, [name, piece]) => {
     const parts = out.split(piece);
     if (parts.length < 3) return out;
     const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
@@ -2384,6 +2438,24 @@ const LOAD_FACES_JS = `async function(texts) {
 }`;
 
 /**
+ * The four colours a title style is drawn from (main, second, dark, light), made of the one or two that were given. The studio takes three
+ * or more and dropped fewer without a word. The first is the plate of a style that has one, or its letters; the second lies on it, or lines them.
+ */
+export function titleColours(styleKey: string | undefined, palette: string | string[]): string | string[] {
+  if (!Array.isArray(palette) || palette.length < 1 || palette.length > 2) return palette;
+  const [a, b] = palette as [string, string?], dark = '#111827', light = '#ffffff', seen = parseCssColor(a), onFirst = (seen && relativeLuminance(seen) <= 0.3) || /black|dark|navy|midnight|maroon|indigo|purple|brown|blue|green|red$/i.test(a) ? light : dark;
+  const on = b ?? onFirst;
+  switch (styleKey) {
+    case 'sticker': case 'highlighter': return [a, a, on, light];
+    case 'badge': return [a, a, dark, on];
+    case 'caption': return [on, on, a, on];
+    case 'neon': case 'cutout': case 'chrome': return [a, a, dark, b ?? light];
+    case 'comic': case 'long-shadow': return [a, a, b ?? dark, light];
+    default: return [a, b ?? onFirst, dark, light];
+  }
+}
+
+/**
  * Load a font family before text is drawn with it, and say if it still is not there.
  *
  * `font list_available` names ~60 families, and drawing with one (Anton,
@@ -2401,16 +2473,18 @@ const LOAD_FACES_JS = `async function(texts) {
 export function emitEnsureFont(family: string, weight?: unknown): string {
   const primary = family.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
   const face = cssWeight(weight), weightNumber = /[1-9]00/.exec(face)![0];
-  const loads = face === '400' ? `'16px ' + ${jsLiteral(JSON.stringify(primary))}` : jsLiteral(`${face} 16px ${JSON.stringify(primary)}`);
+  // The studio asks after a family by its regular face, and warned of a fallback under a bold title that was right.
+  const plain = `'16px ' + ${jsLiteral(JSON.stringify(primary))}`;
+  const load = `await Promise.all([${face === '400' ? plain : `${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}, ${plain}`}].map((f) => document.fonts.load(f)));`;
   return `
 let __font = null;${face === '400' ? '' : `
 // The face the words are drawn in, not only the family: a bold title was measured in the regular one, and the bold came a moment later.
-try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}); } catch (_) { /* checked below */ }`}
+try { if (typeof document !== 'undefined' && document.fonts) ${load} } catch (_) { /* checked below */ }`}
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
   if (__v0 && __v0.available === false) {
     if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
-    try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${loads}); } catch (_) { /* reported below */ }
+    try { if (typeof document !== 'undefined' && document.fonts) ${load} } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
     // Not in the studio's own sheets (Monoton, a common neon face, is not):
@@ -2431,7 +2505,7 @@ if (typeof app.checkFont === 'function') {
         }`}; setTimeout(res, 5000);
         document.head.appendChild(l);
       });
-      try { if (document.fonts) await document.fonts.load(${loads}); } catch (_) { /* reported below */ }
+      try { if (document.fonts) ${load} } catch (_) { /* reported below */ }
       __v1 = app.checkFont(${jsLiteral(family)});
     }
     __font = (__v1 && __v1.available === true)
@@ -3288,8 +3362,12 @@ const __placed = (function(it) {
   }
 
   if (Object.keys(restProperties).length > 0) {
-    code += `
-_modified = app.modifyItem(${ID}, ${jsLiteral(restProperties, 2)}) !== false;
+    const sizes = ['scale', 'scaleX', 'scaleY'].some((k) => restProperties[k] !== undefined);
+    const stretches = restProperties.width !== undefined || restProperties.height !== undefined;
+    code += `${sizes ? `
+const __mirror = ${KEEP_MIRROR_JS}(app.getItemById && app.getItemById(${ID}));` : ''}${stretches ? `
+const __size = ${NEW_SIZE_JS}(app.getItemById && app.getItemById(${ID}), ${jsLiteral({ width: restProperties.width, height: restProperties.height })});` : ''}
+_modified = app.modifyItem(${ID}, ${stretches ? `Object.assign(${jsLiteral(restProperties, 2)}, __size.with)` : jsLiteral(restProperties, 2)}) !== false;${sizes ? '\n__mirror();' : ''}${stretches ? '\nif (_modified) __size.after();' : ''}
 if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — nothing was modified' }; }${reshapes ? '\nconst __centre = __placed();' : ''}`;
   } else {
     code += `
@@ -3536,11 +3614,21 @@ return { success: true, itemId: ${ID}${reshapes ? ', ...(__centre || {})' : ''}$
   return `(function() {\n${code.trim()}\n})();`;
 }
 
-/** Page code, read before a step of the history: a function that names the items it left unbent. The studio builds the page anew and forgets the bends. */
+/** Page code, read before a step of the history: a function that names what stands still or straight after it. The studio builds the page anew and forgets what moved or bent an item. */
 const BENDS_LOST_JS = `(function() {
-  const dp = app._initialized && app._initialized.has('deformPresets') ? app.deformPresets : null, was = [];
-  if (dp && dp._active) dp._active.forEach(function(st) { const it = st.item; if (it && (!it.isInserted || it.isInserted())) was.push([it, it.name || (it.data || {}).name || (it.data || {}).id || 'an item behind a mask']); });
-  return function() { const gone = was.filter(function(w) { return !w[0].isInserted || !w[0].isInserted(); }).map(function(w) { return w[1]; }); return gone.length ? { warning: 'A step of the history takes every bend off: ' + gone.join(', ') + ' stood bent before it. Bend again with pinepaper_deform what is to go on.' } : {}; };
+  const goes = ${GOES_ON_JS}, has = function(n) { return !!(app._initialized && app._initialized.has(n)); }, w = typeof window !== 'undefined' ? window : {}, bent = [], moved = [];
+  const named = function(it) { return it.name || (it.data || {}).name || (it.data || {}).id || 'an item behind a mask'; };
+  const dp = has('deformPresets') ? app.deformPresets : null, pw = has('physicsWorld') ? app.physicsWorld : null;
+  if (dp && dp._active) dp._active.forEach(function(st) { if (st.item && goes.on(st.item)) bent.push([st.item, named(st.item)]); });
+  if (pw && pw._bodies) pw._bodies.forEach(function(b) { if (b && b.item && goes.on(b.item)) moved.push([b.item, named(b.item) + ' (pinepaper_physics)']); });
+  (Array.isArray(w.__ppMotions) ? w.__ppMotions : []).forEach(function(m) { if (m && m.group && goes.on(m.group)) moved.push([m.group, m.ids.map(function(i) { const it = app.getItemById && app.getItemById(i); return it ? named(it) : i; }).join(', ') + ' (pinepaper_motion)']); });
+  (Array.isArray(w.__ppKept) ? w.__ppKept : []).forEach(function(c) { if (c.stands && goes.on(c.stands)) moved.push([c.stands, 'the waving grid (pinepaper_create_grid)']); });
+  return function() {
+    const lost = function(list) { return list.filter(function(x) { return !goes.on(x[0]); }).map(function(x) { return x[1]; }); }, a = lost(bent), b = lost(moved), said = [];
+    if (a.length) said.push('A step of the history takes every bend off: ' + a.join(', ') + ' stood bent before it. Bend again with pinepaper_deform what is to go on.');
+    if (b.length) said.push('It also stops what falls or sways by a call: ' + b.slice(0, 6).join(', ') + (b.length > 6 ? ' and ' + (b.length - 6) + ' more' : '') + ' stand still from here on. Give that call again.');
+    return said.length ? { warning: said.join(' ') } : {};
+  };
 })()`;
 
 /** What an item is drawn from. On one that is painted, styled, bent or behind a mask these are changed where they are, and it is drawn again. */
@@ -7968,9 +8056,31 @@ ${asReturningBody(code)}
   const tracks = ${CAPTION_TRACKS_JS};
   const idOf = function(g) { return g.data.id; };
   const fonts = ${CAPTION_FONTS_JS};
+  // Five words in a line are made for a wide page: on a phone page, or with long words, they ran off both sides. There a line has fewer
+  // words, and where one word is still too wide the letters are smaller. A track that fits is left as it is.
+  let tooWide = '';
+  const fit = async function(g) {
+    const page = app.canvasSize || {}, held = app._onFrameCallbacks && app._onFrameCallbacks.get('pp-caption-' + g.data.id), spec = function() { return g.data.captionTrackSpec || {}; };
+    if (!(page.width > 0) || page.unbounded || !held || !held.originalFn) return;
+    // How much of the page the widest line of these segments takes, both sides counted from the middle.
+    const over = function(list) { return list.map(function(line) {
+      held.originalFn({ sceneTime: (line.start + line.end) / 2 });
+      const b = g.visible !== false && g.bounds;
+      return [line, b && b.width > 0 ? Math.max(b.width, page.width - 2 * b.x, 2 * (b.x + b.width) - page.width) / page.width : 0];
+    }).filter(function(o) { return o[1] > .97; }); };
+    const type = function(ty) { return app.captions.update(g, { typography: ty }); };
+    let bad = over(spec().segments || []);
+    if (bad.length) {
+      const lines = function(o) { return o[0]; }, size = Number((spec().typography || {}).fontSizeRatio) || .046;
+      for (const n of [4, 3, 2]) { if (!bad.length || n >= (Number((spec().typography || {}).maxWordsPerLine) || 5)) continue; await type({ maxWordsPerLine: n }); bad = over(bad.map(lines)); }
+      for (const k of [.85, .7, .55]) { if (!bad.length) break; await type({ fontSizeRatio: size * k }); bad = over(bad.map(lines)); }
+    }
+    held.originalFn({ sceneTime: app.playbackTime || 0 });
+    if (bad.length) tooWide = 'wider than the page, so its ends are cut off: ' + bad.slice(0, 3).map(function(o) { return JSON.stringify(String(o[0].text || '').slice(0, 60)); }).join(', ') + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') + '. Give these words in shorter segments.';
+  };
   // Made, then drawn again in its own font.
   const made = async function(res) {
-    if (res && res.group) { await fonts(res.spec); await app.captions.update(res.group, {}); }
+    if (res && res.group) { await fonts(res.spec); await app.captions.update(res.group, {}); await fit(res.group); }
     return res;
   };
   // What was asked and what the track holds: a name the studio does not know falls back to its default.
@@ -7998,7 +8108,7 @@ ${asReturningBody(code)}
       : 'on its paper strip the look editorial-paper keeps its own colours. With backgroundMode none, offset-badge, highlighter-swipe or adaptive-glass, or in any other look, the words have yours.');
   };
   const kept = function(spec, g) {
-    const off = [], said = [notSeen(g)].filter(Boolean);
+    const off = [], said = [notSeen(g), tooWide].filter(Boolean);
     if (!spec) return {};
     ['stylePreset', 'backgroundMode'].forEach(function(k) { if (a[k] && spec[k] !== a[k]) off.push(k + ' ' + JSON.stringify(a[k]) + ' (the track has ' + JSON.stringify(spec[k]) + ')'); });
     if (a.placement && a.placement.mode && (spec.placement || {}).mode !== a.placement.mode) off.push('placement.mode ' + JSON.stringify(a.placement.mode) + ' (the track has ' + JSON.stringify((spec.placement || {}).mode) + ')');
@@ -8049,11 +8159,13 @@ ${asReturningBody(code)}
     const target = a.itemId ? track() : null;
     // Of colours of one's own, those that are not given stay as the track has them.
     const palette = a.palette && typeof a.palette === 'object' && target ? Object.assign({}, (target.data.captionTrackSpec || {}).palette, a.palette) : a.palette;
+    // Another look brings its own ground with it: with the one of the look before it only the typeface changed.
+    const other = target && a.stylePreset && a.stylePreset !== (target.data.captionTrackSpec || {}).stylePreset;
     const patch = action === 'update_style'
-      ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, palette ? { palette } : {})
+      ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, other ? { backgroundMode: undefined } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, palette ? { palette } : {})
       : (action === 'update_placement' ? { placement: a.placement } : { segments: a.segments });
     let updated = target && await app.captions.update(target, patch);
-    if (updated) { await fonts(updated); updated = await app.captions.update(target, {}); }
+    if (updated) { await fonts(updated); await app.captions.update(target, {}); await fit(target); updated = target.data.captionTrackSpec; }
     if (!updated) return ${missing};
     return { success: true, action, itemId: idOf(target), ...kept(updated, target) };
   }
@@ -19658,7 +19770,7 @@ ${guard}
     switch (input.action) {
       case 'apply_style': {
         const opts = S({
-          ...(input.palette !== undefined ? { palette: input.palette } : {}),
+          ...(input.palette !== undefined ? { palette: titleColours(input.styleKey, input.palette) } : {}),
           ...(input.variant !== undefined ? { variant: input.variant } : {}),
           ...(input.content !== undefined ? { content: input.content } : {}),
           ...(input.fontFamily !== undefined ? { fontFamily: input.fontFamily } : {}),
@@ -19678,22 +19790,18 @@ ${guard}
   // The words of a bent title wait, whole, behind their outlines: the style is given to them.
   const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)}, { as: 'style', again: ['outlines'], takes: true });
   let r = null, __took = {};
-  // The studio sets the new words with their baseline on the middle of the old ones, a third of a line too high.
   const __words = function(it) { const all = it && it.className === 'Group' ? Array.from(it.children || []).filter(function(c) { return c.className === 'PointText'; }) : it ? [it] : []; return all[all.length - 1]; };
-  const __middle = function(it) { const w = __words(it), c = w && w.bounds && w.bounds.center; return c ? { x: c.x, y: c.y } : null; };
-  const __was = __at.item, __mid = __middle(__was), __said = __was && typeof __was.content === 'string' ? __was.content : (__was && __was.data && __was.data.textStyle && __was.data.textStyle.content) || '';
+  const __was = __at.item, __said = __was && typeof __was.content === 'string' ? __was.content : (__was && __was.data && __was.data.textStyle && __was.data.textStyle.content) || '';
   let __caps = false;
   try {
-    r = app.applyTextStyle(__at.ref, ${S(input.styleKey)}, ${opts});
-    const __e = r && r.ok && app.itemRegistry && app.itemRegistry.get(r.id), __now = __e && __e.item, __new = __middle(__now);
-    if (__mid && __new && __now.translate) __now.translate([__mid.x - __new.x, __mid.y - __new.y]);
-    // A later style reads where the words are from this record.
-    const __st = __now && __now.data && __now.data.textStyle;
-    if (__mid && __st && __st.rendered && __new) { __st.rendered.cx += __mid.x - __new.x; __st.rendered.cy += __mid.y - __new.y; __st.point = { x: __mid.x, y: __mid.y }; }
+    r = ${STYLE_IN_PLACE_JS}(__at.ref, __was, ${S(input.styleKey)}, ${opts});
+    const __e = r && r.ok && app.itemRegistry && app.itemRegistry.get(r.id), __now = __e && __e.item;
     const __w = __words(__now), __asked = ${S(input.content ?? null)} || __said;
     __caps = !!(__w && __asked && __w.content !== __asked && __w.content === __asked.toUpperCase());
   } finally { __took = __at.close(r && r.ok && r.id, 'the style'); }
   const __notes = [];
+  const __colours = ${S(input.palette ?? null)}, __known = typeof __colours === 'string' && typeof app.listTextPalettes === 'function' ? (app.listTextPalettes() || []).map(function(p) { return (p && (p.key || p.name)) || p; }) : [];
+  if (__known.length && __known.indexOf(__colours) === -1) __notes.push('There is no palette ' + JSON.stringify(__colours) + ', and the title has the first one: the names are ' + __known.join(', ') + ', or give four colours.');
   if (__caps) __notes.push('This style writes in capitals, so the words are not spelled as given. sticker, highlighter, cutout, caption and gradient keep the letters.');
   if (__took.warning) __notes.push(__took.warning);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'style failed' }; }
@@ -19823,14 +19931,36 @@ ${guard}
   const __name = item.name || (item.data && item.data.name);
   const __o = ${S(input.collageOptions ?? {})};
   if (__o.style === 'image') return { success: false, error: 'letters filled with a picture are made with pinepaper_create_letter_collage { style: "image", imageItemId }. The text was left as it is.' };
+  const __words = ${S(input.text ?? null)} || item.content, __page = app.canvasSize || {}, __asked = __o.fontSize !== undefined, __notes = [];
+  // Read, and taken over, as it is without its keys and loops: a turn of this moment is not its own.
+  const __back = ${AT_REST_JS}(item, ['rotation']), __turn = typeof app.authoredRotation === 'function' ? app.authoredRotation(item) : item.rotation || 0;
   // As large as the words it takes the place of, not the 48 px of a new one.
-  if (__o.fontSize === undefined && item.fontSize) __o.fontSize = Math.round(item.fontSize * Math.abs((item.scaling && item.scaling.y) || 1));
+  if (!__asked && item.fontSize) __o.fontSize = Math.round(item.fontSize * Math.abs((item.scaling && item.scaling.y) || 1));
   if (__o.style === 'gradient' && !__o.gradientPalette) __o.gradientPalette = 'rainbow';
-  const r = app.convertTextToCollage(item, ${S(input.text ?? null)} || item.content, __o);
-  if (!r) { return { success: false, error: 'the collage system is unavailable in this build, so the text was left as it was' }; }
+  // Its cards stand wider than the letters did, and a row as large as the words ran off the page: it is made once to be measured.
+  if (!__asked && __page.width > 0 && !__page.unbounded && app.letterCollage && typeof app.letterCollage.create === 'function') {
+    const __try = app.letterCollage.create(__words, Object.assign({}, __o)), __tg = __try && __try.group;
+    if (__tg) {
+      __tg.rotate(__turn);
+      const __k = Math.min(__page.width * .92 / __tg.bounds.width, __page.height * .92 / __tg.bounds.height);
+      ((__try.letters || []).concat(__tg)).forEach(function(g) { [(g.data || {}).registryId, (g.data || {}).id].forEach(function(i) { if (i) app.itemRegistry.unregister(i); }); });
+      if (app.letterCollage.collages && (__tg.data || {}).groupId) app.letterCollage.collages.delete(__tg.data.groupId);
+      __tg.remove();
+      if (__k < 1) {
+        const __size = Math.max(4, Math.floor(__o.fontSize * __k));
+        __notes.push('A collage is wider than its words: at ' + __o.fontSize + ' px the row would run off the page, so its fontSize is ' + __size + '. collageOptions.fontSize sets another.');
+        __o.fontSize = __size;
+      }
+    }
+  }
+  const r = app.convertTextToCollage(item, __words, __o);
+  if (!r) { __back(); return { success: false, error: 'the collage system is unavailable in this build, so the text was left as it was' }; }
   // A summary, not the collage's Paper group (that would be a raw dump).
   ${REG_ID_JS}
   const __g = (r && (r.group || r.item)) || (r && typeof r.className === 'string' ? r : null);
+  if (__g && Math.abs(__turn) > .01) app._applyChangesToItem(__g, { rotation: __turn });
+  const __b = __g && __g.bounds;
+  if (__b && __page.width > 0 && !__page.unbounded && (__b.x < -1 || __b.x + __b.width > __page.width + 1)) __notes.push('The row runs past the ' + (__b.x >= -1 ? 'right edge' : __b.x + __b.width > __page.width + 1 ? 'left and the right edge' : 'left edge') + ' of the page: move it in, or make it smaller.');
   // The collage goes on under the name of the text; the studio calls it by its style and its words.
   if (__name && __g) {
     __g.name = __name; if (__g.data) __g.data.name = __name;
@@ -19838,7 +19968,7 @@ ${guard}
     if (__e) __e.properties = Object.assign({}, __e.properties, { name: __name });
   }
   return { success: true, itemId: __g ? __ppRegId(__g) : null, letters: __g && __g.children ? __g.children.length : undefined,
-    bounds: __g && __g.bounds ? { x: __g.bounds.x, y: __g.bounds.y, width: __g.bounds.width, height: __g.bounds.height } : undefined };
+    bounds: __b ? { x: __b.x, y: __b.y, width: __b.width, height: __b.height } : undefined, ...(__notes.length ? { warning: __notes.join(' ') } : {}) };
 })();`.trim();
     }
   }

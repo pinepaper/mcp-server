@@ -65,6 +65,18 @@ export function madeBy(tool: string, result: Record<string, unknown>): string | 
   return typeof id === 'string' ? id : undefined;
 }
 
+/**
+ * Page code, as functions: which of the things that move by a call still do. A step of the history builds the page anew, and what fell, swayed
+ * or was bent stands still from then on; the call that made it was still in the list, and an opened file moved again.
+ */
+export const GOES_ON_JS = `({
+  on: function(it) { return !!it && (typeof it.isInserted !== 'function' || it.isInserted()); },
+  bend: function(st) { return !st.item || this.on(st.item); },
+  motion: function(m) { return !!m && (!m.group || this.on(m.group)); },
+  body: function(id) { const pw = app._initialized && app._initialized.has('physicsWorld') ? app.physicsWorld : null, b = pw && pw._bodies && pw._bodies.get(id); return !b || !b.item || this.on(b.item); },
+  call: function(c) { return !c.stands || this.on(c.stands); }
+})`;
+
 /** Page code that remembers a call. */
 export function rememberCallJs(tool: string, args: Args, made?: string): string {
   const rule = RULES[tool]!;
@@ -82,7 +94,9 @@ ${rule.kind === 'map' && made ? `
   // Without a word a map is drawn in the style of the one before it, and the file is opened where there was none, or another.
   const style = app.mapSystem && app.mapSystem._currentStyle;
   if (style && call.args && !(call.args.options && call.args.options.style)) call.args.options = Object.assign({}, call.args.options, { style: style });` : ''}
-  kept.push(call);
+${rule.kind === 'grid' && made ? `  // Not written into the file, only asked whether it is still on the page.
+  Object.defineProperty(call, 'stands', { value: app.getItemById(call.made), enumerable: false });
+` : ''}  kept.push(call);
   window.__ppKept = kept.slice(-${MOST_CALLS});
   return { ok: true };
 })();`;
@@ -97,7 +111,8 @@ export const FORGET_KEPT_JS = `if (typeof window !== 'undefined') { window.__ppK
  * when the file was opened; a morph was saved as a later shape.
  */
 export const REST_JS = `const __ppRest = function() {
-  const w = typeof window !== 'undefined' ? window : {};
+  const w = typeof window !== 'undefined' ? window : {}, goes = ${GOES_ON_JS};
+  if (Array.isArray(w.__ppMotions)) w.__ppMotions = w.__ppMotions.filter(function(m) { return goes.motion(m); });
   const motions = (Array.isArray(w.__ppMotions) ? w.__ppMotions : []).filter(function(m) { return m && m.group && m.group.parent; });
   motions.forEach(function(m) {
     try { if (typeof m.stop === 'function') m.stop(); } catch (_) { /* saved where it is */ }
@@ -141,8 +156,11 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
   const had = function(name) { return !!(app._initialized && app._initialized.has(name)); };
   const clean = function(o) { try { return JSON.parse(JSON.stringify(o, function(k, v) { return typeof v === 'function' || (k.charAt(0) === '_' && k !== '_director') ? undefined : v; })); } catch (_) { return {}; } };
   const there = function(id) { return !!(app.getItemById && app.getItemById(id)); };
-  const kept = {}, lost = [];
-  const all = Array.isArray(w.__ppKept) ? w.__ppKept : [], ms = had('mapSystem') ? app.mapSystem : null;
+  const idAt = function(ref) { const it = app.getItemById && app.getItemById(ref), d = (it && it.data) || {}; return d.registryId || d.id || ref; };
+  const kept = {}, lost = [], goes = ${GOES_ON_JS};
+  const falls = function(c) { return c.kind === 'physics' && c.args && c.args.action === 'add_body' && c.args.itemId; };
+  const list0 = Array.isArray(w.__ppKept) ? w.__ppKept : [], bodies = list0.filter(falls), idle = bodies.length > 0 && !bodies.some(function(c) { return there(c.args.itemId) && goes.body(idAt(c.args.itemId)); });
+  const all = list0.filter(function(c) { return goes.call(c) && !(c.kind === 'physics' && (idle || (falls(c) && !goes.body(idAt(c.args.itemId))))); }), ms = had('mapSystem') ? app.mapSystem : null;
   // After an undo the studio has the picture of a map, and no more: it is saved as that.
   const map = ms && ms.currentMap && ms.currentMap.projection && all.some(function(c) { return c.kind === 'map' && c.made && there(c.made); }) ? ms : null;
   const calls = all.filter(function(c) {
@@ -167,6 +185,7 @@ export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
   try {
     const active = had('deformPresets') && app.deformPresets && app.deformPresets._active, list = [];
     if (active && active.forEach) active.forEach(function(st, at) {
+      if (!goes.bend(st)) return;
       // What is bent behind a mask has no id of its own: it goes under the one of the masked item.
       const unit = typeof at === 'string' ? null : st.item && st.item.parent, id = unit ? (unit.data || {}).id : at;
       if (typeof id !== 'string' || !there(id) || (unit && !unit.data.masked)) return;
