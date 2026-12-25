@@ -33,6 +33,9 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
     return v;
   };
   const S = function (v) { try { return JSON.stringify(v, plain); } catch (e) { return ''; } };
+  // A subsystem is read only once something has made it: reading its getter would build it.
+  const had = function (name) { return !!(app._initialized && app._initialized.has(name)); };
+  const bent = had('deformPresets') && app.deformPresets && app.deformPresets._active && typeof app.deformPresets._active.has === 'function' ? app.deformPresets._active : null;
   try {
     const reg = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : null;
     if (reg) {
@@ -46,14 +49,24 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
         const style = {};
         ['fillColor', 'strokeColor', 'strokeWidth', 'opacity', 'fontSize', 'fontFamily', 'content', 'visible', 'blendMode',
           // Drawn by the item and settable, so a change to one of them is a change (a new dash pattern read as none).
-          'dashArray', 'dashOffset', 'strokeCap', 'strokeJoin', 'leading', 'letterSpacing', 'fontWeight', 'justification'].forEach(function (p) {
+          'dashArray', 'dashOffset', 'strokeCap', 'strokeJoin', 'leading', 'letterSpacing', 'fontWeight', 'justification', 'shadowColor', 'shadowBlur'].forEach(function (p) {
           if (!animated[p] && !(p === 'fillColor' && animated.color) && it[p] !== undefined) style[p] = plain(p, it[p]);
         });
         if (!moves && it.position) style.at = [Math.round(it.position.x), Math.round(it.position.y)];
         if (!moves && it.scaling) style.scale = [Math.round(it.scaling.x * 1000), Math.round(it.scaling.y * 1000)];
         if (!moves && typeof it.rotation === 'number') style.rot = Math.round(it.rotation * 100);
         // A slant or a mirror moves the outline and leaves position, scale and rotation alone; a reorder moves only the index.
-        if (!moves && !playing && Array.isArray(it.segments)) style.outline = it.segments.slice(0, 8).map(function (s) { return [Math.round(s.point.x * 10), Math.round(s.point.y * 10)]; });
+        // While the scene plays, an outline a relation or a deform is drawing moves by itself, and is left out.
+        const still = !moves && !(playing && ((d.associations && (d.associations.length || Object.keys(d.associations).length)) || (bent && bent.has(e.id || e.itemId))));
+        if (still && Array.isArray(it.segments)) style.outline = it.segments.slice(0, 8).map(function (s) { return [Math.round(s.point.x * 10), Math.round(s.point.y * 10)]; });
+        if (still && !Array.isArray(it.segments) && it.matrix && typeof it.matrix.a === 'number') style.turn = [it.matrix.a, it.matrix.b, it.matrix.c, it.matrix.d].map(function (n) { return Math.round(n * 1000); });
+        if (it.shadowOffset && it.shadowBlur && !animated.shadowOffset) style.shadowAt = [Math.round(it.shadowOffset.x), Math.round(it.shadowOffset.y)];
+        // The look a cutout style gave a picture is noted under a name of the studio's own.
+        if (d._cutoutStyle) style.cutout = d._cutoutStyle;
+        if (typeof it.closed === 'boolean') style.closed = it.closed;
+        // A clip's place, trim and speed are kept beside the item, not in its data.
+        const p = e.properties || {};
+        ['clipStartTime', 'inPoint', 'outPoint', 'timeRemap', 'playbackRate', 'rate', 'volume', 'muted', 'loop'].forEach(function (k) { if (p[k] !== undefined) style['clip.' + k] = p[k]; });
         if (typeof it.index === 'number') style.z = it.index;
         return (e.id || e.itemId) + '|' + (e.type || '') + '|' + S(d) + '|' + S(style);
       }).join('\\n');
@@ -100,6 +113,12 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
     if (!playing && v && v.center) o.view = Math.round(v.zoom * 1000) + '@' + Math.round(v.center.x) + ',' + Math.round(v.center.y);
   } catch (e) {}
   try { if (app.mapSystem && app.mapSystem.getRegionOverrideCount) o.mapColours = app.mapSystem.getRegionOverrideCount() + ':' + S(app.mapSystem._regionColorOverrides ? Array.from(app.mapSystem._regionColorOverrides.entries()) : null); } catch (e) {}
+  // Connectors, charts, countries that move and loose drawings hold their own state, on no item: each of them was made, and reported as
+  // "it did not happen".
+  try { const cm = had('diagramSystem') && app.diagramSystem.connectorManager; if (cm && typeof cm.serialize === 'function') o.connectors = S(cm.serialize()); } catch (e) {}
+  try { const ch = had('chartSystem') && app.chartSystem._charts; if (ch && typeof ch.forEach === 'function') { const cs = []; ch.forEach(function (c, id) { cs.push([id, c && c.type, c && c.renderConfig, c && c.options]); }); o.charts = S(cs); } } catch (e) {}
+  try { const ms = had('mapSystem') && app.mapSystem; if (ms) o.mapMotion = S([ms._regionAnimations && ms._regionAnimations.size !== undefined ? Array.from(ms._regionAnimations.entries()) : null, !!ms._globeMode, ms.currentMap && ms.currentMap.id]); } catch (e) {}
+  try { const g = app.patternGroup; if (!playing && g && g.children) o.drawings = String(g.children.length); } catch (e) {}
   try { if (app._initialized && app._initialized.has('synthSounds')) o.sounds = S(app.synthSounds.list().map(function (x) { return [x.id, x.startTime, x.duration]; })); } catch (e) {}
   return o;
 }`;

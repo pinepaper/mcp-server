@@ -117,6 +117,39 @@ describe('the fingerprint is authored state, not the live frame (first live swee
     expect(probe(effectAfterJs([]), s.app, win).changed).toEqual([]);
   });
 
+  it('connectors, charts, countries that move, a clip\'s speed, a mirrored or opened outline and a loose drawing are changes, also while the scene plays', () => {
+    const s = studio(); const win: Record<string, unknown> = {};
+    const lines: unknown[] = []; const charts = new Map<string, unknown>(); const moving = new Map<string, unknown>();
+    const p = (x: number, y: number) => ({ point: { x, y } });
+    const box = s.box as Record<string, any>; box.segments = [p(0, 0), p(10, 0), p(10, 10)]; box.closed = true;
+    const entry = { id: 'item_2', type: 'rectangle', item: box, properties: {} as Record<string, unknown> };
+    Object.assign(s.app, {
+      _initialized: new Set(['diagramSystem', 'chartSystem', 'mapSystem']), diagramSystem: { connectorManager: { serialize: () => lines } }, chartSystem: { _charts: charts },
+      mapSystem: { _regionAnimations: moving }, patternGroup: { children: [] as unknown[] }, itemRegistry: { getAll: () => [entry] },
+    });
+    const change = (does: () => void) => { probe(EFFECT_BEFORE_JS, s.app, win); does(); return probe(effectAfterJs([]), s.app, win).changed; };
+    expect(change(() => { lines.push({ id: 'c1', width: 2 }); })).toEqual(['connectors']);
+    expect(change(() => { charts.set('chart_1', { type: 'bar', renderConfig: { bars: [{ value: 1 }] } }); })).toEqual(['charts']);
+    expect(change(() => { charts.set('chart_1', { type: 'bar', renderConfig: { bars: [{ value: .5 }] } }); })).toEqual(['charts']);
+    expect(change(() => { moving.set('FRA', [{ time: 0 }]); })).toEqual(['mapMotion']);
+    expect(change(() => { entry.properties.timeRemap = [{ time: 0, value: 0 }]; })).toEqual(['items']);
+    expect(change(() => { box.segments = [p(10, 0), p(0, 0), p(0, 10)]; })).toEqual(['items']);
+    expect(change(() => { box.closed = false; })).toEqual(['items']);
+    expect(change(() => { box.data._cutoutStyle = 'sticker'; })).toEqual(['items']);
+    expect(change(() => undefined)).toEqual([]);
+    // What a relation is drawing moves by itself while the scene plays, and is no change of the call's.
+    box.data.associations = [{ relation: 'morphs_to' }];
+    expect(change(() => { box.segments = [p(1, 0), p(2, 0), p(3, 10)]; })).toEqual([]);
+    s.app.isPlayingKeyframes = false;
+    expect(change(() => { s.app.patternGroup.children.push({}); })).toEqual(['drawings']);
+  });
+  it('does not build a subsystem to look at it', () => {
+    const s = studio(); const app = Object.assign(s.app, { _initialized: new Set<string>() });
+    for (const k of ['diagramSystem', 'chartSystem', 'mapSystem', 'deformPresets']) Object.defineProperty(app, k, { get() { throw new Error(`built ${k}`); } });
+    const win: Record<string, unknown> = {}; probe(EFFECT_BEFORE_JS, app, win);
+    expect(probe(effectAfterJs([]), app, win).changed).toEqual([]);
+  });
+
   /** The studio's history: a direct save is a step at once, a grouped one waits when the last step was a moment ago. */
   const history = (over: Record<string, unknown> = {}) => {
     const h = { history: ['start'], currentIndex: 0, batchMode: false, _saveDebounceTimer: null as unknown,

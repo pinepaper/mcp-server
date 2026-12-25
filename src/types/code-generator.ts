@@ -5614,34 +5614,43 @@ ${blocks.join('\n')}
  * Template for create grid - convenience method for creating line grids
  */
 function generateCreateGridCode(
-  cols: number,
-  rows: number,
-  strokeColor: string,
-  strokeWidth: number,
-  animated: boolean,
-  waveSpeed: number,
-  waveAmplitude: number
+  cols: number = 10,
+  rows: number = 10,
+  strokeColor: string = '#888888',
+  strokeWidth: number = 1,
+  animated: boolean = false,
+  waveSpeed: number = 2,
+  waveAmplitude: number = 2
 ): string {
   return `
-// Create grid with ${oneLine(cols)} columns and ${oneLine(rows)} rows
-const grid = app.createGrid({
-  cols: ${cols},
-  rows: ${rows},
-  strokeColor: ${jsLiteral(strokeColor)},
-  strokeWidth: ${strokeWidth},
-  animated: ${animated},
-  waveSpeed: ${waveSpeed},
-  waveAmplitude: ${waveAmplitude}
-});
-
-// Return grid info
-({
-  success: true,
-  lineCount: grid.lines?.length || 0,
-  groupId: grid.group?.data?.registryId || null,
-  callbackId: grid.callbackId || null,
-  animated: ${animated}
-});
+// Create a grid of ${numberJs(cols, 10)} by ${numberJs(rows, 10)} cells
+(function() {
+  // The studio's own grid is as large as its window, not as the page, and is no item: 10 by 10 showed 8.6 by 6.5 cells, nothing could
+  // move or delete it, and it was gone from a saved project.
+  const page = (app.getCanvasSize && app.getCanvasSize()) || { width: 800, height: 600 }, W = page.width, H = page.height;
+  const cols = Math.max(1, Math.round(${numberJs(cols, 10)})), rows = Math.max(1, Math.round(${numberJs(rows, 10)}));
+${animated ? `  if (typeof app.createGrid !== 'function') return { success: false, error: 'app.createGrid unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
+  const made = app.createGrid({ cols: cols, rows: rows, strokeColor: ${jsLiteral(strokeColor)}, strokeWidth: ${numberJs(strokeWidth, 1)}, animated: true, waveSpeed: ${numberJs(waveSpeed, 2)}, waveAmplitude: ${numberJs(waveAmplitude, 2)}, interactive: true });
+  const item = made && made.group, size = app.view && app.view.viewSize;
+  if (!item) return { success: false, error: 'the studio made no grid' };
+  // Its lines keep moving in their own measure; the group brings them to the page's.
+  if (size && size.width > 0 && size.height > 0) {
+    (made.lines || []).forEach(function(l) { if (l && l.line) l.line.strokeScaling = false; });
+    item.applyMatrix = false;
+    if (typeof item.scale === 'function') item.scale(W / size.width, H / size.height, [0, 0]);
+  }
+  if (typeof item.sendToBack === 'function') item.sendToBack();` : `  let d = '';
+  for (let i = 0; i <= cols; i++) { const x = Math.round(i * W / cols * 100) / 100; d += 'M ' + x + ' 0 L ' + x + ' ' + H + ' '; }
+  for (let j = 0; j <= rows; j++) { const y = Math.round(j * H / rows * 100) / 100; d += 'M 0 ' + y + ' L ' + W + ' ' + y + ' '; }
+  const item = app.create('path', { pathData: d.trim(), x: W / 2, y: H / 2, strokeColor: ${jsLiteral(strokeColor)}, strokeWidth: ${numberJs(strokeWidth, 1)}, name: 'grid' });
+  if (!item) return { success: false, error: 'the studio made no grid' };
+  item.fillColor = null;
+  if (typeof item.sendToBack === 'function') item.sendToBack();
+  if (app.historyManager) app.historyManager.saveState();`}
+  ${REG_ID_JS}
+  return { success: true, itemId: __ppRegId(item), cols: cols, rows: rows, cell: { width: Math.round(W / cols * 100) / 100, height: Math.round(H / rows * 100) / 100 }, animated: ${animated ? 'true' : 'false'}${animated ? `,
+    note: 'the wave runs in the studio and in films; a saved project keeps the lines and not their wave.'` : ''} };
+})();
 `.trim();
 }
 
