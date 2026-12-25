@@ -117,6 +117,18 @@ const PRESETS_REL = 'js/canvasPresets.js';
 const COLLAGE_REL = 'js/core/CollagePatterns.js';
 const THREAD_REL = 'js/core/ThreadPainting.js';
 const SHAPES_REL = 'js/shapes/index.js';
+const MAP_REL = 'js/MapSystem.js';
+
+/**
+ * MAP PROJECTIONS: the keys of MapSystem's `this.projections`, what loadMap looks up; it falls back to naturalEarth on any
+ * other name with a console warning. The hand list held six of them and refused the one made for the USA.
+ */
+function mapProjections(src) {
+  const block = blockAfter(src, /this\.projections = \{/);
+  const names = block ? [...block.matchAll(/^\s*(\w+): \(\) => d3/gm)].map((m) => m[1]) : [];
+  if (names.length < 10 || !names.includes('albersUsa')) throw new Error(`sync-engine-lists: the projections in ${MAP_REL} look wrong (${names.length})`);
+  return names;
+}
 
 /** The body of a method or function `head(...) {`, brace-matched; null when it cannot be found. */
 function blockAfter(src, head) {
@@ -638,6 +650,9 @@ async function generate() {
   const soundSrc = readCommitted(SOUNDS_REL);
   if (!soundSrc) throw new Error(`sync-engine-lists: cannot read ${SOUNDS_REL}`);
   const sounds = soundCatalogue();
+  const mapSrc = readCommitted(MAP_REL);
+  if (!mapSrc) throw new Error(`sync-engine-lists: cannot read ${MAP_REL}`);
+  const projections = mapProjections(mapSrc);
   const design = await designLists();
   if (_tmpRoot.dir) rmSync(_tmpRoot.dir, { recursive: true, force: true });
   const designDigest = digest([PRESETS_REL, COLLAGE_REL, THREAD_REL, SHAPES_REL].map((r) => readCommitted(r) || '').join('\n'));
@@ -666,6 +681,7 @@ async function generate() {
  *   ${EMITTER_REL}  sha256: ${digest(emitterSrc)}
  *   ${GENERATORS_REL}  sha256: ${digest(genSrc)}
  *   ${SOUNDS_REL}  sha256: ${digest(soundSrc)}
+ *   ${MAP_REL}  sha256: ${digest(mapSrc)}
  *   ${PRESETS_REL} + ${COLLAGE_REL} + ${THREAD_REL} + js/shapes/*  sha256: ${designDigest}
  */
 
@@ -688,6 +704,11 @@ ${list(design.stitches)}
 export const ENGINE_SHAPES: ReadonlyArray<{ readonly id: string; readonly module: string }> = [
 ${design.shapes.map((x) => `  { id: '${x.id}', module: '${x.module}' },`).join('\n')}
 ];
+
+/** ${projections.length} map projections: the keys of MapSystem.js's projections table. */
+export const ENGINE_MAP_PROJECTIONS = [
+${list(projections)}
+] as const;
 
 /** ${sounds.instruments.length} built-in instruments (SoundPresets.js INSTRUMENT_NAMES). A starting set: define_instrument adds to the same live table. */
 export const ENGINE_INSTRUMENTS = [

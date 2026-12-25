@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 
-const optsOf = (code: string) => JSON.parse(/app\.createChart\("\w+", \[[\s\S]*?\], ({[\s\S]*?})\);/.exec(code)![1]!);
+const optsOf = (code: string) => JSON.parse(/const opts = ({[\s\S]*?});\n/.exec(code)![1]!);
 
 describe('create_chart field inference', () => {
   it('maps the documented {category, value} example', () => {

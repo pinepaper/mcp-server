@@ -121,10 +121,10 @@ ${show(...US_MAP)}
 
 - **Which map:** \`usa\` (states), \`world\` (countries), \`worldHighRes\` (countries in more detail).
 - **Names:** regions go by their full names: \`California\`, \`France\`, \`United States of America\`. A name that is not on the map comes back in the reply.
-- **Fill the page:** \`options.fitBounds: [[west, south], [east, north]]\` in degrees, with \`mercator\`, \`naturalEarth\` or \`equalEarth\`. Without it the whole map is fitted, so \`usa\` includes Alaska and Hawaii.
+- **Fill the page:** \`options.fitBounds: [[west, south], [east, north]]\` in degrees, with \`mercator\`, \`naturalEarth\` or \`equalEarth\`. Without it the whole map is fitted; \`usa\` has Alaska and Hawaii as insets below left.
 - **Colour by number:** \`apply_colors\`, with \`colorScale\` one of \`blues\`, \`greens\`, \`reds\`, \`oranges\`, \`purples\`, \`heat\`.
 - **Point at places:** \`highlight\` a region, or \`add_marker\` with \`lat\` and \`lon\`.
-- **Your own map:** \`pinepaper_map {"action": "import_custom", "url": …}\` with GeoJSON or TopoJSON.
+- **Your own map:** \`pinepaper_map {"action": "import_custom", "geojson": …}\` with the contents of a GeoJSON file.
 - **Colours from a spreadsheet:** \`pinepaper_map_data {"action": "import_csv", "csv": …}\`.
 
 ## Moving
@@ -158,7 +158,7 @@ ${show(...DIAGRAM_BY_HAND)}
 
 - Take the ids from each reply. \`item_1\` and \`item_2\` are what an empty canvas gives.
 - Give a shape a \`fillColor\` its label stands out on, and look at the picture.
-- \`boltEnabled: false\` turns off the spark that runs along an arrow.
+- \`flow: true\` makes the line of an arrow run toward its target.
 - \`pinepaper_auto_layout {"layoutType": "hierarchical", "options": {"direction": "LR"}}\` tidies what is there.
 
 ${more('pinepaper_import_mermaid', 'pinepaper_create_diagram_shape', 'pinepaper_connect', 'pinepaper_auto_layout')}

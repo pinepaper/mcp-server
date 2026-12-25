@@ -979,13 +979,13 @@ describe('Chart code generation', () => {
     expect(code).toContain('"chart_1"');
   });
 
-  it('reconfigure generates chartSystem.reconfigure call', () => {
+  it('reconfigure draws the chart anew from its rows, with the options', () => {
     const code = codeGenerator.generateChart({
       action: 'reconfigure',
       chartId: 'chart_1',
       options: { colors: ['#f00'] },
     });
-    expect(code).toContain('app.chartSystem.reconfigure');
+    expect(code).toContain('app.chartSystem.update("chart_1", read.rows, opts)');
   });
 
   it('remove generates chartSystem.remove call', () => {

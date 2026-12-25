@@ -27,6 +27,7 @@ import { resolveOklchColor } from './css-color.js';
 import { SCENE_ADVICE_JS } from './scene-advice.js';
 import { SOUND_CHECK_JS, SOUND_LENGTH_JS } from './sound-check.js';
 import { CAPABILITY_DOORS } from './capability-doors.js';
+import { chartFiguresJs } from './chart-figures.js';
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
 export const SHADER_ITEM_NAMES: readonly string[] = [
@@ -2298,7 +2299,8 @@ function resolveChartFields(
   }
   const xf = (out.xField as string | undefined) ?? 'x';
   if (chartType !== 'stackedBar' && out.yField === undefined && !has('y')) {
-    const numeric = keys.filter((k) => k !== xf && typeof row[k] === 'number');
+    const isNumber = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
+    const numeric = keys.filter((k) => k !== xf && isNumber(row[k]));
     const y = ['value', 'count', 'amount', 'total', 'score'].find((k) => numeric.includes(k)) ?? numeric[0];
     if (y === undefined) {
       return { error: `no numeric field to plot: the data rows have ${keys.length ? keys.join(', ') : 'no keys'}, and none but ${xf} is a number. Pass options.yField naming the numeric key.` };
@@ -2307,6 +2309,96 @@ function resolveChartFields(
   }
   return Object.keys(inferred).length ? { options: out, inferred } : { options: out };
 }
+
+/**
+ * What a map call gives, in the words of the studio's loadMap(source, options), which nests the colours under `styles` and names two
+ * switches differently. `options` comes first, so a field given by name wins over the same key in it.
+ *
+ * The studio sets a projection's `center` and then fits the map to the page, which undoes it. A centre with a scale is therefore put
+ * in the middle after loading (`middle`, see mapInPlaceJs); a centre alone turns the whole map so that it faces that place.
+ */
+function mapEngineOptions(raw: Record<string, unknown>, mapId?: string): { engineOptions: Record<string, unknown>; middle: [number, number] | null; notes: string[] } {
+  const { fillColor, strokeColor, strokeWidth, hoverFill, hoverStroke, enableHover, enableClick, options, ...named } = raw;
+  const { center, ...o } = { ...((options && typeof options === 'object' ? options : {}) as Record<string, unknown>), ...named } as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  // strokeWidth only survives inside `styles`; the merge overwrites a top-level one with the quality preset's value.
+  const styles: Record<string, unknown> = { ...((o.styles as Record<string, unknown>) ?? {}) };
+  for (const [k, v] of Object.entries({ fill: fillColor, stroke: strokeColor, strokeWidth, hoverFill, hoverStroke })) if (v !== undefined) styles[k] = v;
+  if (Object.keys(styles).length) o.styles = styles;
+  if (enableHover !== undefined) o.interactive = enableHover;
+  if (enableClick !== undefined) o.selectable = enableClick;
+
+  const notes: string[] = [];
+  // Alaska reaches over the 180th meridian: any other projection fits the states to the width of the whole world.
+  // A part of the country is drawn the same way without the insets, or Hawaii would stand beside Texas.
+  if (mapId === 'usa' && o.projection === undefined && o.rotate === undefined) o.projection = o.fitBounds !== undefined || o.scale !== undefined ? 'albers' : 'albersUsa';
+  const given = Array.isArray(center) && center.length >= 2 && center.every((v) => Number.isFinite(Number(v))) ? [Number(center[0]), Number(center[1])] as [number, number] : null;
+  let middle: [number, number] | null = null;
+  if (given) {
+    const facing = ['orthographic', 'stereographic', 'gnomonic', 'azimuthalEqualArea', 'azimuthalEquidistant'].includes(String(o.projection));
+    if (o.fitBounds !== undefined) notes.push('center had no effect beside fitBounds, which fills the page with its own area.');
+    else if (o.scale !== undefined || (facing && o.projection !== 'orthographic')) middle = given;
+    if (o.fitBounds === undefined && o.rotate === undefined && o.projection !== 'albersUsa' && (facing || o.scale === undefined)) {
+      o.rotate = [-given[0], facing ? -given[1] : 0, 0];
+      if (o.scale === undefined && !facing) notes.push('center without a scale turns the whole map to face that longitude. To come nearer, give options.fitBounds or a scale beside it.');
+    } else if (o.fitBounds === undefined && o.scale === undefined && !facing) notes.push('center needs a scale beside it (about 2000 shows one state), or give options.fitBounds.');
+  }
+  return { engineOptions: o, middle, notes };
+}
+
+/**
+ * After a map is loaded: the place asked for goes to the middle of the page, whatever the fit made of it. Every repaint (a highlight,
+ * a colour) turns the map to the globe's rotation, so a flat map that is turned has to hold its own there, or it would jump back.
+ */
+const mapInPlaceJs = (middle: [number, number] | null): string => `(() => {
+      const ms = app.mapSystem, pr = ms.currentMap && ms.currentMap.projection;
+      if (!pr) return;
+      if (!ms._globeMode && typeof pr.rotate === 'function') ms._globeRotation = pr.rotate();
+      const at = ${middle ? `pr(${jsLiteral(middle)})` : 'null'};
+      if (!at || !Number.isFinite(at[0] + at[1]) || typeof pr.translate !== 'function' || typeof ms._reRenderMapRaster !== 'function') return;
+      const size = app.canvasSize || { width: 800, height: 600 }, now = pr.translate();
+      pr.translate([now[0] + size.width / 2 - at[0], now[1] + size.height / 2 - at[1]]);
+      ms._reRenderMapRaster();
+    })();`;
+
+/**
+ * Turns the outlines of a GeoJSON the way the studio's map drawing reads them: the outer ring clockwise. The GeoJSON standard says the
+ * other way round, and such an outline is drawn as the whole globe without that country. Longitudes are followed over the 180th
+ * meridian; a ring that goes round a pole has no inside on a flat page and is left. Gives how many were turned.
+ */
+const TURN_OUTLINES_JS = `(function(geo) {
+      let turned = 0;
+      const rings = function(poly) {
+        (poly || []).forEach(function(ring, i) {
+          if (!Array.isArray(ring) || ring.length < 4) return;
+          let x = ring[0][0], area = 0;
+          for (let j = 1; j < ring.length; j++) {
+            let step = (ring[j][0] - ring[j - 1][0]) % 360;
+            if (step > 180) step -= 360; else if (step < -180) step += 360;
+            area += x * ring[j][1] - (x + step) * ring[j - 1][1];
+            x += step;
+          }
+          if (Math.abs(x - ring[0][0]) > 1 || area === 0) return;
+          if ((area > 0) === (i === 0)) { ring.reverse(); turned++; }
+        });
+      };
+      const shape = function(g) {
+        if (!g) return;
+        if (g.type === 'Polygon') rings(g.coordinates);
+        else if (g.type === 'MultiPolygon') (g.coordinates || []).forEach(rings);
+        else if (g.type === 'GeometryCollection') (g.geometries || []).forEach(shape);
+      };
+      ((geo && geo.features) || [geo]).forEach(function(f) { shape(f && f.geometry); });
+      return turned;
+    })`;
+
+/**
+ * A connector that shows a flow. The studio keeps settings for a travelling bolt and draws none; what it does draw, also in a film,
+ * is a dashed line that runs toward the target. The bolt is switched off by name, so that a studio that draws one shows it only when asked.
+ */
+const connectorFlow = (flow?: boolean) => ({ boltEnabled: false, ...(flow ? { flowEnabled: true } : {}) });
+const boltNote = (bolt?: boolean, color?: string): string => bolt || color ? `
+  warning: ${jsLiteral(`the studio draws no bolt.${bolt ? ' The line runs as moving dashes toward the target instead.' : ''}${color ? ' boltColor changes nothing: the line has lineColor.' : ''}`)},` : '';
 
 /**
  * A lifetime (bornAt / ttl, seconds) as a VISIBILITY WINDOW, [bornAt, bornAt + ttl).
@@ -7286,10 +7378,17 @@ throw new Error('Either svgString or url must be provided');
     const optsJson = jsLiteral(options);
     return `
 // Import Mermaid diagram
-(function() {
+(${options.clearExisting ? 'async ' : ''}function() {
   if (!app.importMermaid) return { success: false, error: 'importMermaid not available — diagramSystem missing' };
   const mermaidText = \`${escaped}\`;
-  const result = app.importMermaid(mermaidText, ${optsJson});
+  ${options.clearExisting ? `// The studio takes away only earlier imports: a title or a picture stayed under the new diagram. Nothing is cleared for a text it cannot read.
+  if (!/^\\s*(---|%%|flowchart|graph|stateDiagram|sequenceDiagram|erDiagram|classDiagram)/.test(mermaidText)) return { success: false, error: 'the first line names no kind of diagram this studio draws (flowchart, graph, stateDiagram, sequenceDiagram, erDiagram, classDiagram). Nothing was cleared.' };
+  const colour = app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor;
+  const cleared = await (async () => {
+${asReturningBody(generateClearCanvasCode())}
+  })();
+  if (colour) app.setBackgroundColor(colour);
+  ` : ''}const result = app.importMermaid(mermaidText, ${optsJson});
 
   // NEVER RETURN THE RAW NODES. They are Paper.js items, and a Paper item
   // refers to its project, which refers back — JSON.stringify dies on the cycle
@@ -7313,7 +7412,7 @@ throw new Error('Either svgString or url must be provided');
   if (!nodes.length) {
     return {
       success: false,
-      error: 'the mermaid import created no items. The text parsed but produced nothing to draw — check the diagram type is one this build supports, and that the body is not empty.',
+      error: 'the mermaid import created no items. The text parsed but produced nothing to draw — check the diagram type is one this build supports, and that the body is not empty.' ${options.clearExisting ? "+ ' The page was emptied before that; pinepaper_history {\"action\": \"undo\"} brings it back.'" : ''},
       nodeCount: 0, edgeCount: edges.length, errors: result.errors || [],
     };
   }
@@ -7321,7 +7420,8 @@ throw new Error('Either svgString or url must be provided');
   return {
     success: !!result.success,
     nodeCount: nodes.length,
-    edgeCount: edges.length,
+    edgeCount: edges.length,${options.clearExisting ? `
+    removedItems: cleared && cleared.removedCount,` : ''}
     // CANVAS ids, the ones auto_layout / animate / add_relation take. The
     // engine's own nodeIds are the MERMAID ids (A, B…), which resolve to
     // nothing on the canvas. Newer engines return nodeItemIds;
@@ -7820,8 +7920,12 @@ return results;
     const { shapeType, position, width, height, label, style } = validated;
 
     const styleStr = style ? jsLiteral(style) : '{}';
-    const widthVal = width || 120;
-    const heightVal = height || 60;
+    // How much of a shape's box words may take, across and down, and where their middle lies (a share of the height, from the centre).
+    const [across, down, lower] = ({
+      decision: [0.62, 0.42], diamond: [0.62, 0.42], triangle: [0.5, 0.34, 0.2], star: [0.46, 0.3, 0.04], heart: [0.66, 0.42, -0.06], arrow: [0.62, 0.42], 'arrow-right': [0.62, 0.42],
+      circle: [0.72, 0.62], disk: [0.72, 0.62], 'circle-outline': [0.72, 0.62], ellipse: [0.74, 0.62], 'uml-usecase': [0.74, 0.62], hexagon: [0.68, 0.6], pentagon: [0.62, 0.52, 0.05], polygon: [0.62, 0.52],
+      data: [0.66, 0.8], preparation: [0.72, 0.8], database: [0.86, 0.6, 0.08], document: [0.86, 0.66, -0.06], cloud: [0.74, 0.56], 'uml-class': [0.9, 0.3, -1 / 3],
+    } as Record<string, number[]>)[shapeType] ?? [0.86, 0.8];
     // JSON.stringify emits a complete escaped literal — hand-rolled quote
     // escaping missed backslashes (CodeQL js/incomplete-sanitization: an input
     // ending in \ escapes the closing quote; 'x\\'; evil()' breaks out).
@@ -7832,17 +7936,76 @@ return results;
 // Create diagram shape: ${oneLine(shapeType)}
 // POSITIONAL: createShape(shapeType, config). The type was being passed
 // INSIDE the config object, where nothing reads it.
+const kind = app.diagramSystem.shapeLibrary && app.diagramSystem.shapeLibrary.get(${jsLiteral(shapeType)});
+// A kind keeps its own proportions: a stick figure stands upright. The box grows with words that would not fit, unless its size is given.
+const base = (kind && kind.defaultSize) || { width: 120, height: 60 };
+const given = { width: ${width || 'null'}, height: ${height || 'null'} };
+const size = { width: given.width || (given.height ? base.width * given.height / base.height : base.width), height: given.height || (given.width ? base.height * given.width / base.width : base.height) };
+const label = ${labelStr}, beneath = ${jsLiteral(['uml-actor', 'server'].includes(shapeType))};
+const words = (w, h) => {
+  const probe = new paper.PointText({ content: '', fontFamily: 'Inter, sans-serif', insert: false });
+  const lines = (px) => String(label).split('\\n').flatMap((part) => part.split(' ').reduce((l, word) => {
+    probe.content = l.length ? l[l.length - 1] + ' ' + word : word;
+    if (l.length && probe.bounds.width > w * ${across}) l.push(word); else l[Math.max(0, l.length - 1)] = probe.content;
+    return l;
+  }, []));
+  for (let px = Math.max(14, Math.round(Math.min(h * 0.28, w * 0.12))); px >= 10; px--) {
+    probe.fontSize = px;
+    const l = lines(px);
+    probe.content = l.join('\\n');
+    if (probe.bounds.width <= w * ${across} && l.length * px * 1.2 <= h * ${down}) return { px: px, lines: l, fits: true };
+  }
+  probe.fontSize = 10;
+  return { px: 10, lines: lines(10), fits: false };
+};
+let fit = label && !beneath ? words(size.width, size.height) : null;
+for (let i = 0; fit && fit.px < 14 && !given.width && !given.height && i < 12; i++) {
+  size.width *= 1.15; size.height *= 1.15;
+  fit = words(size.width, size.height);
+}
 const shapeConfig = {
   position: { x: ${position.x}, y: ${position.y} },
-  width: ${widthVal},
-  height: ${heightVal},
-  label: ${labelStr},
+  width: size.width,
+  height: size.height,
+  label: label,
   style: ${styleStr}
 };
 
+// Some kinds (circle, star, heart) are drawn without their label. They get it here, the way the others do, before the shape is registered.
+if (kind && typeof kind.create === 'function' && !kind.ppLabels) {
+  const draw = kind.create;
+  kind.ppLabels = true;
+  kind.create = (config) => {
+    const made = draw(config);
+    return !made || !config.label || (made.children || []).some((c) => 'content' in c) ? made : app.diagramSystem.shapeLibrary.createLabeledShape(made, config.label, config.style, 'center');
+  };
+}
 const shape = app.diagramSystem.createShape(${jsLiteral(shapeType)}, shapeConfig);
 if (!shape) throw new Error('createShape returned nothing for shapeType ' + ${jsLiteral(shapeType)} + ' — call pinepaper_get_diagram_shapes for the registered types.');
 const itemId = shape.data?.registryId || shape.id;
+${shapeType === 'cloud' ? `// The studio's cloud is six circles, each with its own outline. They become one shape.
+const puffs = shape.children && shape.children[0];
+if (puffs && puffs.className === 'CompoundPath' && typeof puffs.unite === 'function') {
+  const middle = new paper.Path.Ellipse({ center: [${position.x}, ${position.y}], radius: [size.width * 0.38, size.height * 0.3], insert: false });
+  const one = Array.from(puffs.children).map((c) => new paper.Path({ segments: c.segments, closed: true, insert: false })).reduce((sum, c) => sum.unite(c, { insert: false }), middle);
+  one.style = puffs.style;
+  one.insertBelow(puffs);
+  puffs.remove();
+}
+` : ''}let tight = false;
+const said = label && ((shape.data && shape.data.labelText) || (shape.children && Array.from(shape.children).find((c) => 'content' in c)));
+if (said) {
+  if (beneath) {
+    said.fontSize = Math.max(12, Math.round(size.height * 0.12));
+    said.point = [${position.x}, ${position.y} + size.height / 2 + said.fontSize * 1.2];
+  } else {
+    tight = !fit.fits;
+    said.fontSize = fit.px;
+    said.leading = fit.px * 1.2;
+    said.content = fit.lines.join('\\n');
+    said.position = [${position.x}, ${position.y} + size.height * ${lower ?? 0}];
+  }
+}
 // The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
 // better on its own box over the page, as the studio's Mermaid import does.
 try {
@@ -7867,7 +8030,7 @@ try {
 } catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
 
-({ itemId, shapeType: ${jsLiteral(shapeType)}, position: { x: ${position.x}, y: ${position.y} } });
+({ itemId, shapeType: ${jsLiteral(shapeType)}, position: { x: ${position.x}, y: ${position.y} }, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(tight ? { warning: 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.' } : {}) });
 `.trim();
   }
 
@@ -7888,9 +8051,9 @@ app.historyManager.saveState();
       tailStyle,
       label,
       curvature,
-      boltEnabled,
       boltColor,
     } = validated;
+    const flow = validated.flow ?? validated.boltEnabled;
 
     const config: Record<string, unknown> = {
       routing,
@@ -7898,8 +8061,7 @@ app.historyManager.saveState();
       headStyle,
       tailStyle,
       curvature,
-      boltEnabled,
-      boltColor,
+      ...connectorFlow(flow),
     };
 
     // A caller-supplied id is honoured by Connector (`config.id || <generated>`),
@@ -7915,8 +8077,8 @@ app.historyManager.saveState();
 
     return `
 // Connect items: ${oneLine(sourceItemId)} -> ${oneLine(targetItemId)}
-const sourceItem = app.getItemById(${jsLiteral(sourceItemId)});
-const targetItem = app.getItemById(${jsLiteral(targetItemId)});
+const sourceItem = app.getItemById(${ITEM_REF_ID_JS}(${jsLiteral(sourceItemId)}));
+const targetItem = app.getItemById(${ITEM_REF_ID_JS}(${jsLiteral(targetItemId)}));
 
 if (!sourceItem) throw new Error('Source item not found: ' + ${jsLiteral(sourceItemId)});
 if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetItemId)});
@@ -7936,7 +8098,7 @@ app.historyManager.saveState();
 // id the caller chose. Engine-side, raised with fxtool; until it lands, the
 // mismatch is REPORTED rather than left for a later call to trip over.
 ({
-  connectorId,
+  connectorId,${boltNote(validated.boltEnabled, boltColor)}
   sourceItemId: ${jsLiteral(sourceItemId)},
   targetItemId: ${jsLiteral(targetItemId)},
   ...(${jsLiteral(id ?? null)} && connectorId !== ${jsLiteral(id ?? null)}
@@ -7959,13 +8121,13 @@ app.historyManager.saveState();
     // engine's config object, which is where Connector reads it from. Merged
     // here rather than asking callers to nest it, since every other style
     // option they pass is nested and the id is not a style.
-    const merged = id ? { ...(config ?? {}), id } : config;
-    const configStr = merged ? jsLiteral(merged, 2) : '{}';
+    const { flow, boltEnabled, boltColor, ...look } = config ?? {};
+    const configStr = jsLiteral({ ...look, ...connectorFlow(flow ?? boltEnabled), ...(id ? { id } : {}) }, 2);
 
     return `
 // Connect ports: ${oneLine(sourceItemId)}:${oneLine(sourcePort)} -> ${oneLine(targetItemId)}:${oneLine(targetPort)}
-const sourceItem = app.getItemById(${jsLiteral(sourceItemId)});
-const targetItem = app.getItemById(${jsLiteral(targetItemId)});
+const sourceItem = app.getItemById(${ITEM_REF_ID_JS}(${jsLiteral(sourceItemId)}));
+const targetItem = app.getItemById(${ITEM_REF_ID_JS}(${jsLiteral(targetItemId)}));
 
 if (!sourceItem) throw new Error('Source item not found: ' + ${jsLiteral(sourceItemId)});
 if (!targetItem) throw new Error('Target item not found: ' + ${jsLiteral(targetItemId)});
@@ -7992,7 +8154,7 @@ if (!connector) { return { success: false, error: 'the diagram system did not cr
 const connectorId = connector.id || connector.data?.registryId;
 app.historyManager.saveState();
 
-({ connectorId, sourceItemId: ${jsLiteral(sourceItemId)}, sourcePort: ${jsLiteral(sourcePort)}, targetItemId: ${jsLiteral(targetItemId)}, targetPort: ${jsLiteral(targetPort)} });
+({ connectorId,${boltNote(boltEnabled, boltColor)} sourceItemId: ${jsLiteral(sourceItemId)}, sourcePort: ${jsLiteral(sourcePort)}, targetItemId: ${jsLiteral(targetItemId)}, targetPort: ${jsLiteral(targetPort)} });
 `.trim();
   }
 
@@ -8003,34 +8165,30 @@ app.historyManager.saveState();
     const validated = AddPortsInputSchema.parse(input);
     const { itemId, portType, ports, count } = validated;
 
-    // THE SCHEMA PROMISES MORE THAN THE ENGINE HAS. `addPorts(item, type)` takes
-    // a type string and lays out that type's port set; there is no per-port
-    // placement and no count. The old emitter passed {portType, ports, count}
-    // as the second argument, which the engine tried to iterate — "t.forEach is
-    // not a function" — so every call failed and the two extra fields looked
-    // like they might have worked. Refused by name instead of dropped.
-    if (ports !== undefined || count !== undefined) {
-      const named = [ports !== undefined && 'ports', count !== undefined && 'count'].filter(Boolean).join(' and ');
-      throw new Error(
-        `add_ports cannot honour ${named}: this engine lays out a whole port SET by type `
-        + `(portType ${jsLiteral(portType)}), with no per-port placement or count. Drop ${named}, or place `
-        + 'individual connection points as items and join them with pinepaper_connect.',
-      );
-    }
+    if (portType === 'custom' && !ports?.length) return `(function() { return { success: false, error: 'portType "custom" needs ports, e.g. [{"position": "top", "type": "input"}, {"position": "bottom", "type": "output"}].' }; })();`;
+    const dropped = [portType !== 'custom' && ports !== undefined && 'ports belongs to portType "custom"', portType !== 'path' && count !== undefined && 'count belongs to portType "path"'].filter(Boolean);
+    const add = {
+      standard: 'pm.addStandardPorts(item)',
+      line: 'pm.addLinePorts(item)',
+      path: `pm.addPathPorts(item, ${Math.max(1, Math.round(count ?? 4))})`,
+      custom: `pm.addPorts(item, ${jsLiteral(ports ?? [])})`,
+    }[portType];
 
     return `
 // Add ports to item: ${oneLine(itemId)}
-const item = app.getItemById(${jsLiteral(itemId)});
+const item = app.getItemById(${ITEM_REF_ID_JS}(${jsLiteral(itemId)}));
 if (!item) throw new Error('Item not found: ' + ${jsLiteral(itemId)});
-
-// The second argument is a TYPE STRING, not a config object. Passing an
-// object made the engine iterate it as a list — "t.forEach is not a function".
-const result = app.diagramSystem.addPorts(item, ${jsLiteral(portType)});
+const pm = app.diagramSystem.portManager;
+${portType === 'line' ? `if (!item.firstSegment) throw new Error('line ports are the two ends of a line, and ' + ${jsLiteral(itemId)} + ' is no line: use portType "standard".');
+` : portType === 'path' ? `if (!item.length || typeof item.getPointAt !== 'function') throw new Error('path ports stand along one outline, and ' + ${jsLiteral(itemId)} + ' has none of its own: use portType "standard".');
+` : ''}// Every call adds, also a place that is there already: the first port of a name is kept.
+const had = pm.getPorts(item).length;
+${add};
+const names = [];
+item.data.ports = item.data.ports.filter((p) => !names.includes(p.position) && names.push(p.position));
 app.historyManager.saveState();
 
-// addPorts returns the ports it made; older builds returned a count object.
-const _added = Array.isArray(result) ? result.length : (result?.portsAdded ?? 0);
-({ itemId: ${jsLiteral(itemId)}, portsAdded: _added, portType: ${jsLiteral(portType)} });
+({ itemId: ${jsLiteral(itemId)}, portsAdded: names.length - had, portType: ${jsLiteral(portType)}, ports: names${dropped.length ? `, warning: ${jsLiteral(dropped.join('; ') + ', and was left out.')}` : ''} });
 `.trim();
   }
 
@@ -8041,30 +8199,61 @@ const _added = Array.isArray(result) ? result.length : (result?.portsAdded ?? 0)
     const validated = AutoLayoutInputSchema.parse(input);
     const { layoutType, itemIds, options } = validated;
 
-    const itemIdsStr = itemIds ? jsLiteral(itemIds) : 'null';
-    const optionsStr = options ? jsLiteral(options, 2) : '{}';
+    const { centerX, centerY, startRadius, radiusStep, ...known } = options ?? {};
+    const rings = layoutType === 'radial' && [centerX, centerY, startRadius, radiusStep].some((v) => v !== undefined);
+    // Its own tree is laid out downward or to the right only; the layered layout draws the same tree in all four directions.
+    const direction = options?.direction;
+    const engineType = layoutType === 'tree' && (direction === 'BT' || direction === 'RL') ? 'hierarchical' : layoutType;
+    const optionsStr = jsLiteral(rings ? { ...known, animate: false } : known, 2);
 
     return `
 // Apply auto-layout: ${oneLine(layoutType)}
 // Wrapped: applyLayout is async, and a bare top-level await only works on the
 // governed path. A paren-led IIFE also keeps the trailing-expression capture.
 (async function() {
-const itemIds = ${itemIdsStr};
 const options = ${optionsStr};
-
-// applyLayout(items, type, options) — ITEMS first, and it takes live items
-// rather than ids. It is async, and it resolves to undefined: reading
-// result.itemsAffected off that throws, which is how a layout that worked
-// reported as a crash.
-const items = itemIds
-  ? itemIds.map((id) => app.getItemById(id)).filter(Boolean)
-  : (app.itemRegistry?.getAll?.() ?? []);
-if (!items.length) throw new Error('auto_layout found no items to lay out' + (itemIds ? ' for the given itemIds' : ' on the canvas'));
-
-await app.diagramSystem.applyLayout(items, ${jsLiteral(layoutType)}, options);
-app.historyManager.saveState();
-
-return { layoutType: ${jsLiteral(layoutType)}, itemsAffected: items.length, success: true };
+const ds = app.diagramSystem, cm = ds.connectorManager;
+${itemIds
+      ? `${namedItemsJs(jsLiteral(itemIds))}
+const items = __n.items;`
+      : `// Without a list: what belongs to a diagram. A title, a picture or a backdrop stays where it was put.
+const joined = new Set((cm && cm.connectors || []).flatMap((c) => [c.sourceItem, c.targetItem]));
+const every = (app.itemRegistry?.getAll?.() ?? []).map((e) => e.item || e), ofDiagram = every.filter((it) => joined.has(it) || (it.data && it.data.diagramShape));
+// A page without a diagram, such as a set of icons for a grid, is arranged whole.
+const items = ofDiagram.length ? ofDiagram : every;
+if (!items.length) throw new Error('auto_layout found no items to lay out on the canvas');`}
+${engineType === 'tree' ? `// The studio sets the boxes of a tree a fixed way apart, whatever their size, so wide ones lay over each other. The given spacing is the gap.
+const wide = Math.max(...items.map((it) => it.bounds.width)), high = Math.max(...items.map((it) => it.bounds.height)), across = options.direction === 'LR';
+options.nodeSpacing = (across ? high : wide) + (options.nodeSpacing ?? 40);
+options.levelSpacing = (across ? wide : high) + (options.levelSpacing ?? 70);
+` : ''}
+await ds.applyLayout(items, ${jsLiteral(engineType)}, options);
+${rings ? `// The studio reads none of the four settings of the rings: the items keep their direction from the hub and take the distances given.
+const size = app.canvasSize || { width: 800, height: 600 }, mid = { x: size.width / 2, y: size.height / 2 };
+const to = { x: ${centerX ?? 'mid.x'}, y: ${centerY ?? 'mid.y'} };
+const depth = new Map(), links = (cm && cm.connectors || []).filter((c) => items.includes(c.sourceItem) && items.includes(c.targetItem));
+const roots = items.filter((it) => !links.some((c) => c.targetItem === it));
+const queue = (roots.length ? roots : items.slice(0, 1)).slice();
+queue.forEach((it) => depth.set(it, roots.length > 1 ? 1 : 0));
+while (queue.length) { const it = queue.shift(); links.forEach((c) => { if (c.sourceItem === it && !depth.has(c.targetItem)) { depth.set(c.targetItem, depth.get(it) + 1); queue.push(c.targetItem); } }); }
+items.forEach((it) => {
+  const dx = it.position.x - mid.x, dy = it.position.y - mid.y, k = depth.has(it) ? depth.get(it) : 1, far = Math.hypot(dx, dy) || 1;
+  const reach = ${startRadius !== undefined || radiusStep !== undefined ? `k ? ${startRadius ?? 'Math.max(100, ' + (radiusStep ?? 0) + ')'} + (k - 1) * ${radiusStep ?? 'Math.max(80, ' + (startRadius ?? 0) + ')'} : 0` : 'far * (k ? 1 : 0)'};
+  it.position = new paper.Point(to.x + dx / far * reach, to.y + dy / far * reach);
+});
+// The lines are drawn anew: they hold corners where the rings of the page were.
+links.forEach((c) => { c.waypoints = []; });
+items.forEach((it) => cm && cm.onItemMoved && cm.onItemMoved(it));
+if (ds.layoutEngine && ds.layoutEngine._rerouteConnectors) ds.layoutEngine._rerouteConnectors(items, null, { ...options, _straight: true });
+` : ''}app.historyManager.saveState();
+const over = [], out = [], page = app.canvasSize;
+items.forEach((a, i) => {
+  const b = a.bounds;
+  if (page && (b.left < -1 || b.top < -1 || b.right > page.width + 1 || b.bottom > page.height + 1)) out.push(a);
+  items.slice(i + 1).forEach((c) => { const n = b.intersect(c.bounds); if (n.width > 2 && n.height > 2) over.push(c); });
+});
+const warning = (over.length ? 'some items lie over each other: give more spacing, or smaller items. ' : '') + (out.length ? out.length + ' items reach over the edge of the page.' : '');
+return { layoutType: ${jsLiteral(layoutType)}, itemsAffected: items.length, ${itemIds ? `${NOT_FOUND_JS}, ` : ''}...(warning ? { warning: warning.trim() } : {}), success: true };
 })();
 `.trim();
   }
@@ -8084,7 +8273,7 @@ const category = ${categoryFilter};
 // The library is the registry; diagramSystem has no getAvailableShapes.
 const _lib = app.diagramSystem?.shapeLibrary;
 if (!_lib) throw new Error('app.diagramSystem.shapeLibrary unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)');
-const shapes = category ? _lib.getByCategory(category) : _lib.getAll();
+const shapes = (category ? _lib.getByCategory(category) : _lib.getAll()).map((k) => ({ id: k.id, name: k.name, category: k.category, description: k.description, defaultSize: k.defaultSize, defaultStyle: k.defaultStyle }));
 
 ({ shapes, count: shapes.length, category: ${categoryFilter} || 'all' });
 `.trim();
@@ -11738,53 +11927,10 @@ ${(() => {
     const validated = LoadMapInputSchema.parse(input);
     const { mapId, ...raw } = validated;
 
-    // THIS SCHEMA AND loadMap() SHARED ALMOST NO VOCABULARY.
-    //
-    // loadMap(source, options) destructures projection, center, scale, rotate,
-    // fitBounds, parent, styles, style, interactive, selectable, showOcean,
-    // oceanColor, quality, smoothPaths and simplifyTolerance. Of the twelve
-    // options this tool offers, seven are none of those: the styling keys
-    // live nested under `styles` and are spelled differently there, and the two
-    // interactivity flags have other names entirely. Passed straight through,
-    // they would be dropped (a caller who set fillColor would get the default
-    // grey), so they are mapped here.
-    const { fillColor, strokeColor, strokeWidth, hoverFill, hoverStroke, enableHover, enableClick, options: extraOptions, ...passthrough } = raw;
-
-    // The engine's own style vocabulary — see stylePresets in MapSystem.js.
-    const styles: Record<string, unknown> = {};
-    if (fillColor !== undefined) styles.fill = fillColor;
-    if (strokeColor !== undefined) styles.stroke = strokeColor;
-    // strokeWidth only survives inside `styles`; the merge overwrites a
-    // top-level one with the quality preset's value.
-    if (strokeWidth !== undefined) styles.strokeWidth = strokeWidth;
-    if (hoverFill !== undefined) styles.hoverFill = hoverFill;
-    // hoverStroke reads from mergedStyles beside hoverFill, so it belongs in
-    // the same place. It landed late — the two MCP specs documented it for a
-    // long time before any source file did — and an older studio merges it,
-    // finds nothing that reads it, and leaves the outline at the base stroke.
-    // Mapped rather than stripped so it simply starts working on such a studio
-    // without a change here, and reported below so a caller on an older one
-    // learns why their outline did not move.
-    if (hoverStroke !== undefined) styles.hoverStroke = hoverStroke;
-
-    // `options` was declared by the tool's description and stripped by the
-    // schema, so `{style: 'dark'}` never reached loadMap. It carries the
-    // options not named individually above — style presets, showOcean,
-    // fitBounds, preserve — and is spread FIRST so an explicitly named field
-    // still wins over the same key inside it.
-    const engineOptions: Record<string, unknown> = {
-      ...(extraOptions && typeof extraOptions === 'object' ? extraOptions as Record<string, unknown> : {}),
-      ...passthrough,
-    };
-    if (Object.keys(styles).length > 0) engineOptions.styles = styles;
-    if (enableHover !== undefined) engineOptions.interactive = enableHover;
-    if (enableClick !== undefined) engineOptions.selectable = enableClick;
-
-    const ignored = hoverStroke !== undefined ? ['hoverStroke'] : [];
-    const optionsStr = Object.keys(engineOptions).length > 0 ? jsLiteral(engineOptions) : '{}';
-    const warn = ignored.length
-      ? `\n      conditional: ${jsLiteral(ignored)},\n      note: 'hoverStroke needs a studio recent enough to read it; an older one ignores it and the hover outline stays the base stroke.',`
-      : '';
+    const { engineOptions, middle, notes } = mapEngineOptions(raw, mapId);
+    if (raw.hoverStroke !== undefined) notes.push('hoverStroke needs a studio recent enough to read it; an older one leaves the hover outline as it is.');
+    const optionsStr = jsLiteral(engineOptions);
+    const warn = `${raw.hoverStroke !== undefined ? "\n      conditional: [\"hoverStroke\"]," : ''}${notes.length ? `\n      note: ${jsLiteral(notes.join(' '))},` : ''}`;
 
     return `
 // Load geographic map
@@ -11795,6 +11941,7 @@ ${(() => {
 
   try {
     const result = await app.mapSystem.loadMap(${jsLiteral(mapId)}, ${optionsStr});
+    ${mapInPlaceJs(middle)}
     return {
       success: true,
       mapId: result.mapId || ${jsLiteral(mapId)},
@@ -11839,6 +11986,15 @@ ${(() => {
     const r = { regionId: f._mapId, name: f._mapName, fill: o ? o.fill : null };
     if (asked !== undefined) r.asked = asked;
     return r;
+  }
+  // The colour a region has on the page now: its own, or that of the land under it.
+  function __land(f) {
+    const ms = app.mapSystem, o = ms.getRegionOverride(f._mapId), st = (ms._mapRenderParams && ms._mapRenderParams.mergedStyles) || ms.defaultStyles || {};
+    const own = ((ms.currentMap && ms.currentMap.geoData && ms.currentMap.geoData.features) || []).indexOf(f) !== -1;
+    return (o && o.fill) || (own ? st.fill : st.basemapFill || st.fill) || '#e5e7eb';
+  }
+  function __ink(f) {
+    try { const c = new paper.Color(__land(f)); return .2126 * c.red + .7152 * c.green + .0722 * c.blue > .4 ? '#1f2937' : '#f8fafc'; } catch (e) { return '#1f2937'; }
   }
   function __overridden() {
     return __features().filter(function (f) { return !!app.mapSystem.getRegionOverride(f._mapId); })
@@ -11971,7 +12127,7 @@ ${(() => {
    */
   generateUnhighlightRegions(input: UnhighlightRegionsInput): string {
     const validated = UnhighlightRegionsInputSchema.parse(input);
-    const regionIds = validated.regionIds === 'all' ? "'all'" : jsLiteral(validated.regionIds);
+    const ids = validated.regionIds === undefined || validated.regionIds === 'all' ? 'null' : jsLiteral(validated.regionIds);
 
     return `
 // Unhighlight map regions
@@ -11980,9 +12136,14 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    app.mapSystem.unhighlightRegions(${regionIds});
-    return { success: true };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const __ids = ${ids}, __before = __overridden().map(function (r) { return r.regionId; });
+    const __lost = (__ids || []).filter(function (id) { return !__resolve(id); });
+    if (__ids && __lost.length === __ids.length) return { success: false, notFound: __lost, error: 'not on this map: ' + __lost.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' };
+    app.mapSystem.unhighlightRegions(__ids || 'all');
+    const __after = __overridden().map(function (r) { return r.regionId; });
+    return { success: true, cleared: __before.filter(function (id) { return __after.indexOf(id) === -1; }), ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12085,10 +12246,17 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
+  try {${this.mapRegionReadbackJs()}
     // addMarker(longitude, latitude, options): one object passed as the
     // longitude would project to NaN, and the engine returns null for it.
     const __o = ${jsLiteral(options)};
+    // The studio's own marker is 8 px wide, a speck on a film's page. The label stands clear of a marker of any size, in a colour
+    // that can be read on the land (or the page) under it.
+    const __page = app.canvasSize || { width: 800 };
+    if (!__o.size) __o.size = Math.max(14, Math.round(__page.width * .014));
+    __o.labelOffset = [0, -Math.max(15, (__o.shape === 'pin' ? __o.size * 1.5 : __o.size / 2) + 8)];
+    const __at = app.mapSystem.geoToCanvas && app.mapSystem.geoToCanvas([__o.lon, __o.lat]), __f = __at && app.mapSystem._findFeatureAtCanvasPoint ? app.mapSystem._findFeatureAtCanvasPoint(__at[0], __at[1]) : null;
+    __o.labelColor = __f ? __ink(__f) : ${PAGE_IS_LIGHT_JS} ? '#1f2937' : '#f8fafc';
     const marker = app.mapSystem.addMarker(__o.lon, __o.lat, __o);
     if (!marker) {
       return { success: false, error: 'no marker was added: [' + __o.lat + ', ' + __o.lon + '] (lat, lon) is outside the visible map, or no map is loaded.' };
@@ -12110,8 +12278,8 @@ ${(() => {
    */
   generateAddMapLabels(input: AddMapLabelsInput): string {
     const validated = AddMapLabelsInputSchema.parse(input);
-    const regionsStr = validated.regions ? jsLiteral(validated.regions) : 'null';
-    const optionsStr = validated.options ? jsLiteral(validated.options) : '{}';
+    const { labelType, formatter, ...look } = validated.options ?? {};
+    const words = formatter ?? { name: '{name}', code: '{code}', value: '{value}' }[labelType ?? 'name'];
 
     return `
 // Add map labels
@@ -12120,19 +12288,52 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    // addLabels() has never existed. addRegionLabel(regionId, options) is the
-    // engine's own per-region call, and this tool's input is a list of regions,
-    // so the loop IS the mapping — applyCustomLabels takes a
-    // {regionId: text} map instead, which is a different question.
-    const _labelled = [];
-    const _missed = [];
-    for (const _r of ${regionsStr}) {
-      const _item = app.mapSystem.addRegionLabel(_r, ${optionsStr});
-      (_item ? _labelled : _missed).push(_r);
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const __asked = ${validated.regions ? jsLiteral(validated.regions) : 'null'}, __look = ${jsLiteral(look)}, __words = ${jsLiteral(words)};
+    // Without a list every region gets its name, the largest first, and one that would lie over a name already there is left out.
+    const __main = function (f) {
+      const g = f.geometry || {}, polys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
+      return polys.map(function (p) {
+        const r = p[0]; let a = 0, x = r[0][0];
+        for (let i = 1; i < r.length; i++) {
+          let d = r[i][0] - r[i - 1][0]; if (d > 180) d -= 360; else if (d < -180) d += 360;
+          a += x * r[i][1] - (x + d) * r[i - 1][1]; x += d;
+        }
+        return { ring: r, size: Math.abs(a) * Math.cos(r[0][1] * Math.PI / 180) };
+      }).sort(function (a, b) { return b.size - a.size; })[0] || { ring: [], size: 0 };
+    };
+    const __size = function (f) { return __main(f).size; };
+    // Words wider than their land stand partly on the page: light ones on a light page (or dark on dark) get the land's colour behind them.
+    const __pageLight = ${PAGE_IS_LIGHT_JS};
+    const __spills = function (f, label) {
+      if (__look.fontColor || __look.backgroundColor || (__ink(f) === '#f8fafc') !== __pageLight) return false;
+      const b = label.bounds, y = b.center.y, ps = __main(f).ring.map(function (c) { return app.mapSystem.geoToCanvas(c); }).filter(Boolean);
+      return ps.some(function (p, i) {
+        const q = ps[(i + 1) % ps.length], x = p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]);
+        return (p[1] > y) !== (q[1] > y) && x > b.left && x < b.right;
+      });
+    };
+    const __all = __asked || __features().map(function (f) { return [__size(f), f._mapId]; }).filter(function (e) { return e[0] > 0; }).sort(function (a, b) { return b[0] - a[0]; }).map(function (e) { return e[1]; });
+    const _labelled = [], _missed = [], _crowded = [];
+    const __boxes = __asked ? [] : Array.from((app.mapSystem.mapGroup && app.mapSystem.mapGroup.children) || []).filter(function (c) { return c.className === 'PointText'; }).map(function (c) { return c.bounds.expand(6, 2); });
+    for (const _r of __all) {
+      const f = __resolve(_r), info = f && app.mapSystem.getRegionInfo(_r);
+      if (!f) { _missed.push(_r); continue; }
+      const has = { name: f._mapName, code: f._iso3 || f._mapId, value: info && info.dataValue !== undefined ? info.dataValue : '' };
+      const content = String(__words).replace(/[{](name|code|value)[}]/g, function (m, k) { return String(has[k]); }).trim();
+      const __opts = Object.assign({ fontColor: __ink(f) }, __look, { content: content });
+      let label = content ? app.mapSystem.addRegionLabel(_r, __opts) : null;
+      if (!label) { _missed.push(_r); continue; }
+      if (!__asked && __boxes.some(function (b) { return b.intersects(label.bounds); })) { _crowded.push(_r); label.remove(); continue; }
+      if (__spills(f, label)) { label.remove(); label = app.mapSystem.addRegionLabel(_r, Object.assign(__opts, { backgroundColor: __land(f) })); }
+      __boxes.push(label.bounds.expand(6, 2));
+      _labelled.push({ region: _r, text: content, itemId: app.itemRegistry.register(label, 'mapLabel', { content: content }, 'user') });
     }
     return { success: _labelled.length > 0, labelled: _labelled, count: _labelled.length,
-      ...(_missed.length ? { notLabelled: _missed, note: 'no region on this map matched these ids — check get_highlighted_map_regions or the map you loaded.' } : {}) };
+      ...(_labelled.length ? {} : { error: 'no label was written.' + (_missed.length ? ' Not on this map, or with nothing to write there: ' + _missed.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' : '') }),
+      ...(_missed.length ? { notLabelled: _missed } : {}),
+      ...(_crowded.length ? { note: _crowded.length + ' smaller regions have no label, because it would lie over another. Name them in regions, or give a smaller fontSize.' } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12203,54 +12404,40 @@ ${(() => {
    */
   generateImportCustomMap(input: ImportCustomMapInput): string {
     const validated = ImportCustomMapInputSchema.parse(input);
-    const optionsStr = validated.options ? jsLiteral(validated.options) : '{}';
-
-    if (validated.url) {
+    if (!validated.url && !validated.geoJson) {
       return `
-// Import custom map from URL
-(async function() {
-  if (!app.mapSystem) {
-    return { success: false, error: 'Map system not available' };
-  }
-
-  try {
-    const result = await app.mapSystem.importCustomMap(${jsLiteral(validated.url)}, ${optionsStr});
-    // A summary, not the engine's return: that carries the Paper group and
-    // the region Map, which would serialise into a raw Paper.js dump.
-    const __r = result && result.regions;
-    const __n = (__r && (__r.size ?? __r.length)) || (result && result.geoData && result.geoData.features ? result.geoData.features.length : 0);
-    return { success: !!result, mapId: (result && result.mapId) || null, regions: __n, regionIds: (__r && __r.size ? Array.from(__r.keys()) : ((result && result.geoData && result.geoData.features) || []).map(function (f) { return (f.properties && f.properties.name) || f.id; })).slice(0, 50) };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-})();
-`.trim();
-    } else if (validated.geoJson) {
-      return `
-// Import custom GeoJSON map
-(async function() {
-  if (!app.mapSystem) {
-    return { success: false, error: 'Map system not available' };
-  }
-
-  try {
-    const result = await app.mapSystem.importCustomMap(${jsLiteral(validated.geoJson)}, ${optionsStr});
-    // A summary, not the engine's return: that carries the Paper group and
-    // the region Map, which would serialise into a raw Paper.js dump.
-    const __r = result && result.regions;
-    const __n = (__r && (__r.size ?? __r.length)) || (result && result.geoData && result.geoData.features ? result.geoData.features.length : 0);
-    return { success: !!result, mapId: (result && result.mapId) || null, regions: __n, regionIds: (__r && __r.size ? Array.from(__r.keys()) : ((result && result.geoData && result.geoData.features) || []).map(function (f) { return (f.properties && f.properties.name) || f.id; })).slice(0, 50) };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-})();
-`.trim();
-    }
-
-    return `
 // Import custom map - no source provided
 (function() {
   return { success: false, error: 'Either url or geoJson must be provided' };
+})();
+`.trim();
+    }
+    const { engineOptions, middle, notes } = mapEngineOptions({ ...validated.options });
+    return `
+// Import a map of the caller's own, from ${validated.url ? 'a URL' : 'GeoJSON'}
+(async function() {
+  if (!app.mapSystem) {
+    return { success: false, error: 'Map system not available' };
+  }
+
+  try {
+    const __turn = ${TURN_OUTLINES_JS}, __opts = ${jsLiteral(engineOptions)};
+    ${validated.url
+      ? `let result = await app.mapSystem.importCustomMap(${jsLiteral(validated.url)}, __opts);
+    // Seen only once it is loaded; loaded again from memory when an outline had to be turned.
+    if (result && result.geoData && __turn(result.geoData)) result = await app.mapSystem.importCustomMap(result.geoData, __opts);`
+      : `const __geo = ${jsLiteral(validated.geoJson)};
+    __turn(__geo);
+    const result = await app.mapSystem.importCustomMap(__geo, __opts);`}
+    ${mapInPlaceJs(middle)}
+    // A summary, not the engine's return: that carries the Paper group and
+    // the region Map, which would serialise into a raw Paper.js dump.
+    const __r = result && result.regions;
+    const __n = (__r && (__r.size ?? __r.length)) || (result && result.geoData && result.geoData.features ? result.geoData.features.length : 0);
+    return { success: !!result, mapId: (result && result.mapId) || null, regions: __n, regionIds: (__r && __r.size ? Array.from(__r.keys()) : ((result && result.geoData && result.geoData.features) || []).map(function (f) { return f._mapId !== undefined ? f._mapId : (f.properties && f.properties.name) || f.id; })).slice(0, 50)${notes.length ? `, note: ${jsLiteral(notes.join(' '))}` : ''} };
+  } catch (error) {
+    return { success: false, error: ${validated.url ? `/failed to fetch|networkerror/i.test(error.message) ? 'the studio page may not read this address (' + error.message + '). Read the file yourself and pass its contents as geojson.' : ` : ''}error.message };
+  }
 })();
 `.trim();
   }
@@ -12296,7 +12483,7 @@ ${(() => {
    */
   generateAnimateMapRegions(input: AnimateMapRegionsInput): string {
     const validated = AnimateMapRegionsInputSchema.parse(input);
-    const regionsStr = jsLiteral(validated.regions);
+    const outlines = Object.values(validated.regions).some((ks) => ks.some((k) => k.strokeColor !== undefined));
 
     return `
 // Animate map regions with keyframes
@@ -12305,13 +12492,26 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const __regions = ${jsLiteral(validated.regions)};
+    // The studio moves one opaque colour: an opacity is the colour mixed with the land under it.
+    for (const id of Object.keys(__regions)) {
+      const f = __resolve(id);
+      if (f) __regions[id].forEach(function (k) {
+        if (typeof k.opacity !== 'number' || k.opacity >= 1) return;
+        const a = new paper.Color(k.fillColor || k.color), b = new paper.Color(__land(f)), p = Math.max(0, k.opacity);
+        k.fillColor = new paper.Color(a.red * p + b.red * (1 - p), a.green * p + b.green * (1 - p), a.blue * p + b.blue * (1 - p)).toCSS(true);
+      });
+    }
     const result = app.mapSystem.animateRegions({
       duration: ${validated.duration || 5},
       loop: ${validated.loop !== false},
-      regions: ${regionsStr}
-    });
-    return { success: true, animatedRegions: Object.keys(${regionsStr}), duration: ${validated.duration || 5}, errors: result?.errors || [] };
+      regions: __regions
+    }) || {};
+    const __moving = (result.animatedRegions || []).map(function (a) { return a.regionId; }), errors = result.errors || [];
+    if (!__moving.length) return { success: false, error: 'no region moves: ' + (result.error || errors.join('; ')) + '. Ids on this map include ' + __sampleIds() + '; names work too.' };
+    return { success: true, animatedRegions: __moving, duration: ${validated.duration || 5}, errors: errors${outlines ? `, warning: 'strokeColor was left out: only the fill of a region can move.'` : ''} };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12341,7 +12541,8 @@ ${(() => {
       waveSpeed: ${validated.waveSpeed},` : ''}
       waveDirection: ${jsLiteral(validated.waveDirection || 'horizontal')}
     });
-    return { success: true, animatedRegions: result?.animatedRegions || [], totalRegions: result?.totalRegions || 0 };
+    if (!result || result.success === false) return { success: false, error: (result && result.error) || 'the studio started no wave' };
+    return { success: true, regionsMoving: (result.animatedRegions || []).length };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12354,7 +12555,6 @@ ${(() => {
    */
   generateStopMapAnimations(input: StopMapAnimationsInput): string {
     const validated = StopMapAnimationsInputSchema.parse(input);
-    const regionsStr = validated.regions ? jsLiteral(validated.regions) : 'null';
 
     return `
 // Stop map region animations
@@ -12363,12 +12563,28 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    app.mapSystem.stopRegionAnimations({
-      regions: ${regionsStr},
-      resetColors: ${validated.resetColors !== false}
+  try {${this.mapRegionReadbackJs()}
+    const ms = app.mapSystem, __asked = ${validated.regions ? jsLiteral(validated.regions) : 'null'}, __keep = ${validated.resetColors === false};
+    const __moving = function () { const r = ms.getAnimatedRegions(); return (Array.isArray(r) ? r : (r && r.animatedRegions) || []).map(function (a) { return a.regionId; }); };
+    const __was = __moving();
+    if (!__was.length) return { success: true, stopped: [], stillMoving: [], note: 'no region was moving.' };
+    const __unknown = [], __stop = __asked ? [] : __was.slice();
+    (__asked || []).forEach(function (id) { const f = __resolve(id), key = f ? f._mapId : id; (__was.indexOf(key) === -1 ? __unknown : __stop).push(__was.indexOf(key) === -1 ? id : key); });
+    if (!__stop.length) return { success: false, notMoving: __unknown, error: 'none of these is moving: ' + __unknown.join(', ') + '. Moving now: ' + __was.join(', ') + '.' };
+    // The studio stops every region at once. The others are started again; they run on the scene's own clock, so they go on where they were.
+    const __tracks = ms._regionAnimations && ms._regionAnimations.forEach ? Array.from(ms._regionAnimations.entries()) : [];
+    const __colours = {};
+    __stop.forEach(function (id) { const o = ms.getRegionOverride(id); if (o && o.fill) __colours[id] = o.fill; });
+    if (__stop.length < __was.length && !__tracks.length) return { success: false, error: 'this studio can only stop all regions at once: leave the list out to do that.' };
+    ms.stopRegionAnimations(__asked ? { regions: __stop } : {});
+    const __now = __moving();
+    __tracks.forEach(function (t) {
+      if (__stop.indexOf(t[0]) !== -1 || __now.indexOf(t[0]) !== -1) return;
+      ms.animateRegions({ duration: t[1].duration, loop: t[1].loop, regions: { [t[0]]: t[1].keyframes } });
     });
-    return { success: true };
+    if (__keep) __stop.forEach(function (id) { if (__colours[id] && !ms.getRegionOverride(id)) ms._setRegionOverride(id, { fill: __colours[id], kind: 'data' }); });
+    const __still = __moving();
+    return { success: __stop.every(function (id) { return __still.indexOf(id) === -1; }), stopped: __stop, stillMoving: __still, ...(__unknown.length ? { notMoving: __unknown } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12388,8 +12604,10 @@ ${(() => {
   }
 
   try {
+    // An array of { regionId, name, keyframes }; it was read as an object, and the answer was always none.
     const result = app.mapSystem.getAnimatedRegions();
-    return { animatedRegions: result?.animatedRegions || [], count: result?.count || 0 };
+    const list = (Array.isArray(result) ? result : (result && result.animatedRegions) || []).map(function (a) { return { regionId: a.regionId, name: a.name, keyframes: (a.keyframes || []).length }; });
+    return { success: true, animatedRegions: list.slice(0, 50), count: list.length };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12402,6 +12620,8 @@ ${(() => {
    */
   generateExportMapRegionCSV(input: ExportMapRegionCSVInput): string {
     const validated = ExportMapRegionCSVInputSchema.parse(input);
+    const highlighted = validated.includeHighlighted !== false, selected = validated.includeSelected !== false;
+    const options = { includeColors: validated.includeColors !== false, includeStatus: highlighted || selected, onlyModified: validated.onlyColoured === true };
 
     return `
 // Export map region data as CSV
@@ -12410,15 +12630,14 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    const result = app.mapSystem.exportRegionDataCSV({
-      includeHighlighted: ${validated.includeHighlighted !== false},
-      includeSelected: ${validated.includeSelected !== false},
-      includeColors: ${validated.includeColors !== false},
-      download: ${validated.download === true},
-      filename: ${jsLiteral(validated.filename || 'map-regions.csv')}
-    });
-    return { success: true, csv: result?.csv || '', regionCount: result?.regionCount || 0 };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    // The studio gives the text itself (older ones an object that held it).
+    const result = app.mapSystem.exportRegionDataCSV(${jsLiteral(options)});
+    const csv = typeof result === 'string' ? result : (result && result.csv) || '';
+    if (!csv) return { success: false, error: 'the studio gave no table for this map' };
+    ${validated.download ? `app.mapSystem.downloadRegionDataCSV(${jsLiteral(validated.filename || 'map-regions.csv')}, ${jsLiteral(options)});` : ''}
+    return { success: true, csv: csv, regionCount: csv.trim().split('\\n').length - 1${highlighted !== selected ? `, note: 'highlighted and selected are one pair of columns: both are there.'` : ''} };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12431,8 +12650,7 @@ ${(() => {
    */
   generateImportMapRegionCSV(input: ImportMapRegionCSVInput): string {
     const validated = ImportMapRegionCSVInputSchema.parse(input);
-    // Escape the CSV text for JavaScript string
-    const escapedCsv = validated.csvText.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
+    const options = { applyColors: validated.applyColors !== false, applyHighlight: validated.applyHighlight !== false, applySelected: validated.applySelection !== false };
 
     return `
 // Import CSV data to update map regions
@@ -12441,15 +12659,15 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    // importRegionDataCSV(csvText, options) — the TEXT is positional, and it
-    // was being passed inside the options bag where nothing read it.
-    const result = app.mapSystem.importRegionDataCSV(\`${escapedCsv}\`, {
-      applyColors: ${validated.applyColors !== false},
-      applyHighlight: ${validated.applyHighlight !== false},
-      applySelection: ${validated.applySelection !== false}
-    });
-    return { success: true, updatedRegions: result?.updatedRegions || 0, notFound: result?.notFound || [], errors: result?.errors || [] };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    // importRegionDataCSV(csvText, options): the text is positional.
+    const result = app.mapSystem.importRegionDataCSV(${jsLiteral(validated.csvText)}, ${jsLiteral(options)}) || {};
+    if (result.success === false) return { success: false, error: result.error || 'the table could not be read' };
+    const updated = result.applied ?? result.updatedRegions ?? 0;
+    const missed = (result.errors || []).map(function (e) { return String(e).replace('Region not found: ', ''); });
+    if (!updated) return { success: false, notFound: missed, error: 'no region of the table is on this map. Ids on this map include ' + __sampleIds() + '; names work too.' };
+    return { success: true, updatedRegions: updated, notFound: missed };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12462,7 +12680,6 @@ ${(() => {
    */
   generateSelectMapRegions(input: SelectMapRegionsInput): string {
     const validated = SelectMapRegionsInputSchema.parse(input);
-    const regionIds = jsLiteral(validated.regionIds);
 
     return `
 // Select map regions
@@ -12471,9 +12688,24 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    app.mapSystem.selectRegions(${regionIds});
-    return { success: true, selected: ${regionIds} };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const ms = app.mapSystem, __ids = ${jsLiteral(validated.regionIds)}, __done = [], __lost = [];
+    ms.selectRegions(__ids);
+    __ids.forEach(function (id) {
+      const f = __resolve(id);
+      if (!f) { __lost.push(id); return; }
+      const is = function () { const i = ms.getRegionInfo(id); return !!(i && i.selected); };
+      // The studio's own call marks only outlines that a drawn map no longer has; a click on the map marks the colour, as here.
+      if (!is()) {
+        const st = (ms.currentMap && ms.currentMap.styles) || ms.defaultStyles || {};
+        (ms._selectedRegions = ms._selectedRegions || new Set()).add(f._mapId);
+        ms._setRegionOverride(f._mapId, { fill: st.selectedFill || st.highlightFill || '#2563eb', stroke: st.highlightStroke, strokeWidth: st.highlightStrokeWidth, kind: 'selected' });
+      }
+      (is() ? __done : __lost).push(id);
+    });
+    if (!__done.length) return { success: false, notFound: __lost, error: 'no region was selected. Not on this map: ' + __lost.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' };
+    return { success: true, selected: __done, ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12486,7 +12718,6 @@ ${(() => {
    */
   generateDeselectMapRegions(input: DeselectMapRegionsInput): string {
     const validated = DeselectMapRegionsInputSchema.parse(input);
-    const regionIds = validated.regionIds ? jsLiteral(validated.regionIds) : 'null';
 
     return `
 // Deselect map regions
@@ -12495,9 +12726,15 @@ ${(() => {
     return { success: false, error: 'Map system not available' };
   }
 
-  try {
-    app.mapSystem.deselectRegions(${regionIds});
-    return { success: true };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const ms = app.mapSystem, __ids = ${validated.regionIds ? jsLiteral(validated.regionIds) : 'null'};
+    const __chosen = function () { return __features().filter(function (f) { const i = ms.getRegionInfo(f._mapId); return !!(i && i.selected); }).map(function (f) { return f._mapId; }); };
+    const __was = __chosen(), __lost = (__ids || []).filter(function (id) { const f = __resolve(id); return !f || __was.indexOf(f._mapId) === -1; });
+    ms.deselectRegions(__ids || 'all');
+    const __now = __chosen(), __gone = __was.filter(function (id) { return __now.indexOf(id) === -1; });
+    if (__ids && !__gone.length) return { success: false, notSelected: __lost, error: 'none of these was selected: ' + __lost.join(', ') + '.' + (__was.length ? ' Selected now: ' + __was.join(', ') + '.' : '') };
+    return { success: true, deselected: __gone, ...(__lost.length ? { notSelected: __lost } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12623,8 +12860,7 @@ ${(() => {
    * Generate code to run a world tour across regions or coordinates
    */
   generateWorldTour(input: WorldTourInput): string {
-    const validated = WorldTourInputSchema.parse(input);
-    const optionsStr = jsLiteral(validated);
+    const { labelColor, ...rest } = WorldTourInputSchema.parse(input);
 
     return `
 // World tour across regions / coordinates
@@ -12636,9 +12872,53 @@ ${(() => {
     return { success: false, error: 'worldTour unavailable on this build (update the canvas)' };
   }
 
-  try {
-    const tourId = app.mapSystem.worldTour(${optionsStr});
-    return { success: true, tourId: tourId || null };
+  try {${this.mapRegionReadbackJs()}
+    if (!__features().length) return __noMap;
+    const ms = app.mapSystem, opts = ${jsLiteral(rest)}, byPlace = !!(opts.coords && opts.coords.length);
+    const __lost = byPlace ? [] : opts.regions.filter(function (id) { return !__resolve(id); });
+    const __stops = byPlace ? opts.coords : opts.regions.filter(function (id) { return __resolve(id); });
+    if (__stops.length < 2) return { success: false, notFound: __lost, error: 'a tour needs at least two places.' + (__lost.length ? ' Not on this map: ' + __lost.join(', ') + '. Ids on this map include ' + __sampleIds() + '; names work too.' : '') };
+    // The studio colours and names only regions. A place given as a coordinate lights up the country it lies in, by the same call.
+    const __in = function (at) {
+      const inside = function (ring) {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i], b = ring[j];
+          if (Math.abs(a[0] - b[0]) > 180) return false;
+          if ((a[1] > at[1]) !== (b[1] > at[1]) && at[0] < (b[0] - a[0]) * (at[1] - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+        }
+        return hit;
+      };
+      const outer = function (f) { const g = f.geometry || {}; return g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []; };
+      const land = __features().find(function (f) { return outer(f).some(function (p) { return inside(p[0]) && !p.slice(1).some(inside); }); });
+      if (land) return land;
+      // The coast of a world map is coarse: a harbour can lie a little out at sea.
+      let best = null, away = 1.5;
+      __features().forEach(function (f) { outer(f).forEach(function (p) { p[0].forEach(function (c) { const d = Math.hypot((c[0] - at[0]) * Math.cos(at[1] * Math.PI / 180), c[1] - at[1]); if (d < away) { away = d; best = f; } }); }); });
+      return best;
+    };
+    const __lands = byPlace ? opts.coords.map(__in) : [];
+    if (byPlace) {
+      opts.names = opts.coords.map(function (c, i) { return (opts.names && opts.names[i]) || (__lands[i] && __lands[i]._mapName) || ''; });
+      opts.onStop = function (i, stop, color) {
+        if (stop && stop.regionId) return;
+        ms.unhighlightRegions('all');
+        if (__lands[i]) ms.highlightRegions([__lands[i]._mapId], { fill: color });
+      };
+    }
+    opts.labelColor = ${jsLiteral(labelColor ?? null)} || (${PAGE_IS_LIGHT_JS} ? '#111827' : '#f8fafc');
+    const tourId = ms.worldTour(opts);
+    if (!tourId) return { success: false, error: 'the studio did not start the tour: it needs a loaded map and at least two places' };
+    // The name stands between the top of the page and the globe, as large as that room lets it be. The studio's place for it is 26 px at the edge.
+    const tour = ms._worldTours && ms._worldTours.get(tourId), label = tour && tour.label;
+    if (label) {
+      const page = app.canvasSize || { width: 800, height: 600 }, r = Math.min(page.width, page.height) / 2 - page.width * .05, top = page.height / 2 - r;
+      label.fontSize = Math.max(26, Math.min(page.width * .07, top * .6));
+      label.fontWeight = 'bold';
+      label.point = [page.width / 2, Math.max(label.fontSize, Math.min(top - label.fontSize * .45, top * .75 + label.fontSize * .3))];
+    }
+    const dwell = opts.dwell ?? 1.2, travel = opts.travel ?? 1.5;
+    return { success: true, tourId: tourId, stops: byPlace ? opts.names : __stops, seconds: Math.round((opts.loop === false ? __stops.length - 1 : __stops.length) * (dwell + travel) * 100) / 100, ...(__lost.length ? { notFound: __lost } : {}) };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -12712,7 +12992,7 @@ ${(() => {
   generateTourItem(input: TourItemInput): string {
     const validated = TourItemInputSchema.parse(input);
     const itemId = validated.itemId;
-    const { itemId: _omit, regions, coords, ...rest } = validated;
+    const { itemId: _omit, regions, coords, orient, ...rest } = validated;
     const optsStr = jsLiteral(rest);
 
     return `
@@ -12733,7 +13013,26 @@ ${(() => {
     const tourId = app.mapSystem.tourRegions(item, ${jsLiteral(regions)}, ${optsStr});`
       : `if (typeof app.mapSystem.tourItemAlongCoords !== 'function') { return { success: false, error: 'tourItemAlongCoords unavailable on this build (update the canvas)' }; }
     const tourId = app.mapSystem.tourItemAlongCoords(item, ${jsLiteral(coords || [])}, ${optsStr});`}
-    return { success: true, tourId: tourId || null };
+    if (!tourId) return { success: false, error: 'the tour was not started: ' + ${jsLiteral(regions ? 'none of the regions is on this map' : 'the studio did not take it')} };${orient ? `
+    // The studio moves the item and never turns it. Its rule gives a place for a time: where the item is a moment later is the way it
+    // flies, on every frame and in any order. Turned by the difference from the last frame, since a shape keeps no angle of its own.
+    const rule = app.relationRegistry && app.relationRegistry.rules && app.relationRegistry.rules.get('geo_tours');
+    if (!rule || !rule.compute || !rule.apply) return { success: true, tourId: tourId, warning: 'the item travels, but this studio gives no way to turn it along its way.' };
+    if (!rule.ppTurned) {
+      const turned = rule.ppTurned = new WeakMap(), compute = rule.compute, apply = rule.apply;
+      rule.compute = function(ctx) {
+        const at = compute(ctx);
+        if (!at) return at;
+        const p = ctx.params || {}, next = [.03, (p.dwell ?? .8) + .06].map(function(d) { return compute(Object.assign({}, ctx, { time: (ctx.time || 0) + d })); }).find(function(n) { return n && Math.hypot(n.x - at.x, n.y - at.y) > .01; });
+        return next ? Object.assign({}, at, { way: Math.atan2(next.y - at.y, next.x - at.x) * 180 / Math.PI }) : at;
+      };
+      rule.apply = function(it, target, out, params) {
+        apply(it, target, out, params);
+        if (it && out && typeof out.way === 'number' && turned.has(it)) { it.rotate(out.way - turned.get(it)); turned.set(it, out.way); }
+      };
+    }
+    if (!rule.ppTurned.has(item)) rule.ppTurned.set(item, 0);` : ''}
+    return { success: true, tourId: tourId };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -16364,45 +16663,46 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
         if (!input.data) return `(function() { return { error: 'data is required for create' }; })();`;
         const fields = resolveChartFields(input.chartType, input.data, input.options || {});
         if ('error' in fields) return `(function() { return { success: false, error: ${jsLiteral(fields.error)} }; })();`;
-        const dataStr = jsLiteral(input.data);
-        const optsStr = jsLiteral(fields.options);
         return `
 // Create chart
 (function() {
   ${guard}
-  const group = app.createChart(${jsLiteral(input.chartType)}, ${dataStr}, ${optsStr});
+  const figures = ${chartFiguresJs(PAGE_IS_LIGHT_JS)};
+  const opts = ${jsLiteral(fields.options)};
+  const read = figures.rows(${jsLiteral(input.data)}, opts.xField || 'x', opts.yField || 'y', ${jsLiteral(input.chartType)});
+  if (read.error) return { success: false, error: read.error };
+  const group = app.createChart(${jsLiteral(input.chartType)}, read.rows, Object.assign({}, opts, figures.size(opts)));
   if (!group) return { error: 'Failed to create chart' };
   const chartId = app.chartSystem.getLastChartId();
-  return { success: true, action: 'create', chartType: ${jsLiteral(input.chartType)}, chartId, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${jsLiteral(fields.inferred)}` : ''} };
+  const said = figures.dress(chartId, read.rows);
+  if (said.failed) { app.chartSystem.remove(chartId); return { success: false, error: said.failed }; }
+  return { success: true, action: 'create', chartType: ${jsLiteral(input.chartType)}, chartId, itemId: (group.data && (group.data.registryId || group.data.id)) || null, dataPoints: ${input.data.length}${fields.inferred ? `, fields: ${jsLiteral(fields.inferred)}` : ''}, ...said };
 })();`.trim();
       }
-      case 'update': {
-        if (!input.chartId) return `(function() { return { error: 'chartId is required for update' }; })();`;
-        const chartIdStr = jsLiteral(input.chartId);
-        const dataStr = jsLiteral(input.data || []);
-        const optsStr = jsLiteral(input.options || {});
-        return `
-// Update chart data
-(function() {
-  ${guard}
-  const chart = app.chartSystem.getChart(${chartIdStr});
-  if (!chart) return { error: 'Chart not found: ' + ${chartIdStr} };
-  app.chartSystem.update(${chartIdStr}, ${dataStr}, ${optsStr});
-  return { success: true, action: 'update', chartId: ${chartIdStr} };
-})();`.trim();
-      }
+      case 'update':
       case 'reconfigure': {
-        if (!input.chartId) return `(function() { return { error: 'chartId is required for reconfigure' }; })();`;
+        if (!input.chartId) return `(function() { return { error: 'chartId is required for ${input.action}' }; })();`;
         const chartIdStr = jsLiteral(input.chartId);
-        const optsStr = jsLiteral(input.options || {});
+        // Both go through new marks: a colour, a title or a turned chart is no setting of the finished marks, and was dropped.
         return `
-// Reconfigure chart styling
+// Change a chart: its rows, its options, or both
 (function() {
   ${guard}
   const chart = app.chartSystem.getChart(${chartIdStr});
   if (!chart) return { error: 'Chart not found: ' + ${chartIdStr} };
-  app.chartSystem.reconfigure(${chartIdStr}, ${optsStr});
-  return { success: true, action: 'reconfigure', chartId: ${chartIdStr} };
+  const figures = ${chartFiguresJs(PAGE_IS_LIGHT_JS)};
+  const opts = ${jsLiteral(input.options || {})}, given = ${jsLiteral(input.action === 'update' && input.data && input.data.length ? input.data : null)}, kept = chart.renderConfig.figures;
+  if (!given && !(kept && kept.rows)) return { success: false, error: 'this chart was not made by this tool, so its rows are not known: give them as data, with action "update".' };
+  const o = Object.assign({}, chart.options, opts);
+  const read = figures.rows(given || kept.rows, o.xField || 'x', o.yField || 'y', chart.type);
+  if (read.error) return { success: false, error: read.error };
+  if (app.chartSystem.update(${chartIdStr}, read.rows, opts) === false) return { success: false, error: 'the studio did not take the new rows; the chart is as it was.' };
+  const said = figures.dress(${chartIdStr}, read.rows);
+  if (said.failed) { app.chartSystem.remove(${chartIdStr}); return { success: false, error: said.failed + ' The chart was taken off the page.' }; }
+  const fixed = ['width', 'height', 'x', 'y'].filter((k) => opts[k] !== undefined);
+  if (opts.title && !chart.titleText) fixed.push('title');
+  if (fixed.length) said.warning = fixed.join(', ') + ' can only be given when a chart is made: ' + (fixed.join() === 'title' ? 'remove this one and create it again with a title.' : 'move or scale it with pinepaper_modify_item, or remove it and create it again.');
+  return Object.assign({ success: true, action: ${jsLiteral(input.action)}, chartId: ${chartIdStr}, dataPoints: read.rows.length }, said);
 })();`.trim();
       }
       case 'remove': {

@@ -80,7 +80,7 @@ export const FLOWCHART: GuideCall[] = [
 export const DIAGRAM_BY_HAND: GuideCall[] = [
   { tool: 'pinepaper_create_diagram_shape', args: { shapeType: 'process', label: 'Website', position: { x: 440, y: 360 }, style: { fillColor: '#1d4ed8' } } },
   { tool: 'pinepaper_create_diagram_shape', args: { shapeType: 'database', label: 'Orders', position: { x: 800, y: 360 }, style: { fillColor: '#5b21b6' } } },
-  { tool: 'pinepaper_connect', args: { sourceItemId: 'item_1', targetItemId: 'item_2', label: 'reads', routing: 'orthogonal', boltEnabled: false } },
+  { tool: 'pinepaper_connect', args: { sourceItemId: 'item_1', targetItemId: 'item_2', label: 'reads', routing: 'orthogonal' } },
 ];
 
 export const US_MAP: GuideCall[] = [
