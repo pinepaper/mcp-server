@@ -62,15 +62,65 @@ const ITEMS_NAMED_JS = `(function(refs) {
   [].concat(refs === undefined || refs === null ? [] : refs).forEach(function(ref) {
     if (ref && typeof ref === 'object') ref = ref.itemId || ref.id || ref.item;
     if (typeof ref !== 'string' || !ref) return;
+    // A studio that can look nothing up is given the reference as it is.
+    if (!reg && typeof app.getItemById !== 'function') { out.ids.push(ref); out.items.push(null); return; }
     let hits = all.filter(function(e) { return e && (e.id || e.itemId) === ref; });
+    if (!hits.length && reg && typeof reg.get === 'function') { const e = reg.get(ref); if (e) hits = [{ itemId: ref, item: e.item || e }]; }
     if (!hits.length) hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; });
     // A studio item the registry's list leaves out still answers to its id.
     if (!hits.length && typeof app.getItemById === 'function') { const it = app.getItemById(ref); if (it) hits = [{ itemId: (it.data && (it.data.registryId || it.data.id)) || ref, item: it }]; }
-    if (hits.length === 1) { const id = hits[0].id || hits[0].itemId; if (out.ids.indexOf(id) === -1) { out.ids.push(id); out.items.push(hits[0].item || (app.getItemById && app.getItemById(id))); } }
-    else out.missing.push(hits.length ? JSON.stringify(ref) + ' is the name of ' + hits.length + ' items; use an id' : 'no item is called ' + JSON.stringify(ref));
+    if (hits.length === 1) { const id = hits[0].id || hits[0].itemId; if (out.ids.indexOf(id) === -1) { out.ids.push(id); out.items.push(hits[0].item || (app.getItemById && app.getItemById(id))); } return; }
+    if (hits.length) { out.missing.push(JSON.stringify(ref) + ' is the name of ' + hits.length + ' items; use an id'); return; }
+    // The nearest name there is, a slip or two away.
+    let near = '', best = ref.length < 3 ? 0 : Math.max(1, Math.floor(ref.length / 4)) + 1;
+    all.forEach(function(e) {
+      const it = (e && e.item) || {}, name = it.name || (e && e.name) || (it.data && it.data.name);
+      if (typeof name !== 'string' || Math.abs(name.length - ref.length) >= best) return;
+      const a = name.toLowerCase(), b = ref.toLowerCase();
+      // Two letters changed over count as one slip.
+      let row = Array.from({ length: b.length + 1 }, function(_, i) { return i; }), last = row;
+      for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) { next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], last[j - 2] + 1); } last = row; row = next; }
+      if (row[b.length] < best) { best = row[b.length]; near = name; }
+    });
+    out.missing.push('no item is called ' + JSON.stringify(ref) + (near ? ' (did you mean ' + JSON.stringify(near) + '?)' : ''));
   });
   return out;
 })`;
+
+/** Whether the page is light, as page code (an expression). A page with no colour of its own is white. */
+const PAGE_IS_LIGHT_JS = `(() => {
+  try {
+    const c = new paper.Color((typeof app.exportPageColor === 'function' && app.exportPageColor()) || '#ffffff');
+    return c.alpha < .5 || .2126 * c.red + .7152 * c.green + .0722 * c.blue > .5;
+  } catch (e) { return true; }
+})()`;
+
+/**
+ * The studio's own check held against what this server's tools take, as page code. The lists in that check are older than the studio:
+ * it called a heart an unknown kind and rounded corners a change that does nothing, and passed a relation that no tool accepts.
+ */
+const checkedByToolsJs = (result: string, ops: string): string => `(() => {
+  const r = ${result} || {};
+  const kinds = ${jsLiteral(ItemTypeSchema.options)}, props = ${jsLiteral([...new Set([...MODIFY_KNOWN_KEYS, ...OUTLINE_KEYS])])}, ties = ${jsLiteral(RelationTypeSchema.options)};
+  const own = (typeof window !== 'undefined' && window.__ppCustomRelations) || {};
+  const list = (r.diagnostics || []).filter(function(d) {
+    const c = (d && d.context) || {}, v = c.value !== undefined ? c.value : c.property !== undefined ? c.property : c.param;
+    if (d && d.code === 'UNKNOWN_ITEM_TYPE') return kinds.indexOf(v) === -1;
+    if (d && d.code === 'UNKNOWN_PROPERTY') return props.indexOf(v) === -1;
+    return true;
+  });
+  (${ops}).forEach(function(op, i) {
+    if (!op || op.kind !== 'addRelation' || typeof op.relation !== 'string' || ties.indexOf(op.relation) !== -1 || own[op.relation]) return;
+    if (!list.some(function(d) { return d.code === 'UNKNOWN_RELATION' && d.context && d.context.value === op.relation; })) list.push({ code: 'UNKNOWN_RELATION', severity: 'error', message: 'pinepaper_add_relation does not take ' + JSON.stringify(op.relation) + (op.relation.indexOf('effect_') === 0 ? ': an effect is pinepaper_apply_effect.' : '.'), context: { value: op.relation, opIndex: i } });
+  });
+  return { ok: !list.some(function(d) { return d.severity === 'error'; }), diagnostics: list };
+})()`;
+
+/** The items a call needs, as `__n`; refused in words when not one of them is on the page. `refs` is a JavaScript expression. */
+const namedItemsJs = (refs: string): string => `const __n = ${ITEMS_NAMED_JS}(${refs});
+  if (!__n.ids.length) return { success: false, error: (__n.missing.join('; ') || 'no item was named') + '. pinepaper_get_items lists ids and names.' };`;
+/** Beside a success: what the call named and no item answers to. */
+const NOT_FOUND_JS = `...(__n.missing.length ? { notFound: __n.missing } : {})`;
 
 /**
  * Camera keys with the id of the item a focus names, as page code: `{ keys, missing }`. By a name, or a name nobody has, the camera
@@ -380,6 +430,8 @@ return __hadPat ? { success: true, removed: ${S(id)} } : { success: false, error
 import { generateP5DrawCode } from '../tools/p5-compat/p5-helpers.js';
 import { expandBatchMacros } from '../tools/batch-macros.js';
 import {
+  ItemTypeSchema,
+  RelationTypeSchema,
   ItemType,
   SimpleAnimationType,
   RelationType,
@@ -4120,12 +4172,18 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   const options = JSON.stringify(region ? { region } : {});
   const itemId = region && typeof region.shape === 'object' ? region.shape.itemId : null;
   const shaped = !!region && region.shape !== undefined && region.shape !== 'rect';
-  return `${itemId ? `
+  return `
+  let __covered = false;
+  const __gopts = ${options};${itemId ? `
   {
     const __se = ${itemEntryJs(JSON.stringify(itemId))};
     const __si = __se && __se.item;
     if (!__si) return { success: false, error: ${JSON.stringify(`region.shape names no item "${itemId}" — nothing was drawn. List items with pinepaper_get_items.`)} };
     if (__si.className !== 'Path' && __si.className !== 'CompoundPath') return { success: false, error: ${JSON.stringify(`region.shape item "${itemId}" is a `)} + __si.className + ', and a clip needs a path (a shape, not text, a group or an image) — nothing was drawn.' };
+    // The studio knows the shape by its id: a name was passed on as it was, and the pattern covered the page.
+    __gopts.region.shape.itemId = __se.itemId || (__si.data && (__si.data.registryId || __si.data.id)) || ${jsLiteral(itemId)};
+    // The studio draws patterns behind the items, so a filled shape lies over its own pattern.
+    __covered = !!(__si.fillColor && __si.opacity !== 0 && __si.visible !== false && !(typeof __si.fillColor.alpha === 'number' && __si.fillColor.alpha < .95));
   }` : ''}
   // FOREGROUND GENERATORS DEFAULT TO EDITABLE PARTS. The studio files ui, infographics and
   // captions generators as foreground; with interactive on, each part (a bubble, a button, a label) is its own item,
@@ -4172,10 +4230,10 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     return (all || []).map(function (e) { return e && (e.itemId || e.id || (e.item && e.item.data && e.item.data.registryId)); }).filter(Boolean);
   };
   const __gBefore = __gIds();
-  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, ${options});
+  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts);
   const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
-  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
+  return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${JSON.stringify(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${JSON.stringify(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
 /**
@@ -6886,7 +6944,7 @@ throw new Error('Either svgString or url must be provided');
     var hit = app.itemRegistry.getAll().find(function(e) { var d = (e.item && e.item.data) || {}; return d.name === op[k] || d.groupName === op[k] || (e.item && e.item.name === op[k]); });
     if (hit) op[k] = hit.itemId;
   });
-  var result = (mode === 'op') ? app.validateOp(op) : app.validateScene();
+  var result = ${checkedByToolsJs(`((mode === 'op') ? app.validateOp(op) : app.validateScene())`, '[op]')};
   return { success: true, mode: mode, ok: result.ok, diagnostics: result.diagnostics };
 })();
 `.trim();
@@ -13898,6 +13956,17 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
     const S = (x: unknown) => JSON.stringify(x);
     const need = (fn: string) => `if (typeof app.${fn} !== 'function') return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs pattern support (reload it with pinepaper_refresh_page, or update a local studio)' };`;
     const idNeeded = v.action !== 'list' && !v.id ? `return { success: false, error: '${v.action} needs the pattern id' };` : '';
+    // A member nobody answers to is said, as the manual promises; and a ring or an orbit without a centre turns around the middle of
+    // the page, not around the middle of a 1920x1080 one.
+    const patternChecks = (spec: string, centre = true): string => `const __gone = [];
+  [].concat(${spec}.members && (Array.isArray(${spec}.members) ? ${spec}.members : [].concat(${spec}.members.names || [], ${spec}.members.ids || [])) || []).forEach(function(ref) {
+    if (typeof ref !== 'string' || ref.indexOf('*') !== -1) return;
+    if (!(app.getItemById && app.getItemById(ref))) __gone.push(ref);
+  });${centre ? `
+  if ((${spec}.kind === 'ring' || ${spec}.kind === 'orbit') && ${spec}.params && ${spec}.params.center === undefined && ${spec}.params.target === undefined && app.getCanvasSize) {
+    const __page = app.getCanvasSize();
+    if (__page && __page.width > 0 && !__page.unbounded) ${spec}.params.center = [__page.width / 2, __page.height / 2];
+  }` : ''}`;
     let body: string;
     switch (v.action) {
       case 'create': {
@@ -13906,8 +13975,10 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
         body = `${need('addPattern')}
   if (!${S(v.kind ?? null)}) return { success: false, error: ${S('create needs kind: ' + PATTERN_KINDS.join(', '))} };
   if (!${S(v.members ?? null)}) return { success: false, error: 'create needs members: { names: [...] }, { ids: [...] }, { tag } or an array' };
-  const r = app.addPattern(${S(spec)});
-  return Object.assign({ success: !!(r && r.ok) }, r || {}, app.lastReceipt ? { receipt: app.lastReceipt } : {});`;
+  const __spec = ${S(spec)};
+  ${patternChecks('__spec')}
+  const r = app.addPattern(__spec);
+  return Object.assign({ success: !!(r && r.ok) }, r || {}, app.lastReceipt ? { receipt: app.lastReceipt } : {}, __gone.length ? { notFound: __gone } : {});`;
         break;
       }
       case 'modify': {
@@ -13922,9 +13993,10 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   const __m = __cur && __cur.spec && __cur.spec.members;
   if (__m && Array.isArray(__m.refs)) __ch.members = __m.refs.slice();`;
         body = `${need('modifyPattern')}
-  const __ch = ${S(ch)};${keep}
+  const __ch = ${S(ch)};
+  ${patternChecks('__ch', false)}${keep}
   const r = app.modifyPattern(${S(v.id)}, __ch);
-  return Object.assign({ success: !!(r && r.ok) }, r || {}, app.lastReceipt ? { receipt: app.lastReceipt } : {});`;
+  return Object.assign({ success: !!(r && r.ok) }, r || {}, app.lastReceipt ? { receipt: app.lastReceipt } : {}, __gone.length ? { notFound: __gone } : {});`;
         break;
       }
       case 'remove':
@@ -13989,10 +14061,13 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   if (typeof app.staggerItems !== 'function') {
     return { success: false, error: 'app.staggerItems unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const ids = ${S(validated.itemIds || [])};
-  if (!ids.length) {
+  const asked = ${S(validated.itemIds || [])};
+  if (!asked.length) {
     return { success: false, error: 'apply needs itemIds, in the order the stagger should follow (row-major for a grid)' };
   }
+  // By name the delays were counted and reached no item: all of them arrived at once.
+  ${namedItemsJs('asked')}
+  const ids = __n.ids;
   const r = app.staggerItems(ids, ${S(validated.opts || {})});
   // KEYFRAME TRACKS DO NOT READ animationDelay. staggerItems
   // writes the delay to data.animationDelay, which the loop presets honour;
@@ -14018,8 +14093,8 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
     // 'applied' can be lower than the ids given — an id that resolves to
     // nothing is skipped, and a stagger that silently covered fewer items than
     // asked for is the failure worth seeing.
-    requested: ids.length,
-    applied: r ? r.applied : 0,
+    requested: asked.length,
+    applied: r ? r.applied : 0, ${NOT_FOUND_JS},
     delays: r ? r.delays : [],
     span: r ? r.span : 0,
   };
@@ -14042,15 +14117,16 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   if (typeof app.recordFlipState !== 'function') {
     return { success: false, error: 'app.recordFlipState unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const ids = ${S(validated.itemIds || null)};
-  const record = ids && ids.length ? app.recordFlipState(ids) : app.recordFlipState();
+  const asked = ${S(validated.itemIds || null)}, __n = ${ITEMS_NAMED_JS}(asked || []);
+  if (asked && asked.length && !__n.ids.length) return { success: false, error: __n.missing.join('; ') };
+  const record = asked && asked.length ? app.recordFlipState(__n.ids) : app.recordFlipState();
   if (typeof window !== 'undefined') window.__ppFlipRecord = record;
   return {
     success: true,
     action: 'record',
     recorded: (record.snapshots || []).length,
     takenAt: record.takenAt,
-    ids: (record.snapshots || []).map(s => s.id),
+    ids: (record.snapshots || []).map(s => s.id), ${NOT_FOUND_JS},
   };
 })();
 `.trim();
@@ -14083,6 +14159,8 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
     // Items that LEFT during the change cannot be animated out — they are gone
     // already. Remove them after the flip, not before.
     left: r ? r.left : [],
+    // An item with keyframes of its own keeps them, so it jumps to its new place instead of travelling there.
+    ...(r && Array.isArray(r.skipped) && r.skipped.length ? { skipped: r.skipped, warning: r.skipped.length + ' of the items did not travel: they already have keyframes of their own, and jump to the new place (' + r.skipped.map(function(x) { return (x && (x.id || x.itemId)) || String(x); }).join(', ') + ').' } : {}),
     duration: r ? r.duration : 0,
   };
 })();
@@ -14177,13 +14255,14 @@ ${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_se
    * come back as a NAMED error, not a TypeError inside runGenerated or a
    * success.
    */
-  private _facadeCall(method: string, args: string, label: string): string {
+  private _facadeCall(method: string, args: string, label: string, before = ''): string {
     return `
 // ${oneLine(label)}
 (async function() {
   if (typeof app.${method} !== 'function') {
     return { success: false, error: 'app.${method}() unavailable — update PinePaper Studio to a build that has it.' };
-  }
+  }${before ? `
+  ${before}` : ''}
   const r = await app.${method}(${args});
   // Facades report { ok } — normalise to { success } so every tool result reads
   // the same way, while keeping the original payload intact.
@@ -14384,14 +14463,14 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
   generateComment(input: CommentInput): string {
     switch (input.action) {
       case 'add':
-        return this._facadeCall('addComment', JSON.stringify({
+        // Pinned by a name, or to nothing, a note was an orphan from the start.
+        return this._facadeCall('addComment', `Object.assign(${jsLiteral({
           text: input.text,
           ...(input.author ? { author: input.author } : {}),
-          ...(input.itemId ? { itemId: input.itemId } : {}),
           ...(input.x !== undefined ? { x: input.x } : {}),
           ...(input.y !== undefined ? { y: input.y } : {}),
           ...(input.time !== undefined ? { time: input.time } : {}),
-        }), 'Comment: add');
+        })}${input.itemId ? ', { itemId: __n.ids[0] }' : ''})`, 'Comment: add', input.itemId ? namedItemsJs(jsLiteral(input.itemId)) : '');
       case 'list':
         return this._facadeCall('listComments', JSON.stringify({
           ...(input.time !== undefined ? { time: input.time } : {}),
@@ -14406,15 +14485,36 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
   }
 
   generateProvenance(input: ProvenanceInput): string {
-    const id = JSON.stringify(input.itemId);
+    const id = '__n.ids[0]', named = namedItemsJs(jsLiteral(input.itemId));
     switch (input.action) {
-      case 'get': return this._facadeCall('getItemProvenance', id, 'Provenance: get');
-      case 'lineage': return this._facadeCall('getLineage', id, 'Provenance: lineage');
-      case 'dependents': return this._facadeCall('getDependents', id, 'Provenance: dependents');
+      case 'get': return this._facadeCall('getItemProvenance', id, 'Provenance: get', named);
+      case 'lineage': return this._facadeCall('getLineage', id, 'Provenance: lineage', named);
+      case 'dependents':
+        // Asked before a delete, so what hangs on the item by a relation counts too: the studio's list knows only what was made from it.
+        // An asset or a component is no item, and is looked up as it is written.
+        return `
+// Provenance: dependents
+(async function() {
+  if (typeof app.getDependents !== 'function') { return { success: false, error: 'app.getDependents() unavailable — update PinePaper Studio to a build that has it.' }; }
+  const __ref = ${jsLiteral(input.itemId)};
+  const __asset = /^(asset|component):/.test(__ref);
+  let id = __ref;
+  if (!__asset) {
+    ${named}
+    id = __n.ids[0];
+  }
+  const r = await app.getDependents(id);
+  const linked = [];
+  const edges = app.relationRegistry && typeof app.relationRegistry.exportForSave === 'function' ? app.relationRegistry.exportForSave() : [];
+  edges.forEach(function(e) {
+    if (e && e.toId === id && e.fromId !== id && !linked.some(function(x) { return x.id === e.fromId && x.relation === e.relation; })) linked.push({ id: e.fromId, relation: e.relation });
+  });
+  return Object.assign({ success: !r || r.ok !== false }, r || {}, { itemId: id, linkedBy: linked, safeToDelete: !linked.length && !((r && r.dependents) || []).length });
+})();`.trim();
       case 'record':
         return this._facadeCall('recordLineage',
-          `${id}, ${JSON.stringify(input.kind || 'derivedFrom')}, ${JSON.stringify(input.sourceRef || '')}, ${JSON.stringify(input.meta || {})}`,
-          'Provenance: record lineage');
+          `${id}, ${jsLiteral(input.kind || 'derivedFrom')}, ${jsLiteral(input.sourceRef || '')}, ${jsLiteral(input.meta || {})}`,
+          'Provenance: record lineage', named);
     }
   }
 
@@ -14509,12 +14609,13 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
     }
     __src = raster.url;
   }`;
-    const call = (method: string, args: string, label: string) => `
+    const call = (method: string, args: string, label: string, before = '') => `
 // ${oneLine(label)}
 (async function() {
   if (typeof app.${method} !== 'function') {
     return { success: false, error: 'app.${method}() unavailable — update PinePaper Studio to a build that has it.' };
-  }
+  }${before ? `
+  ${before}` : ''}
 ${resolveSource}
   const r = await app.${method}(${args});
   if (r && typeof r === 'object' && 'ok' in r) {
@@ -14544,9 +14645,10 @@ ${resolveSource}
       ...(input.decay !== undefined ? { decay: input.decay } : {}),
       ...(input.sensitivity !== undefined ? { sensitivity: input.sensitivity } : {}),
     });
+    // Beside the movement the item already has: a pulse that replaced its track stopped a slide.
     return call('animateToBeat',
-      `${JSON.stringify(input.itemId || '')}, Object.assign(${opts}, __src ? { source: __src } : {})`,
-      'Audio: animate to beat');
+      `__n.ids[0], Object.assign(${opts}, { mode: 'merge' }, __src ? { source: __src } : {})`,
+      'Audio: animate to beat', namedItemsJs(jsLiteral(input.itemId || '')));
   }
 
   generateTemplateParams(input: TemplateParamsInput): string {
@@ -15762,8 +15864,17 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  const behaviorId = app.interactionSystem.addContinuousBehavior(entry.item, ${jsLiteral(input.behaviorType)}, ${params});
-  return { success: true, action: 'add_behavior', itemId: ${itemIdStr}, behaviorType: ${jsLiteral(input.behaviorType)}, behaviorId };
+  const params = ${params}, missing = [];
+  // What it reacts to may be named as well.
+  ['target', 'targetId', 'targetItemId', 'source', 'center', 'anchor'].forEach(function(k) {
+    if (typeof params[k] !== 'string' || /^(cursor|mouse|pointer)$/i.test(params[k])) return;
+    const n = ${ITEMS_NAMED_JS}(params[k]);
+    if (n.ids.length) params[k] = n.ids[0]; else if (/^(target|targetId|targetItemId)$/.test(k)) missing.push(n.missing[0]);
+  });
+  if (missing.length) return { success: false, error: missing.join('; ') + '. pinepaper_get_items lists ids and names.' };
+  const behaviorId = app.interactionSystem.addContinuousBehavior(entry.item, ${jsLiteral(input.behaviorType)}, params);
+  return { success: true, action: 'add_behavior', itemId: entry.itemId || ${itemIdStr}, behaviorType: ${jsLiteral(input.behaviorType)}, behaviorId,
+    note: 'a behavior runs on a live page (the studio, or an exported widget) and answers to the pointer: nothing of it is in a film or a picture. For movement in a film use pinepaper_add_relation (orbits, follows, avoids) or keyframes.' };
 })();`.trim();
       }
       case 'remove_behavior': {
@@ -15815,8 +15926,15 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Trigger interaction action
 (function() {
   ${guard}
-  app.interactionSystem.executeAction(${jsLiteral(input.actionType)}, ${params});
-  return { success: true, action: 'trigger_action', actionType: ${jsLiteral(input.actionType)} };
+  const params = ${params};
+${Array.isArray(raw.items) ? `  // The studio knows its items by id, and passes over anything else without a word.
+  ${namedItemsJs('params.items')}
+  params.items = __n.ids;
+` : ''}  app.interactionSystem.executeAction(${jsLiteral(input.actionType)}, params);
+${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in white, on whatever page there is.
+  const fb = (app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e.item; }).filter(function(it) { return it && it.data && typeof it.content === 'string' && it.content === (params.message || params.text || it.content) && it.fillColor && it.fillColor.toCSS && /^#fff/i.test(it.fillColor.toCSS(true)); }).pop();
+  if (fb && ${PAGE_IS_LIGHT_JS}) fb.fillColor = '#111827';
+` : ''}  return { success: true, action: 'trigger_action', actionType: ${jsLiteral(input.actionType)}${Array.isArray(raw.items) ? `, items: __n.ids, ${NOT_FOUND_JS}` : ''} };
 })();`.trim();
       }
       case 'get_state':
@@ -16469,7 +16587,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   const hasGM = !!(app.groupManager && app.groupManager.createGroup && app.groupManager.addItemsToGroup);
   if (!hasGM && typeof app.createGroupItem !== 'function') return { success: false, error: 'GroupManager not available — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const ids = (${idsArrayExpr}).filter(function(x) { return x != null; });
-  const items = ids.map(function(id) { return app.getItemById(id); }).filter(Boolean);
+  const items = [], __gone = [];
+  ids.forEach(function(id) { const it = app.getItemById(id); if (it) items.push(it); else __gone.push(String(id)); });
   if (!items.length) return { success: false, error: 'No valid items to group (check itemIds / $N refs)' };
   let group;
   if (hasGM) {
@@ -16518,7 +16637,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   // itemId too: every other create answers itemId, and a
   // group is an item every other tool addresses by that id. In a batch it
   // claims the next $N slot, as a create does.
-  return { success: true, groupId: groupId, itemId: groupId, name: group.data && group.data.groupName, groupName: group.data && group.data.groupName, itemCount: items.length };`;
+  return { success: true, groupId: groupId, itemId: groupId, name: group.data && group.data.groupName, groupName: group.data && group.data.groupName, itemCount: items.length,
+    ...(__gone.length ? { notFound: __gone, warning: 'not on the canvas, so not in the group: ' + __gone.join(', ') } : {}) };`;
   }
 
   /**
@@ -16619,7 +16739,19 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 (function() {
   ${guard}
   if (typeof v.validateOps !== 'function') return { success: false, error: 'validateOps unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
-  const r = v.validateOps(${opsJson});
+  const ops = ${opsJson}, made = {};
+  // An item may be named, as everywhere else; the studio's check knows ids only. What a create in this list makes counts by its own name.
+  ops.forEach(function(op) {
+    if (!op || typeof op !== 'object') return;
+    if (op.type === undefined && typeof op.itemType === 'string') op.type = op.itemType;
+    ['from', 'to', 'id'].forEach(function(k) {
+      if (typeof op[k] !== 'string' || op.kind === 'create' || made[op[k]]) return;
+      const n = ${ITEMS_NAMED_JS}(op[k]);
+      if (n.ids.length) op[k] = n.ids[0];
+    });
+    if (op.kind === 'create') [op.id, op.resultId, op.name, op.properties && op.properties.name].forEach(function(x) { if (typeof x === 'string') { made[x] = true; if (op.id === undefined) op.id = x; } });
+  });
+  const r = ${checkedByToolsJs('v.validateOps(ops)', 'ops')};
   return { success: true, mode: 'ops', ok: r.ok, diagnosticCount: r.diagnostics.length, diagnostics: r.diagnostics };
 })();`.trim();
     }
@@ -16627,7 +16759,7 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Audit the current scene
 (function() {
   ${guard}
-  const r = v.validateScene();
+  const r = ${checkedByToolsJs('v.validateScene()', '[]')};
   return { success: true, mode: 'scene', ok: r.ok, diagnosticCount: r.diagnostics.length, diagnostics: r.diagnostics };
 })();`.trim();
   }
@@ -18145,17 +18277,27 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     const capJs = (stored: string) => checks.length || fixed.length
       ? `, ...((function(w) { return w.length ? { warnings: w } : {}; })(${S(fixed)}.concat(${checks.length ? `__capWarnings(${stored})` : '[]'})))`
       : '';
+    // The studio keeps the target as an id: by name, or by a name nobody has, the trail had nothing to follow and drew nothing.
+    const targetJs = `const __spec = ${S(input.spec)};
+  if (__spec && typeof __spec.target === 'string') {
+    const __t = ${ITEMS_NAMED_JS}(__spec.target);
+    if (!__t.ids.length) return { success: false, error: 'the emitter has nothing to follow: ' + __t.missing.join('; ') + '. pinepaper_get_items lists ids and names.' };
+    __spec.target = __t.ids[0];
+  }`;
     if (input.action === 'set') {
       return `
 // Emitter: change a spec
 (function() {
   if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
   // set merges the spec's TOP-LEVEL keys; an array it names (bursts) replaces the old one whole.
-  const __b0 = (function () { try { const it = app.getItemById(${S(input.itemId)}); const b = it && it.data && it.data.emitter && it.data.emitter.bursts; return Array.isArray(b) ? b.length : null; } catch (_) { return null; } })();
-  const r = app.setEmitter(${S(input.itemId)}, ${S(input.spec)});
+  const __self = ${ITEMS_NAMED_JS}(${S(input.itemId)});
+  if (!__self.ids.length) return { success: false, error: (__self.missing.join('; ') || 'set needs itemId, the emitter') + '. pinepaper_get_items lists ids and names.' };
+  ${targetJs}
+  const __b0 = (function () { try { const it = __self.items[0]; const b = it && it.data && it.data.emitter && it.data.emitter.bursts; return Array.isArray(b) ? b.length : null; } catch (_) { return null; } })();
+  const r = app.setEmitter(__self.ids[0], __spec);
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the emitter change was refused' }; }
   const __b1 = r.spec && Array.isArray(r.spec.bursts) ? r.spec.bursts.length : null;
-  const __out = { success: true, action: 'set', itemId: ${S(input.itemId)}, spec: r.spec${capJs('r.spec')}${Array.isArray((input.spec as Record<string, unknown> | undefined)?.bursts) ? `,
+  const __out = { success: true, action: 'set', itemId: __self.ids[0], spec: r.spec${capJs('r.spec')}${Array.isArray((input.spec as Record<string, unknown> | undefined)?.bursts) ? `,
     burstsReplaced: { before: __b0, after: __b1, note: 'bursts replaces the whole array: the emitter now has only the bursts this call passed. To add one, pass the existing bursts with it.' }` : ''} };
   // Fewer bursts than before is a loss the caller may not have meant, so it is a warning as well as a field.
   if (__b0 !== null && __b1 !== null && __b1 < __b0) {
@@ -18169,7 +18311,8 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 (function() {
   if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
   const __ew0 = Array.isArray(app._engineWarnings) ? app._engineWarnings.length : 0;
-  const it = app.create('emitter', ${S(input.spec)});
+  ${targetJs}
+  const it = app.create('emitter', __spec);
   // A bad spec comes back null with an emitter-invalid warning; the reason
   // reaches this reply through the governor's warnings.
   if (!it) { return { success: false, error: 'the emitter spec was refused' }; }
@@ -20254,9 +20397,17 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
 // Story: lay images out as pages
 (function() {
   if (typeof app.planBook !== 'function') { return { success: false, error: 'app.planBook unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const plan = app.planBook(${S(input.images)}, ${opts});
-  if (!plan) { return { success: false, error: 'no plan came back for those images' }; }
-  return { success: true, plan: plan };
+  // The planner reads sizes, and an id has none: it answered "no images to lay out" inside a success.
+  const missing = [], images = ${S(input.images)}.map(function(im) {
+    if (im && typeof im === 'object' && im.width && im.height) return im;
+    const n = ${ITEMS_NAMED_JS}(im), b = n.items[0] && n.items[0].bounds;
+    if (!b) { missing.push(n.missing[0] || JSON.stringify(im) + ' has no width and height'); return null; }
+    return { id: n.ids[0], width: b.width, height: b.height };
+  }).filter(Boolean);
+  if (!images.length) return { success: false, error: 'no images to lay out: ' + missing.join('; ') };
+  const plan = app.planBook(images, ${opts});
+  if (!plan || plan.ok === false) { return { success: false, error: (plan && plan.error) || 'no plan came back for those images' }; }
+  return { success: true, plan: plan, ...(images.some(function(im) { return im.id; }) ? { images: images.map(function(im) { return im.id || null; }) } : {}), ...(missing.length ? { notFound: missing } : {}) };
 })();`.trim();
     }
   }
@@ -20680,11 +20831,12 @@ ${guard('timbreFromPath')}
 // Motion: ${oneLine(input.motion)} on ${input.itemIds?.length ? `${oneLine(input.itemIds.length)} items` : input.itemId}
 (async function() {
   if (typeof app.animateItems !== 'function') { return { success: false, error: 'app.animateItems unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.animateItems(${target}, ${S(opts)});
+  ${namedItemsJs(target)}
+  const r = await app.animateItems(${input.itemIds && input.itemIds.length ? '__n.ids' : '__n.ids[0]'}, ${S(opts)});
   // An unknown motion comes back with the known list attached, so a caller can
   // correct itself without a second round trip.
   if (!r || r.error) { return { success: false, error: (r && r.error) || 'the motion did not attach', motions: r && r.motions }; }
-  return { success: true, motion: ${S(input.motion)} };
+  return { success: true, motion: ${S(input.motion)}, itemIds: __n.ids, ${NOT_FOUND_JS} };
 })();`.trim();
   }
 

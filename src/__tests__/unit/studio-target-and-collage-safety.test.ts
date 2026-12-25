@@ -566,7 +566,8 @@ describe('pinepaper_execute_generator — optional region', () => {
     // No region → options is {} but still positionally present.
     // The params are built first (a foreground generator may get interactive: true), then passed.
     expect(code).toMatch(/const __gp = \{[^}]*"bgColor":\s*"#0b0f1a"[^}]*\};/);
-    expect(code).toMatch(/app\.executeGenerator\("drawBokeh",\s*__gp,\s*\{\}\)/);
+    expect(code).toMatch(/app\.executeGenerator\("drawBokeh",\s*__gp,\s*__gopts\)/);
+    expect(code).toContain('const __gopts = {};');
   });
 
   it('codegen routes region into options.region (FxTool reads it from arg #3)', () => {
@@ -575,7 +576,8 @@ describe('pinepaper_execute_generator — optional region', () => {
       params: {},
       region: { x: 100, y: 200, width: 400, height: 300 },
     });
-    expect(code).toMatch(/app\.executeGenerator\("drawBokeh",\s*__gp,\s*\{"region":\{"x":100,"y":200,"width":400,"height":300\}\}\)/);
+    expect(code).toMatch(/app\.executeGenerator\("drawBokeh",\s*__gp,\s*__gopts\)/);
+    expect(code).toContain('const __gopts = {"region":{"x":100,"y":200,"width":400,"height":300}};');
   });
 
   it('codegen surfaces region in the return payload for agent feedback', () => {
@@ -612,6 +614,7 @@ describe('pinepaper_execute_generator — optional region', () => {
         generatorRegion: { x: 50, y: 50, width: 300, height: 150 },
       }],
     });
-    expect(code).toMatch(/app\.executeGenerator\("drawWaves",\s*__gp,\s*\{"region":\{"x":50,"y":50,"width":300,"height":150\}\}\)/);
+    expect(code).toMatch(/app\.executeGenerator\("drawWaves",\s*__gp,\s*__gopts\)/);
+    expect(code).toContain('const __gopts = {"region":{"x":50,"y":50,"width":300,"height":150}};');
   });
 });

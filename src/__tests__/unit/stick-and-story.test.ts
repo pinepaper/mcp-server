@@ -84,7 +84,7 @@ describe('story', () => {
   it('each other action reaches its own facade', () => {
     expect(story({ action: 'from_text', text: 'x' })).toContain('app.storyFromText(');
     expect(story({ action: 'apply_spec', spec: { beats: [] } })).toContain('app.applyStorySpec(');
-    expect(story({ action: 'plan_book', images: ['a', 'b'] })).toContain('app.planBook(["a","b"]');
+    expect(story({ action: 'plan_book', images: ['a', 'b'] })).toContain('app.planBook(images');
   });
 
   it('an empty result is a failure, not a quiet success', () => {
