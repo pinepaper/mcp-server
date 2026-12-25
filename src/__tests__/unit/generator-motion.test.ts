@@ -32,14 +32,14 @@ describe('list', () => {
 describe('apply', () => {
   it('sends a single item straight through', () => {
     const code = gen({ action: 'apply', itemId: 'g1', motion: 'ripple' });
-    expect(code).toContain('app.animateItems("g1", {"animation":"ripple"})');
+    expect(code).toContain('app.animateItems(__n.ids[0], {"animation":"ripple"})');
   });
 
   it('sends several items as an array — the engine groups them itself', () => {
     // The members keep their own identity and ids; the group is only the
     // motion's host.
     const code = gen({ action: 'apply', itemIds: ['a', 'b', 'c'], motion: 'breathe' });
-    expect(code).toContain('app.animateItems(["a","b","c"]');
+    expect(code).toContain('app.animateItems(__n.ids,');
   });
 
   it('passes every knob under the name the engine reads', () => {

@@ -3926,7 +3926,7 @@ async function handleToolCallInner(
         const description =
           input.action === 'ungroup' ? `Ungroup ${input.groupId ?? ''}`
           : input.action === 'break_apart' ? `Break apart ${input.itemId ?? ''} into movable parts`
-          : `Group ${(input.itemIds ?? []).length} item(s)${input.groupName ? ` as "${input.groupName}"` : ''}`;
+          : `Group items${input.groupName ? ` as "${input.groupName}"` : ''}`;
         return executeOrGenerate(code, description, options, 'pinepaper_group');
       }
 

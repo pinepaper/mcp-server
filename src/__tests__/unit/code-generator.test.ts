@@ -1122,7 +1122,7 @@ describe('PinePaperCodeGenerator', () => {
       for (const [action, method] of Object.entries(map)) {
         const code = codeGenerator.generateArrange({ itemId: 'c1', action: action as any });
         expect(code).toContain(`app.${method}()`);
-        expect(code).toContain('app.select("c1")');
+        expect(code).toContain('app.select(item)');
         expect(code).toContain('Item not found'); // guard
       }
     });
