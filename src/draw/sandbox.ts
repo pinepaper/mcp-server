@@ -255,5 +255,7 @@ export const DRAWING_DONE_CODE = `(function() {
   if (typeof app.unregisterRenderHook === 'function') app.unregisterRenderHook(${JSON.stringify(DRAW_HOOK_ID)});
   if (window.__ppDrawing) window.__ppDrawing.close();
   if (window.__ppStage) delete window.__ppStage[${JSON.stringify(DRAW_STAGE_KEY)}];
+  // The film leaves the clock on its last frames, and a still without a time shows the moment the clock is on.
+  if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(0);
   return { success: true };
 })();`;

@@ -4215,7 +4215,7 @@ async function handleToolCallInner(
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
-            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true, noRecord: true });
+            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1 }, { ...options, saveToFile: true, noRecord: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
             const report = replyResult(await executeOrGenerate(still ? DRAWING_LOOK_CODE : DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
@@ -4271,7 +4271,15 @@ async function handleToolCallInner(
             await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
           }
         };
-        if (held === null) return film();
+        if (held === null) {
+          // An empty page is put back as well: the next scene began on the film's black page, at the film's size.
+          const page = scene.page as { width: number; height: number; color: string } | null | undefined;
+          try { return await film(); } finally {
+            if (page) await handleToolCall('pinepaper_agent_batch_execute', { operations: [
+              { type: 'set_canvas_size', width: page.width, height: page.height }, { type: 'set_background', backgroundColor: page.color },
+            ] }, options).catch(() => undefined);
+          }
+        }
         const putBack = async (): Promise<string | null> => {
           const back = replyResult(await executeOrGenerate(codeGenerator.generateLoadProject(false), 'Put the scene back', options, toolName, { projectDoc: held! }).catch((e: unknown) => errorResult(ErrorCodes.EXECUTION_ERROR, String(e))));
           if (back.success === true) return null;
