@@ -137,8 +137,9 @@ describe('the face, and not only the family', () => {
     const asked: string[] = [];
     (s.document.fonts as unknown as Record<string, unknown>).load = async (f: string) => { asked.push(f); s.order.push('fonts.load'); };
     await run(codeGenerator.generateModifyItem({ itemId: 'item_1', properties: { fontFamily: 'Fraunces', fontWeight: 'bold italic' } }), s);
-    expect(asked).toEqual(['italic 700 16px "Fraunces"']);
-    expect(s.order).toEqual(['fonts.load', 'check', 'modify']);
+    // The regular one too: the studio asks after a family by it.
+    expect(asked).toEqual(['italic 700 16px "Fraunces"', '16px "Fraunces"']);
+    expect(s.order).toEqual(['fonts.load', 'fonts.load', 'check', 'modify']);
   });
 
   const open = (s: ReturnType<typeof faces>, texts: unknown[]) => {

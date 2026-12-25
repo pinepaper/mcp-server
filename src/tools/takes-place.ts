@@ -11,7 +11,7 @@
  * nothing is moved twice.
  */
 import { jsLiteral } from '../utils/js-literal.js';
-import { AT_REST_JS, BEND_JS } from './at-rest.js';
+import { AT_REST_JS, BEND_JS, KEEP_MIRROR_JS } from './at-rest.js';
 import { BEHIND_MASK_JS, HELD_BY_ITS_MIDDLE_JS, ORIGINAL_JS } from './masked-keys.js';
 
 /** Keys a painting or a picture cannot play: they set words, colours or outlines, and what was drawn from those stays as drawn. */
@@ -37,6 +37,27 @@ export const HAND_WOBBLE_JS = `(function(g, rough, seed) {
     }
   }
   return g;
+})`;
+
+/**
+ * Page code `(ref, was, styleKey, options) => the studio's answer`: gives the text or the styled title `was` a style, with its words where
+ * they were. The studio sets the new words with their baseline on the middle of the old ones, a third of a line too high, and did it
+ * again with every new word and every new size.
+ */
+export const STYLE_IN_PLACE_JS = `(function(ref, was, key, options) {
+  const words = function(it) { const all = it && it.className === 'Group' ? Array.from(it.children || []).filter(function(c) { return c.className === 'PointText'; }) : it ? [it] : []; return all[all.length - 1]; };
+  const middle = function(it) { const w = words(it), c = w && w.bounds && w.bounds.center; return c ? { x: c.x, y: c.y } : null; };
+  const mid = middle(was), r = app.applyTextStyle(ref, key, options), e = r && r.ok && app.itemRegistry && app.itemRegistry.get(r.id), now = e && e.item, to = middle(now);
+  if (mid && to && now.translate) {
+    const dx = mid.x - to.x, dy = mid.y - to.y;
+    now.translate([dx, dy]);
+    // A loop starts from the place on record.
+    [now.data && now.data.originalPosition, now.data && now.data._originalBoundsCenter].forEach(function(p) { if (p && typeof p.x === 'number') { p.x += dx; p.y += dy; } });
+    // A later style reads where the words are from this record.
+    const st = now.data && now.data.textStyle;
+    if (st && st.rendered) { st.rendered.cx += dx; st.rendered.cy += dy; st.point = { x: mid.x, y: mid.y }; }
+  }
+  return r;
 })`;
 
 /**
@@ -119,6 +140,18 @@ export const TAKE_PLACE_JS = `(() => {
     was.forEach(function(w) { w[0].matrix = new paper.Matrix(); });
     return function() { was.forEach(function(w) { w[0].matrix = w[1]; }); };
   };
+  // What goes takes its parts with it: the pieces of a first cut had left the picture and still answered to their ids.
+  const drop = function(it) {
+    const own = [], rr = app.relationRegistry;
+    (function walk(n) { Array.from(n.children || []).forEach(function(c) { if (!c) return; const i = idOf(c), e = entry(i); if (e && e.item === c) own.push([i, c]); walk(c); }); })(it);
+    it.remove();
+    const tied = own.filter(function(o) { return rr && typeof rr.getIncomingRelations === 'function' && (rr.getIncomingRelations(o[0]) || []).length; }).map(function(o) { return o[0]; });
+    own.forEach(function(o) {
+      [app.keyframeItems, app.animatedItems].forEach(function(set) { if (set) set.delete(o[1]); });
+      reg.unregister(o[0]);
+    });
+    return tied;
+  };
   const over = function(from, now, at, to) {
     const d = from.data || (from.data = {}), own = now.data || (now.data = {}), id = to.id, e = entry(id), fresh = idOf(now), n = entry(fresh), opts = to.opts;
     const name = from.name || d.name || (e && e.properties && e.properties.name), left = [], wide = now.bounds ? now.bounds.width : 0, was = from.bounds, up = to.place.parent;
@@ -194,7 +227,7 @@ export const TAKE_PLACE_JS = `(() => {
     // The original waits, hidden, under an id of its own and without the movement: two items with one id do not survive a saved file.
     const src = to.source || from;
     let sourceId = null;
-    if (opts.takes && src === from && src.parent && src !== now) src.remove();
+    if (opts.takes && src === from && src.parent && src !== now) drop(src);
     if (src.parent && src !== now) {
       if (src === from) {
         ['id', 'registryId', 'name', 'keyframes', 'contentKeyframes', 'originalKeyframeState', 'bornAt', 'ttl', 'sustain', 'ambientHold', 'outlinedBy'].forEach(function(k) { delete src.data[k]; });
@@ -211,7 +244,10 @@ export const TAKE_PLACE_JS = `(() => {
       if (own.shaderGraph) own.shaderGraph.sourceId = own.drawnFrom;
       if (own.textOutlines) { own.textOutlines.sourceId = own.outlineOf = own.drawnFrom; own.textOutlines.sourceName = src.name; }
     }
-    if (from !== src && from.parent) from.remove();
+    if (from !== src && from.parent) {
+      const tied = drop(from);
+      if (tied.length) left.push('the relations to its parts of before (' + tied.slice(0, 4).join(', ') + ')');
+    }
     if (to.unit) {
       const ms = app.maskingSystem, held = ms && ms.maskedItems && ms.maskedItems.get(to.unit.id), b = now.bounds;
       if (held) held.contentItem = now;
@@ -313,7 +349,7 @@ export const TAKE_PLACE_JS = `(() => {
         if (!Object.keys(words).length) return { success: false, itemId: id, error: why };
         const at = open(ref, { as: 'style', takes: true });
         let made = null, took = {};
-        try { made = app.applyTextStyle(inside ? shown : at.ref, style.style, Object.assign({ fontFamily: style.fontFamily }, style.palette ? { palette: style.palette } : {}, style.variant !== undefined && style.variant !== null ? { variant: style.variant } : {}, words)); }
+        try { made = ${STYLE_IN_PLACE_JS}(inside ? shown : at.ref, inside ? shown : at.item, style.style, Object.assign({ fontFamily: style.fontFamily }, style.palette ? { palette: style.palette } : {}, style.variant !== undefined && style.variant !== null ? { variant: style.variant } : {}, words)); }
         finally { took = at.close(made && made.ok && made.id, 'the style'); }
         if (!made || !made.ok) return { success: false, itemId: id, error: (made && made.error) || 'the title could not be set again' };
         const said = [took.warning, other.length ? why : ''].filter(Boolean).join(' ');
@@ -352,7 +388,7 @@ export const TAKE_PLACE_JS = `(() => {
         ${HELD_BY_ITS_MIDDLE_JS}(top);
       }
       const e2 = rest && find(id);
-      if (e2) { const done = atRest(e2, Object.keys(rest)); app.modifyItem(id, rest); done();
+      if (e2) { const done = atRest(e2, Object.keys(rest)), mirror = ${KEEP_MIRROR_JS}(e2); app.modifyItem(id, rest); mirror(); done();
         const keyed = Object.keys(rest).filter(function(k) { return keysOf(e2.data || {}).some(function(f) { const p = (f && f.properties) || {}; return p[k] !== undefined || (k === 'position' && (p.x !== undefined || p.y !== undefined)); }); });
         if (keyed.length) r = Object.assign({}, r, { warning: [r.warning, keyed.join(', ') + ' is keyframed on this item, so its keys set it on every frame and this change does not show. Write a key instead with pinepaper_keyframe_animate { append: true }.'].filter(Boolean).join(' ') });
       }

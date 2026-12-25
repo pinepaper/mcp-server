@@ -123,3 +123,17 @@ export const AT_REST_JS = `(function(it, names) {
   close.moves = true; close.loops = loops; close.bent = bent;
   return close;
 })`;
+
+/**
+ * Page code `(item) => close`, for an item at rest whose size is about to change. An item flipped from left to right is held as turned by
+ * half and mirrored from top to bottom; a studio that writes a new scale without the mirror leaves the half turn, and it stood on its head.
+ */
+export const KEEP_MIRROR_JS = `(function(it) {
+  const flipped = function() { const s = it && it.scaling; return !!s && s.x * s.y < 0; }, was = flipped();
+  return function() {
+    if (!was || flipped()) return;
+    const d = it.data || {};
+    it.scaling = [it.scaling.x, -it.scaling.y];
+    if (d.originalScaleY > 0) d.originalScaleY = -d.originalScaleY;
+  };
+})`;
