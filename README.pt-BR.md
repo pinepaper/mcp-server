@@ -163,7 +163,6 @@ Para fazer vídeos localmente você precisa de um computador, um navegador e um 
 | Você não tem um assistente de IA próprio | Um chat no site, com os modelos de IA incluídos |
 | O `doctor --launch` encontra algo que você não consegue corrigir, ou um vídeo demoraria demais aqui | Os vídeos são gerados nos servidores do PinePaper e seu computador fica livre |
 | Você prefere começar de algo pronto | [Centenas de modelos](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): mude as palavras, as cores, a foto e a música |
-| Você quer um link para compartilhar, não um arquivo | Publique o vídeo em uma página própria: pública, só com o link, privada ou com senha |
 | O seu próprio software precisa fazer os vídeos | Uma [API de renderização](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) com chaves e estimativa de preço |
 
 **Em dúvida?** Execute antes o `doctor --launch`. Se ele disser que está tudo pronto, fique no local: é grátis. Se não, o Cloud é o outro caminho para o seu vídeo.

@@ -163,7 +163,6 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 | आपके पास अपना AI असिस्टेंट नहीं है | साइट पर ही चैट, AI मॉडल साथ में |
 | `doctor --launch` ऐसी कमी बताए जिसे आप ठीक न कर सकें, या यहाँ वीडियो में बहुत समय लगे | वीडियो PinePaper के सर्वर पर बनते हैं, आपका कंप्यूटर खाली रहता है |
 | आप किसी तैयार चीज़ से शुरू करना चाहते हैं | [सैकड़ों टेम्पलेट](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud): शब्द, रंग, फ़ोटो और संगीत बदलें |
-| आपको फ़ाइल नहीं, शेयर करने के लिए लिंक चाहिए | अपना वीडियो उसके अपने पेज पर पब्लिश करें: सार्वजनिक, सिर्फ़ लिंक से, निजी या पासवर्ड के साथ |
 | वीडियो आपके अपने सॉफ़्टवेयर को बनाने हैं | [रेंडर API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud), जिसमें की और कीमत का अनुमान हैं |
 
 **तय नहीं कर पा रहे?** पहले `doctor --launch` चलाएँ। सब तैयार हो तो लोकल पर ही रहें, वह मुफ़्त है। नहीं तो वीडियो पाने का दूसरा रास्ता Cloud है।

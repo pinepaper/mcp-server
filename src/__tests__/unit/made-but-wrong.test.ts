@@ -26,8 +26,8 @@ describe('a clear', () => {
     const app = { _initialized: new Set<string>(), get sceneManager() { throw new Error('built for nothing'); }, itemRegistry: registry(), clearCanvas() {} };
     expect(await run(codeGenerator.generateClearCanvas(), app)).not.toHaveProperty('sceneChainDropped');
   });
-  it('is the same clear in a batch, a new job and a reset', () => {
-    for (const code of [codeGenerator.generateAgentBatchExecute({ clearCanvas: true, operations: [{ type: 'set_background', backgroundColor: '#ffffff' }] } as never), codeGenerator.generateAgentStartJob({ clearCanvas: true } as never), codeGenerator.generateAgentReset({} as never)]) expect(code).toContain('__sm.sceneChain = []');
+  it('is the same clear in a batch, a new job, a reset, a template and a whole scene', () => {
+    for (const code of [codeGenerator.generateAgentBatchExecute({ clearCanvas: true, operations: [{ type: 'set_background', backgroundColor: '#ffffff' }] } as never), codeGenerator.generateAgentStartJob({ clearCanvas: true } as never), codeGenerator.generateAgentReset({} as never), codeGenerator.generateApplyTemplate({ templateId: 'solar-system-education' } as never), codeGenerator.generateCreateScene({ items: [{ itemType: 'circle', name: 'a' }] } as never)]) expect(code).toContain('__sm.sceneChain = []');
   });
 });
 

@@ -163,7 +163,6 @@ Pour créer des films en local, il vous faut un ordinateur, un navigateur et un 
 | Vous n’avez pas d’assistant IA | Un chat sur le site, modèles d’IA compris |
 | `doctor --launch` trouve un problème que vous ne pouvez pas régler, ou un film prendrait trop de temps ici | Les films sont créés sur les serveurs de PinePaper, votre ordinateur reste libre |
 | Vous préférez partir d’un modèle tout prêt | [Des centaines de modèles](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) : changez les mots, les couleurs, la photo et la musique |
-| Vous voulez un lien à partager, pas un fichier | Publiez votre film sur sa propre page : publique, accessible par lien, privée ou avec mot de passe |
 | Votre propre logiciel doit créer les films | Une [API de rendu](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud) avec clés et estimation du prix |
 
 **Vous hésitez ?** Lancez d’abord `doctor --launch`. Si tout est prêt, restez en local : c’est gratuit. Sinon, Cloud est l’autre moyen d’obtenir votre film.
