@@ -260,6 +260,7 @@ import { mapHandlers } from './handlers/maps.js';
 import { ontologyHandlers } from './handlers/ontology.js';
 import * as designSystems from '../design/design-systems.js';
 import { exportHandlers, holdOpenScene, keepHeldScene, putHeldSceneBack, restoreStoredProject, type HeldScene } from './handlers/export.js';
+import { isKept, madeBy, makeKeptAgain, rememberCallJs } from './kept.js';
 import { generateHandlers } from './handlers/generate.js';
 import { reportHandlers } from './handlers/report.js';
 import { beatHandlers } from './handlers/beats.js';
@@ -2546,6 +2547,16 @@ export function rowFileNames(rows: ReadonlyArray<{ id?: string }>, outputPath: u
   return (i) => `${outputPath.slice(0, at)}-${words[i] && words.indexOf(words[i]!) === i && words.lastIndexOf(words[i]!) === i ? word(i) : i + 1}${outputPath.slice(at)}`;
 }
 
+/** After a project file was opened on this page: what its document does not hold is made again, through the same tools. */
+export async function keptAgain(json: string, options: HandlerOptions): Promise<{ madeAgain?: string[]; warnings: string[] }> {
+  const page = options.browserController ?? getBrowserController();
+  return makeKeptAgain(json, (tool, args) => handleToolCall(tool, args, { ...options, staleBuildChecked: true }), async (code) => {
+    const r = await page.executeCode(code, false, { governorTimeoutMs: 120_000 });
+    if (!r.success) throw new Error(r.error || 'the page did not answer');
+    return r.result;
+  });
+}
+
 /** What the page code returned, out of a reply made by executeOrGenerate. */
 export function replyResult(reply: CallToolResult): Record<string, unknown> {
   const text = reply.content?.find((c): c is TextContent => c.type === 'text')?.text ?? '';
@@ -3413,6 +3424,12 @@ export async function handleToolCall(
       if (idleAfter && typeof idleAfter.scheduleIdlePause === 'function') idleAfter.scheduleIdlePause();
     }
   }
+  // A project file cannot hold what this call made: the page remembers the call, and a save writes it into the file (tools/kept.ts).
+  if (!result.isError && isKept(toolName, args) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
+    const page = (options.browserController ?? peekBrowserController()) as { connected?: boolean; executeCode?: (code: string, shot?: boolean, o?: Record<string, unknown>) => Promise<unknown> } | null;
+    const made = replyResult(result);
+    if (page?.connected && typeof page.executeCode === 'function' && made.success !== false) await page.executeCode(rememberCallJs(toolName, args, madeBy(toolName, made)), false, { bypassGovernor: true }).catch(() => undefined);
+  }
   const ignored = await ignoredArgumentsNoteFor(toolName, args);
   if (ignored) result.content = [...(result.content ?? []), { type: 'text' as const, text: ignored.note }];
   // What only the run can tell: an option or property the op's own warning named. Its sentence is already in the reply.
@@ -4209,8 +4226,8 @@ async function handleToolCallInner(
           const keep = 'Export or clear it first (pinepaper_set_toolkit {toolkit:"minimal"} has pinepaper_clear_canvas), then draw.';
           if (Number(scene.media) > 0) return refuse(`The open scene has uploaded sound or video, which could not be put back after filming, so nothing was drawn. ${keep}`);
           const doc = replyResult(await executeOrGenerate(codeGenerator.generateCaptureProject(), 'Keep the open scene', options, toolName));
-          const lost = Array.isArray(doc.unserialized) ? doc.unserialized.length : 0;
-          if (doc.success !== true || typeof doc.json !== 'string' || lost) return refuse(`The open scene could not be saved${lost ? ' whole (it has drawing code that no file can hold)' : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
+          const lost = [...(Array.isArray(doc.unserialized) && doc.unserialized.length ? ['drawing code that no file can hold'] : []), ...(Array.isArray(doc.lost) ? doc.lost.map(String) : [])];
+          if (doc.success !== true || typeof doc.json !== 'string' || lost.length) return refuse(`The open scene could not be saved${lost.length ? ` whole (it has ${lost.join(', ')})` : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
           held = doc.json;
         }
         const scale = paintScale(format, width, height);
@@ -4296,7 +4313,10 @@ async function handleToolCallInner(
         }
         const putBack = async (): Promise<string | null> => {
           const back = replyResult(await executeOrGenerate(codeGenerator.generateLoadProject(false), 'Put the scene back', options, toolName, { projectDoc: held! }).catch((e: unknown) => errorResult(ErrorCodes.EXECUTION_ERROR, String(e))));
-          if (back.success === true) return null;
+          if (back.success === true) {
+            const again = await keptAgain(held!, options);
+            return again.warnings.length ? `The scene that was open is back, but not whole: ${again.warnings.join('; ')}.` : null;
+          }
           const path = join(getExportDir(), `scene-before-drawing-${Date.now()}.json`);
           const wrote = await writeFile(path, held!).then(() => true, () => false);
           return `The scene that was open could not be put back (${String(back.error)}).${wrote ? ` It is saved in ${path}: pinepaper_import_scene opens it.` : ''}`;
@@ -5236,7 +5256,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const restoredNote = (!wasConnected || typeof args.projectId === 'string') ? await tryRestoreProject(newController) : '';
           // A project asked for takes the page; the scene that was open is kept in a file then.
           const heldNote = !held ? '' : !targetProjectId && await putHeldSceneBack(newController, held)
-            ? ` What was on the page came along (${held.items} item${held.items === 1 ? '' : 's'}${held.lost ? '; drawing code that no file can hold did not' : ''}).`
+            ? ` What was on the page came along (${held.items} item${held.items === 1 ? '' : 's'}${held.lost.length ? `; not: ${held.lost.join('; ')}` : ''}).`
             : await keepHeldScene(held);
           held = null;
 

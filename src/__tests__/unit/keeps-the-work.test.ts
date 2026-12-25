@@ -128,7 +128,7 @@ describe('a page whose browser closes', () => {
   };
   it('is kept in a file that is named, or carried over', async () => {
     const s = studio(true), held = await holdOpenScene(s as never);
-    expect(held).toEqual({ items: 2, json: '{"kind":"pinepaper.project"}', lost: 0 });
+    expect(held).toEqual({ items: 2, json: '{"kind":"pinepaper.project"}', lost: [] });
     const said = await keepHeldScene(held!);
     expect(said).toMatch(/2 items on it, kept in .*scene-before-closing-\d+\.json: pinepaper_import_scene/);
     expect(readFileSync(join(dir, readdirSync(dir)[0]!), 'utf8')).toBe('{"kind":"pinepaper.project"}');

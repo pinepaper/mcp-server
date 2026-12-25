@@ -13,6 +13,7 @@ import { normalizeSvgSize } from '../utils/svg-size.js';
 import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
+import { FORGET_KEPT_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
@@ -4713,7 +4714,8 @@ const SCENE_CHAIN_DROP = `
     try { if (__sm.isPlayingChain && typeof __sm.stopChain === 'function') __sm.stopChain(); } catch (_) { /* keep clearing */ }
     __sm.sceneChain = [];
     __sm.chainIndex = 0;
-  }`;
+  }
+  ${FORGET_KEPT_JS}`;
 
 /**
  * A CAMERA KEY THAT NAMES NO POINT LOOKS AT THE PAGE. The studio films such a key from the middle of its own window, which is
@@ -9381,6 +9383,7 @@ return { success: true, action: 'move_root', skeletonId: __skId };`);
             : [];
           return rigBody(`const __skId = ${skExpr};
 const __res = R.renderLimbs(__skId, ${JSON.stringify(ao.style || ao.options || {})});
+if (__res && typeof window !== 'undefined') { window.__ppLimbs = window.__ppLimbs || {}; window.__ppLimbs[__res.skeletonId || __skId] = ${JSON.stringify(ao.style || ao.options || {})}; }
 if (!__res) return { success: false, action: 'render_limbs', error: ${missingSkCheck(`'renderLimbs failed for ' + __skId`)} };
 return Object.assign({ success: true, action: 'render_limbs', skeletonId: __skId, count: __res.count, sockets: __res.sockets }${rlWarnings.length ? `, { warnings: ${JSON.stringify(rlWarnings)} }` : ''});`);
         }
@@ -12606,15 +12609,24 @@ ${(() => {
   generateCaptureProject(name?: string): string {
     return `
 // Capture a restorable project document
-(function() {
+(async function() {
   if (typeof app.captureProjectDocument !== 'function') { return { success: false, error: 'app.captureProjectDocument unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   ${SCENE_COUNTS_JS}
-  const doc = app.captureProjectDocument(${JSON.stringify(name ? { name } : {})});
+  ${REST_JS}
+  ${KEPT_CAPTURE_JS}
+  const __goOn = __ppRest();
+  let doc, more;
+  try {
+    doc = app.captureProjectDocument(${jsLiteral(name ? { name } : {})});
+    // What the document does not hold rides in the file beside it (tools/kept.ts), or is named.
+    more = __ppKeep(doc);
+  } finally { await __goOn(); }
+  if (more.kept && doc && typeof doc === 'object') doc.mcpKept = more.kept;
   // What the document CANNOT carry: render hooks added as raw functions
   // and frame callbacks from generated code. Named, never dropped in silence.
   const __un = (doc && Array.isArray(doc.unserialized)) ? doc.unserialized
     : (app.listUnserializedCallbacks ? app.listUnserializedCallbacks() : []);
-  return { success: true, json: JSON.stringify(doc), counts: __ppSceneCounts(), unserialized: __un };
+  return { success: true, json: JSON.stringify(doc), counts: __ppSceneCounts(), unserialized: __un, saved: more.saved, lost: more.lost };
 })();`.trim();
   }
 
@@ -12632,6 +12644,7 @@ ${(() => {
   try { __doc = JSON.parse(text); } catch (e) { return { success: false, error: 'not a PinePaper scene file (not JSON); nothing was changed' }; }
   if (!__doc || __doc.kind !== 'pinepaper.project') { return { success: false, error: 'not a PinePaper scene file (no kind "pinepaper.project"); nothing was changed' }; }
   const r = app.loadProjectDocument(__doc, { strict: ${strict ? 'true' : 'false'} });
+  if (r && r.ok !== false) { ${FORGET_KEPT_JS} }
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
   // CAPTION TRACKS COME BACK WITH THEIR LINES AND NOTHING DRAWING THEM: the studio looks for them one level too shallow.
@@ -20845,6 +20858,12 @@ ${guard('timbreFromPath')}
   // An unknown motion comes back with the known list attached, so a caller can
   // correct itself without a second round trip.
   if (!r || r.error) { return { success: false, error: (r && r.error) || 'the motion did not attach', motions: r && r.motions }; }
+  // Kept for a save, which puts the items back where they belong and sets them going again (tools/kept.ts).
+  if (typeof window !== 'undefined') {
+    const __all = (Array.isArray(window.__ppMotions) ? window.__ppMotions : []).filter(function(m) { return !(m && Array.isArray(m.ids) && m.ids.join() === __n.ids.join()); });
+    __all.push({ ids: __n.ids, wrapped: ${input.itemIds && input.itemIds.length ? 'true' : 'false'}, opts: ${S(opts)}, stop: r.stop, group: r.target || __n.items[0] });
+    window.__ppMotions = __all;
+  }
   return { success: true, motion: ${S(input.motion)}, itemIds: __n.ids, ${NOT_FOUND_JS} };
 })();`.trim();
   }
@@ -21061,6 +21080,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
       case 'render_limbs':
         return wrap('Rigging: render tapered limbs',
           `  const r = R.renderLimbs(${S(input.skeletonId)}, ${S(input.style ?? input.options ?? {})});
+  if (r && typeof window !== 'undefined') { window.__ppLimbs = window.__ppLimbs || {}; window.__ppLimbs[r.skeletonId || ${S(input.skeletonId)}] = ${S(input.style ?? input.options ?? {})}; }
   if (app.historyManager) app.historyManager.saveState();
   if (!r) { return { success: false, action: 'render_limbs', error: "no such skeleton or Paper canvas unavailable for render_limbs on " + ${S(input.skeletonId)} }; }
   return Object.assign({ success: true, action: 'render_limbs' }, r);`);

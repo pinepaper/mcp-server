@@ -36,8 +36,8 @@ describe('pinepaper_render_hook', () => {
 });
 
 describe('full export names what will not travel', () => {
-  it('returns doc.unserialized', () => {
-    const r = run(codeGenerator.generateCaptureProject(), {
+  it('returns doc.unserialized', async () => {
+    const r = await run(codeGenerator.generateCaptureProject(), {
       captureProjectDocument: () => ({ kind: 'pinepaper.project', unserialized: [{ kind: 'renderHook', id: 'glow' }] }),
       itemRegistry: { getAll: () => [] }, relationRegistry: { getStats: () => ({}) },
     });
