@@ -2836,8 +2836,8 @@ export const CameraDirectorInputSchema = z.object({
   shots: z
     .array(
       z.object({
-        subjects: z.union([z.literal('everything'), z.array(z.string())]).describe("'everything' or item registry IDs the shot frames"),
-        framing: z.union([z.enum(['tight', 'medium', 'wide']), z.number()]).optional().describe('Framing tightness (or an explicit zoom number). Default medium.'),
+        subjects: z.union([z.literal('everything'), z.array(z.string())]).describe("'everything', or the ids or names of the items the shot frames"),
+        framing: z.union([z.enum(['tight', 'medium', 'wide']), z.number()]).optional().describe('Framing tightness, or a number: up to 1 is the share of the frame the subject fills, above 1 a zoom. Default medium. A shot never shows more than the page.'),
         hold: z.number().optional().describe('Seconds to dwell on the shot (default 1.2).'),
         moveIn: z.string().optional().describe("Move style, e.g. 'push-in' | 'pan'."),
         ease: z.enum(['smooth', 'linear', 'settle', 'snap']).optional().describe('Easing between shots (default smooth).'),

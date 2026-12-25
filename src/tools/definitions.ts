@@ -2076,7 +2076,7 @@ EXAMPLE:
 
 ACTIONS:
 - auto: auto-generate a walkthrough — one medium push-in shot per top-level item, smooth eased moves. Options: order ("reading" default | "reverse" | "creation"), hold (dwell seconds), establishing (open on a wide shot of everything), loop. Returns the generated shots.
-- shots: apply an explicit shot list. Each shot: { subjects: "everything" | [itemIds], framing: "tight"|"medium"|"wide" (or a zoom number), hold, moveIn ("push-in"|"pan"), ease ("smooth"|"linear"|"settle"|"snap"), transition (seconds to travel in) }.
+- shots: apply an explicit shot list. Each shot: { subjects: "everything" | [item ids or names], framing: "tight"|"medium"|"wide" (or a number: up to 1 is the share of the frame the subject fills, above 1 a zoom), hold, moveIn ("push-in"|"pan"), ease ("smooth"|"linear"|"settle"|"snap"), transition (seconds to travel in) }.
 
 Pair with pinepaper_agent_export (framing: "camera") to render the walkthrough as video.
 
@@ -2093,8 +2093,8 @@ EXAMPLES:
           items: {
             type: 'object',
             properties: {
-              subjects: { description: '"everything" or an array of item registry IDs' },
-              framing: { description: '"tight" | "medium" | "wide", or a zoom number' },
+              subjects: { description: '"everything" or an array of item ids or names' },
+              framing: { description: '"tight" | "medium" | "wide", or a number: up to 1 is the share of the frame the subject fills, above 1 a zoom. A shot never shows more than the page.' },
               hold: { type: 'number' },
               moveIn: { type: 'string' },
               ease: { type: 'string', enum: ['smooth', 'linear', 'settle', 'snap'] },
@@ -4617,8 +4617,8 @@ KEYFRAME PROPERTIES:
 - zoom: Zoom level (1=normal, 2=2x zoom in, 0.5=zoom out)
 - focus: Camera target, resolved live against the scene graph. Accepts:
     [x, y]                         literal position
-    'item-id'                      itemRegistry lookup → item bounds center (tracks the item as it moves)
-    { item: 'id', offset: [dx, dy] } item center + offset
+    'item id or name'              the item's centre (tracks the item as it moves); one that is not on the canvas is refused
+    { item: 'id or name', offset: [dx, dy] } item centre + offset
 - center: [x, y] — legacy alias, honored only when focus is absent
 - pitch / yaw: 3D tilt in degrees. Rendered by studio builds that support camera tilt; on others they are accepted with NO visible effect — the result's tiltRenders says which this studio is, and a note appears when a tilt would be invisible.
 - easing: Timing function for the move LEAVING this keyframe (any name pinepaper_get_available_easings lists, or a cubic-bezier). Put it on the keyframe a move starts from: on the last keyframe it has no effect, and the result says so. This is the opposite of pinepaper_keyframe_animate, where an easing shapes the move arriving at its key.
@@ -4665,7 +4665,7 @@ EXAMPLE (curved arc between waypoints):
               time: { type: 'number', description: 'Time in seconds' },
               zoom: { type: 'number', description: 'Zoom level (1=normal, 2=2x zoom in)' },
               focus: {
-                description: 'Camera target, resolved live against the scene graph. Accepts [x, y], an item id string, or { item: "id", offset: [dx, dy] }. Takes precedence over center.',
+                description: 'Camera target, resolved live against the scene graph. Accepts [x, y], an item id or name, or { item: "id or name", offset: [dx, dy] }. Takes precedence over center.',
               },
               center: {
                 type: 'array',
