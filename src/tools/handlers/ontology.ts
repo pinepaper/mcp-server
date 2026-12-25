@@ -139,10 +139,12 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
 
   pinepaper_query_ontology: async (args, options) => {
     const input = QueryOntologyInputSchema.parse(args);
-    const { PP_VOCABULARY, RELATION_TYPE_MAP } = await import('../../ontology/vocabulary.js');
+    const { PP_VOCABULARY, RELATION_TYPE_MAP, ITEM_TYPE_MAP } = await import('../../ontology/vocabulary.js');
+    const { suggestTypo } = await import('../../ontology/hints.js');
     const { DesignGraph } = await import('../../ontology/design-graph.js');
     const dg = new DesignGraph();
 
+    const noCategory = (defs: Record<string, unknown>) => errorResult(ErrorCodes.INVALID_INPUT, `Nothing in category "${input.category}". Categories: ${[...new Set(Object.values(defs).map((d) => (d as { category?: string }).category).filter((c) => c && c !== 'abstract'))].join(', ')}.`);
     let result: unknown;
     switch (input.query) {
       case 'designs': {
@@ -157,11 +159,14 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
       }
       case 'list_types': {
         const entries = Object.entries(PP_VOCABULARY.types);
-        const filtered = entries.filter(([_key, def]) => {
-          if (input.category && (def as any).category !== input.category) return false;
-          if (!input.includeAbstract && (def as any).abstract) return false;
-          return true;
-        });
+        // A type has no category of its own: the abstract kinds above it are what a category names (shape: pp:CanvasShape).
+        const under = (key: string) => dg.getTypeHierarchy(key).slice(1).map((t) => t.replace(/^pp:(Canvas)?/, '').toLowerCase());
+        const wanted = input.category?.replace(/^pp:/, '').replace(/^canvas/i, '').replace(/s$/i, '').toLowerCase();
+        const filtered = entries.filter(([key, def]) => (input.includeAbstract || !(def as { abstract?: boolean }).abstract) && (!wanted || under(key).includes(wanted)));
+        if (wanted && !filtered.length) {
+          const all = entries.filter(([, def]) => (def as { abstract?: boolean }).abstract).map(([key]) => key.replace(/^pp:(Canvas)?/, '').toLowerCase());
+          return errorResult(ErrorCodes.INVALID_INPUT, `No types in category "${input.category}". Categories: ${all.join(', ')}.`);
+        }
         result = Object.fromEntries(filtered);
         break;
       }
@@ -170,6 +175,7 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         const filtered = input.category
           ? entries.filter(([, def]) => (def as any).category === input.category)
           : entries;
+        if (!filtered.length) return noCategory(PP_VOCABULARY.edges);
         result = Object.fromEntries(filtered);
         break;
       }
@@ -182,8 +188,10 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         // The vocabulary describes some; the studio knows which ones it can run. Both, when a studio is there to ask.
         const live = inStudio(options) ? replyResult(await executeOrGenerate(codeGenerator.generateListGenerators(), 'Generators the studio can run', options, 'pinepaper_query_ontology')) : {};
         const running = Array.isArray(live.generators) ? (live.generators as Array<{ name: string; category?: string; description?: string }>) : null;
+        if (!running && !filtered.length) return noCategory(PP_VOCABULARY.generators);
         if (!running) { result = { ...known, partial: true, note: 'No studio answered, so this is the vocabulary\'s list. pinepaper_list_generators asks the studio.' }; break; }
         const wanted = input.category ? running.filter((g) => g.category === input.category || (PP_VOCABULARY.generators[g.name] as { category?: string } | undefined)?.category === input.category) : running;
+        if (!wanted.length) return noCategory(Object.fromEntries(running.map((g) => [g.name, g])));
         result = { ...Object.fromEntries(wanted.map((g) => [g.name, { category: g.category, description: g.description, ...(PP_VOCABULARY.generators[g.name] ?? {}) }])), ...(live.partial ? { partial: true, note: live.note } : {}) };
         break;
       }
@@ -233,12 +241,23 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
       }
       case 'node_type': {
         if (!input.itemType) return errorResult(ErrorCodes.INVALID_INPUT, 'itemType is required for node_type');
-        result = { ppType: dg.getNodeType(input.itemType) };
+        const ppType = dg.getNodeType(input.itemType);
+        // The graph files what it does not know under groups, so that a scene is never refused; a question gets a plain answer.
+        if (ppType === 'pp:Group' && !/^(pp:)?group$/i.test(input.itemType) && ITEM_TYPE_MAP[input.itemType] !== 'pp:Group' && ITEM_TYPE_MAP[input.itemType.toLowerCase()] !== 'pp:Group') {
+          const near = suggestTypo(input.itemType, Object.keys(ITEM_TYPE_MAP));
+          return errorResult(ErrorCodes.INVALID_INPUT, `There is no item type "${input.itemType}".${near ? ` The nearest is "${near}" (${ITEM_TYPE_MAP[near]}).` : ''} Types: ${Object.keys(ITEM_TYPE_MAP).join(', ')}.`);
+        }
+        result = { ppType };
         break;
       }
       case 'edge_type': {
         if (!input.relationName) return errorResult(ErrorCodes.INVALID_INPUT, 'relationName is required for edge_type');
-        result = { ppEdge: dg.getEdgeType(input.relationName) };
+        const ppEdge = dg.getEdgeType(input.relationName);
+        if (!ppEdge) {
+          const near = suggestTypo(input.relationName, Object.keys(RELATION_TYPE_MAP));
+          return errorResult(ErrorCodes.INVALID_INPUT, `There is no relation "${input.relationName}".${near ? ` The nearest is "${near}" (${RELATION_TYPE_MAP[near]}).` : ''} list_edges lists them.`);
+        }
+        result = { ppEdge };
         break;
       }
       default:

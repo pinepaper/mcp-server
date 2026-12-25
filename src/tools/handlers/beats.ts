@@ -44,7 +44,7 @@ export const beatHandlers: Record<string, (args: Record<string, unknown>, option
       const body = firstJson(analysed);
       const r = body?.result ?? body;
       if (analysed.isError || !r || r.success === false || !Array.isArray(r.onsets) || !(r.bpm > 0)) {
-        return errorResult(ErrorCodes.EXECUTION_ERROR, `the music could not be analysed: ${(r && r.error) || JSON.stringify(body).slice(0, 300)}`);
+        return errorResult(ErrorCodes.EXECUTION_ERROR, `the music could not be analysed: ${(r && (r.error?.message ?? r.error)) || JSON.stringify(body).slice(0, 300)}`);
       }
       const duration = Number(r.duration) || Math.max(...r.onsets, 0);
       // The studio's tempo can lock onto a related one (a 120 track read as
@@ -55,8 +55,12 @@ export const beatHandlers: Record<string, (args: Record<string, unknown>, option
       const g = beatGrid(r.onsets, chosen, duration);
       beats = g.beats; bpm = g.bpm;
       const conf = candidates.find((c) => c.bpm === Math.round(chosen * 10) / 10)?.confidence ?? null;
-      grid = { bpm: g.bpm, phase: g.phase, period: Math.round(g.period * 1000) / 1000, confidence: conf, detected: { bpm: r.bpm, confidence: r.confidence }, duration: r.duration,
+      grid = { bpm: g.bpm, phase: Math.max(0, g.phase), period: Math.round(g.period * 1000) / 1000, confidence: conf, detected: { bpm: r.bpm, confidence: r.confidence }, duration: r.duration,
         candidates: candidates.slice(0, 4), ...(a.includeOnsets ? { onsets: r.onsets } : {}), ...(a.bpm ? { bpmFrom: 'caller' } : a.bpmHint ? { bpmFrom: 'bpmHint' } : { bpmFrom: 'best candidate' }) };
+      const twice = candidates[1];
+      if (!a.bpm && twice && (twice.weighted ?? 0) > (candidates[0]!.weighted ?? 0)) grid.note = `${twice.bpm} bpm fits the onsets too, twice as fast: what falls between the beats was taken for off-beats. Pass bpm: ${twice.bpm} if that is the beat.`;
+      const half = candidates.find((c) => candidates[0] && Math.abs(candidates[0].bpm / c.bpm - 2) < 0.04 && c.confidence >= 0.4);
+      if (!a.bpm && !grid.note && half && candidates[0]!.bpm > 130) grid.note = `half of it, ${half.bpm} bpm, fits too: a slow piece with hats between the beats looks the same. Pass bpm: ${half.bpm} if that is the beat.`;
       if (!a.bpm && (conf === null || conf < 0.4)) {
         grid.lowConfidence = true;
         grid.warning = `the tempo is uncertain (confidence ${conf ?? 'unknown'} at ${g.bpm} bpm; the studio detected ${r.bpm} at ${r.confidence}). If you know it, pass bpm (or bpmHint: [min, max]); the candidates above are the likely alternatives.`;

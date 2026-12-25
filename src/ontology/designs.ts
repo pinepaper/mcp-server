@@ -51,16 +51,23 @@ type Doc = Record<string, unknown>;
 /** What a captured scene shows (live-graph.ts), as a record. */
 export function designOfScene(file: string, madeWith: string, doc: Doc): Design {
   const def = definitionOfGraph(doc), items = (def.data?.items ?? []) as unknown as Doc[], size = def.dimensions;
+  // A text effect draws every letter as an item of its own. The words are on the first one's link; the letters are not words.
+  const rels = (def.data?.relations ?? []) as unknown as Doc[], letters = new Set<unknown>(), whole = new Map<unknown, string>();
+  for (const r of rels) {
+    const words = (r.params as Doc | undefined)?.content;
+    if (/^(hasTextEffect|has_text_effect)$/.test(String(r.type)) && typeof words === 'string') whole.set(r.source, words);
+    if (/^(glyphOf|glyph_of)$/.test(String(r.type))) letters.add(r.source);
+  }
   const colours = items.flatMap((i) => [i.fillColor, i.color, i.strokeColor, i.fontColor]).filter((c): c is string => typeof c === 'string');
   return {
     file, madeWith, ...(size ? { width: size.width, height: size.height } : {}), ...(def.duration ? { duration: def.duration } : {}),
-    texts: items.filter((i) => typeof i.content === 'string' && (i.content as string).trim()).map((i) => ({
-      text: String(i.content), ...(typeof i.fontFamily === 'string' ? { font: i.fontFamily } : {}), ...(typeof i.fontSize === 'number' ? { size: i.fontSize } : {}), color: hexOf(i.fillColor ?? i.color),
+    texts: items.filter((i) => typeof i.content === 'string' && (i.content as string).trim() && !letters.has(i.id)).map((i) => ({
+      text: whole.get(i.id) ?? String(i.content), ...(typeof i.fontFamily === 'string' ? { font: i.fontFamily } : {}), ...(typeof i.fontSize === 'number' ? { size: i.fontSize } : {}), color: hexOf(i.fillColor ?? i.color),
     })),
     colours: [...(typeof doc['pp:backgroundColor'] === 'string' ? [doc['pp:backgroundColor'] as string] : []), ...colours],
     fonts: items.map((i) => i.fontFamily).filter((f): f is string => typeof f === 'string'),
     parts: items.map((i) => i.name).filter((n): n is string => typeof n === 'string'),
-    relations: (def.data?.relations ?? []).map((r) => String((r as unknown as Doc).type)),
+    relations: rels.map((r) => String(r.type)),
   };
 }
 

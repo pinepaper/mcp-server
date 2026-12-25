@@ -22,6 +22,12 @@ export const toolGuideHandlers: Record<string, ToolGuideHandler> = {
     const input = ToolGuideInputSchema.parse(args);
     const { PINEPAPER_TOOLS, AI_AGENT_GUIDE } = await import('../definitions.js');
     const { TOOL_TAGS } = await import('../toolkits.js');
+    // A short name is the tool's name too: other tools and people write "create_item".
+    const known = (name: string) => PINEPAPER_TOOLS.some((t: { name: string }) => t.name === name);
+    if (input.tool && !known(input.tool)) {
+      const short = input.tool.trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/^(pinepaper_)?/, 'pinepaper_');
+      if (known(short)) input.tool = short;
+    }
 
     // No args → full AI Agent Guide
     if (!input.tool && !input.category) {
@@ -39,8 +45,12 @@ export const toolGuideHandlers: Record<string, ToolGuideHandler> = {
       }
       const tool = PINEPAPER_TOOLS.find((t: { name: string }) => t.name === input.tool);
       if (!tool) {
+        const { nearestTools } = await import('../load-words.js');
+        const { suggestTypo } = await import('../../ontology/hints.js');
+        const typo = suggestTypo(input.tool.replace(/^pinepaper_/, ''), PINEPAPER_TOOLS.map((t: { name: string }) => t.name.replace(/^pinepaper_/, '')));
+        const near = typo ? [`pinepaper_${typo}`] : nearestTools(input.tool.replace(/^pinepaper_/, ''), PINEPAPER_TOOLS, 3);
         return {
-          content: [{ type: 'text', text: `Unknown tool: ${input.tool}. Use pinepaper_tool_guide with no args to see the AI Agent Guide.` }],
+          content: [{ type: 'text', text: `Unknown tool: ${input.tool}.${near.length ? ` Nearest: ${near.join(', ')}.` : ''} Use pinepaper_tool_guide with no args to see the AI Agent Guide.` }],
           isError: true,
         };
       }

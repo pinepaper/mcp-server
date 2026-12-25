@@ -20,6 +20,9 @@ import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
 import { parseGradientString, type ParsedRadialGeometry } from './gradient-shorthand.js';
 import { resolveOklchColor } from './css-color.js';
+import { SCENE_ADVICE_JS } from './scene-advice.js';
+import { SOUND_CHECK_JS, SOUND_LENGTH_JS } from './sound-check.js';
+import { CAPABILITY_DOORS } from './capability-doors.js';
 
 /** The names a shader item draws: the studio's shader table (RenderSurfaces SHADERS), aliases included. */
 export const SHADER_ITEM_NAMES: readonly string[] = [
@@ -6702,6 +6705,11 @@ ${asReturningBody(code)}
   if (a.speakerItemId !== undefined) {
     const __speaker = __id(a.speakerItemId), __videos = app.videoLayer && app.videoLayer.videos;
     if (action === 'create' && !app.getItemById(__speaker) && !(__videos && __videos.size)) return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.' };
+    // Only a picture or a clip fills the frame: a shape would leave the canvas and the frame stay empty.
+    const __who = app.getItemById(__speaker);
+    if (action === 'create' && __who && __who.className && __who.className !== 'Raster' && !(__who.data && (__who.data.videoLayerId || __who.data.videoRasterId)) && !(typeof __who.getItems === 'function' && __who.getItems({ className: 'Raster' }).length)) {
+      return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is a ' + __who.className + ', and the stage shows a picture or a video. Place one first (pinepaper_media, pinepaper_import_image).' };
+    }
     a.speakerItemId = __speaker;
   }
   if (action === 'list') {
@@ -6710,7 +6718,8 @@ ${asReturningBody(code)}
   }
   if (action === 'remove') {
     const ok = await app.speakerStage.remove(a.itemId);
-    return { success: true, action, removed: Boolean(ok) };
+    if (!ok) return { success: false, action, error: 'Speaker stage not found.' };
+    return { success: true, action, removed: true };
   }
   if (action === 'add_cue') {
     const res = await app.speakerStage.addCue(a.itemId, a);
@@ -6920,7 +6929,11 @@ ${asReturningBody(code)}
   }
   const resolveRef = ${ITEM_REF_ID_JS};
   const r = await app.alwaysRedraw(resolveRef(${jsLiteral(input.id)}), ${jsLiteral(spec)});
-  return Object.assign({ success: !(r && r.ok === false), action: 'always_redraw', id: ${jsLiteral(input.id)} }, r || {});
+  if (r && r.ok === false) return { success: false, action: 'always_redraw', id: ${jsLiteral(input.id)}, error: r.reason || r.error || 'the studio did not bind ' + ${jsLiteral(input.id)} };
+  // The studio answers with the drawn item itself: only what it shows is said, not its insides.
+  const __b = r && r.bounds;
+  return { success: true, action: 'always_redraw', id: ${jsLiteral(input.id)}, preset: ${jsLiteral(resolvedPreset)},
+    ...(r && typeof r.content === 'string' ? { content: r.content } : {}), ...(__b && isFinite(__b.width) ? { bounds: { x: __b.x, y: __b.y, width: __b.width, height: __b.height } } : {}) };
 })();`.trim();
       }
     }
@@ -8030,7 +8043,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
    */
   generateAgentStartJob(input: AgentStartJobInput): string {
     const validated = AgentStartJobInputSchema.parse(input);
-    const { name, screenshotPolicy, canvasPreset, clearCanvas, includeOntology } = validated;
+    const { name, screenshotPolicy, canvasPreset, canvasSize, backgroundColor, clearCanvas, includeOntology } = validated;
 
     const nameStr = name ? jsLiteral(name) : 'null';
     const policyStr = screenshotPolicy || 'on_complete';
@@ -8068,6 +8081,12 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // Allow canvas resize to take effect
   await new Promise(r => setTimeout(r, 50));
 `;
+    } else if (canvasSize) {
+      code += `
+  const __sized = app.setCanvasSize(${jsLiteral({ width: canvasSize.width, height: canvasSize.height })});
+  if (__sized && __sized.ok === false) return { success: false, error: 'the page could not be made ' + ${jsLiteral(`${canvasSize.width}x${canvasSize.height}`)} + ': ' + (__sized.reason || __sized.error || 'the studio refused that size') };
+  await new Promise(r => setTimeout(r, 50));
+`;
     } else {
       code += `
   // BOUND THE BOARD IT REPORTS. An UNBOUNDED canvas still answers
@@ -8083,6 +8102,13 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
       if (!(_r && _r.ok === false)) _boundedFrom = 'unbounded';
     }
   }
+`;
+    }
+
+    if (backgroundColor) {
+      code += `
+  app.setBackgroundColor(${jsLiteral(backgroundColor)});
+  ${PAGE_ASKED_JS}
 `;
     }
 
@@ -8118,7 +8144,9 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     screenshotPolicy: ${jsLiteral(policyStr)},
     canvasPreset: ${canvasPreset ? jsLiteral(canvasPreset) : 'null'},
     canvasCleared: ${shouldClear},
-    canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }${canvasPreset ? '' : `,
+    canvasSize: { width: _cs.width || 800, height: _cs.height || 600 }${backgroundColor ? `,
+    backgroundColor: ${jsLiteral(backgroundColor)}` : ''}${canvasPreset && canvasSize ? `,
+    warning: 'canvasPreset and canvasSize were both given: the preset was used.'` : ''}${canvasPreset || canvasSize ? '' : `,
     ...(_boundedFrom ? { note: 'the canvas was unbounded (it exported the artwork, not the board); it is now fixed at ' + (_cs.width || 800) + 'x' + (_cs.height || 600) + ', so stills and video both export that size.' } : {})`}${wantOntology ? `,
     ontology: _ontology,
     ontologyUnavailable: _ontologyUnavailable || undefined` : ''}
@@ -8140,154 +8168,25 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
 
     const shouldAnalyze = analyzeContent !== false;
 
-    let code = `
+    return `
 // End agent job
 (async function() {
   // Close the studio's job. It never reloads.
   try { if (typeof window !== 'undefined' && window.PinePaperAgent && window.PinePaperAgent.endJob) window.PinePaperAgent.endJob(); } catch (_) { /* older studio */ }
-  const result = {
-    success: true,
-    jobEnded: true
-  };
-`;
-
-    if (shouldAnalyze) {
-      code += `
-  // Analyze content
-  const analysis = {
-    hasAnimations: false,
-    animationTypes: [],
-    colorComplexity: 'simple',
-    itemCount: 0,
-    canvasSize: { width: 0, height: 0 },
-    hasRelations: false,
-    relationTypes: [],
-    hasGradients: false,
-    hasShadows: false,
-    hasText: false,
-    hasImages: false,
-  };
-
-  // THE ARTBOARD, NOT THE BACKING STORE.
-  //
-  // canvasEl.width and paper.view.size are both in device pixels, so a
-  // 1920x1080 artboard can read as 2233x1472. That is not even the device
-  // pixel ratio, so a caller cannot divide it back out. Anything derived from it
-  // is wrong by an unknown factor, and synthetic clicks computed from it miss
-  // in silence. getCanvasSize() is the artboard the caller set.
-  if (typeof app.getCanvasSize === 'function') {
-    const cs = app.getCanvasSize();
-    if (cs && cs.width) analysis.canvasSize = { width: cs.width, height: cs.height };
-  }
-  if (!analysis.canvasSize.width) {
-    if (app.canvasSize && app.canvasSize.width) {
-      analysis.canvasSize = { width: app.canvasSize.width, height: app.canvasSize.height };
-    } else if (app.canvasEl) {
-      // Last resort on a studio with neither: a backing-store size is better
-      // than zero, and it is flagged so nobody treats it as the artboard.
-      analysis.canvasSize = { width: app.canvasEl.width, height: app.canvasEl.height, backingStore: true };
-    } else if (paper.view) {
-      analysis.canvasSize = { width: paper.view.size.width, height: paper.view.size.height, backingStore: true };
-    }
-  }
-
-  // Count items and analyze
-  const items = app.itemRegistry ? app.itemRegistry.getAll() : [];
-  analysis.itemCount = items.length;
-
-  const animationSet = new Set();
-  const relationSet = new Set();
-
-  items.forEach(entry => {
-    const item = entry.item;
-    const data = item.data || {};
-
-    if (entry.type === 'text' || item.className === 'PointText') analysis.hasText = true;
-    if (item.className === 'Raster') analysis.hasImages = true;
-    // 'none' is what a still item stores: it is not an animation.
-    if (data.animationType && data.animationType !== 'none') {
-      analysis.hasAnimations = true;
-      animationSet.add(data.animationType);
-    }
-    // Detect keyframe animations (added via app.addAnimation with keyframes array)
-    if ((Array.isArray(data.keyframes) && data.keyframes.length > 0) || data.animation || data.keyframeAnimation) {
-      analysis.hasAnimations = true;
-      animationSet.add('keyframe');
-    }
-    if (item.fillColor && item.fillColor.gradient) analysis.hasGradients = true;
-    if (item.shadowColor || item.shadowBlur) analysis.hasShadows = true;
-  });
-
-  // The studio has no animationManager — animations are detected via item.data.animationType walk above
-  // Check timeline for active animations
-  if (app.timelineState?.isPlaying || app.animatedItems?.size > 0) {
-    analysis.hasAnimations = true;
-    animationSet.add('timeline');
-  }
-
-  analysis.animationTypes = Array.from(animationSet);
-
-  // Check relations
-  if (app.relationRegistry) {
-    // getAll() has never existed on the registry, so this branch always took
-    // the empty fallback and every analysis reported NO relations. getStats()
-    // is the real accessor and answers both questions directly:
-    // associationsByType is keyed by relation type.
-    const relStats = typeof app.relationRegistry.getStats === 'function'
-      ? app.relationRegistry.getStats()
-      : null;
-    (Object.keys((relStats && relStats.associationsByType) || {})).forEach(t => relationSet.add(t));
-    analysis.relationTypes = Array.from(relationSet);
-    analysis.hasRelations = !!relStats && (relStats.activeItems > 0 || analysis.relationTypes.length > 0);
-    if (analysis.hasRelations) analysis.hasAnimations = true;
-  }
-
-  // Determine color complexity
-  if (analysis.hasGradients) {
-    analysis.colorComplexity = 'gradient';
-  } else if (analysis.itemCount > 20 || analysis.hasShadows) {
-    analysis.colorComplexity = 'complex';
-  }
-
-  result.analysis = analysis;
-
-  // Generate recommendations
-  const recommendations = [];
-  if (analysis.hasAnimations) {
-    if (analysis.hasGradients || analysis.colorComplexity === 'complex') {
-      recommendations.push({ platform: 'web', format: 'webm', confidence: 0.9, reason: 'Animated content with gradients' });
-      recommendations.push({ platform: 'instagram', format: 'mp4', confidence: 0.85, reason: 'Social media video' });
-    } else {
-      recommendations.push({ platform: 'web', format: 'svg', confidence: 0.95, reason: 'Simple animations as SVG' });
-      recommendations.push({ platform: 'twitter', format: 'gif', confidence: 0.8, reason: 'Social media GIF' });
-    }
-  } else {
-    if (analysis.colorComplexity === 'simple' && !analysis.hasImages) {
-      recommendations.push({ platform: 'web', format: 'svg', confidence: 0.95, reason: 'Vector graphics' });
-    } else {
-      recommendations.push({ platform: 'instagram', format: 'png', confidence: 0.9, reason: 'High quality static' });
-    }
-  }
-  result.recommendations = recommendations;
-`;
-    }
-
-    if (takeScreenshot) {
-      code += `
-  // Capture screenshot
-  const canvas = document.querySelector('canvas');
-  if (canvas) {
-    result.screenshot = canvas.toDataURL('image/png');
-  }
-`;
-    }
-
-    code += `
+  const result = { success: true, jobEnded: true };
+  const __seen = ${SCENE_ADVICE_JS};${shouldAnalyze ? `
+  result.analysis = __seen.analysis;
+  result.recommendations = __seen.recommendations;` : ''}${takeScreenshot ? `
+  // The page itself, not the editor around it, at the moment the scene has reached.
+  const __t = __seen.moments[__seen.moments.length - 1], __was = typeof app.playbackTime === 'number' ? app.playbackTime : 0;
+  const __cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : typeof app.captureFramesAt === 'function' ? app.captureFramesAt.bind(app) : null;
+  const __shot = __cap ? (await __cap([__t], { seed: 0, width: Math.min(1280, __seen.analysis.canvasSize.width || 1280), format: 'png' }))[0]
+    : typeof app.captureFrameDataURL === 'function' ? app.captureFrameDataURL() : null;
+  if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(__was);
+  if (typeof __shot === 'string' && __shot.indexOf('data:') === 0) { result.screenshot = __shot; result.moments = __seen.moments; result.playhead = __was; }
+  else result.warning = 'no picture could be taken; export a png to look at the page.';` : ''}
   return result;
-})();
-`;
-
-    return code.trim();
+})();`.trim();
   }
 
   /**
@@ -11546,144 +11445,9 @@ ${(() => {
     return `
 // Analyze canvas content
 (function() {
-  const analysis = {
-    hasAnimations: false,
-    animationTypes: [],
-    colorComplexity: 'simple',
-    itemCount: 0,
-    canvasSize: { width: 0, height: 0 },
-    hasRelations: false,
-    relationTypes: [],
-    hasGradients: false,
-    hasShadows: false,
-    hasText: false,
-    hasImages: false,
-  };
-
-  // THE ARTBOARD, NOT THE BACKING STORE.
-  //
-  // canvasEl.width and paper.view.size are both in device pixels, so a
-  // 1920x1080 artboard can read as 2233x1472. That is not even the device
-  // pixel ratio, so a caller cannot divide it back out. Anything derived from it
-  // is wrong by an unknown factor, and synthetic clicks computed from it miss
-  // in silence. getCanvasSize() is the artboard the caller set.
-  if (typeof app.getCanvasSize === 'function') {
-    const cs = app.getCanvasSize();
-    if (cs && cs.width) analysis.canvasSize = { width: cs.width, height: cs.height };
-  }
-  if (!analysis.canvasSize.width) {
-    if (app.canvasSize && app.canvasSize.width) {
-      analysis.canvasSize = { width: app.canvasSize.width, height: app.canvasSize.height };
-    } else if (app.canvasEl) {
-      // Last resort on a studio with neither: a backing-store size is better
-      // than zero, and it is flagged so nobody treats it as the artboard.
-      analysis.canvasSize = { width: app.canvasEl.width, height: app.canvasEl.height, backingStore: true };
-    } else if (paper.view) {
-      analysis.canvasSize = { width: paper.view.size.width, height: paper.view.size.height, backingStore: true };
-    }
-  }
-
-  // Count items and analyze types
-  const items = app.itemRegistry ? app.itemRegistry.getAll() : [];
-  analysis.itemCount = items.length;
-
-  const animationSet = new Set();
-  const relationSet = new Set();
-  let hasGradient = false;
-  let hasShadow = false;
-
-  items.forEach(entry => {
-    const item = entry.item;
-    const data = item.data || {};
-
-    if (entry.type === 'text' || item.className === 'PointText') analysis.hasText = true;
-    if (item.className === 'Raster') analysis.hasImages = true;
-
-    // 'none' is what a still item stores: it is not an animation.
-    if (data.animationType && data.animationType !== 'none') {
-      analysis.hasAnimations = true;
-      animationSet.add(data.animationType);
-    }
-    // Detect keyframe animations (added via app.addAnimation with keyframes array)
-    if ((Array.isArray(data.keyframes) && data.keyframes.length > 0) || data.animation || data.keyframeAnimation) {
-      analysis.hasAnimations = true;
-      animationSet.add('keyframe');
-    }
-
-    if (item.fillColor && item.fillColor.gradient) hasGradient = true;
-    if (item.strokeColor && item.strokeColor.gradient) hasGradient = true;
-    if (item.shadowColor || item.shadowBlur) hasShadow = true;
-  });
-
-  // The studio has no animationManager — animations are detected via item.data.animationType walk above
-  // Check timeline for active animations
-  if (app.timelineState?.isPlaying || app.animatedItems?.size > 0) {
-    analysis.hasAnimations = true;
-    animationSet.add('timeline');
-  }
-
-  analysis.animationTypes = Array.from(animationSet);
-  analysis.hasGradients = hasGradient;
-  analysis.hasShadows = hasShadow;
-
-  // Check relations
-  if (app.relationRegistry) {
-    // getAll() has never existed on the registry, so this branch always took
-    // the empty fallback and every analysis reported NO relations. getStats()
-    // is the real accessor and answers both questions directly:
-    // associationsByType is keyed by relation type.
-    const relStats = typeof app.relationRegistry.getStats === 'function'
-      ? app.relationRegistry.getStats()
-      : null;
-    (Object.keys((relStats && relStats.associationsByType) || {})).forEach(t => relationSet.add(t));
-    analysis.relationTypes = Array.from(relationSet);
-    analysis.hasRelations = !!relStats && (relStats.activeItems > 0 || analysis.relationTypes.length > 0);
-    if (analysis.hasRelations) analysis.hasAnimations = true;
-  }
-
-  // Determine color complexity
-  if (hasGradient) {
-    analysis.colorComplexity = 'gradient';
-  } else if (analysis.itemCount > 20 || hasShadow) {
-    analysis.colorComplexity = 'complex';
-  }
-
-  // Generate recommendations
-  const recommendations = [];
-  const { width, height } = analysis.canvasSize;
-  const aspectRatio = width / height;
-
-  if (analysis.hasAnimations) {
-    if (analysis.hasGradients || analysis.colorComplexity === 'complex') {
-      recommendations.push({ platform: 'web', format: 'webm', confidence: 0.9, reason: 'Animated content with gradients renders best as WebM' });
-      recommendations.push({ platform: 'instagram', format: 'mp4', confidence: 0.85, reason: 'MP4 for social media compatibility' });
-    } else {
-      recommendations.push({ platform: 'web', format: 'svg', confidence: 0.95, reason: 'Simple animations export well as animated SVG' });
-      recommendations.push({ platform: 'twitter', format: 'gif', confidence: 0.8, reason: 'GIF for social media', warnings: ['Limited to 256 colors'] });
-    }
-  } else {
-    if (analysis.colorComplexity === 'simple' && !analysis.hasImages) {
-      recommendations.push({ platform: 'web', format: 'svg', confidence: 0.95, reason: 'Vector graphics best as SVG for scalability' });
-    } else {
-      recommendations.push({ platform: 'instagram', format: 'png', confidence: 0.9, reason: 'High quality static export as PNG' });
-    }
-  }
-
-  // Platform suggestions based on aspect ratio
-  const suggestedPlatforms = [];
-  if (Math.abs(aspectRatio - 1) < 0.1) suggestedPlatforms.push('instagram');
-  if (aspectRatio < 0.7) suggestedPlatforms.push('instagram-story', 'tiktok');
-  if (aspectRatio > 1.5) suggestedPlatforms.push('youtube', 'twitter', 'linkedin');
-  suggestedPlatforms.push('web');
-
-  return {
-    success: true,
-    analysis,
-    recommendations,
-    suggestedPlatforms
-  };
-})();
-`.trim();
+  const __seen = ${SCENE_ADVICE_JS};
+  return { success: true, analysis: __seen.analysis, recommendations: __seen.recommendations, suggestedPlatforms: __seen.suggestedPlatforms };
+})();`.trim();
   }
 
   // ===========================================================================
@@ -15747,10 +15511,21 @@ ${asReturningBody(run)}
     return { success: true, action: 'coverage', ...(report || {}), total: caps.length };
   }
 
+  // THE CALL THAT USES AN ENTRY: the tool and its arguments, or null when no tool of this server takes it.
+  const DOORS = ${S(CAPABILITY_DOORS)};
+  const doorOf = (c) => (DOORS[c.kind] || []).find((d) => !d.only || d.only.indexOf(c.key) >= 0) || null;
+  const useOf = (c) => {
+    const d = doorOf(c);
+    if (!d) return null;
+    const fill = (v) => (v === '$' ? (c.kind === 'relation' && d.tool !== 'pinepaper_add_relation' ? c.key.replace(/^(effect|deform)_/, '') : c.key)
+      : Array.isArray(v) ? v.map(fill) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map((e) => [e[0], fill(e[1])])) : v);
+    return { tool: d.tool, ...(d.args ? { args: fill(d.args) } : {}), ...(d.needs ? { needs: d.needs } : {}) };
+  };
+
   if (action === 'find') {
     if (!key) return { success: false, error: 'find action requires key' };
     const found = caps.find(c => c.key === String(key));
-    return found ? { success: true, action: 'find', capability: found } : { success: false, error: 'Capability not found: ' + key };
+    return found ? { success: true, action: 'find', capability: { ...found, text: undefined }, use: useOf(found), ...(doorOf(found) ? {} : { note: 'no tool of this server takes it.' }) } : { success: false, error: 'Capability not found: ' + key };
   }
 
   let filtered = caps;
@@ -15759,16 +15534,29 @@ ${asReturningBody(run)}
     filtered = caps.filter(c => kinds.has(c.kind));
   }
 
+  // Only what a tool takes is offered: the studio's catalogue holds more than that.
+  const offered = filtered.filter(doorOf);
+
   if (action === 'list') {
+    const kinds = [...new Set(offered.map((c) => c.kind))];
+    if (!kind) {
+      // The whole catalogue is over a hundred thousand letters: what kinds there are comes first.
+      return {
+        success: true, action: 'list', count: offered.length, total: caps.length,
+        unwiredKinds: report ? report.unwiredKinds : undefined,
+        kinds: kinds.map((k) => { const of = offered.filter((c) => c.kind === k); return { kind: k, count: of.length, tools: [...new Set(of.map((c) => doorOf(c).tool))], some: of.slice(0, 6).map((c) => c.key) }; }),
+        note: 'pass kind (one or several) for every entry of it, or action choose with a mood or a subject for a recommendation.',
+      };
+    }
     return {
-      success: true,
-      action: 'list',
-      count: filtered.length,
-      total: caps.length,
+      success: true, action: 'list', count: offered.length, total: caps.length,
       unwiredKinds: report ? report.unwiredKinds : undefined,
-      capabilities: filtered.map(c => ({
-        key: c.key, kind: c.kind, label: c.label,
-        definition: c.definition, applyWith: c.applyWith, describable: c.describable
+      ...(offered.length < filtered.length ? { notOffered: filtered.length - offered.length, notOfferedNote: 'the studio has these too, and no tool takes them; action find describes one.' } : {}),
+      ...(offered.length ? {} : { note: 'no such kind. Kinds: ' + [...new Set(caps.map((c) => c.kind))].join(', ') + '.' }),
+      // One call per tool, with its first entry filled in: the others go in the same place.
+      use: [...new Map(offered.slice().reverse().map((c) => [doorOf(c).tool, useOf(c)])).values()],
+      capabilities: offered.map((c) => ({
+        key: c.key, ...(kinds.length > 1 ? { kind: c.kind } : {}), ...(c.label && c.label !== c.key ? { label: c.label } : {}), ...(c.definition ? { definition: c.definition } : {})
       }))
     };
   }
@@ -15785,6 +15573,12 @@ ${asReturningBody(run)}
       energetic: ['bounce', 'swarm', 'spray', 'shoot', 'fast', 'rapid', 'scatter', 'slam', 'volley']
     };
 
+    const listOf = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+    const strange = listOf(mood).filter((m) => !Object.prototype.hasOwnProperty.call(MOOD_TERMS, m));
+    const strangeAvoid = listOf(avoid).filter((m) => !Object.prototype.hasOwnProperty.call(MOOD_TERMS, m));
+    const moodNote = strange.length || strangeAvoid.length ? 'not a mood it knows, so not used: ' + strange.concat(strangeAvoid).join(', ') + '. Moods: ' + Object.keys(MOOD_TERMS).join(', ') + '. Any other feeling goes in subject, in words.' : '';
+    if (listOf(mood).length === strange.length && !tokenize(subject).length) return { success: false, action: 'choose', error: moodNote || 'choose needs a mood (' + Object.keys(MOOD_TERMS).join(', ') + ') or a subject.' };
+
     // Deterministic tiebreak. In array order, equal-scoring candidates would
     // make \`seed\` — documented as giving reproducible selection — do
     // nothing. FNV-1a over seed+key gives a stable
@@ -15799,7 +15593,7 @@ ${asReturningBody(run)}
     };
 
     const exSet = new Set(Array.isArray(exclude) ? exclude : []);
-    const scored = filtered.filter(c => !exSet.has(c.key)).map(c => {
+    const scored = offered.filter(c => !exSet.has(c.key)).map(c => {
       const words = new Set(tokenize(c.text || (c.label + ' ' + c.definition)));
       if (!words.size) return { item: c, score: 0 };
       let score = 0;
@@ -15820,10 +15614,13 @@ ${asReturningBody(run)}
       if (ha !== null && ha !== hb) return ha - hb;
       return a.item.key.localeCompare(b.item.key);
     });
-    const top = scored.slice(0, 5).map(s => ({ ...s.item, score: s.score }));
+    // Nothing that fits is an answer; the first of the alphabet is not.
+    const top = scored.filter(s => s.score > 0).slice(0, 5).map(s => ({ key: s.item.key, kind: s.item.kind, label: s.item.label, definition: s.item.definition, score: s.score, use: useOf(s.item) }));
     return {
       success: true,
       action: 'choose',
+      ...(moodNote ? { warning: moodNote } : {}),
+      ...(top.length ? {} : { note: 'nothing here fits those words. Try other words in subject, or action list with a kind.' }),
       recommendation: top[0] || null,
       topCandidates: top,
       // A chooser scores on description, so entries without one can never be
@@ -18722,12 +18519,29 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     const ref = input.graph ?? input.graphId;
     const head = `  if (!app.shaderGraph || typeof app.shaderGraph.create !== 'function') { return { success: false, action: ${S(input.action)}, error: 'this studio has no shader graph (app.shaderGraph) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }`;
     const fail = `(r && ((r.errors && r.errors.join('; ')) || r.reason)) || 'the shader graph call failed'`;
+    // The studio runs every node of a graph, joined or not, and its check says nothing about one that is on no line from
+    // source to output: the output itself can hang free and the graph is still called fine.
+    const loose = `(function(g) {
+    if (!g || !Array.isArray(g.nodes)) return {};
+    const es = Array.isArray(g.edges) ? g.edges.map(function(e) { return [e.from != null ? e.from : e.fromNode, e.to != null ? e.to : e.toNode]; }) : [];
+    const from = function(type, a, b) {
+      const seen = new Set(g.nodes.filter(function(n) { return n.type === type; }).map(function(n) { return n.id; }));
+      for (let grew = true; grew;) { grew = false; es.forEach(function(e) { if (seen.has(e[a]) && !seen.has(e[b])) { seen.add(e[b]); grew = true; } }); }
+      return seen;
+    };
+    const fed = from('SourceInput', 0, 1), leads = from('OutputCompositor', 1, 0);
+    const off = g.nodes.filter(function(n) { return !(fed.has(n.id) && leads.has(n.id)); }).map(function(n) { return n.id; });
+    const ends = ['SourceInput', 'OutputCompositor'].filter(function(t) { return !g.nodes.some(function(n) { return n.type === t; }); });
+    if (!off.length && !ends.length) return {};
+    return { warning: (ends.length ? 'the graph has no ' + ends.join(' and no ') + ' node. ' : '') + (off.length ? 'not on a line from SourceInput to OutputCompositor: ' + off.join(', ') + '. ' : '')
+      + 'The studio runs every node all the same, in the order the edges give, so a node you left out on purpose still changes the picture. Join each one with edges ({ from, to }), or take it out.' };
+  })`;
     const body = (() => {
       switch (input.action) {
         case 'node_types': return `  return { success: true, action: 'node_types', nodeTypes: app.shaderGraph.nodeTypes() };`;
         case 'list': return `  const r = app.shaderGraph.list();\n  return { success: true, action: 'list', graphs: (r && r.graphs) || [] };`;
-        case 'validate': return `  const r = app.shaderGraph.validate(${S(input.graph)});\n  if (!r || !r.ok) return { success: false, action: 'validate', errors: (r && r.errors) || [], error: ${fail} };\n  return { success: true, action: 'validate', order: r.order };`;
-        case 'create': return `  const r = app.shaderGraph.create(${S(input.graph)});\n  if (!r || !r.ok) return { success: false, action: 'create', errors: (r && r.errors) || [], error: ${fail} };\n  return { success: true, action: 'create', graphId: r.id, order: r.order, nodes: r.nodes, replaced: r.replaced };`;
+        case 'validate': return `  const r = app.shaderGraph.validate(${S(input.graph)});\n  if (!r || !r.ok) return { success: false, action: 'validate', errors: (r && r.errors) || [], error: ${fail} };\n  return { success: true, action: 'validate', order: r.order, ...${loose}(${S(input.graph)}) };`;
+        case 'create': return `  const r = app.shaderGraph.create(${S(input.graph)});\n  if (!r || !r.ok) return { success: false, action: 'create', errors: (r && r.errors) || [], error: ${fail} };\n  return { success: true, action: 'create', graphId: r.id, order: r.order, nodes: r.nodes, replaced: r.replaced, ...${loose}(${S(input.graph)}) };`;
         case 'get': return `  const r = app.shaderGraph.get(${S(input.graphId)});\n  if (!r || !r.ok) return { success: false, action: 'get', error: ${fail} };\n  return { success: true, action: 'get', graph: r.graph };`;
         case 'remove': return `  const r = app.shaderGraph.remove(${S(input.graphId)});\n  if (!r || !r.ok) return { success: false, action: 'remove', error: ${fail} };\n  return { success: true, action: 'remove', removed: r.removed };`;
         case 'apply': {
@@ -18747,11 +18561,12 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
       await new Promise(function (resolve) { const t = setTimeout(resolve, 5000); __ni.once('load', function () { clearTimeout(t); resolve(); }); });
     }
     const __nb = __ni && __ni.bounds && __ni.bounds.width > 0 ? __ni.bounds : null;
-    return { success: true, action: 'apply', target: 'item', itemId: r.id, sourceId: r.sourceId, sourceHidden: r.sourceHidden, graphId: r.graphId, width: r.width, height: r.height,
+    return { success: true, ...${input.graph ? `${loose}(${S(input.graph)})` : '{}'}, action: 'apply', target: 'item', itemId: r.id, sourceId: r.sourceId, sourceHidden: r.sourceHidden, graphId: r.graphId, width: r.width, height: r.height,
       ...(__nb ? { bounds: { x: __nb.x, y: __nb.y, width: __nb.width, height: __nb.height } } : {}) };
   }
   const res = { success: true, action: 'apply', target: 'scene', graphId: r.graphId, width: r.width, height: r.height };
-  if (r.id) { res.itemId = r.id; } else { res.data = r.dataURL; res.mimeType = 'image/png'; res.note = 'the processed frame; the scene is unchanged. asItem: true adds it as an image item instead.'; }
+  Object.assign(res, ${input.graph ? `${loose}(${S(input.graph)})` : '{}'});
+  if (r.id) { res.itemId = r.id; } else { res.data = r.dataURL; res.mimeType = 'image/png'; res.note = 'the processed picture; the scene is unchanged. asItem: true adds it as an image item instead.'; }
   return res;`;
         }
       }
@@ -20660,6 +20475,10 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
     const cuts = input.nav === 'scenes'
       ? `\n  // The video form's cut times (s), for checking the edit.\n  try { if (app.sceneManager && app.sceneManager.getChainCuts) __out.cuts = app.sceneManager.getChainCuts(); } catch (_) {}`
       : '';
+    // What the studio could not wire goes in the reply; from its answer only named fields are taken (see from_text).
+    const said = `\n  const __nav = r.nav && typeof r.nav === 'object' ? r.nav : {};
+  const __off = (Array.isArray(__nav.warnings) ? __nav.warnings : []).concat(Array.isArray(__nav.failedRelations) && __nav.failedRelations.length ? ['these links between the parts were not made: ' + __nav.failedRelations.join(', ')] : [], __nav.error ? [__nav.error] : []);
+  if (__off.length) __out.warning = __off.map(function(w) { return typeof w === 'string' ? w : (w && w.message) || JSON.stringify(w); }).join(' ');`;
     switch (input.action) {
       case 'distill':
         return `
@@ -20686,7 +20505,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
   // fine in-page. Not a cycle; JSON.stringify succeeded on this the whole time.
   // The groups have to stay for in-page callers, so the wrapper takes what
   // travels: the spec, the ids, the count.
-  const __out = { success: true, nav: (r.spec && r.spec.nav) || ${S(input.nav ?? 'panels')}, spec: r.spec, partIds: r.partIds, partCount: r.partCount, beats: r.beats };${cuts}
+  const __out = { success: true, nav: (r.spec && r.spec.nav) || ${S(input.nav ?? 'panels')}, spec: r.spec, partIds: r.partIds, partCount: r.partCount, beats: r.beats };${said}${cuts}
   return __out;
 })();`.trim();
 
@@ -20697,7 +20516,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
   if (typeof app.applyStorySpec !== 'function') { return { success: false, error: 'app.applyStorySpec unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const r = await app.applyStorySpec(${S(spec)}, ${opts});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the spec did not assemble' }; }
-  const __out = { success: true, ...r };${cuts}
+  const __out = { success: true, nav: (r.spec && r.spec.nav) || ${S(input.nav ?? 'panels')}, spec: r.spec, partIds: r.partIds, partCount: r.partCount };${said}${cuts}
   return __out;
 })();`.trim();
 
@@ -20869,15 +20688,17 @@ ${guard('exportPNGSequence')}
     const S = (v: unknown) => jsLiteral(v);
     const guard = (fn: string) =>
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
-    const simple = (fn: string, args: string, key: string, label: string) => key === 'played' ? `
+    const simple = (fn: string, args: string, key: string, label: string, heard?: string) => key === 'played' ? `
 // Sound: ${oneLine(label)}
 (function() {
-${guard(fn)}
+${guard(fn)}${heard ? `
+  const __check = ${SOUND_CHECK_JS}(${heard});
+  if (__check.error) return { success: false, error: __check.error };` : ''}
   // A play that returns no voice played nothing, so it is not a success.
   // A headless studio may have no audio output at all.
   const __v = app.${fn}(${args});
   if (__v == null) { return { success: false, error: 'nothing played: the studio returned no voice (it may have no audio output). Placed sounds (create, sequence) and render_soundtrack work without one.' }; }
-  return { success: true, played: __v };
+  return { success: true, played: __v${heard ? ', ...(__check.warning ? { warning: __check.warning } : {})' : ''} };
 })();`.trim() : `
 // Sound: ${oneLine(label)}
 (function() {
@@ -20890,14 +20711,21 @@ ${guard(fn)}
       case 'list_percussion': return simple('listPercussion', '', 'percussion', 'the percussion catalogue');
       case 'list_sfx': return simple('listSfx', '', 'sfx', 'the SFX catalogue');
 
-      case 'play_tone': return simple('playTone', `${S(input.note)}, ${S(input.options ?? {})}`, 'played', `tone ${input.note}`);
-      case 'play_chord': return simple('playChord', `${S(input.root)}, ${S(input.chord)}, ${S(input.options ?? {})}`, 'played', `${input.chord} chord on ${input.root}`);
-      case 'chord_frequencies': return simple('chordFrequencies', `${S(input.root)}, ${S(input.chord)}, ${S(input.options ?? {})}`, 'frequencies', `the Hz of ${input.chord} on ${input.root}`);
-      case 'play_percussion': return simple('playPercussion', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `percussion ${input.name}`);
-      case 'play_sfx': return simple('playSfx', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `sfx ${input.name}`);
+      case 'play_tone': return simple('playTone', `${S(input.note)}, ${S(input.options ?? {})}`, 'played', `tone ${input.note}`, `Object.assign({ note: ${S(input.note)} }, ${S(input.options ?? {})})`);
+      case 'play_chord': return simple('playChord', `${S(input.root)}, ${S(input.chord)}, ${S(input.options ?? {})}`, 'played', `${input.chord} chord on ${input.root}`, `Object.assign({ root: ${S(input.root)}, chord: ${S(input.chord)} }, ${S(input.options ?? {})})`);
+      case 'chord_frequencies': return `
+// Sound: ${oneLine(`the Hz of ${input.chord} on ${input.root}`)}
+(function() {
+${guard('chordFrequencies')}
+  const __check = ${SOUND_CHECK_JS}({ root: ${S(input.root)}, chord: ${S(input.chord)} });
+  if (__check.error) return { success: false, error: __check.error };
+  return { success: true, frequencies: app.chordFrequencies(${S(input.root)}, ${S(input.chord)}, ${S(input.options ?? {})}) };
+})();`.trim();
+      case 'play_percussion': return simple('playPercussion', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `percussion ${input.name}`, `Object.assign({ instrument: ${S(input.name)} }, ${S(input.options ?? {})}), 'percussion'`);
+      case 'play_sfx': return simple('playSfx', `${S(input.name)}, ${S(input.options ?? {})}`, 'played', `sfx ${input.name}`, `Object.assign({ instrument: ${S(input.name)} }, ${S(input.options ?? {})}), 'sfx'`);
       // options are merged into the spec for play_spec and play_from_text,
       // as play_tone's are.
-      case 'play_spec': return simple('playSound', `Object.assign({}, ${S(input.spec)}, ${S(input.options ?? {})})`, 'played', 'a raw spec');
+      case 'play_spec': return simple('playSound', `Object.assign({}, ${S(input.spec)}, ${S(input.options ?? {})})`, 'played', 'a raw spec', `Object.assign({}, ${S(input.spec)}, ${S(input.options ?? {})})`);
       case 'play_from_text': return input.options
         ? simple('playSound', `Object.assign({}, app.buildSoundFromText(${S(input.text)}) || {}, ${S(input.options)})`, 'played', 'a described sound')
         : simple('playSoundFromText', S(input.text), 'played', 'a described sound');
@@ -21024,21 +20852,29 @@ ${guard('renderSoundtrackWav')}
       case 'create': {
         // visual: false means no drawing options. The chip is editor-only, and no export draws it.
         const v = (input.visual || {}) as Record<string, unknown>;
-        const { startTime, duration, ...visualOnly } = v;
+        const { startTime, duration, inPicture, ...visualOnly } = v;
         const placement = (startTime !== undefined || duration !== undefined)
           ? { ...(startTime !== undefined ? { startTime } : {}), ...(duration !== undefined ? { duration } : {}) }
           : null;
         return `
-// Sound: draw it AS a waveform path — the item and the sound are one thing
+// Sound: a placed sound, with its wave as a mark on the canvas
 (function() {
 ${guard('createSound')}
-  const item = app.createSound(${S(input.spec ?? {})}, ${S(visualOnly)});
+  const __spec = ${S(input.spec ?? {})};
+  const __check = ${SOUND_CHECK_JS}(__spec);
+  if (__check.error) return { success: false, error: __check.error };${duration !== undefined ? `
+  // The placement cuts a sound short and never makes it longer, so a longer one goes into the sound itself.
+  const __own = ${SOUND_LENGTH_JS};
+  if (__spec.duration === undefined && ${S(duration)} > __own(__spec)) __spec.duration = ${S(duration)};` : ''}
+  const item = app.createSound(__spec, ${S(visualOnly)});
   if (!item) { return { success: false, error: 'the sound produced no waveform path' }; }
   const _sid = item.data && item.data.id;
   // ONE CALL PER CUE, NOT TWO: startTime/duration are applied here when given, using the same
   // setSoundPlacement the separate action calls.
-  ${placement ? `if (_sid && app.setSoundPlacement) { app.setSoundPlacement(_sid, ${S(placement)}); }` : ''}
-  return { success: true, itemId: _sid, itemType: 'sound'${placement ? `, placement: ${S(placement)}` : ''} };
+  ${placement ? `if (_sid && app.setSoundPlacement) { app.setSoundPlacement(_sid, ${S(placement)}); }` : ''}${inPicture ? `
+  // Exports hide the wave of a placed sound by this mark.
+  if (item.data) delete item.data.isSoundChip;` : ''}
+  return { success: true, itemId: _sid, itemType: 'sound'${placement ? `, placement: ${S(placement)}` : ''}, ...(__check.warning ? { warning: __check.warning } : {})${!inPicture && Object.keys(visualOnly).length ? `, waveNote: 'the wave shows in the editor and in no picture or film. visual.inPicture: true draws it there too.'` : ''} };
 })();`.trim();
       }
 
@@ -21059,8 +20895,10 @@ ${guard('createSound')}
 (function() {
 ${guard('createSound')}
   const cues = ${S(cues)};
-  const placed = [];
-  const failed = [];
+  const placed = [], failed = [], unread = [];
+  const __check = ${SOUND_CHECK_JS};
+  // A cue cuts a sound short and never makes it longer, so a longer one goes into the sound itself.
+  const __own = ${SOUND_LENGTH_JS};
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
     try {
@@ -21068,9 +20906,14 @@ ${guard('createSound')}
       // would play a plain sine.
       const spec = c.spec || (c.preset ? { instrument: c.preset, note: c.note } : null);
       if (!spec) { failed.push({ index: i, t: c.t, error: 'neither spec nor preset' }); continue; }
+      const heard = __check(spec);
+      if (heard.error) { failed.push({ index: i, t: c.t, error: heard.error }); continue; }
+      if (heard.warning) unread.push({ index: i, t: c.t, warning: heard.warning });
+      if (spec.duration === undefined && c.duration > __own(spec)) spec.duration = c.duration;
       const item = app.createSound(spec, c.visual || {});
       if (!item) { failed.push({ index: i, t: c.t, error: 'the cue produced no waveform path' }); continue; }
       const id = item.data && item.data.id;
+      if (c.visual && c.visual.inPicture && item.data) delete item.data.isSoundChip;
       if (id && app.setSoundPlacement) {
         app.setSoundPlacement(id, { startTime: c.t, ...(c.duration ? { duration: c.duration } : {}) });
       }
@@ -21085,7 +20928,8 @@ ${guard('createSound')}
     placed: placed.length,
     itemIds: placed.map(function(p) { return p.itemId; }),
     cues: placed,
-    ...(failed.length ? { failed: failed, error: failed.length + ' of ' + cues.length + ' cues did not sound — see failed[] for which.' } : {}),
+    ...(unread.length ? { warnings: unread } : {}),
+    ...(failed.length ? { failed: failed, error: failed.length + ' of ' + cues.length + ' cues were not placed: ' + failed.slice(0, 3).map(function(f) { return 'cue ' + f.index + ': ' + f.error; }).join(' ') + (failed.length > 3 ? ' The rest is in failed[].' : '') + ' The others are in place: send only these again.' } : {}),
   };
 })();`.trim();
       }
@@ -21106,8 +20950,19 @@ ${guard('timbreFromPath')}
   return { success: true, timbre: app.timbreFromPath(item, ${S(input.samples ?? 256)}) };
 })();`.trim();
 
-      case 'set_placement': return simple('setSoundPlacement', `${S(input.itemId)}, ${S(input.placement ?? {})}`, 'placed', 'placement');
-      case 'remove': return simple('removeSound', S(input.itemId), 'removed', 'remove');
+      case 'set_placement':
+      case 'remove': return `
+// Sound: ${input.action === 'remove' ? 'remove' : 'placement'}
+(function() {
+${guard(input.action === 'remove' ? 'removeSound' : 'setSoundPlacement')}
+  const __id = ${ITEM_REF_ID_JS}(${S(input.itemId)});
+  ${input.action === 'remove' ? 'const __ok = app.removeSound(__id);' : `const __ok = app.setSoundPlacement(__id, ${S(input.placement ?? {})});`}
+  if (!__ok) return { success: false, error: 'no placed sound ' + ${S(input.itemId)} + '. pinepaper_get_items lists the sounds on the canvas.' };${input.action === 'set_placement' && typeof input.placement?.duration === 'number' ? `
+  // The placement cuts a sound short and never makes it longer.
+  const __it = app.getItemById && app.getItemById(__id), __spec = __it && __it.data && __it.data.soundSpec;
+  if (__spec && (__spec.duration || 1) < ${S(input.placement.duration)}) __spec.duration = ${S(input.placement.duration)};` : ''}
+  return { success: true, itemId: __id, ${input.action === 'remove' ? 'removed' : 'placed'}: true };
+})();`.trim();
       case 'stop_all': return simple('stopSounds', '', 'stopped', 'stop everything');
     }
   }
