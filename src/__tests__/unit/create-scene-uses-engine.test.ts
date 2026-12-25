@@ -79,9 +79,7 @@ describe('a scene animation can start late', () => {
       items: [{ name: 'e', itemType: 'circle', position: { x: 1, y: 2 } }],
       animations: [{ target: 'e', type: 'pulse' }],
     } as never);
-    // Comments stripped: the emitted code EXPLAINS the startTime mapping and
-    // names animationDelay in prose, which satisfies a naive search.
-    const executable = code.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-    expect(executable).not.toContain('animationDelay');
+    // Not handed to the studio: the word itself is in the code that makes a late loop wait.
+    expect(code).not.toMatch(/animationDelay: [\d.]/);
   });
 });

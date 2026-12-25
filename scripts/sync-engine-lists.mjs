@@ -88,6 +88,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -158,18 +159,31 @@ function generatorNames(src) {
  * reads for thirteen of them (drawGrid's gridType, spacing and lineColor), and the studio takes an unknown key without a word.
  */
 const EVERY_GENERATOR = new Set(['interactive', 'clipToCanvas', 'seed', 'animation', 'animationSpeed', 'animationIntensity', 'animationWaveform', 'animationOrigin']);
+/** The names each generator declares: the keys of its own `params: {…}`, and nothing its drawing code happens to call the same. */
+function declaredSettings(src) {
+  const own = new Map(), file = ts.createSourceFile('GeneratorRegistry.js', src, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const named = (o, k) => o.properties.find((p) => p.name && p.name.text === k)?.initializer;
+  const visit = (n) => {
+    if (ts.isCallExpression(n) && n.expression.name?.text === 'register' && ts.isStringLiteral(n.arguments[0] ?? n) && ts.isObjectLiteralExpression(n.arguments[1] ?? n)) {
+      const params = named(n.arguments[1], 'params');
+      own.set(n.arguments[0].text, new Set(params && ts.isObjectLiteralExpression(params) ? params.properties.map((p) => p.name?.text).filter(Boolean) : []));
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return own;
+}
 function checkManualSettings(src) {
   const file = readFileSync(join(REPO, 'src', 'tools', 'definitions.ts'), 'utf8'), from = file.indexOf("name: 'pinepaper_execute_generator'");
   const manual = file.slice(from, file.indexOf('COMMON PARAMS', from));
-  const starts = [...src.matchAll(/this\.register\(\s*'(draw\w+)'/g)];
-  const own = new Map(starts.map((m, i) => [m[1], src.slice(m.index, starts[i + 1]?.index)]));
+  const own = declaredSettings(src);
   const wrong = [];
   for (const [, name, line] of manual.matchAll(/^- (draw\w+): (.*)$/gm)) {
     if (!own.has(name)) { wrong.push(`${name} is not registered`); continue; }
     for (const [, inside] of line.matchAll(/\(((?:[^()]|\([^()]*\))*)\)/g)) {
       const names = inside.split(/,\s+/).map((part) => /^([a-z][A-Za-z0-9]+)(?=$|:| \()/.exec(part)?.[1]);
       if (names.length < 2 || names.filter(Boolean).length < names.length) continue; // a remark in brackets
-      for (const n of names) if (!EVERY_GENERATOR.has(n) && !new RegExp(`\\b${n}\\s*:`).test(own.get(name))) wrong.push(`${name}: ${n}`);
+      for (const n of names) if (!EVERY_GENERATOR.has(n) && !own.get(name).has(n)) wrong.push(`${name}: ${n}`);
     }
   }
   if (wrong.length) throw new Error(`sync-engine-lists: the manual of pinepaper_execute_generator names settings the studio does not have: ${wrong.join('; ')}`);

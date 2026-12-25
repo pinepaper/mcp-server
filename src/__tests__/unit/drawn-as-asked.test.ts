@@ -180,6 +180,14 @@ describe('a loop that starts late', () => {
     const s = moving(); const keys = [{ time: 1, properties: { x: 5 } }]; s.items[0]!.item.data.keyframes = keys;
     await s.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse', delay: 0.7 } as never)); expect(s.items[0]!.item.data.keyframes).toBe(keys);
     const now = moving(); await now.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse' } as never)); expect(now.items[0]!.item.data.keyframes).toBeUndefined();
+    // Set again without a delay, or taken off: the empty key goes.
+    now.items[0]!.item.data.keyframes = [...late]; await now.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse' } as never)); expect(now.items[0]!.item.data.keyframes).toBeUndefined();
+  });
+  it('types a text once, from its delay on, and refuses what cannot run the loop', async () => {
+    const s = moving(); const it = s.items[0]!.item, type = (o: Any) => s.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'typewriter', ...o } as never));
+    await expect(type({})).rejects.toThrow('not a text'); await expect(s.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'path' } as never))).rejects.toThrow('moves_along_path');
+    it.className = 'PointText'; s.app.setLifetime = (i: Any, from: number) => { i.data.bornAt = from; };
+    await type({ speed: 2, delay: 1 }); expect(it.data).toMatchObject({ typewriterOnce: true, typewriterSpeed: 32, bornAt: 1, animationDelay: 1, keyframes: late });
   });
   it('waits when a stagger or a stagger pattern gives the delay', async () => {
     const s = moving(); s.items[0]!.item.data.animationType = 'pulse'; s.add('circle').data.animationType = 'pulse';
@@ -191,4 +199,11 @@ describe('a loop that starts late', () => {
     await p.run(codeGenerator.generatePattern({ action: 'create', id: 'row', kind: 'stagger', members: ['item_1'] } as never));
     expect(p.items.map((e) => e.item.data.keyframes)).toEqual([late, undefined]);
   });
+});
+
+it('a web page keeps a late loop, without the key that makes a film wait, and says that it starts at once', async () => {
+  const s = studio(); const it = s.add('circle', { name: 'late' }); Object.assign(it.data, { animationType: 'pulse', animationDelay: 1, keyframes: [{ time: 0, properties: {} }] });
+  const seen: any[] = []; s.app.exportEngine = { exportWidget: async () => { seen.push(it.data.keyframes); return { json: '{}', filename: 'a.json' }; } };
+  const r = await s.run(codeGenerator.generateExportWidget({} as never));
+  expect(seen).toEqual([undefined]); expect(it.data.keyframes).toHaveLength(1); expect(r.warning).toContain('the delay of late is not in it');
 });

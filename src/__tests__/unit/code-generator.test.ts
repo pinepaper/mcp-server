@@ -993,7 +993,7 @@ describe('PinePaperCodeGenerator', () => {
       const code = codeGenerator.generateAnimate({ itemId: 'x1', animationType: 'pulse', speed: 1 });
       expect(code).toContain('animationSpeed: 1');
       expect(code).not.toContain('animationIntensity');
-      expect(code).not.toContain('animationDelay');
+      expect(code).not.toMatch(/animationDelay: [\d.]/);
     });
 
     it('passes animationIntensity and animationDelay through to app.animate', () => {

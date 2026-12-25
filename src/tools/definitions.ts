@@ -4092,7 +4092,7 @@ ANIMATION TYPES (18 — the list the driver actually switches on):
 - pulse: Scale up/down rhythmically
 - breathe: A slower, softer pulse
 - rotate: Continuous rotation
-- swing: Pendulum rotation about the top
+- swing: Rotation to and fro about the item's middle
 - bounce: Vertical bouncing motion
 - jelly: Squash-and-stretch wobble
 - shake: Rapid small displacement
@@ -4101,8 +4101,8 @@ ANIMATION TYPES (18 — the list the driver actually switches on):
 - glow: Cycling luminance
 - slideLeftRight / slideUpDown: Sliding on one axis
 - scrollLeft / scrollRight / scrollUp / scrollDown: Continuous scroll, wrapping
-- path: Travel along an assigned path
-- typewriter: Character-by-character reveal
+- path: along a path drawn for the item in the editor; refused when it has none. From here, send an item along a path with the relation moves_along_path
+- typewriter: types the text once, letter by letter, and leaves it there (speed 1 is 16 letters a second); with delay nothing shows before it starts
 - ripple: An opacity wave. On a GROUP it sweeps through the children outward from origin, each a little later; on a single item it pulses the item.
 - undulate: A vertical lift wave, swept through a group's children the same way (intensity 0.4 ≈ 14 px).
   ripple and undulate take waveform (the shape of one cycle) and origin (where the wave starts on a group). SVG and Lottie exports draw them static; export MP4, WebM or GIF to keep the wave.
