@@ -1,5 +1,5 @@
 /** The scene that was open when a drawing is filmed: whether there is one, so that it can be put back afterwards, and the page an empty one has. */
-export const OPEN_SCENE_CODE = `(function() {
+export const OPEN_SCENE_CODE: string = `(function() {
   const n = (g) => (g && g.children ? g.children.length : 0);
   const agent = window.PinePaperAgent;
   const media = agent && typeof agent.listMedia === 'function' ? agent.listMedia().length : 0;

@@ -91,7 +91,7 @@ export const PUT_MASK_JS = `(function(item, how, options) {
 })`;
 
 /** Page code `(item) => void`, before keys are added: a group keeps the point it is moved by; the curve of a mask stands aside, and keys the item had before the mask are its own again. */
-export const KEYS_BESIDE_MASK_JS = `(function(it) {
+export const KEYS_BESIDE_MASK_JS: string = `(function(it) {
   const d = it && it.data;
   (${HOLD_GROUP_JS})(it);
   if (!d || !d._maskKeyframesMirrored) return;

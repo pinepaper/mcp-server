@@ -2238,7 +2238,7 @@ export const MARK_ITEMS_BEFORE_RUN = `(function () {
 })();`;
 
 /** Page code: remove every item that was not there at the mark, outermost first. */
-export const REMOVE_ITEMS_CREATED_SINCE_MARK = `(function () {
+export const REMOVE_ITEMS_CREATED_SINCE_MARK: string = `(function () {
   const pre = window.__ppPreRunIds;
   window.__ppPreRunIds = null;
   if (!pre || typeof paper === 'undefined' || !paper.project) return { ok: false };

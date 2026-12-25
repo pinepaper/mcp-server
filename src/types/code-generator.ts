@@ -412,7 +412,7 @@ const ALL_THERE_AT_JS = `(async (t) => {
 })`;
 
 /** The second at which every chart that draws itself once has done so, as page code: `() => second`, 0 when none does. One that loops has no end. */
-export const CHARTS_DRAWN_AT_JS = `(() => {
+export const CHARTS_DRAWN_AT_JS: string = `(() => {
   // Asked for by its name the studio's chart maker is started; a page without charts is left without it.
   if (typeof app.hasSubsystem === 'function' && !app.hasSubsystem('chartSystem')) return 0;
   const all = app.chartSystem && app.chartSystem._charts && typeof app.chartSystem._charts.values === 'function' ? Array.from(app.chartSystem._charts.values()) : [];
