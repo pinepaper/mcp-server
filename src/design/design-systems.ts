@@ -517,28 +517,29 @@ export function compose(style: string, options: ComposeOptions): ComposedScene |
   const fn = COMPOSERS[style as DesignStyle];
   if (!fn) return null;
   const draw = (o: ComposeOptions) => normalise(style, fn({ ...o, subtitle: o.subtitle ?? '', body: o.body ?? '' }));
-  // Laid out once more with other words: a text that is the same in both is the generator's, also where a short title of the
-  // caller's happens to be in it.
-  const other = draw({ ...options, title: 'q1', ...(options.subtitle ? { subtitle: 'q2' } : {}), ...(options.body ? { body: 'q3' } : {}) });
-  const itsOwn = new Set(other.elements.map((e) => e.content).filter((c): c is string => c !== undefined));
-  return onlyYourWords(draw(options), options, itsOwn);
+  return onlyYourWords(draw(options), options, draw({ ...options, title: STANDS_FOR.title, ...(options.subtitle ? { subtitle: STANDS_FOR.subtitle } : {}), ...(options.body ? { body: STANDS_FOR.body } : {}) }));
 }
+
+/** One character for each of the caller's lines, from the range no text uses: it shows which text of a layout is which line. */
+const STANDS_FOR = { title: '\uE000', subtitle: '\uE001', body: '\uE002' } as const;
 
 /**
  * Nothing is printed that the caller did not write. Several generators set words of their own ("BOOM!", a line of telemetry)
  * or an empty line, which was drawn as a solid bar. Those go, with the small panel that held nothing else; a label put
- * before a caller's line ("[NOTICE] :") is taken off it.
+ * before a caller's line ("[NOTICE] :") is taken off it. `marked` is the same layout with a mark in the place of each line,
+ * so what the words say never decides whose they are.
  */
-function onlyYourWords(scene: ComposedScene, options: ComposeOptions, itsOwn: Set<string>): ComposedScene {
-  const yours = (['title', 'subtitle', 'body'] as const).map((role) => ({ role, text: options[role]?.trim() ?? '' })).filter((y) => y.text);
+function onlyYourWords(scene: ComposedScene, options: ComposeOptions, marked: ComposedScene): ComposedScene {
+  const marks = new Map(marked.elements.map((e) => [e.id, e.content ?? '']));
   const gone: ComposedElement[] = [];
   const kept: ComposedElement[] = [];
   for (const el of scene.elements) {
     if (el.content === undefined) { kept.push(el); continue; }
-    const whose = itsOwn.has(el.content) ? undefined : yours.find((y) => el.content!.toUpperCase().includes(y.text.toUpperCase()));
-    if (!whose) { gone.push(el); continue; }
-    const at = el.content.toUpperCase().indexOf(whose.text.toUpperCase());
-    kept.push({ ...el, role: whose.role, ...(/\p{L}/u.test(el.content.slice(0, at)) ? { content: el.content.slice(at) } : {}) });
+    const mark = marks.get(el.id) ?? '';
+    const role = (['title', 'subtitle', 'body'] as const).find((r) => mark.includes(STANDS_FOR[r]) && options[r]?.trim());
+    if (!role) { gone.push(el); continue; }
+    const at = mark.indexOf(STANDS_FOR[role]);
+    kept.push({ ...el, role, ...(/\p{L}/u.test(mark.slice(0, at)) ? { content: el.content.slice(at) } : {}) });
   }
   const holds = (box: ComposedElement, t: ComposedElement) => {
     const cx = t.x + (t.width ?? 0) / 2, cy = t.y + (t.height ?? 0) / 2;

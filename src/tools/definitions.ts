@@ -715,7 +715,7 @@ MODIFIABLE PROPERTIES:
 - shadowBlur: Shadow blur radius
 - shadowOffset: Shadow offset [x, y]
 - blendMode: Blend mode (normal, multiply, screen, overlay, etc.)
-- pathData: SVG path data, in PAGE coordinates (one that starts at 0 0 keeps the item's place; the result's position says where the middle is) — RESHAPE the geometry itself, not just its styling. This is how you straighten a hand-drawn box or correct a traced outline without deleting and recreating the item, which would lose its id and every relation and keyframe pointing at it. Requires a studio from 2026-08 or later: before that the property was silently dropped while the same call applied the fill and stroke and reported success.
+- pathData: SVG path data — RESHAPE the geometry itself, not just its styling. Written around 0 0 (from its corner, about its middle, or as an icon in its box) the item keeps its place; written anywhere else it is in PAGE coordinates and is drawn there. The item's own turn and scale stay on it. The result's position says where its middle is. This is how you straighten a hand-drawn box or correct a traced outline without deleting and recreating the item, which would lose its id and every relation and keyframe pointing at it. Requires a studio from 2026-08 or later: before that the property was silently dropped while the same call applied the fill and stroke and reported success.
 
 GRADIENT OBJECT FORMAT:
 {type: "linear"|"radial", stops: [{color: "#fff", offset: 0}, {color: "#000", offset: 1}], origin: [x,y], destination: [x,y]}
@@ -3183,7 +3183,7 @@ The engine names each refusal — "a boolean needs at least two paths", "that pa
 ACTIONS:
 - kinematics_chart: { chart: { type: 'crank_slider' | 'planetary_gear' | 'cam_follower', …dimensions }, rect?, theme? ('drafting_paper' | 'blueprint_cyan'), title?, bindings? } → { itemId } — position, velocity and acceleration over one cycle. bindings drive 3D world nodes (crank, flywheel, pistons, rods) from the same mechanism on scene time.
 - pde_panel: { width?, height? } → { itemId } — a panel of partial-differential-equation fields (heat, waves, reaction-diffusion) that evolves on scene time, so a video export shows it moving. With mode: 'eckart' (and x?, y? for its centre) it draws the Eckart-Young low-rank approximation still instead.
-- handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes. Without x or y it is centred on the page; lines break at maxWidth (default: the page). Plain letters, digits and common signs only: é is written e, and what it cannot write is named in the reply.
+- handwriting: { text, handwriting?: { x?, y?, fontSize?, maxWidth?, slant? (RADIANS), letterSpacing?, lineSpacing?, cursive?, seed?, tremor?, speed?, color? } } → { itemId, strokes, totalTime } — a hand-drawn rendering of the text, drawn whole; the same seed writes the same strokes. Without x or y it is centred on the page; lines break between words at maxWidth (default: the page). A word wider than that is written smaller, unless fontSize is given: then the reply names the size that fits. Plain letters, digits and common signs only: é is written e, and what it cannot write is named in the reply.
 
 Every drawn piece is a canvas item: move, restyle, delete, save and undo it by its itemId.`,
     inputSchema: {
@@ -3223,14 +3223,14 @@ ACTIONS:
 - configure: { patch } — live deep-merged change to anything describe lists (colours, fog, sun, terrain amplitude/ridge, seed…). Schema-validated: a wrong key errors NAMING the right one, never a silent no-op.
 - add_actor: { actorId?, x, z, height?, sprite? (a canvas item id), live? } → { actorId }. live: true re-rasterizes the item as it animates — a RIGGED character (walk cycle, expressions) PERFORMS in the world instead of standing there as a photograph of itself.
 - remove_actor / list_actors / set_actor_pose: { actorId, pose: { x?, z?, angle? } } — the setter a timeline, sequencer or agent drives frame by frame.
-- set_camera: { camera: { mode: 'follow' | 'fixed' | 'orbit', target? (actorId), radius?, speed?, eye?, lookAt? } }
-- add_object: { object: { x, z, height?, color? } } — a box (y defaults to sitting ON the terrain); the studio lights it darker than its colour: cube_field with cols 1, rows 1 shows the true one / remove_object: { objectId }
+- set_camera: { camera: { mode: 'follow' (target: an actor; a world has one with character: true or add_actor) | 'orbit' (target, radius?, speed?) | 'fixed' (eye, lookAt) } }. An orbit's target, eye and lookAt are [x, y, z] or the id of an actor, an object or a mesh.
+- add_object: { object: { x, z, height?, color?, material? } } — a box (y defaults to sitting ON the terrain); the studio lights it darker than its colour: cube_field with cols 1, rows 1 shows the true one / remove_object: { objectId }
 - remove_world: {} — tears the world down; the Paper canvas was always its own layer and is untouched.
 
 UNITS: positions, sizes, ranges and radii are WORLD units (metres). rotY is RADIANS everywhere on the mesh path (pass mesh.rotYDegrees to write degrees); lathe arc is DEGREES. Colours take hex or [r, g, b] in 0..1. These act on an existing world: call create first.
 
 MESHES — a canvas path becomes real geometry:
-- extrude_path: { pathId, mesh?: { id?, depth? (1), unitsPerPixel? (0.01: canvas px → world units), upright? (stand the drawing up; default flat, a floor plan), placement? ('centered' default: centred on x/z, base at y | 'canvas'), caps?, segments?, flatness?, x?, y?, z?, rotY?, rotYDegrees?, scale?, doubleSided?, color?, metalness?, roughness?, uniforms? } } → { meshId }. The path is unchanged.
+- extrude_path: { pathId, mesh?: { id?, depth? (1), unitsPerPixel? (0.01: canvas px → world units), upright? (stand the drawing up; default flat, a floor plan), placement? ('centered' default: centred on x/z, base at y | 'canvas'), caps?, segments?, flatness?, x?, y?, z?, rotY?, rotYDegrees?, scale?, doubleSided?, color?, metalness?, roughness?, material?, uniforms? } } → { meshId }. The path is unchanged.
 - lathe_path: { pathId, mesh?: same fields, plus arc? (DEGREES, 360 = full solid); segments? = steps round the revolution } → { meshId }
 - list_meshes: {} → { count, meshes } (long vertex arrays summarised to their length)
 - remove_mesh: { meshId }
@@ -3243,8 +3243,8 @@ LIGHTS — point lights, at most 8 (the ninth is refused by name):
 - set_light: { lightId, light: any of the add_light fields } — moves or retunes in place.
 - remove_light: { lightId } · list_lights: {} → { lights }
 
-MATERIALS — a NAMED, SHARED surface: one edit restyles every object using it.
-- add_material: { material: { id?, color?, emissive?, emissiveIntensity?, metalness? (0..1), roughness? (0..1), clearcoat?, clearcoatRoughness?, sheenColor?, sheenRoughness? } } → { materialId, material }. metalness / roughness reach pixels on the MESH path only.
+MATERIALS — a NAMED, SHARED surface: one edit restyles everything that names its id as material (an object: its colour and glow; a mesh of extrude_path or lathe_path: all of it).
+- add_material: { material: { id?, color?, emissive?, emissiveIntensity?, metalness? (0..1), roughness? (0..1), clearcoat?, clearcoatRoughness?, sheenColor?, sheenRoughness? } } → { materialId, material }.
 - set_material: { materialId, material: any of the add_material fields } · remove_material: { materialId } · list_materials: {} → { materials }
 
 IMPORT:
@@ -3323,10 +3323,10 @@ RECIPE — a character walking through a forest: create {spec:'forest'} → impo
         sprite: { type: 'string', description: 'add_actor: canvas item id for the sprite.' },
         live: { type: 'boolean', description: 'add_actor: re-rasterize as the item animates.' },
         pose: { type: 'object', description: 'set_actor_pose: { x?, z?, angle? }.' },
-        camera: { type: 'object', description: "set_camera: { mode: follow|fixed|orbit, target?, radius?, speed?, eye?, lookAt? }." },
-        object: { type: 'object', description: 'add_object: { x, z, height?, color?, y? }. metalness/roughness are accepted and IGNORED here — a plain object is drawn by the prop shader, which declares no such uniform. They render on the mesh path only.' },
+        camera: { type: 'object', description: "set_camera: { mode: follow|fixed|orbit, target?, radius?, speed?, eye?, lookAt? }. follow needs an actor as target." },
+        object: { type: 'object', description: 'add_object: { x, z, height?, color?, y?, material? (a shared material\'s id) }. metalness/roughness are accepted and IGNORED here — a plain object is drawn by the prop shader, which declares no such uniform. They render on the mesh path only.' },
         pathId: { type: 'string', description: 'extrude_path / lathe_path: the canvas path to turn into geometry. The path itself is unchanged.' },
-        mesh: { type: 'object', description: 'extrude_path / lathe_path options: { id?, depth? (WORLD units, default 1), unitsPerPixel? (canvas px → world units, default 0.01), upright? (extrude: stand the drawing up, extruded along Z; default flat, a floor plan extruded along Y), placement? (extrude: \'centered\' default: centred on x/z, base at y; \'canvas\': the outline\'s canvas position), caps?, segments?, arc?, flatness?, x?, y?, z?, rotY?, rotYDegrees?, scale?, doubleSided?, color?, metalness?, roughness? }. color is hex or [r,g,b] (default light grey — without it the mesh rendered black); it becomes the shader\'s diffuse uniform. arc is DEGREES; rotY is RADIANS (fed straight to cos/sin in the shader) — pass rotYDegrees to write degrees. These names are the ones the engine records as the mesh provenance, so a captured meshProvenance.opts spreads straight back in.' },
+        mesh: { type: 'object', description: 'extrude_path / lathe_path options: { id?, depth? (WORLD units, default 1), unitsPerPixel? (canvas px → world units, default 0.01), upright? (extrude: stand the drawing up, extruded along Z; default flat, a floor plan extruded along Y), placement? (extrude: \'centered\' default: centred on x/z, base at y; \'canvas\': the outline\'s canvas position), caps?, segments?, arc?, flatness?, x?, y?, z?, rotY?, rotYDegrees?, scale?, doubleSided?, color?, metalness?, roughness?, material? (a shared material\'s id) }. color is hex or [r,g,b] (default light grey); it becomes the shader\'s diffuse uniform. arc is DEGREES; rotY is RADIANS (fed straight to cos/sin in the shader) — pass rotYDegrees to write degrees. These names are the ones the engine records as the mesh provenance, so a captured meshProvenance.opts spreads straight back in.' },
         meshId: { type: 'string', description: 'The mesh id: remove_mesh, set_mesh_instances, animate_mesh_instances, mesh clips. On cube_field it names the new field (generated if omitted).' },
         light: { type: 'object', description: 'add_light / set_light: { id?, x?, y?, z?, color? (hex or linear [r, g, b], may exceed 1), intensity?, range? }. At most 8 point lights; the ninth is refused by name because the shader array is fixed-size.' },
         lightId: { type: 'string', description: 'set_light / remove_light: the light id.' },

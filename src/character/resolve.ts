@@ -328,11 +328,10 @@ export function resolveCharacter(args: CharacterArgs): CharacterResult {
   // it existed and only a test was calling it.
   const inherited = channelsOf(conceptId);
   const declared = new Set(inherited.map((c) => c.name));
-  for (const b of beats) {
-    if (b?.channel && !declared.has(b.channel)) {
-      notes.push(
-        `note: ${conceptId} declares no channel "${b.channel}" — that beat is ignored. Declared: ${[...declared].join(', ') || '(none)'}.`,
-      );
+  // Said once a channel: a line somebody speaks is many beats by now, and a voice track is one a word.
+  for (const channel of new Set(beats.map((b) => b?.channel))) {
+    if (channel && !declared.has(channel)) {
+      notes.push(`note: ${conceptId} declares no channel "${channel}" — what was asked of it is ignored. Declared: ${[...declared].join(', ') || '(none)'}.`);
     }
   }
 

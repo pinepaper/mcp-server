@@ -1580,10 +1580,10 @@ export type CreateCharacterInput = z.infer<typeof CreateCharacterInputSchema>;
 export const CharacterActionInputSchema = z.object({
   characterId: z.string().optional().describe('Character identifier'),
   itemId: z.string().optional().describe('Item identifier (alias for characterId)'),
-  action: z.string().default('walk').describe('Locomotion or motion action: walk, run, locomotion, wave, dance, jump, idle'),
-  speed: z.number().optional().describe('Speed in pixels/sec (default: 100)'),
-  direction: z.number().optional().describe('Movement direction (1 or -1)'),
-  duration: z.number().optional().describe('Duration in seconds'),
+  action: z.string().default('walk').describe('wave, nod, idle, dance, jump, walk or run. One at a time: a new one ends the one before'),
+  speed: z.number().optional().describe('walk and run: pixels a second across the page. Without speed and direction they are on the spot'),
+  direction: z.number().optional().describe('walk and run: 1 to the right, -1 to the left'),
+  duration: z.number().optional().describe('Seconds it goes on for, from the start of the scene; without it, over and over'),
 }).passthrough();
 export type CharacterActionInput = z.infer<typeof CharacterActionInputSchema>;
 
@@ -5695,6 +5695,8 @@ export const World3DInputSchema = z.object({
     color: z.union([z.string(), z.array(z.number())]).optional().describe('Mesh colour: hex or [r,g,b] (0..255 or 0..1). Default light grey.'),
     metalness: z.number().min(0).max(1).optional(),
     roughness: z.number().min(0).max(1).optional(),
+    material: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("The id of a shared material (add_material), or a surface of the mesh's own ({ color, metalness, roughness, emissive … }). The mesh's own color, metalness and roughness win."),
+    materialId: z.string().optional().describe('The same as material, for an id.'),
     uniforms: z.record(z.string(), z.unknown()).optional().describe('Raw shader uniforms (diffuse, metalness, roughness …) — win over color / metalness / roughness.'),
     x: z.number().optional().describe('Placement in world space.'),
     y: z.number().optional().describe('Placement in world space (omit to let it sit where the terrain puts it).'),

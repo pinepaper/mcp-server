@@ -20,6 +20,7 @@ import { HANDWRITING_LETTERS_JS } from '../tools/handwriting.js';
 import { HAND_WOBBLE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
 import { AT_REST_JS, BEND_JS } from '../tools/at-rest.js';
 import { BEHIND_MASK_JS, ORIGINAL_JS, KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, MASK_OFF_JS, PUT_MASK_JS } from '../tools/masked-keys.js';
+import { FIGURE_ACTS, figureActJs } from '../character/figure-acts.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
@@ -61,6 +62,26 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  * exactly one item becomes that item's id; anything else is returned unchanged for the studio to answer.
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
+
+/** The sheets of dark corners that lie over an open-air 3D world (set_post_fx), as page code. */
+const CORNERS_JS = `(app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.worldVignette; })`;
+/** They belong to the world, and go when it goes: page code, the number taken off. */
+const CORNERS_OFF_JS = `${CORNERS_JS}.map(function(e) { if (app.deleteItem) app.deleteItem(e.itemId || e.id); else e.item.remove(); return e; }).length`;
+/** They are as large as the page, after its size is changed too. */
+const CORNERS_FIT_JS = `if (app.canvasSize) ${CORNERS_JS}.forEach(function(e) { e.item.bounds = new paper.Rectangle(0, 0, app.canvasSize.width, app.canvasSize.height); });`;
+
+/** The character a call names, as page code: `(ref) => item | null`: by id or name, by the characterId it was made with, or the one selected. */
+const CHARACTER_JS = `(function(ref) {
+  if (!ref) return (app.selectedItems && app.selectedItems[0]) || null;
+  return app.getItemById(${ITEM_REF_ID_JS}(ref)) || (app.getAllItems && app.getAllItems().find(function(i) { return (i.data && i.data.characterId === ref) || i.name === ref; })) || null;
+})`;
+
+/** A made figure answers to the name it was given, and to its characterId, in every later call: `(itemId, name, characterId)`, as page code. */
+const CHARACTER_NAMED_JS = `(function(itemId, name, characterId) {
+  const it = typeof app.getItemById === 'function' ? app.getItemById(itemId) : null;
+  if (it && name) it.name = name;
+  if (it && it.data && characterId) it.data.characterId = characterId;
+})`;
 
 /**
  * The items a call names, by id or by name, as page code: `(refs) => { ids, items, missing }`. The studio's own lookups take ids only,
@@ -2997,21 +3018,28 @@ const __words = (function(it) {
 })(app.getItemById && app.getItemById(${ID}));`;
   }
 
-  // A NEW OUTLINE IS IN PAGE COORDINATES, AND create_item's IS NOT: written from 0 0 as there, it threw the shape into the corner of
-  // the page. One drawn from its own corner or about its own middle, away from where the item was, keeps the item's place.
+  // A NEW OUTLINE IS IN PAGE COORDINATES, AND create_item's IS NOT: written from 0 0 as there, or as an icon in its box, it threw the
+  // shape into the corner of the page. One that is written around 0 0, away from the item, keeps the item's place. What counts is the
+  // outline as it is written: the item's own turn and scale come on top, about its middle.
   const reshapes = typeof properties.pathData === 'string' && properties.pathData.trim() !== '';
-  const placed = ['x', 'y', 'position'].some((k) => properties[k] !== undefined);
+  const gives = (axis: 'x' | 'y') => properties[axis] !== undefined || properties.position !== undefined;
   if (reshapes) {
     code += `
 const __placed = (function(it) {
-  const was = it && it.bounds ? { x: it.bounds.center.x, y: it.bounds.center.y } : null;
+  const page = app.canvasSize || {}, off = function(b) { return page.width > 0 && (b.right < 0 || b.bottom < 0 || b.left > page.width || b.top > page.height); };
+  const was = it && it.bounds ? { x: it.bounds.center.x, y: it.bounds.center.y, off: off(it.bounds) } : null;
   return function() {
-    const b = it && it.bounds;
-    if (!was || !b) return null;
-    const c = b.center, near = function(v) { return Math.abs(v) <= 1; };
-    const own = (near(b.left) && near(b.top)) || (near(c.x) && near(c.y)), inside = was.x >= b.left && was.x <= b.right && was.y >= b.top && was.y <= b.bottom;
-    if (${!placed} && own && !inside) it.position = it.position.add([was.x - c.x, was.y - c.y]);
-    return { x: Math.round(it.bounds.center.x * 10) / 10, y: Math.round(it.bounds.center.y * 10) / 10 };
+    if (!was || !it.bounds) return null;
+    const o = it.internalBounds || it.bounds, size = Math.max(o.right - o.left, o.bottom - o.top);
+    const atZero = o.left <= size && o.right >= -size && o.top <= size && o.bottom >= -size, there = was.x >= o.left && was.x <= o.right && was.y >= o.top && was.y <= o.bottom;
+    const stays = atZero && !there, to = stays ? was : o.center, from = !stays && it.matrix && it.matrix.transform ? it.matrix.transform(o.center) : it.bounds.center;
+    const dx = ${gives('x') ? '0' : 'to.x - from.x'}, dy = ${gives('y') ? '0' : 'to.y - from.y'};
+    if (dx || dy) it.position = it.position.add([dx, dy]);
+    // A loop and a stopped track go back to the place they know.
+    if (!stays) [it.data && it.data.originalPosition, it.data && it.data.originalKeyframeState && it.data.originalKeyframeState.position].forEach(function(r) { if (r && typeof r.x === 'number') { r.x = it.position.x; r.y = it.position.y; } });
+    const b = it.bounds;
+    return { position: { x: Math.round(b.center.x * 10) / 10, y: Math.round(b.center.y * 10) / 10 },
+      ...(off(b) && !was.off ? { placeWarning: 'the new outline lies outside the page. Write it around 0 0 and the item keeps its place, or pass x and y for its middle.' } : {}) };
   };
 })(app.getItemById && app.getItemById(${ID}));`;
   }
@@ -3260,7 +3288,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${reshapes ? ', ...(__centre ? { position: __centre } : {})' : ''}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };
+return { success: true, itemId: ${ID}${reshapes ? ', ...(__centre || {})' : ''}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };
 } finally { __rest(); }`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
@@ -5004,7 +5032,12 @@ const SPRITE_FRAMES_JS = `(function(id, opts) {
   if (!sk || typeof app.sceneAt !== 'function' || !steps.every(function(k) { return typeof sys[k] === 'function'; })) return function() {};
   const specs = sys._collectFrameSpecs(id, opts), parts = new Set();
   sk.bones.forEach(function(b) { (b.attachedItemIds || []).forEach(function(i) { const it = app.getItemById(i); if (it) parts.add(it); }); });
-  (app.itemRegistry.getAll() || []).forEach(function(e) { const it = e.item; if (it && it.data && it.data.isRigLimb && it.data.skeletonId === id) parts.add(it); });
+  const all = (app.itemRegistry.getAll() || []).map(function(e) { return e.item; }).filter(function(it) { return it && it.data; }), stands = sk.rootItem && app.getItemById(sk.rootItem.id);
+  all.forEach(function(it) { if (it.data.isRigLimb && it.data.skeletonId === id) parts.add(it); });
+  // The legs of a cat and a bird, and the trunk of a blob, hang on no bone: what is part of the figure, or of a part of it, is drawn too.
+  if (stands) parts.add(stands);
+  const partOf = function(it) { return ((it.data.associations && it.data.associations.part_of) || []).some(function(a) { return !!a && parts.has(app.getItemById(a.target)); }); };
+  for (let found = [null]; found.length;) { found = all.filter(function(it) { return !parts.has(it) && partOf(it); }); found.forEach(function(it) { parts.add(it); }); }
   // A part inside another is drawn with it.
   const items = Array.from(parts).filter(function(it) { for (let p = it.parent; p; p = p.parent) if (parts.has(p)) return false; return it.visible !== false; })
     .sort(function(a, b) { return a.isAbove(b) ? 1 : -1; });
@@ -5055,23 +5088,50 @@ const SPRITE_FRAMES_JS = `(function(id, opts) {
 /**
  * The line of a stick figure, as page code: it is near black, so on a dark page the arms and legs could not be seen. Where none is
  * asked for and what stands behind the figure is dark, the figure is drawn in light lines, its face dark. Behind it is the
- * topmost large item at its place, a room's wall for example, or else the page.
+ * topmost large item at its place, a room's wall for example, or else the page; a gradient and a photo are looked at from its feet to
+ * its head. Answers a warning when the figure goes to places that ask for different lines.
  */
 const STICK_INK_JS = `(function(o) {
-  if (o.ink || o.style) return;
-  const at = o.at || (o.travel && o.travel[0]) || {}, page = app.canvasSize || { width: 800, height: 600 };
-  const spot = new paper.Point(Number.isFinite(at.x) ? at.x : page.width / 2, (Number.isFinite(at.y) ? at.y : page.height * 0.62) - 90 * (o.scale || 1));
-  let behind = null;
-  ((app.itemRegistry && app.itemRegistry.getAll && app.itemRegistry.getAll()) || []).forEach(function(e) {
-    const it = e.item;
-    if (!it || !it.visible || !it.bounds || it.opacity < 0.5 || it.bounds.width < 120 || it.bounds.height < 120 || !it.fillColor || !it.fillColor.alpha || it.fillColor.gradient || typeof it.contains !== 'function' || !it.contains(spot)) return;
-    if (!behind || it.isAbove(behind)) behind = it;
-  });
-  const c = behind && behind.fillColor;
-  if (c ? .2126 * c.red + .7152 * c.green + .0722 * c.blue > .3 : ${PAGE_IS_LIGHT_JS}) return;
-  o.ink = '#f1f5f9';
-  if (!o.skin) o.skin = '#1f2937';
-  if (o.withHair && !o.hair) o.hair = '#cbd5e1';
+  const page = app.canvasSize || { width: 800, height: 600 }, all = (app.itemRegistry && app.itemRegistry.getAll && app.itemRegistry.getAll()) || [];
+  const lum = function(c) { return .2126 * c.red + .7152 * c.green + .0722 * c.blue; };
+  // A light line that is asked for draws no mouth on a white face.
+  if (o.ink && !o.style && !o.skin && lum(new paper.Color(o.ink)) > .7) o.skin = '#1f2937';
+  if (o.ink || o.style) return null;
+  // The topmost large thing an item shows at a point.
+  const shows = function(it, at) {
+    if (!it || !it.visible || !it.bounds || it.opacity < 0.5 || it.bounds.width < 120 || it.bounds.height < 120) return null;
+    if (it.children && it.className === 'Group') { for (let i = it.children.length - 1; i >= 0; i--) { const top = shows(it.children[i], at); if (top) return top; } return null; }
+    const paints = it.className === 'Raster' ? typeof it.getAverageColor === 'function' : it.fillColor && it.fillColor.alpha;
+    return paints && typeof it.contains === 'function' && it.contains(at) ? it : null;
+  };
+  const light = function(it, at) {
+    if (it.className === 'Raster') return lum(it.getAverageColor(new paper.Rectangle(at.x - 12, at.y - 12, 24, 24)));
+    const g = it.fillColor.gradient, from = it.fillColor.origin, to = it.fillColor.destination;
+    if (!g) return lum(it.fillColor);
+    const p = typeof it.globalToLocal === 'function' ? it.globalToLocal(at) : at, dx = to.x - from.x, dy = to.y - from.y, way = dx * dx + dy * dy || 1;
+    const t = g.radial ? Math.sqrt((Math.pow(p.x - from.x, 2) + Math.pow(p.y - from.y, 2)) / way) : ((p.x - from.x) * dx + (p.y - from.y) * dy) / way;
+    const stops = g.stops.map(function(s, i) { return { at: s.offset == null ? i / Math.max(1, g.stops.length - 1) : s.offset, l: lum(s.color) }; });
+    let k = stops.findIndex(function(s) { return s.at >= t; });
+    if (k === 0) return stops[0].l;
+    if (k < 0) return stops[stops.length - 1].l;
+    return stops[k - 1].l + (stops[k].l - stops[k - 1].l) * (t - stops[k - 1].at) / (stops[k].at - stops[k - 1].at || 1);
+  };
+  const dark = function(place) {
+    const feet = Number.isFinite(place.y) ? place.y : page.height * 0.62, spot = function(up) { return new paper.Point(Number.isFinite(place.x) ? place.x : page.width / 2, feet - up * (o.scale || 1)); };
+    let behind = null, there = null;
+    all.forEach(function(e) { const it = shows(e.item, spot(90)); if (it && (!behind || e.item.isAbove(there))) { behind = it; there = e.item; } });
+    let l = null;
+    try { l = behind && [90, 10, 180].map(function(up) { return light(behind, spot(up)); }); } catch (e) { /* a photo of another site keeps its pixels to itself */ }
+    return l ? l[0] <= .3 || (Math.min.apply(null, l) <= .3 && Math.max.apply(null, l) <= .7) : !${PAGE_IS_LIGHT_JS};
+  };
+  const places = (o.at ? [o.at] : []).concat(o.travel || []), needs = (places.length ? places : [{}]).map(dark);
+  if (needs[0]) {
+    o.ink = '#f1f5f9';
+    if (!o.skin) o.skin = '#1f2937';
+    if (o.withHair && !o.hair) o.hair = '#cbd5e1';
+  }
+  return needs.every(function(n) { return n === needs[0]; }) ? null
+    : 'The figure goes from a ' + (needs[0] ? 'dark' : 'light') + ' place to a ' + (needs[0] ? 'light' : 'dark') + ' one, and its ' + (needs[0] ? 'light' : 'dark') + ' lines are hard to see there. Pass ink with a colour that shows on both, "#e11d48" for example.';
 })`;
 
 /**
@@ -5819,6 +5879,7 @@ function generateSetCanvasSizeCode(
     return { success: false, error: r.reason || 'the canvas size was refused',
       ...(r.known ? { knownPresets: r.known } : {}) };
   }
+  ${CORNERS_FIT_JS}
   app.historyManager.saveState();
   // Report what the canvas ACTUALLY took where the engine says so, rather than
   // echoing the request back.
@@ -8515,8 +8576,8 @@ app.historyManager.saveState();
   ${clearFirst ? 'return null;' : `const id = ${ITEM_REF_ID_JS}(name); return app.getItemById(id) ? id : null;`}
 };`];
 
-    if (width !== undefined && height !== undefined) codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`);
-    else if (canvasPreset) codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`);
+    if (width !== undefined && height !== undefined) codeParts.push(`app.setCanvasSize({ width: ${width}, height: ${height} });`, CORNERS_FIT_JS);
+    else if (canvasPreset) codeParts.push(`app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});`, CORNERS_FIT_JS);
     else {
       // NO PAGE WAS EVER SET: the picture came out as large as the browser window, with the scene in its top left corner. The page
       // is the smallest usual one that holds every item.
@@ -9183,12 +9244,14 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   // Set canvas size to preset (platform name → engine preset key)
   app.setCanvasSize(${jsLiteral(canvasPresetFor(canvasPreset))});
   // Allow canvas resize to take effect
+  ${CORNERS_FIT_JS}
   await new Promise(r => setTimeout(r, 50));
 `;
     } else if (canvasSize) {
       code += `
   const __sized = app.setCanvasSize(${jsLiteral({ width: canvasSize.width, height: canvasSize.height })});
   if (__sized && __sized.ok === false) return { success: false, error: 'the page could not be made ' + ${jsLiteral(`${canvasSize.width}x${canvasSize.height}`)} + ': ' + (__sized.reason || __sized.error || 'the studio refused that size') };
+  ${CORNERS_FIT_JS}
   await new Promise(r => setTimeout(r, 50));
 `;
     } else {
@@ -10062,6 +10125,7 @@ if (_cs && _cs.ok === false) {
   return { success: false, error: _cs.reason || 'the canvas size was refused',
     ...(_cs.known ? { knownPresets: _cs.known } : {}) };
 }
+${CORNERS_FIT_JS}
 await new Promise(r => setTimeout(r, 50));
 return { success: true, width: (_cs && _cs.width) || ${w}, height: (_cs && _cs.height) || ${h} };
 `;
@@ -19585,6 +19649,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   ${guard}
   const r = await app.createCharacter(${S(spec)});
   if (!r || r.ok === false) return { success: false, action: 'create', errors: (r && r.errors) || [], error: (r && r.errors && r.errors.join('; ')) || 'the character was refused' };
+  ${CHARACTER_NAMED_JS}(r.id, r.name);
   return { success: true, action: 'create', itemId: r.id, rigId: r.rigId, parts: r.parts, name: r.name, base: r.base, look: r.look, variant: r.variant };
 })();`.trim();
       }
@@ -19631,6 +19696,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   if (typeof app.createCharacter !== 'function') { return { success: false, error: 'this studio has no rigged characters (app.createCharacter): update PinePaper Studio' }; }
   const r = await app.createCharacter(${S(spec)});
   if (!r || r.ok === false) { return { success: false, error: (r && Array.isArray(r.errors) && r.errors.join('; ')) || (r && r.reason) || 'the studio made no character from that spec' }; }
+  ${CHARACTER_NAMED_JS}(r.id, ${S(input.name || null)}, ${S(input.characterId || null)});
   if (app.historyManager) app.historyManager.saveState();
   return { success: true, characterId: ${S(input.characterId || input.name || null)} || r.id, itemId: r.id, rigId: r.rigId || null, base: r.base || ${S(base)}, parts: r.parts${mapped ? `, baseFrom: ${S(mapped)}` : ''},
     ...(r.rigId ? {} : { warning: 'the character was drawn but its rig failed, so it cannot walk, pose or act: treat it as still artwork' }),
@@ -19641,57 +19707,49 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   generateCharacterAction(input: CharacterActionInput): string {
     const S = (v: unknown) => jsLiteral(v);
     const targetId = input.characterId || input.itemId;
-    const act = String(input.action || 'walk').toLowerCase();
-    const speed = input.speed || 100;
+    const asked = String(input.action || 'walk').toLowerCase();
+    const act = asked === 'locomotion' ? 'walk' : asked;
 
     return `
 // Character Action
-(function() {
+(async function() {
+  if (typeof app.ensureRigging === 'function') await app.ensureRigging();
   const targetId = ${S(targetId)};
   const act = ${S(act)};
-  const speed = ${speed};
+  const named = ${CHARACTER_JS}(targetId);
 
-  const charItem = targetId
-    ? (app.getItemById(targetId) || (app.getAllItems && app.getAllItems().find(i => (i.data && i.data.characterId === targetId) || i.name === targetId)))
-    : (app.selectedItems && app.selectedItems[0]);
-
-  if (!charItem) {
+  if (!named) {
     return { success: false, error: 'Character not found: ' + targetId };
   }
+  // A part of a made figure stands for the whole of it.
+  const charItem = (named.data && named.data.characterRoot && app.getItemById(named.data.characterRoot)) || named;
 
   // The registry's id: an item's own id is a number of the drawing library, and no relation holds to it.
   const itemId = (charItem.data && (charItem.data.registryId || charItem.data.id)) || targetId;
 
-  // WHAT WAS APPLIED, NOT ASSUMED. A concept character (pinepaper_character) has parts and keyframes but no
-  // skeleton, so the skeleton branch does nothing there, and the reply says what was applied.
-  const rs = app.riggingSystem;
   // A made character's rig is held to the part that stands for the whole figure.
-  const skelId = rs && rs.skeletons ? Array.from(rs.skeletons.keys()).find(function(id) {
-    const root = rs.skeletons.get(id).rootItem;
-    return (root && root.id === itemId) || (charItem.data && charItem.data.characterId && id === 'character_' + charItem.data.characterId);
-  }) || null : null;
-  const hasSkeleton = !!skelId;
-  const applied = [];
-  if (act === 'walk' || act === 'run' || act === 'locomotion') {
-    // Where it walks to is a move of its root.
-    const stepsOut = !hasSkeleton ? null : app.autoWalk ? app.autoWalk(skelId, { speed: speed / 100 }) : rs.autoWalk ? rs.autoWalk(skelId, { speed: speed / 100 }) : null;
-    if (stepsOut && stepsOut.ok !== false) applied.push('a walk, slowly to the right; to cross the page add pinepaper_rigging move_root { skeletonId: ' + JSON.stringify(skelId) + ', keyframes: [{ t, x, y }] }');
-    else if (hasSkeleton) return { success: false, characterId: targetId || itemId, action: act, error: 'this rig has no walk: load_pose_library first, or move it with move_root (pinepaper_rigging, skeletonId ' + JSON.stringify(skelId) + ')' };
-  } else if (hasSkeleton && typeof rs.applyBoneAngles === 'function') {
-    rs.applyBoneAngles(skelId, { spine: 0.1, left_arm: -0.5, right_arm: 0.5 });
-    if (typeof rs.solveFK === 'function') rs.solveFK(skelId);
-    applied.push('bone angles');
+  const rs = app.riggingSystem;
+  const skelId = rs && rs.skeletons ? Array.from(rs.skeletons.keys()).find(function(id) { const root = rs.skeletons.get(id).rootItem; return !!root && root.id === itemId; }) || null : null;
+  if (skelId) {
+    const done = ${FIGURE_ACTS.includes(act as never)
+      ? `${figureActJs(act)}(skelId, ${S({ ...(input.speed !== undefined ? { speed: input.speed } : {}), ...(input.direction !== undefined ? { direction: input.direction } : {}), ...(input.duration !== undefined ? { duration: input.duration } : {}) })})`
+      : S({ error: `a figure has no action "${act}". Actions: ${FIGURE_ACTS.join(', ')}.` })};
+    if (done.error) return { success: false, characterId: targetId || itemId, action: act, error: done.error };
+    if (app._scheduleRepaint) app._scheduleRepaint();
+    return { success: true, characterId: targetId || itemId, action: act, applied: [done.does], skeleton: true, ...(done.ended ? { note: 'the ' + done.ended + ' it was doing has ended' } : {}) };
   }
 
+  // A concept character (pinepaper_character) has parts and keyframes and no skeleton: it is moved as a whole.
+  const applied = [];
   if (typeof app.animate === 'function' && (act === 'wave' || act === 'dance' || act === 'jump' || act === 'idle')) {
     app.animate(charItem, { animationType: act === 'jump' ? 'bounce' : (act === 'idle' ? 'breathe' : 'wobble') });
     applied.push('whole-figure ' + (act === 'jump' ? 'bounce' : (act === 'idle' ? 'breathe' : 'wobble')));
   }
 
   if (app._scheduleRepaint) app._scheduleRepaint();
-  const note = hasSkeleton ? null : 'this character has no skeleton (a concept character is parts and keyframes), so bone actions and rigging calls on it act on nothing' + (applied.length ? '; what ran: ' + applied.join(', ') : '') + '. For a figure that walks, poses and acts, make it with pinepaper_original_character (rigged); pinepaper_character directs a concept through its channels (beats).';
-  if (!applied.length) return { success: false, characterId: targetId || itemId, action: act, error: note || ('nothing was applied for action ' + act) };
-  return { success: true, characterId: targetId || itemId, action: act, applied: applied, skeleton: hasSkeleton, ...(note ? { warning: note } : {}) };
+  const note = 'this character has no skeleton (a concept character is parts and keyframes), so bone actions and rigging calls on it act on nothing' + (applied.length ? '; what ran: ' + applied.join(', ') : '') + '. For a figure that walks, poses and acts, make it with pinepaper_original_character (rigged); pinepaper_character directs a concept through its channels (beats).';
+  if (!applied.length) return { success: false, characterId: targetId || itemId, action: act, error: note };
+  return { success: true, characterId: targetId || itemId, action: act, applied: applied, skeleton: false, warning: note };
 })();`.trim();
   }
 
@@ -19707,9 +19765,7 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 (async function() {
   ${rigRelationReadyJs('expresses')}  const targetId = ${S(targetId)};
   const expr = ${S(expr)};
-  const charItem = targetId
-    ? (app.getItemById(${ITEM_REF_ID_JS}(targetId)) || (app.getAllItems && app.getAllItems().find(i => (i.data && i.data.characterId === targetId) || i.name === targetId)))
-    : (app.selectedItems && app.selectedItems[0]);
+  const charItem = ${CHARACTER_JS}(targetId);
 
   if (!charItem) {
     return { success: false, error: 'Character not found: ' + targetId };
@@ -20599,6 +20655,16 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   words = Array.from(words.normalize('NFC')).map(function(c) { return plain[c] || (left.indexOf(c) === -1 ? c : ''); }).join('');
   if (left.length) words = words.replace(/  +/g, ' ');
   const room = wrapAt || (page.width ? (typeof asked.x === 'number' ? page.width * .96 - asked.x : page.width * .9) : 0);
+  // A line breaks between words, so a word that is wider than the room asks for smaller letters: made, or said where a size was given.
+  const longest = function() { return Math.max.apply(null, words.split(/\\s+/).filter(Boolean).map(wide)); };
+  let small = '';
+  if (room > 0 && words.trim() && longest() > room) {
+    const given = asked.fontSize;
+    if (given === undefined) asked.fontSize = 100;
+    const over = longest(), fits = Math.max(8, Math.floor(asked.fontSize * room / over));
+    if (given === undefined) asked.fontSize = fits;
+    else small = 'The longest word is ' + Math.round(over) + ' px wide with fontSize ' + given + ' and there is room for ' + Math.round(room) + ': fontSize ' + fits + ' fits. ';
+  }
   if (room > 0) words = words.split('\\n').map(function(line) {
     const out = [];
     line.split(' ').forEach(function(w) {
@@ -20628,9 +20694,12 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   const b = it && it.bounds, bent = Object.keys(plain);
   const said = (left.length ? 'This hand has no ' + left.join(' ') + ', so ' + (left.length > 1 ? 'they are' : 'it is') + ' left out. ' : '')
     + (bent.length ? bent.map(function(c) { return c + ' is written ' + plain[c]; }).join(', ') + '. ' : '');
+  // What the page shows of it, measured where it stands.
+  const cut = b && page.width > 0 && page.height > 0 ? [[-b.x, 'left'], [b.x + b.width - page.width, 'right'], [-b.y, 'top'], [b.y + b.height - page.height, 'bottom']].filter(function(e) { return e[0] > 1; }) : [];
+  const tight = small + (cut.length ? 'It is cut off at the ' + cut.map(function(e) { return e[1] + ' (' + Math.round(e[0]) + ' px)'; }).join(' and ') + ' of the page' + (small ? '.' : ': use a smaller fontSize, fewer words or another place.') : '');
   return Object.assign({ success: true, itemId: itemId, strokes: Array.isArray(r.strokes) ? r.strokes.length : undefined, pointCount: r.pointCount, totalTime: r.totalTime,
     bounds: b ? { x: b.x, y: b.y, width: b.width, height: b.height } : r.bounds, lines: words.split('\\n').length },
-    said ? { warning: said + 'For the exact text use a cursive pinepaper_text_style.' } : {});
+    asked.fontSize !== undefined ? { fontSize: asked.fontSize } : {}, said || tight ? { warning: ((said ? said + 'For the exact text use a cursive pinepaper_text_style. ' : '') + tight).trim() } : {});
 })();`.trim();
     }
   }
@@ -20649,6 +20718,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
 (async function() {
   if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   await app.createWorld3D(${S(world3dSpecColors(world3dColors(input.spec ?? 'forest')))}, ${opts});
+  ${CORNERS_OFF_JS};
   // describe() is the world's own parameter schema — return the preset list +
   // top-level keys so the agent knows what configure can touch, without the
   // full multi-KB schema on every create.
@@ -20726,8 +20796,11 @@ ${needWorld}
 // World3D: direct the camera (follow | fixed | orbit)
 (function() {
 ${needWorld}
-  const r = app.setWorldCamera(${S(input.camera)});
-  return r === false ? { success: false, error: 'camera config rejected' } : { success: true };
+  const cam = ${S(input.camera)};
+  ${WORLD3D_AIM_JS}
+  const r = app.setWorldCamera(cam);
+  if (r === false || (r && r.ok === false)) return { success: false, error: (r && Array.isArray(r.errors) && r.errors.join('; ')) || 'camera config rejected' };
+  return Object.assign({ success: true }, said.length ? { note: said.join(' ') } : {});
 })();`.trim();
       case 'add_object':
         return `
@@ -20754,6 +20827,7 @@ ${needWorld}
   // removeWorld3D's return value is not a success flag; whether the world is
   // gone is (it worked and reported failure).
   app.removeWorld3D();
+  ${CORNERS_OFF_JS};
   return { success: !app._world3d };
 })();`.trim();
 
@@ -20779,12 +20853,15 @@ ${needWorld}
         // mesh renders black. color (hex,
         // [r,g,b] 0..255 or 0..1) becomes diffuse; with none given it is a
         // neutral light grey, which lights readably. Explicit uniforms win.
+        const shared = [mesh.material, mesh.materialId].find((m): m is string => typeof m === 'string');
         {
-          const uniforms = { ...((mesh.uniforms as Record<string, unknown>) ?? {}) };
-          if (uniforms.diffuse === undefined) uniforms.diffuse = mesh.color !== undefined ? world3dMeshColors({ color: mesh.color }).color : [0.8, 0.8, 0.8];
-          if (uniforms.metalness === undefined && typeof mesh.metalness === 'number') uniforms.metalness = mesh.metalness;
-          if (uniforms.roughness === undefined) uniforms.roughness = typeof mesh.roughness === 'number' ? mesh.roughness : 0.6;
-          delete mesh.color; delete mesh.metalness; delete mesh.roughness;
+          const { color, id: _id, ...surface } = (mesh.material && typeof mesh.material === 'object' ? world3dMeshColors(mesh.material) : {}) as Record<string, unknown>; void _id;
+          const uniforms: Record<string, unknown> = { ...(shared === undefined ? { diffuse: [0.8, 0.8, 0.8] } : {}), ...(color !== undefined ? { diffuse: color } : {}),
+            ...(mesh.color !== undefined ? { diffuse: world3dMeshColors({ color: mesh.color }).color } : {}), ...surface,
+            ...(typeof mesh.metalness === 'number' ? { metalness: mesh.metalness } : {}), ...(typeof mesh.roughness === 'number' ? { roughness: mesh.roughness } : {}),
+            ...((mesh.uniforms as Record<string, unknown>) ?? {}) };
+          if (shared === undefined && uniforms.roughness === undefined) uniforms.roughness = 0.6;
+          for (const k of ['color', 'metalness', 'roughness', 'material', 'materialId']) delete mesh[k];
           mesh.uniforms = uniforms;
         }
         return `
@@ -20792,9 +20869,12 @@ ${needWorld}
 (async function() {
   // @engine-methods extrudeToMesh latheToMesh importOBJToWorld importGLTFToWorld
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.${fn}(${S(input.pathId)}, ${S(mesh)});
+  ${shared !== undefined ? `const mesh = ${S(mesh)}, worn = ${WORLD3D_WEARS_JS}(${S(shared)}, mesh.uniforms);
+  if (worn.error) { return { success: false, error: worn.error }; }
+  mesh.uniforms = worn.uniforms;
+  ` : ''}const r = await app.${fn}(${S(input.pathId)}, ${shared !== undefined ? 'mesh' : S(mesh)});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.join('; ') : '') || r.reason)) || 'the world refused the mesh' }; }
-  return { success: true, meshId: r.id, op: ${S(input.action === 'extrude_path' ? 'extrude' : 'lathe')}, sourceId: ${S(input.pathId)} };
+  ${shared !== undefined ? 'worn.by(r.id);\n  ' : ''}return { success: true, meshId: r.id, op: ${S(input.action === 'extrude_path' ? 'extrude' : 'lathe')}, sourceId: ${S(input.pathId)}${shared !== undefined ? `, material: ${S(shared)}` : ''} };
 })();`.trim();
       }
 
@@ -20881,7 +20961,10 @@ ${needWorld}
 // World3D: patch a material — every object referencing it changes next frame
 (function() {
   if (typeof app.setWorldMaterial !== 'function') { return { success: false, error: 'app.setWorldMaterial unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  return { success: !!app.setWorldMaterial(${S(input.materialId)}, ${S(world3dHexColor(input.material))}) };
+  if (!app.setWorldMaterial(${S(input.materialId)}, ${S(world3dHexColor(input.material))})) { return { success: false, error: ${WORLD3D_WEARS_JS}(${S(input.materialId)}, {}).error || 'the world refused the change' }; }
+  // A box looks its material up in every frame; a mesh was given a copy of it.
+  ((app._world3d && app._world3d.meshes) || []).forEach(function(m) { if (m.material === ${S(input.materialId)}) app.setWorldMesh(m.id, { uniforms: ${WORLD3D_WEARS_JS}(m.material, m.ownSurface).uniforms }); });
+  return { success: true };
 })();`.trim();
 
       case 'remove_material':
@@ -20974,7 +21057,9 @@ ${needWorld}
 (function() {
   // @engine-methods setWorldEnvMap setWorldPostFX addWorldCloth addWorldSoftBody addWorldThermalMesh addWorldGasSimulation addWorldPhysicsCollider
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-${needWorld}
+${input.action === 'set_post_fx' && arg2 === false ? `  // A world that is gone may have left its corners.
+  if (!app._world3d && ${CORNERS_OFF_JS}) { return { success: true, action: 'set_post_fx', note: 'the dark corners are off' }; }
+` : ''}${needWorld}
   ${WORLD3D_SLIM_JS}
   let arg = ${S(arg2)}, said = {};${input.action === 'set_post_fx' ? `
   ${WORLD3D_POST_FX_JS}` : ''}
@@ -21079,6 +21164,8 @@ ${needWorld}
           add_convex_hull: ['addWorldConvexHull', world3dMeshColors(input.convexHull ?? {}), 'convex hull'],
         };
         const [fn, spec, what] = MAP[input.action]!;
+        const solid = ['add_text3d', 'add_csg', 'add_convex_hull'].includes(input.action) ? spec as { material?: unknown; materialId?: unknown } : {};
+        const wears = [solid.material, solid.materialId].find((m): m is string => typeof m === 'string');
         return `
 // World3D: ${what}
 (function() {
@@ -21086,10 +21173,12 @@ ${needWorld}
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   ${WORLD3D_SLIM_JS}
-  let r;
+  ${wears ? `const worn = ${WORLD3D_WEARS_JS}(${S(wears)}, {});
+  if (worn.error) { return { success: false, error: worn.error }; }
+  ` : ''}let r;
   try { r = app.${fn}(${S(spec)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the world refused the ${what}' }; }
-  const out = __slim(r, 0);
+  ${wears ? 'app.setWorldMesh(r.id, { uniforms: worn.uniforms });\n  worn.by(r.id);\n  ' : ''}const out = __slim(r, 0);
   return Object.assign({ success: true, action: ${S(input.action)} }, out && typeof out === 'object' ? out : { result: out });
 })();`.trim();
       }
@@ -22014,7 +22103,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
   // @engine-methods stickFigure stickSet
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs the stick kit (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const opts = ${S(opts)};
-${action === 'figure' ? `  ${STICK_INK_JS}(opts);
+${action === 'figure' ? `  const unseen = ${STICK_INK_JS}(opts);
 ` : ''}  const r = await app.${fn}(opts);
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the stick kit produced nothing' }; }
 ${action === 'figure' ? `  // Eyes are white whatever the line, so on light lines the pupils are given their dark back.
@@ -22022,6 +22111,7 @@ ${action === 'figure' ? `  // Eyes are white whatever the line, so on light line
     const it = app.getItemById(r.items[k]), c = it && it.fillColor;
     if (c && .2126 * c.red + .7152 * c.green + .0722 * c.blue > .5) it.fillColor = '#111827';
   });
+  if (unseen) r.warnings = (r.warnings || []).concat(unseen);
 ${unknown.length ? `  r.warnings = (r.warnings || []).concat(${S(unknown)});
 ` : ''}` : ''}  return { success: true, ...r${action === 'figure' ? ', ...(opts.ink ? { ink: opts.ink } : {})' : ''}${action === 'figure' ? ", anchor: app.stickFigureAnchorsFeet === true ? 'feet' : 'hip'" : ''} };
 })();`.trim();
@@ -23237,7 +23327,10 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   }
   const result = g[${op}](...${argsJson});
   if (result == null) {
-    return { success: false, operation: ${op}, result: null, error: 'Degenerate construction (parallel lines, collinear points, or a point inside the circle) — returned null' };
+    return { success: false, operation: ${op}, result: null, error: 'Degenerate construction (parallel lines or collinear points) — returned null' };
+  }
+  if (Array.isArray(result) && !result.length) {
+    return { success: false, operation: ${op}, result: result, error: ${jsLiteral(input.operation === 'tangentPointsFromExternal' ? 'the point lies inside the circle, so no line from it touches the circle' : 'there are no points in the answer')} + '. Nothing was drawn.' };
   }
 
   let itemId = null;
@@ -23470,8 +23563,7 @@ function generateContraptionCode(input: EventInput): string {
  * floor for the ground and pales the sky, so dark corners alone are laid over the world as an item instead.
  */
 const WORLD3D_POST_FX_JS = `const world = app._world3d, env = (world.spec && world.spec.env) || {}, on = env.postfx && env.postfx.enabled, indoors = world.spec && world.spec.id === 'studio';
-  const corners = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.worldVignette; });
-  if (!arg || arg.enabled === false || arg.vignette !== undefined) corners.forEach(function(e) { if (app.deleteItem) app.deleteItem(e.itemId || e.id); else e.item.remove(); });
+  if (!arg || arg.enabled === false || arg.vignette !== undefined) ${CORNERS_OFF_JS};
   if (arg && arg.enabled !== false) {
     const keys = Object.keys(arg).filter(function(k) { return k !== 'enabled'; });
     if (!indoors && !on && keys.length === 1 && keys[0] === 'vignette') {
@@ -23489,6 +23581,45 @@ const WORLD3D_POST_FX_JS = `const world = app._world3d, env = (world.spec && wor
     ['ao', 'bloom', 'vignette', 'dof', 'ssr'].forEach(function(k) { if (arg[k] === undefined && !(on && env.postfx[k] !== undefined)) arg[k] = 0; });
     if (!indoors) said.warning = 'In an open-air world this studio draws a round studio floor for the ground and a paler sky as soon as an effect is on. These effects are made for spec "studio"; postFx: false brings the land back.';
   }`;
+
+/**
+ * What a camera is pointed at, as page code: it checks `cam` and leaves notes in `said`. The studio looks ids up among the actors only
+ * and takes the middle of the world, or the shot it had, for any other: a new world without a figure was "followed", and an orbit round a
+ * mesh went round the origin. Other nodes are handed over as the place they are at; what is not there is refused.
+ */
+const WORLD3D_AIM_JS = `const world = app._world3d, said = [], actors = (app.listWorldActors ? app.listWorldActors() : []).map(function(a) { return a.id; }), dir = world.cameraDirection || {}, mode = cam.mode || dir.mode || 'follow';
+  const there = function() { return actors.length ? 'The actors of this world: ' + actors.join(', ') + '.' : 'This world has no actors: a walking figure comes with create { character: true }, others with add_actor.'; };
+  if (mode === 'fixed' && cam.lookAt === undefined && cam.target != null) cam.lookAt = cam.target;
+  if (mode === 'orbit' && cam.target === undefined && cam.lookAt != null) cam.target = cam.lookAt;
+  if (mode === 'follow') {
+    const whom = cam.target !== undefined ? cam.target : dir.target;
+    if (whom == null ? !world.controlled : actors.indexOf(whom) < 0) return { success: false, error: (whom == null ? 'follow needs an actor: name one as target. ' : 'there is no actor ' + JSON.stringify(whom) + ' to follow. ') + there() + ' The camera is as it was. To look at a point, an object or a mesh use mode "orbit" with it as target, or "fixed" with it as lookAt.' };
+  }
+  const aims = mode === 'orbit' ? ['target'] : mode === 'fixed' ? ['eye', 'lookAt'] : [];
+  for (let i = 0; i < aims.length; i++) {
+    const ref = cam[aims[i]];
+    if (typeof ref !== 'string' || !ref || actors.indexOf(ref) >= 0) continue;
+    const at = typeof app.getWorldNodePosition === 'function' ? app.getWorldNodePosition(ref) : null;
+    if (!at) return { success: false, error: 'nothing in this world is called ' + JSON.stringify(ref) + ', so the camera is as it was. Give ' + aims[i] + ' as [x, y, z] or the id of an actor, an object or a mesh. ' + there() };
+    cam[aims[i]] = [at[0], at[1], at[2]].map(function(n) { return Math.round(n * 1000) / 1000; });
+    said.push(aims[i] + ' is where ' + ref + ' is now, [' + cam[aims[i]].join(', ') + ']: the camera does not go along when it moves.');
+  }`;
+
+/**
+ * A shared material on a mesh, as page code: `(id, own) => { uniforms, by(meshId) } | { error }`. The studio looks a material up for the
+ * boxes of add_object only; a mesh that named one stayed light grey. `own` is what the mesh was given itself, and wins. A mesh is lit in
+ * linear light, so the material's screen colours are turned into that. `by` notes who wears it, for set_material.
+ */
+const WORLD3D_WEARS_JS = `(function(id, own) {
+  const all = app.listWorldMaterials ? app.listWorldMaterials() || [] : [], m = all.find(function(x) { return x.id === id; }), u = {};
+  if (!m) return { error: 'there is no material ' + JSON.stringify(id) + '. ' + (all.length ? 'There are: ' + all.map(function(x) { return x.id; }).join(', ') + '.' : 'Make it first with add_material.') };
+  Object.keys(m).forEach(function(k) {
+    const v = m[k], triple = Array.isArray(v) && v.length === 3 && /^(color|emissive|.*Color)$/.test(k);
+    if (triple) u[k === 'color' ? 'diffuse' : k] = v.map(function(c) { return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); });
+    else if (typeof v === 'number') u[k] = v;
+  });
+  return { uniforms: Object.assign(u, own), by: function(meshId) { ((app._world3d && app._world3d.meshes) || []).forEach(function(x) { if (x.id === meshId) { x.material = id; x.ownSurface = own; } }); } };
+})`;
 
 const WORLD3D_SLIM_JS = `const __slim = function (v, d) {
     if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return v;

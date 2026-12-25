@@ -163,7 +163,7 @@ describe('character tool aliases for local models', () => {
     expect(text).toContain('createCharacter');
   });
 
-  it('handler dispatches pinepaper_character_action with locomotion', async () => {
+  it('handler dispatches pinepaper_character_action', async () => {
     const result = await handleToolCall('pinepaper_character_action', {
       characterId: 'char_1',
       action: 'walk',
@@ -172,7 +172,7 @@ describe('character tool aliases for local models', () => {
 
     expect(result.isError).toBeFalsy();
     const text = result.content[0]?.type === 'text' ? result.content[0].text : '';
-    expect(text).toContain('locomotion');
+    expect(text).toContain('walk_00');
   });
 
   it('handler rejects facial expressions passed to pinepaper_character_action with helpful suggestion', async () => {
