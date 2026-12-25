@@ -10,7 +10,7 @@ import type { TemplateDefinition, TemplateItem, TemplateRelation } from './types
 
 /**
  * Page code: { success, doc }. Taken at 0 s, so a scene that is playing gives the same document each time, and the playhead
- * goes back after. Four things are put right here: the page colour is added, a moving group gets both its axes, the keyframes of an animated
+ * goes back after. Six things are put right here: see-through colours and shapes without a fill, the spacing of letters, the page colour is added, a moving group gets both its axes, the keyframes of an animated
  * mask are not also given to the item under it (they shrank it to nothing), and the outline of a shape
  * that its type alone cannot redraw (a turned or rounded rectangle came back upright and square), which goes as a path.
  */
@@ -25,7 +25,21 @@ export const CAPTURE_GRAPH_CODE: string = `(function() {
   try { at(0); doc = dg.toJsonLd(dg.extractFromCanvas()); } finally { at(was); }
   const OWN = { path: 1, line: 1 };
   const ITEM = ['x', 'y', 'position', 'opacity', 'rotation', 'scale', 'scaleX', 'scaleY', 'skewX', 'skewY', 'fillColor', 'strokeColor', 'strokeWidth'];
+  // The studio writes a colour without its strength, says nothing where there is no fill (an outline came back filled), and leaves spacing out.
+  const soft = function(c) { return !!c && typeof c.alpha === 'number' && c.alpha < 1; };
+  const css = function(c) { return c.alpha === 0 ? 'transparent' : 'rgba(' + [c.red, c.green, c.blue].map(function(v) { return Math.round(v * 255); }).join(',') + ',' + Math.round(c.alpha * 1000) / 1000 + ')'; };
   (doc['pp:nodes'] || []).forEach(function(n) {
+    const own = app.itemRegistry && app.itemRegistry.get ? app.itemRegistry.get(String(n['@id'] || '').replace('pp:node/', '')) : null, it = own && own.item;
+    if (it && it.className !== 'Group' && it.className !== 'Raster') {
+      const paint = n['pp:paint'] = n['pp:paint'] || {};
+      ['fillColor', 'strokeColor'].forEach(function(k) {
+        const c = it[k];
+        if (c && c.gradient) { ((paint[k] && paint[k].stops) || []).forEach(function(s, i) { const live = c.gradient.stops[i]; if (live && soft(live.color)) s.color = css(live.color); }); }
+        else if (soft(c)) paint[k] = css(c);
+        else if (!c && k === 'fillColor') paint[k] = 'transparent';
+      });
+      ['letterSpacing', 'wordSpacing'].forEach(function(k) { const v = it[k] !== undefined && it[k] !== null ? it[k] : it.data && it.data[k]; if (it.className === 'PointText' && v && n['pp:text'] && n['pp:text'][k] === undefined) n['pp:text'][k] = v; });
+    }
     const move = n['pp:motion'], mask = move && move.mask;
     if (mask && mask.animated && mask.animation && Array.isArray(move.keyframes) && !move.keyframes.some(function(k) { return Object.keys(k.properties || {}).some(function(p) { return ITEM.indexOf(p) >= 0; }); })) delete move.keyframes;
     // A group is rebuilt empty and filled after, so a move keyed on one axis only took the other from an empty group.
@@ -36,7 +50,7 @@ export const CAPTURE_GRAPH_CODE: string = `(function() {
     const g = n['pp:geometry'], p = n['pp:placement'] || {}, type = n['pp:runtimeType'];
     if (!g || g.space !== 'position-relative' || !Array.isArray(g.segments) || OWN[type]) return;
     // A plain filled shape is rebuilt as itself. An unfilled or dashed one would come back filled and solid.
-    const paint = n['pp:paint'] || {}, simple = paint.fillColor && !paint.dashArray;
+    const paint = n['pp:paint'] || {}, simple = paint.fillColor && paint.fillColor !== 'transparent' && !paint.dashArray;
     if (simple && (type === 'circle' || type === 'disk' || (type === 'rectangle' && !p.rotation && g.segments.length === 4))) return;
     n['pp:shapeOf'] = type;
     n['pp:runtimeType'] = 'path';

@@ -101,16 +101,25 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
     const input = ValidateDesignInputSchema.parse(args);
     const read = await toRead(input.definition, options, 'pinepaper_validate_design');
     if ('refused' in read) return read.refused;
-    const { DesignGraph, KnowledgeGraphValidator, validateDefinitionSemantics } = await import('../../ontology/index.js');
+    const { DesignGraph, KnowledgeGraphValidator, QUALITY_WEIGHTS, validateDefinitionSemantics } = await import('../../ontology/index.js');
     const dg = new DesignGraph();
     const validator = new KnowledgeGraphValidator();
     const definition = read.definition;
     const validation = validator.validateTemplate(definition);
     let quality = null;
-    if (validation.valid) {
+    // The score is made for template documents: it counts a description, tags, moods and movement. A clean page got 0.07, "basic".
+    if (validation.valid && !read.doc) {
       const graph = dg.extractFromDefinition(definition);
       quality = validator.scoreQuality(definition, graph);
+      const data = definition.data ?? {}, items = data.items ?? [];
+      const still = !(definition.duration! > 0) && !(data.relations ?? []).length && !data.backgroundGenerator && !items.some((i) => (i.animationType && i.animationType !== 'none') || (i.keyframes ?? []).length);
+      if (still) {
+        const { animationDesign: _motion, ...dimensions } = quality.dimensions; void _motion;
+        const score = Math.round((quality.score / (1 - QUALITY_WEIGHTS.animationDesign)) * 1000) / 1000;
+        quality = { score, tier: score >= 0.8 ? 'excellent' : score >= 0.6 ? 'good' : score >= 0.4 ? 'fair' : 'basic', dimensions, note: 'nothing in it moves, so movement is not counted.' };
+      }
     }
+    const noScore = read.doc ? { qualityNote: 'no score for an open scene: the score is for template documents, and counts their description, tags and moods. How this page looks: pinepaper_lint_scene and pinepaper_accessibility_check, and a picture.' } : {};
     // Structured semantic diagnostics (FxTool's S3.4 OntologyValidator, ported) — dangling
     // relation targets, unknown item/relation types (+nearest-id), duplicate edges,
     // relation cycles, keyframe order/easing. Runs Node-side, no browser round-trip.
@@ -118,7 +127,7 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
     return {
       content: [{
         type: 'text' as const,
-        text: JSON.stringify({ validation, quality, diagnostics: semantics }, null, 2),
+        text: JSON.stringify({ validation, quality, ...noScore, diagnostics: semantics }, null, 2),
       }],
     };
   },

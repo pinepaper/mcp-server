@@ -419,7 +419,7 @@ describe('PinePaperCodeGenerator', () => {
     it('should generate seek command', () => {
       const code = codeGenerator.generatePlayTimeline('seek', undefined, undefined, 2.5);
 
-      expect(code).toContain('app.setPlaybackTime(2.5)');
+      expect(code).toContain('const t = 2.5;');
     });
   });
 
@@ -1165,10 +1165,10 @@ describe('PinePaperCodeGenerator', () => {
       expect(code).toContain('1.5');
     });
 
-    it('plain seek stays on setPlaybackTime (no sceneAt)', () => {
+    it('a plain seek evaluates the whole scene too, and holds it', () => {
       const code = codeGenerator.generatePlayTimeline('seek', undefined, undefined, 2);
-      expect(code).toContain('app.setPlaybackTime(2)');
-      expect(code).not.toContain('sceneAt');
+      expect(code).toContain('app.sceneAt(t)');
+      expect(code).toContain('app.pauseKeyframeTimeline()');
     });
 
     it('validate_scene audits the live scene by default', () => {

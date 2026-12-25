@@ -1671,7 +1671,7 @@ export const ApplyEffectInputSchema = z.object({
 // Get Items
 export const GetItemsInputSchema = z.object({
   filter: z.object({
-    type: ItemTypeSchema.optional().describe('Filter by item type'),
+    type: z.enum([...ItemTypeSchema.options, 'image', 'group']).optional().describe('Filter by item type'),
     source: z.enum(['user', 'generator', 'import']).optional(),
     hasAnimation: z.boolean().optional(),
     hasRelation: z.boolean().optional(),
@@ -1708,7 +1708,7 @@ export const PlayTimelineInputSchema = z.object({
   deterministic: z
     .boolean()
     .optional()
-    .describe('For seek: evaluate the scene at the exact time via app.sceneAt(t) — ticks keyframes + relations + generators deterministically (same t → same frame), not just the keyframe state. Use before a screenshot for a reproducible frame.'),
+    .describe('For seek: not needed any more, every seek shows the full scene at the exact time.'),
   // Deliberately unclamped: 0 freezes the clock without stopping playback, and a
   // negative rate runs the scene backwards. Both are things the engine supports
   // and a min(0) would quietly forbid.
@@ -3095,7 +3095,7 @@ export const AgentExportInputSchema = z.object({
     ctaItemId: z.string().min(1).optional().describe('The item whose bounds are the click target. html5-ad: optional (default: the whole ad). playable: required — a playable is interactive, so only the CTA clicks through. The hotspot is where the item is at export time; it does not follow an animated CTA.'),
     maxBytes: z.number().int().positive().optional().describe('Size budget for the upload (the zip for html5-ad, the HTML for playable). html5-ad defaults to 150000: Google Ads display HTML5 is 150 KB; some uploads allow 600 KB — set it to your network\'s figure. Over budget is a fidelity warning, not a refusal.'),
   }).optional().describe('html5-ad / playable options.'),
-  transparent: z.boolean().optional().describe('png / webp still: true keeps the alpha channel; without it a page with no background is filled with the studio page colour (white), and fidelity says so. apng: keep the alpha channel (the default; false fills the background colour). webm: true writes a VP9 alpha channel where the studio supports it (result.video.alpha confirms it).'),
+  transparent: z.boolean().optional().describe('png / webp still: true keeps the alpha channel; without it a page with no background is filled with the studio page colour (white), and fidelity says so. apng: keep the alpha channel (the default on a page without a colour; a coloured page keeps its colour unless true). webm: true writes a VP9 alpha channel where the studio supports it (result.video.alpha confirms it).'),
   alphaQuantizer: z.number().int().min(0).max(63).optional().describe('webm with transparent: quality of the alpha stream, 0 = lossless … 63 (the studio\'s default otherwise).'),
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
@@ -4525,7 +4525,7 @@ export type AudioBeatsInput = z.infer<typeof AudioBeatsInputSchema>;
 // ACCESSIBILITY CHECK: text contrast (WCAG 1.4.3) and flashing (2.3.1).
 export const AccessibilityCheckInputSchema = z.object({
   checks: z.array(z.enum(['contrast', 'flash'])).min(1).optional().describe("Which checks (default both)."),
-  duration: z.number().positive().max(120).optional().describe('flash: seconds of the timeline to sample (default 5).'),
+  duration: z.number().positive().max(120).optional().describe('Seconds to look at (default: the scene\'s own length, up to 60; 5 when nothing in it ends).'),
   fps: z.number().int().min(10).max(60).optional().describe('flash: samples per second (default 20; a flash rate is only seen below half of it).'),
 });
 export type AccessibilityCheckInput = z.infer<typeof AccessibilityCheckInputSchema>;

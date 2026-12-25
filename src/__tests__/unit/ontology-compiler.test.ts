@@ -150,6 +150,6 @@ describe('generateLintScene codegen', () => {
 
   it('omits opts when none supplied (FxTool defaults apply)', () => {
     const code = codeGenerator.generateLintScene({});
-    expect(code).toContain('app.lintScene({})');
+    expect(code).toContain('})({});');
   });
 });

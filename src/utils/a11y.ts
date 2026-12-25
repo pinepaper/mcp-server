@@ -3,8 +3,8 @@
  * (WCAG 2.3.1, general flash threshold). The studio measures; this decides.
  *
  * Both are HEURISTICS and say so in their results. Contrast compares a text's
- * fill with the solid colour found behind it, not the rendered pixels, so a
- * photo or gradient behind text is not judged. Flash detection samples
+ * fill with the colours found behind it, not the rendered pixels, so a photo
+ * behind text is not judged, and a gradient only where all of it decides alike. Flash detection samples
  * luminance on a 3 x 3 grid — each cell about 11% of the frame, close to the
  * WCAG area of 341 x 256 px on a 1024 x 768 screen — and counts opposing
  * luminance changes; the red-flash threshold is not checked.
@@ -56,9 +56,30 @@ export interface TextSample {
   behind: Rgba | null;         // solid fill of the topmost item under the text's centre
   behindId?: string;
   t?: number;                  // the sampled time, when sampled over the timeline
+  strength?: number;           // 0-1, opacity through every group; already in the fill's alpha
+  under?: Layer[];             // what lies under the words, back to front; replaces `behind`
 }
 
-export interface ContrastFinding { id: string; content: string; ratio: number; required: number; large: boolean; against: string; atSeconds?: number }
+/** One thing under some words: its colours (several for a gradient), or a picture, whose colours are not known. */
+export interface Layer { id?: string; colors?: Rgba[]; picture?: boolean; strength?: number }
+
+/** The colours the words may stand on, layer over layer; null when a picture shows. */
+function ground(base: Rgba, layers: Layer[]): { colors: Rgba[] | null; id?: string } {
+  let colors: Rgba[] | null = [base], id: string | undefined;
+  for (const l of layers) {
+    if (l.picture) { colors = null; id = l.id; continue; }
+    const c = l.colors ?? [];
+    if (!c.length) continue;
+    const solid = c.every((x) => (x.a ?? 1) >= 0.98);
+    // A see-through layer over a picture leaves the picture showing.
+    if (!colors && !solid) continue;
+    colors = solid ? c : c.flatMap((x) => (colors ?? []).map((b) => over(x, b)));
+    if (c.some((x) => (x.a ?? 1) >= 0.5)) id = l.id;
+  }
+  return { colors, id };
+}
+
+export interface ContrastFinding { id: string; content: string; ratio: number; required: number; large: boolean; against: string; opacity?: number; atSeconds?: number }
 
 /**
  * WCAG AA: 4.5:1, or 3:1 for large text (>= 18 pt = 24 px, or >= 14 pt = 18.66 px bold).
@@ -68,15 +89,23 @@ export function checkContrast(texts: TextSample[], page: Rgba | null): { failing
   const skipped: Array<{ id: string; reason: string }> = [];
   const base = page && (page.a ?? 1) > 0 ? { ...page, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
   let checked = 0;
+  // Words that fade in are judged at their strongest, not on the way.
+  const strongest = new Map<string, number>();
+  for (const t of texts) strongest.set(t.id, Math.max(strongest.get(t.id) ?? 0, t.strength ?? 1));
   for (const t of texts) {
+    if ((t.strength ?? 1) < strongest.get(t.id)! - 0.05) continue;
     if (!t.fill) { skipped.push({ id: t.id, reason: 'gradient or no fill' }); continue; }
-    const bg = t.behind ? over(t.behind, base) : base;
-    const ratio = contrastRatio(over(t.fill, bg), bg);
+    const on = t.under ? ground(base, t.under) : { colors: [t.behind ? over(t.behind, base) : base], id: t.behindId };
+    if (!on.colors) { skipped.push({ id: t.id, reason: `over a picture${on.id ? ` (${on.id})` : ''}` }); continue; }
+    const ratios = on.colors.map((bg) => contrastRatio(over(t.fill!, bg), bg));
+    const ratio = Math.max(...ratios);
     const large = t.fontSize >= 24 || (t.bold && t.fontSize >= 18.66);
     const required = large ? 3 : 4.5;
+    // Words that read on one end of a gradient and not on the other are neither right nor wrong for a colour alone.
+    if (ratio >= required && Math.min(...ratios) < required) { skipped.push({ id: t.id, reason: `over a gradient${on.id ? ` (${on.id})` : ''} they read on in part: look at a picture` }); continue; }
     checked++;
     if (ratio < required) {
-      failing.push({ id: t.id, content: t.content.slice(0, 40), ratio: Math.round(ratio * 100) / 100, required, large, against: t.behindId ? `item ${t.behindId}` : 'the page background', ...(t.t !== undefined ? { atSeconds: t.t } : {}) });
+      failing.push({ id: t.id, content: t.content.slice(0, 40), ratio: Math.round(ratio * 100) / 100, required, large, against: on.id ? `item ${on.id}` : 'the page background', ...(t.strength !== undefined && t.strength < 0.98 ? { opacity: Math.round(t.strength * 100) / 100 } : {}), ...(t.t !== undefined ? { atSeconds: t.t } : {}) });
     }
   }
   return { failing, checked, skipped, pageAssumed: !page || (page.a ?? 1) === 0 };

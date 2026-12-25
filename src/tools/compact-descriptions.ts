@@ -37,7 +37,7 @@ export const COMPACT_DESCRIPTIONS: Record<string, string> = {
 
   pinepaper_browser_disconnect: `Disconnect from the browser.`,
 
-  pinepaper_browser_screenshot: `Take a screenshot of the current canvas.`,
+  pinepaper_browser_screenshot: `Take a screenshot of the current canvas. time: the second to show; without it, whatever second a moving page has reached.`,
 
   pinepaper_browser_status: `Check browser connection status.`,
 

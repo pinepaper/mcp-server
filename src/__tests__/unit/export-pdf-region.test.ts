@@ -523,10 +523,10 @@ describe('apng: animation with full alpha', () => {
     expect((r.fidelity?.warnings ?? []).map((w: { code: string }) => w.code)).not.toContain('alpha_dropped');
   });
 
-  it('is transparent by default', async () => {
+  it('keeps the colour of a coloured page by default', async () => {
     const { r, calls } = await run({});
-    expect(calls[0].transparent).toBeUndefined(); // the engine's default: transparent
-    expect(r.transparent).toBe(true);
+    expect(calls[0].transparent).toBe(false);
+    expect(r.transparent).toBe(false);
   });
 
   it('a studio without apng refuses by name, and points at the png sequence', async () => {
