@@ -1168,7 +1168,7 @@ describe('handleToolCall', () => {
 
       expect(result.isError).toBeFalsy();
       const text = (result.content[0] as { type: string; text: string }).text;
-      expect(text).toContain('addLabels');
+      expect(text).toContain('addRegionLabel');
     });
   });
 

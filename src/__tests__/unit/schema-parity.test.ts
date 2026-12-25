@@ -35,6 +35,8 @@ const KNOWN_DRIFT: readonly string[] = [
   'pinepaper_agent_export: zod-only key includeRecommendations',
   'pinepaper_agent_reset: zod-only key preserveCanvasSize',
   'pinepaper_agent_start_job: zod-only key headless',
+  'pinepaper_connect: zod-only key boltColor',
+  'pinepaper_connect: zod-only key boltEnabled',
   'pinepaper_import_svg: zod-only key source',
   'pinepaper_query_capabilities: zod-only key query',
   'pinepaper_stick.propSide: unadvertised value left',

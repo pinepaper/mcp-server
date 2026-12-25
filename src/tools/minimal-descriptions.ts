@@ -142,7 +142,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_diagram_mode: 'Toggle diagram editing mode. action: activate|deactivate|toggle|setMode.',
 
   // --- Maps ---
-  pinepaper_map: 'Map load. action: load|export_config|import_custom (pan/zoom refuse: frame with a camera animation + export framing:camera). mapId: usa|world|worldHighRes|<custom>.',
+  pinepaper_map: 'Map load. action: load|export_config|import_custom (pan/zoom refuse: move a camera instead). mapId: usa|world|worldHighRes. options.fitBounds: [[west,south],[east,north]] shows one area.',
   pinepaper_map_regions: 'Map region styling/selection. action: highlight|unhighlight|apply_colors|add_marker|add_labels|get_at_point|select|deselect|get_highlighted.',
   pinepaper_map_animation: 'Map region animation. action: animate_regions|animate_wave|stop|get_animated. duration, loop.',
   pinepaper_map_data: 'Map import/export. action: export_csv|import_csv|export_geojson|export_original_geojson|source_info.',

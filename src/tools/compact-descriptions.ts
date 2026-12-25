@@ -124,7 +124,7 @@ SHAPE TYPES: ${DIAGRAM_SHAPES}.`,
   // -------------------------------------------------------------------------
   // connect
   // -------------------------------------------------------------------------
-  pinepaper_connect: `Draw a connector/arrow between two diagram shapes. Routing: orthogonal, direct, curved. Supports labels and animated bolt effect. Use the connectorId the result returns (a requested id may not be honoured). Style: lineColor, lineWidth, lineStyle (strokeColor / strokeWidth accepted).`,
+  pinepaper_connect: `Draw a connector/arrow between two diagram shapes. Routing: orthogonal, direct, curved. Supports labels; flow: true runs dashes toward the target. Use the connectorId the result returns (a requested id may not be honoured). Style: lineColor, lineWidth, lineStyle (strokeColor / strokeWidth accepted).`,
 
   // -------------------------------------------------------------------------
   // auto_layout

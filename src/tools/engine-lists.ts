@@ -22,6 +22,7 @@
  *   js/core/ParticleEmitter.js  sha256: aaccb07d2e9d4723
  *   js/GeneratorRegistry.js  sha256: c72a37c12fed1fee
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
+ *   js/MapSystem.js  sha256: 04c9ae12e8fd86d0
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
  */
 
@@ -135,6 +136,33 @@ export const ENGINE_SHAPES: ReadonlyArray<{ readonly id: string; readonly module
   { id: 'quote-bubble', module: 'comment' },
   { id: 'callout-box', module: 'comment' },
 ];
+
+/** 23 map projections: the keys of MapSystem.js's projections table. */
+export const ENGINE_MAP_PROJECTIONS = [
+  'mercator',
+  'equirectangular',
+  'orthographic',
+  'naturalEarth',
+  'equalEarth',
+  'azimuthalEqualArea',
+  'azimuthalEquidistant',
+  'stereographic',
+  'gnomonic',
+  'transverseMercator',
+  'robinson',
+  'winkelTripel',
+  'mollweide',
+  'hammer',
+  'sinusoidal',
+  'aitoff',
+  'kavrayskiy',
+  'fahey',
+  'albers',
+  'albersUsa',
+  'conicEqualArea',
+  'conicEquidistant',
+  'conicConformal',
+] as const;
 
 /** 29 built-in instruments (SoundPresets.js INSTRUMENT_NAMES). A starting set: define_instrument adds to the same live table. */
 export const ENGINE_INSTRUMENTS = [

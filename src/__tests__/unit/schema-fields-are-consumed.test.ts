@@ -123,9 +123,8 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   StickInputSchema: ['trouser', 'withHair', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
   // The spec goes to the engine whole, and its instance painter reads this one.
   InstancesInputSchema: ['colorMode'],
-  WorldTourInputSchema: ['dwell', 'highlightColors', 'showLabels', 'labelColor'],
+  WorldTourInputSchema: ['highlightColors'],
   GlobeEnableInputSchema: ['momentum', 'showOcean'],
-  TourItemInputSchema: ['dwell'],
   // The cloud's craft tools: read inside the vendored generators, which this
   // walk skips. craft-tools.test.ts changes each one and checks the code moves.
   DrawWeaveInputSchema: ['bundleGap', 'bundleSize', 'chevronWidth', 'floatRatio', 'slubJitter', 'threadThickness', 'twillVariant'],

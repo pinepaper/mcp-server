@@ -18,7 +18,7 @@ const allowStaleBuildField = z.boolean().optional().describe('Export even if the
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
 import { geometryProblems } from './geometry-check.js';
 import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
-import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES } from '../tools/engine-lists.js';
+import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
 
 // =============================================================================
 // COMMON SCHEMAS
@@ -2043,28 +2043,7 @@ export type CreateSceneInput = z.infer<typeof CreateSceneInputSchema>;
 /**
  * Diagram shape types - available shapes for flowcharts, UML, network diagrams
  */
-export const DiagramShapeTypeSchema = z.enum([
-  // Flowchart shapes
-  'process',
-  'decision',
-  'terminal',
-  'data',
-  'document',
-  'database',
-  'preparation',
-  // UML shapes
-  'uml-class',
-  'uml-usecase',
-  'uml-actor',
-  // Network shapes
-  'cloud',
-  'server',
-  // Basic shapes
-  'rectangle',
-  'circle',
-  'triangle',
-  'star',
-]).describe('Type of diagram shape');
+export const DiagramShapeTypeSchema = z.enum(ENGINE_SHAPES.map((x) => x.id) as [string, ...string[]]).describe('Type of diagram shape');
 
 export type DiagramShapeType = z.infer<typeof DiagramShapeTypeSchema>;
 
@@ -2123,6 +2102,9 @@ export const PortPositionSchema = z.enum([
 ]).describe('Port position on item');
 
 export type PortPosition = z.infer<typeof PortPositionSchema>;
+
+/** A port to connect to: a position, or one of the ports add_ports sets along a path (path_0, path_1, ...). */
+export const PortNameSchema = z.union([PortPositionSchema, z.string().regex(/^path_\d+$/, 'top, bottom, left, right, a corner such as top-left, center, start, end, or path_0, path_1, ...')]);
 
 /**
  * Port types for connection direction control
@@ -2229,8 +2211,9 @@ export const ConnectInputSchema = z.preprocess((v) => {
   tailStyle: ArrowHeadStyleSchema.optional().default('none'),
   label: z.string().optional().describe('Label text on connector'),
   curvature: z.number().min(0.1).max(1.0).optional().default(0.5).describe('Curve intensity for curved routing'),
-  boltEnabled: z.boolean().optional().default(true).describe('Enable animated bolt effect'),
-  boltColor: z.string().optional().default('#fbbf24').describe('Bolt animation color'),
+  flow: z.boolean().optional().describe('The line runs as moving dashes toward the target'),
+  boltEnabled: z.boolean().optional().describe('Older name of flow'),
+  boltColor: z.string().optional().describe('Draws nothing; named in the reply'),
 }));
 
 export type ConnectInput = z.infer<typeof ConnectInputSchema>;
@@ -2241,9 +2224,9 @@ export type ConnectInput = z.infer<typeof ConnectInputSchema>;
 export const ConnectPortsInputSchema = z.object({
   id: z.string().optional().describe('Requested connector id. The studio may not honour it (the result says idHonoured): always use the connectorId the result returns for update/remove.'),
   sourceItemId: z.string().describe('Registry ID of source item'),
-  sourcePort: PortPositionSchema.describe('Port position on source'),
+  sourcePort: PortNameSchema.describe('Port position on source'),
   targetItemId: z.string().describe('Registry ID of target item'),
-  targetPort: PortPositionSchema.describe('Port position on target'),
+  targetPort: PortNameSchema.describe('Port position on target'),
   config: z.object({
     routing: ConnectorRoutingSchema.optional(),
     lineColor: z.string().optional(),
@@ -2253,6 +2236,7 @@ export const ConnectPortsInputSchema = z.object({
     tailStyle: ArrowHeadStyleSchema.optional(),
     label: z.string().optional(),
     curvature: z.number().min(0.1).max(1.0).optional(),
+    flow: z.boolean().optional(),
     boltEnabled: z.boolean().optional(),
     boltColor: z.string().optional(),
   }).optional(),
@@ -2290,8 +2274,8 @@ export const AutoLayoutInputSchema = z.object({
   itemIds: z.array(z.string()).optional().describe('Items to include (default: all items with ports)'),
   options: z.object({
     direction: LayoutDirectionSchema.optional().default('TB'),
-    levelSpacing: z.number().optional().default(100),
-    nodeSpacing: z.number().optional().default(80),
+    levelSpacing: z.number().optional(),
+    nodeSpacing: z.number().optional(),
     iterations: z.number().optional().default(100),
     attraction: z.number().optional().default(0.01),
     repulsion: z.number().optional().default(1000),
@@ -2300,8 +2284,8 @@ export const AutoLayoutInputSchema = z.object({
     cellHeight: z.number().optional().default(100),
     centerX: z.number().optional(),
     centerY: z.number().optional(),
-    startRadius: z.number().optional().default(100),
-    radiusStep: z.number().optional().default(80),
+    startRadius: z.number().optional(),
+    radiusStep: z.number().optional(),
     animate: z.boolean().optional().default(true),
     animationDuration: z.number().optional().default(300),
   }).optional(),
@@ -2313,7 +2297,7 @@ export type AutoLayoutInput = z.infer<typeof AutoLayoutInputSchema>;
  * Get diagram shapes input
  */
 export const GetDiagramShapesInputSchema = z.object({
-  category: z.enum(['flowchart', 'uml', 'network', 'basic']).optional().describe('Filter by category'),
+  category: z.enum(['flowchart', 'uml', 'network', 'basic', 'comment']).optional().describe('Filter by category'),
 });
 
 export type GetDiagramShapesInput = z.infer<typeof GetDiagramShapesInputSchema>;
@@ -3589,9 +3573,7 @@ export const MapIdSchema = z.enum(['world', 'worldHighRes', 'usa']).describe('Av
 
 export type MapId = z.infer<typeof MapIdSchema>;
 
-export const MapProjectionSchema = z.enum([
-  'mercator', 'equalEarth', 'naturalEarth', 'orthographic', 'albers', 'stereographic',
-]).describe('Map projection types');
+export const MapProjectionSchema = z.enum(ENGINE_MAP_PROJECTIONS).describe('Map projection types');
 
 export type MapProjection = z.infer<typeof MapProjectionSchema>;
 
@@ -3658,7 +3640,7 @@ export const UnhighlightRegionsInputSchema = z.object({
   regionIds: z.union([
     z.array(z.string()),
     z.literal('all'),
-  ]).describe('Region IDs to unhighlight, or "all"'),
+  ]).optional().describe('Region IDs to unhighlight; "all", or left out, clears every one'),
 }).describe('Unhighlight regions input');
 
 export type UnhighlightRegionsInput = z.infer<typeof UnhighlightRegionsInputSchema>;
@@ -3695,6 +3677,7 @@ export const AddMapLabelsInputSchema = z.object({
     fontSize: z.number().optional().describe('Label font size'),
     fontColor: z.string().optional().describe('Label text color'),
     labelType: LabelTypeSchema.optional().describe('Type of label content'),
+    formatter: z.string().optional().describe('What each label says: a text with {name}, {code} or {value} in it'),
     backgroundColor: z.string().optional().describe('Label background color'),
   }).optional().describe('Label options'),
 }).describe('Add map labels input');
@@ -3730,7 +3713,7 @@ export const ImportCustomMapInputSchema = z.object({
     fillColor: z.string().optional().describe('Default fill color'),
     strokeColor: z.string().optional().describe('Default stroke color'),
     strokeWidth: z.number().optional().describe('Default stroke width'),
-  }).optional().describe('Import options'),
+  }).passthrough().optional().describe('Import options: these, and any other the load action takes'),
 }).describe('Import custom map input');
 
 export type ImportCustomMapInput = z.infer<typeof ImportCustomMapInputSchema>;
@@ -3801,6 +3784,7 @@ export const ExportMapRegionCSVInputSchema = z.object({
   includeHighlighted: z.boolean().optional().default(true).describe('Include highlight status column'),
   includeSelected: z.boolean().optional().default(true).describe('Include selection status column'),
   includeColors: z.boolean().optional().default(true).describe('Include fill/stroke color columns'),
+  onlyColoured: z.boolean().optional().describe('Only the regions that have a colour of their own'),
   download: z.boolean().optional().default(false).describe('Auto-download the CSV file'),
   filename: z.string().optional().default('map-regions.csv').describe('Filename for download'),
 }).describe('Export map region CSV input');
@@ -3864,6 +3848,7 @@ export type GlobeSpinInput = z.infer<typeof GlobeSpinInputSchema>;
 export const WorldTourInputSchema = z.object({
   regions: z.array(z.string()).optional().describe('Region IDs to visit in order'),
   coords: z.array(z.tuple([z.number(), z.number()])).optional().describe('Coordinate stops [lon, lat][] to visit in order'),
+  names: z.array(z.string()).optional().describe('A name for each stop of coords; without one, the country it lies in'),
   dwell: z.number().optional().describe('Seconds to dwell at each stop'),
   travel: z.number().optional().describe('Seconds to travel between stops'),
   tilt: z.number().optional().describe('Camera tilt applied at each stop'),

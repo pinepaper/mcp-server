@@ -3120,8 +3120,9 @@ export const HIDDEN_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   pinepaper_agent_start_job: ['headless'],
   pinepaper_import_svg: ['source'],
   // load takes its options flat as well as under `options`.
-  pinepaper_map: ['quality', 'fillColor', 'strokeColor', 'strokeWidth', 'scale', 'rotate', 'enableHover', 'enableClick', 'hoverFill', 'hoverStroke', 'animate', 'geoJson'],
-  pinepaper_map_regions: ['pulse', 'shape'],
+  pinepaper_map: ['quality', 'scale', 'rotate', 'enableHover', 'enableClick', 'hoverFill', 'hoverStroke', 'animate', 'geoJson'],
+  pinepaper_map_regions: ['pulse'],
+  pinepaper_connect: ['boltEnabled', 'boltColor'],
   pinepaper_query_capabilities: ['query'],
   pinepaper_text_effect: ['startAt', 'hideAfter'],
 };
@@ -3135,6 +3136,7 @@ export const NESTED_HIDDEN: Readonly<Record<string, readonly string[]>> = {
     'operations[].keyframes[].hold',
     'operations[].keyframes[].interpolation',
   ],
+  pinepaper_connect_ports: ['config.boltColor', 'config.boltEnabled'],
   pinepaper_create_item: ['keyframes[].enterDuration', 'keyframes[].hold', 'keyframes[].interpolation'],
   pinepaper_create_scene: ['animations[].startTime'],
   pinepaper_keyframe_animate: ['keyframes[].enterDuration', 'keyframes[].hold', 'keyframes[].interpolation'],

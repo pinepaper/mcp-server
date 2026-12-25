@@ -20,7 +20,7 @@ import { STICK_GAITS, STICK_POSES, STICK_SEQUENCES, STICK_EXPRESSIONS, STICK_PRO
 import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema, GRADIENT_DITHER_DOC } from '../types/schemas.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
-import { ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
+import { ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
 import {
   EffectTypeSchema,
   AgentExportFormatSchema,
@@ -1073,7 +1073,7 @@ Returns the itemId of the imported SVG group, which can be used with pinepaper_a
     annotations: {
       title: 'Import Mermaid Diagram',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
     },
@@ -1093,7 +1093,7 @@ SUPPORTED DIAGRAM TYPES (auto-detected from the first non-blank line):
 
 OPTIONS:
 - autoLayout (default true): run hierarchical/force layout after import. Set false to keep coordinates exactly as parsed.
-- clearExisting (default false): remove existing canvas items first. Default is additive — diagram is appended.
+- clearExisting (default false): empty the page first (its colour stays). Default is additive — diagram is appended.
 
 EXAMPLE (flowchart):
 {
@@ -6699,29 +6699,28 @@ USE WHEN:
 SHAPE TYPES:
 
 Flowchart shapes:
-- process: Rectangle for process steps (default: 120x60)
-- decision: Diamond for yes/no decisions (default: 100x100)
-- terminal: Rounded rectangle for start/end (default: 120x40)
-- data: Parallelogram for data I/O (default: 120x60)
-- document: Wavy-bottom rectangle for documents (default: 100x80)
-- database: Cylinder for database/storage (default: 80x100)
-- preparation: Hexagon for preparation steps (default: 120x60)
+- process: Rectangle for process steps
+- decision: Diamond for yes/no decisions
+- terminal: Rounded rectangle for start/end
+- data: Parallelogram for data I/O
+- document: Wavy-bottom rectangle for documents
+- database: Cylinder for database/storage
+- preparation: Hexagon for preparation steps
 
 UML shapes:
-- uml-class: Class box with name/attributes/methods sections (default: 150x120)
-- uml-usecase: Ellipse for use case (default: 140x80)
-- uml-actor: Stick figure for actor (default: 60x100)
+- uml-class: Class box with name/attributes/methods sections
+- uml-usecase: Ellipse for use case
+- uml-actor: Stick figure for actor
 
 Network shapes:
-- cloud: Cloud shape for cloud services (default: 140x90)
-- server: Server rack shape (default: 80x100)
+- cloud: Cloud shape for cloud services
+- server: Server rack shape
 
-Basic shapes (same as pinepaper_create_item but diagram-optimized):
-- rectangle, circle, triangle, star
+Basic shapes and speech bubbles: every other name in shapeType (pinepaper_get_diagram_shapes gives sizes)
 
 All shapes:
 - Have connection ports for connectors
-- Support labels inside the shape
+- Support labels inside the shape (below a stick figure and a server)
 - Can be connected using pinepaper_connect or pinepaper_connect_ports
 
 EXAMPLES:
@@ -6738,7 +6737,7 @@ Use pinepaper_auto_layout to automatically arrange shapes in a clean layout.`,
       properties: {
         shapeType: {
           type: 'string',
-          enum: ['process', 'decision', 'terminal', 'data', 'document', 'database', 'preparation', 'uml-class', 'uml-usecase', 'uml-actor', 'cloud', 'server', 'rectangle', 'circle', 'triangle', 'star'],
+          enum: ENGINE_SHAPES.map((x) => x.id),
           description: 'Type of diagram shape to create',
         },
         position: {
@@ -6751,15 +6750,15 @@ Use pinepaper_auto_layout to automatically arrange shapes in a clean layout.`,
         },
         width: {
           type: 'number',
-          description: 'Shape width in pixels (uses type-specific default if not specified)',
+          description: 'Shape width in pixels. Without a size the kind keeps its own, and grows with its words',
         },
         height: {
           type: 'number',
-          description: 'Shape height in pixels (uses type-specific default if not specified)',
+          description: 'Shape height in pixels',
         },
         label: {
           type: 'string',
-          description: 'Text label inside the shape',
+          description: 'Words of the shape: set as large as the box allows, over several lines if need be',
         },
         style: {
           type: 'object',
@@ -6795,7 +6794,7 @@ USE WHEN:
 CONNECTOR FEATURES:
 - Automatic port selection (finds nearest ports)
 - Smart routing to avoid overlapping shapes
-- Animated "bolt" effect for data flow visualization
+- flow: the line runs as moving dashes toward the target
 - Arrow heads on either or both ends
 - Labels on connectors
 
@@ -6818,9 +6817,8 @@ LINE STYLES:
 - dashed: Dashed line (for optional relationships)
 - dotted: Dotted line (for dependencies)
 
-ANIMATED BOLT:
-Enable boltEnabled: true to show an animated particle traveling along the connector.
-Useful for showing data flow, process direction, or network traffic.
+FLOW:
+flow: true turns the line into dashes that run toward the target, in the studio and in a film.
 
 EXAMPLES:
 - Simple arrow: {sourceItemId: "shape_1", targetItemId: "shape_2"}
@@ -6883,13 +6881,9 @@ RETURNS:
           type: 'number',
           description: 'Curve intensity for curved routing (0.1-1.0, default: 0.5)',
         },
-        boltEnabled: {
+        flow: {
           type: 'boolean',
-          description: 'Enable animated bolt effect (default: true)',
-        },
-        boltColor: {
-          type: 'string',
-          description: 'Bolt animation color (default: #fbbf24)',
+          description: 'The line runs as moving dashes toward the target (default: false)',
         },
       },
       required: ['sourceItemId', 'targetItemId'],
@@ -6922,6 +6916,7 @@ Standard positions:
 Line/path specific:
 - start: Beginning of path
 - end: End of path
+- path_0, path_1, ...: the ports pinepaper_add_ports sets along a path
 
 EXAMPLES:
 - Top to bottom: {sourceItemId: "a", sourcePort: "bottom", targetItemId: "b", targetPort: "top"}
@@ -6929,7 +6924,7 @@ EXAMPLES:
 - Corner connection: {sourceItemId: "a", sourcePort: "bottom-right", targetItemId: "b", targetPort: "top-left"}
 
 CONFIG OPTIONS:
-Same as pinepaper_connect: routing, lineColor, lineWidth, lineStyle, headStyle, tailStyle, label, curvature, boltEnabled, boltColor`,
+Same as pinepaper_connect: routing, lineColor, lineWidth, lineStyle, headStyle, tailStyle, label, curvature, flow`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -6943,8 +6938,7 @@ Same as pinepaper_connect: routing, lineColor, lineWidth, lineStyle, headStyle, 
         },
         sourcePort: {
           type: 'string',
-          enum: ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'center', 'start', 'end'],
-          description: 'Port position on source item',
+          description: 'Port on the source item: top, bottom, left, right, top-left, top-right, bottom-left, bottom-right, center, start, end, or path_0, path_1, ...',
         },
         targetItemId: {
           type: 'string',
@@ -6952,8 +6946,7 @@ Same as pinepaper_connect: routing, lineColor, lineWidth, lineStyle, headStyle, 
         },
         targetPort: {
           type: 'string',
-          enum: ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'center', 'start', 'end'],
-          description: 'Port position on target item',
+          description: 'Port on the target item: top, bottom, left, right, top-left, top-right, bottom-left, bottom-right, center, start, end, or path_0, path_1, ...',
         },
         config: {
           type: 'object',
@@ -6966,8 +6959,7 @@ Same as pinepaper_connect: routing, lineColor, lineWidth, lineStyle, headStyle, 
             tailStyle: { type: 'string', enum: ['classic', 'stealth', 'sharp', 'open', 'diamond', 'circle', 'none'] },
             label: { type: 'string' },
             curvature: { type: 'number' },
-            boltEnabled: { type: 'boolean' },
-            boltColor: { type: 'string' },
+            flow: { type: 'boolean' },
           },
           description: 'Connector configuration options',
         },
@@ -6994,8 +6986,8 @@ USE WHEN:
 
 PORT TYPES:
 - standard: Standard 4 ports (top, bottom, left, right)
-- line: 2 ports (start, end) for line-like items
-- path: N ports distributed along a path
+- line: 2 ports (start, end) for a line or an open path
+- path: count ports (default 4) spread along an outline: path_0, path_1, ...
 - custom: User-defined port positions
 
 CUSTOM PORTS:
@@ -7080,12 +7072,12 @@ force-directed:
 tree:
 - Best for: hierarchies, file systems, family trees
 - Similar to hierarchical but optimized for tree structures
-- Options: direction, levelSpacing, nodeSpacing
+- Options: direction, levelSpacing, nodeSpacing (the gaps between the boxes)
 
 radial:
 - Best for: mind maps, hub-and-spoke diagrams
-- Places items in concentric circles around a center
-- Options: centerX, centerY, startRadius, radiusStep
+- Places items in rings around a center, as wide as the page lets them
+- Options: centerX, centerY, startRadius, radiusStep (then the rings are circles of that size)
 
 grid:
 - Best for: equal-importance items, component libraries
@@ -7102,8 +7094,8 @@ EXAMPLES:
 - Mind map: {layoutType: "radial", options: {centerX: 400, centerY: 300}}
 - Grid of icons: {layoutType: "grid", options: {columns: 4, cellWidth: 120}}
 
-PARTIAL LAYOUT:
-Pass itemIds array to only layout specific items, leaving others in place. They are CANVAS ids (item_N) — after pinepaper_import_mermaid, use its nodeItemIds, not the mermaid ids (A, B…), which lay out nothing.`,
+WHAT IS LAID OUT:
+Without itemIds: the diagram shapes and whatever a connector joins; a title or a picture stays where it is. On a page without a diagram, every item. With itemIds only those, by id or name. They are CANVAS ids (item_N) — after pinepaper_import_mermaid, use its nodeItemIds, not the mermaid ids (A, B…), which lay out nothing.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -7127,11 +7119,11 @@ Pass itemIds array to only layout specific items, leaving others in place. They 
             },
             levelSpacing: {
               type: 'number',
-              description: 'Vertical spacing between levels (default: 100)',
+              description: 'Spacing between levels',
             },
             nodeSpacing: {
               type: 'number',
-              description: 'Horizontal spacing between nodes (default: 80)',
+              description: 'Spacing between the nodes of a level',
             },
             iterations: {
               type: 'number',
@@ -7167,11 +7159,11 @@ Pass itemIds array to only layout specific items, leaving others in place. They 
             },
             startRadius: {
               type: 'number',
-              description: 'Starting radius for radial layout (default: 100)',
+              description: 'Radius of the first ring, for radial layout',
             },
             radiusStep: {
               type: 'number',
-              description: 'Radius increment per level for radial layout (default: 80)',
+              description: 'Distance from ring to ring, for radial layout',
             },
             animate: {
               type: 'boolean',
@@ -7209,21 +7201,21 @@ CATEGORIES:
 - flowchart: process, decision, terminal, data, document, database, preparation
 - uml: uml-class, uml-usecase, uml-actor
 - network: cloud, server
-- basic: rectangle, circle, triangle, star
+- basic: rectangle, circle, triangle, star, hexagon, heart, arrow and more
+- comment: speech bubbles
 
 RETURNS:
 Array of shape definitions including:
-- name: Shape identifier
-- category: Category it belongs to
-- defaultWidth, defaultHeight: Default dimensions
-- defaultStyle: Default colors and stroke
-- description: What the shape represents`,
+- id: What to pass as shapeType
+- name, category, description
+- defaultSize: { width, height } when none is given
+- defaultStyle: Default colors and stroke`,
     inputSchema: {
       type: 'object',
       properties: {
         category: {
           type: 'string',
-          enum: ['flowchart', 'uml', 'network', 'basic'],
+          enum: ['flowchart', 'uml', 'network', 'basic', 'comment'],
           description: 'Filter by category (optional - returns all if not specified)',
         },
       },
@@ -7363,7 +7355,7 @@ EXAMPLES:
         },
         shapeType: {
           type: 'string',
-          enum: ['process', 'decision', 'terminal', 'data', 'document', 'database', 'preparation', 'uml-class', 'uml-usecase', 'uml-actor', 'cloud', 'server', 'rectangle', 'circle', 'triangle', 'star'],
+          enum: ENGINE_SHAPES.map((x) => x.id),
           description: 'Shape type for shape mode',
         },
       },
@@ -7388,10 +7380,10 @@ EXAMPLES:
     description: `Load a map and import/export its config. Call action: "load" first.
 
 ACTIONS:
-- load           — { mapId: "usa"|"world"|"worldHighRes"|<custom>, projection?, center?: [lon, lat], options? } — center is the projection's centre; options.scale is the d3 projection scale, UNIT-LESS (hundreds: about 600 fills India on a 1080-tall canvas). center alone does not zoom. options.fitBounds: [[west, south], [east, north]] in degrees fills the canvas with that area (mercator, naturalEarth, equalEarth)
+- load           — { mapId: "usa"|"world"|"worldHighRes", projection?, center?: [lon, lat], options? } — options.fitBounds: [[west, south], [east, north]] in degrees fills the page with that area (mercator, naturalEarth, equalEarth): the sure way to show one country. Or center with options.scale, which puts that place in the middle; scale is the projection's own, unit-less number (about 1300 for India, 4000 for Texas on a 1080-tall page). center alone turns the whole world to face that longitude. "usa" whole is drawn with Alaska and Hawaii as insets (albersUsa)
 - pan, zoom      — REFUSED: the map has no view transform, and a camera move would change only the studio view, which a canvas export ignores. For a moving frame, keyframe a camera animation and export with framing:"camera"
 - export_config  — {}
-- import_custom  — { url? | geoJson? (geojson accepted), options?: { projection?, fillColor? } }
+- import_custom  — { geojson | url, projection?, fillColor?, strokeColor?, strokeWidth?, options? (as for load) } — the studio page may not read most addresses: pass the contents as geojson
 
 For region styling/selection use pinepaper_map_regions; for animations use pinepaper_map_animation; for CSV/GeoJSON/source-info use pinepaper_map_data.`,
     inputSchema: {
@@ -7399,7 +7391,10 @@ For region styling/selection use pinepaper_map_regions; for animations use pinep
       properties: {
         action: { type: 'string', enum: ['load', 'pan', 'zoom', 'export_config', 'import_custom'], description: 'Map action' },
         mapId: { type: 'string', description: 'Map identifier (load)' },
-        projection: { type: 'string', description: 'Projection (load / import_custom)' },
+        projection: { type: 'string', enum: [...ENGINE_MAP_PROJECTIONS], description: 'Projection (load / import_custom)' },
+        fillColor: { type: 'string', description: 'Colour of the land' },
+        strokeColor: { type: 'string', description: 'Colour of the borders' },
+        strokeWidth: { type: 'number', description: 'Width of the borders' },
         center: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'load: [lon, lat] the projection centres on' },
         options: { type: 'object', description: 'Map options (load)', additionalProperties: true },
         lat: { type: 'number', description: 'Latitude (pan)' },
@@ -7427,8 +7422,8 @@ ACTIONS:
 - highlight        — { regionIds: string[], color?, opacity? }   opacity 0..1 tints over the land: pre-blended over the region's land fill, drawn opaque
 - unhighlight      — { regionIds?: string[] }              omit to clear all
 - apply_colors     — { data: Record<regionId, value>, options? }   choropleth coloring
-- add_marker       — { lat, lon, label?, color?, size? }
-- add_labels       — { regions?: string[], style?, formatter? }
+- add_marker       — { lat, lon, label?, color?, size?, shape?: circle|pin|star }   a pin's tip is the place
+- add_labels       — { regions?: string[], style?: { fontSize, color, backgroundColor }, formatter? }   without regions every one that has room gets its name; formatter is a text with {name}, {code} or {value}, e.g. "{name}: {value}"
 - get_at_point     — { x, y }                              region id + name at canvas coords, and its (lon, lat)
 - select           — { regionIds: string[] }
 - deselect         — { regionIds?: string[] }              omit to deselect all
@@ -7448,6 +7443,7 @@ highlight and apply_colors return the regions they coloured, by id, and name any
         lon: { type: 'number' },
         label: { type: 'string' },
         size: { type: 'number' },
+        shape: { type: 'string', enum: ['circle', 'pin', 'star'] },
         regions: { type: 'array', items: { type: 'string' } },
         style: { type: 'object', additionalProperties: true },
         formatter: { type: 'string' },
@@ -7471,13 +7467,14 @@ highlight and apply_colors return the regions they coloured, by id, and name any
 ACTIONS:
 - animate_regions  — { regions: { [regionId]: [{ time, fillColor (or color), opacity?, easing? }, …at least 2] }, duration?, loop? }
 - animate_wave     — { colors: [at least 2], waveDirection? (horizontal | vertical | radial), waveSpeed?, duration?, loop? } — the wave runs across ALL regions
-- stop             — { regionIds?: string[] }
+- stop             — { regionIds?: string[], resetColors? }   without regionIds all of them stop
 - get_animated     — {}`,
     inputSchema: {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['animate_regions', 'animate_wave', 'stop', 'get_animated'], description: 'Animation action' },
-        regions: { description: 'animate_regions: an object of keyframes per region id. stop: an array of region ids to stop (omit for all).' },
+        regions: { description: 'animate_regions: an object of keyframes per region id.' },
+        regionIds: { type: 'array', items: { type: 'string' }, description: 'stop: the regions to stop (omit for all).' },
         resetColors: { type: 'boolean', description: 'stop: reset regions to their default colours (default true).' },
         colors: { type: 'array', items: { type: 'string' }, description: 'animate_wave: colours the wave cycles through (at least 2).' },
         waveDirection: { type: 'string', enum: ['horizontal', 'vertical', 'radial'] },
@@ -7500,7 +7497,7 @@ ACTIONS:
     description: `CSV / GeoJSON import-export and source-info introspection.
 
 ACTIONS:
-- export_csv               — { includeColors?, includeHighlighted?, includeSelected?, download?, filename? } — one row per region of the loaded map
+- export_csv               — { onlyColoured?, includeColors?, includeHighlighted?, includeSelected?, download?, filename? } — one row per region of the loaded map (id, name, highlighted, selected, colours, value), or only those that have a colour
 - import_csv               — { csv (or csvText): string, applyColors?, applyHighlight?, applySelection? } — the CSV export_csv writes (one row per region id)
 - export_geojson           — { includeStyles?, includeMetadata?, selectedOnly?, download?, filename? }
 - export_original_geojson  — { download?, filename? }   source GeoJSON before styling
@@ -7514,6 +7511,7 @@ ACTIONS:
         applyColors: { type: 'boolean' },
         applyHighlight: { type: 'boolean' },
         applySelection: { type: 'boolean' },
+        onlyColoured: { type: 'boolean' },
         includeColors: { type: 'boolean' },
         includeHighlighted: { type: 'boolean' },
         includeSelected: { type: 'boolean' },
@@ -7542,10 +7540,10 @@ ACTIONS:
 - disable     — {}                                                           leave globe mode: stops spin, drag and rotation (reload the map for a flat projection)
 - rotate_to   — { lon, lat, duration? }                                       versor-slerp the globe to face a coordinate
 - spin        — { speed?, axis?: "longitude"|"latitude", duration? }          continuous auto-rotation
-- world_tour  — { regions?: string[] | coords?: [lon,lat][], dwell?, travel?, tilt?, loop?, easing?, highlightColors?: string[], showLabels?, labelColor? }   the headline: the globe swings to each stop, highlighting it (requires regions OR coords)
+- world_tour  — { regions?: string[] | coords?: [lon,lat][] with names?: string[], dwell?, travel?, tilt?, loop?, easing?, highlightColors?: string[], showLabels?, labelColor? }   the globe swings to each stop, colours the country and writes its name above (requires regions OR coords); the reply says how many seconds one round takes
 - stop_tour   — { id? }                                                       omit id to stop all tours
 - pin_item    — { itemId, lon, lat, hideOnFarSide? }                          pin a canvas item to the globe surface
-- tour_item   — { itemId, regions?: string[] | coords?: [lon,lat][], dwell?, travel?, loop?, orient? }   move a canvas item along the globe (requires regions OR coords)`,
+- tour_item   — { itemId, regions?: string[] | coords?: [lon,lat][], dwell?, travel?, loop?, orient? }   move a canvas item along the globe (requires regions OR coords); orient turns it so that its right side leads: draw it pointing right`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -7560,6 +7558,7 @@ ACTIONS:
         axis: { type: 'string', enum: ['longitude', 'latitude'], description: 'Spin axis (spin)' },
         regions: { type: 'array', items: { type: 'string' }, description: 'Region IDs to visit (world_tour, tour_item)' },
         coords: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'Coordinate stops [lon,lat][] (world_tour, tour_item)' },
+        names: { type: 'array', items: { type: 'string' }, description: 'A name for each stop of coords (world_tour); without one, its country' },
         dwell: { type: 'number', description: 'Seconds dwelling at each stop' },
         travel: { type: 'number', description: 'Seconds travelling between stops' },
         tilt: { type: 'number', description: 'Camera tilt per stop (world_tour)' },
@@ -7571,7 +7570,7 @@ ACTIONS:
         id: { type: 'string', description: 'Tour id to stop (stop_tour)' },
         itemId: { type: 'string', description: 'Canvas item id (pin_item, tour_item)' },
         hideOnFarSide: { type: 'boolean', description: 'Hide item on far side of globe (pin_item)' },
-        orient: { type: 'boolean', description: 'Orient item along travel direction (tour_item)' },
+        orient: { type: 'boolean', description: 'Turn the item so that its right side leads (tour_item)' },
       },
       required: ['action'],
     },
@@ -10560,16 +10559,18 @@ VERBOSITY:
 
 ACTIONS:
 - create: Create a chart. Params: chartType, data (array of objects), options
-- update: Update chart data. Params: chartId, data, options
-- reconfigure: Change chart styling. Params: chartId, options
+- update: New rows, and options if you like. Params: chartId, data, options. Size and place stay as made
+- reconfigure: Change options, keep the rows. Params: chartId, options
 - remove: Delete a chart. Params: chartId
 
 CHART TYPES: bar, line, scatter, area
 
-DATA FORMAT: Array of objects, e.g. [{category: "A", value: 10}, {category: "B", value: 20}]
+DATA FORMAT: Array of objects, e.g. [{category: "A", value: 10}, {category: "B", value: 20}]. Every row needs a plain number; a row without one is refused by name, not drawn as zero. A loss goes below a zero line. Names (months, teams) stand in the order of the rows; numbers for x (years) at their true distance.
 
 OPTIONS (vary by chart type):
-- Common: title, width, height, x, y, colors, animation, axisColor, labelColor, labelFontSize
+- Common: title, width, height, x, y, colors, axisColor, labelColor, labelFontSize, bgColor, showValues (false leaves out the figures at the marks)
+- animation: { type, duration } plays once: bars grow; line and area 'progressive' (draws itself) or 'wave'; scatter 'entrance' or 'pulse'
+  Without width and height a chart fills 80% of the page's width and up to 65% of its height.
   x / y are the chart's CENTRE (measured: x 1000, y 300 at 800x600 reads back as bounds [600, -25, 800, 625]) — pass the centre of the rect you want it in, not its top-left.
 - Bar: barWidth, barGap, xLabel, yLabel
     orient: 'horizontal' flips bars to grow rightward from a left Y-axis — best for long category names

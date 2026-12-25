@@ -78,9 +78,9 @@ async function dispatchMap(args: Record<string, unknown>, options: HandlerOption
     case 'import_custom': {
       // The docs said `geojson`; the schema wanted `geoJson`, so the documented
       // call failed "Either url or geoJson" (gate D3, 1.6.19). Both work.
-      const input = ImportCustomMapInputSchema.parse(
-        args.geoJson === undefined && args.geojson !== undefined ? { ...args, geoJson: args.geojson } : args,
-      );
+      // The projection and the colours stand beside the source as well as in options.
+      const top = Object.fromEntries(['projection', 'fillColor', 'strokeColor', 'strokeWidth', 'center', 'scale'].filter((k) => args[k] !== undefined).map((k) => [k, args[k]]));
+      const input = ImportCustomMapInputSchema.parse({ ...args, geoJson: args.geoJson ?? args.geojson, options: { ...top, ...((args.options as Record<string, unknown>) ?? {}) } });
       const code = codeGenerator.generateImportCustomMap(input);
       return executeOrGenerate(code, input.url ? 'Imports custom map from URL' : 'Imports custom GeoJSON map', options, 'pinepaper_map');
     }
@@ -131,7 +131,9 @@ async function dispatchMapRegions(args: Record<string, unknown>, options: Handle
       return executeOrGenerate(code, `Adds marker at [${input.lat}, ${input.lon}]${input.label ? `: ${input.label}` : ''}`, options, 'pinepaper_map_regions');
     }
     case 'add_labels': {
-      const input = AddMapLabelsInputSchema.parse(args);
+      // The look of the labels comes as style or options, or beside the regions, and the size and colour go by several names.
+      const look: Record<string, unknown> = { ...args, ...((args.options as Record<string, unknown>) ?? {}), ...((args.style as Record<string, unknown>) ?? {}) };
+      const input = AddMapLabelsInputSchema.parse({ regions: args.regions ?? args.regionIds, options: { ...look, fontSize: look.fontSize ?? look.size, fontColor: look.fontColor ?? look.color ?? look.fillColor } });
       const code = codeGenerator.generateAddMapLabels(input);
       return executeOrGenerate(code, 'Adds labels to map regions', options, 'pinepaper_map_regions');
     }
@@ -187,7 +189,8 @@ async function dispatchMapAnimation(args: Record<string, unknown>, options: Hand
       return executeOrGenerate(code, `Creates ${input.waveDirection || 'horizontal'} wave animation`, options, 'pinepaper_map_animation');
     }
     case 'stop': {
-      const input = StopMapAnimationsInputSchema.parse(args);
+      // The other map tools call the list regionIds.
+      const input = StopMapAnimationsInputSchema.parse({ ...args, regions: args.regions ?? args.regionIds });
       const code = codeGenerator.generateStopMapAnimations(input);
       return executeOrGenerate(code, 'Stops map region animations', options, 'pinepaper_map_animation');
     }
