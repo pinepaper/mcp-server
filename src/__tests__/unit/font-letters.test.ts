@@ -3,7 +3,7 @@
  * the path itself. Before this, create_glyph failed with "opentype.js is not loaded yet" and cleanup_path answered success
  * having been handed an id.
  */
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect } from 'bun:test';
 import { handleToolCall } from '../../tools/handlers.js';
 
 function studio() {
@@ -33,7 +33,7 @@ function studio() {
     const r = await handleToolCall('pinepaper_font', args, { executeInBrowser: true, browserController: controller as never, executionMode: 'puppeteer' });
     return { error: !!r.isError, text: r.content.map((c) => ('text' in c ? c.text : '')).join('\n') };
   };
-  return { seen, item, call };
+  return { seen, item, call, fonts: app.fontStudio };
 }
 
 describe('pinepaper_font, making letters', () => {
@@ -66,8 +66,29 @@ describe('pinepaper_font, making letters', () => {
     expect(s.seen).toContainEqual(['tidy', { smooth: false }]);
   });
 
-  it('strokes that cross are left alone: the studio would take one for a hole and cut a gap', async () => {
+  // The studio is asked with a plus sign of two bars: joined it covers 500, with one bar cut out of the other 200.
+  const askedWithAPlus = (s: ReturnType<typeof studio>, covers: number) => {
+    const own = s.fonts.removeOverlap.bind(s.fonts);
+    s.fonts.removeOverlap = ((p: { plus?: boolean }) => (p.plus ? { area: covers, remove() {} } : own())) as never;
+    (globalThis as Record<string, unknown>).paper = {
+      Path: Object.assign(function Path() {}, { Rectangle: class { constructor(public at: number[]) {} } }),
+      CompoundPath: class { plus = true; remove() {} },
+    };
+  };
+  afterEach(() => { delete (globalThis as Record<string, unknown>).paper; });
+
+  it('strokes that cross are joined by a studio that can', async () => {
     const s = studio();
+    askedWithAPlus(s, 500);
+    const part = (area: number) => ({ area, bounds: { center: 0 }, contains: () => true, getIntersections: () => [1] });
+    Object.assign(s.item, { children: [part(9), part(5)] });
+    expect((await s.call({ action: 'remove_overlap', pathId: 'letter' })).error).toBe(false);
+    expect(s.item.pathData).toBe('M0 0L1 1');
+  });
+
+  it('strokes that cross are left alone by a studio that would take one for a hole and cut a gap', async () => {
+    const s = studio();
+    askedWithAPlus(s, 200);
     const part = (area: number, crosses: boolean) => ({ area, bounds: { center: 0 }, contains: () => true, getIntersections: () => (crosses ? [1] : []) });
     Object.assign(s.item, { children: [part(9, true), part(5, true)] });
     const r = await s.call({ action: 'remove_overlap', pathId: 'letter' });

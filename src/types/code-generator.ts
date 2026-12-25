@@ -19093,6 +19093,13 @@ ${guard}
   if (__caps) __notes.push('This style writes in capitals, so the words are not spelled as given. sticker, highlighter, cutout, caption and gradient keep the letters.');
   if (__took.warning) __notes.push(__took.warning);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'style failed' }; }
+  // A style widens its words, and what passes the edge of the page is cut there. A title that moves may be on its way in.
+  const __done = app.itemRegistry && app.itemRegistry.get(r.id), __it = __done && __done.item, __b = __it && __it.bounds, __page = app.canvasSize, __d = (__it && __it.data) || {};
+  if (__b && __b.width > 0 && __page && __page.width > 0 && !(__d.keyframes || []).length && (!__d.animationType || __d.animationType === 'none')) {
+    const __fits = Math.floor((Number((__words(__it) || {}).fontSize) || 0) * __page.width * .92 / __b.width);
+    if (__b.width > __page.width) __notes.push('The styled title is ' + Math.round(__b.width) + ' px wide and the page ' + Math.round(__page.width) + ', so its ends are cut off' + (__fits >= 8 ? ': fontSize ' + __fits + ' fits.' : '.'));
+    else if (__b.x < -1 || __b.x + __b.width > __page.width + 1) __notes.push('The styled title runs past the ' + (__b.x < -1 ? 'left' : 'right') + ' edge of the page: move it in, or make it smaller.');
+  }
   // fontPending: the face is not there YET, so this drew in the fallback. Said
   // out loud rather than left to be discovered in the export.
   if (r.fontPending) {
