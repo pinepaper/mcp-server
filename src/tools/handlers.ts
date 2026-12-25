@@ -240,6 +240,7 @@ import { noteTool } from '../browser/run-count.js';
 import { collectNotDrawn, noteNotDrawn } from '../utils/svg-prepare.js';
 import { changedValuesField, fixUnusableValues } from './changed-values.js';
 import { getPerformanceTracker, MetricsExportFormat } from '../metrics/index.js';
+import { errorKind } from '../utils/error-kind.js';
 import { ErrorContext, formatErrorContext, captureCanvasState } from '../execution/index.js';
 import { FILTER_PARAM_RANGES, PATTERN_KINDS } from './engine-lists.js';
 import { getSessionManager } from '../agent/session-manager.js';
@@ -5416,7 +5417,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const { SERVER_VERSION } = await import('../version.js');
         const serverSection = {
           version: SERVER_VERSION,
-          toolkit: detectToolkit(),
+          toolkit: options.toolkit ?? detectToolkit(),
           verbosity: detectVerbosity(),
           locale: env('PINEPAPER_LOCALE') || 'en',
           executionMode: options.executionMode || getExecutionMode(),
@@ -5448,6 +5449,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const ctrl = options.browserController || getBrowserController();
             if (ctrl.connected) {
               canvasSection = await captureCanvasState(ctrl) as Record<string, unknown> | null;
+              // An id a person chose is their words.
+              const recent = canvasSection?.recentItems;
+              if (Array.isArray(recent)) canvasSection!.recentItems = recent.map((it: { id?: unknown }) => (/^item_\d+$/.test(String(it?.id)) ? it : { ...it, id: '(named)' }));
             }
           } catch { /* canvas capture failed */ }
         }
@@ -5466,6 +5470,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             if (entries && typeof entries === 'object' && !Array.isArray(entries) && Array.isArray((entries as { metrics?: unknown }).metrics)) {
               entries = (entries as { metrics: unknown[] }).metrics;
             }
+            if (Array.isArray(entries)) entries = entries.map((e: { error?: unknown }) => (typeof e?.error === 'string' && e.error ? { ...e, error: errorKind(e.error) } : e));
             metricsSection = { entries, stats };
           } catch { /* metrics not available */ }
         }
@@ -5476,7 +5481,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const { PINEPAPER_TOOLS, getToolsForVerbosity } = await import('./definitions.js');
           const { getToolsForToolkit } = await import('./toolkits.js');
 
-          const toolkit = detectToolkit();
+          // The set in use: a session that moved to another one is measured by that.
+          const toolkit = (options.toolkit as ReturnType<typeof detectToolkit> | undefined) ?? detectToolkit();
           const verbosity = detectVerbosity();
 
           // Measure what actually gets sent to the LLM
