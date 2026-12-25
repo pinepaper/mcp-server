@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../../index.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
-import { DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
+import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { deviceNotes, HOSTED_CHOICE, tooSlow } from '../../draw/limits.js';
@@ -84,6 +84,15 @@ describe('starting on the draw tool set', () => {
     expect(await code.names()).toContain('pinepaper_agent_batch_execute');
   });
 
+  it('keeps the way back on the list wherever a session moves', async () => {
+    const live = await connect({ browserMode: true, executionMode: 'puppeteer' });
+    for (const toolkit of ['starter', 'edit', 'map']) {
+      await live.set({ toolkit });
+      expect((await live.names()).filter((n) => n === 'pinepaper_set_toolkit'), toolkit).toHaveLength(1);
+    }
+    await live.set({ toolkit: 'draw' });
+    expect((await live.names()).sort()).toEqual(LISTED);
+  });
   it('hands over the instructions of the tools a session moves to, once', async () => {
     const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
     expect(await s.set({ toolkit: 'minimal' })).toContain(serverInstructions('minimal'));
@@ -357,6 +366,22 @@ describe('pinepaper_draw', () => {
       const s = studio({ success: true, open: false, media: 0 });
       await handleToolCall('pinepaper_draw', call, s.options);
       expect(s.asked).not.toContain('keep'); expect(s.asked).not.toContain('back'); expect(s.asked).toContain('clear');
+    });
+    it('gives an empty page its size and colour back, also when the drawing fails', async () => {
+      const sent: string[] = [];
+      const s = studio({ success: true, open: false, media: 0, page: { width: 1920, height: 1080, color: 'rgb(250, 250, 240)' } });
+      const c = (s.options as unknown as { browserController: { executeCode: (code: string) => Promise<unknown> } }).browserController, was = c.executeCode;
+      c.executeCode = async (code: string) => { sent.push(code); return was(code); };
+      await handleToolCall('pinepaper_draw', call, s.options);
+      const last = sent.filter((x) => x.includes('setCanvasSize')).at(-1)!;
+      expect(last).toContain('1920'); expect(last).toContain('rgb(250, 250, 240)');
+      expect(sent.indexOf(last)).toBeGreaterThan(sent.findIndex((x) => x.includes('__ppDrawWaits()')));
+    });
+    it('puts the clock back to the start, where the next still is taken', async () => {
+      let at = 1.9;
+      const page = { app: { setPlaybackTime: (t: number) => { at = t; } }, window: {} };
+      expect(new Function('app', 'window', `return ${DRAWING_DONE_CODE}`)(page.app, page.window)).toEqual({ success: true });
+      expect(at).toBe(0);
     });
     it('clears nothing it could not put back', async () => {
       for (const s of [studio({ success: true, open: true, media: 1 }), studio({ success: true, open: true, media: 0 }, { success: false, error: 'x' }), studio({ success: true, open: true, media: 0 }, { success: true, json: '{}', unserialized: ['hook'] })]) {

@@ -166,7 +166,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
   /** Compute the current filtered tools list (sub-ms, called per tools/list request). */
   // Groups or tools loaded on top of the profile this session (pinepaper_set_toolkit {load}).
   const loaded = new Set<string>();
-  const getEffectiveTools = () => getToolsForToolkit(getToolsForVerbosity(effectiveVerbosity), effectiveToolkit, [...loaded]);
+  // A session that moved here with pinepaper_set_toolkit keeps it on the list: starter and edit do not have it, so there was no way back.
+  let switched = false;
+  const getEffectiveTools = () => {
+    const all = getToolsForVerbosity(effectiveVerbosity);
+    const listed = getToolsForToolkit(all, effectiveToolkit, [...loaded]);
+    if (!switched || listed.some((t) => t.name === 'pinepaper_set_toolkit')) return listed;
+    return [...listed, ...all.filter((t) => t.name === 'pinepaper_set_toolkit')];
+  };
 
   const server = new Server(SERVER_INFO, {
     capabilities: {
@@ -368,6 +375,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
         const input = SetToolkitInputSchema.parse(args);
         const before = new Set(getEffectiveTools().map((t) => t.name));
         const drawingOnly = effectiveToolkit === 'draw' && loaded.size === 0;
+        switched = true;
 
         let changed = false;
         if (input.toolkit && input.toolkit !== effectiveToolkit) {
