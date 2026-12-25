@@ -121,8 +121,7 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
   StickInputSchema: ['trouser', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
-  // The spec goes to the engine whole, and its instance painter reads this one.
-  InstancesInputSchema: ['colorMode'],
+  // The colorMode of instances goes to the engine whole, in the spec; a generator's setting of that name is read here, so it counts.
   GlobeEnableInputSchema: ['momentum', 'showOcean'],
   // The cloud's craft tools: read inside the vendored generators, which this
   // walk skips. craft-tools.test.ts changes each one and checks the code moves.

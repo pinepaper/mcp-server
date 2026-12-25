@@ -3,7 +3,7 @@ export const OPEN_SCENE_CODE = `(function() {
   const n = (g) => (g && g.children ? g.children.length : 0);
   const agent = window.PinePaperAgent;
   const media = agent && typeof agent.listMedia === 'function' ? agent.listMedia().length : 0;
-  const items = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll().length : 0;
+  const items = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll().length : 0;
   const hooks = typeof app.listRenderHooks === 'function' ? app.listRenderHooks().length : 0;
   const size = typeof app.getCanvasSize === 'function' ? app.getCanvasSize() : null;
   const color = (typeof app.exportPageColor === 'function' && app.exportPageColor()) || (app.canvasEl && app.canvasEl.style && app.canvasEl.style.backgroundColor) || '';

@@ -404,6 +404,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'getRelight',
   'getSelectedItems',
   'getUnitGridEnabled',
+  'groupManager.isLocked',
   'hasSubsystem',
   'hashFrame',
   'instantiateOntology',

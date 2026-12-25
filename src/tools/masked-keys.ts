@@ -6,7 +6,7 @@
  * studio keeps the curve of the mask, which it does not play as movement: the item stood still under a success.
  */
 import { jsLiteral } from '../utils/js-literal.js';
-import { AT_REST_JS, BEND_JS } from './at-rest.js';
+import { AT_REST_JS, BEND_JS, GROUPS_FIRST_JS, HOLD_GROUP_JS } from './at-rest.js';
 
 /** What a group plays; words, colours and sizes belong to the item inside it. The studio's own split. */
 const MOVES_THE_GROUP = '|x|y|position|scale|scaleX|scaleY|rotation|skewX|skewY|opacity|transform|';
@@ -90,9 +90,10 @@ export const PUT_MASK_JS = `(function(item, how, options) {
   return group;
 })`;
 
-/** Page code `(item) => void`, before keys are added: the curve of a mask stands aside, and keys the item had before the mask are its own again. */
+/** Page code `(item) => void`, before keys are added: a group keeps the point it is moved by; the curve of a mask stands aside, and keys the item had before the mask are its own again. */
 export const KEYS_BESIDE_MASK_JS = `(function(it) {
   const d = it && it.data;
+  (${HOLD_GROUP_JS})(it);
   if (!d || !d._maskKeyframesMirrored) return;
   const had = Array.isArray(d.contentKeyframes) ? d.contentKeyframes : null;
   d.keyframes = had ? had.map(function(f) { const c = Object.assign({}, f); delete c.isContentKeyframe; return c; }) : [];
@@ -103,6 +104,7 @@ export const KEYS_BESIDE_MASK_JS = `(function(it) {
 
 /** Page code `(item) => void`, after keys were added: a masked item's words, colours and sizes are played by what is inside the mask. */
 export const KEYS_INSIDE_MASK_JS = `(function(it) {
+  ${GROUPS_FIRST_JS}
   const d = it && it.data, inside = it && it.clipped && d && (d.maskAnimation || d.maskType) && (it.children || []).filter(function(c) { return c && !c.clipMask; })[0];
   if (!inside || !Array.isArray(d.keyframes) || d._maskKeyframesMirrored) return;
   const moves = function(p) { return ${jsLiteral(MOVES_THE_GROUP)}.indexOf('|' + p + '|') !== -1; };

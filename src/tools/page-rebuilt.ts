@@ -134,7 +134,7 @@ export const CONNECTORS_FOLLOW_JS: string = `(() => {
 
 /** Page code: everything above for the whole page, right after it was built anew. `figures`: the code of the tool that dresses a chart. */
 export const pageRebuiltJs = (figures: () => string): string => `(() => {
-  const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+  const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
   all.forEach((e) => { try { ${LABEL_JS}(e && e.item); } catch (x) { /* found when it is changed */ } });
   const cs = app._initialized && app._initialized.has('chartSystem') ? app.chartSystem : null, ids = new Set(cs && cs._charts ? cs._charts.keys() : []);
   all.forEach((e) => { const k = e && e.item && e.item.data && e.item.data.ppChart; if (k && k.id) ids.add(k.id); });

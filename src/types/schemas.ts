@@ -2819,6 +2819,7 @@ export const GroupInputSchema = z.object({
   itemIds: z.array(z.string()).optional().describe('For group: registry IDs of the items to combine.'),
   itemId: z.string().optional().describe('For break_apart: registry ID of the imported SVG / group / compound-path to decompose into parts.'),
   groupName: z.string().optional().describe('For group: optional name (e.g. "car", "robot").'),
+  name: z.string().optional().describe('The same as groupName.'),
   groupId: z.string().optional().describe('For ungroup: registry ID of the group to dissolve.'),
 });
 export type GroupInput = z.infer<typeof GroupInputSchema>;
@@ -2975,9 +2976,9 @@ export const VIDEO_MAX_DURATION_S = 600;
  */
 export const StyledSceneInputSchema = z.object({
   style: z.string().optional().describe(`The look: ${STYLED_SCENE_STYLES.join(' | ')} (default watercolor). The engine also takes its aliases (watercolour, papercut, 1bit…).`),
-  duration: z.number().positive().max(VIDEO_MAX_DURATION_S).optional().describe('Seconds the scene runs (default the composition\'s, 8). Export for this long.'),
+  duration: z.number().positive().max(VIDEO_MAX_DURATION_S).optional().describe('Seconds the scene runs (default the composition\'s, 8).'),
   id: z.string().optional().describe('Scene id (default "styled-scene"). Calling again with the same id REPLACES that scene, e.g. to change style.'),
-  spec: z.record(z.string(), z.unknown()).optional().describe("The composition, every key optional (omitted keys take the 'valley' preset): preset, size [W, H] (default: the page), duration, transition {name, start, length} (from start on the valley turns grey and a power station rises; without it nothing changes), camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, structure, pylons, vegetation, effects {steam, ripples, scars}, hud {label}."),
+  spec: z.record(z.string(), z.unknown()).optional().describe("The composition, every key optional (omitted keys take the 'valley' preset), places as shares of the page (0 to 1): preset, size [W, H] (default: the page), duration, transition {name, start, length} (from start on the valley turns grey and a power station rises; without it nothing changes), camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, structure, pylons, vegetation, effects {steam, ripples, scars}, hud {label}."),
 });
 export type StyledSceneInput = z.infer<typeof StyledSceneInputSchema>;
 

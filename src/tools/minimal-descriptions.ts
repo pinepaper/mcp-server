@@ -181,7 +181,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_choreograph: 'Acting for any item: beats [{at, verb: pop|drop|hop|bounce|roll|fly|peek|shake|squash|enter|exit, to?}] → squash-and-stretch track; sound:true adds SFX on the action.',
   pinepaper_relight: 'Light the 3D world with point/directional lights (post pass; PNG/PDF/MP4/WebM, ~0.4 s per 1080p frame; not saved). action: set|get|clear|list_lights.',
   pinepaper_shader_graph: "Pixel graphs (normals, relight, depth of field, bloom) over an item or 'scene'. action: node_types|validate|create|get|list|remove|apply.",
-  pinepaper_styled_scene: `One composition in a built-in style (${STYLED_SCENE_STYLES.join('|')}) as one item; export for its returned duration. {style, duration, id, spec}`,
+  pinepaper_styled_scene: `One composition in a built-in style (${STYLED_SCENE_STYLES.join('|')}) as one item; a film without a duration is as long as it. {style, duration, id, spec}`,
   pinepaper_place_on_surface: 'Put a UI onto a screen in a photo (corner-pinned, hand stays in front), baked into the photo. {photoId, sourceId, quad?, slot?}',
   pinepaper_draw_weave: 'Woven cloth as vector threads over the canvas: plain, twill, basket or herringbone. {weave?, warpColor?, weftColor?, density?, bounds?}',
   pinepaper_draw_knots: 'Embroidered knots (french_knot, bullion_roll, knot_anchor) with shadow and highlight, where you place them. {points, knotType?, threadColor?}',

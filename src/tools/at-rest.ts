@@ -21,12 +21,76 @@ export const LOOPS_OF_JS = `(function(it) {
 })`;
 
 /**
+ * Page code `(group) => group`: a group that is moved by its middle has another middle as soon as a part is changed, or moves by
+ * itself, and every part jumped or slid. The point it is moved by is written down once, as it is at the start of the scene.
+ */
+export const HOLD_GROUP_JS = `(function(g) {
+  if (!g || g.className !== 'Group' || g.clipped || !g.data || !(g.data.isUserGroup || g.data.registryId || g.data.id)) return g;
+  const inside = function(n) { for (let p = n && n.parent; p; p = p.parent) if (p === g) return true; return false; };
+  // One that is bent as a whole is drawn from points of its own every frame, and its middle goes with them.
+  const dp = app._initialized && app._initialized.has('deformPresets') ? app.deformPresets : null;
+  if (dp && dp._active && Array.from(dp._active.values()).some(function(st) { return st && st.item === g; })) return g;
+  if (!g.pivot && g.position && g.position.clone) {
+    const moves = [app.keyframeItems, app.animatedItems].some(function(set) { let any = false; if (set && set.forEach) set.forEach(function(it) { if (inside(it)) any = true; }); return any; });
+    const at = Number(app.playbackTime) || 0, back = moves && typeof app.sceneAt === 'function';
+    if (back) app.sceneAt(0);
+    const m = g.position.clone();
+    g.pivot = g.matrix && typeof g.matrix.inverseTransform === 'function' ? g.matrix.inverseTransform(m) : m;
+    g.data.heldByMiddle = true;
+    if (back) app.sceneAt(at);
+  }
+  return g;
+})`;
+
+/**
+ * Page code: a group comes before the parts inside it among what is moved by keys. Before and after a film each is put back where it
+ * rests, in that order and by its place on the page: a part first and its group after it, the part was moved twice, further every time.
+ */
+export const GROUPS_FIRST_JS = `[app.keyframeItems, app.animatedItems].forEach(function(set) {
+    if (!set || typeof set.forEach !== 'function' || set.size < 2) return;
+    const all = [], deep = function(n) { let d = 0; for (let p = n && n.parent; p; p = p.parent) d++; return d; };
+    set.forEach(function(it) { all.push([deep(it), it]); });
+    if (all.every(function(a, i) { return !i || all[i - 1][0] <= a[0]; })) return;
+    set.clear();
+    all.sort(function(a, b) { return a[0] - b[0]; }).forEach(function(a) { set.add(a[1]); });
+  });`;
+
+/**
+ * Page code, once a page: a bent part goes along when its group moves. The studio writes the move of a group into the points of its parts,
+ * and draws a bent one from points of its own, so it stayed behind. It has a step for a part that something else places on every frame
+ * (a bone); a part of such a group takes that step, by as much as it was moved since the bend was last drawn.
+ */
+export const BENT_IN_GROUPS_JS = `(() => {
+  const dp = app.deformPresets, own = (n, k) => Object.prototype.hasOwnProperty.call(n, k);
+  if (!dp || typeof dp._trackPlacement !== 'function' || typeof dp._isPlaced !== 'function' || own(dp, '_trackPlacement')) return;
+  const track = dp._trackPlacement, mark = dp._markSnapshotRotation;
+  const carried = (it) => { for (let g = it && it.parent; g; g = g.parent) if (g.className === 'Group' && g.applyMatrix !== false && g.data && (g.data.registryId || g.data.id)) return true; return false; };
+  const start = (st) => { const b = st.snapshot && st.snapshot.bounds, p = st.item.position; if (!b || !p || typeof b.centerX !== 'number') return false; st._place = { x: b.centerX, y: b.centerY }; st._written = { x: p.x, y: p.y }; return true; };
+  // The shape was just read from the item where it stands: that is where it is placed.
+  if (typeof mark === 'function') dp._markSnapshotRotation = function(st) { mark.call(this, st); if (st && st.item && !this._isPlaced(st.item) && carried(st.item)) start(st); };
+  dp._trackPlacement = function(st) {
+    const it = st && st.item, p = it && it.position;
+    if (!p || this._isPlaced(it) || !carried(it)) return track.call(this, st);
+    if (!st._place && !start(st)) return;
+    const w = st._written;
+    if (w) st._place = { x: st._place.x + p.x - w.x, y: st._place.y + p.y - w.y };
+    st._written = { x: p.x, y: p.y };
+  };
+  // Put at rest to be saved, or straightened, it goes by where the group is by then.
+  const rest = dp._restorePlaced;
+  if (typeof rest === 'function') dp._restorePlaced = function(st) { if (st && st.item && !this._isPlaced(st.item)) this._trackPlacement(st); return rest.call(this, st); };
+})();`;
+
+/**
  * Page code `{ put(item, name, params), take(item), again(item, bent) }`. The studio measures a bend on the page and writes it on the
  * points of the item, so one with a matrix of its own (a turned or a keyed one) is bent without it. `take` takes a bend off and answers
  * what it was, or null; `again` puts that on an item.
  */
 export const BEND_JS = `({
   put: function(it, name, params) {
+    ${BENT_IN_GROUPS_JS}
+    for (let p = it.parent; p; p = p.parent) (${HOLD_GROUP_JS})(p);
+    if (it.data && it.data.heldByMiddle) { delete it.data.heldByMiddle; if (it.applyMatrix !== false) it.pivot = null; }
     const dp = app.deformPresets, m = it.matrix, own = it.applyMatrix === false && ['Path', 'CompoundPath', 'Group'].indexOf(it.className) !== -1 && m && typeof m.clone === 'function';
     if (!own) return dp.apply(it, name, params);
     const was = m.clone(), key = (it.data || {}).id === undefined ? it.id : it.data.id;
@@ -72,6 +136,12 @@ export const AT_REST_JS = `(function(it, names) {
   const keyed = !!was && Object.keys(on).length > 0 && !on.transform, loops = ${LOOPS_OF_JS}(it), bent = bend.take(it);
   if (!keyed && !clip && !bent && !loops.length) return left;
   const sized = sizes.some(function(p) { return on[p]; }), matrix = function(m) { return new paper.Matrix(m[0], m[1], m[2], m[3], m[4], m[5]); };
+  // The groups it is in stand at rest too: its place is recorded on the page, and was that of the moment of a group on its way.
+  const above = [];
+  for (let g = it.parent; keyed && g; g = g.parent) {
+    const r = g.data && g.data.originalKeyframeState, p = g.position;
+    if (r && r.position && p && g.applyMatrix !== false && app.keyframeItems && app.keyframeItems.has(g)) { above.push([g, p.clone ? p.clone() : p]); g.position = r.position; }
+  }
   // A frame may be drawn while a font loads: this one holds still until it is changed.
   const held = [app.keyframeItems, app.animatedItems].filter(function(set) { return set && set.has(it); }), moving = held.indexOf(app.keyframeItems) !== -1;
   held.forEach(function(set) { set.delete(it); });
@@ -116,6 +186,7 @@ export const AT_REST_JS = `(function(it, names) {
       Object.keys(was.paint || {}).forEach(function(p) { if (on[p] || (p === 'fillColor' && on.color)) paint[p] = was.paint[p]; });
       d.originalKeyframeState = Object.assign({}, was, now, { applyMatrix: was.applyMatrix, paint: paint }, asked(['visible']) ? {} : { visible: was.visible });
     }
+    above.reverse().forEach(function(a) { a[0].position = a[1]; });
     if (bent) bend.again(it, bent);
     held.forEach(function(set) { set.add(it); });
     if (moving && typeof app._applyItemKeyframesAt === 'function') app._applyItemKeyframesAt(it, typeof app.keyframeClockTime === 'function' ? app.keyframeClockTime() : app.playbackTime || 0);
