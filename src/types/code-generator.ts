@@ -14695,16 +14695,22 @@ ${resolveSource}
 // Undo last action
 (function() {
   ${guard}
+  const before = app.historyManager.currentIndex;
   app.historyManager.undo();
-  return { success: true, action: 'undo' };
+  // With nothing to go back to the studio does nothing and says nothing.
+  const undone = before === undefined || app.historyManager.currentIndex !== before;
+  return { success: true, action: 'undo', undone, ...(undone ? {} : { note: 'there was nothing to undo' }) };
 })();`.trim();
       case 'redo':
         return `
 // Redo last undone action
 (function() {
   ${guard}
+  const before = app.historyManager.currentIndex;
   app.historyManager.redo();
-  return { success: true, action: 'redo' };
+  // With nothing to go forward to the studio does nothing and says nothing.
+  const redone = before === undefined || app.historyManager.currentIndex !== before;
+  return { success: true, action: 'redo', redone, ...(redone ? {} : { note: 'there was nothing to redo' }) };
 })();`.trim();
       case 'get_state':
         return `

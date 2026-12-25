@@ -104,9 +104,23 @@ const FINGERPRINT_JS = `function __ppFingerprint() {
   return o;
 }`;
 
+/**
+ * The step an undo would go back from. A call that changed the scene and recorded no step of its own (a page colour, a mirroring, a
+ * new order, a pattern, a filter, an effect, a camera move) shared the step of whatever came next, or of nothing: one undo took away
+ * the thing made before it as well, and redo never brought the change back. It is recorded here, once, for every such call; one that
+ * records its own, or has one waiting (the studio groups calls that follow each other at once), is left alone.
+ */
+const HISTORY_MARK_JS = `function __ppHistoryMark() {
+  const h = app.historyManager;
+  if (!h || !Array.isArray(h.history) || typeof h.saveState !== 'function') return null;
+  return { length: h.history.length, index: h.currentIndex, top: h.history[h.currentIndex] };
+}`;
+
 export const EFFECT_BEFORE_JS: string = `(function () {
   ${FINGERPRINT_JS}
+  ${HISTORY_MARK_JS}
   window.__ppEffectBefore = __ppFingerprint();
+  try { window.__ppHistoryBefore = __ppHistoryMark(); } catch (e) { window.__ppHistoryBefore = null; }
   return { ok: true };
 })();`;
 
@@ -114,11 +128,21 @@ export const EFFECT_BEFORE_JS: string = `(function () {
 export function effectAfterJs(ids: string[]): string {
   return `(function () {
   ${FINGERPRINT_JS}
+  ${HISTORY_MARK_JS}
   const a = window.__ppEffectBefore || null;
   const b = __ppFingerprint();
   window.__ppEffectBefore = null;
   const checked = Object.keys(b);
   const changed = a ? checked.filter(function (k) { return a[k] !== b[k]; }) : null;
+  let stepSaved = false;
+  try {
+    const was = window.__ppHistoryBefore, h = app.historyManager, now = was && changed && changed.length ? __ppHistoryMark() : null;
+    if (now && now.length === was.length && now.index === was.index && now.top === was.top && !h.batchMode && !h._saveDebounceTimer) {
+      if (typeof h.saveStateDebounced === 'function') h.saveStateDebounced(); else h.saveState();
+      stepSaved = true;
+    }
+  } catch (e) { /* the change stands without a step of its own */ }
+  window.__ppHistoryBefore = null;
   const ids = ${JSON.stringify(ids)};
   const missing = ids.filter(function (id) {
     try {
@@ -127,7 +151,7 @@ export function effectAfterJs(ids: string[]): string {
     } catch (e) {}
     return true;
   });
-  return { ok: !!a, checked: checked, changed: changed, missing: missing };
+  return { ok: !!a, checked: checked, changed: changed, missing: missing, stepSaved: stepSaved };
 })();`;
 }
 
