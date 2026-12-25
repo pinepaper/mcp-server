@@ -13,7 +13,6 @@ export const CAPABILITY_DOORS: Readonly<Record<string, readonly Door[]>> = {
   style: [{ tool: 'pinepaper_text_style', args: { action: 'apply_style', styleKey: '$' }, needs: 'itemId of a text' }],
   effect: [{ tool: 'pinepaper_text_effect', args: { action: 'apply', effect: '$' }, needs: 'itemId of a plain text' }],
   deform: [{ tool: 'pinepaper_deform', args: { action: 'apply', preset: '$' }, only: deforms, needs: 'itemId' }],
-  entrance: [{ tool: 'pinepaper_flip', args: { action: 'apply', enter: '$' }, needs: 'pinepaper_flip { action: "record" } first, then add the items that shall enter, then this' }],
   animation: [{ tool: 'pinepaper_animate', args: { animationType: '$' }, needs: 'itemId' }],
   generator: [{ tool: 'pinepaper_execute_generator', args: { generatorName: '$' } }],
   collage: [{ tool: 'pinepaper_create_letter_collage', args: { style: '$' }, needs: 'text' }],

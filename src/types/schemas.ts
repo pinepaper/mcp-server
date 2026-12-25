@@ -18,7 +18,7 @@ const allowStaleBuildField = z.boolean().optional().describe('Export even if the
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
 import { geometryProblems } from './geometry-check.js';
 import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
-import { ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
+import { FLIP_ENTRANCES, ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
 
 // =============================================================================
 // COMMON SCHEMAS
@@ -2626,7 +2626,8 @@ export const AgentBatchOperationSchema = z.object({
   pivot: PositionSchema.optional().describe('group: the canvas point it turns and scales about; keyed x / y then place that point. Default: the centre.'),
   // Animate operation fields
   animationType: z.string().optional().describe('Animation type for animate operations'),
-  animations: z.array(SimpleAnimationTypeSchema).min(1).optional().describe('Multiple concurrent loop animations for animate operations'),
+  // A loop that does not exist is refused by the batch's own check, with every other one the batch names.
+  animations: z.array(z.string()).min(1).optional().describe('Multiple concurrent loop animations for animate operations'),
   animationOptions: z.record(z.string(), z.unknown()).optional().describe('Animation options'),
   // Relation operation fields
   sourceId: z.string().optional().describe('Source item ID for relations; a name pattern ("dot-*") binds every item named like it, in name order, each with index and count in its params'),
@@ -4010,11 +4011,11 @@ export const QueryCapabilitiesInputSchema = z.object({
   catalogue: z.enum([
     'rig_presets', 'shader_effects', 'stroke_decorations', 'precomps', 'images',
     'segment_edit_kinds', 'shatter_orders', 'world_meshes', 'relation_presets',
-  ]).optional().describe("action 'catalogue': which registry to read. These sit OUTSIDE app.getCapabilities' aggregate — that one already covers styles, effects, deforms, entrances, animations, collages, palettes, masks, maskShapes and cutouts, and 'list' reaches all of those. Use this for the ones it does not gather: rig presets, shader effects, stroke decorations, the precomp list, the image library, segment-edit kinds, shatter orders and world meshes."),
+  ]).optional().describe("action 'catalogue': which registry to read. These sit OUTSIDE app.getCapabilities' aggregate — that one already covers styles, effects, deforms, animations, collages, palettes, masks, maskShapes and cutouts, and 'list' reaches all of those. Use this for the ones it does not gather: rig presets, shader effects, stroke decorations, the precomp list, the image library, segment-edit kinds, shatter orders and world meshes."),
   kind: z.union([
     z.string(),
     z.array(z.string()),
-  ]).optional().describe("Filter by capability kind: 'style'|'effect'|'deform'|'entrance'|'animation'|'generator'|'collage'|'palette'|'mask'|'cutout'|'relation'|'world3dGeometry'|'world3dPreset'|'world3dPostFX'|'world3dControls'|'world3dScale'|'world3dMultiPass'|'world3dThreeParity'"),
+  ]).optional().describe("Filter by capability kind: 'style'|'effect'|'deform'|'animation'|'generator'|'collage'|'palette'|'mask'|'cutout'|'relation'|'world3dGeometry'|'world3dPreset'|'world3dPostFX'|'world3dControls'|'world3dScale'|'world3dMultiPass'|'world3dThreeParity'"),
   mood: z.union([
     z.string(),
     z.array(z.string()),
@@ -4159,8 +4160,8 @@ export const FlipInputSchema = z.object({
   itemIds: z.array(z.string()).optional()
     .describe('record: which items to capture (defaults to everything on the item layer, which is the usual case for a re-layout)'),
   duration: z.number().min(0).optional().describe('apply: seconds the transition runs (engine default)'),
-  easing: z.string().optional().describe('apply: named easing for the generated keyframes'),
-  enter: z.string().optional().describe('apply: entrance preset for items that appeared during the change, so they animate in rather than popping'),
+  easing: z.enum(ENGINE_EASING_NAMES).optional().describe('apply: named easing for the generated keyframes (default easeInOut)'),
+  enter: z.enum(FLIP_ENTRANCES).optional().describe('apply: how an item that appeared during the change comes in: fade (default), scale (grows from nothing), or none (it is there at once)'),
   stagger: StaggerOptsSchema.optional().describe("apply: stagger the transition across the items, in the items' own order"),
 });
 
@@ -6680,7 +6681,9 @@ export const CaptionsInputSchema = z.object({
   backgroundMode: z.string().optional().describe('Caption background mode (none, highlighter-swipe, adaptive-glass, paper-strip, offset-badge).'),
   palette: z.union([z.enum(CAPTION_PALETTE_NAMES), z.object({
     text: z.string().optional(), stroke: z.string().optional(), highlightBg: z.string().optional(), highlightText: z.string().optional(), shadow: z.string().optional(), accentCycle: z.array(z.string()).optional(),
-  }).strict()], { error: `palette is one of ${CAPTION_PALETTE_NAMES.join(', ')}, or your own colours: { text, stroke, highlightBg, highlightText, shadow }` }).optional().describe('Caption colours: a palette by name, or your own.'),
+  }).strict()], { error: `palette is one of ${CAPTION_PALETTE_NAMES.join(', ')}, or your own colours: { text, stroke, highlightBg, highlightText, shadow }` }).superRefine((v, ctx) => {
+    for (const [key, given] of Object.entries(typeof v === 'string' ? {} : v)) for (const c of [given].flat()) if (!isCssColor(c)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: notAColourMessage(c) });
+  }).optional().describe('Caption colours: a palette by name, or your own.'),
   placement: z.record(z.string(), z.unknown()).optional().describe('Placement configuration ({ mode, safeInsets, anchorItemId }).'),
   segments: z.array(z.record(z.string(), z.unknown())).optional().describe('Caption track segments array.'),
   name: z.string().optional().describe('Optional alias/name for the created caption track.'),
@@ -6697,7 +6700,7 @@ export const SpeakerStageInputSchema = z.object({
   maskShape: z.enum(STAGE_MASK_NAMES).optional().describe('Mask shape.'),
   frameStyle: z.enum(STAGE_FRAME_NAMES).optional().describe('Frame treatment.'),
   backdrop: z.enum(STAGE_BACKDROP_NAMES).optional().describe('Procedural backdrop.'),
-  ringColor: z.string().optional().describe('Frame/ring hex color.'),
+  ringColor: SolidColorSchema.optional().describe('Frame/ring hex color.'),
   pipScale: z.number().min(0.14).max(0.42).optional().describe('Size of the small picture, as a part of the shorter side of the page.'),
   start: z.number().min(0).optional().describe('add_cue: cue start timestamp in seconds.'),
   speakerItemId: z.string().optional().describe('Optional speaker video item ID to clip inside the stage.'),
@@ -6717,7 +6720,7 @@ export const ExplainerPropInputSchema = z.object({
   rows: z.array(z.array(z.string())).optional().describe('table-reveal: data rows.'),
   start: z.number().min(0).optional().describe('Start time in seconds.'),
   end: z.number().min(0).optional().describe('End time in seconds.'),
-  accentColor: z.string().optional().describe('Accent hex color.'),
+  accentColor: SolidColorSchema.optional().describe('Accent hex color.'),
   zone: z.string().optional().describe('Canvas placement zone (e.g. center-lower).'),
   name: z.string().optional().describe('Optional alias/name for the created prop.'),
 });
@@ -6726,7 +6729,7 @@ export type ExplainerPropInput = z.infer<typeof ExplainerPropInputSchema>;
 export const AutoDirectCaptionsInputSchema = z.object({
   look: z.enum(STAGE_LOOK_NAMES).optional().describe('Creative look preset.'),
   maxProps: z.number().int().min(1).max(8).optional().describe('Maximum number of explainer props to generate (1-8).'),
-  accentColor: z.string().optional().describe('Optional accent hex color override.'),
+  accentColor: SolidColorSchema.optional().describe('Optional accent hex color override.'),
   replaceExisting: z.boolean().optional().describe('Replace existing explainer props before placing new ones (default true).'),
 });
 export type AutoDirectCaptionsInput = z.infer<typeof AutoDirectCaptionsInputSchema>;

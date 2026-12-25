@@ -21,7 +21,7 @@ import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema, GRA
 import { MASK_KEYS_SENTENCE } from '../types/mask-keys.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
-import { ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
+import { FLIP_ENTRANCES, ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
 import {
   EffectTypeSchema,
   AgentExportFormatSchema,
@@ -645,7 +645,7 @@ thousands of authored items.
         },
         animationType: {
           type: 'string',
-          description: "Animation type to apply on creation (e.g., 'pulse', 'bounce', 'rotate', 'fade', 'slideLeftRight', 'scrollUp', 'typewriter', 'keyframe'). NOT 'slide' — that has never existed; the driver silently does nothing with an unknown type.",
+          description: "Animation type to apply on creation (e.g., 'pulse', 'bounce', 'rotate', 'fade', 'slideLeftRight', 'scrollUp', 'typewriter', 'keyframe'). There is no 'slide': with a name pinepaper_animate does not list the item is made and stands still, and the reply says so.",
         },
         animationSpeed: {
           type: 'number',
@@ -4113,7 +4113,7 @@ DO NOT USE WHEN:
 - User wants sequential animations ("first fade, then rotate") → Use keyframe animation
 - User describes relationships ("orbit around") → Use relations
 
-ANIMATION TYPES (18 — the list the driver actually switches on):
+ANIMATION TYPES (${ANIMATION_TYPES.length} — the list the driver actually switches on):
 - pulse: Scale up/down rhythmically
 - breathe: A slower, softer pulse
 - rotate: Continuous rotation
@@ -4132,7 +4132,7 @@ ANIMATION TYPES (18 — the list the driver actually switches on):
 - undulate: A vertical lift wave, swept through a group's children the same way (intensity 0.4 ≈ 14 px).
   ripple and undulate take waveform (the shape of one cycle) and origin (where the wave starts on a group). SVG and Lottie exports draw them static; export MP4, WebM or GIF to keep the wave.
 
-There is NO 'slide'. An unknown type is stored and then ignored — the item sits still while its data claims otherwise, and the call still reports success — so use the exact names above.`,
+There is NO 'slide': a name that is not in this list is refused. To come in from a side once, use pinepaper_keyframe_animate with x.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -5354,8 +5354,8 @@ EXAMPLE:
           description: 'record: which items to capture (defaults to everything on the item layer)',
         },
         duration: { type: 'number', description: 'apply: seconds the transition runs' },
-        easing: { type: 'string', description: 'apply: named easing for the generated keyframes' },
-        enter: { type: 'string', description: 'apply: entrance preset for items that appeared during the change' },
+        easing: { type: 'string', enum: [...ENGINE_EASING_NAMES], description: 'apply: named easing for the generated keyframes (default easeInOut)' },
+        enter: { type: 'string', enum: [...FLIP_ENTRANCES], description: 'apply: how items that appeared during the change come in: fade (default), scale (grow from nothing), none (there at once)' },
         stagger: {
           type: 'object',
           properties: {
@@ -5747,15 +5747,15 @@ Instances carry the master's LOOK (geometry, style, text), not its animation: in
           type: 'string',
           enum: ['define', 'list', 'instantiate', 'set_override', 'set_props', 'sync', 'update_from_instance', 'detach'],
         },
-        itemIds: { type: 'array', items: { type: 'string' }, description: 'Items to define a component from' },
-        componentId: { type: 'string' },
-        instanceId: { type: 'string' },
-        name: { type: 'string' },
+        itemIds: { type: 'array', items: { type: 'string' }, description: 'Items to define a component from, by id or name' },
+        componentId: { type: 'string', description: 'The component: its id, or the name it was defined with' },
+        instanceId: { type: 'string', description: 'The copy: its id, or its name' },
+        name: { type: 'string', description: 'define: what the component is called; instantiate: a name for this copy' },
         position: {
           type: 'object',
           properties: { x: { type: 'number' }, y: { type: 'number' } },
         },
-        componentKey: { type: 'string', description: 'Which part of the component to override' },
+        componentKey: { type: 'string', description: 'Which part of the copy to override: its key, or its name' },
         prop: { type: 'string', description: 'Property to override, e.g. fillColor or content' },
         value: {
           anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'object' }, { type: 'array' }],
@@ -6274,11 +6274,11 @@ EXAMPLE — Choose effect for a victory card:
         catalogue: {
           type: 'string',
           enum: ['rig_presets', 'shader_effects', 'stroke_decorations', 'precomps', 'images', 'segment_edit_kinds', 'shatter_orders', 'world_meshes', 'relation_presets'],
-          description: "action 'catalogue': which registry to read. These sit OUTSIDE the aggregate, which already covers styles, effects, deforms, entrances, animations, collages, palettes, masks, maskShapes and cutouts — 'list' reaches all of those.",
+          description: "action 'catalogue': which registry to read. These sit OUTSIDE the aggregate, which already covers styles, effects, deforms, animations, collages, palettes, masks, maskShapes and cutouts — 'list' reaches all of those.",
         },
         kind: {
           anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
-          description: 'Filter by capability kind (style, effect, deform, entrance, animation, generator, collage, palette, mask, cutout, relation)',
+          description: 'Filter by capability kind (style, effect, deform, animation, generator, collage, palette, mask, cutout, relation)',
         },
         mood: {
           anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
@@ -10419,7 +10419,7 @@ Listing:
 - list_generators: every generator the engine can run — the built-ins AND the registry, merged and awaited, asked of the open studio. A generator you registered at runtime DOES appear. A custom draw function passed to execute_generator does not, because it was never registered; that is the one gap. If the registry chunk has not finished loading the result says partial: true and names the retry rather than presenting the built-ins as the whole set, and an older studio that cannot merge the registry answers with the built-ins under that same flag.
 - list_effects: All visual effect types
 - list_patterns: All detected design patterns
-- list_math_functions: All math functions used in animations
+- list_math_functions: All math functions used in animations (filter by category)
 
 Hierarchy:
 - type_hierarchy: Ancestry chain for a ppType (e.g. pp:Circle → pp:CanvasShape → pp:CanvasElement)
@@ -10448,7 +10448,7 @@ Lookup:
           description: 'Query type',
         },
         search: { type: 'string', description: 'Words to find — for designs and drawing_functions' },
-        ppType: { type: 'string', description: 'pp: namespaced type (e.g. "pp:Circle") — for hierarchy/property queries' },
+        ppType: { type: 'string', description: 'A type, "pp:Circle" or "circle" — for hierarchy/property queries' },
         itemType: { type: 'string', description: 'PinePaper item type string (e.g. "circle") — for node_type lookup' },
         relationName: { type: 'string', description: 'Relation name (e.g. "orbits") — for edge_type/edge_info lookup' },
         typeA: { type: 'string', description: 'First type for is_subtype check' },
@@ -10812,7 +10812,7 @@ ACTIONS:
         duration: { type: 'number', description: 'Optional clip duration in seconds.' },
         stylePreset: { type: 'string', enum: ['editorial-sticker', 'highlighter-swipe', 'adaptive-glass', 'editorial-paper', 'mixed-emphasis', 'slot-roll'], description: 'Caption style preset.' },
         backgroundMode: { type: 'string', enum: ['none', 'highlighter-swipe', 'adaptive-glass', 'paper-strip', 'offset-badge'], description: 'What is behind the words.' },
-        palette: { anyOf: [{ type: 'string', enum: [...CAPTION_PALETTE_NAMES] }, { type: 'object' }], description: 'Colours by name, or your own: { text, stroke, highlightBg, highlightText, shadow }.' },
+        palette: { anyOf: [{ type: 'string', enum: [...CAPTION_PALETTE_NAMES] }, { type: 'object' }], description: 'Colours by name, or your own: { text, stroke, highlightBg, highlightText, shadow }. The reply says where the studio keeps its own instead (editorial-paper on its paper, words over a video or beside a speaker).' },
         placement: { type: 'object', description: 'Placement configuration ({ mode, safeInsets, anchorItemId }).' },
         segments: { type: 'array', description: 'Caption track segments array.' },
         name: { type: 'string', description: 'Optional alias/name for the created caption track.' },
@@ -10823,7 +10823,7 @@ ACTIONS:
   {
     name: 'pinepaper_speaker_stage',
     annotations: { title: 'Speaker Stage Director', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks. Actions: create, update, add_cue (start, and what changes), remove_cue (cueId), list, remove, enable_depth_behind. All but create and list take itemId.',
+    description: 'Compose a multi-mask speaker video stage with 8 vector mask shapes, 6 frame styles, 6 procedural backdrops, timed morph cues, and 4 Creative Looks. Actions: create, update, add_cue (start, and what changes of where and how the speaker is shown), remove_cue (cueId), list, remove, enable_depth_behind. All but create and list take itemId.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -10838,7 +10838,7 @@ ACTIONS:
         ringColor: { type: 'string', description: 'Frame/ring hex color.' },
         pipScale: { type: 'number', description: 'Size of the small picture, as a part of the shorter side of the page (0.14-0.42).' },
         start: { type: 'number', description: 'add_cue: cue start timestamp in seconds.' },
-        speakerItemId: { type: 'string', description: 'Optional speaker video item ID to clip inside the stage.' },
+        speakerItemId: { type: 'string', description: 'create, update: the picture or clip that speaks, by id or name. A photo in a mask comes without it: maskShape is the shape of the frame.' },
         name: { type: 'string', description: 'Optional alias/name for the created stage.' },
       },
       required: ['action'],

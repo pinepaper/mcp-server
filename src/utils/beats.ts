@@ -4,7 +4,8 @@
  * onsets and a bpm, not a grid; the grid's phase is fitted to the onsets.
  */
 
-export interface BeatGrid { bpm: number; period: number; phase: number; beats: number[] }
+/** `other`: where the beat could be as well, half a beat on, when what falls between the beats is played as often. */
+export interface BeatGrid { bpm: number; period: number; phase: number; beats: number[]; other?: number }
 
 /**
  * The beat period is 60 / bpm; the phase is the circular mean of every
@@ -12,18 +13,18 @@ export interface BeatGrid { bpm: number; period: number; phase: number; beats: n
  * beat — 0.49 and 0.01 of a 0.5 s beat — average to the beat, not to its
  * middle). Hats between the beats pull that mean to nowhere, so when the
  * offsets do not agree the fullest place in the period is taken; of two equally
- * full ones, the one at the start of the music.
+ * full ones, the one the music starts on.
  */
 export function beatGrid(onsets: number[], bpm: number, duration: number): BeatGrid {
   const period = 60 / bpm;
   const offs = onsets.filter((t) => Number.isFinite(t) && t >= 0).map((t) => ((t % period) + period) % period);
-  let phase = 0;
+  let phase = 0, other: number | undefined;
   if (offs.length) {
     // Circular mean of the offsets, as angles on the beat circle.
     const ang = offs.map((o) => (o / period) * 2 * Math.PI);
     const y = ang.reduce((s, a) => s + Math.sin(a), 0), x = ang.reduce((s, a) => s + Math.cos(a), 0);
     phase = ((((Math.atan2(y, x) / (2 * Math.PI)) * period) % period) + period) % period;
-    if (Math.hypot(x, y) / offs.length < 0.5) phase = fullestPhase(offs, period);
+    if (Math.hypot(x, y) / offs.length < 0.6) ({ phase, other } = fullestPhase(offs, period, Math.min(...onsets.filter((t) => t >= 0))));
   }
   // Onsets a hair before the beat put the phase at the very end of a period. That is a beat at the start of the music,
   // not one missing there: left out, every bar was counted from its second beat.
@@ -31,24 +32,33 @@ export function beatGrid(onsets: number[], bpm: number, duration: number): BeatG
   const beats: number[] = [];
   if (phase < 0) beats.push(0);
   for (let t = phase < 0 ? phase + period : phase; t <= duration + 1e-9; t += period) beats.push(Math.round(t * 1000) / 1000);
-  return { bpm, period, phase: Math.round(phase * 1000) / 1000, beats };
+  return { bpm, period, phase: Math.round(phase * 1000) / 1000, beats, ...(other !== undefined ? { other: Math.round(other * 1000) / 1000 } : {}) };
 }
 
-/** The offset within a period that most onsets share, for onsets that fall in more than one place. */
-function fullestPhase(offs: number[], period: number): number {
+/**
+ * The offset within a period that most onsets share, for onsets that fall in more than one place, and the one half a period on if it is as
+ * full. `first` is the time of the first onset.
+ */
+function fullestPhase(offs: number[], period: number, first: number): { phase: number; other?: number } {
   const N = 48, bins = new Array<number>(N).fill(0);
   for (const o of offs) bins[Math.floor((o / period) * N) % N]!++;
   const full = bins.map((_, i) => [-2, -1, 0, 1, 2].reduce((n, d) => n + bins[(i + d + N) % N]!, 0));
   const most = Math.max(...full);
   const apart = (a: number, b: number) => { const d = Math.abs(a - b) % period; return Math.min(d, period - d); };
-  // A loop starts on its beat, and the onset at the very start is the one a detector misses.
-  const first = full.some((n, i) => n >= most * 0.8 && apart(((i + 0.5) / N) * period, 0) <= period * 0.06) ? 0 : offs[0]!;
-  let at = 0, near = Infinity;
-  full.forEach((n, i) => { const c = ((i + 0.5) / N) * period, d = apart(c, first); if (n >= most * 0.8 && d < near) { near = d; at = c; } });
-  // The mean of the onsets around it, measured from there so that it cannot wrap.
-  const by = offs.filter((o) => apart(o, at) <= period * 0.06).map((o) => { const d = o - at; return d > period / 2 ? d - period : d < -period / 2 ? d + period : d; });
-  const mean = at + (by.length ? by.reduce((s, d) => s + d, 0) / by.length : 0);
-  return ((mean % period) + period) % period;
+  /** The full place nearest to `to`: the mean of the onsets around it, measured from there so that it cannot wrap. */
+  const place = (to: number): number => {
+    let at = 0, near = Infinity;
+    full.forEach((n, i) => { const c = ((i + 0.5) / N) * period, d = apart(c, to); if (n >= most * 0.8 && d < near) { near = d; at = c; } });
+    const by = offs.filter((o) => apart(o, at) <= period * 0.06).map((o) => { const d = o - at; return d > period / 2 ? d - period : d < -period / 2 ? d + period : d; });
+    const mean = at + (by.length ? by.reduce((s, d) => s + d, 0) / by.length : 0);
+    return ((mean % period) + period) % period;
+  };
+  // A loop starts on its beat. The hit in the first moment of a file is the one a detector does not hear: when the first onset is as far
+  // from 0 s as the place at the start is from its own, that was it. Later it would have been heard, and the first onset is the beat.
+  const start = place(0), own = place(first % period), unheard = first - ((((own - start) % period) + period) % period);
+  const phase = unheard > -0.015 && unheard < 0.03 ? start : own;
+  const across = place((phase + period / 2) % period);
+  return { phase, ...(apart(across, phase) > period * 0.4 ? { other: across } : {}) };
 }
 
 /**

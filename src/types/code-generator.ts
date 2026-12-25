@@ -12,7 +12,8 @@ import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '..
 import { noteNotDrawn, prepareSvg } from '../utils/svg-prepare.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
-import { ANIMATION_TYPES, EFFECT_PARAM_KEYS, EMITTER_SPEC_KEYS } from '../tools/engine-lists.js';
+import { EFFECT_PARAM_KEYS, EMITTER_SPEC_KEYS } from '../tools/engine-lists.js';
+import { noLoopMessage, unknownLoops } from '../ontology/hints.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { FORGET_KEPT_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
@@ -21,7 +22,7 @@ import { HAND_WOBBLE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
 import { AT_REST_JS, BEND_JS } from '../tools/at-rest.js';
 import { BEHIND_MASK_JS, ORIGINAL_JS, KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, MASK_OFF_JS, PUT_MASK_JS } from '../tools/masked-keys.js';
 import { FIGURE_ACTS, figureActJs } from '../character/figure-acts.js';
-import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
+import { CONFIG_KEY_SOURCES, NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
 import { olderStudioRefusalJs, STUDIO_TOO_OLD_CODE } from '../utils/older-studio.js';
@@ -58,12 +59,18 @@ const RELATIONS_READBACK_CAP = 200;
 const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p || {}).filter(([k, v]) => k.charAt(0) !== '_' && typeof v !== 'function')))";
 
 /**
+ * Page code `(holders, item) => holders`: of several things with one name, the one that was given it. A component's copy and its parts are
+ * called like what they were copied from, and nobody wrote that for them, unless the copy was placed with a name (`nameGiven`).
+ */
+const GIVEN_THE_NAME_JS = "function(hits, item) { if (hits.length < 2) return hits; const own = hits.filter(function(h) { for (let n = item(h); n; n = n.parent) if (n.data && n.data.componentId && !(n === item(h) && n.data.nameGiven)) return false; return true; }); return own.length === 1 ? own : hits; }";
+
+/**
  * An item reference as its id. Tools that take an item take its name as well (modify, keyframes, patch, add_relation);
  * the relation readers and remove_relation passed a name straight to the studio, which keys relations by id, so a
  * name read back nothing and removed nothing while answering success. An id is returned as it is; a name held by
  * exactly one item becomes that item's id; anything else is returned unchanged for the studio to answer.
  */
-const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
+const ITEM_REF_ID_JS = `(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = (${GIVEN_THE_NAME_JS})(all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }), function(e) { return e.item; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })`;
 
 /** The sheets of dark corners that lie over an open-air 3D world (set_post_fx), as page code. */
 const CORNERS_JS = `(app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.worldVignette; })`;
@@ -100,7 +107,7 @@ const ITEMS_NAMED_JS = `(function(refs) {
     if (!reg && typeof app.getItemById !== 'function') { out.ids.push(ref); out.items.push(null); return; }
     let hits = all.filter(function(e) { return e && (e.id || e.itemId) === ref; });
     if (!hits.length && reg && typeof reg.get === 'function') { const e = reg.get(ref); if (e) hits = [{ itemId: ref, item: e.item || e }]; }
-    if (!hits.length) hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; });
+    if (!hits.length) hits = (${GIVEN_THE_NAME_JS})(all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }), function(e) { return e.item; });
     // A studio item the registry's list leaves out still answers to its id.
     if (!hits.length && typeof app.getItemById === 'function') { const it = app.getItemById(ref); if (it) hits = [{ itemId: (it.data && (it.data.registryId || it.data.id)) || ref, item: it }]; }
     if (hits.length === 1) { const id = hits[0].id || hits[0].itemId; if (out.ids.indexOf(id) === -1) { out.ids.push(id); out.items.push(hits[0].item || (app.getItemById && app.getItemById(id))); } return; }
@@ -690,6 +697,12 @@ const cameraFocusJs = (keys: string): string => `(function(keys) {
   return { keys: out, missing: missing.filter(Boolean) };
 })(${keys})`;
 export { cameraFocusJs };
+
+/**
+ * Page code: what is added next goes on the layer of the page. The studio adds captions, a speaker and props to the layer that is active,
+ * and after some calls (a painted shape, a mask taken off) that is the layer of its own handles, which is in no picture.
+ */
+const ON_THE_PAGE_JS = "if (app.textItemGroup && app.textItemGroup.layer && typeof app.textItemGroup.layer.activate === 'function') app.textItemGroup.layer.activate();";
 
 /** The caption tracks on the canvas, oldest first, as page code. */
 const CAPTION_TRACKS_JS = "(app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(g) { return g && g.data && g.data.kind === 'captionTrack'; })";
@@ -2083,6 +2096,8 @@ if (item && item.data && typeof app.modifyItem === 'function') {
       + 'Check the spelling against this item type\'s documented properties.');
   }
   for (const k of wrapIgnored) warnings.push(`${k} had no effect: ${textWrap!.ignoredHints[k]}.`);
+  const noLoop = unknownLoops([properties.animationType], { itemType });
+  if (noLoop.length) warnings.push(noLoopMessage(noLoop));
   if (wrapWidth !== undefined && textFit) warnings.push('maxWidth was not applied separately: fit wraps the text to fit.maxWidth, and the studio keeps the fit box on later refits.');
   if (lineIgnoresPosition) {
     warnings.push('a line runs from `from` to `to` in canvas coordinates, so position did not move it: position is where the line is now. Give the endpoints where the line goes.');
@@ -3992,7 +4007,7 @@ function generateAddRelationCode(
   const __end = function(id) {
     if (typeof app._isKnownRelationEndpoint !== 'function' || app._isKnownRelationEndpoint(norm(id))) return id;
     const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
-    const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === id; });
+    const hits = (${GIVEN_THE_NAME_JS})(all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === id; }), function(e) { return e.item; });
     if (hits.length > 1) return { ambiguous: id, count: hits.length };
     if (hits.length === 1) { const rid = hits[0].id || hits[0].itemId; __named[rid] = id; return rid; }
     return id;
@@ -4084,6 +4099,14 @@ export function emitterCountWarnings(spec: Record<string, unknown> | undefined):
  * returns the same warnings; an older studio ignores the option and runs the
  * full lint.
  */
+/** Other words for a key of an emitter. */
+const EMITTER_SLIPS: Readonly<Record<string, string>> = { colour: 'color', colors: 'palette', colours: 'palette', velocity: 'speed', direction: 'angle', life: 'lifetime', particleCount: 'count', shapes: 'shape' };
+/** What create() reads for every kind of item, an emitter too: all it knows, less what only words, an outline or a file have. */
+const EMITTER_ITEM_KEYS: ReadonlySet<string> = (() => {
+  const elsewhere = new Set<string>([...Object.values(CONFIG_KEY_SOURCES).flat(), ...TEXT_STYLE_KEYS, 'content', 'fontFamily', 'fontSize', 'justification', 'alignment', 'direction', 'textDirection', 'dir', 'fit', 'counter',
+    'radiusX', 'radiusY', 'segments', 'pathData', 'closed', 'from', 'to', 'through', 'src', 'maxWidth', 'wrapWidth', 'wordWrap']);
+  return new Set([...CREATE_KNOWN_KEYS].filter((k) => !elsewhere.has(k)));
+})();
 /**
  * An emitter spec as the studio reads it, and what the reply says about it.
  *
@@ -4106,6 +4129,7 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     : v);
   const fix = (o: Record<string, unknown>): Record<string, unknown> => {
     const out = { ...o };
+    for (const [from, to] of Object.entries(EMITTER_SLIPS)) if (out[from] !== undefined && out[to] === undefined) { out[to] = out[from]; delete out[from]; }
     for (const k of ['velocities', 'offsets']) if (out[k] !== undefined) out[k] = pairs(out[k]);
     // A trail's single offset is one pair; the studio reads [x, y] and drops {x, y}.
     const off = out.offset as { x?: unknown; y?: unknown } | undefined;
@@ -4113,14 +4137,15 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     return out;
   };
   const out = fix(spec);
-  // The studio says it of a key in a burst; one in the spec itself it passed over without a word.
-  const known = new Set<string>([...EMITTER_SPEC_KEYS, 'name', 'id', 'alias', 'blendMode', 'visible', 'bornAt', 'ttl', 'layer', 'anchor', 'rotation', 'scale', 'keyframes', 'timeUnits', 'timeOffset',
-    'animationType', 'animationSpeed', 'animationDelay', 'animationIntensity', 'sustain', 'ambientHold', 'screenSpace', 'stepTiming', 'motionBlur', 'metadata']);
-  const slips: Readonly<Record<string, string>> = { colour: 'color', colors: 'palette', colours: 'palette', velocity: 'speed', direction: 'angle', life: 'lifetime', particleCount: 'count', shapes: 'shape' };
-  const unread = Object.keys(spec).filter((k) => !known.has(k));
-  for (const k of unread) { const to = slips[k]; if (to && out[to] === undefined) out[to] = out[k]; delete out[k]; }
-  const dropped = unread.filter((k) => !(slips[k] && spec[slips[k]!] === undefined));
-  if (dropped.length) warnings.push(`${dropped.join(', ')} ${dropped.length > 1 ? 'are no keys' : 'is no key'} of an emitter and did nothing. It reads: ${EMITTER_SPEC_KEYS.join(', ')}.`);
+  // Every key goes on as it was written, for a newer studio may read what is unknown here. It says it of a key in a burst; one in the
+  // spec itself it passed over without a word.
+  const others = Object.keys(out).filter((k) => !(EMITTER_SPEC_KEYS as readonly string[]).includes(k));
+  const unread = others.filter((k) => !EMITTER_ITEM_KEYS.has(k)), ofItem = assumeDefaultCount ? [] : others.filter((k) => EMITTER_ITEM_KEYS.has(k));
+  const it = (keys: string[]) => (keys.length > 1 ? 'them' : 'it');
+  if (unread.length) warnings.push(`${unread.join(', ')} ${unread.length > 1 ? 'are no keys' : 'is no key'} of an emitter and did nothing. It reads: ${EMITTER_SPEC_KEYS.join(', ')}.`);
+  const later = ofItem.filter((k) => MODIFY_KNOWN_KEYS.has(k)), once = ofItem.filter((k) => !MODIFY_KNOWN_KEYS.has(k));
+  if (later.length) warnings.push(`${later.join(', ')} belong${later.length > 1 ? '' : 's'} to the item and not to its spec, so set did nothing with ${it(later)}: pinepaper_modify_item sets ${it(later)}.`);
+  if (once.length) warnings.push(`an emitter takes ${once.join(', ')} only when it is made, so set did nothing with ${it(once)}.`);
   // rate, start and end drive a trail and are not read beside bursts.
   // emitWindows gates a trail's emission the same way and is as unread on a burst.
   const trailOnly = ['rate', 'start', 'end', 'emitWindows'].filter((k) => spec[k] !== undefined);
@@ -4275,6 +4300,14 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
       });
     }
   }
+  if (!assumeDefaultCount) {
+    // A set is merged under the stored palette and fades, which won over these two: the emitter stayed as it was.
+    if (out.color !== undefined && out.palette === undefined) { out.palette = out.color; delete out.color; }
+    const f = out.fade as string | boolean | { in?: unknown; out?: unknown } | null | undefined;
+    const fades = f === 'none' || f === false ? { fadeIn: 0, fadeOut: 0 } : f === 'linear' || f === true ? { fadeOut: null }
+      : f && typeof f === 'object' ? { ...(f.in !== undefined ? { fadeIn: f.in } : {}), ...(f.out !== undefined ? { fadeOut: f.out } : {}) } : null;
+    if (fades) { delete out.fade; for (const [k, v] of Object.entries(fades)) if (out[k] === undefined) out[k] = v; }
+  }
   return { spec: out, warnings: warnings.concat(speedWarnings), speedWarnings };
 }
 
@@ -4413,7 +4446,7 @@ const GENERATOR_COMMON_PARAMS = ['interactive', 'clipToCanvas', 'seed', 'opacity
 const GENERATOR_INSTEAD: Readonly<Record<string, string>> = { drawGrid: 'drawGrid draws a field of shapes; a grid of lines is pinepaper_create_grid.' };
 function aliasGeneratorParams(name: string, params: Record<string, unknown>): Record<string, unknown> {
   const map = GENERATOR_PARAM_ALIASES[name];
-  if (!map) return params;
+  if (!map) return withOwnWords(name, params);
   const out = { ...params };
   for (const [from, to] of Object.entries(map)) {
     if (out[from] === undefined || out[to] !== undefined) continue;
@@ -4422,6 +4455,14 @@ function aliasGeneratorParams(name: string, params: Record<string, unknown>): Re
     delete out[from];
   }
   return out;
+}
+
+/** Words of the caller's own on a printable sheet: the studio named a word search of them after its own first list, and traced the alphabet. */
+function withOwnWords(name: string, params: Record<string, unknown>): Record<string, unknown> {
+  const given = (words: unknown) => String(words ?? '').trim() !== '';
+  if (name === 'drawWordSearch' && given(params.customWords) && !params.title && (params.theme ?? 'custom') === 'custom') return { ...params, title: 'Word Search' };
+  if (name === 'drawTracingSheet' && given(params.customText) && params.mode === undefined) return { ...params, mode: 'custom' };
+  return params;
 }
 
 /**
@@ -6144,6 +6185,23 @@ const SCENE_CHAIN_DROP = `
   ${FORGET_KEPT_JS}`;
 
 /**
+ * Page code for a call that names a template: `__tid`, refused when there is none of that id, with the nearest ones and `more`. The studio
+ * takes any id and changes nothing for one it does not have. Its own catalogue loads late, and until then every id looked unknown; the
+ * templates of the cloud and the community it falls back to count too.
+ */
+const knownTemplateJs = (templateId: string, more: string, values = false): string => `const __tid = ${jsLiteral(templateId)}, __tm = app.templateManager;
+  try { if (__tm && __tm._ensureTemplateData) await __tm._ensureTemplateData(); } catch (e) { /* the user's own still count */ }
+  const __all = !__tm || typeof __tm.getAllTemplates !== 'function' ? [] : __tm.getAllTemplates().concat(((__tm.cloudSync && __tm.cloudSync.cloudTemplates) || []).filter(Boolean));
+  const __shared = typeof window !== 'undefined' && window.communityGalleryClient;
+  if (__all.length && !__all.some(function(t) { return t && t.id === __tid; }) && !(__shared && __shared.getEntrySync && __shared.getEntrySync(__tid))) {
+    const __lev = function(a, b) { const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, function(_, i) { return [i]; }); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[m][n]; };
+    const __near = __all.map(function(t) { const id = String(t.id); return { id: id, d: id.indexOf(__tid) >= 0 || __tid.indexOf(id) >= 0 ? 0 : __lev(__tid, id) }; })
+      .sort(function(a, b) { return a.d - b.d; }).slice(0, 5).map(function(x) { return x.id; });${values ? `
+    const __fill = __all.filter(function(t) { return Array.isArray(t.params) && t.params.length; }).map(function(t) { return t.id; });` : ''}
+    return { success: false, error: 'no template "' + __tid + '". Nearest: ' + __near.join(', ') + '.${values ? `' + (__fill.length ? ' These take values: ' + __fill.join(', ') + '.' : '') + '` : ''} ${more}' };
+  }`;
+
+/**
  * A CAMERA KEY THAT NAMES NO POINT LOOKS AT THE PAGE. The studio films such a key from the middle of its own window, which is
  * wider than the page: the film came out shifted, with its title cut off, and the reply said success. The key takes the point
  * of the key before it, as the studio's own view does, and the first one the middle of the page. A key that names no zoom
@@ -6885,6 +6943,40 @@ const COMPONENT_UNKNOWN_NAMES_JS = `const __componentUnknown = function(cid, pro
     return out.length ? out.join(' ') : null;
   };`;
 
+/** The component a call means, as `__comp.id`, by its id or by the name it was defined with; one nobody defined is refused with the ones there are. */
+const componentNamedJs = (ref: string): string => `const __comp = (function(ref) {
+    if (typeof app.listComponents !== 'function') return { id: ref };
+    const all = app.listComponents(), hits = all.filter(function(c) { return c.id === ref; }).concat(all.filter(function(c) { return c.id !== ref && c.name === ref; }));
+    if (hits.length === 1 || (hits[0] && hits[0].id === ref)) return { id: hits[0].id };
+    return { error: hits.length ? JSON.stringify(ref) + ' is the name of ' + hits.length + ' components: use an id (' + hits.map(function(c) { return c.id; }).join(', ') + ').'
+      : 'no component is called ' + JSON.stringify(ref) + '. ' + (all.length ? 'Defined: ' + all.map(function(c) { return c.name + ' (' + c.id + ')'; }).join(', ') + '.' : 'None is defined on this page: action define makes one.') };
+  })(${jsLiteral(ref)});
+  if (__comp.error) return { success: false, error: __comp.error };`;
+
+/**
+ * Page code: takes the names of the copies of components and of their parts, and answers a function that gives them back. The studio builds
+ * every copy anew: it had no name then, or the one of the copy that was made the master, and its parts were called "card 1".
+ */
+const KEEP_COPY_NAMES_JS = `(function() {
+    const parts = function(n, see) { (n.children || []).forEach(function(c) { if (c.data && c.data.componentKey) see(c, c.data.componentKey); parts(c, see); }); };
+    const call = function(it, name) { if ((it.name || '') !== name) it.name = name || null; if (it.data) { if (name) it.data.name = name; else delete it.data.name; } };
+    const had = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.componentId; }).map(function(e) {
+      const of = {};
+      parts(e.item, function(c, k) { of[k] = c.name || c.data.name || ''; });
+      return { id: e.itemId || e.id, name: e.item.name || e.item.data.name || '', given: e.item.data.nameGiven, of: of };
+    });
+    return function() { had.forEach(function(h) {
+      const e = app.itemRegistry.get(h.id), it = e && e.item;
+      if (it) { call(it, h.name); if (h.given && it.data) it.data.nameGiven = true; parts(it, function(c, k) { if (h.of[k]) call(c, h.of[k]); }); }
+    }); };
+  })()`;
+
+/** The part of the copy `__n` that a key or a part's own name means, as `__key`. The studio took any key, and nothing changed. */
+const componentPartJs = (key: string): string => `const __parts = [];
+  (function walk(n) { if (!n) return; if (n.data && n.data.componentKey) __parts.push({ key: n.data.componentKey, name: n.name || n.data.name || '' }); (n.children || []).forEach(walk); })(__n.items[0]);
+  const __key = (function(k) { const same = __parts.filter(function(p) { return p.name === k; }); return __parts.some(function(p) { return p.key === k; }) || !__parts.length ? k : same.length === 1 ? same[0].key : null; })(${jsLiteral(key)});
+  if (__key === null) return { success: false, error: 'no part ' + ${jsLiteral(JSON.stringify(key))} + ' in this copy. It has ' + __parts.map(function(p) { return p.key + (p.name ? ' (' + p.name + ')' : ''); }).join(', ') + '.' };`;
+
 const TABLE_EASED_RELATIONS: ReadonlySet<string> = new Set(['grows_from', 'morphs_to', 'animates', 'camera_animates']);
 
 /** The same check for a batch `relation` op, whose refusal is a throw: one statement, its names in a scope of its own. */
@@ -7086,11 +7178,12 @@ function generateBatchModifyCode(modifications: BatchModifyItem[]): string {
     const snippet = generateModifyItemCode(m.itemId, (m.params || {}) as Record<string, unknown>).trim()
       .replace(/app\.historyManager\.saveState\(\);/g, '')
       .replace(/;\s*$/, '');
+    const noLoop = unknownLoops([(m.params as Record<string, unknown> | undefined)?.animationType], {});
     return `
   try {
     const r${i} = await ${snippet};
     if (r${i} && r${i}.success === false) skipped.push({ itemId: ${jsLiteral(m.itemId)}, reason: r${i}.error || 'not modified' });
-    else { count++; if (r${i} && r${i}.ignoredProperties) ignored.push({ itemId: ${jsLiteral(m.itemId)}, ignoredProperties: r${i}.ignoredProperties }); }
+    else { count++;${noLoop.length ? ` ignored.push(${jsLiteral({ itemId: m.itemId, ignoredProperties: ['animationType'], warning: noLoopMessage(noLoop) })});` : ''} if (r${i} && r${i}.ignoredProperties) ignored.push({ itemId: ${jsLiteral(m.itemId)}, ignoredProperties: r${i}.ignoredProperties }); }
   } catch (e) { skipped.push({ itemId: ${jsLiteral(m.itemId)}, reason: (e && e.message) || String(e) }); }`;
   });
   return `
@@ -7822,11 +7915,14 @@ ${asReturningBody(code)}
     const plain: Readonly<Record<string, string>> = { top: 'top-safe', bottom: 'bottom-safe', auto: 'auto-avoid', chest: 'chest-line', shoulder: 'shoulder-callout' };
     const placement = input.placement as Record<string, unknown> | undefined;
     const mode = placement && typeof placement.mode === 'string' ? placement.mode : undefined;
-    const a = jsLiteral(mode && Object.hasOwn(plain, mode) ? { ...input, placement: { ...placement, mode: plain[mode] } } : input);
+    // The words the studio picks out (a number, capitals) take the colour of the others, unless they are given their own.
+    const own = input.palette && typeof input.palette === 'object' && input.palette.text && !input.palette.accentCycle ? { palette: { ...input.palette, accentCycle: [input.palette.text] } } : {};
+    const a = jsLiteral({ ...input, ...own, ...(mode && Object.hasOwn(plain, mode) ? { placement: { ...placement, mode: plain[mode] } } : {}) });
     return `
 // Kinetic captions: ${input.action}
 (async function() {
   if (!app.captions) return { success: false, error: 'app.captions unavailable — requires a captions-capable PinePaper Studio build.' };
+  ${ON_THE_PAGE_JS}
   const a = ${a};
   const action = a.action;
   // The studio's own list() looks one level too shallow, and its registry id is not the id create answers with: the
@@ -7840,12 +7936,36 @@ ${asReturningBody(code)}
     return res;
   };
   // What was asked and what the track holds: a name the studio does not know falls back to its default.
-  const kept = function(spec) {
-    const off = [];
+  // The studio has colours of its own for the paper strip, for words over a video and beside a speaker. Whether the ones asked for are
+  // there is read off the words as they are drawn in the middle of the first line.
+  const notSeen = function(g) {
+    const spec = g && g.data && g.data.captionTrackSpec, line = a.palette && spec && (spec.segments || [])[0];
+    if (!line) return '';
+    const p = spec.palette || {}, css = function(c) { try { return new paper.Color(c).toCSS(true); } catch (_) { return null; } };
+    const inks = [p.text].concat(p.accentCycle || []).map(css), held = app._onFrameCallbacks && app._onFrameCallbacks.get('pp-caption-' + g.data.id);
+    const at = function(t) { if (held && held.originalFn) held.originalFn({ sceneTime: t }); };
+    let words = 0, seen = false, ground = '';
+    at((line.start + line.end) / 2);
+    (function look(n) {
+      const d = n.data || {}, c = n.fillColor ? n.fillColor.toCSS(true) : null;
+      if (d.isCaptionWord) words++;
+      if (d.isCaptionBg) ground = d.bgType;
+      if (c && (d.isCaptionWord ? inks.indexOf(c) !== -1 : c === css(p.highlightBg))) seen = true;
+      (n.children || []).forEach(look);
+    })(g);
+    at(app.playbackTime || 0);
+    if (!words || seen) return '';
+    return 'the palette is not seen: ' + (ground === 'workspace-subtitle' ? 'beside a speaker captions are a plain subtitle, whatever their look and colours. They have them when the stage is in mode full-bleed.'
+      : ground === 'video-scrim' ? 'over a video captions on this ground are light words on a dark strip. With backgroundMode offset-badge, highlighter-swipe or adaptive-glass they have your colours.'
+      : 'on its paper strip the look editorial-paper keeps its own colours. With backgroundMode none, offset-badge, highlighter-swipe or adaptive-glass, or in any other look, the words have yours.');
+  };
+  const kept = function(spec, g) {
+    const off = [], said = [notSeen(g)].filter(Boolean);
     if (!spec) return {};
     ['stylePreset', 'backgroundMode'].forEach(function(k) { if (a[k] && spec[k] !== a[k]) off.push(k + ' ' + JSON.stringify(a[k]) + ' (the track has ' + JSON.stringify(spec[k]) + ')'); });
     if (a.placement && a.placement.mode && (spec.placement || {}).mode !== a.placement.mode) off.push('placement.mode ' + JSON.stringify(a.placement.mode) + ' (the track has ' + JSON.stringify((spec.placement || {}).mode) + ')');
-    return off.length ? { warning: 'not a name this studio knows, so it was not applied: ' + off.join('; ') + '.' } : {};
+    if (off.length) said.unshift('not a name this studio knows, so it was not applied: ' + off.join('; ') + '.');
+    return said.length ? { warning: said.join(' ') } : {};
   };
   const track = function() {
     const ref = a.itemId;
@@ -7872,33 +7992,35 @@ ${asReturningBody(code)}
   }
   if (action === 'from_script') {
     const res = await made(await app.captions.fromScript(a.script || '', a));
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec, res && res.group) };
   }
   if (action === 'import_srt') {
     const res = await made(await app.captions.fromSRT(a.srt || '', a));
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec, res && res.group) };
   }
   if (action === 'import_vtt') {
     const res = await made(await app.captions.fromVTT(a.vtt || '', a));
-    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
+    return { success: true, action, itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec, res && res.group) };
   }
   if (action === 'transcribe') {
     const target = a.sourceMediaId ? app.getItemById(a.sourceMediaId) : null;
     const res = await made(await app.captions.transcribe(target, a));
-    return { success: true, action, itemId: res && res.id, provider: res && res.provider, model: res && res.model };
+    return { success: true, action, itemId: res && res.id, provider: res && res.provider, model: res && res.model, ...kept(res && res.spec, res && res.group) };
   }
   if (action === 'update_style' || action === 'update_placement' || action === 'update_segment') {
-    const patch = action === 'update_style'
-      ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, a.palette ? { palette: a.palette } : {})
-      : (action === 'update_placement' ? { placement: a.placement } : { segments: a.segments });
     const target = a.itemId ? track() : null;
+    // Of colours of one's own, those that are not given stay as the track has them.
+    const palette = a.palette && typeof a.palette === 'object' && target ? Object.assign({}, (target.data.captionTrackSpec || {}).palette, a.palette) : a.palette;
+    const patch = action === 'update_style'
+      ? Object.assign({}, a.stylePreset ? { stylePreset: a.stylePreset } : {}, a.backgroundMode ? { backgroundMode: a.backgroundMode } : {}, palette ? { palette } : {})
+      : (action === 'update_placement' ? { placement: a.placement } : { segments: a.segments });
     let updated = target && await app.captions.update(target, patch);
     if (updated) { await fonts(updated); updated = await app.captions.update(target, {}); }
     if (!updated) return ${missing};
-    return { success: true, action, itemId: idOf(target), ...kept(updated) };
+    return { success: true, action, itemId: idOf(target), ...kept(updated, target) };
   }
   const res = await made(await app.captions.create(a));
-  return { success: true, action: 'create', itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec) };
+  return { success: true, action: 'create', itemId: res && res.id, segmentCount: (res && res.spec && res.spec.segments && res.spec.segments.length) || 0, ...kept(res && res.spec, res && res.group) };
 })();`.trim();
   }
 
@@ -7926,18 +8048,30 @@ ${asReturningBody(code)}
   const action = a.action;
   const __id = ${ITEM_REF_ID_JS};
   if (a.itemId !== undefined) a.itemId = __id(a.itemId);
+  let note;
   // With no such item, and no video it could take instead, the stage draws a grey figure, which looks like a result. A clip
   // also answers to its media id, which is not an item's.
   if (a.speakerItemId !== undefined) {
     const __speaker = __id(a.speakerItemId), __videos = app.videoLayer && app.videoLayer.videos;
-    if (action === 'create' && !app.getItemById(__speaker) && !(__videos && __videos.size)) return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.' };
-    // Only a picture or a clip fills the frame: a shape would leave the canvas and the frame stay empty.
-    const __who = app.getItemById(__speaker);
-    if (action === 'create' && __who && __who.className && __who.className !== 'Raster' && !(__who.data && (__who.data.videoLayerId || __who.data.videoRasterId)) && !(typeof __who.getItems === 'function' && __who.getItems({ className: 'Raster' }).length)) {
-      return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" is a ' + __who.className + ', and the stage shows a picture or a video. Place one first (pinepaper_media, pinepaper_import_image).' };
+    const __who = app.getItemById(__speaker), __clip = __videos && (action === 'create' ? __videos.size : typeof __videos.has === 'function' && __videos.has(__speaker));
+    const no = function(why) { return { success: false, action, error: 'speakerItemId "' + a.speakerItemId + '" ' + why }; };
+    if (!__who && !__clip) return no('is not on the canvas. Place the video or picture first (pinepaper_media, pinepaper_import_image) and pass its itemId or name.');
+    // Only a picture or a clip fills the frame: a shape leaves the canvas and the frame stays empty, and a group is made smaller on every
+    // frame until it is gone. A photo in a mask is such a group; it comes without the mask, for the frame has a shape of its own.
+    if (__who && __who.className && __who.className !== 'Raster') {
+      const __in = __who.className === 'Group' && __who.clipped && __who.children && __who.children.length === 2 ? __who.children[1] : null, d = (__in && __in.data) || {};
+      if (!__in || __in.className !== 'Raster') return no('is a ' + __who.className + ', and the stage shows a picture or a video. Place one first (pinepaper_media, pinepaper_import_image).');
+      if (d.videoLayerId || d.videoRasterId || typeof app.removeMask !== 'function') return no('is in a mask, and the stage takes it without the mask: place it again, and give the frame its shape with maskShape.');
+      if (action !== 'add_cue') {
+        const kind = { circle: 'circle', hexagon: 'hexagon', star: 'star', rounded: 'squircle' }[(__who.data || {}).maskType];
+        if (!app.removeMask(__who)) return no('is in a mask that did not come off: take it off with pinepaper_remove_mask first.');
+        if (kind && action === 'create' && !a.maskShape && !a.look) a.maskShape = kind;
+        note = 'the mask of "' + a.speakerItemId + '" was taken off, for the frame has a shape of its own: maskShape sets it.';
+      }
     }
     a.speakerItemId = __speaker;
   }
+  ${ON_THE_PAGE_JS}
   if (action === 'list') {
     const list = app.speakerStage.list();
     return { success: true, action, count: list.length, ids: list.map(function(g) { return g && g.data && g.data.id; }).filter(Boolean) };
@@ -7950,7 +8084,9 @@ ${asReturningBody(code)}
   if (action === 'add_cue') {
     const res = await app.speakerStage.addCue(a.itemId, a);
     if (!res) return { success: false, action, error: 'Speaker stage not found.' };
-    return { success: true, action, itemId: res.id, cueCount: (res.spec && res.spec.cues && res.spec.cues.length) || 0 };
+    const idle = [a.look ? 'a cue does not read look: give it mode, maskShape, frameStyle, backdrop, ringColor or pipScale.' : '',
+      a.speakerItemId && res.spec && res.spec.speakerItemId !== a.speakerItemId ? 'a cue changes where and how the speaker is shown and not who it is, so speakerItemId did nothing: update sets the speaker for the whole film.' : ''].filter(Boolean);
+    return { success: true, action, itemId: res.id, cueCount: (res.spec && res.spec.cues && res.spec.cues.length) || 0, ...(idle.length ? { warning: idle.join(' ') } : {}) };
   }
   if (action === 'remove_cue') {
     const res = await app.speakerStage.removeCue(a.itemId, a.cueId);
@@ -7964,10 +8100,10 @@ ${asReturningBody(code)}
   if (action === 'update') {
     const res = await app.speakerStage.update(a.itemId, a);
     if (!res) return { success: false, action, error: 'Speaker stage not found.' };
-    return { success: true, action, itemId: res.id, mode: res.state && res.state.mode, maskShape: res.state && res.state.maskShape, frameStyle: res.state && res.state.frameStyle, backdrop: res.state && res.state.backdrop };
+    return { success: true, action, itemId: res.id, mode: res.state && res.state.mode, maskShape: res.state && res.state.maskShape, frameStyle: res.state && res.state.frameStyle, backdrop: res.state && res.state.backdrop, ...(note ? { note } : {}) };
   }
   const res = await app.speakerStage.create(a);
-  return { success: true, action: 'create', itemId: res && res.id, mode: res && res.state && res.state.mode, maskShape: res && res.state && res.state.maskShape, frameStyle: res && res.state && res.state.frameStyle, backdrop: res && res.state && res.state.backdrop };
+  return { success: true, action: 'create', itemId: res && res.id, mode: res && res.state && res.state.mode, maskShape: res && res.state && res.state.maskShape, frameStyle: res && res.state && res.state.frameStyle, backdrop: res && res.state && res.state.backdrop, ...(note ? { note } : {}) };
 })();`.trim();
   }
 
@@ -7990,6 +8126,7 @@ ${asReturningBody(code)}
 // Explainer prop: ${input.action}
 (async function() {
   if (!app.explainerProps) return { success: false, error: 'app.explainerProps unavailable — requires an ExplainerProps-capable PinePaper Studio build.' };
+  ${ON_THE_PAGE_JS}
   const a = ${a};
   const action = a.action;
   if (a.itemId !== undefined) a.itemId = ${ITEM_REF_ID_JS}(a.itemId);
@@ -8026,6 +8163,7 @@ ${asReturningBody(code)}
 // Auto-direct captions into Stage + ExplainerProps
 (async function() {
   if (!app.explainerDirector) return { success: false, error: 'app.explainerDirector unavailable — requires an ExplainerDirector-capable PinePaper Studio build.' };
+  ${ON_THE_PAGE_JS}
   const res = await app.explainerDirector.autoDirectScene(${a});
   return Object.assign({ success: Boolean(res && res.ok) }, res || {});
 })();`.trim();
@@ -10026,11 +10164,12 @@ return { success: __failed.length === 0, pattern: __pat, modified: __done.length
 `;
         }
         return `
-const __mid = ${itemRef};
+let __mid = ${itemRef};
 if (app.itemRegistry && app.itemRegistry.getItem && !app.itemRegistry.getItem(__mid) && typeof app.getItemsByName === 'function') {
   // A NAME HELD BY SEVERAL ITEMS is refused, not resolved: getItemById answers
   // the first holder, so a patch by name would change whichever came first.
-  const __held = app.getItemsByName(__mid) || [];
+  const __same = app.getItemsByName(__mid) || [], __held = (${GIVEN_THE_NAME_JS})(__same, function(i) { return i; });
+  if (__same.length > 1 && __held.length === 1) __mid = (__held[0].data && (__held[0].data.registryId || __held[0].data.id)) || __mid;
   if (__held.length > 1) {
     return { success: false, itemId: __mid, error: __held.length + ' items are named ' + JSON.stringify(__mid) + ' (' + __held.map(function (h) { return (h && h.data && h.data.id) || '?'; }).join(', ') + '); pass one of their ids.' };
   }
@@ -10055,9 +10194,9 @@ return __r;
           }
         }
         // A word that is no loop was taken and nothing moved; pinepaper_animate refuses the same words.
-        const noLoop = animLoops.filter((l) => l !== 'none' && !(ANIMATION_TYPES as readonly string[]).includes(l));
+        const noLoop = unknownLoops(animLoops);
         if (noLoop.length) return `
-throw new Error(${jsLiteral(`${noLoop.map((l) => JSON.stringify(l)).join(', ')} is no loop, so nothing would move. Loops: ${ANIMATION_TYPES.join(', ')}. To slide in from a side once, use keyframe_animate with x.`)});
+throw new Error(${jsLiteral(noLoopMessage(noLoop))});
 `;
         const isMultiAnim = animLoops.length >= 2;
         const primaryAnim = animLoops[0] ?? String(op.animationType);
@@ -14913,21 +15052,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
   if (!app.templateManager) {
     return { error: 'Template manager not available. Make sure PinePaper Studio is loaded.' };
   }
-  // AN UNKNOWN ID IS AN ERROR, NOT A SUCCESS. loadTemplate on an id that does
-  // not exist changes nothing. The nearest real ids are offered.
-  const __tid = ${jsLiteral(templateId)};
-  // The built-in catalogue loads LAZILY: on a fresh page getAllTemplates() is
-  // [] until it does, which made every id look unknown. Load it first, as
-  // loadTemplate itself does, and count the cloud templates it falls back to.
-  try { if (app.templateManager._ensureTemplateData) await app.templateManager._ensureTemplateData(); } catch (e) {}
-  const __cloud = (app.templateManager.cloudSync && app.templateManager.cloudSync.cloudTemplates) || [];
-  const __all = app.templateManager.getAllTemplates().concat(__cloud.filter(Boolean));
-  if (__all.length && !__all.some(function(t) { return t && t.id === __tid; })) {
-    const __lev = function(a, b) { const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, function(_, i) { return [i]; }); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[m][n]; };
-    const __near = __all.map(function(t) { const id = String(t.id); return { id: id, d: id.indexOf(__tid) >= 0 || __tid.indexOf(id) >= 0 ? 0 : __lev(__tid, id) }; })
-      .sort(function(a, b) { return a.d - b.d; }).slice(0, 5).map(function(x) { return x.id; });
-    return { success: false, error: 'no template "' + __tid + '". Nearest: ' + __near.join(', ') + '. List them with listOnly: true.' };
-  }
+  ${knownTemplateJs(templateId, 'List them with listOnly: true.')}
   try {
     // Before the template, not after: a template may bring a chain of its own.
     {${SCENE_CHAIN_DROP}
@@ -15862,7 +15987,7 @@ ${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_se
    * come back as a NAMED error, not a TypeError inside runGenerated or a
    * success.
    */
-  private _facadeCall(method: string, args: string, label: string, before = ''): string {
+  private _facadeCall(method: string, args: string, label: string, before = '', after = ''): string {
     return `
 // ${oneLine(label)}
 (async function() {
@@ -15870,7 +15995,8 @@ ${mode === 'remove' ? `    // The studio's own list is what "get" and "delete_se
     return { success: false, error: 'app.${method}() unavailable — update PinePaper Studio to a build that has it.' };
   }${before ? `
   ${before}` : ''}
-  const r = await app.${method}(${args});
+  const r = await app.${method}(${args});${after ? `
+  ${after}` : ''}
   // Facades report { ok } — normalise to { success } so every tool result reads
   // the same way, while keeping the original payload intact.
   if (r && typeof r === 'object' && 'ok' in r) {
@@ -16004,9 +16130,12 @@ ${input.props || input.variants || input.slots ? `  if (typeof app.setComponentP
   if (typeof app.instantiateComponent !== 'function') return { success: false, error: 'app.instantiateComponent() unavailable — update PinePaper Studio.' };
 ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
 ` : ''}  ${COMPONENT_UNKNOWN_NAMES_JS}
-  const __unknown = __componentUnknown(${jsLiteral(input.componentId || '')}, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)});
-  const r = app.instantiateComponent(${jsLiteral(input.componentId || '')}, ${jsLiteral(instOpts)});
-  if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the component was not placed' };
+  ${componentNamedJs(input.componentId || '')}
+  const __unknown = __componentUnknown(__comp.id, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)});
+  const r = app.instantiateComponent(__comp.id, ${jsLiteral(instOpts)});
+  if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the component was not placed' };${input.name ? `
+  r.item.name = ${jsLiteral(input.name)};
+  if (r.item.data) { r.item.data.name = ${jsLiteral(input.name)}; r.item.data.nameGiven = true; }` : ''}
   const parts = [];
   const walk = function(n) { if (!n) return; if (n.data && n.data.componentKey) parts.push(Object.assign({ key: n.data.componentKey, type: n.className }, typeof n.content === 'string' ? { content: n.content } : {}, n.name ? { name: n.name } : {})); (n.children || []).forEach(walk); };
   walk(r.item);
@@ -16019,12 +16148,13 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 })();`.trim();
       }
       case 'set_override':
-        return this._facadeCall('setComponentOverride',
-          `${jsLiteral(input.instanceId || '')}, ${jsLiteral(input.componentKey || '')}, ${jsLiteral(input.prop || '')}, ${jsLiteral(input.value ?? null)}`,
-          'Component: set override');
+        return this._facadeCall('setComponentOverride', `__n.ids[0], __key, ${jsLiteral(input.prop || '')}, ${jsLiteral(input.value ?? null)}`,
+          'Component: set override', `${namedItemsJs(jsLiteral(input.instanceId || ''))}
+  ${componentPartJs(input.componentKey || '')}
+  const __named = ${KEEP_COPY_NAMES_JS};`, '__named();');
       case 'set_props': {
         const args = [
-          jsLiteral(input.instanceId || ''),
+          '__n.ids[0]',
           jsLiteral(input.props || {}),
           ...(input.variant !== undefined ? [jsLiteral(input.variant)] : []),
         ].join(', ');
@@ -16033,10 +16163,12 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 (function() {
   if (typeof app.setComponentProps !== 'function') return { success: false, error: 'set_props needs a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio).' };
   ${COMPONENT_UNKNOWN_NAMES_JS}
-  const __e = ${itemEntryJs(jsLiteral(input.instanceId || ''))};
-  const __cid = __e && __e.item && __e.item.data ? __e.item.data.componentId : null;
+  ${namedItemsJs(jsLiteral(input.instanceId || ''))}
+  const __cid = __n.items[0] && __n.items[0].data ? __n.items[0].data.componentId : null;
   const __unknown = __cid ? __componentUnknown(__cid, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)}) : null;
+  const __named = ${KEEP_COPY_NAMES_JS};
   const r = app.setComponentProps(${args});
+  __named();
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the props were not set' };
   return Object.assign({ success: true }, __unknown ? { warning: __unknown } : {});
 })();`.trim();
@@ -16046,14 +16178,18 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 // Component: sync
 (function() {
   if (typeof app.syncComponent !== 'function') return { success: false, error: 'app.syncComponent() unavailable — update PinePaper Studio.' };
-  const r = app.syncComponent(${jsLiteral(input.componentId || '')});
+  ${componentNamedJs(input.componentId || '')}
+  const __named = ${KEEP_COPY_NAMES_JS};
+  const r = app.syncComponent(__comp.id);
+  __named();
   // The items it was defined from are not the component: changed, they change no copy, and "rebuilt 3" read as if they had.
   return Object.assign({ success: !!r && r.ok !== false }, r, r && r.ok !== false ? { note: 'rebuilt from the component as it is stored. The items it was defined from are not part of it: to change every copy, change one instance and call update_from_instance.' } : {});
 })();`.trim();
       case 'update_from_instance':
-        return this._facadeCall('updateComponentFromInstance', jsLiteral(input.instanceId || ''), 'Component: update from instance');
+        return this._facadeCall('updateComponentFromInstance', '__n.ids[0]', 'Component: update from instance', `${namedItemsJs(jsLiteral(input.instanceId || ''))}
+  const __named = ${KEEP_COPY_NAMES_JS};`, '__named();');
       case 'detach':
-        return this._facadeCall('detachComponentInstance', jsLiteral(input.instanceId || ''), 'Component: detach');
+        return this._facadeCall('detachComponentInstance', '__n.ids[0]', 'Component: detach', namedItemsJs(jsLiteral(input.instanceId || '')));
     }
   }
 
@@ -16327,9 +16463,8 @@ ${resolveSource}
   }
 
   generateTemplateParams(input: TemplateParamsInput): string {
-    if (input.action === 'get') {
-      return this._facadeCall('getTemplateParams', jsLiteral(input.templateId), 'Template params: get');
-    }
+    const known = knownTemplateJs(input.templateId, 'pinepaper_apply_template with listOnly: true lists all.', true);
+    if (input.action === 'get') return this._facadeCall('getTemplateParams', '__tid', 'Template params: get', known);
     // AN UNDECLARED PARAM CHANGES NOTHING, AND THAT IS SAID.
     // apply {templateId:'sale-announcement', params:{headline, date}} loads
     // the template and leaves its text untouched when the template declares
@@ -16343,11 +16478,12 @@ ${resolveSource}
   if (typeof app.applyTemplateWithParams !== 'function') {
     return { success: false, error: 'app.applyTemplateWithParams() unavailable — update PinePaper Studio to a build that has it.' };
   }
+  ${known}
   const given = ${jsLiteral(Object.keys(params))}, values = ${jsLiteral(params)}, swapped = [];
   let declared = null;
   if (typeof app.getTemplateParams === 'function') {
     try {
-      const d = await app.getTemplateParams(${jsLiteral(input.templateId)});
+      const d = await app.getTemplateParams(__tid);
       if (d && Array.isArray(d.params)) {
         declared = d.params.map(function(p) { return p && (p.name || p.key || p.id); }).filter(Boolean);
         // The studio puts its own value in the place of one it cannot use, and says so where no reply comes from.
@@ -16360,6 +16496,7 @@ ${resolveSource}
             if (!Number.isFinite(n)) swapped.push(k + ' ' + shown + ' is not a number: ' + own + ' was used');
             else if (p.min != null && n < p.min) swapped.push(k + ' ' + shown + ' is under the least it takes: ' + p.min + ' was used');
             else if (p.max != null && n > p.max) swapped.push(k + ' ' + shown + ' is over the most it takes: ' + p.max + ' was used');
+            else if (p.integer && n !== Math.round(n)) swapped.push(k + ' ' + shown + ' is not a whole number: ' + Math.round(n) + ' was used');
           } else if (p.type === 'select' && !(p.options || []).some(function(o) { return String(o) === String(v); })) swapped.push(k + ' ' + shown + ' is not one of ' + (p.options || []).join(', ') + ': ' + own + ' was used');
           else if (p.type === 'boolean' && ['true', '1', 'yes', 'on', 'false', '0', 'no', 'off'].indexOf(String(v).toLowerCase()) === -1) swapped.push(k + ' ' + shown + ' is neither true nor false: ' + own + ' was used');
           else if (p.type === 'color' && !/^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$|(rgb|hsl)a?\\()/i.test(String(v).trim())) {
@@ -16372,9 +16509,14 @@ ${resolveSource}
       }
     } catch (_) { /* reported as unknown below */ }
   }
-  const r = await app.applyTemplateWithParams(${jsLiteral(input.templateId)}, values);
+  // A film plays the scenes there are, whatever is on the page: they go, as for apply_template.
+  {${SCENE_CHAIN_DROP}
+  }
+  const r = await app.applyTemplateWithParams(__tid, values);
+  {${CAMERA_LOOKS_AT_PAGE}
+  }
   const out = (r && typeof r === 'object' && 'ok' in r) ? Object.assign({ success: r.ok !== false }, r)
-    : { success: r !== false, templateId: ${jsLiteral(input.templateId)} };
+    : { success: r !== false, templateId: __tid };
   if (given.length && declared) {
     const ignored = given.filter(function(k) { return declared.indexOf(k) === -1; });
     if (ignored.length) {
@@ -17216,7 +17358,7 @@ ${asReturningBody(run)}
       success: true, action: 'list', count: offered.length, total: caps.length,
       unwiredKinds: report ? report.unwiredKinds : undefined,
       ...(offered.length < filtered.length ? { notOffered: filtered.length - offered.length, notOfferedNote: 'the studio has these too, and no tool takes them; action find describes one.' } : {}),
-      ...(offered.length ? {} : { note: 'no such kind. Kinds: ' + [...new Set(caps.map((c) => c.kind))].join(', ') + '.' }),
+      ...(filtered.length ? {} : { note: 'no such kind. Kinds: ' + [...new Set(caps.map((c) => c.kind))].join(', ') + '.' }),
       // One call per tool, with its first entry filled in: the others go in the same place.
       use: [...new Map(offered.slice().reverse().map((c) => [doorOf(c).tool, useOf(c)])).values()],
       capabilities: offered.map((c) => ({

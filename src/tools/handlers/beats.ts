@@ -57,8 +57,10 @@ export const beatHandlers: Record<string, (args: Record<string, unknown>, option
       const conf = candidates.find((c) => c.bpm === Math.round(chosen * 10) / 10)?.confidence ?? null;
       grid = { bpm: g.bpm, phase: Math.max(0, g.phase), period: Math.round(g.period * 1000) / 1000, confidence: conf, detected: { bpm: r.bpm, confidence: r.confidence }, duration: r.duration,
         candidates: candidates.slice(0, 4), ...(a.includeOnsets ? { onsets: r.onsets } : {}), ...(a.bpm ? { bpmFrom: 'caller' } : a.bpmHint ? { bpmFrom: 'bpmHint' } : { bpmFrom: 'best candidate' }) };
-      const twice = candidates[1];
-      if (!a.bpm && twice && (twice.weighted ?? 0) > (candidates[0]!.weighted ?? 0)) grid.note = `${twice.bpm} bpm fits the onsets too, twice as fast: what falls between the beats was taken for off-beats. Pass bpm: ${twice.bpm} if that is the beat.`;
+      const second = candidates[1], twice = !a.bpm && second && (second.weighted ?? 0) > (candidates[0]!.weighted ?? 0) ? second.bpm : null;
+      const ms = (t: number) => Math.round(t * 1000) / 1000;
+      if (g.other !== undefined) grid.note = `What falls between these beats is played as often. If the cuts miss the drum by half a beat, pass beats: [${ms(g.other)}, ${ms(g.other + g.period)}, …], one every ${ms(g.period)} s${twice ? `; if the beat is twice as fast, bpm: ${twice}` : ''}.`;
+      else if (twice) grid.note = `${twice} bpm fits the onsets too, twice as fast: what falls between the beats was taken for off-beats. Pass bpm: ${twice} if that is the beat.`;
       const half = candidates.find((c) => candidates[0] && Math.abs(candidates[0].bpm / c.bpm - 2) < 0.04 && c.confidence >= 0.4);
       if (!a.bpm && !grid.note && half && candidates[0]!.bpm > 130) grid.note = `half of it, ${half.bpm} bpm, fits too: a slow piece with hats between the beats looks the same. Pass bpm: ${half.bpm} if that is the beat.`;
       if (!a.bpm && (conf === null || conf < 0.4)) {
