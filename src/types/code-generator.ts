@@ -931,6 +931,13 @@ function generateCreateItemCode(
     }
   }
 
+  // The colour of a circle that is only a line is the line's: as a fill it made a plain disk of it.
+  if (itemType === 'circle-outline' && properties.color !== undefined) {
+    const { color: line, ...rest } = properties;
+    if (rest.fillColor === line) delete rest.fillColor; // a batch writes the colour under both names
+    properties = { ...rest, strokeColor: rest.strokeColor ?? line };
+  }
+
   // Aliases for text items: text -> content, textAlign / align -> justification
   if (properties.content === undefined && properties.text !== undefined) {
     properties = { ...properties, content: properties.text };
@@ -1229,6 +1236,16 @@ if (item && item.data) {
 // Create ${oneLine(itemType)} item
 const item = app.create(${jsLiteral(itemType)}, ${jsLiteral(params, 2)});`;
 
+  // A DIAMOND STANDS ON ITS POINT. The studio's is a regular polygon of four sides, which its drawing library lays flat, so a
+  // square was drawn. Turned only when it lies flat: a studio that draws it upright is left alone.
+  if (itemType === 'diamond') {
+    code += `
+if (item && item.segments && item.segments.length === 4) {
+  const __b = item.bounds, __on = function(v, a, b) { return Math.abs(v - a) < 0.01 || Math.abs(v - b) < 0.01; };
+  if (item.segments.every(function(s) { return __on(s.point.x, __b.left, __b.right) && __on(s.point.y, __b.top, __b.bottom); })) item.rotate(45);
+}`;
+  }
+
   // ANCHOR 'ORIGIN' ON pathData: the authored (0,0) goes at (x, y). The studio's default places the bbox centre there,
   // which moves an asymmetric shape off its authored origin by its bbox-centre offset; a studio with the option does it
   // itself, an older one ignores it. Checked here from the first point the data names, so both land the same.
@@ -1279,7 +1296,9 @@ if (item) item.strokeColor = null;`;
     code += '\n' + generateBlendModeCode('item', blendMode as string);
   }
 
-  if (clearFill || outlineOnly) code += `\nitem.fillColor = null;`;
+  // A circle-outline is a line by its name, and create() filled it all the same.
+  const bareLine = itemType === 'circle-outline' && ['fillColor', 'fill', 'gradient'].every((k) => properties[k] === undefined);
+  if (clearFill || outlineOnly || bareLine) code += `\nitem.fillColor = null;`;
 
   // DASHES, CAPS AND JOINS FOR EVERY SHAPE. create() applies them only in its
   // path / line / pattern branches; the shared tail sets a stroke's colour and
@@ -2877,7 +2896,9 @@ function generateAddRelationCode(
     const __why = ${relationRefusalReasonJs(jsLiteral(relationType))};
     return { success: false, relationType: ${jsLiteral(relationType)}, error: 'the studio refused the ' + ${jsLiteral(relationType)} + ${noTarget ? `' relation on ' + __src + ' (no target)'` : `' relation between ' + __src + ' and ' + __tgt`} + (__why ? ': ' + __why : '.') };
   }
-  app.historyManager.saveState();
+${relationType === 'camera_animates' ? `  {${CAMERA_LOOKS_AT_PAGE}
+  }
+` : ''}  app.historyManager.saveState();
   const __reply = { success: true, sourceId: __src, targetId: ${noTarget ? 'null' : '__tgt'}, ...(Object.keys(__named).length ? { resolvedNames: __named } : {}), relationType: ${jsLiteral(relationType)}${relationOptionFields(relationType, params, 'warning')} };
   ${EV_MERGE_JS('__reply')}
   return __reply;
@@ -4579,6 +4600,31 @@ const SCENE_CHAIN_DROP = `
     __sm.sceneChain = [];
     __sm.chainIndex = 0;
   }`;
+
+/**
+ * A CAMERA KEY THAT NAMES NO POINT LOOKS AT THE PAGE. The studio films such a key from the middle of its own window, which is
+ * wider than the page: the film came out shifted, with its title cut off, and the reply said success. The key takes the point
+ * of the key before it, as the studio's own view does, and the first one the middle of the page. A key that names no zoom
+ * was drawn at the zoom of the studio's window in the same way: it keeps the last one, and the page's own size before that.
+ * A key written the way an item's keys are, { time, properties: { zoom } }, and a point written { x, y } were not read at all.
+ */
+const CAMERA_LOOKS_AT_PAGE = `
+  try {
+    const __cam = app.relationRegistry && app.relationRegistry._cameraAnimation, __keys = __cam && __cam.params && __cam.params.keyframes;
+    const __page = app.getCanvasSize ? app.getCanvasSize() : null;
+    if (Array.isArray(__keys) && __page && __page.width > 0 && __page.height > 0 && !__page.unbounded) {
+      let __at = [__page.width / 2, __page.height / 2], __zoom = 1;
+      for (const __k of __keys) {
+        if (!__k || typeof __k !== 'object') continue;
+        const __p = __k.properties;
+        if (__p && typeof __p === 'object') for (const __f of ['zoom', 'center', 'focus', 'pitch', 'yaw', 'fov']) if (__k[__f] === undefined && __p[__f] !== undefined) __k[__f] = __p[__f];
+        if (__k.center && !Array.isArray(__k.center) && Number.isFinite(__k.center.x) && Number.isFinite(__k.center.y)) __k.center = [__k.center.x, __k.center.y];
+        if (Array.isArray(__k.center)) __at = __k.center;
+        else if (__k.focus === undefined || __k.focus === null) __k.center = __at.slice();
+        if (Number.isFinite(__k.zoom)) __zoom = __k.zoom; else if (__k.zoom === undefined || __k.zoom === null) __k.zoom = __zoom;
+      }
+    }
+  } catch (_) { /* the studio's own framing stands */ }`;
 
 /**
  * Template for clearing all items from canvas
@@ -7219,6 +7265,7 @@ return results;
     // escaping missed backslashes (CodeQL js/incomplete-sanitization: an input
     // ending in \ escapes the closing quote; 'x\\'; evil()' breaks out).
     const labelStr = label ? JSON.stringify(label) : 'null';
+    const hasStroke = !!(style && (style as Record<string, unknown>).strokeColor !== undefined);
 
     return `
 // Create diagram shape: ${oneLine(shapeType)}
@@ -7238,13 +7285,23 @@ const itemId = shape.data?.registryId || shape.id;
 // The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
 // better on its own box over the page, as the studio's Mermaid import does.
 try {
-  const text = shape.data && shape.data.labelText, body = text && shape.children && shape.children[0] !== text ? shape.children[0] : null;
-  if (text && body) {
-    const rgba = (c) => { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return [k.red, k.green, k.blue, k.alpha === undefined ? 1 : k.alpha]; };
-    const page = rgba(typeof app.exportPageColor === 'function' ? app.exportPageColor() : '#ffffff');
-    const box = body.fillColor && (shape.data.labelPosition || 'center') === 'center' ? rgba(body.fillColor) : [0, 0, 0, 0];
-    const light = [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => { const v = box[i] * box[3] + page[i] * (1 - box[3]); return sum + share * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
+  const rgba = (c) => { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return [k.red, k.green, k.blue, k.alpha === undefined ? 1 : k.alpha]; };
+  const lightOf = (over, under) => [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => { const v = over[i] * over[3] + under[i] * (1 - over[3]); return sum + share * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
+  const page = rgba(typeof app.exportPageColor === 'function' ? app.exportPageColor() : '#ffffff');
+  const parts = shape.children ? Array.from(shape.children) : [];
+  const own = shape.data && shape.data.labelText, body = parts[0] && !('content' in parts[0]) ? parts[0] : null;
+  for (const text of own ? [own] : parts.filter((c) => 'content' in c)) {
+    const box = body && body.fillColor && (shape.data.labelPosition || 'center') === 'center' ? rgba(body.fillColor) : [0, 0, 0, 0];
+    const light = lightOf(box, page);
     if (Number.isFinite(light)) text.fillColor = light > 0.2 ? '#0f172a' : '#ffffff';
+  }
+  // A shape that is only lines (the stick figure) is drawn near white: on a light page nothing was seen of it.
+  if (${!hasStroke} && parts.length && !parts.some((c) => c.fillColor && !('content' in c))) {
+    const pageLight = lightOf(page, page);
+    for (const line of parts) if (line.strokeColor && !('content' in line)) {
+      const l = lightOf(rgba(line.strokeColor), page);
+      if ((Math.max(l, pageLight) + 0.05) / (Math.min(l, pageLight) + 0.05) < 1.6) line.strokeColor = pageLight > 0.2 ? '#0f172a' : '#ffffff';
+    }
   }
 } catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
@@ -8373,6 +8430,8 @@ const __camRes = app.camera && app.camera.animate
   ? app.camera.animate(__camP.keyframes || [], __camP.duration, __camP.loop, __camP.delay, __camP)
   : app.addRelation('camera', null, 'camera_animates', __camP);
 if (__camRes === false) return { success: false, relationType: 'camera_animates', error: 'the studio refused camera_animates' };
+{${CAMERA_LOOKS_AT_PAGE}
+}
 return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
 `;
         }
@@ -9889,7 +9948,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
       __stillTimeNote = 'the scene was playing, so this still is its first frame (time 0), the frame a video starts on. Pass time for another moment.';
     }
   }
-` : ''}  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
+` : ''}  {${CAMERA_LOOKS_AT_PAGE}
+  }
+  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
   // MCP's frame callback are applied by the frame loop, and a seek does not run
   // it — so a png at time 0.8 s would show nothing staged at 0.8 s, and an item
   // past its ttl would still show. The visibility pass runs here for stills.
@@ -9927,6 +9988,24 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
     // once but applies relations on the NEXT frame, so a still read straight after it showed them one sample behind.
     if (typeof app.sceneAt === 'function') app.sceneAt(__stillT); else app.setPlaybackTime(__stillT);
     if (typeof paper !== 'undefined' && paper.view && typeof paper.view.update === 'function') paper.view.update();
+  }
+  // A STILL KEEPS THE CAMERA'S VIEW. The studio puts its own window back just before it draws a still, so a scene with a camera
+  // came out shifted and never zoomed, while its film was right. The view the camera set is put back for that one picture.
+  let __releaseView = null, __cameraStill = false;
+  if (['png', 'jpg', 'webp', 'pdf'].indexOf(format) !== -1 && typeof app.prepareForExport === 'function' && typeof paper !== 'undefined' && paper.view) {
+    const __rr = app.relationRegistry;
+    if (__rr && ((__rr.hasCameraAnimation && __rr.hasCameraAnimation()) || (__rr.cameraDrivesView && __rr.cameraDrivesView()))) {
+      __cameraStill = true;
+      const __prepare = app.prepareForExport, __own = Object.prototype.hasOwnProperty.call(app, 'prepareForExport');
+      __releaseView = function() { __releaseView = null; if (__own) app.prepareForExport = __prepare; else delete app.prepareForExport; };
+      app.prepareForExport = function() {
+        const v = paper.view, zoom = v.zoom, at = new paper.Point(v.center.x, v.center.y);
+        if (__releaseView) __releaseView();
+        const state = __prepare.apply(app, arguments);
+        v.zoom = zoom; v.center = at;
+        return state;
+      };
+    }
   }
 
   try {
@@ -10049,7 +10128,22 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           // The engine evaluates the scene at time itself (keyframes, relations, loops); without it, a playing
           // scene's still is left as the live frame.
           const png = await app.exportEngine.exportPNG({ download: false, scale: pngScale, ...(__stillT !== null ? { time: __stillT } : {})${(format === 'png' || format === 'webp') && transparent !== undefined ? `, transparent: ${transparent === true}` : ''} });
-          const dataUrl = (png && png.dataUrl) ? png.dataUrl : png;
+          let dataUrl = (png && png.dataUrl) ? png.dataUrl : png;
+          // Past the page's edge a camera saw nothing in a still, and the page's colour in the film.
+          if (__cameraStill && ${transparent !== true} && typeof app.exportPageColor === 'function' && typeof Image !== 'undefined') {
+            try {
+              const img = new Image();
+              img.src = dataUrl;
+              await img.decode();
+              const under = document.createElement('canvas');
+              under.width = img.naturalWidth; under.height = img.naturalHeight;
+              const ink = under.getContext('2d');
+              ink.fillStyle = app.exportPageColor();
+              ink.fillRect(0, 0, under.width, under.height);
+              ink.drawImage(img, 0, 0);
+              dataUrl = under.toDataURL('image/png');
+            } catch (_) { /* the still stands as the studio drew it */ }
+          }
           result = {
             success: true,
             platform,
@@ -10982,6 +11076,7 @@ ${(() => {
       warning: `${frames} frames at ${Math.round(fps * 1000) / 1000} fps is ${actual.toFixed(3)} s — ${((actual - videoDuration) * 1000).toFixed(1)} ms over the ${videoDuration} s asked for. For a hard cap (e.g. a 6 s bumper) use duration ${fit.toFixed(4)} (${Math.floor(videoDuration * fps)} frames).`,
     })};\n`;
   })()}
+  if (__releaseView) __releaseView();
   if (__pdfEvaluated && typeof app._restoreReactionJournal === 'function') {
     try { app._restoreReactionJournal(); } catch (_) { /* the page is already rendered */ }
   }
@@ -10989,6 +11084,12 @@ ${(() => {
     try { if (typeof app.sceneAt === 'function') app.sceneAt(__prevT); else app.setPlaybackTime(__prevT); } catch (_) { /* the still is already rendered */ }
     if (__pausedForStill) { try { app.resumeKeyframeTimeline(); } catch (_) { /* the still is already rendered */ } }
     if (result && result.success) { result.time = __stillT; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
+    // PARTICLES GROW ONLY WHILE A FILM RUNS. A still at second 3 shows confetti as it looks in the first tenth of a second, so
+    // it reads as an effect that does nothing.
+    if (result && result.success && __stillT > 0 && app._initialized && app._initialized.has('effectSystem')
+      && (app.effectSystem.activeEffects || []).some((e) => e && typeof e.seek !== 'function')) {
+      result.effectsNote = 'an effect made of particles (confetti, sparkle, smoke, rain, snow, bubbles) grows only while a film plays: this still shows it as it begins. Judge it in a film or its contact sheet.';
+    }
   }
   // SCREEN-SPACE ITEMS: SVG and Lottie write geometry, not the
   // camera's frame map, so a HUD item is placed as if the camera had not moved.
@@ -13112,6 +13213,8 @@ ${maskKeyWarningsJs(validated.keyframes)}
     {${SCENE_CHAIN_DROP}
     }
     await app.templateManager.loadTemplate(__tid, true);
+    {${CAMERA_LOOKS_AT_PAGE}
+    }
 
     // DID THE CLIPPED CHARACTER PARTS SURVIVE?
     //
@@ -18310,7 +18413,18 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
 // Text effect: ${oneLine(input.effect)} — the text becomes one animated item PER CHARACTER
 (async function() {
   if (typeof app.applyTextEffect !== 'function') { return { success: false, error: 'app.applyTextEffect unavailable — the studio page is older than this tool, which needs a text-effects build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.applyTextEffect(${S(input.itemId)}, ${S(input.effect)}, ${opts});
+  const __opts = ${opts};
+  // THE LAST LETTERS STAY VISIBLE. Most effects end in colours that fade to white, made for a dark page: on a light one the
+  // end of the line was gone. Dark letters on a light page keep their own colour unless colours are asked for.
+  let __kept = false;
+  if (__opts.gradient === undefined && __opts.gradientStops === undefined) {
+    try {
+      const __light = function(c) { const k = c && typeof c.red === 'number' ? c : new paper.Color(c); return 0.299 * k.red + 0.587 * k.green + 0.114 * k.blue; };
+      const __it = app.getItemById(${ITEM_REF_ID_JS}(${S(input.itemId)})), __page = typeof app.exportPageColor === 'function' ? app.exportPageColor() : null;
+      if (__it && __it.fillColor && !__it.fillColor.gradient && __page && __light(__it.fillColor) < 0.5 && __light(__page) > 0.6) { __opts.gradient = false; __kept = true; }
+    } catch (_) { /* a page with no plain colour keeps the effect's own */ }
+  }
+  const r = await app.applyTextEffect(${S(input.itemId)}, ${S(input.effect)}, __opts);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'text effect failed' }; }
   // r.items are live Paper objects — NOT serializable, deliberately dropped.
   // The source item id is GONE unless keepSource was set, so r.ids is now the
@@ -18351,6 +18465,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     ...(_startAt > 0 ? { startAt: _startAt } : {}),
     ...(_hideAfter ? { hideAfter: _hideAfter } : {}),
     ...((_startAt > 0 || _hideAfter) ? { retimed: _shifted } : {}),
+    ...(__kept ? { colour: 'the letters kept their own colour: most of these effects end in colours that fade to white, which a light page hides. Pass gradient: true or gradientStops for colours.' } : {}),
   };
 })();`.trim();
       }
@@ -19774,6 +19889,8 @@ ${needWorld}
    */
   generateDesignCompose(scene: { width: number; height: number; backgroundHex?: string }, ops: Array<Record<string, unknown>>, style: string, sizeWarning?: string, report: Record<string, unknown> = {}, fitTo?: { width: number; height: number }): string {
     const S = (v: unknown) => JSON.stringify(v);
+    const groundOp = fitTo ? ops.find((o) => o.type === 'rectangle' && Number(o.width) * Number(o.height) >= 0.9 * scene.width * scene.height) : undefined;
+    const ground = typeof groundOp?.fillColor === 'string' ? groundOp.fillColor : undefined;
     return `
 // Design: compose a ${oneLine(style)} scene — ${oneLine(ops.length)} items, laid out server-side
 (function() {
@@ -19789,7 +19906,9 @@ ${needWorld}
   const canvasResized = __before && __after && (__before.width !== __after.width || __before.height !== __after.height)
     ? { from: { width: __before.width, height: __before.height }, to: { width: __after.width, height: __after.height } } : null;
   ${scene.backgroundHex ? `if (typeof app.setBackgroundColor === 'function') { try { app.setBackgroundColor(${S(scene.backgroundHex)}); } catch (_) { /* ditto */ } }` : '// this style paints no background of its own'}
-  const ops = ${S(ops)};
+  const ops = ${S(ops)};${ground ? `
+  // The style's ground covers its own size only: its colour goes over the whole page, so no bare strip shows beside it.
+  if (typeof app.setBackgroundColor === 'function') { try { app.setBackgroundColor(${S(ground)}); } catch (_) { /* ditto */ } }` : ''}
   const ids = [];
   const failed = [];
   for (const op of ops) {

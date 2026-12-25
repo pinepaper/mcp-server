@@ -122,7 +122,8 @@ describe('generateTextEffect codegen', () => {
     }));
     // The engine owns the defaults (duration 2.5, seed 1). Emitting our own
     // would silently fork them the moment the engine's change.
-    expect(c).toContain('app.applyTextEffect("t1", "pour", {})');
+    expect(c).toContain('const __opts = {};');
+    expect(c).toContain('app.applyTextEffect("t1", "pour", __opts)');
   });
 
   it('list awaits and reports a count', () => {
