@@ -51,8 +51,8 @@ function backgroundStyle(bg: string | null | undefined): string {
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function injectHead(html: string, fragment: string): string {
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}\n${fragment}`);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => `${m}\n<head>\n${fragment}\n</head>`);
+  if (/<head[^<>]*>/i.test(html)) return html.replace(/<head[^<>]*>/i, (m) => `${m}\n${fragment}`);
+  if (/<html[^<>]*>/i.test(html)) return html.replace(/<html[^<>]*>/i, (m) => `${m}\n<head>\n${fragment}\n</head>`);
   return `<head>\n${fragment}\n</head>\n${html}`;
 }
 
@@ -77,7 +77,7 @@ function clickTarget(id: string, href: string, cta: CtaBox | null | undefined, l
  * A page without #w gets a viewport-fixed target.
  */
 function placeTarget(html: string, make: (position: 'absolute' | 'fixed') => string): string {
-  const open = /<div id="w"[^>]*>/i;
+  const open = /<div id="w"[^<>]*>/i;
   if (open.test(html)) return html.replace(open, (m) => `${m}\n${make('absolute')}`);
   return injectBodyEnd(html, make('fixed'));
 }

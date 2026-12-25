@@ -153,4 +153,14 @@ describe('the export emitter and the handler', () => {
     expect(text).toContain('over_size_budget');
     expect(text).toContain('external_requests');
   });
+
+  it('a long page of unfinished tags is wrapped at once', () => {
+    const n = 40_000;
+    for (const tag of ['<div id="w"', '<head', '<html']) {
+      const start = performance.now();
+      const out = buildHtml5Ad(tag.repeat(n), { width: 300, height: 250 } as never);
+      expect(out).toContain('ad.size');
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
 });
