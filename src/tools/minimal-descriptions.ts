@@ -81,7 +81,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_world3d: "3D world under the canvas: create (forest|snowMountain|field|jungle)|describe (engine schema)|configure|add_actor (live sprites)|set_actor_pose|set_camera|objects|cube_field|animate_mesh_instances|…",
   pinepaper_game: "Game logic: pathfind (A* world-coords waypoints for moves_along_path)|create_tilemap (board data + grid + merged collision rects). Pure data, draws nothing.",
   pinepaper_shatter_image: "Split a raster into a grid of tiles (inert until animated). Group adopts the original id. {itemId, pieces?|rows?+cols?, keepSource?}",
-  pinepaper_import_layered_character: "Import decomposer output (layer manifest + images) as role-bound parts; blink/smile work immediately. CHECK rolesWired>0; skipped names images that did not land. {info, images}",
+  pinepaper_import_layered_character: "Import decomposer output (layer manifest + images) as role-bound parts; blink works immediately. CHECK rolesWired>0; skipped names images that did not land. {info, images}",
   pinepaper_text_style: "Display text styles + variable fonts. action: apply_style (stacked-layer title, adopts the text id)|set_font_axes (weight/width/slant, animatable)|list_styles|list|cursive|wrap|unwrap|to_collage.",
   pinepaper_text_effect: "Character-level text animations (list for the keys). action: list|apply {itemId, effect}. REPLACES the text with one keyframed item per character (source id dies; keepSource:true to keep it).",
   pinepaper_crop_image: 'One-shot crop of an image item to a canvas-coords rect (clamped; keeps the registry id). {itemId, rect: {x,y,width,height}, aspectRatio?}',
@@ -263,7 +263,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_pen_figure: "A pen draws a mathematical figure (Lorenz, Lissajous, Hilbert…), ink appearing behind it. action: create|list. figure, box?, duration?, delay?, loop?, pen?, strokeColor?, penColor?, strokeWidth?",
   pinepaper_hand_drawn: 'Hand-drawn line: sketchy (rough jitter) or reveal (stroke draws on). itemId, style: sketchy|reveal; roughness, bowing, seed, duration. wobble/stop_motion refused: use pinepaper_design_medium ink.',
   pinepaper_sprite_sheet: 'Sprite sheets. action: generate|play|export. skeletonId, spriteSheetId, poses, animations, format.',
-  pinepaper_interaction: 'Physics behaviors. action: add_behavior|remove_behavior|trigger_action|get_state. behaviorType: repel|attract|follow|orbit|slingshot.',
+  pinepaper_interaction: 'Behaviors on a LIVE page (never in a film: use add_relation there). action: add_behavior|remove_behavior|trigger_action|get_state. behaviorType: repel|attract|follow|orbit|slingshot.',
 
   // --- Widget Export ---
   pinepaper_export_widget: 'Export scene as pp:PinePaper ontology JSON. download, filename, includeInteractions, minify.',

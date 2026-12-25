@@ -127,7 +127,11 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
     const firstAt = +sorted[0].b.at || 0;
     if (firstAt > 0) {
       const firstVerb = sorted[0].b.verb;
-      const isEntrance = firstVerb === 'enter' || firstVerb === 'pop' || firstVerb === 'peek';
+      // A drop with nothing before it comes in from above, as an enter does: held in its place first, the actor lay there
+      // and floated up out of the page before it fell. (A drop to a place well below falls from where the actor is.)
+      const to0 = sorted[0].b.to, landY = Array.isArray(to0) ? +to0[1] : to0 ? +to0.y : s.y;
+      const falls = firstVerb === 'drop' && !(s.y < landY - H / 4);
+      const isEntrance = firstVerb === 'enter' || firstVerb === 'pop' || firstVerb === 'peek' || falls;
       // A hold key at 0 pins the actor where it starts. Merged into a track
       // the actor already has, that key OVERWRITES the existing track's key
       // at 0 (the first move would jump to the second call's start), so it

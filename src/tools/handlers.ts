@@ -2459,6 +2459,26 @@ async function writeResultDataToFile(out: CallToolResult, ext: string): Promise<
   }
 }
 
+/** A sprite sheet is two files: the picture, and beside it where each frame lies in it, which a game engine reads. */
+async function writeSpriteSheet(out: CallToolResult, format: string): Promise<CallToolResult> {
+  const saved = await writeResultDataToFile(out, format);
+  const first = saved.content?.[0];
+  if (saved.isError || !first || first.type !== 'text') return saved;
+  let obj: { result?: { filePath?: string; metadata?: unknown } & Record<string, unknown> };
+  try { obj = JSON.parse(first.text); } catch { return saved; }
+  if (!obj.result?.filePath) return saved;
+  const { metadata, ...rest } = obj.result;
+  const metadataPath = obj.result.filePath.replace(/\.[a-z]+$/, '.json');
+  try {
+    await writeStep(metadataPath, () => writeFile(metadataPath, JSON.stringify(metadata ?? {}, null, 2)));
+    obj.result = { ...rest, metadataPath };
+  } catch (e) {
+    // The picture is there; the reply then carries what its frames are.
+    obj.result = { ...rest, metadata, warning: `the list of frames could not be written beside the picture: ${errorText(e, 'unknown reason')}` };
+  }
+  return { ...saved, content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }, ...saved.content.slice(1)] };
+}
+
 /**
  * pinepaper_capture_frames with `sheet`: one tiled image of the film, saved
  * to a file (an image is never useful inline, see ALWAYS_SAVE_FORMATS), with
@@ -3765,7 +3785,8 @@ async function handleToolCallInner(
       case 'pinepaper_sprite_sheet': {
         const input = SpriteSheetInputSchema.parse(args);
         const code = codeGenerator.generateSpriteSheet(input);
-        return executeOrGenerate(code, `Sprite sheet: ${input.action}`, options, 'pinepaper_sprite_sheet');
+        const out = await executeOrGenerate(code, `Sprite sheet: ${input.action}`, options, 'pinepaper_sprite_sheet');
+        return input.action === 'export' ? writeSpriteSheet(out, input.format ?? 'png') : out;
       }
 
       case 'pinepaper_interaction': {
@@ -4747,7 +4768,7 @@ async function handleToolCallInner(
         );
         const description = getLocalizedSuccessMessage(i18n, 'relationRemoved', {
           sourceId: input.sourceId,
-          targetId: input.targetId,
+          targetId: input.targetId ?? input.sourceId,
         });
         return executeOrGenerate(code, description, options, 'pinepaper_remove_relation');
       }
