@@ -17,7 +17,7 @@ const ICON_TARGET = 200;
 const ICON_MAX = 64;
 
 export function normalizeSvgSize(svg: string): { svg: string; fix: SvgSizeFix | null } {
-  const m = /<svg\b[^>]*>/i.exec(svg);
+  const m = /<svg\b[^<>]*>/i.exec(svg);
   if (!m) return { svg, fix: null };
   const tag = m[0];
   const attr = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];

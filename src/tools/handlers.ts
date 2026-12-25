@@ -5987,7 +5987,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           if (input.color) {
             const c = input.color.replace(/"/g, '');
             svg = svg!.replace(/currentColor/g, c);
-            svg = svg.replace(/<svg\b([^>]*)>/i, (m, attrs: string) => (/\sfill\s*=/.test(attrs) ? m : `<svg${attrs} fill="${c}">`));
+            svg = svg.replace(/<svg\b([^<>]*)>/i, (m, attrs: string) => (/\sfill\s*=/.test(attrs) ? m : `<svg${attrs} fill="${c}">`));
           }
           // Import the SVG onto canvas using existing import_svg tool
           const code = collectNotDrawn(options.notDrawn, () => codeGenerator.generateImportSVG(
