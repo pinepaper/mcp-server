@@ -18,6 +18,8 @@
  *   js/core/AnimationDriver.js  sha256: 2edc57ddee1a3ce5
  *   js/PinePaper.js  sha256: 2ffa7ef0e3cce095
  *   js/ItemAuraSystem.js  sha256: aed884788a635c29
+ *   js/EffectSystem.js  sha256: 0c7b2fb8ac3e3c9a
+ *   js/core/ParticleEmitter.js  sha256: aaccb07d2e9d4723
  *   js/GeneratorRegistry.js  sha256: c72a37c12fed1fee
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
@@ -398,6 +400,85 @@ export const ENGINE_AURA_TYPES = [
   'liquid_metal',
   'gem_smoke',
   'ink_bleed',
+] as const;
+
+/** What each effect reads (EffectSystem.js, ItemAuraSystem.js). A key outside its list does nothing. */
+export const EFFECT_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  sparkle: ['color', 'interval', 'repeat', 'size', 'speed'],
+  blast: ['color', 'count', 'interval', 'radius', 'repeat'],
+  smoke: ['color', 'count', 'drift', 'height', 'interval', 'maxParticles', 'repeat', 'size', 'speed', 'spread'],
+  fire: ['color', 'colors', 'count', 'height', 'interval', 'maxParticles', 'particleLife', 'repeat', 'size', 'speed', 'spread', 'turbulence'],
+  rain: ['angle', 'color', 'count', 'interval', 'repeat', 'size', 'speed', 'spread'],
+  snow: ['color', 'count', 'interval', 'particleLife', 'repeat', 'speed', 'spread'],
+  confetti: ['colors', 'count', 'gravity', 'interval', 'offsetX', 'offsetY', 'radius', 'repeat', 'size', 'spread'],
+  ripple: ['color', 'interval', 'maxRadius', 'repeat', 'ringCount', 'speed', 'strokeWidth'],
+  glow: ['blendMode', 'color', 'feather', 'fill', 'fillOpacity', 'intensity', 'interval', 'repeat', 'size', 'softHalo', 'speed'],
+  electric: ['boltCount', 'color', 'flickerRate', 'interval', 'length', 'repeat', 'speed'],
+  bubbles: ['color', 'count', 'fill', 'fillOpacity', 'interval', 'maxParticles', 'offsetX', 'offsetY', 'repeat', 'size', 'speed', 'spread', 'strokeWidth'],
+  dust: ['color', 'count', 'interval', 'maxParticles', 'repeat', 'size', 'speed', 'spread'],
+  fireflies: ['color', 'count', 'interval', 'maxParticles', 'repeat', 'size', 'speed', 'spread'],
+  shockwave: ['color', 'count', 'interval', 'maxRadius', 'offsetX', 'offsetY', 'repeat', 'speed', 'thickness'],
+  trail: ['color', 'count', 'fadeRate', 'interval', 'repeat', 'size', 'speed'],
+  aurora: ['color', 'count', 'interval', 'repeat', 'size', 'speed', 'spread'],
+  orbit_swirl: ['color', 'count', 'interval', 'maxRadius', 'radius', 'repeat', 'size', 'speed'],
+  glitch: ['color', 'count', 'interval', 'repeat', 'size', 'speed'],
+  petals: ['color', 'count', 'interval', 'repeat', 'size', 'speed', 'spread'],
+  electric_arc: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  vortex: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  rain_veil: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  caustics: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  heatmap: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  liquid_metal: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  gem_smoke: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+  ink_bleed: ['channels', 'intensity', 'mode', 'offsetX', 'offsetY', 'padding', 'palette', 'radius', 'speed', 'tint', 'tintStrength'],
+});
+
+/** 44 keys an emitter's spec is read for (ParticleEmitter.js normalizeEmitterSpec). */
+export const EMITTER_SPEC_KEYS = [
+  'angle',
+  'aspect',
+  'bursts',
+  'color',
+  'colorEnd',
+  'count',
+  'drag',
+  'emitWindows',
+  'end',
+  'fade',
+  'fadeIn',
+  'fadeOut',
+  'friction',
+  'gravity',
+  'jitter',
+  'jitterGrow',
+  'jitterHz',
+  'lifetime',
+  'mode',
+  'offset',
+  'offsets',
+  'opacity',
+  'opacityEnd',
+  'palette',
+  'paletteMode',
+  'rate',
+  'seed',
+  'shape',
+  'size',
+  'sizeEnd',
+  'sizes',
+  'spawn',
+  'speed',
+  'spin',
+  'spinAlternate',
+  'start',
+  'stroke',
+  'strokeWidth',
+  't',
+  'target',
+  'velocities',
+  'window',
+  'x',
+  'y',
 ] as const;
 
 /** 41 names: EASING_NAMES, the keys of the engine's easing table. Keyframes, masks, relations and the camera all resolve through it. */

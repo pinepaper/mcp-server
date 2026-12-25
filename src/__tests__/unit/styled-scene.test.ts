@@ -21,7 +21,7 @@ describe('styled_scene', () => {
     let seen: unknown[] = [];
     const app = { styledScene: async (...a: unknown[]) => { seen = a; return { ok: true, id: 'item_9', style: 'ink', width: 1920, height: 1080, duration: 6, firstFrameMs: 12 }; } };
     const r = await run(app, { style: 'ink', duration: 6, spec: { hud: { label: 'x' } } });
-    expect(seen).toEqual([{ hud: { label: 'x' } }, { style: 'ink', duration: 6 }]);
+    expect(seen).toEqual([expect.objectContaining({ hud: { label: 'x' } }), { style: 'ink', duration: 6 }]);
     expect(r).toMatchObject({ success: true, itemId: 'item_9', duration: 6 });
     expect(r.notes[0]).toContain('agent_export duration: 6');
   });

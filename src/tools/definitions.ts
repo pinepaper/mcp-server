@@ -1160,6 +1160,7 @@ Apply a mask shape during import to clip the image:
 SIZE CONSTRAINTS:
 Use maxWidth/maxHeight to constrain the image dimensions while preserving aspect ratio.
 - maxEdge: the longest edge the studio STORES the image at (px), or 'native' to keep its full size. The result says when it was stored smaller, and when a large image with no transparency was stored as JPEG.
+- An image larger than the page is made smaller to fit it, unless maxWidth, maxHeight, scale or nativeSize says otherwise.
 - nativeSize: true places the image at its source footprint even if it was stored smaller.
 - smoothing: 'off' (nearest-neighbour, for pixel art) | 'low' (default) | 'medium' | 'high'. Chromium draws 'low', 'medium' and 'high' the same; the visible choice is 'off' or not. Asking for 'medium' or 'high' is applied, and the reply says so in smoothingNote.
 - shadowColor / shadowBlur / shadowOffset: a drop shadow on the placed image, the same keys pinepaper_modify_item takes.
@@ -2436,13 +2437,13 @@ EXAMPLE: { action: 'upload_video', url: 'https://…/clip.mp4', scale: 0.5, time
     description: `Display TEXT STYLES and variable-font axes — the stacked-layer titles a fill+stroke+shadow cannot make, and weight/width/slant as animatable properties.
 
 ACTIONS:
-- apply_style: { itemId, styleKey, palette?, variant?, content?, fontFamily?, fontSize? } — render a text item as a layered display title (offset copies, outlines, fills). The result GROUP ADOPTS the text's registry id, so existing relations/keyframes/handles keep pointing at it. fontFamily: 'suggested' opts into the face the style was designed around (arcade wants a pixel face — a layer stack can outline any typeface but cannot pixellate one); never automatic.
+- apply_style: { itemId, styleKey, palette?, variant?, content?, fontFamily?, fontSize? } — render a text item as a layered display title (offset copies, outlines, fills). The result stands where the text stood and takes over its id, name, movement and relations. Styles write in CAPITALS, except sticker, highlighter, cutout, caption and gradient. fontFamily: 'suggested' opts into the face the style was designed around (arcade wants a pixel face — a layer stack can outline any typeface but cannot pixellate one); never automatic.
 - set_font_axes: { itemId, axes: { weight?, width?, slant? } } — STANDARD variable-font axes only (Canvas 2D has no font-variation-settings, so custom foundry axes are unreachable — platform limit, stated, not silent). Returns {applied, rejected}: CHECK rejected — an axis silently ignored is the failure this surface exists to prevent. All three are ordinary animatable properties: keyframe fontWeight and type breathes between weights.
 - list_styles: {} — styles + palettes + axes, for pickers. Call this first; styleKey strings come from here.
 - list: {} — the same as list_styles.
-- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? ('#ffffff'), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 125 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused.
+- cursive: { text, cursiveOptions?: { x?, y?, scale? (1), strokeColor? (dark on a light page, white on a dark one), strokeWidth? (2), nib? ('monoline' | 'broad' | {angle?, width?, contrast?, taper?}), animate? (false), duration? (2), easing? ('easeOut'), timeOffset? (0), singleStroke?, showGhost?, tension? } } → { itemId, strokes, width } — writes the words as STROKED handwriting, a path rather than a glyph. x, y is where the pen STARTS (the left end of the first letter), not the centre: to centre a word, set x to the centre minus half its width (the returned width; about 125 × scale px for nine letters). showGhost adds a faint full-word outline under the write-on; it does not move the word. animate: true writes it on by itself over duration seconds (from timeOffset), no keyframes needed; otherwise pinepaper_animate's draw-on applies to it. Unknown cursiveOptions keys are refused. It writes the Latin alphabet with its accents; a text in another script is refused, with the letters named.
 - wrap: { itemId, maxWidth } — breaks a text item into lines no wider than maxWidth (canvas units). unwrap: { itemId } — restores the single line; wrap is not destructive.
-- to_collage: { itemId, text?, collageOptions? } — rebuilds a text item as a letter collage (same vocabulary as pinepaper_create_letter_collage); text defaults to the item's content.
+- to_collage: { itemId, text?, collageOptions? } — rebuilds a text item as a letter collage (same vocabulary as pinepaper_create_letter_collage), under its name and at its size; text defaults to the item's content.
 
 OVER PHOTOGRAPHS, PASS A PALETTE — NEVER THE DEFAULT. Measured on a real
 render of captions over photographs: highlighter, sticker, caption and badge
@@ -2507,7 +2508,7 @@ ACTIONS:
 - list_media: every medium with fidelity, definition and limitation. Read it rather than assuming a fixed set — the catalogue grows (hatch and watercolor are recent additions).
 - resolve: { medium } → { ok, fidelity, reason, markMaker }. ok:false with a reason is a real answer — pass it on rather than trying anyway.
 - list_stitches: the thread stitches with their params.
-- apply_thread: render an item in thread. Its own silhouette is the region and its own fill is the thread colour, so an existing drawing becomes stitched rather than needing to be redrawn. The source is HIDDEN, not destroyed.
+- apply_thread: render an item in thread. Its own silhouette is the region and its own fill is the thread colour, so an existing drawing becomes stitched rather than needing to be redrawn. As with every medium that draws a new item, the result takes over the source's id, name, movement and relations; the source stays hidden under an id of its own (sourceId).
 - apply_hatch: rule an item with hatching. Same deal — silhouette is the region, source is hidden, re-hatching replaces.
 - list_flow_fields: the 7 fields that bend a hatch line.
 - list_hatch_options: the hatch defaults.
@@ -2712,7 +2713,7 @@ EXAMPLE: { itemId: 'item_7', color: '#00b140', threshold: 60, smoothing: 12 }`,
     },
     description: `Split a raster into a GRID OF TILES — the primitive under every "photo breaks apart / assembles from pieces" effect.
 
-Deliberately INERT: the pieces land exactly where the picture was, so the canvas looks unchanged until something animates them (per-tile keyframes, blast/scatter relations, physics bodies, staggered_with). The GROUP inherits the original item's registry id — relations, handles, and composition slots keep pointing at the thing in its place.
+Deliberately INERT: the pieces land exactly where the picture was, so the canvas looks unchanged until something animates them (per-tile keyframes, blast/scatter relations, physics bodies, staggered_with). The GROUP takes over the original's id, name, movement and relations.
 
 Params: { itemId, pieces? (≈100; grid solves for square-ish tiles at source aspect, so 100 of a 3:2 photo → 12×8), rows?/cols? (exact grid, override pieces), keepSource? (hide-don't-delete the original so the photo can be restored) }
 Returns: { groupId (= the original id, adopted), tiles, rows, cols }
@@ -5920,10 +5921,9 @@ ACTIONS:
   Call this first to discover what a template will accept; most templates declare none.
 - apply: Load the template with your values. Params: templateId, params
 
-Values are COERCED to their declared type and range-checked, and anything uncoercible falls back to
-the default with a warning rather than reaching the template — so a number param cannot arrive as the
-string "5" and silently produce "55" instead of 10. The same declaration drives the editor panel and
-this tool, so a control cannot exist that an agent cannot set.`,
+A value of the wrong type or out of range is replaced by the nearest or the default one, and the reply says which. The reply lists the
+words on the page with their ids (texts): what is not a parameter, such as the figures of stat-band, is a sample. Set your own with
+pinepaper_modify_item.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -7709,8 +7709,8 @@ STYLE TYPES:
 - magazine: Mixed fonts/colors like cutouts
 - paperCut: Shadow/depth like cut paper
 - fold: Origami-style folded letters
-- gradient: Each letter with gradient fill (use with gradient palettes)
-- image: Letters filled with image
+- gradient: Each letter with gradient fill (gradientPalette, default rainbow)
+- image: the letters are cut out of a picture on the page: imageItemId, its id or name
 - particle: Each glyph sampled into a cloud of colored dots (re-typable "particle font"); reuses tile palettes. Optional particleSpacing / particleDotSize tune density.
 
 TILE PALETTES:
@@ -7782,6 +7782,7 @@ EXAMPLES:
           enum: ['rainbow', 'sunset', 'ocean', 'fire', 'gold', 'rose', 'ice', 'cyberpunk', 'neonGlow', 'purplePink'],
           description: 'Gradient palette (for style="gradient")',
         },
+        imageItemId: { type: 'string', description: 'style image: the picture on the page the letters are cut out of (id or name)' },
         gradientDirection: {
           type: 'string',
           enum: ['vertical', 'horizontal', 'diagonal', 'radial'],
@@ -8039,25 +8040,19 @@ USE WHEN:
 - Celebration effects (confetti)
 - Enhancing visual impact (ripple, glow, electric)
 
-SIZE IS A MULTIPLIER, NOT PIXELS — and this is the one that bites hardest.
-Every effect derives its scale from the ITEM'S OWN BOUNDS, and 'size' multiplies
-that (matched to the item's aspect ratio so wide text gets a horizontal halo
-rather than a circular disc). glow computes its halo from bounds and pulses to
-'1 + (size - 1)', so size: 30 asks for an area thousands of pixels across and
-warns (kind: 'glow-size-unit'). Typical glow values are size: 1.15 to 1.6
-(default 1.25) and intensity: 0.35 to 0.6 (default 0.45). Pass a pixel count here
-and you will be wrong by about two orders of magnitude.
+SIZE: of a glow it is how many times its own width it swells to (1.15 to 1.6; default 1.25), and 30 fills the page. Of rain it is a multiplier as well (default 1.5). Of every other effect it is the size of a particle in pixels.
+The same effect again on the same item replaces the one it has. A setting an effect does not have is named in the reply.
 
 EFFECTS (${EffectTypeSchema.options.length}: particles, then the shader auras from heatmap on):
 - sparkle: Glitter/sparkle particles (color, speed, size)
 - blast: Explosion burst effect (color, radius, count)
-- smoke: Rising smoke plumes (color, speed, size, drift, height, growthRate)
+- smoke: Rising smoke plumes (color, speed, size, count, spread, drift, height)
 - fire: Animated fire/flames (color, colors, speed, size, height, turbulence)
 - rain: Falling rain drops (color, count, speed, angle, spread)
 - snow: Falling snowflakes (color, count, speed, spread, particleLife)
 - confetti: Celebration confetti (colors, count, radius, gravity, size, spread, interval, repeat)
 - ripple: Expanding ring ripples (color, speed, maxRadius, ringCount, strokeWidth)
-- glow: Soft radial glow halo behind an item, aspect-matched for wide items (color drives the shadow/halo; speed, intensity default 0.45, size multiplier default 1.25; optional fill — interior tint decoupled from color; fillOpacity 0..1 multiplies intensity opacity). For tight crisp neon lettering without a diffused backlight wash, set shadowColor/shadowBlur on the text item or use pinepaper_add_filter SelectiveBloom.
+- glow: Soft radial glow halo behind an item, aspect-matched for wide items (color drives the shadow/halo; speed, intensity default 0.45, size multiplier default 1.25; optional fill — interior tint decoupled from color; fillOpacity 0..1 multiplies intensity opacity). For tight crisp neon lettering without a diffused backlight wash, set shadowColor/shadowBlur on the text item or a SelectiveBloom node in pinepaper_shader_graph.
 - electric: Lightning bolts (color, speed, boltCount, length, flickerRate)
 - bubbles: Rising transparent bubbles (color drives the rim; count, speed, size, spread; optional fill — interior tint, default null = outlined-only; fillOpacity 0..1, default 0.25 when fill is set)
 - dust: Ambient drifting motes (color, count, speed, size, spread)
@@ -8442,7 +8437,7 @@ USE WHEN:
 
 STYLES: ${STYLED_SCENE_STYLES.map((k) => `${k} (${STYLED_SCENE_STYLE_INFO[k]})`).join('; ')}. Default watercolor; the studio also takes its aliases (watercolour, papercut, 1bit…), and an unknown style is refused with the list.
 
-THE COMPOSITION is data (spec). Every key is optional; omitted keys take the 'valley' preset, a valley going from dream to cost over 8 s: size [W, H], duration, transition {name, start, length}, camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, structure, pylons, vegetation, effects {steam, ripples, scars}, hud {label}.
+THE COMPOSITION is data (spec). Every key is optional; omitted keys take the 'valley' preset, a valley with a village, laid out for the page: size [W, H], duration, camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, vegetation, effects {steam, ripples, scars}, hud {label}. transition {name, start, length}, structure {x, w, h} or pylons [x, …] make it change on the way: from start on it turns grey and a power station rises.
 
 THEN EXPORT FOR ITS DURATION: the result carries duration, and the scene runs that long. Pass it as agent_export's duration; a different length cuts the scene short or holds its last frame.
 
@@ -8572,7 +8567,7 @@ SPEC:
 UNITS (a number, or a [min, max] range picked per particle where it says range):
 - spawn: where particles start, as a box [width, height] in px on the canvas axes, centred on the burst point (one number is a square). It is not a range and does not turn with angle: spawn [0, 200] is a vertical line of start points whatever the angle. Default [0, 0], a single point.
 - count: particles per burst, at most 10000 on the current studio (2000 on older studios) — a larger count is drawn at the cap and the reply warns with the number drawn. For more, add a second burst at the same t.
-- speed: px/s (range). angle: degrees, 0 = right, 90 = down (range). gravity: px/s². lifetime: seconds (range, > 0). size: px (range).
+- speed: px/s (range). angle: degrees, 0 = right, 90 = down (range). gravity: px/s². lifetime: seconds (range, > 0). size: px (range); confetti without one is 14 to 28 px on a page 1080 high.
 - gravity, drag, friction, opacity, sizeEnd and jitter also take a range on the current studio, sampled per particle; an older studio draws the midpoint and warns emitter-range-not-read.
 - fadeIn / fadeOut: SECONDS at the start / end of each particle's life. fadeOut is capped at that particle's lifetime (a 0.5 s life cannot fade for 2 s; it fades over its whole life instead), and the current studio warns when it caps one. Omitted (or fade: 'linear'), the particle fades linearly over its WHOLE life; fade: 'none' turns both off.
 - spin: DEGREES PER SECOND, positive = clockwise on screen (range; spinAlternate flips every other particle). It turns rect, confetti, star and dash particles; a circle has no orientation, so spin on circles shows nothing (the current studio warns when every particle is a circle).
@@ -8799,7 +8794,7 @@ ACTIONS:
 - create: { graph } → graphId — validate and store.
 - get / remove: { graphId }.  list: the stored graphs.
 - apply: { target, graph | graphId, keepSource?, asItem? }
-    target = an itemId → the item's pixels become a NEW image item in its place (returned itemId); the source is hidden unless keepSource:true. One undo step.
+    target = an itemId → the item's pixels become a NEW image item in its place, under its id and name and with its movement; the source stays hidden under an id of its own (sourceId), or in place with keepSource:true. One undo step.
     target = 'scene' → the rendered frame is processed, saved as a PNG file and shown in the reply; the scene does not change. asItem:true adds it as an image item instead.
 
 GRAPH: { nodes: [{ id, type, params? }], edges: [{ from, to }] } — a LINEAR chain from SourceInput to OutputCompositor. A NormalGen feeds a Relighting node; a DepthMap feeds DepthOfField.
@@ -8850,8 +8845,8 @@ EXAMPLE: { action: 'apply', target: 'item_4', graph: { nodes: [{ id: 'in', type:
         erode: { type: 'number', description: 'Pull the matte in from the bezel, px (default 2).' },
         matteBlur: { type: 'number', description: 'Matte edge softness (default 0.8).' },
         soften: { type: 'number', description: 'Soften the UI to the photo (default 0.5).' },
-        glare: { type: 'number', description: 'Glass glare 0..1 (default 0.10).' },
-        spill: { type: 'number', description: 'Light spill 0..1 (default 0.35).' },
+        glare: { type: 'number', description: 'Glass glare 0..1 (default 0.04).' },
+        spill: { type: 'number', description: 'Light spill 0..1 (default 0.1): on what is around the screen, and as a haze over it.' },
         spillRadius: { type: 'number', description: 'Spill reach, px (default 40).' },
         tint: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Multiply the UI by [r, g, b] 0..1 to match white balance.' },
         slot: { type: 'string', description: "Screen name (default 'screen'); the same slot replaces." },
@@ -9417,9 +9412,9 @@ EXAMPLE — Animated sky scene with timed reveals:
   {type: "create", itemType: "ellipse", position: {x: 400, y: 180}, properties: {radiusX: 100, radiusY: 35, color: "#ffffff", opacity: 0.8}},
   {type: "create", itemType: "ellipse", position: {x: 900, y: 120}, properties: {radiusX: 120, radiusY: 40, color: "#ffffff", opacity: 0.7}},
   {type: "create", itemType: "text", position: {x: 960, y: 500}, properties: {content: "Dream Big", fontSize: 96, color: "#ffffff", fontWeight: "bold"}},
-  {type: "animate", itemId: "$0", animationType: "pulse", animationOptions: {speed: 0.3}},
-  {type: "animate", itemId: "$1", animationType: "slideLeftRight", animationOptions: {speed: 0.2}},
-  {type: "animate", itemId: "$2", animationType: "slide", animationOptions: {speed: 0.15, direction: "left"}},
+  {type: "animate", itemId: "$0", animationType: "pulse", animationOptions: {animationSpeed: 0.3}},
+  {type: "animate", itemId: "$1", animationType: "slideLeftRight", animationOptions: {animationSpeed: 0.2}},
+  {type: "animate", itemId: "$2", animationType: "slideLeftRight", animationOptions: {animationSpeed: 0.15}},
   {type: "keyframe_animate", itemId: "$3", keyframes: [{time: 0, properties: {opacity: 0, scale: 0.8}}, {time: 2, properties: {opacity: 1, scale: 1}, easing: "easeOutBack"}], duration: 3},
   {type: "apply_mask", itemId: "$3", maskPreset: "wipeLeft"},
   {type: "play_timeline", action: "play", duration: 5, loop: true}

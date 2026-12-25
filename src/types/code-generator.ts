@@ -11,9 +11,13 @@ import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '..
 import { noteNotDrawn, prepareSvg } from '../utils/svg-prepare.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
+import { ANIMATION_TYPES, EFFECT_PARAM_KEYS, EMITTER_SPEC_KEYS } from '../tools/engine-lists.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
 import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engine-methods.js';
 import { FORGET_KEPT_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
+import { HANDWRITING_LETTERS_JS } from '../tools/handwriting.js';
+import { TAKE_PLACE_JS } from '../tools/takes-place.js';
+import { KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, REST_BEFORE_MASK_JS } from '../tools/masked-keys.js';
 import { NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
 import { CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
 import { booleanJs, jsLiteral, numberJs } from '../utils/js-literal.js';
@@ -98,6 +102,38 @@ const PAGE_IS_LIGHT_JS = `(() => {
     return c.alpha < .5 || .2126 * c.red + .7152 * c.green + .0722 * c.blue > .5;
   } catch (e) { return true; }
 })()`;
+
+/**
+ * Page code `(item, colours) => colour | null`: the first of the colours that can be read where the item stands, or null when what is
+ * under it is a photo or cannot be told. Under it is the topmost filled shape that holds its middle, or the page.
+ */
+const READABLE_INK_JS = `(function(it, colours) {
+  const css = function(c) { try { return new paper.Color(c); } catch (e) { return null; } };
+  const light = function(c) { const f = function(v) { return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c.red) + .7152 * f(c.green) + .0722 * f(c.blue); };
+  const at = it && it.position;
+  if (!at) return null;
+  let ground = null, top = -1;
+  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach(function(e) {
+    const o = e && e.item, b = o && o.bounds;
+    if (!o || o === it || o.visible === false || o.parent !== it.parent || !(o.index < it.index) || o.index < top || !b || typeof o.content === 'string' || !(o.opacity > .5)) return;
+    if (!(at.x >= b.x && at.x <= b.x + b.width && at.y >= b.y && at.y <= b.y + b.height)) return;
+    const c = o.className === 'Raster' ? 'photo' : o.fillColor && !o.fillColor.gradient && o.fillColor.alpha > .5 ? o.fillColor : o.children ? 'photo' : null;
+    if (c) { ground = c; top = o.index; }
+  });
+  if (ground === 'photo') return null;
+  if (!ground) ground = css((typeof app.exportPageColor === 'function' && app.exportPageColor()) || '#ffffff');
+  if (!ground || typeof ground.red !== 'number') return null;
+  const g = light(ground);
+  let best = null, most = 0;
+  for (const c of colours) {
+    const k = c && css(c);
+    if (!k || typeof k.red !== 'number') continue;
+    const l = light(k), much = (Math.max(l, g) + .05) / (Math.min(l, g) + .05);
+    if (much >= 4.5) return c;
+    if (much > most) { most = much; best = c; }
+  }
+  return best;
+})`;
 
 /**
  * The studio's own check held against what this server's tools take, as page code. The lists in that check are older than the studio:
@@ -499,6 +535,7 @@ import {
   AgentAnalyzeInput,
   // Letter collage types
   CreateLetterCollageInputSchema,
+  GradientPaletteSchema,
   CreateLetterCollageInput,
   AnimateLetterCollageInputSchema,
   AnimateLetterCollageInput,
@@ -1599,16 +1636,18 @@ const SHAPE_JS = `(function (ref, want) {
 })`;
 
 /**
- * SHAPE_JS once per snippet. Inlined, 100 shape changes in one batch came to 824,000 characters, and the studio stops
+ * SHAPE_JS and the mask pieces once per snippet. Inlined, 100 shape changes in one batch came to 824,000 characters, and the studio stops
  * guarding code past 400,000.
  */
 function shareShapeCode(code: string): string {
-  const parts = code.split(SHAPE_JS);
-  if (parts.length < 3) return code;
-  const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
-  if (!open) return code;
-  const at = open.index + open[0].length;
-  return `${parts[0].slice(0, at)}\nconst __ppShape = ${SHAPE_JS};\n${parts[0].slice(at)}${parts.slice(1).map((p) => `__ppShape${p}`).join('')}`;
+  return ([['__ppShape', SHAPE_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS]] as const).reduce((out, [name, piece]) => {
+    const parts = out.split(piece);
+    if (parts.length < 3) return out;
+    const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
+    if (!open) return out;
+    const at = open.index + open[0].length;
+    return `${parts[0].slice(0, at)}\nconst ${name} = ${piece};\n${parts[0].slice(at)}${parts.slice(1).map((p) => `${name}${p}`).join('')}`;
+  }, code);
 }
 
 /** What reshapeOutline changes: numbers, checked in the page against the shape the item is. */
@@ -3331,6 +3370,14 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
     return out;
   };
   const out = fix(spec);
+  // The studio says it of a key in a burst; one in the spec itself it passed over without a word.
+  const known = new Set<string>([...EMITTER_SPEC_KEYS, 'name', 'id', 'alias', 'blendMode', 'visible', 'bornAt', 'ttl', 'layer', 'anchor', 'rotation', 'scale', 'keyframes', 'timeUnits', 'timeOffset',
+    'animationType', 'animationSpeed', 'animationDelay', 'animationIntensity', 'sustain', 'ambientHold', 'screenSpace', 'stepTiming', 'motionBlur', 'metadata']);
+  const slips: Readonly<Record<string, string>> = { colour: 'color', colors: 'palette', colours: 'palette', velocity: 'speed', direction: 'angle', life: 'lifetime', particleCount: 'count', shapes: 'shape' };
+  const unread = Object.keys(spec).filter((k) => !known.has(k));
+  for (const k of unread) { const to = slips[k]; if (to && out[to] === undefined) out[to] = out[k]; delete out[k]; }
+  const dropped = unread.filter((k) => !(slips[k] && spec[slips[k]!] === undefined));
+  if (dropped.length) warnings.push(`${dropped.join(', ')} ${dropped.length > 1 ? 'are no keys' : 'is no key'} of an emitter and did nothing. It reads: ${EMITTER_SPEC_KEYS.join(', ')}.`);
   // rate, start and end drive a trail and are not read beside bursts.
   // emitWindows gates a trail's emission the same way and is as unread on a burst.
   const trailOnly = ['rate', 'start', 'end', 'emitWindows'].filter((k) => spec[k] !== undefined);
@@ -4286,6 +4333,7 @@ function generateKeyframeAnimateCode(
   // (every earlier key still there) or replaced. That is the evidence of
   // merge support — an older engine takes the option and replaces anyway.
   const __ki = _target && (_target.item || _target);
+  ${KEYS_BESIDE_MASK_JS}(__ki);
   const __prev = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return k && k.time; }) : [];
   // a merge whose new key lands on an existing key's time takes the new key's easing, in silence. The
   // earlier keys' easings, by time, so a collision that changed one can be named.
@@ -4329,6 +4377,7 @@ ${guard.after}
       ? { appended: true, previousKeys: __prev.length, keys: __now.length }
       : { appended: false, replaced: true, previousKeys: __prev.length, warning: 'append was asked for, but this studio replaced the existing track (' + __prev.length + ' key(s)) instead of adding to it: it has no merge mode. Put every key in one keyframe_animate call.' })`
     : `{ replaced: true, previousKeys: __prev.length, note: 'the item already had a keyframe track (' + __prev.length + ' key(s)); this call replaced it. To add keys to it instead, pass append: true.' }`};
+  ${KEYS_INSIDE_MASK_JS}(__ki);
   return { success: true, itemId: ${addAnimTarget}, duration: ${calculatedDuration}, loop: ${loop}${append ? ', append: true' : ''}${guard.field}, ...(__track ? { track: __track } : {})${append ? `, ...(__gaps.length && ${OLD_STUDIO_KEY_GAPS_JS} ? { propertyGaps: __gaps.slice(0, 10), gapWarning: __gaps.length + ' key(s) of the merged track leave out a property other keys animate (' + __gaps.reduce(function(a, g) { g.missing.forEach(function(p) { if (a.indexOf(p) < 0) a.push(p); }); return a; }, []).join(', ') + '). The engine can break that property at such a key; give each key the full set — hold a value by repeating it.' } : {})` : ''}${timeOffset !== undefined ? `, timeOffset: ${timeOffset}` : ''}${clipInPoint !== undefined ? `, clipInPoint: ${clipInPoint}` : ''}${clipOutPoint !== undefined ? `, clipOutPoint: ${clipOutPoint}` : ''}${__notes}${late.field}${runtimeWarning}, ...(__deadKeys || {}) };
 })();
 `.trim();
@@ -4508,6 +4557,124 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__oddNote ? { ignoredParams: __odd, paramsWarning: __oddNote } : {}), ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${jsLiteral(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${jsLiteral(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
 }
 
+/** What each filter reads; anything else the studio stores and never looks at. */
+const FILTER_VALID_KEYS: Readonly<Record<string, readonly string[]>> = {
+  grayscale: ['intensity'], sepia: ['intensity'], brightness: ['value'], contrast: ['value'],
+  saturation: ['value'], invert: ['intensity'], blur: ['radius'],
+  noise: ['intensity', 'monochrome', 'grainSize', 'refresh', 'seed', 'blend'],
+  vignette: ['intensity', 'radius', 'color', 'falloff'], vintage: ['intensity'],
+  colorOverlay: ['color', 'intensity', 'blendMode'], sharpen: ['intensity'], emboss: ['intensity'],
+  posterize: ['levels'], hsl: ['hue', 'saturation', 'lightness'],
+  colorTint: ['intensity', 'color', 'blendMode'], edgeDetect: ['strength'],
+  halftoneDots: ['size', 'angle'], halftoneCMYK: ['size'], dither: ['levels', 'pixelSize'],
+  deband: ['strength', 'threshold', 'range'],
+  fog: ['color', 'frequencyX', 'frequencyY', 'octaves', 'density', 'blur', 'seed'],
+  roughen: ['scale', 'frequencyX', 'frequencyY', 'octaves', 'blur', 'seed'],
+  water_ripple: ['amplitude', 'frequency', 'speed', 'blur', 'stripHeight'],
+};
+
+/** Reads a filter's settings: takes near names for the ones it has (in place), and answers in words what was changed or does nothing. */
+function filterSettings(ft: string, rawParams: Record<string, unknown>): string[] {
+  const filterWarnings: string[] = [];
+  if (ft === 'noise') {
+    if (rawParams.amount !== undefined && rawParams.intensity === undefined) {
+      const amt = Number(rawParams.amount);
+      rawParams.intensity = Number.isFinite(amt) ? (amt > 0 && amt <= 1 ? Math.round(amt * 1000) / 10 : amt) : amt;
+      filterWarnings.push(`add_filter("noise"): normalized "amount" → "intensity": ${String(rawParams.intensity)}`);
+      delete rawParams.amount;
+    }
+    if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
+      rawParams.intensity = rawParams.strength;
+      filterWarnings.push(`add_filter("noise"): normalized "strength" → "intensity"`);
+      delete rawParams.strength;
+    }
+    // The studio counts 0-100, so a fraction would add grain nobody can see and still report success.
+    const level = rawParams.intensity;
+    if (typeof level === 'number' && level > 0 && level < 1) {
+      rawParams.intensity = Math.round(level * 1000) / 10;
+      filterWarnings.push(`add_filter("noise"): intensity is 0-100, so ${level} was read as ${String(rawParams.intensity)}`);
+    }
+  } else if (ft === 'blur') {
+    for (const alias of ['amount', 'blur', 'stdDeviation']) {
+      if (rawParams[alias] !== undefined && rawParams.radius === undefined) {
+        rawParams.radius = rawParams[alias];
+        filterWarnings.push(`add_filter("blur"): normalized "${alias}" → "radius"`);
+        delete rawParams[alias];
+      }
+    }
+  } else if (ft === 'vignette') {
+    if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
+      rawParams.intensity = rawParams.strength;
+      filterWarnings.push(`add_filter("vignette"): normalized "strength" → "intensity"`);
+      delete rawParams.strength;
+    }
+  }
+  const validKeys = FILTER_VALID_KEYS[ft];
+  if (validKeys) {
+    const validSet = new Set(validKeys);
+    const badKeys = Object.keys(rawParams).filter((k) => !validSet.has(k));
+    if (badKeys.length > 0) {
+      filterWarnings.push(`add_filter("${ft}"): unknown param(s) ${badKeys.join(', ')} (valid: ${validKeys.join(', ')})`);
+    }
+  }
+  return filterWarnings;
+}
+
+/**
+ * Page code: what a filter is for, as `{ target, error, warning }`. The studio looks for the item, the layer or the pattern on every frame
+ * and passes over what is not there: a filter on a name nobody has changed nothing and answered success.
+ */
+const FILTER_TARGET_JS = `(function(t) {
+  if (!t) return {};
+  const out = Object.assign({}, t), asked = [].concat(t.itemId === undefined ? [] : t.itemId, t.itemIds || []);
+  if (asked.length) {
+    const n = ${ITEMS_NAMED_JS}(asked);
+    if (!n.ids.length) return { error: 'the filter has nothing to work on: ' + n.missing.join('; ') + '. pinepaper_get_items lists ids and names. Nothing was added.' };
+    delete out.itemId; delete out.itemIds;
+    if (n.ids.length === 1) out.itemId = n.ids[0]; else out.itemIds = n.ids;
+    if (n.missing.length) return { target: out, warning: 'without the filter: ' + n.missing.join('; ') + '.' };
+  }
+  const layers = app.project && Array.isArray(app.project.layers) ? app.project.layers : null;
+  if (t.layer !== undefined && !asked.length && t.namePattern === undefined && layers && !layers.some(function(l) { return l && (l.name === t.layer || String(l.id) === String(t.layer)); })) {
+    const names = layers.map(function(l) { return l && l.name; }).filter(Boolean);
+    return { error: 'no layer is called ' + JSON.stringify(String(t.layer)) + (names.length ? ' (there are: ' + names.join(', ') + ')' : '') + '. Name the items instead, with itemIds or namePattern. Nothing was added.' };
+  }
+  if (t.namePattern !== undefined && !asked.length) {
+    const like = new RegExp('^' + String(t.namePattern).replace(/[.+^\${}()|[\\]\\\\]/g, '\\\\$&').replace(/[*]/g, '.*').replace(/[?]/g, '.') + '$');
+    const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : null;
+    if (all && !all.some(function(e) { const it = (e && e.item) || {}, d = it.data || {}; return [e.itemId, it.name, d.name, d.id, d.alias].some(function(x) { return typeof x === 'string' && like.test(x); }); })) return { target: out, warning: 'no item is called like ' + JSON.stringify(t.namePattern) + ' so far, so nothing changes until there is one.' };
+  }
+  return { target: out };
+})`;
+
+/** The settings of an effect as it reads them, and in words what it does not read or takes for something else. */
+function effectSettings(type: string, given: Record<string, unknown>): { params: Record<string, unknown>; warning?: string } {
+  const known = EFFECT_PARAM_KEYS[type];
+  if (!known) return { params: given };
+  const params: Record<string, unknown> = {}, ignored: string[] = [], said: string[] = [];
+  // One colour for an effect of many, the British spelling, and the bolts of electric under the name the others use.
+  const also: Readonly<Record<string, string>> = { colour: 'color', colours: 'colors', count: 'boltCount' };
+  for (const [k, v] of Object.entries(given)) {
+    if (known.includes(k)) params[k] = v;
+    else if (also[k] && known.includes(also[k]!)) { if (given[also[k]!] === undefined) params[also[k]!] = v; }
+    else if ((k === 'color' || k === 'colour') && known.includes('colors')) { if (given.colors === undefined) params.colors = [v]; }
+    else ignored.push(k);
+  }
+  if (ignored.length) said.push(`${ignored.join(', ')} ${ignored.length > 1 ? 'are no settings' : 'is no setting'} of ${type} and did nothing. It takes: ${known.join(', ')}.`);
+  if (type === 'glow' && Number(params.size) > 4) said.push(`size ${Number(params.size)} is how many times its own width the glow swells to, not pixels, and fills the page; 1.15 to 1.6 is usual.`);
+  return { params, ...(said.length ? { warning: said.join(' ') } : {}) };
+}
+
+/**
+ * Page code: takes the effect off the item before it is put on again. The studio keeps the first one: another colour or size changed
+ * nothing and answered success. Both of its records go; with one of them left the old colour came back.
+ */
+const EFFECT_ANEW_JS = `(function(item, type) {
+  const d = item.data || {}, id = d.id || d.registryId, es = app.effectSystem;
+  if (id && app.removeRelation && ((d.associations || {})['effect_' + type] || []).length) app.removeRelation(id, null, 'effect_' + type);
+  if (es && typeof es.removeEffectByType === 'function') es.removeEffectByType(item, type);
+})`;
+
 /**
  * Template for applying effects
  */
@@ -4517,16 +4684,18 @@ function generateApplyEffectCode(
   params: Record<string, unknown>
 ): string {
   const ID = jsLiteral(itemId); // caller text: a quoted literal, never spliced raw
+  const fx = effectSettings(effectType, params);
   return `
 // Apply ${oneLine(effectType)} effect to ${ID}
 const item = app.getItemById(${ID});
 if (!item) {
   throw new Error('Item not found: ' + ${ID});
 }
-const __effRes = app.applyEffect(item, ${jsLiteral(effectType)}, ${jsLiteral(params, 2)});
+${EFFECT_ANEW_JS}(item, ${jsLiteral(effectType)});
+const __effRes = app.applyEffect(item, ${jsLiteral(effectType)}, ${jsLiteral(fx.params, 2)});
 (__effRes && typeof __effRes === 'object' && (__effRes.success === false || __effRes.ok === false)
   ? { success: false, itemId: ${ID}, effectType: ${jsLiteral(effectType)}, error: __effRes.error || __effRes.reason || 'applyEffect refused' }
-  : { success: true, itemId: ${ID}, effectType: ${jsLiteral(effectType)} });
+  : { success: true, itemId: ${ID}, effectType: ${jsLiteral(effectType)}${fx.warning ? `, warning: ${jsLiteral(fx.warning)}` : ''} });
 `.trim();
 }
 
@@ -5452,7 +5621,9 @@ const __bk = (typeof window !== 'undefined' && window.__ppActiveBrand) || null;
 let __brand = null;
 if (__bk && __bk.colors && app.modifyItem) {
   const __bm = {};
-  ${hasColor ? '' : `__bm.color = ${isText ? '__bk.colors.text || __bk.colors.primary' : '__bk.colors.primary'};`}
+  ${hasColor ? '' : isText ? `const __c = __bk.colors, __own = __c.text || __c.primary;
+  // The colour of the brand's text is meant for its page: on a button of the brand it was dark red on red.
+  __bm.color = ${READABLE_INK_JS}(item, [__own, __c.background, __c.primary, __c.secondary, __c.accent, '#ffffff', '#111827']) || __own;` : '__bm.color = __bk.colors.primary;'}
   ${isText && !hasFont ? `const __f = __bk.fonts && (${size >= 32 ? '__bk.fonts.heading || __bk.fonts.body' : '__bk.fonts.body || __bk.fonts.heading'}); if (__f) __bm.fontFamily = __f;` : ''}
   if (Object.keys(__bm).length) { app.modifyItem(itemId, __bm); __brand = __bm; }
 }`;
@@ -7279,13 +7450,17 @@ throw new Error('Either svgString or url must be provided');
       ? Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined))
       : null;
     const hasTarget = cleanTarget && Object.keys(cleanTarget).length > 0;
-    const filterArgs = hasTarget
-      ? `${jsLiteral(filterType)}, ${jsLiteral(params, 2)}, ${jsLiteral(cleanTarget)}`
-      : `${jsLiteral(filterType)}, ${jsLiteral(params, 2)}`;
+    const given = { ...params }, notes = filterSettings(filterType, given);
     return `
 // Add ${oneLine(filterType)} filter
-const filterId = app.filterSystem.addFilter(${filterArgs});
-({ success: true, filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? `, target: ${jsLiteral(cleanTarget)}` : ''} });
+(function() {
+  const __for = ${hasTarget ? `${FILTER_TARGET_JS}(${jsLiteral(cleanTarget)})` : '{}'};
+  if (__for.error) return { success: false, filterType: ${jsLiteral(filterType)}, error: __for.error };
+  const filterId = app.filterSystem.addFilter(${jsLiteral(filterType)}, ${jsLiteral(given, 2)}${hasTarget ? ', __for.target' : ''});
+  if (!filterId) return { success: false, filterType: ${jsLiteral(filterType)}, error: 'the studio did not take the filter' };
+  const __notes = ${jsLiteral(notes)}.concat(__for.warning ? [__for.warning] : []);
+  return { success: true, filterId: filterId, filterType: ${jsLiteral(filterType)}${hasTarget ? ', target: __for.target' : ''}, ...(__notes.length ? { warnings: __notes } : {}) };
+})();
 `.trim();
   }
 
@@ -8676,6 +8851,11 @@ return __r;
             if (!animLoops.includes(s)) animLoops.push(s);
           }
         }
+        // A word that is no loop was taken and nothing moved; pinepaper_animate refuses the same words.
+        const noLoop = animLoops.filter((l) => l !== 'none' && !(ANIMATION_TYPES as readonly string[]).includes(l));
+        if (noLoop.length) return `
+throw new Error(${jsLiteral(`${noLoop.map((l) => JSON.stringify(l)).join(', ')} is no loop, so nothing would move. Loops: ${ANIMATION_TYPES.join(', ')}. To slide in from a side once, use keyframe_animate with x.`)});
+`;
         const isMultiAnim = animLoops.length >= 2;
         const primaryAnim = animLoops[0] ?? String(op.animationType);
         const animPayload = isMultiAnim
@@ -9021,6 +9201,7 @@ if (!_target) {
   return { success: false, itemId: targetId, error: 'Item not found: ' + targetId };
 }
 const _kfItem = _target.item || _target;
+${KEYS_BESIDE_MASK_JS}(_kfItem);
 const _prevKeys = (_kfItem.data && Array.isArray(_kfItem.data.keyframes)) ? _kfItem.data.keyframes.length : 0;
 const _kfFlipRot = ${kfHasRotation ? `(function() {
   try {
@@ -9035,6 +9216,7 @@ ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}${kfLate.before}${kfLead}
 app.addAnimation(targetId, ${kfLead ? '_kfKeys' : kfJson}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
+${KEYS_INSIDE_MASK_JS}(_kfItem);
 return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
 `;
       }
@@ -9048,6 +9230,7 @@ const targetId = ${maskItemRef};
 const item = app.getItemById(targetId);
 if (!item) throw new Error('Item not found: ' + targetId);
 if (!app.applyAnimatedMask) throw new Error('Mask system not available');
+${REST_BEFORE_MASK_JS}(item);
 const maskedGroup = app.applyAnimatedMask(item, ${jsLiteral(preset)}, ${maskOpts});
 const maskRej = maskedGroup && maskedGroup.data && maskedGroup.data.maskAnimationRejected;
 if (maskRej) {
@@ -9059,7 +9242,8 @@ return { success: !!maskedGroup, itemId: targetId, preset: ${jsLiteral(preset)} 
 
       case 'apply_effect': {
         const effItemRef = batchRef(op.itemId);
-        const effParams = jsLiteral(op.effectParams || {});
+        const fx = effectSettings(String(op.effectType || 'sparkle'), (op.effectParams || {}) as Record<string, unknown>);
+        const effParams = jsLiteral(fx.params);
         return `
 const targetId = ${effItemRef};
 const item = app.getItemById(targetId);
@@ -9068,12 +9252,13 @@ if (!item) throw new Error('Item not found: ' + targetId);
 // shape, so an effect the engine refused — an unknown preset, a facade that
 // is not loaded — was recorded as applied. The batch cannot report what the
 // op never tells it.
+${EFFECT_ANEW_JS}(item, ${jsLiteral(op.effectType || 'sparkle')});
 const _eff = app.applyEffect(item, ${jsLiteral(op.effectType || 'sparkle')}, ${effParams});
 if (_eff && (_eff.success === false || _eff.ok === false)) {
   return { success: false, itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')},
     error: _eff.error || _eff.reason || 'the effect was refused without a reason' };
 }
-return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} };
+return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')}${fx.warning ? `, warning: ${jsLiteral(fx.warning)}` : ''} };
 `;
       }
 
@@ -9084,20 +9269,6 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
           return `return { success: false, error: 'add_filter requires filterType (e.g. "vignette", "blur", "noise", "fog", "water_ripple", "roughen").' };`;
         }
         const ft = rawFt.trim();
-        const FILTER_VALID_KEYS: Record<string, string[]> = {
-          grayscale: ['intensity'], sepia: ['intensity'], brightness: ['value'], contrast: ['value'],
-          saturation: ['value'], invert: ['intensity'], blur: ['radius'],
-          noise: ['intensity', 'monochrome', 'grainSize', 'refresh', 'seed', 'blend'],
-          vignette: ['intensity', 'radius', 'color', 'falloff'], vintage: ['intensity'],
-          colorOverlay: ['color', 'intensity', 'blendMode'], sharpen: ['intensity'], emboss: ['intensity'],
-          posterize: ['levels'], hsl: ['hue', 'saturation', 'lightness'],
-          colorTint: ['intensity', 'color', 'blendMode'], edgeDetect: ['strength'],
-          halftoneDots: ['size', 'angle'], halftoneCMYK: ['size'], dither: ['levels', 'pixelSize'],
-          deband: ['strength', 'threshold', 'range'],
-          fog: ['color', 'frequencyX', 'frequencyY', 'octaves', 'density', 'blur', 'seed'],
-          roughen: ['scale', 'frequencyX', 'frequencyY', 'octaves', 'blur', 'seed'],
-          water_ripple: ['amplitude', 'frequency', 'speed', 'blur', 'stripHeight'],
-        };
         const rawParams: Record<string, unknown> = (op.params && typeof op.params === 'object' && !Array.isArray(op.params))
           ? { ...(op.params as Record<string, unknown>) }
           : {};
@@ -9108,48 +9279,7 @@ return { itemId: targetId, effectType: ${jsLiteral(op.effectType || 'sparkle')} 
             rawParams[k] = ao[k];
           }
         }
-        const filterWarnings: string[] = [];
-        if (ft === 'noise') {
-          if (rawParams.amount !== undefined && rawParams.intensity === undefined) {
-            const amt = Number(rawParams.amount);
-            rawParams.intensity = Number.isFinite(amt) ? (amt > 0 && amt <= 1 ? Math.round(amt * 1000) / 10 : amt) : amt;
-            filterWarnings.push(`add_filter("noise"): normalized "amount" → "intensity": ${String(rawParams.intensity)}`);
-            delete rawParams.amount;
-          }
-          if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
-            rawParams.intensity = rawParams.strength;
-            filterWarnings.push(`add_filter("noise"): normalized "strength" → "intensity"`);
-            delete rawParams.strength;
-          }
-          // The studio counts 0-100, so a fraction would add grain nobody can see and still report success.
-          const level = rawParams.intensity;
-          if (typeof level === 'number' && level > 0 && level < 1) {
-            rawParams.intensity = Math.round(level * 1000) / 10;
-            filterWarnings.push(`add_filter("noise"): intensity is 0-100, so ${level} was read as ${String(rawParams.intensity)}`);
-          }
-        } else if (ft === 'blur') {
-          for (const alias of ['amount', 'blur', 'stdDeviation']) {
-            if (rawParams[alias] !== undefined && rawParams.radius === undefined) {
-              rawParams.radius = rawParams[alias];
-              filterWarnings.push(`add_filter("blur"): normalized "${alias}" → "radius"`);
-              delete rawParams[alias];
-            }
-          }
-        } else if (ft === 'vignette') {
-          if (rawParams.strength !== undefined && rawParams.intensity === undefined) {
-            rawParams.intensity = rawParams.strength;
-            filterWarnings.push(`add_filter("vignette"): normalized "strength" → "intensity"`);
-            delete rawParams.strength;
-          }
-        }
-        const validKeys = FILTER_VALID_KEYS[ft];
-        if (validKeys) {
-          const validSet = new Set(validKeys);
-          const badKeys = Object.keys(rawParams).filter((k) => !validSet.has(k));
-          if (badKeys.length > 0) {
-            filterWarnings.push(`add_filter("${ft}"): unknown param(s) ${badKeys.join(', ')} (valid: ${validKeys.join(', ')})`);
-          }
-        }
+        const filterWarnings = filterSettings(ft, rawParams);
         const fp = jsLiteral(rawParams);
         const hasLayer = op.layer !== undefined;
         const hasItem = op.itemId !== undefined;
@@ -9165,10 +9295,13 @@ const _fTarget = ${hasAnyTarget ? `{
   ${hasItems ? `itemIds: ${itemRefsExpr},` : ''}
   ${hasPattern ? `namePattern: ${jsLiteral(op.namePattern)},` : ''}
 }` : 'undefined'};
-const filterId = _fTarget
-  ? app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp}, _fTarget)
+const _fFor = ${hasAnyTarget ? `${FILTER_TARGET_JS}(_fTarget)` : '{}'};
+if (_fFor.error) return { success: false, filterType: ${jsLiteral(ft)}, error: _fFor.error };
+const _fWarn = ${jsLiteral(filterWarnings)}.concat(_fFor.warning ? [_fFor.warning] : []);
+const filterId = _fFor.target
+  ? app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp}, _fFor.target)
   : app.filterSystem.addFilter(${jsLiteral(ft)}, ${fp});
-return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fTarget' : ''}${filterWarnings.length > 0 ? `, warnings: ${jsLiteral(filterWarnings)}` : ''} };
+return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarget ? ', target: _fFor.target' : ''}, ...(_fWarn.length ? { warnings: _fWarn } : {}) };
 `;
       }
 
@@ -11487,10 +11620,35 @@ ${(() => {
 
     if (palette) options.palette = palette;
     if (position) options.position = position;
-    if (gradientPalette) options.gradientPalette = gradientPalette;
+    // Without a name the studio's colour run is grey to grey.
+    if (gradientPalette || style === 'gradient') options.gradientPalette = gradientPalette ?? (GradientPaletteSchema.safeParse(palette).success ? palette : 'rainbow');
     if (gradientDirection) options.gradientDirection = gradientDirection;
     if (particleSpacing !== undefined) options.particleSpacing = particleSpacing;
     if (particleDotSize !== undefined) options.particleDotSize = particleDotSize;
+
+    if (style === 'image') {
+      // The studio's own picture letters were a run of orange without a picture, and could not be cut out of one: a text over the picture is.
+      const letters = { content: text, fontSize, fontFamily, fontWeight: '900', ...(position ? { x: position.x, y: position.y } : {}) };
+      return `
+// Letters cut out of a picture
+(async function() {
+  if (typeof app.applyGlyphMask !== 'function') return { success: false, error: 'this studio cannot cut letters out of a picture (app.applyGlyphMask) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
+  ${input.imageItemId ? `const __n = ${ITEMS_NAMED_JS}(${jsLiteral(input.imageItemId)}), picture = __n.items[0];
+  if (!picture) return { success: false, error: (__n.missing.join('; ') || 'no picture') + '. pinepaper_get_items lists ids and names. Nothing was made.' };` : `return { success: false, error: 'style "image" needs imageItemId, a picture on the page (pinepaper_import_image puts one there). For letters in a run of colours use style "gradient". Nothing was made.' };`}${input.imageItemId ? `
+  const page = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 };
+  const letters = Object.assign({ x: page.width / 2, y: page.height / 2 }, ${jsLiteral(letters)});
+  const words = app.create('text', letters);
+  if (!words) return { success: false, error: 'the letters could not be made' };
+  const b = words.bounds, p = picture.bounds;
+  if (p.width > 0 && p.height > 0) picture.scale(Math.max(b.width / p.width, b.height / p.height));
+  picture.position = b.center;
+  const group = app.applyGlyphMask(picture, words);
+  if (!group) { words.remove(); return { success: false, error: 'the letters could not be cut out of the picture' }; }
+  const id = (group.data && (group.data.id || group.data.registryId)) || null;
+  if (app.historyManager) app.historyManager.saveState();
+  return { success: true, collageId: id, itemId: id, style: 'image', textId: words.data && words.data.id, note: 'The picture is seen through the letters. Move, scale or key collageId; change the words with pinepaper_modify_item { content } on textId.' };` : ''}
+})();`.trim();
+    }
 
     return `
 // Create letter collage
@@ -12602,8 +12760,9 @@ ${(() => {
     if (input.erode !== undefined) opts.erode = input.erode;
     if (input.matteBlur !== undefined) opts.matteBlur = input.matteBlur;
     if (input.soften !== undefined) opts.soften = input.soften;
-    if (input.glare !== undefined) opts.glare = input.glare;
-    if (input.spill !== undefined) opts.spill = input.spill;
+    // The studio's own (.10 and .35) lay a white haze over the whole app, whose words went pale.
+    opts.glare = input.glare ?? 0.04;
+    opts.spill = input.spill ?? 0.1;
     if (input.spillRadius !== undefined) opts.spillRadius = input.spillRadius;
     if (input.tint !== undefined) opts.tint = input.tint;
     if (input.slot !== undefined) opts.slot = input.slot;
@@ -12613,9 +12772,23 @@ ${(() => {
 // Place a UI onto a screen in a photo
 (async function() {
   if (typeof app.placeOnSurface !== 'function') { return { success: false, error: 'app.placeOnSurface unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.placeOnSurface(${jsLiteral(photoId)}, ${jsLiteral(sourceId)}, ${jsLiteral(opts)});
+${input.quad === undefined ? `  // The studio takes the largest bright patch for the screen, whatever it is, and paints into the photo: the photo is kept until it is sure.
+  const __find = function(ref) { const e = ${itemEntryJs('ref')}; return e && e.item; };
+  const __p = __find(${jsLiteral(photoId)}), __plate = __p && __p.className !== 'Raster' && __p.getItem ? __p.getItem({ className: 'Raster' }) : __p, __ui = __find(${jsLiteral(sourceId)});
+  const __all = __plate && __plate.width > 0 ? new paper.Rectangle(0, 0, __plate.width, __plate.height) : null, __seen = !!(__ui && __ui.visible);
+  let __was = null; const __marks = __plate && __plate.data ? __plate.data.surfaces : undefined;
+  try { __was = __all && !__marks && __plate.getImageData ? __plate.getImageData(__all) : null; } catch (_) { /* the studio says why it cannot read it */ }
+` : ''}  const r = await app.placeOnSurface(${jsLiteral(photoId)}, ${jsLiteral(sourceId)}, ${jsLiteral(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the UI could not be placed' }; }
-  return { success: true, photoId: r.id, slot: r.slot, quad: r.quad, detected: r.detected || null,
+${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 20 || r.matteCoverage < .75)) {
+    __plate.setImageData(__was, new paper.Point(0, 0));
+    if (__plate.data) delete __plate.data.surfaces;
+    if (app._surfaceState && app._surfaceState.delete) app._surfaceState.delete(__plate);
+    if (__ui) __ui.visible = __seen;
+    if (app.historyManager) app.historyManager.saveState();
+    return { success: false, error: 'no screen was found for sure: ' + (r.detected.spread > 20 ? 'the largest bright patch of the photo has no four straight edges' : 'only ' + Math.round(r.matteCoverage * 100) + '% of the largest bright patch of the photo is bright, so it is no screen, or a hand covers much of it') + '. The photo is as it was. Give the corners as quad: [[x, y] top left, top right, bottom right, bottom left], in the photo\\'s own pixels.', guess: r.quad };
+  }
+` : ''}  return { success: true, photoId: r.id, slot: r.slot, quad: r.quad, detected: r.detected || null,
     key: r.key, matteCoverage: r.matteCoverage, ...(r.lostSlots && r.lostSlots.length ? { lostSlots: r.lostSlots } : {}) };
 })();`.trim();
   }
@@ -13123,6 +13296,7 @@ ${maskEasingCheck}
   try {
     const mergedOpts = Object.assign({}, ${optionsStr}, ${maskOptionsStr});
     let maskedGroup;
+    ${REST_BEFORE_MASK_JS}(item);
     if (${keyframesStr} && app.maskingSystem && app.maskingSystem.applyCustomMask) {
       maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(customShape)}, ${keyframesStr}, mergedOpts);
     } else {
@@ -13165,6 +13339,7 @@ ${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw
 
 ${missingEasingsJs(validated.keyframes, `, itemId: ${jsLiteral(validated.itemId)}`)}
   try {
+    ${REST_BEFORE_MASK_JS}(item);
     const maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(validated.maskType)}, ${keyframesStr}, ${maskOptionsStr});
 ${maskKeyWarningsJs(validated.keyframes)}
     return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, maskType: ${jsLiteral(validated.maskType)} }, __mw.length ? { warnings: __mw } : {});
@@ -13514,7 +13689,10 @@ ${maskKeyWarningsJs(validated.keyframes)}
     }
     const entry = await app.imageTools.uploadFromURL(src${maxEdge !== undefined ? `, { maxEdge: ${maxEdge === 'native' ? 'Infinity' : maxEdge} }` : ''});
     const opts = ${optsLiteral};
-    const raster = await app.imageTools.placeImage(entry.id, Object.keys(opts).length > 0 ? opts : undefined);
+${maxWidth === undefined && maxHeight === undefined && !nativeSize && scale === undefined ? `    // Laid at its own size, a photo of a phone was three pages wide and only its middle was seen.
+    const __page = app.getCanvasSize ? app.getCanvasSize() : null, __big = !!(__page && !__page.unbounded && entry && (entry.width > __page.width || entry.height > __page.height));
+    if (__big) { opts.maxWidth = __page.width; opts.maxHeight = __page.height; }
+` : ''}    const raster = await app.imageTools.placeImage(entry.id, Object.keys(opts).length > 0 ? opts : undefined);
 ${smoothing ? `    // Pixel art wants 'off': Paper's Raster draws with smoothing 'low' by
     // default, which blurs every scaled-up pixel edge. Read at every draw,
     // export frames included. Set before a mask, which clones the raster.
@@ -13595,7 +13773,7 @@ ${mask ? `    // A MASK REPLACES THE RASTER. applyMask builds a
     return {
       success: true,
       itemId: itemId,
-      message: 'Image imported and placed on canvas.',${name ? `\n      name: ${jsLiteral(name)},` : ''}
+      message: 'Image imported and placed on canvas.' ${maxWidth === undefined && maxHeight === undefined && !nativeSize && scale === undefined ? ", ...(__big ? { fitted: 'made smaller to fit the page; maxWidth, maxHeight, scale or nativeSize set its size' } : {})" : ''},${name ? `\n      name: ${jsLiteral(name)},` : ''}
       bounds: { x: b.x, y: b.y, width: b.width, height: b.height }${mask ? `,\n      mask: ${jsLiteral(mask)}` : ''}${hasShadow ? ',\n      shadow: __shadow' : ''}${loop !== undefined || imageStart !== undefined ? `,\n      playback: __playback` : ''}${hasLook ? ',\n      look: __look' : ''},
       // Stored smaller than its source (the studio's cap): said, with the
       // way to keep every pixel. The studio reports native size where it can.
@@ -14582,7 +14760,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         return this._facadeCall('listStyles', '', 'Compose: list styles');
       case 'set_treatment':
         return this._facadeCall('setCollageTreatment',
-          `${jsLiteral(input.rootId || '')}, ${jsLiteral(input.treatment || '')}, ${jsLiteral({ ...(input.loop ? { loop: true } : {}) })}`,
+          `${ITEM_REF_ID_JS}(${jsLiteral(input.rootId || '')}), ${jsLiteral(input.treatment || '')}, ${jsLiteral({ ...(input.loop ? { loop: true } : {}) })}`,
           'Compose: set treatment');
       case 'apply':
       default:
@@ -14593,7 +14771,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         // happened to name. A capability gap reads as model bias from outside.
         {
           const apply = this._facadeCall('composeCollage',
-          `${jsLiteral(input.pattern || '')}, ${jsLiteral(input.itemIds || [])}, ${jsLiteral({
+          `${jsLiteral(input.pattern || '')}, __n.ids, ${jsLiteral({
             ...(input.treatment ? { treatment: input.treatment } : {}),
             ...(input.applyCamera === false ? { applyCamera: false } : {}),
             ...(input.loop ? { loop: true } : {}),
@@ -14613,7 +14791,21 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
             ...(input.medium ? { medium: input.medium } : {}),
             ...(input.stitch ? { stitch: input.stitch } : {}),
             ...(input.stitchBudget !== undefined ? { stitchBudget: input.stitchBudget } : {}),
-          })}`, 'Compose: apply pattern');;
+          })}`, 'Compose: apply pattern', `const __n = ${ITEMS_NAMED_JS}(${jsLiteral(input.itemIds || [])});
+  if (__n.missing.length) return { success: false, error: __n.missing.join('; ') + '. pinepaper_get_items lists ids and names. Nothing was changed.' };`)
+            // The pattern's own words are near black whatever the page is, and on a dark page nobody read them. Those over a photo it colours itself.
+            .replace("  // Facades report { ok }", `  if (r && r.ok && Array.isArray(r.items)) {
+    const __done = (r.contrast || []).map(function(c) { return c && c.id; }), __ink = ${READABLE_INK_JS};
+    r.items.forEach(function(id) {
+      if (__n.ids.indexOf(id) !== -1 || __done.indexOf(id) !== -1) return;
+      const e = app.itemRegistry && app.itemRegistry.get(id), it = e && e.item;
+      if (!it || typeof it.content !== 'string' || !it.fillColor || typeof it.fillColor.toCSS !== 'function') return;
+      const own = it.fillColor.toCSS(true), ink = __ink(it, [own, '#f8fafc', '#16202b']);
+      if (ink && ink !== own) app.modifyItem(id, { color: ink });
+    });
+${input.reveal === undefined ? `    if (r.reveal) r.note = 'The parts arrive one after the other over ' + r.duration + ' s (reveal ' + r.reveal + '), so a still of the first moment is empty. For a still picture pass reveal: null.';
+` : ''}  }
+  // Facades report { ok }`);
           if (typeof input.reveal !== 'string' || !input.reveal) return apply;
           // CHECK THE REVEAL FIRST. composeCollage lays the items out and wires
           // their relations BEFORE it reaches an unknown reveal, so a typo would
@@ -14720,15 +14912,36 @@ ${resolveSource}
   if (typeof app.applyTemplateWithParams !== 'function') {
     return { success: false, error: 'app.applyTemplateWithParams() unavailable — update PinePaper Studio to a build that has it.' };
   }
-  const given = ${jsLiteral(Object.keys(params))};
+  const given = ${jsLiteral(Object.keys(params))}, values = ${jsLiteral(params)}, swapped = [];
   let declared = null;
   if (typeof app.getTemplateParams === 'function') {
     try {
       const d = await app.getTemplateParams(${jsLiteral(input.templateId)});
-      if (d && Array.isArray(d.params)) declared = d.params.map(function(p) { return p && (p.name || p.key || p.id); }).filter(Boolean);
+      if (d && Array.isArray(d.params)) {
+        declared = d.params.map(function(p) { return p && (p.name || p.key || p.id); }).filter(Boolean);
+        // The studio puts its own value in the place of one it cannot use, and says so where no reply comes from.
+        d.params.forEach(function(p) {
+          const k = p && (p.name || p.key || p.id), v = values[k];
+          if (!k || v === undefined || v === null || v === '') return;
+          const shown = JSON.stringify(v), own = JSON.stringify(p.default);
+          if (p.type === 'number') {
+            const n = Number(v);
+            if (!Number.isFinite(n)) swapped.push(k + ' ' + shown + ' is not a number: ' + own + ' was used');
+            else if (p.min != null && n < p.min) swapped.push(k + ' ' + shown + ' is under the least it takes: ' + p.min + ' was used');
+            else if (p.max != null && n > p.max) swapped.push(k + ' ' + shown + ' is over the most it takes: ' + p.max + ' was used');
+          } else if (p.type === 'select' && !(p.options || []).some(function(o) { return String(o) === String(v); })) swapped.push(k + ' ' + shown + ' is not one of ' + (p.options || []).join(', ') + ': ' + own + ' was used');
+          else if (p.type === 'boolean' && ['true', '1', 'yes', 'on', 'false', '0', 'no', 'off'].indexOf(String(v).toLowerCase()) === -1) swapped.push(k + ' ' + shown + ' is neither true nor false: ' + own + ' was used');
+          else if (p.type === 'color' && !/^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$|(rgb|hsl)a?\\()/i.test(String(v).trim())) {
+            // A colour by its name is one; the studio takes numbers only.
+            let hex = null;
+            try { if (CSS.supports('color', String(v))) { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = String(v); hex = c.fillStyle; } } catch (_) { /* no colour */ }
+            if (hex) values[k] = hex; else swapped.push(k + ' ' + shown + ' is no colour: ' + own + ' was used');
+          }
+        });
+      }
     } catch (_) { /* reported as unknown below */ }
   }
-  const r = await app.applyTemplateWithParams(${jsLiteral(input.templateId)}, ${jsLiteral(params)});
+  const r = await app.applyTemplateWithParams(${jsLiteral(input.templateId)}, values);
   const out = (r && typeof r === 'object' && 'ok' in r) ? Object.assign({ success: r.ok !== false }, r)
     : { success: r !== false, templateId: ${jsLiteral(input.templateId)} };
   if (given.length && declared) {
@@ -14742,6 +14955,16 @@ ${resolveSource}
     }
   } else if (given.length && !declared) {
     out.warning = 'could not read which parameters this template declares, so whether ' + given.join(', ') + ' applied is unverified.';
+  }
+  if (swapped.length) out.warning = [swapped.join('. ') + '.', out.warning].filter(Boolean).join(' ');
+  if (out.success) {
+    const texts = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && typeof e.item.content === 'string' && e.item.content && e.item.bounds; });
+    // Words the template set by their left end were drawn around it instead, and lost their beginning at the edge of the page.
+    texts.forEach(function(e) { const it = e.item, b = it.bounds; if (it.justification === 'center' && b.left < 0 && it.position.x > 0 && it.translate) it.translate([b.width / 2, 0]); });
+    if (texts.length) {
+      out.texts = texts.slice(0, 60).map(function(e) { return { id: e.itemId || e.id, content: e.item.content }; });
+      out.note = 'texts are all the words on the page. What was not given as a parameter is a sample, figures too: set yours with pinepaper_modify_item { content }, or take the item away.';
+    }
   }
   return out;
 })();`.trim();
@@ -16545,11 +16768,20 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       ...(input.duration !== undefined ? { duration: input.duration } : {}),
       ...(input.id !== undefined ? { id: input.id } : {}),
     };
+    const asksForChange = ['transition', 'structure', 'pylons'].some((k) => (input.spec as Record<string, unknown> | undefined)?.[k] !== undefined);
     return `
 // Styled scene${input.style ? ` (${oneLine(input.style.replace(/[\r\n]/g, ' '))})` : ''}
 (async function() {
   if (typeof app.styledScene !== 'function') { return { success: false, error: 'app.styledScene unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.styledScene(${jsLiteral(input.spec ?? {})}, ${jsLiteral(opts)});
+  // The studio's valley turns into a grey power station after some seconds, whatever was asked for, and is laid out on a wide page only.
+  const spec = Object.assign(${asksForChange ? '{}' : '{ transition: { name: \'none\', start: 999, length: 1 }, structure: false, pylons: [] }'}, ${jsLiteral(input.spec ?? {})});
+  const page = app.getCanvasSize ? app.getCanvasSize() : null;
+  if (spec.size === undefined && page && page.width > 0 && page.height > 0 && !page.unbounded) {
+    // Houses and trees are drawn for a page 1080 high.
+    const k = 1080 / Math.min(page.width, page.height);
+    spec.size = [Math.round(page.width * k), Math.round(page.height * k)];
+  }
+  const r = await app.styledScene(spec, ${jsLiteral(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the styled scene was refused' }; }
   const notes = ['export for ' + r.duration + ' s (agent_export duration: ' + r.duration + '): the scene runs that long'];
   if (r.style === 'dither' || r.style === 'ascii') notes.push(r.style + ' needs a Chrome renderer (WebKit ignores the canvas filter it uses)');
@@ -17718,18 +17950,38 @@ ${guard}
   if (typeof app.ensureFontsLoaded === 'function') {
     try { await app.ensureFontsLoaded('decorative'); } catch (_) { /* the pending flag below still reports it */ }
   }
-  const r = app.applyTextStyle(${S(input.itemId)}, ${S(input.styleKey)}, ${opts});
+  const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)});
+  let r = null, __took = {};
+  // The studio sets the new words with their baseline on the middle of the old ones, a third of a line too high.
+  const __words = function(it) { const all = it && it.className === 'Group' ? Array.from(it.children || []).filter(function(c) { return c.className === 'PointText'; }) : it ? [it] : []; return all[all.length - 1]; };
+  const __middle = function(it) { const w = __words(it), c = w && w.bounds && w.bounds.center; return c ? { x: c.x, y: c.y } : null; };
+  const __was = app.getItemById ? app.getItemById(__at.ref) : null, __mid = __middle(__was), __said = __was && typeof __was.content === 'string' ? __was.content : (__was && __was.data && __was.data.textStyle && __was.data.textStyle.content) || '';
+  let __caps = false;
+  try {
+    r = app.applyTextStyle(__at.ref, ${S(input.styleKey)}, ${opts});
+    const __e = r && r.ok && app.itemRegistry && app.itemRegistry.get(r.id), __now = __e && __e.item, __new = __middle(__now);
+    if (__mid && __new && __now.translate) __now.translate([__mid.x - __new.x, __mid.y - __new.y]);
+    // A later style reads where the words are from this record.
+    const __st = __now && __now.data && __now.data.textStyle;
+    if (__mid && __st && __st.rendered && __new) { __st.rendered.cx += __mid.x - __new.x; __st.rendered.cy += __mid.y - __new.y; __st.point = { x: __mid.x, y: __mid.y }; }
+    const __w = __words(__now), __asked = ${S(input.content ?? null)} || __said;
+    __caps = !!(__w && __asked && __w.content !== __asked && __w.content === __asked.toUpperCase());
+  } finally { __took = __at.close(r && r.ok && r.id, 'the style'); }
+  const __notes = [];
+  if (__caps) __notes.push('This style writes in capitals, so the words are not spelled as given. sticker, highlighter, cutout, caption and gradient keep the letters.');
+  if (__took.warning) __notes.push(__took.warning);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'style failed' }; }
   // fontPending: the face is not there YET, so this drew in the fallback. Said
   // out loud rather than left to be discovered in the export.
   if (r.fontPending) {
     return { success: true, action: 'apply_style', id: r.id, style: r.style, layers: r.layers,
       palette: r.palette, bounds: r.bounds, fontPending: true,
-      warning: 'the face for this style had not loaded, so it drew in a FALLBACK font. Re-apply the style, or call pinepaper_font check with the family and your text to see what is really being used.' };
+      warning: ['the face for this style had not loaded, so it drew in a FALLBACK font. Re-apply the style, or call pinepaper_font check with the family and your text to see what is really being used.'].concat(__notes).join(' ') };
   }
   // The styled group ADOPTS the text item's registry id — r.id is the SAME id
   // the caller passed, so their handle keeps working. Say so in the result.
-  return { success: true, action: 'apply_style', id: r.id, style: r.style, layers: r.layers, palette: r.palette, bounds: r.bounds };
+  return { success: true, action: 'apply_style', id: r.id, style: r.style, layers: r.layers, palette: r.palette, bounds: r.bounds,
+    ...(__notes.length ? { warning: __notes.join(' ') } : {}) };
 })();`.trim();
       }
       case 'set_font_axes': {
@@ -17783,7 +18035,12 @@ ${guard}
   // registered here so the caller always gets an addressable id.
   // nib goes to the engine as a boolean or a tuning object. A STRING is
   // truthy there, so 'monoline' would have selected the broad nib.
-  const r = app.createCursiveText(${S(input.text)}, ${S(cursiveEngineOptions(input.cursiveOptions))});
+  const __w = ${HANDWRITING_LETTERS_JS}(${S(input.text)});
+  if (__w.missing.length) return { success: false, error: 'the handwriting has no letters for ' + __w.missing.slice(0, 20).join(' ') + ', so nothing was written. It has the Latin alphabet with its accents and the signs of a keyboard. For other scripts create a text item in a handwritten font (Caveat, or one that has the script).' };
+  // The studio's own ink is white, and on a white page nothing was seen.
+  const __ink = ${S(cursiveEngineOptions(input.cursiveOptions))};
+  if (!__ink.strokeColor) __ink.strokeColor = ${PAGE_IS_LIGHT_JS} ? '#111827' : '#ffffff';
+  const r = app.createCursiveText(__w.text, __ink);
   const g = r && (r.group || (r.data ? r : null));
   if (!g) { return { success: false, error: 'the cursive text produced no path' }; }
   let itemId = g.data && (g.data.id || g.data.registryId);
@@ -17791,7 +18048,8 @@ ${guard}
     itemId = app.itemRegistry.register(g, 'cursiveText', { content: ${S(input.text)} }, 'user');
   }
   if (!itemId) { return { success: false, error: 'the cursive text was drawn but not registered — no usable item id.' }; }
-  return { success: true, itemId: itemId, strokes: (r.items || []).length, width: r.totalWidth };
+  return { success: true, itemId: itemId, strokes: (r.items || []).length, width: r.totalWidth,
+    ...(__w.left.length ? { warning: 'left out, the handwriting has no strokes for: ' + __w.left.join(' ') } : {}) };
 })();`.trim();
 
       case 'wrap':
@@ -17829,11 +18087,23 @@ ${guard}
   if (!item) { return { success: false, error: 'no such item: ' + ${S(input.itemId)} }; }
   // Returns null when there is no letterCollage subsystem — a bare null that
   // would otherwise read as "the conversion did nothing to your text".
-  const r = app.convertTextToCollage(item, ${S(input.text ?? null)} || item.content, ${S(input.collageOptions ?? {})});
+  const __name = item.name || (item.data && item.data.name);
+  const __o = ${S(input.collageOptions ?? {})};
+  if (__o.style === 'image') return { success: false, error: 'letters filled with a picture are made with pinepaper_create_letter_collage { style: "image", imageItemId }. The text was left as it is.' };
+  // As large as the words it takes the place of, not the 48 px of a new one.
+  if (__o.fontSize === undefined && item.fontSize) __o.fontSize = Math.round(item.fontSize * Math.abs((item.scaling && item.scaling.y) || 1));
+  if (__o.style === 'gradient' && !__o.gradientPalette) __o.gradientPalette = 'rainbow';
+  const r = app.convertTextToCollage(item, ${S(input.text ?? null)} || item.content, __o);
   if (!r) { return { success: false, error: 'the collage system is unavailable in this build, so the text was left as it was' }; }
   // A summary, not the collage's Paper group (that would be a raw dump).
   ${REG_ID_JS}
   const __g = (r && (r.group || r.item)) || (r && typeof r.className === 'string' ? r : null);
+  // The collage goes on under the name of the text; the studio calls it by its style and its words.
+  if (__name && __g) {
+    __g.name = __name; if (__g.data) __g.data.name = __name;
+    const __e = app.itemRegistry && app.itemRegistry.get(__ppRegId(__g));
+    if (__e) __e.properties = Object.assign({}, __e.properties, { name: __name });
+  }
   return { success: true, itemId: __g ? __ppRegId(__g) : null, letters: __g && __g.children ? __g.children.length : undefined,
     bounds: __g && __g.bounds ? { x: __g.bounds.x, y: __g.bounds.y, width: __g.bounds.width, height: __g.bounds.height } : undefined };
 })();`.trim();
@@ -17886,6 +18156,7 @@ ${guard}
   // first beat; the hold key at 0 would overwrite its key there. A track
   // of other properties (a colour) still needs the hold key.
   const __beatProps = ['x', 'y', 'scaleX', 'scaleY', 'scale', 'rotation', 'opacity', 'position'];
+  ${KEYS_BESIDE_MASK_JS}(__it);
   const __prevAll = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes : [];
   const __prevBeatKeys = __prevAll.filter(function (k) {
     return k && typeof k.time === 'number' && Object.keys((k && k.properties) || {}).some(function (p) { return __beatProps.indexOf(p) >= 0; });
@@ -18380,6 +18651,8 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     const capJs = (stored: string) => checks.length || fixed.length
       ? `, ...((function(w) { return w.length ? { warnings: w } : {}; })(${S(fixed)}.concat(${checks.length ? `__capWarnings(${stored})` : '[]'})))`
       : '';
+    const looks = [input.spec, ...(Array.isArray((input.spec as Record<string, unknown>)?.bursts) ? (input.spec as { bursts: unknown[] }).bursts : [])].filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
+    const sizeless = input.action === 'create' && [(input.spec as Record<string, unknown>)?.shape].flat().includes('confetti') && looks.every((l) => l.size === undefined && l.sizes === undefined);
     // The studio keeps the target as an id: by name, or by a name nobody has, the trail had nothing to follow and drew nothing.
     const targetJs = `const __spec = ${S(input.spec)};
   if (__spec && typeof __spec.target === 'string') {
@@ -18415,7 +18688,12 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
   if (typeof app.setEmitter !== 'function') { return { success: false, error: 'this studio has no emitter item (app.setEmitter) — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }${capFn}
   const __ew0 = Array.isArray(app._engineWarnings) ? app._engineWarnings.length : 0;
   ${targetJs}
-  const it = app.create('emitter', __spec);
+${sizeless ? `  // The studio's confetti is a few pixels whatever the page is, and on a full page nobody saw it.
+  {
+    const p = app.getCanvasSize ? app.getCanvasSize() : null, k = p && p.width > 0 && p.height > 0 && !p.unbounded ? Math.min(p.width, p.height) / 1080 : 1;
+    __spec.size = [Math.max(3, Math.round(14 * k)), Math.max(6, Math.round(28 * k))];
+  }
+` : ''}  const it = app.create('emitter', __spec);
   // A bad spec comes back null with an emitter-invalid warning; the reason
   // reaches this reply through the governor's warnings.
   if (!it) { return { success: false, error: 'the emitter spec was refused' }; }
@@ -18547,21 +18825,27 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
         case 'apply': {
           const opts = S({ ...(input.keepSource !== undefined ? { keepSource: input.keepSource } : {}), ...(input.asItem !== undefined ? { asItem: input.asItem } : {}) });
           return `  if (typeof app.applyShaderGraph !== 'function') { return { success: false, action: 'apply', error: 'this studio has no app.applyShaderGraph — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio).' }; }
-  const r = await app.applyShaderGraph(${S(input.target)}, ${S(ref)}, ${opts});
+  // The picture made takes the item's place: its name, its movement and its links go with it.
+  const __at = ${S(input.target)} === 'scene' ? null : ${TAKE_PLACE_JS}.open(${S(input.target)});
+  let r = null, __took = {};
+  try {
+    r = await app.applyShaderGraph(__at ? __at.ref : 'scene', ${S(ref)}, ${opts});
+    // It has no size until it is decoded.
+    const __new = r && r.ok && r.id && app.itemRegistry && app.itemRegistry.get(r.id);
+    if (__new && __new.item && __new.item.className === 'Raster' && !__new.item.loaded && typeof __new.item.once === 'function') {
+      await new Promise(function (resolve) { const t = setTimeout(resolve, 5000); __new.item.once('load', function () { clearTimeout(t); resolve(); }); });
+    }
+  } finally { if (__at) __took = __at.close(r && r.ok && r.id, 'the shader graph'); }
   if (!r || !r.ok) return { success: false, action: 'apply', errors: (r && r.errors) || undefined, error: ${fail} };
   if (r.target === 'item') {
     if (!r.id) return { success: false, action: 'apply', error: 'the graph ran but made no item' };
     // The new item's OWN bounds: a bloom with reach is larger
     // than its source, centred on it, so the source's bounds are not these.
-    const __ne = app.itemRegistry && typeof app.itemRegistry.get === 'function' ? app.itemRegistry.get(r.id) : null;
+    const __ne = app.itemRegistry && typeof app.itemRegistry.get === 'function' ? app.itemRegistry.get(__took.itemId || r.id) : null;
     const __ni = __ne && __ne.item;
-    // An image item made from a data URL decodes ASYNCHRONOUSLY and has 0x0
-    // bounds until it does; wait for it.
-    if (__ni && __ni.className === 'Raster' && !__ni.loaded && typeof __ni.once === 'function') {
-      await new Promise(function (resolve) { const t = setTimeout(resolve, 5000); __ni.once('load', function () { clearTimeout(t); resolve(); }); });
-    }
     const __nb = __ni && __ni.bounds && __ni.bounds.width > 0 ? __ni.bounds : null;
-    return { success: true, ...${input.graph ? `${loose}(${S(input.graph)})` : '{}'}, action: 'apply', target: 'item', itemId: r.id, sourceId: r.sourceId, sourceHidden: r.sourceHidden, graphId: r.graphId, width: r.width, height: r.height,
+    const __said = [${input.graph ? `${loose}(${S(input.graph)}).warning` : 'null'}, __took.warning].filter(Boolean).join(' ');
+    return { success: true, action: 'apply', target: 'item', itemId: r.id, sourceId: r.sourceId, sourceHidden: r.sourceHidden, graphId: r.graphId, width: r.width, height: r.height, ...__took, ...(__said ? { warning: __said } : {}),
       ...(__nb ? { bounds: { x: __nb.x, y: __nb.y, width: __nb.width, height: __nb.height } } : {}) };
   }
   const res = { success: true, action: 'apply', target: 'scene', graphId: r.graphId, width: r.width, height: r.height };
@@ -18586,6 +18870,8 @@ ${body}
    */
   generateDesignMedium(input: DesignMediumInput): string {
     const S = (v: unknown) => jsLiteral(v);
+    // These restyle the item itself; the others make a new one.
+    const inPlace = input.medium === 'ink' || input.medium === 'charcoal' || (input.options as Record<string, unknown> | undefined)?.pass === true;
     const wrap = (comment: string, body: string) => `\n// ${comment}\n(function() {\n${body}\n})();`.trim();
     switch (input.action) {
       case 'apply':
@@ -18597,6 +18883,10 @@ ${body}
 // Medium: apply ${oneLine(input.medium)}
 (async function() {
   if (typeof app.applyMedium !== 'function') { return { success: false, error: 'app.applyMedium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
+${inPlace ? '' : `  // What is painted takes the item's place: its name, its movement and its links go with it.
+  const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)}, { again: true });`}
+  let r = null, __took = {};
+  try {
 ${input.medium === 'ink' && input.options && (input.options as Record<string, unknown>).keepColor && !(input.options as Record<string, unknown>).color ? `  // keepColor keeps the item's colour, but with no
   // color the ink MARKS take the brush default (#16141c). They take the item's
   // own colour instead.
@@ -18608,7 +18898,8 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   const __css = function(c) { try { return c && typeof c.toCSS === 'function' ? c.toCSS(true) : null; } catch (_) { return null; } };
   const __c0 = __it0 && (__css(__it0.strokeColor) || __css(__it0.fillColor));
   if (__c0) __mopts.color = __c0;
-  const r = await app.applyMedium(${S(input.itemId)}, ${S(input.medium)}, __mopts);` : `  const r = await app.applyMedium(${S(input.itemId)}, ${S(input.medium)}, ${S(input.options ?? {})});`}
+  r = await app.applyMedium(${inPlace ? S(input.itemId) : '__at.ref'}, ${S(input.medium)}, __mopts);` : `  r = await app.applyMedium(${inPlace ? S(input.itemId) : '__at.ref'}, ${S(input.medium)}, ${S(input.options ?? {})});`}
+  } finally { ${inPlace ? '' : `__took = __at.close(r && r.ok !== false && r.id, ${S(input.medium)});`} }
   if (!r || r.ok === false) {
     return { success: false, error: (r && (r.error || r.reason)) || 'the medium could not be applied', medium: ${S(input.medium)}, ...(r && r.fidelity ? { fidelity: r.fidelity } : {}) };
   }
@@ -18630,7 +18921,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     }
     return { success: true, action: 'apply', medium: ${S(input.medium)}, fidelity: r.fidelity, itemId: r.id || ${S(input.itemId)}, inPlace: true, styled: __styled, ...(r.note ? { note: r.note } : {}) };
   }
-  return { success: true, action: 'apply', medium: r.medium || ${S(input.medium)}, fidelity: r.fidelity, itemId: r.id, ...(r.filter ? { filter: r.filter } : {}), ...(r.note ? { note: r.note } : {}) };
+  return { success: true, action: 'apply', medium: r.medium || ${S(input.medium)}, fidelity: r.fidelity, itemId: r.id, ...__took, ...(r.filter ? { filter: r.filter } : {}), ...(r.note ? { note: r.note } : {}) };
 })();`.trim();
       case 'sdf_stroke': {
         // An SDF capsule stroke rendered to a bitmap and created as a
@@ -18688,14 +18979,17 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return wrap('Medium: render in thread',
           `  if (typeof app.applyThreadPainting !== 'function') { return { success: false, error: 'thread medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const entry = ${itemEntryJs(S(input.itemId))};
-  const src = entry && entry.item;
+  // One drawn before is drawn again from its original.
+  const src = entry && ((entry.item && entry.item.data && entry.item.data.drawnFrom && (app.itemRegistry.get(entry.item.data.drawnFrom) || {}).item) || entry.item);
   if (!src) { return { success: false, action: 'apply_thread', error: 'no item ' + ${S(input.itemId)} }; }
   // Check the shape BEFORE calling, so the refusal can name the fix. The
   // engine warns to a console production strips, which an agent never sees.
   if (src.content !== undefined && typeof src.getPointAt !== 'function') {
     return { success: false, action: 'apply_thread', error: 'a text item has no outline to stitch. Convert it to glyph paths first (pinepaper_text_style), then stitch the result — the collage it produces is a group of closed paths, which this accepts.' };
   }
-  const g = app.applyThreadPainting(${S(input.itemId)}, ${opts});
+  const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)}, { again: true });
+  let g = null, __took = {};
+  try { g = app.applyThreadPainting(__at.ref, ${opts}); } finally { __took = __at.close(g && g.data && g.data.id, 'thread'); }
   if (!g) { return { success: false, action: 'apply_thread', error: 'nothing stitchable here — thread needs a CLOSED path, a compound path, or a group containing them. An open stroke, a raster and an empty group all land here. (If you passed a stitch name, check it against list_stitches.)' }; }
   // HAND WOBBLE, applied here rather than in the engine, which has no such
   // option. Every point of every stitch gets its own phase off the seed, so a
@@ -18713,7 +19007,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
       }
     }
   }
-  return { success: true, action: 'apply_thread', groupId: (g.data && g.data.id) || null, stitches: g.children.length, roughness: rough };`);
+  return { success: true, action: 'apply_thread', groupId: __took.itemId || (g.data && g.data.id) || null, stitches: g.children.length, roughness: rough, ...__took };`);
       }
       case 'list_flow_fields':
         return wrap('Medium: list flow fields',
@@ -18740,7 +19034,8 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         return wrap('Medium: rule an item with hatching',
           `  if (typeof app.applyHatching !== 'function') { return { success: false, error: 'hatch medium unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const entry = ${itemEntryJs(S(input.itemId))};
-  const src = entry && entry.item;
+  // One drawn before is drawn again from its original.
+  const src = entry && ((entry.item && entry.item.data && entry.item.data.drawnFrom && (app.itemRegistry.get(entry.item.data.drawnFrom) || {}).item) || entry.item);
   if (!src) { return { success: false, action: 'apply_hatch', error: 'no item ' + ${S(input.itemId)} }; }
   // Every refusal below is one the engine only console.warns, and production
   // strips the console — so an agent would otherwise get a bare null and no
@@ -18763,7 +19058,9 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     if (!closed) { return { success: false, action: 'apply_hatch', error: 'that group contains no closed paths to hatch — hatching needs a closed outline, and open strokes, rasters and empty groups all land here.' }; }
   }
   const b = src.bounds;
-  const g = app.applyHatching(${S(input.itemId)}, ${opts});
+  const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)}, { again: true });
+  let g = null, __took = {};
+  try { g = app.applyHatching(__at.ref, ${opts}); } finally { __took = __at.close(g && g.data && g.data.id, 'hatching'); }
   if (!g) {
     // Spacing wider than the shape is the usual cause and is otherwise a
     // silent no-op: the item just vanishes behind an empty group.
@@ -18773,7 +19070,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   return {
     success: true,
     action: 'apply_hatch',
-    groupId: (g.data && g.data.id) || null,
+    groupId: __took.itemId || (g.data && g.data.id) || null,
     lines: g.children ? g.children.length : 0,
     angle: (g.data && g.data.angle) !== undefined ? g.data.angle : null,
     spacing: (g.data && g.data.spacing) !== undefined ? g.data.spacing : null,
@@ -18784,6 +19081,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     // indistinguishable from nothing having happened, so trying spacings in
     // turn is safe and is the flow this exists for.
     note: 'the source item is now hidden behind the hatching; re-hatching replaces rather than stacks',
+    ...__took,
   };`);
       }
       default:
@@ -18899,11 +19197,13 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
 // Shatter ${oneLine(input.itemId)} into tiles (inert until animated — that is the point)
 (function() {
   if (typeof app.shatterImage !== 'function') { return { success: false, error: 'app.shatterImage unavailable — the studio page is older than this tool, which needs a shatter-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = app.shatterImage(${S(input.itemId)}, ${opts});
+  const __at = ${TAKE_PLACE_JS}.open(${S(input.itemId)});
+  let r = null, __took = {};
+  try { r = app.shatterImage(__at.ref, ${opts}); } finally { __took = __at.close(r && r.ok && r.groupId, 'the pieces'); }
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'shatter failed' }; }
   // groupId === the original item's id (adopted). tiles/rows/cols tell the
   // caller what grid they actually got — 100 pieces of a 3:2 photo is 12x8=96.
-  return { success: true, groupId: r.groupId, tiles: r.tiles, rows: r.rows, cols: r.cols };
+  return { success: true, groupId: r.groupId, tiles: r.tiles, rows: r.rows, cols: r.cols, ...__took, ...(__took.itemId ? { groupId: __took.itemId } : {}) };
 })();`.trim();
   }
 
@@ -22024,6 +22324,7 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
   const item = app.getItemById(${jsLiteral(itemId)});
   if (!item) return { success: false, error: ${jsLiteral(`no item "${itemId}" on the canvas — check the id with pinepaper_get_items.`)} };
   if (typeof app.addAnimation !== 'function') return { success: false, error: 'this studio cannot write keyframes (no addAnimation).' };
+  ${KEYS_BESIDE_MASK_JS}(item);
   const AT = ${atTime};
   const NEW = ${jsLiteral(props)};
   const track = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
@@ -22065,7 +22366,8 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
   const keys = Object.keys(byTime).map(function(t) { return byTime[t]; }).sort(function(a, b) { return a.time - b.time; });
   const beforeTimes = track.map(function(k) { return k.time; });
   app.addAnimation(${jsLiteral(itemId)}, keys, { mode: 'merge', timeUnits: 'seconds' });
-  const after = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
+  const after = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes.slice() : [];
+  ${KEYS_INSIDE_MASK_JS}(item);
   const kept = beforeTimes.every(function(t) { return after.some(function(k) { return k.time === t; }); });
   if (!kept) return { success: false, error: 'this studio replaced the track instead of merging into it (no merge mode): the earlier keys are gone. Put every key in one keyframe_animate call.', atTime: AT };
   if (app.historyManager) app.historyManager.saveState();

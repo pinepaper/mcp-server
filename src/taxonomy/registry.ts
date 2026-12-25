@@ -279,7 +279,7 @@ export const MOTION_TAXONOMY: TaxonomyNode[] = [
     schema: SCHEMA_TYPES.MoveAction,
     tool: {
       tool: 'pinepaper_animate',
-      defaultParams: { animationType: 'slide' },
+      defaultParams: { animationType: 'slideLeftRight' },
     },
     terms: {
       en: ['slide', 'glide', 'move sideways', 'drift', 'sliding', 'pan'],

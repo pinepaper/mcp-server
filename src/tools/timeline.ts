@@ -30,6 +30,7 @@
 
 import { ENGINE_EASING_NAMES } from './engine-lists.js';
 import { jsLiteral } from '../utils/js-literal.js';
+import { KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS } from './masked-keys.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types
@@ -963,9 +964,11 @@ export function emitTimelineOpBody(plan: TimelinePlan, refExpr: (target: string)
     if (!__hit) return { success: false, itemId: __tr, error: 'timeline: no item has the id or name ' + ${J(J(t.ref))} + (typeof app.resolveRef === 'function' ? '' : ' (this studio resolves ids only; it predates names)'), timeline: { tracks: __ppTl } };
     const __it = __hit.item || __hit;
     const __tlId = (__it.data && (__it.data.registryId || __it.data.id)) || __tr;
+    ${KEYS_BESIDE_MASK_JS}(__it);
     const __prev = (__it.data && Array.isArray(__it.data.keyframes)) ? __it.data.keyframes.length : 0;
     const __kfs = __ppResolve(__it, ${J(t.keyframes)});
     app.addAnimation(__tlId, __kfs, { duration: ${t.duration}, loop: ${t.loop}, timeUnits: 'seconds' });
+    ${KEYS_INSIDE_MASK_JS}(__it);
     __ppTl.push(Object.assign({ ref: ${J(t.ref)}, itemId: __tlId, keys: __kfs.length, duration: ${t.duration}, loop: ${t.loop} }, __prev ? { replaced: __prev } : {}));
   }`).join('');
   // The same refusal keyframe_animate makes: a name the running studio's easing table lacks is accepted there in

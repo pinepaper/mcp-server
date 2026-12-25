@@ -1727,7 +1727,7 @@ describe('emitted string literals are breakout-proof (CodeQL js/incomplete-sanit
       ],
     } as never);
     expect(code).not.toContain(`'${HOSTILE}'`);
-    expect(code).toContain(`animationType: ${JSON.stringify(HOSTILE)}`);
+    expect(code).toContain('is no loop, so nothing would move');
     expect(code).toContain(`app.addRelation(source, target, ${JSON.stringify(HOSTILE)}`);
     expect(() => new Function(code)).not.toThrow();
   });

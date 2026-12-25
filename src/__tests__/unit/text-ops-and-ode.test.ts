@@ -21,7 +21,7 @@ const text = (i: Record<string, unknown>) => codeGenerator.generateTextStyle(Tex
 describe('text operations', () => {
   it('cursive writes a STROKED PATH, which is why it is not a font', () => {
     const code = text({ action: 'cursive', text: 'hello', cursiveOptions: { scale: 2, strokeColor: '#000' } });
-    expect(code).toContain('app.createCursiveText("hello"');
+    expect(code).toContain('app.createCursiveText(__w.text, __ink)');
     expect(code).toContain('"scale":2');
     // The answer is { items, group }, not an item — see text-style-props.test.ts.
     expect(code).toContain('const g = r && (r.group');

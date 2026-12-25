@@ -2982,7 +2982,7 @@ export const StyledSceneInputSchema = z.object({
   style: z.string().optional().describe(`The look: ${STYLED_SCENE_STYLES.join(' | ')} (default watercolor). The engine also takes its aliases (watercolour, papercut, 1bit…).`),
   duration: z.number().positive().max(VIDEO_MAX_DURATION_S).optional().describe('Seconds the scene runs (default the composition\'s, 8). Export for this long.'),
   id: z.string().optional().describe('Scene id (default "styled-scene"). Calling again with the same id REPLACES that scene, e.g. to change style.'),
-  spec: z.record(z.string(), z.unknown()).optional().describe("The composition, every key optional (omitted keys take the 'valley' preset): preset, size [W, H], duration, transition {name, start, length}, camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, structure, pylons, vegetation, effects {steam, ripples, scars}, hud {label}."),
+  spec: z.record(z.string(), z.unknown()).optional().describe("The composition, every key optional (omitted keys take the 'valley' preset): preset, size [W, H] (default: the page), duration, transition {name, start, length} (from start on the valley turns grey and a power station rises; without it nothing changes), camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, structure, pylons, vegetation, effects {steam, ripples, scars}, hud {label}."),
 });
 export type StyledSceneInput = z.infer<typeof StyledSceneInputSchema>;
 
@@ -3563,6 +3563,7 @@ export const CreateLetterCollageInputSchema = z.object({
   spacing: z.number().optional().default(1.1).describe('Letter spacing multiplier'),
   gradientPalette: GradientPaletteSchema.optional().describe('Gradient palette name (for style="gradient")'),
   gradientDirection: GradientDirectionSchema.optional().default('vertical').describe('Gradient direction (for style="gradient")'),
+  imageItemId: z.string().optional().describe('style="image": the picture on the page the letters are cut out of (id or name)'),
   cornerRadius: z.number().optional().default(4).describe('Corner radius for tile backgrounds'),
   shadowEnabled: z.boolean().optional().default(true).describe('Enable drop shadows'),
   particleSpacing: z.number().optional().describe('Dot spacing for style="particle" (smaller = denser cloud; default ~fontSize*0.11)'),
@@ -4981,8 +4982,8 @@ export const PlaceOnSurfaceInputSchema = z.object({
   erode: z.number().min(0).optional().describe('Pull the matte in from the bezel, px (default 2).'),
   matteBlur: z.number().min(0).optional().describe('Soften the matte edge (default 0.8).'),
   soften: z.number().min(0).optional().describe('Soften the UI to the photo\'s focus (default 0.5).'),
-  glare: z.number().min(0).max(1).optional().describe('Glass glare kept over the UI (default 0.10).'),
-  spill: z.number().min(0).max(1).optional().describe('Screen light spilling onto the surroundings (default 0.35).'),
+  glare: z.number().min(0).max(1).optional().describe('Glass glare kept over the UI (default 0.04).'),
+  spill: z.number().min(0).max(1).optional().describe('Screen light spilling onto the surroundings, and as a haze over the UI (default 0.1).'),
   spillRadius: z.number().min(0).optional().describe('Spill reach, px (default 40).'),
   tint: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Multiply the UI by [r, g, b], 0..1, to match the photo\'s white balance.'),
   slot: z.string().optional().describe("Name for this screen (default 'screen'). Placing again in the same slot REPLACES it; several screens in one photo use different slots."),
@@ -5169,7 +5170,7 @@ export const TextStyleInputSchema = z.object({
   cursiveOptions: z.object({
     x: z.number().optional(), y: z.number().optional(),
     scale: z.number().optional().describe('Size multiplier (default 1).'),
-    strokeColor: z.string().optional().describe("Ink colour (default '#ffffff')."),
+    strokeColor: z.string().optional().describe("Ink colour (default: dark on a light page, white on a dark one)."),
     strokeWidth: z.number().optional().describe('Pen width (default 2).'),
     nib: z.union([
       z.boolean(),
@@ -5254,7 +5255,7 @@ export const DesignMediumInputSchema = z.object({
     .describe("'apply' (render an item in ANY medium the engine can make: medium + options — watercolor, oil, cutPaper, thread, hatch) · 'list_media' (every medium with fidelity + limitation) · 'resolve' (can this medium be made here, and how honestly) · 'list_stitches' · 'apply_thread' (render an item in thread) · 'apply_hatch' (rule an item with hatching — value through line density) · 'list_flow_fields' · 'list_hatch_options'"),
   medium: z.string().optional().describe(`resolve / apply: medium key — ${DESIGN_MEDIA.join(', ')}. apply works for ${Object.keys(DESIGN_MEDIA_APPLY).join(', ')}; a medium the studio cannot apply is refused by the engine with the reason. ink and charcoal, where the studio applies them, restyle the item IN PLACE (same id).`),
   options: z.record(z.string(), z.unknown()).optional().describe('apply: the medium\'s own options. watercolor: color, brush, water 0..1, opacity, edge 0..1 (the dark rim), angle, bleed, seed, keepSource. oil: color, brush, length, density, toneRange, relief, angle, seed, keepSource. cutPaper: color, facet, jitter, shadow, shadowColor, shadowOpacity, shadowOffset [dx, dy], seed, keepSource. thread / hatch: as apply_thread / apply_hatch.'),
-  itemId: z.string().optional().describe('apply / apply_thread / apply_hatch: a closed path, compound path (holes kept), or a group of them (applied per path). The result takes the source\'s place in the stacking order and the source is hidden; applying again replaces it. One undo step.'),
+  itemId: z.string().optional().describe('apply / apply_thread / apply_hatch: a closed path, compound path (holes kept), or a group of them (applied per path). The result takes over the source\'s place, id, name and movement, and the source is hidden; applying again paints it anew from the source. One undo step.'),
   stitch: z.enum(THREAD_STITCHES).optional()
     .describe("Which stitch, when the medium is thread. Default longAndShort. These six are THE_STITCH_OPS the engine publishes — call 'list_stitches' for each one's description and its own parameters. An unknown name is refused by the engine rather than quietly stitched as a default fill."),
   field: z.object({
