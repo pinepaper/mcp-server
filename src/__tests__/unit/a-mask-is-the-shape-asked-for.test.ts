@@ -27,9 +27,11 @@ function studio(): Any {
   const item: Any = { data: {}, bounds: { x: 100, y: 100, width: 600, height: 400 } };
   const app: Any = {
     made: [] as Any[], getItemById: (id: string) => (id === 'r' || id === 'item_1' ? item : null), itemRegistry: { getAll: () => [{ id: 'item_1', itemId: 'item_1', item }], get: () => ({ item }) },
-    applyAnimatedMask: (_i: Any, preset: string, options: Any) => { app.made.push({ preset, options }); return { data: {} }; },
+    // A preset by its name, or a shape with keys of its own.
+    applyAnimatedMask: (_i: Any, how: Any, options: Any) => { app.made.push(typeof how === 'string' ? { preset: how, options } : { shape: how.maskType, keys: how.keyframes, options }); return { data: {} }; },
     maskingSystem: {
-      applyCustomMask: (_i: Any, shape: string, keys: Any[], options: Any) => { app.made.push({ shape, keys, options }); return { data: {} }; },
+      // Taken directly it drops the keys of the item.
+      applyCustomMask: () => { throw new Error('the item loses its keys this way'); },
       _interpolateMaskState: (keys: Any[], t: number) => (keys.find((k) => k.time >= t) ?? keys.at(-1))!.properties,
     },
   };

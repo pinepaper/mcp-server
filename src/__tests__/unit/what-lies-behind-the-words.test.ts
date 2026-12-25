@@ -128,3 +128,17 @@ describe('a colour for branded words is picked for what lies behind them', () =>
     expect(await ink(words('on it', dark, 400, 300))).toBe(cream);
   });
 });
+
+describe('the layers of a styled title', () => {
+  const styled = (...fills: string[]): Any => {
+    const group: Any = { id: ++nth, className: 'Group', name: 'title', visible: true, opacity: 1, bounds: box(200, 200, 80, 30), data: { registryId: 'title', textStyle: { key: 'arcade' } } };
+    group.children = fills.map((f) => ({ ...words('NIGHT', f, 200, 200), id: ++nth, parent: group }));
+    return group;
+  };
+  it('a dark shadow under bright letters is not an unreadable word', async () => {
+    expect(low(await lint(page([styled('#101010', '#ffcc00')], dark)))).toEqual([]);
+  });
+  it('a title of which nothing stands out is', async () => {
+    expect(low(await lint(page([styled('#101010', '#181818')], dark))).length).toBeGreaterThan(0);
+  });
+});

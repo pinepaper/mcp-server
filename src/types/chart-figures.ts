@@ -131,7 +131,7 @@ export const chartFiguresJs = (pageIsLight: string): string => `(() => {
     // Only a chart of which neither the place nor the size was said fills the page. Two that were set side by side lay over each other.
     size(o) {
       const page = app.canvasSize || { width: 800, height: 600 }, w = page.width * 0.8;
-      if (['x', 'y', 'width', 'height'].some((k) => o[k] !== undefined && o[k] !== null)) return {};
+      if (['x', 'y', 'width', 'height'].some((k) => Number.isFinite(o[k]))) return {};
       return { width: Math.round(w), height: Math.round(Math.min(page.height * 0.65, w * 1.2)) };
     },
     lies(id) {

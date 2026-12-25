@@ -345,6 +345,11 @@ const LINT_SCENE_JS = `((options) => {
     } finally { g.boxed.forEach((b) => { b.visible = true; }); }
   });
   if (unknown.length) seen.warnings = seen.warnings.filter((w) => !about(w, unknown));
+  // The shadow and the outline of a styled title are layers of the same words: it is read as long as one layer stands out.
+  drawn.map((e) => e.item.parent).filter((g, i, all) => g && g.data && g.data.textStyle && all.indexOf(g) === i).forEach((g) => {
+    const layers = Array.from(g.children || []).filter((c) => c.className === 'PointText'), said = seen.warnings.filter((w) => about(w, layers));
+    if (said.reduce((n, w) => n + (w.count || 1), 0) < layers.length) seen.warnings = seen.warnings.filter((w) => said.indexOf(w) < 0);
+  });
   return seen;
 })`;
 
@@ -401,6 +406,20 @@ const ALL_THERE_AT_JS = `(async (t) => {
     const things = came('things');
     return things !== null || first.sheets > 0 ? things : came('sheets');
   } catch (_) { return null; } finally { back(); }
+})`;
+
+/** The second at which every chart that draws itself once has done so, as page code: `() => second`, 0 when none does. One that loops has no end. */
+export const CHARTS_DRAWN_AT_JS = `(() => {
+  // Asked for by its name the studio's chart maker is started; a page without charts is left without it.
+  if (typeof app.hasSubsystem === 'function' && !app.hasSubsystem('chartSystem')) return 0;
+  const all = app.chartSystem && app.chartSystem._charts && typeof app.chartSystem._charts.values === 'function' ? Array.from(app.chartSystem._charts.values()) : [];
+  return all.reduce((last, c) => {
+    const a = c && c.animation, here = c && c.group && c.group.parent;
+    if (!a || !here || a.loop === true || a.type === 'wave' || a.type === 'pulse') return last;
+    // Dots come one after the other, each for half a second at speed 1; bars, lines and areas take their duration.
+    const long = c.type === 'scatter' ? 1.5 / (Number(a.speed) || 1) : Number(a.duration) > 0 ? Number(a.duration) : 1 / (Number(a.speed) > 0 ? Number(a.speed) : 1);
+    return Math.max(last, (Number(c.sceneStart) || 0) + long);
+  }, 0);
 })`;
 
 /** The second the places in a reply belong to, as page code; empty on a page where nothing has moved yet. */
@@ -2162,12 +2181,32 @@ const SHAPE_JS = `(function (ref, want) {
   return (${reshapeOutline.toString()})(it, String(type), want);
 })`;
 
+/** Page code `(item, keys)`: remembers how the words on a labelled shape look, and answers a function that puts it back. Null without words. */
+const KEEP_WORDS_JS = `(function(it, keys) {
+  const words = it && it.data && it.data.hasLabel ? it.data.labelItem : null;
+  if (!words) return null;
+  const was = keys.map(function(k) { const v = words[k]; return [k, v && typeof v.clone === 'function' ? v.clone() : v]; });
+  return function() { was.forEach(function(w) { words[w[0]] = w[1]; }); };
+})`;
+
 /**
- * SHAPE_JS, the step to rest and the mask pieces once per snippet. Inlined, 100 shape changes in one batch came to 824,000 characters, and the studio stops
+ * Page code `(ref)`: the id a change goes to, or an error. A name held by several items is refused, not resolved: getItemById
+ * answers the first holder, so a change by name would go to whichever came first.
+ */
+const ONE_NAMED_JS = `(function(ref) {
+  if (!app.itemRegistry || !app.itemRegistry.getItem || app.itemRegistry.getItem(ref) || typeof app.getItemsByName !== 'function') return { id: ref };
+  const same = app.getItemsByName(ref) || [], held = (${GIVEN_THE_NAME_JS})(same, function(i) { return i; }), idOf = function(h) { return h && h.data && (h.data.registryId || h.data.id); };
+  if (held.length > 1) return { id: ref, error: held.length + ' items are named ' + JSON.stringify(ref) + ' (' + held.map(function(h) { return (h && h.data && h.data.id) || '?'; }).join(', ') + '); pass one of their ids.' };
+  return { id: (same.length > 1 && held.length === 1 && idOf(held[0])) || ref };
+})`;
+
+/**
+ * Every helper that a step brings with it once per snippet. Inlined, 100 shape changes in one batch came to 824,000 characters, and the studio stops
  * guarding code past 400,000.
  */
 function shareShapeCode(code: string): string {
-  return ([['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS]] as const).reduce((out, [name, piece]) => {
+  return ([['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS], ['__ppWords', KEEP_WORDS_JS], ['__ppKeyed', KEYED_SAID_JS], ['__ppOne', ONE_NAMED_JS],
+    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS]] as const).reduce((out, [name, piece]) => {
     const parts = out.split(piece);
     if (parts.length < 3) return out;
     const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
@@ -2193,6 +2232,17 @@ const KEYED_AS: Readonly<Record<string, readonly string[]>> = {
 const TEXT_SIZE_KEYED_AS: Readonly<Record<string, readonly string[]>> = {
   scale: ['scale', 'scaleX', 'scaleY'], scaleX: ['scale', 'scaleX'], scaleY: ['scale', 'scaleY'], width: ['scale', 'scaleX'], height: ['scale', 'scaleY'],
 };
+
+/** Page code `(item, pairs)`: names the changed properties that the item's own keys set on every frame; null when there are none. */
+const KEYED_SAID_JS = `(function(it, pairs) {
+  const has = {}, d = (it && it.data) || {}, keys = d._maskKeyframesMirrored ? d.contentKeyframes : d.keyframes, text = it && it.className === 'PointText' ? ${jsLiteral(TEXT_SIZE_KEYED_AS)} : {};
+  (Array.isArray(keys) ? keys : []).forEach(function(k) { Object.keys((k && k.properties) || {}).forEach(function(p) { has[p] = 1; }); });
+  const hit = pairs.filter(function(g) { return g[1].concat(text[g[0]] || []).some(function(p) { return has[p]; }); }).map(function(g) { return g[0]; });
+  if (!hit.length) return null;
+  return hit.join(', ') + (hit.length > 1 ? ' are' : ' is') + ' keyframed on this item, so its keys set ' + (hit.length > 1 ? 'them' : 'it') + ' on every frame and this change does not show. Write a key instead: pass atTime here, or pinepaper_keyframe_animate with append: true.'
+    + (hit.some(function(p) { return p === 'x' || p === 'y' || p === 'position'; }) ? ' To move the whole path, use pinepaper_transform { action: "nudge", dx, dy }.' : '');
+})`;
+
 
 /** Spellings callers reach for, and the key the engine actually reads. */
 const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
@@ -3208,12 +3258,7 @@ const __hp = (function (it) {
   const paints = ['color', 'fill', 'fillColor', 'strokeColor', 'strokeWidth', 'strokeCap', 'strokeJoin', 'dashArray', 'shadowColor', 'shadowBlur', 'shadowOffset'].some((k) => properties[k] !== undefined);
   if (paints) {
     code += `
-const __words = (function(it) {
-  const words = it && it.data && it.data.hasLabel ? it.data.labelItem : null;
-  if (!words) return null;
-  const was = [${properties.label === undefined ? "'fillColor', " : ''}'strokeColor', 'strokeWidth', 'dashArray', 'shadowColor', 'shadowBlur'].map(function(k) { const v = words[k]; return [k, v && typeof v.clone === 'function' ? v.clone() : v]; });
-  return function() { was.forEach(function(w) { words[w[0]] = w[1]; }); };
-})(app.getItemById && app.getItemById(${ID}));`;
+const __words = ${KEEP_WORDS_JS}(app.getItemById && app.getItemById(${ID}), [${properties.label === undefined ? "'fillColor', " : ''}'strokeColor', 'strokeWidth', 'dashArray', 'shadowColor', 'shadowBlur']);`;
   }
 
   // A NEW OUTLINE IS IN PAGE COORDINATES, AND create_item's IS NOT: written from 0 0 as there, or as an icon in its box, it threw the
@@ -3446,14 +3491,7 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
   if (paints) code += '\nif (__words) __words();';
   if (under.length) {
     code += `
-const __keyed = (function(it) {
-  const has = {}, d = (it && it.data) || {}, keys = d._maskKeyframesMirrored ? d.contentKeyframes : d.keyframes, text = it && it.className === 'PointText' ? ${jsLiteral(TEXT_SIZE_KEYED_AS)} : {};
-  (Array.isArray(keys) ? keys : []).forEach(function(k) { Object.keys((k && k.properties) || {}).forEach(function(p) { has[p] = 1; }); });
-  const hit = ${jsLiteral(under.map((k) => [k, KEYED_AS[k]]))}.filter(function(g) { return g[1].concat(text[g[0]] || []).some(function(p) { return has[p]; }); }).map(function(g) { return g[0]; });
-  if (!hit.length) return null;
-  return hit.join(', ') + (hit.length > 1 ? ' are' : ' is') + ' keyframed on this item, so its keys set ' + (hit.length > 1 ? 'them' : 'it') + ' on every frame and this change does not show. Write a key instead: pass atTime here, or pinepaper_keyframe_animate with append: true.'
-    + (hit.some(function(p) { return p === 'x' || p === 'y' || p === 'position'; }) ? ' To move the whole path, use pinepaper_transform { action: "nudge", dx, dy }.' : '');
-})(app.getItemById && app.getItemById(${ID}));`;
+const __keyed = ${KEYED_SAID_JS}(app.getItemById && app.getItemById(${ID}), ${jsLiteral(under.map((k) => [k, KEYED_AS[k]]))});`;
   }
   if (properties.zIndex !== undefined) {
     code += `
@@ -10164,16 +10202,8 @@ return { success: __failed.length === 0, pattern: __pat, modified: __done.length
 `;
         }
         return `
-let __mid = ${itemRef};
-if (app.itemRegistry && app.itemRegistry.getItem && !app.itemRegistry.getItem(__mid) && typeof app.getItemsByName === 'function') {
-  // A NAME HELD BY SEVERAL ITEMS is refused, not resolved: getItemById answers
-  // the first holder, so a patch by name would change whichever came first.
-  const __same = app.getItemsByName(__mid) || [], __held = (${GIVEN_THE_NAME_JS})(__same, function(i) { return i; });
-  if (__same.length > 1 && __held.length === 1) __mid = (__held[0].data && (__held[0].data.registryId || __held[0].data.id)) || __mid;
-  if (__held.length > 1) {
-    return { success: false, itemId: __mid, error: __held.length + ' items are named ' + JSON.stringify(__mid) + ' (' + __held.map(function (h) { return (h && h.data && h.data.id) || '?'; }).join(', ') + '); pass one of their ids.' };
-  }
-}
+const __one = ${ONE_NAMED_JS}(${itemRef}), __mid = __one.id;
+if (__one.error) return { success: false, itemId: __mid, error: __one.error };
 const __r = await ${single};
 if (__r && __r.success !== false) __r.modified = true;
 return __r;
@@ -11710,7 +11740,11 @@ ${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(expor
 ` : ''}${['png', 'jpg', 'webp', 'pdf'].includes(exportFormat) ? `  // A STILL IS NOT THE EMPTY PAGE BEFORE ANYTHING HAS COME. Only the first moment gives way, and only where nobody chose it.
   {
     const __at = __stillT !== null ? __stillT : (typeof app.playbackTime === 'number' ? app.playbackTime : 0), __all = await ${ALL_THERE_AT_JS}(__at), __say = (n) => String(Math.round(n * 100) / 100);
-    if (__all !== null && ${stillTime === undefined} && __at === 0) {
+    const __charts = ${CHARTS_DRAWN_AT_JS}();
+    if (${stillTime === undefined} && __at === 0 && __charts > (__all || 0)) {
+      __stillT = __charts;
+      __stillTimeNote = 'a chart draws itself first, so this still shows second ' + __say(__charts) + ', when it is whole. Pass time for another moment.';
+    } else if (__all !== null && ${stillTime === undefined} && __at === 0) {
       __stillT = __all;
       const __many = app.sceneManager && Array.isArray(app.sceneManager.sceneChain) ? app.sceneManager.sceneChain.length : 0;
       __stillTimeNote = 'only the background is there at the first moment, so this still shows second ' + __say(__all) + ', when everything is there. Pass time for another moment' + (__many > 1 ? '; it is the scene open on the page, not a moment of the chain of ' + __many + ' scenes.' : '.');
@@ -18003,6 +18037,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   const opts = ${jsLiteral(fields.options)};
   const read = figures.rows(${jsLiteral(input.data)}, opts.xField || 'x', opts.yField || 'y', ${jsLiteral(input.chartType)});
   if (read.error) return { success: false, error: read.error };
+  // Opening a file or an undo gives the page new layers, and the chart maker kept the one it was started with: its chart was nowhere.
+  const layer = app.chartSystem._ctx;
+  if (layer && app.textItemGroup && layer.textItemGroup !== app.textItemGroup) layer.textItemGroup = app.textItemGroup;
   const group = app.createChart(${jsLiteral(input.chartType)}, read.rows, Object.assign({}, opts, figures.size(opts)));
   if (!group) return { error: 'Failed to create chart' };
   const chartId = app.chartSystem.getLastChartId();
@@ -22395,7 +22432,7 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
     }
   }
   const __fitReport = { canvas: __fit.width + 'x' + __fit.height, layout: size.width + 'x' + size.height, scale: Math.round(__k * 1000) / 1000, itemsFitted: __fitted,
-    note: 'this style lays out only at ' + size.width + 'x' + size.height + ', so it was drawn at that size and scaled to fit your ' + __fit.width + 'x' + __fit.height + ' canvas, centred; the canvas was kept. Pass width and height for the style at its own size (the canvas is then resized).' };
+    note: 'this style lays out only at ' + size.width + 'x' + size.height + ', so it was drawn at that size and scaled to fit your ' + __fit.width + 'x' + __fit.height + ' canvas, centred; the canvas was kept.' + (__fit.height > __fit.width ? ' On a tall page its words come out small and most of the page stays empty: the styles bauhaus_geometric, art_deco_geometric and memphis_group fill one.' : '') + ' Pass width and height for the style at its own size (the canvas is then resized).' };
   if (typeof paper !== 'undefined' && paper.view) paper.view.draw();
 ` : ''}  if (app.historyManager) app.historyManager.saveState();
   // A partial composition is reported as one. Half a poster that claims
