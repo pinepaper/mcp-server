@@ -8,6 +8,7 @@ import { drawingFirstLine, workerScript } from '../../draw/sandbox.js';
 import { DRAW_DESCRIPTIONS } from '../../draw/instructions.js';
 import { findDesigns, recordDesign } from '../../ontology/designs.js';
 import { handleToolCall } from '../../tools/handlers.js';
+import { PEN_LETTERS } from '../../draw/parts/letters.js';
 
 type P = [number, number];
 const NAMES = PARTS.map((p) => p.name);
@@ -137,8 +138,42 @@ describe('curves and letters', () => {
     expect(drawn.filter((d) => d.startsWith('fillText')).map((d) => d[9])).toEqual(['O', 'P', 'E', 'N']);
     // Letters and figures never fall back to a font's outline, which would be dotted twice over.
     drawn.length = 0; for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') expect(parts.tracing(c, 0, 0, 700, 100)).toBeGreaterThan(1);
-    expect(drawn.some((d) => d.startsWith('strokeText') || d.startsWith('fillText'))).toBe(false);
+    expect(drawn.some((d) => d.startsWith('strokeText') || (d.startsWith('fillText') && !/^fillText\([1-4],/.test(d)))).toBe(false);
     parts.tracing('é', 0, 0, 700, 100); expect(drawn.some((d) => d.startsWith('strokeText(é'))).toBe(true);
     expect(parts.tracing('Aa', 0, 0, 700, 100, { times: 3 })).toBe(3); expect(parts.tracing('a very long line of words', 0, 0, 300, 100)).toBe(1);
+  });
+});
+
+describe('a row of handwriting', () => {
+  const spots = () => drawn.filter((d) => d.startsWith('arc(')).length, numbers = () => drawn.filter((d) => d.startsWith('fillText(')).map((d) => d[9]);
+  // The first translate of each copy is where it stands in the row.
+  const columns = (text: string, options: object) => { drawn.length = 0; const n = parts.tracing(text, 40, 0, 714, 82, options); return drawn.filter((d) => /^translate\((?!0,|-?\d+,0\))/.test(d)).map((d) => Number(/\(([-\d.]+)/.exec(d)![1])).filter((v, i, a) => i === 0 || v > a[i - 1]! + 30).slice(0, n); };
+  it('fills the whole width, however many copies are asked for', () => {
+    // Eight small letters were set close together, and a third of the page stayed empty.
+    for (const [text, times] of [['r', 8], ['d', 8], ['k', 5], ['Aa', 4]] as const) {
+      const at = columns(text, { times, start: false });
+      expect(at.length, text).toBe(times);
+      const steps = at.slice(1).map((v, i) => v - at[i]!);
+      expect(Math.max(...steps) - Math.min(...steps), text).toBeLessThan(.01);
+      expect(at.at(-1)! + steps[0]!, text).toBeGreaterThan(40 + 714 * .97);
+      expect(at.at(-1)!, text).toBeLessThan(40 + 714);
+    }
+  });
+  it('shows where the pen starts, and the order of the strokes on one letter to copy', () => {
+    drawn.length = 0; let copies = parts.tracing('k', 0, 0, 700, 120); expect(numbers()).toEqual(['1', '2', '3']); expect(spots()).toBe(3 + copies - 1);
+    drawn.length = 0; copies = parts.tracing('k', 0, 0, 700, 120, { model: false }); expect(numbers()).toEqual([]); expect(spots()).toBe(copies);
+    drawn.length = 0; copies = parts.tracing('Aa', 0, 0, 700, 120); expect(numbers()).toEqual([]); expect(spots()).toBe(2 * copies);
+    // A row too low for the numbers has the dot only.
+    drawn.length = 0; copies = parts.tracing('k', 0, 0, 700, 80); expect(numbers()).toEqual([]); expect(spots()).toBe(copies);
+    for (const [text, o] of [['cat', {}], ['k', { start: false }], ['é', {}]] as const) { drawn.length = 0; parts.tracing(text, 0, 0, 700, 120, o); expect(spots(), text).toBe(0); }
+  });
+  it('has a number for every stroke of a letter with more than one, none on top of a stroke of ink', () => {
+    for (const [c, [, strokes, order]] of Object.entries(PEN_LETTERS)) {
+      if (!/[A-Za-z0-9]/.test(c)) continue;
+      const n = strokes.split('M').length - 1;
+      expect(order?.length ?? 2, c).toBe(n > 1 ? 2 * n : 2);
+      // On one page, and clear of where any stroke starts.
+      for (let i = 0; order && i < order.length; i += 2) for (const s of strokes.split('M').slice(1)) { const [x, y] = s.split(' ').map(Number); expect(Math.hypot(order[i]! - x!, order[i + 1]! - y!), c).toBeGreaterThan(9); }
+    }
   });
 });
