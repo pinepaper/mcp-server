@@ -203,7 +203,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_report_bug: 'Report a PinePaper bug (authenticated; requires PINEPAPER_API_KEY). {title, description, category?, severity?, stepsToReproduce?}',
 
   // --- Agent Flow ---
-  pinepaper_agent_start_job: 'Start job. description: user prompt (gets design tips). clearCanvas: true, canvasPreset: instagram|youtube|tiktok. Returns canvasSize.',
+  pinepaper_agent_start_job: 'Start job. clearCanvas: true, canvasPreset: instagram|youtube|tiktok, or canvasSize {width, height}; backgroundColor. Returns canvasSize.',
   pinepaper_agent_end_job: 'End job and get summary with screenshot.',
   pinepaper_agent_reset: 'Quick canvas reset without page refresh.',
   pinepaper_agent_batch_execute: 'Primitive ops in ONE call: canvas, items, keyframes ("$0","$1"), relations, masks, effects, play_timeline (REQUIRED). Styled scenes, characters, titles: their own tools first.',

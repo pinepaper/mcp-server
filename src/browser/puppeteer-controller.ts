@@ -2164,6 +2164,17 @@ export class PinePaperBrowserController {
           return typeof value === 'function' ? undefined : value;
         }
         if (onPath.has(value)) return '[circular]';
+        // A DRAWN ITEM IS NAMED, NOT UNPACKED: its insides are the whole canvas, a hundred thousand letters and more of
+        // them, and nothing in there can be used from outside the page.
+        const drawn = value as { isInserted?: unknown; className?: unknown; name?: unknown; content?: unknown; data?: { registryId?: unknown; id?: unknown }; bounds?: { x: number; y: number; width: number; height: number } };
+        if (typeof drawn.isInserted === 'function' && typeof drawn.className === 'string') {
+          const b = drawn.bounds, id = drawn.data && (drawn.data.registryId || drawn.data.id);
+          return {
+            className: drawn.className, ...(id ? { itemId: String(id) } : {}), ...(drawn.name ? { name: String(drawn.name) } : {}),
+            ...(typeof drawn.content === 'string' ? { content: drawn.content } : {}),
+            ...(b && Number.isFinite(b.width) ? { bounds: { x: b.x, y: b.y, width: b.width, height: b.height } } : {}),
+          };
+        }
         if (depth > (isPlain(value) ? PLAIN_LIMIT : 6)) return '[deep]';
         onPath.add(value);
         try {

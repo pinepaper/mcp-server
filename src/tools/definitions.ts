@@ -25,6 +25,12 @@ import {
   EffectTypeSchema,
   AgentExportFormatSchema,
   RelationTypeSchema,
+  CAPTION_PALETTE_NAMES,
+  STAGE_LOOK_NAMES,
+  STAGE_MODE_NAMES,
+  STAGE_MASK_NAMES,
+  STAGE_FRAME_NAMES,
+  STAGE_BACKDROP_NAMES,
   SimpleAnimationTypeSchema,
   EasingSchema,
   KEYFRAME_EASINGS,
@@ -235,7 +241,7 @@ USE WHEN:
     },
     description: `Change the canvas dimensions.
 
-IMPORTANT: Call this BEFORE creating items if you need a specific canvas size. The default canvas is 800x600 which may be too small for complex designs.
+IMPORTANT: Call this BEFORE creating items if you need a specific canvas size. Without it the page has no edges: it counts as 1920x1080, video has that size, and a still is cut to what is drawn.
 
 USE WHEN:
 - Starting a new design - SET SIZE FIRST before adding items
@@ -893,14 +899,14 @@ PARAMETERS:
 - height: Total height of the stripe area
 - stripeWidth: Width of each stripe (default: 50)
 - colors: Array of colors to alternate (minimum 2), e.g., ["#F97316", "#7C3AED"]
-- angle: Rotation angle in degrees (default: -45, negative = top-right to bottom-left)
+- angle: degrees: 0 = upright stripes, 90 = level ones, -45 (default) = from top left to bottom right, 45 = from top right to bottom left
 - gap: Space between stripes (default: 0)
 
 EXAMPLES:
 - "Orange and purple diagonal stripes" → colors: ["#F97316", "#7C3AED"], angle: -45
 - "Candy cane stripes" → colors: ["#DC2626", "#FFFFFF"], stripeWidth: 30, angle: -45
 - "Three-color stripes" → colors: ["#3B82F6", "#10B981", "#F59E0B"], stripeWidth: 40
-- "Wide horizontal stripes" → colors: ["#000000", "#FFFFFF"], angle: 0, stripeWidth: 80`,
+- "Wide horizontal stripes" → colors: ["#000000", "#FFFFFF"], angle: 90, stripeWidth: 80`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -931,7 +937,7 @@ EXAMPLES:
         },
         angle: {
           type: 'number',
-          description: 'Rotation angle in degrees (default: -45)',
+          description: 'Degrees: 0 upright, 90 level, -45 (default) top left to bottom right, 45 top right to bottom left',
         },
         gap: {
           type: 'number',
@@ -1450,7 +1456,7 @@ USE WHEN:
 ADVANTAGES:
 - Single undo step for all modifications
 - Better performance (one history save)
-- Atomic operation (all or nothing)
+- An item that is not found is named in the reply; the others are changed all the same
 
 EXAMPLE:
 modifications: [
@@ -2984,26 +2990,28 @@ IMPORT:
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `Synthesis — and the drawing that is the same object.
+    description: `Make sounds, place them on the timeline, mix them to a file.
 
-The engine carries a full audio graph, and none of it was reachable. pinepaper_audio_beats ANALYSES audio that already exists; this MAKES audio.
+pinepaper_audio_beats ANALYSES audio that already exists; this MAKES audio.
 
 - Catalogues: list_instruments, list_percussion, list_sfx. Call one before naming a drum or effect — the names are the engine's.
 - Play: play_tone ('A4'), play_chord (root + kind: major, minor, maj7, dim…), play_percussion, play_sfx (beep, pop, whoosh, zap, and more: list_sfx), play_spec, play_from_text.
 - Read without playing: chord_frequencies (the Hz a chord resolves to), from_text (a plain-language description — "a soft warm bell on A4" — resolved to a spec you can inspect or edit before committing), timbre_from_path.
 
-THE PART WORTH KNOWING: sound and drawing are the same object here, both ways.
-- create draws a sound AS a waveform path on the canvas. Edit the path and the timbre changes with it — it is not a picture of the sound, it is the sound.
-- timbre_from_path reads ANY drawn path back as harmonic content. A curve someone drew by hand becomes the partials of a note.
+SOUND AND DRAWING:
+- create places a sound and marks it on the canvas with its wave. The mark is for the editor; visual.inPicture: true draws it in pictures and films too. Reshaping the wave does not change the sound.
+- timbre_from_path reads ANY drawn path as harmonic content. A curve someone drew by hand becomes the partials of a note.
+
+A name, note, chord or waveform the studio does not have is refused by name before anything is placed or played. A spec key it does not read is named in warning.
 
 A path with no length cannot be a timbre, and the engine answers a flat single-partial timbre for anything that is not one — a real answer and a refusal look identical — so the item is checked before the call and a non-path is refused by name.
 
-THE CATALOGUE IS A STARTING SET, NOT THE LIMIT. Six instruments, five drums and six effects are what the engine ships with; that is not a claim about how many instruments exist. define_instrument, define_percussion and define_sfx register a new one at runtime — a rhodes, a koto, a taiko, a specific synth patch — and it is first-class from then on: it appears in the list_* catalogues and plays by name like any built-in.
+THE CATALOGUE IS A STARTING SET, NOT THE LIMIT. define_instrument, define_percussion and define_sfx register a new one at runtime — a gamelan gong, a specific synth patch — and it is first-class from then on: it appears in the list_* catalogues and plays by name like any built-in.
 - A melodic instrument needs a partial table, because one with no partials renders silence. Percussion and SFX may be pure noise instead, because a hat and a whoosh are.
 - For a drum, pass pitch: { from, tau }. The glide is what makes a kick a kick; without it you get a beep.
-- Names are normalised to [a-z][a-z0-9_-]. Register 'Rhodes' and the response returns canonicalName 'rhodes' — play THAT.
+- A name is one word, [a-z][a-z0-9_-], up to 32 letters. Register 'Gong' and the response returns canonicalName 'gong' — play THAT.
 
-ARGUMENTS BY ACTION. A sound spec is { note? ('A4') | hz? | chord? + root?, instrument? (a catalogue name), waveform? ('sine' | 'square' | 'sawtooth' | 'triangle'), partials? ([{ h, amp }]), envelope? ({ attack, decay, sustain, release }), gain? (0..1), pan? (-1..1), duration? (seconds) }.
+ARGUMENTS BY ACTION. A sound spec is { note? ('A4') | hz? | chord? + root?, instrument? (a catalogue name), waveform? ('sine' | 'square' | 'sawtooth' | 'triangle'), partials? ([{ h, amp }]), envelope? ({ attack, decay, sustain, release }), gain? (0..1), pan? (-1..1), duration? (seconds, 1 without it) }. Without a pitch it is an A4.
 
 CATALOGUES:
 - list_instruments / list_percussion / list_sfx: {} → the engine's names, built-in and defined.
@@ -3021,9 +3029,9 @@ READ WITHOUT PLAYING:
 - timbre_from_path: { itemId (a path with length), samples? (256) } → { timbre: { partials } }
 
 ON THE CANVAS — a placed sound is a timeline item:
-- create: { spec?, visual?: { width? (220), height? (64), position? ({ x, y }), color?, startTime? (s), duration? (s) } } → { itemId, placement? } — startTime / duration place it in the same call.
+- create: { spec?, visual?: { width? (220), height? (64), position? ({ x, y }), color?, inPicture?, startTime? (s), duration? (s) } } → { itemId, placement? } — startTime / duration place it in the same call.
 - sequence: { cues: [{ t (s, required), spec? | preset? (an instrument name) + note?, duration?, visual? }] } → { placed, itemIds, cues, failed? } — a whole bed in ONE call; failures come back by index. preset is shorthand for spec: { instrument: preset, note }.
-- set_placement: { itemId, placement: { startTime?, duration? } } (seconds; no other keys are read) → { placed }
+- set_placement: { itemId or name, placement: { startTime?, duration? } } (seconds; no other keys are read) → { placed }
 - remove: { itemId } → { removed } · stop_all: {} → { stopped } — stops everything sounding now; placed sounds stay placed.
 
 DEFINE (name is normalised to [a-z][a-z0-9_-]; play the returned canonicalName):
@@ -3060,7 +3068,7 @@ render_soundtrack mixes every placed sound to a WAV and writes it to a file. It 
         itemId: { type: 'string', description: 'timbre_from_path: the path whose shape becomes the timbre. set_placement / remove: the sound item.' },
         samples: { type: 'number', description: 'timbre_from_path: points sampled along the path (default 256).' },
         placement: { type: 'object', description: 'set_placement: where and when the sound sits on the timeline.' },
-        visual: { anyOf: [{ type: 'object' }, { type: 'boolean', const: false }], description: 'create: { width?, height?, position?, color?, startTime?, duration? } for the waveform path. false = no drawing options: the waveform chip is an editor affordance that no export draws, so there is nothing to turn off.' },
+        visual: { anyOf: [{ type: 'object' }, { type: 'boolean', const: false }], description: 'create: { width?, height?, position?, color?, inPicture?, startTime?, duration? }. The wave marks the sound in the editor; inPicture: true draws it in pictures and films too. false = no drawing options.' },
       },
       required: ['action'],
     },
@@ -3762,7 +3770,7 @@ An event channel (pinepaper_event) is the hub: something FIRES it, and reactions
 - Proximity (pointer over an item): on_enter_* / on_exit_* mirror the on_event_* reactions above (set_color, set_property, set_property_from_template, set_visibility, set_data, increment, toggle) — hover states without a single line of script.
 - Exclusive state: exclusive_group makes at most one member active — tabs, steppers, quiz cards. MEMBERSHIP is pairwise: bind exclusive_group from one member to each other member with the same relationOptions.groupName (default '_default'); nothing else adds an item to the group. Being active has NO LOOK OF ITS OWN: give each member on_enter_set_property / on_exit_set_property (say opacity 1 / 0.3), with the member as both source and target, and those reactions draw the change, in exports too. A current studio starts the group with its first member entered (relationOptions.initial: '<itemId>' picks another, 'none' starts with none), firing its on_enter reactions at t=0; an older studio starts with none entered, so every member shows its un-entered look until the first step. on_event_set_active activates its target. on_event_step_active moves the active member by relationOptions.delta (default +1) for next / previous arrows, wrapping unless wrap: false; a current studio runs it with no target, an older one needs a targetId (any item, e.g. one member) and is refused without one, and its relationOptions.items only sets the step order of items already in the group. menubar_group is the same grouping WITHOUT the mutex.
 
-There are 80 relation types and this list names the families rather than every member. For the live catalogue — what exists in THIS build, with definitions — call pinepaper_query_capabilities { kind: 'relation' }, which reads the engine's registry rather than a list written down here.
+This list names the families rather than every member. For the live catalogue — what exists in THIS build, with definitions — call pinepaper_query_capabilities { kind: 'relation' }, which reads the engine's registry rather than a list written down here.
 
 RELATION COMPATIBILITY:
 - Universal relations (position-based) work with ALL item types including imported SVGs/images:
@@ -6216,10 +6224,10 @@ ACTIONS:
     description: `Discover and match capabilities across the engine — text styles, character-level text effects, generators, vertex deforms, and behavioral relations.
 
 ACTIONS:
-- list: List all available capabilities or filter by kind (style, effect, generator, deform, relation, etc.).
-- choose: Mood- and context-weighted recommendation based on subject/prompt words and target feeling.
+- list: {} → the kinds, how many of each, and some. { kind } → every entry of it, with the call that uses it (use).
+- choose: { mood and / or subject } → up to five that fit, best first, each with its call (use: tool and arguments). A mood it does not know is named.
 - coverage: Report total indexable and describable capabilities across categories.
-- find: Direct lookup of a capability by key to inspect its description and how to apply it (applyWith).
+- find: { key } → one entry, described, with the call that uses it.
 - catalogue: { catalogue: 'rig_presets' | 'shader_effects' | 'stroke_decorations' | 'precomps' | 'images' | 'segment_edit_kinds' | 'shatter_orders' | 'world_meshes' | 'relation_presets' } — the registries 'list' does not gather.
 - studio: {} — which engine methods THIS studio has, so you learn what will refuse before calling it.
 
@@ -8465,7 +8473,7 @@ ACTIONS:
 - describe: { look } — the recipe, its fidelity, what it approximates, and the engine call per part. Read it before promising a look.
 - apply: { look, target? ('scene' default | an itemId), scope? ('item' | 'subtree' | 'scene') } → what it restyled, and the fidelity. An impression comes with a warning — present it as an approximation, not the finished style; a faithful look lists what it approximates.
 - remove: { target } — restore what was there.   get: { target } — the look on it now.
-- grid: { looks?, cols?, cellWidth?, t? } — a contact sheet of the scene in several looks, to choose from: the PNG is the reply's \`data\` (a data URL, as agent_export returns it), with cells [{ id, name, fidelity }].
+- grid: { looks?, cols?, cellWidth?, t? } — a contact sheet of the scene in several looks, to choose from: shown in the reply and saved as a PNG file (filePath), with cells [{ id, name, fidelity }].
 
 look is an id from list, or a look spec. An unknown look is refused with the known ones.
 Looks act on what is THERE: they restyle a drawing, they do not redraw a subject from scratch in another medium.`,
@@ -8787,12 +8795,12 @@ EXAMPLE: { action: 'set', lights: [{ type: 'point', x: 1500, y: 200, z: 300, rad
 
 ACTIONS:
 - node_types: the node vocabulary with each node's params. Call this first.
-- validate: { graph } — check it, store nothing. Errors are named (unknown type, duplicate id, dangling edge, cycle, branching).
+- validate: { graph } — check it, store nothing. Errors are named (unknown type, duplicate id, dangling edge, cycle, branching), and a node on no line from source to output is warned of: the studio runs it all the same.
 - create: { graph } → graphId — validate and store.
 - get / remove: { graphId }.  list: the stored graphs.
 - apply: { target, graph | graphId, keepSource?, asItem? }
     target = an itemId → the item's pixels become a NEW image item in its place (returned itemId); the source is hidden unless keepSource:true. One undo step.
-    target = 'scene' → the rendered frame is processed and returned as a PNG (data); the scene does not change. asItem:true adds it as an image item instead.
+    target = 'scene' → the rendered frame is processed, saved as a PNG file and shown in the reply; the scene does not change. asItem:true adds it as an image item instead.
 
 GRAPH: { nodes: [{ id, type, params? }], edges: [{ from, to }] } — a LINEAR chain from SourceInput to OutputCompositor. A NormalGen feeds a Relighting node; a DepthMap feeds DepthOfField.
 
@@ -9028,7 +9036,8 @@ METRICS TRACKED:
 - Code Generation: Time to generate PinePaper code
 - Browser Execution: Time to execute code in browser via Puppeteer
 - Screenshot: Time to capture and encode screenshots
-- Total: End-to-end execution time
+- Total: End-to-end execution time; a refused call counts too, as a failure
+- Response size: bytes of the reply
 
 FORMAT OPTIONS:
 - 'summary': Human-readable summary with slowest tools first
@@ -9199,10 +9208,6 @@ CANVAS PRESETS: instagram (1080x1080), instagram-story (1080x1920), tiktok (1080
           type: 'string',
           description: 'Optional job name for tracking',
         },
-        description: {
-          type: 'string',
-          description: 'Pass the user\'s request/prompt here for creative direction',
-        },
         screenshotPolicy: {
           type: 'string',
           enum: ['on_complete', 'on_error', 'none', 'on_request', 'never'],
@@ -9213,6 +9218,13 @@ CANVAS PRESETS: instagram (1080x1080), instagram-story (1080x1920), tiktok (1080
           enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: 'Set canvas size to platform preset',
         },
+        canvasSize: {
+          type: 'object',
+          properties: { width: { type: 'number' }, height: { type: 'number' } },
+          required: ['width', 'height'],
+          description: 'Page size in px, when no preset has it',
+        },
+        backgroundColor: { type: 'string', description: 'Colour of the page' },
         clearCanvas: {
           type: 'boolean',
           description: 'Clear canvas when starting job (default: true)',
@@ -9245,36 +9257,15 @@ USE WHEN:
 - Want export format recommendations
 
 RETURNS:
-- jobId: Unique job identifier
-- duration: Total job time in milliseconds
-- itemsCreated: Array of all item IDs created
-- relationsCreated: Array of all relation IDs created
-- screenshot: Base64 screenshot (if policy was on_complete)
-- recommendations: Smart export recommendations based on content
-
-EXPORT RECOMMENDATIONS:
-The system analyzes your content and suggests optimal formats:
-- Static content with simple colors → SVG (scalable, small file)
-- Static with gradients/images → PNG (high quality)
-- Animated content → WebM/MP4 for video, GIF for social
-- Print-ready content → PDF with high DPI
-
-EXAMPLE RESPONSE:
-{
-  "jobId": "job_1704067200_abc123",
-  "duration": 2500,
-  "itemsCreated": ["item_1", "item_2", "item_3"],
-  "relationsCreated": ["relation_1"],
-  "recommendations": [
-    {"platform": "instagram", "format": "mp4", "confidence": 0.9, "reason": "Animated content works well as video"}
-  ]
-}`,
+- the picture itself: a still once, a film at four moments. It is also a PNG file (filePath).
+- analysis: what is on the page and what moves
+- recommendations: the format and platform to export, best first: MP4 for a film, PDF for a letter or A4 page, PNG (or SVG) for other stills`,
     inputSchema: {
       type: 'object',
       properties: {
         includeScreenshot: {
           type: 'boolean',
-          description: 'Force include screenshot in response (default: based on policy)',
+          description: 'Show the picture (default: true)',
         },
         analyzeContent: {
           type: 'boolean',
@@ -9986,7 +9977,7 @@ USE WHEN:
 - Getting platform recommendations
 
 ANALYSIS INCLUDES:
-- hasAnimations: Whether content has animations
+- hasAnimations: whether anything changes with time (a label tied to a still shape does not)
 - animationTypes: Types of animations used
 - colorComplexity: simple | gradient | complex
 - itemCount: Number of items on canvas
@@ -9998,26 +9989,8 @@ ANALYSIS INCLUDES:
 - hasText: Whether text items exist
 - hasImages: Whether raster images exist
 
-RECOMMENDATIONS:
-Based on analysis, returns optimal:
-- platform: Best target platforms
-- format: Recommended export formats
-- warnings: Any potential issues
-
-EXAMPLE RESPONSE:
-{
-  "analysis": {
-    "hasAnimations": true,
-    "animationTypes": ["orbit", "pulse"],
-    "colorComplexity": "gradient",
-    "itemCount": 8,
-    "canvasSize": {"width": 1080, "height": 1080}
-  },
-  "recommendations": [
-    {"platform": "instagram", "format": "mp4", "confidence": 0.9},
-    {"platform": "web", "format": "webm", "confidence": 0.85}
-  ]
-}`,
+RECOMMENDATIONS (best first): platform, format, reason. A film: mp4. A letter or A4 page: pdf. Any other still: png, and svg for plain shapes. A platform is named only when the page has its shape already; else 'auto', which keeps the page.
+suggestedPlatforms: the platforms whose shape the page has.`,
     inputSchema: {
       type: 'object',
       properties: {},
@@ -10425,7 +10398,7 @@ For a drawing:
 - drawing_functions: what a pinepaper_draw drawing can call for things that are hard to get right (a maze, a word search, a walking person, words on a curve), each with how to call it. search: words for one. A film's record names those it uses, so designs finds "maze" too.
 
 Listing:
-- list_types: All item types (filter by category, includeAbstract)
+- list_types: All item types (category: shape, text, container, diagram… = a kind they belong to; includeAbstract)
 - list_edges: All relation/edge types (filter by category)
 - list_generators: every generator the engine can run — the built-ins AND the registry, merged and awaited, asked of the open studio. A generator you registered at runtime DOES appear. A custom draw function passed to execute_generator does not, because it was never registered; that is the one gap. If the registry chunk has not finished loading the result says partial: true and names the retry rather than presenting the built-ins as the whole set, and an older studio that cannot merge the registry answers with the built-ins under that same flag.
 - list_effects: All visual effect types
@@ -10498,13 +10471,13 @@ MODES:
 - tool: "pinepaper_agent_batch_execute" → returns that tool's full verbose description
 - category: "animation" → returns all tools in that category with full descriptions
 
-CATEGORIES: agent, browser, canvas, core, import, assets, batch, relations, animation, masks, camera, generators, effects, filters, scene, template, query, export, diagram, map, font, letter_collage, triggers, quiz, performance, custom_code, p5, register, guide`,
+CATEGORIES: ${Object.keys(TOOL_TAGS).join(', ')}`,
     inputSchema: {
       type: 'object',
       properties: {
         tool: {
           type: 'string',
-          description: 'Tool name to get detailed description for (e.g., "pinepaper_agent_batch_execute")',
+          description: 'Tool name, with or without pinepaper_ (e.g. "agent_batch_execute")',
         },
         category: {
           type: 'string',
@@ -10819,9 +10792,9 @@ ACTIONS:
         itemId: { type: 'string', description: 'Target caption track item ID (for update/remove/export_srt).' },
         sourceMediaId: { type: 'string', description: 'transcribe: canvas video/audio item or registry ID.' },
         duration: { type: 'number', description: 'Optional clip duration in seconds.' },
-        stylePreset: { type: 'string', description: 'Caption style preset.' },
-        backgroundMode: { type: 'string', description: 'Caption background mode.' },
-        palette: { type: 'string', description: 'Caption color palette.' },
+        stylePreset: { type: 'string', enum: ['editorial-sticker', 'highlighter-swipe', 'adaptive-glass', 'editorial-paper', 'mixed-emphasis', 'slot-roll'], description: 'Caption style preset.' },
+        backgroundMode: { type: 'string', enum: ['none', 'highlighter-swipe', 'adaptive-glass', 'paper-strip', 'offset-badge'], description: 'What is behind the words.' },
+        palette: { anyOf: [{ type: 'string', enum: [...CAPTION_PALETTE_NAMES] }, { type: 'object' }], description: 'Colours by name, or your own: { text, stroke, highlightBg, highlightText, shadow }.' },
         placement: { type: 'object', description: 'Placement configuration ({ mode, safeInsets, anchorItemId }).' },
         segments: { type: 'array', description: 'Caption track segments array.' },
         name: { type: 'string', description: 'Optional alias/name for the created caption track.' },
@@ -10839,13 +10812,13 @@ ACTIONS:
         action: { type: 'string', enum: ['create', 'update', 'add_cue', 'remove_cue', 'list', 'remove', 'enable_depth_behind'], description: 'Speaker stage operation.' },
         itemId: { type: 'string', description: 'Target speaker stage item ID.' },
         cueId: { type: 'string', description: 'remove_cue: cue ID to remove.' },
-        look: { type: 'string', description: 'Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).' },
-        mode: { type: 'string', description: 'Layout mode (full-bleed, corner-pip-tr, corner-pip-tl, pip-top-center, split-left, split-right, hero-card).' },
-        maskShape: { type: 'string', description: 'Mask shape (arch, squircle, hexagon, organic-blob, pill, diamond, star, circle).' },
-        frameStyle: { type: 'string', description: 'Frame treatment.' },
-        backdrop: { type: 'string', description: 'Procedural backdrop.' },
+        look: { type: 'string', enum: [...STAGE_LOOK_NAMES], description: 'Creative look preset.' },
+        mode: { type: 'string', enum: [...STAGE_MODE_NAMES], description: 'Where the speaker is: the whole page, a tall card at the left (workspace-left), a small picture in a place (pip-…), or the top half (split-vertical).' },
+        maskShape: { type: 'string', enum: [...STAGE_MASK_NAMES], description: 'Mask shape.' },
+        frameStyle: { type: 'string', enum: [...STAGE_FRAME_NAMES], description: 'Frame treatment.' },
+        backdrop: { type: 'string', enum: [...STAGE_BACKDROP_NAMES], description: 'Procedural backdrop.' },
         ringColor: { type: 'string', description: 'Frame/ring hex color.' },
-        pipScale: { type: 'number', description: 'PiP scale fraction (0.16-0.55).' },
+        pipScale: { type: 'number', description: 'Size of the small picture, as a part of the shorter side of the page (0.14-0.42).' },
         start: { type: 'number', description: 'add_cue: cue start timestamp in seconds.' },
         speakerItemId: { type: 'string', description: 'Optional speaker video item ID to clip inside the stage.' },
         name: { type: 'string', description: 'Optional alias/name for the created stage.' },
@@ -10883,7 +10856,7 @@ ACTIONS:
     inputSchema: {
       type: 'object',
       properties: {
-        look: { type: 'string', description: 'Creative look preset (editorial-arch, tech-blueprint, riso-zine, cinema-noir).' },
+        look: { type: 'string', enum: [...STAGE_LOOK_NAMES], description: 'Creative look preset.' },
         maxProps: { type: 'number', description: 'Maximum number of explainer props to generate (1-8).' },
         accentColor: { type: 'string', description: 'Optional accent hex color override.' },
         replaceExisting: { type: 'boolean', description: 'Replace existing explainer props before placing new ones.' },

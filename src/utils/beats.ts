@@ -10,7 +10,9 @@ export interface BeatGrid { bpm: number; period: number; phase: number; beats: n
  * The beat period is 60 / bpm; the phase is the circular mean of every
  * onset's offset within a period (circular, so offsets either side of the
  * beat — 0.49 and 0.01 of a 0.5 s beat — average to the beat, not to its
- * middle).
+ * middle). Hats between the beats pull that mean to nowhere, so when the
+ * offsets do not agree the fullest place in the period is taken; of two equally
+ * full ones, the one at the start of the music.
  */
 export function beatGrid(onsets: number[], bpm: number, duration: number): BeatGrid {
   const period = 60 / bpm;
@@ -19,12 +21,34 @@ export function beatGrid(onsets: number[], bpm: number, duration: number): BeatG
   if (offs.length) {
     // Circular mean of the offsets, as angles on the beat circle.
     const ang = offs.map((o) => (o / period) * 2 * Math.PI);
-    const mean = Math.atan2(ang.reduce((s, a) => s + Math.sin(a), 0), ang.reduce((s, a) => s + Math.cos(a), 0));
-    phase = ((((mean / (2 * Math.PI)) * period) % period) + period) % period;
+    const y = ang.reduce((s, a) => s + Math.sin(a), 0), x = ang.reduce((s, a) => s + Math.cos(a), 0);
+    phase = ((((Math.atan2(y, x) / (2 * Math.PI)) * period) % period) + period) % period;
+    if (Math.hypot(x, y) / offs.length < 0.5) phase = fullestPhase(offs, period);
   }
+  // Onsets a hair before the beat put the phase at the very end of a period. That is a beat at the start of the music,
+  // not one missing there: left out, every bar was counted from its second beat.
+  if (period - phase < Math.min(0.06, period * 0.15)) phase -= period;
   const beats: number[] = [];
-  for (let t = phase; t <= duration + 1e-9; t += period) beats.push(Math.round(t * 1000) / 1000);
+  if (phase < 0) beats.push(0);
+  for (let t = phase < 0 ? phase + period : phase; t <= duration + 1e-9; t += period) beats.push(Math.round(t * 1000) / 1000);
   return { bpm, period, phase: Math.round(phase * 1000) / 1000, beats };
+}
+
+/** The offset within a period that most onsets share, for onsets that fall in more than one place. */
+function fullestPhase(offs: number[], period: number): number {
+  const N = 48, bins = new Array<number>(N).fill(0);
+  for (const o of offs) bins[Math.floor((o / period) * N) % N]!++;
+  const full = bins.map((_, i) => [-2, -1, 0, 1, 2].reduce((n, d) => n + bins[(i + d + N) % N]!, 0));
+  const most = Math.max(...full);
+  const apart = (a: number, b: number) => { const d = Math.abs(a - b) % period; return Math.min(d, period - d); };
+  // A loop starts on its beat, and the onset at the very start is the one a detector misses.
+  const first = full.some((n, i) => n >= most * 0.8 && apart(((i + 0.5) / N) * period, 0) <= period * 0.06) ? 0 : offs[0]!;
+  let at = 0, near = Infinity;
+  full.forEach((n, i) => { const c = ((i + 0.5) / N) * period, d = apart(c, first); if (n >= most * 0.8 && d < near) { near = d; at = c; } });
+  // The mean of the onsets around it, measured from there so that it cannot wrap.
+  const by = offs.filter((o) => apart(o, at) <= period * 0.06).map((o) => { const d = o - at; return d > period / 2 ? d - period : d < -period / 2 ? d + period : d; });
+  const mean = at + (by.length ? by.reduce((s, d) => s + d, 0) / by.length : 0);
+  return ((mean % period) + period) % period;
 }
 
 /**
@@ -38,7 +62,7 @@ export function cutPoints(beats: number[], every: 'beat' | 'bar' | number, beats
   return beats.filter((t, i) => i % step === 0 && (!range || (t >= range[0] - 1e-9 && t <= range[1] + 1e-9)));
 }
 
-export interface TempoCandidate { bpm: number; confidence: number; phase: number; weighted?: number }
+export interface TempoCandidate { bpm: number; confidence: number; phase: number; weighted?: number; /** How far its onsets are from its beats, on average (s). */ off?: number }
 
 /**
  * A tempo prior (Ellis-style): log-Gaussian around 120 bpm, one octave wide.
@@ -53,7 +77,7 @@ export function tempoPrior(bpm: number, centre = 120, octaves = 1): number {
 
 /** Candidates ranked by fit x prior; the reported confidence stays the fit. */
 export function rankCandidates(cs: TempoCandidate[]): TempoCandidate[] {
-  return cs.map((c) => ({ ...c, weighted: Math.round(c.confidence * tempoPrior(c.bpm) * 100) / 100 }))
+  return cs.map(({ off: _off, ...c }) => ({ ...c, phase: Math.max(0, c.phase), weighted: Math.round(c.confidence * tempoPrior(c.bpm) * 100) / 100 }))
     .sort((a, b) => (b.weighted! - a.weighted!) || Math.abs(a.bpm - 120) - Math.abs(b.bpm - 120));
 }
 
@@ -71,14 +95,15 @@ export function scoreTempo(onsets: number[], bpm: number, duration: number): Tem
   const ok = onsets.filter((t) => Number.isFinite(t) && t >= 0);
   if (!ok.length || !g.beats.length) return { bpm, confidence: 0, phase: g.phase };
   const tol = Math.min(0.05, g.period * 0.12);
-  const onGrid = ok.filter((t) => { const d = ((((t - g.phase) % g.period) + g.period) % g.period); return Math.min(d, g.period - d) <= tol; }).length / ok.length;
+  const dist = ok.map((t) => { const d = ((((t - g.phase) % g.period) + g.period) % g.period); return Math.min(d, g.period - d); }).filter((d) => d <= tol);
+  const onGrid = dist.length / ok.length;
   // Recall over the span the onsets cover: a grid beat after the music's last
   // onset (or before its first) is not a miss, and counting it favoured a
   // slightly wrong tempo whose grid happened to end sooner.
   const lo = Math.min(...ok) - tol, hi = Math.max(...ok) + tol;
   const span = g.beats.filter((b) => b >= lo && b <= hi);
   const covered = span.length ? span.filter((b) => ok.some((t) => Math.abs(t - b) <= tol)).length / span.length : 0;
-  return { bpm: Math.round(bpm * 10) / 10, confidence: Math.round(onGrid * covered * 100) / 100, phase: g.phase };
+  return { bpm: Math.round(bpm * 10) / 10, confidence: Math.round(onGrid * covered * 100) / 100, phase: g.phase, off: dist.length ? dist.reduce((s, d) => s + d, 0) / dist.length : tol };
 }
 
 /**
@@ -98,16 +123,29 @@ export function tempoCandidates(onsets: number[], detected: number, duration: nu
   }
   // A ratio of a mis-detected tempo is only near the true one (162.2 x 3/4
   // is 121.7, not 120 — a quarter-second drift over 20 s), so each is refined
-  // by a fine search within +-3%.
+  // by a fine search within +-5%.
   const refine = (b: number): TempoCandidate => {
     let best = scoreTempo(onsets, b, duration);
-    for (let x = b * 0.97; x <= b * 1.03; x += 0.1) {
+    for (let x = b * 0.95; x <= b * 1.05; x += 0.1) {
       if (hint && (x < hint[0] || x > hint[1])) continue;
       const c = scoreTempo(onsets, x, duration);
-      if (c.confidence > best.confidence) best = c;
+      // Many tempos fit equally well within the tolerance; the one whose beats are nearest the onsets drifts least.
+      if (c.confidence > best.confidence || (c.confidence === best.confidence && (c.off ?? 1) < (best.off ?? 1))) best = c;
     }
     return best;
   };
   const seen = new Set<number>();
-  return rankCandidates(pool.map(refine).filter((c) => (seen.has(c.bpm) ? false : (seen.add(c.bpm), true))));
+  const ranked = rankCandidates(pool.map(refine).filter((c) => (seen.has(c.bpm) ? false : (seen.add(c.bpm), true))));
+  // TWICE THE TEMPO FITS EVERY LOOP WITH OFF-BEAT HATS, better than its own: the hats fill the faster grid and miss the
+  // slower one. When the studio heard half of the best one, and each of those slower beats is played, that is the beat.
+  const best = ranked[0], heard = ranked.findIndex((c) => best && Math.abs(best.bpm / c.bpm - 2) < 0.04 && Math.abs(c.bpm / detected - 1) < 0.06);
+  if (!hint && heard > 0 && best!.bpm > 140 && beatsPlayed(onsets, ranked[heard]!, duration) >= 0.85) ranked.unshift(...ranked.splice(heard, 1));
+  return ranked;
+}
+
+/** The share of a tempo's beats that have an onset. */
+function beatsPlayed(onsets: number[], c: TempoCandidate, duration: number): number {
+  const beats = beatGrid(onsets, c.bpm, duration).beats, last = Math.max(...onsets) + 0.05;
+  const span = beats.filter((b) => b <= last);
+  return span.length ? span.filter((b) => onsets.some((t) => Math.abs(t - b) <= 0.05)).length / span.length : 0;
 }

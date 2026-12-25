@@ -90,7 +90,7 @@ const ACTIONS: Array<{ name: string; input: Json; method: string; expect: Json }
   { name: 'get_tracker', input: { action: 'get_tracker', name: 't', time: 0.5 }, method: 'app.getValueTrackerValue',
     expect: { success: true, action: 'get_tracker', name: 't', value: 0.5 } },
   { name: 'always_redraw', input: { action: 'always_redraw', id: 'item_7', preset: 'tangentLine', fn: 'x^2' }, method: 'app.alwaysRedraw',
-    expect: { success: true, action: 'always_redraw', id: 'item_7', ok: true, preset: 'tangent_line' } },
+    expect: { success: true, action: 'always_redraw', id: 'item_7', preset: 'tangent_line' } },
 ];
 
 /** A refusal a person can act on: the old sentence, the build, and the way forward. */

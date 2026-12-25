@@ -220,6 +220,7 @@ import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, HOSTED_CHOICE, tooSlow, type Graphics } from '../draw/limits.js';
 import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
+import { withPicturesOut } from './reply-pictures.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
 import { EFFECT_BEFORE_JS, effectAfterJs, namedItemIds, idMayBeGone, NO_CHANGE_NOTE } from './effect-check.js';
 import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } from '../utils/fs.js';
@@ -1669,7 +1670,7 @@ async function finalizeSavedExportOutputs(
     }
   }
 
-  if (!options.noRecord && (fmt === 'mp4' || fmt === 'webm' || fmt === 'gif')) await recordOpenScene(filePath, 'pinepaper_agent_export', options);
+  if (!options.noRecord && /^(mp4|webm|gif|apng|png|jpg|webp|svg|pdf)$/.test(fmt)) await recordOpenScene(filePath, 'pinepaper_agent_export', options);
 
   if (changedText && res.content && res.content[0] && res.content[0].type === 'text') {
     const t = res.content[0] as TextContent;
@@ -3116,7 +3117,7 @@ export const HIDDEN_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   pinepaper_agent_end_job: ['takeScreenshot'],
   pinepaper_agent_export: ['includeRecommendations'],
   pinepaper_agent_reset: ['preserveCanvasSize'],
-  pinepaper_agent_start_job: ['headless', 'canvasSize', 'backgroundColor'],
+  pinepaper_agent_start_job: ['headless'],
   pinepaper_import_svg: ['source'],
   // load takes its options flat as well as under `options`.
   pinepaper_map: ['quality', 'fillColor', 'strokeColor', 'strokeWidth', 'scale', 'rotate', 'enableHover', 'enableClick', 'hoverFill', 'hoverStroke', 'animate', 'geoJson'],
@@ -3362,6 +3363,7 @@ export async function handleToolCall(
 ): Promise<CallToolResult> {
   if (!options.callInFlight) noteTool(toolName);
   const tracker = getPerformanceTracker();
+  const callStarted = Date.now();
   const baseTimerId = `${toolName}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
   // A batch op takes its standalone tool's names (params, preset, intensity …): translated here, before the handler
@@ -3432,6 +3434,8 @@ export async function handleToolCall(
       if (idleAfter && typeof idleAfter.scheduleIdlePause === 'function') idleAfter.scheduleIdlePause();
     }
   }
+  // Only for the caller: a tool that calls another one reads the picture itself. capture_frames is asked for the letters by name.
+  if (!options.callInFlight && toolName !== 'pinepaper_capture_frames') result = await withPicturesOut(result, (url, ext) => saveExportToFile(url, ext, toolName.replace('pinepaper_', '')));
   // A project file cannot hold what this call made: the page remembers the call, and a save writes it into the file (tools/kept.ts).
   if (!result.isError && isKept(toolName, args) && (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser) {
     const page = (options.browserController ?? peekBrowserController()) as { connected?: boolean; executeCode?: (code: string, shot?: boolean, o?: Record<string, unknown>) => Promise<unknown> } | null;
@@ -3468,6 +3472,11 @@ export async function handleToolCall(
     const lines = rejected ? [] : [...(reportedRenamed.length ? [renamedArgumentsNote(reportedRenamed)] : []), ...(dropped.length ? [`Not sent to the studio, as its private state: ${dropped.join(', ')}.`] : []), ...(fixed.changed.length ? [`Changed so the studio could draw it: ${JSON.stringify(changedValuesField(fixed.changed).changedValues)}`] : []), ...(notDrawn.length ? [`Not drawn from the SVG: ${notDrawn.join('; ')}.`] : [])];
     if (ffmpegNotAsked?.length) lines.push(ffmpegNotInstalledNote(ffmpegNotAsked));
     if (lines.length) result.content = [...(result.content ?? []), { type: 'text' as const, text: lines.join(' ') }];
+  }
+
+  // A call that was refused, or that needed no studio, ended before anything timed it: it counts all the same.
+  if (!tracker.getMetrics({ toolName, phase: 'total', since: callStarted }).length) {
+    tracker.recordMetric({ toolName, phase: 'total', duration: Date.now() - callStarted, timestamp: Date.now(), success: !result.isError, ...(result.isError ? { error: 'refused, or ended before the studio ran it' } : {}) });
   }
 
   // Record response payload size for token estimation
@@ -5412,7 +5421,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const format = input.format ?? 'summary';
 
         // Export metrics in requested format
-        const output = perfTracker.exportMetrics(format as MetricsExportFormat, filter);
+        const output = perfTracker.exportMetrics((format === 'detailed' ? 'json' : format) as MetricsExportFormat, filter);
 
         // Get tracker stats
         const trackerStats = perfTracker.getStats();
@@ -5424,7 +5433,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               text: format === 'csv' || format === 'summary'
                 ? output
                 : JSON.stringify({
-                    metrics: output,
+                    metrics: JSON.parse(output) as unknown,
                     trackerInfo: trackerStats,
                   }, null, 2),
             },
@@ -6073,7 +6082,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           return executeOrGenerate(code, description, options, 'pinepaper_agent_end_job');
         }
 
-        // Execute in browser and intercept result to save large screenshots to disk
+        // The picture in the result goes out as a picture (reply-pictures.ts).
         const endJobController = options.browserController || getBrowserController();
         if (!endJobController.connected) {
           return executeOrGenerate(code, description, options, 'pinepaper_agent_end_job');
@@ -6099,39 +6108,20 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         const endJobResult = endJobBrowserResult.result as Record<string, any>;
 
-        // Check if result contains a large screenshot data URL
-        if (endJobResult?.screenshot && typeof endJobResult.screenshot === 'string' && endJobResult.screenshot.length > SAVE_THRESHOLD_BYTES) {
-          try {
-            const { filePath, fileSize } = await saveExportToFile(endJobResult.screenshot, 'png', 'screenshot');
-            const cleanResult = { ...endJobResult, screenshot: undefined, screenshotPath: filePath, screenshotSize: fileSize };
-
-            // Take a smaller Puppeteer viewport screenshot to show the user inline
-            const previewScreenshot = await endJobController.takeScreenshot();
-
-            const content: (TextContent | ImageContent)[] = [{
-              type: 'text' as const,
-              // The script is not part of the answer here either, for the same
-              // reason errors do not carry it. PINEPAPER_ECHO_CODE=1 brings it back.
-              text: (env('PINEPAPER_ECHO_CODE') === '1'
-                ? `Executed PinePaper code:\n\n\`\`\`javascript\n${code}\n\`\`\`\n\n`
-                : '')
-                + `Full screenshot saved to: ${filePath} (${(fileSize / 1024).toFixed(1)} KB)\n\nResult: ${JSON.stringify(cleanResult, null, 2)}`,
-            }];
-
-            if (previewScreenshot) {
-              content.push({
-                type: 'image' as const,
-                data: previewScreenshot,
-                mimeType: 'image/png',
-              } as ImageContent);
-            }
-
-            return { content };
-          } catch (saveError) {
-            console.error('[PinePaper] Failed to save end_job screenshot to file:', saveError);
-            // Fall through to inline result but strip the screenshot to avoid oversized response
-            const strippedResult = { ...endJobResult, screenshot: '[screenshot too large for inline — save failed]' };
-            return executedResult(code, strippedResult, undefined, description);
+        // A film is shown at four moments: its last one alone may be the moment everything has left.
+        const moments = Array.isArray(endJobResult?.moments) ? endJobResult.moments as number[] : [];
+        const playhead = Number(endJobResult?.playhead) || 0;
+        if (endJobResult) { delete endJobResult.moments; delete endJobResult.playhead; }
+        if (moments.length > 1) {
+          const wide = Number(endJobResult.analysis?.canvasSize?.width) || 1280, tall = Number(endJobResult.analysis?.canvasSize?.height) || 720;
+          const film = await endJobController.executeCode(codeGenerator.generateCaptureSheet(CaptureFramesInputSchema.parse({
+            times: moments, sheet: { columns: wide >= tall ? 2 : 4, tileWidth: wide >= tall ? 640 : 360, format: 'png' },
+          })), false, { governorTimeoutMs: 120_000 }).catch(() => null);
+          await endJobController.executeCode(`if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(${playhead});`, false, { bypassGovernor: true }).catch(() => undefined);
+          const sheet = (film?.result ?? {}) as { dataUrl?: unknown };
+          if (film?.success && typeof sheet.dataUrl === 'string') {
+            endJobResult.screenshot = sheet.dataUrl;
+            endJobResult.pictureShows = `four moments of the film: ${moments.join(', ')} s`;
           }
         }
 
@@ -6966,7 +6956,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
         }
 
-        const held = await controller.executeCode(codeGenerator.generateListExports(), false);
+        // An export that is running holds the studio's one place for generated code, so a list asked for just then failed.
+        // Reading the list needs no such place. Saving and releasing wait for the export to end.
+        const running = bgRegistry.busy();
+        if (running && input.action !== 'list') {
+          return errorResult(ErrorCodes.EXECUTION_ERROR, `the studio is busy with export "${running.exportId}" (${Math.round(running.percent ?? 0)}%). Ask again when it has finished: pinepaper_export_store { action: "status", exportId: "${running.exportId}" }.`, { running: running.exportId }, { toolName: 'pinepaper_export_store' });
+        }
+        const held = await controller.executeCode(codeGenerator.generateListExports(), false, running ? { bypassGovernor: true } : {});
+        if (!held.success && running) return dataResult({ exports: [], backgroundExports: bgRegistry.list(), note: `the studio is busy with export "${running.exportId}" and did not say what it holds. Ask again when that has finished.` });
         if (!held.success) {
           return errorResult(
             ErrorCodes.EXECUTION_ERROR,
@@ -6993,7 +6990,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             held: exports.length,
             heldBytes: exports.reduce((n, e) => n + (e.size || 0), 0),
             ...(bgExports.length ? { backgroundExports: bgExports } : {}),
-            note: exports.length > 1
+            note: running
+              ? 'an export is running; an entry of 0 bytes is the file it is writing.'
+              : exports.length > 1
               ? 'A later export evicts the OLDEST held ones to make room. Save or release each before starting the next.'
               : undefined,
           });

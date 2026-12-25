@@ -79,14 +79,14 @@ describe('generateQueryCapabilities — seed is no longer inert', () => {
   });
 
   it('the same seed ranks equal-scoring candidates the same way, twice', () => {
-    // Exercise the emitted comparator on candidates that all score zero.
-    const code = gen({ action: 'choose', seed: 's1' });
+    // Exercise the emitted comparator on candidates that all score the same.
+    const code = gen({ action: 'choose', mood: 'triumphant', seed: 's1' });
     const run = () => {
       const fn = new Function('app', runnable(code));
       return fn({
         getCapabilities: async () => ({
           capabilities: ['delta', 'alpha', 'charlie', 'bravo'].map((key) => ({
-            key, kind: 'effect', label: key, definition: '', text: key, describable: true,
+            key, kind: 'effect', label: key, definition: '', text: `${key} glow`, describable: true,
           })),
           coverage: { unrankable: [], unwiredKinds: [] },
         }),

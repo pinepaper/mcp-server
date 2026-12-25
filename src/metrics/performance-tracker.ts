@@ -134,7 +134,8 @@ export class PerformanceTracker {
       };
     }
 
-    const durations = metrics.map((m) => m.duration).sort((a, b) => a - b);
+    // A size is counted in bytes; every other phase in milliseconds.
+    const durations = metrics.map((m) => (m.phase === 'response_size' ? m.responseBytes ?? 0 : m.duration)).sort((a, b) => a - b);
     const successCount = metrics.filter((m) => m.success).length;
     const totalDuration = durations.reduce((sum, d) => sum + d, 0);
 
@@ -194,8 +195,8 @@ export class PerformanceTracker {
       });
     }
 
-    // Sort by average duration (slowest first)
-    summaries.sort((a, b) => b.stats.avgDuration - a.stats.avgDuration);
+    // Sort by average duration (slowest first); sizes are no durations and come after them
+    summaries.sort((a, b) => Number(a.phase === 'response_size') - Number(b.phase === 'response_size') || b.stats.avgDuration - a.stats.avgDuration);
 
     return summaries;
   }
@@ -225,7 +226,7 @@ export class PerformanceTracker {
    * Export metrics as CSV
    */
   private exportCSV(metrics: TimingMetric[]): string {
-    const headers = ['timestamp', 'toolName', 'phase', 'duration', 'success', 'error'];
+    const headers = ['timestamp', 'toolName', 'phase', 'duration', 'success', 'error', 'responseBytes'];
     const rows = metrics.map((m) => [
       m.timestamp,
       m.toolName,
@@ -233,11 +234,12 @@ export class PerformanceTracker {
       m.duration,
       m.success,
       m.error || '',
+      m.responseBytes ?? '',
     ]);
 
     const csv = [
       headers.join(','),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(',')),
+      ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')),
     ].join('\n');
 
     return csv;
@@ -257,14 +259,15 @@ export class PerformanceTracker {
 
     for (const summary of summaries) {
       const stats = summary.stats;
+      const show = (v: number) => (summary.phase === 'response_size' ? `${Math.round(v)} bytes` : `${v.toFixed(2)}ms`);
       lines.push(`Tool: ${summary.toolName} | Phase: ${summary.phase}`);
       lines.push(`  Count: ${stats.count}`);
-      lines.push(`  Avg: ${stats.avgDuration.toFixed(2)}ms`);
-      lines.push(`  Min: ${stats.minDuration.toFixed(2)}ms`);
-      lines.push(`  Max: ${stats.maxDuration.toFixed(2)}ms`);
-      lines.push(`  P50: ${stats.p50.toFixed(2)}ms`);
-      lines.push(`  P95: ${stats.p95.toFixed(2)}ms`);
-      lines.push(`  P99: ${stats.p99.toFixed(2)}ms`);
+      lines.push(`  Avg: ${show(stats.avgDuration)}`);
+      lines.push(`  Min: ${show(stats.minDuration)}`);
+      lines.push(`  Max: ${show(stats.maxDuration)}`);
+      lines.push(`  P50: ${show(stats.p50)}`);
+      lines.push(`  P95: ${show(stats.p95)}`);
+      lines.push(`  P99: ${show(stats.p99)}`);
       lines.push(`  Success Rate: ${(stats.successRate * 100).toFixed(1)}%`);
       lines.push('');
     }

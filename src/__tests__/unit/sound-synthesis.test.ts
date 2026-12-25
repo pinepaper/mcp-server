@@ -36,10 +36,10 @@ describe('every action reaches its own facade, guarded', () => {
     [{ action: 'play_spec', spec: { partials: [] } }, 'app.playSound(Object.assign({}, {"partials":[]}, {}))'],
     [{ action: 'play_from_text', text: 'a soft bell' }, 'app.playSoundFromText("a soft bell")'],
     [{ action: 'from_text', text: 'a soft bell' }, 'app.buildSoundFromText("a soft bell")'],
-    [{ action: 'create' }, 'app.createSound({}, {})'],
+    [{ action: 'create' }, 'app.createSound(__spec, {})'],
     [{ action: 'timbre_from_path', itemId: 'p1' }, 'app.timbreFromPath(item, 256)'],
-    [{ action: 'set_placement', itemId: 's1', placement: { at: 2 } }, 'app.setSoundPlacement("s1", {"at":2})'],
-    [{ action: 'remove', itemId: 's1' }, 'app.removeSound("s1")'],
+    [{ action: 'set_placement', itemId: 's1', placement: { at: 2 } }, 'app.setSoundPlacement(__id, {"at":2})'],
+    [{ action: 'remove', itemId: 's1' }, 'app.removeSound(__id)'],
     [{ action: 'stop_all' }, 'app.stopSounds()'],
   ];
 
@@ -138,7 +138,7 @@ describe('the tool says what it is not', () => {
     const tool = PINEPAPER_TOOLS.find((t) => t.name === 'pinepaper_sound')!;
     expect(tool.description).toContain('ANALYSES');
     expect(tool.description).toContain('MAKES audio');
-    expect(tool.description).toContain('it is the sound');
+    expect(tool.description).toContain('Reshaping the wave does not change the sound');
   });
 });
 
@@ -198,7 +198,7 @@ describe('sequence places a whole bed in one call', () => {
     // caller needs the indices to fix it.
     const code = seq([{ t: 0, preset: 'kick' }]);
     expect(code).toContain('failed.push({ index: i');
-    expect(code).toContain('see failed[] for which');
+    expect(code).toContain('were not placed');
   });
 
   it('refuses a cue with neither spec nor preset rather than skipping it quietly', () => {
