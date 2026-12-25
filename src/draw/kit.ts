@@ -53,10 +53,15 @@ const glow = (x, y, r, rgb, a = .6) => {
 };
 const grad = (x0, y0, x1, y1, ...stops) => {
   const g = cx.createLinearGradient(x0, y0, x1, y1);
+  // Also as place, colour, place, colour, the way addColorStop takes them.
+  if (stops.length > 1 && stops.length % 2 === 0 && stops.every((s, i) => (typeof s === 'number') === (i % 2 === 0))) stops = stops.flatMap((s, i) => (i % 2 ? [] : [[s, stops[i + 1]]]));
   stops.forEach((s, i) => (Array.isArray(s) ? g.addColorStop(s[0], s[1]) : g.addColorStop(stops.length > 1 ? i / (stops.length - 1) : 0, s)));
   return g;
 };
 const at = (x, y, rot, scale, fn) => {
+  // Left out: the scale (at(x,y,rot,fn)), or both. A lone 1 or a pair is a scale: nothing is turned by exactly one radian.
+  if (typeof rot === 'function') { fn = rot; rot = 0; scale = 1; }
+  else if (typeof scale === 'function') { fn = scale; scale = 1; if (Array.isArray(rot) || rot === 1) { scale = rot; rot = 0; } }
   const s = Array.isArray(scale) ? scale : [scale, scale];
   if (!s[0] || !s[1]) return;
   cx.save(); cx.translate(x, y); cx.rotate(rot); cx.scale(s[0], s[1]);

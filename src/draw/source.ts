@@ -224,8 +224,10 @@ export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;
     const brand = brandOf(o.brand);
-    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}) };
+    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}), ...(typeof o.from === 'string' ? { from: o.from } : {}) };
   } catch { return {}; }
 }
 /** The file a film's drawing is kept in, beside the film. */
 export const keptPath = (film: string): string => (film.endsWith('.draw.js') ? film : `${film}.draw.js`);
+/** Where the drawing before goes when a film is made again under its own name. */
+export const previousPath = (film: string): string => `${film}.previous.draw.js`;

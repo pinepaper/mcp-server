@@ -9,7 +9,7 @@ import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
 import { fontsFor } from './fonts.js';
 import { drawingFirstLine, workerScript } from './sandbox.js';
-import { type Brand, drawingAlone, keptPath, picturesNamed, usesBrand } from './source.js';
+import { type Brand, drawingAlone, keptPath, madeAs, picturesNamed, usesBrand } from './source.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
 
@@ -81,6 +81,35 @@ export async function filmsKept(): Promise<string[]> {
   return found.sort((a, b) => b.at - a.at).map((f) => f.film);
 }
 
+/** How many kept drawings in a folder are looked through for later versions. */
+const VERSIONS_READ = 200;
+/**
+ * The newest film that came from this one later and holds a drawing of its own, by its name in the same folder; null when
+ * there is none. A change that starts from the older film would lose what the newer one changed. `except` is the film about
+ * to be made: making it again replaces it, so it loses nothing. Read from the kept drawings, so a new session knows it too.
+ */
+export async function newerVersion(film: string, except: string): Promise<string | null> {
+  const dir = dirname(film), name = basename(film);
+  const own = await Promise.all([readFile(keptPath(film), 'utf8'), stat(keptPath(film))]).catch(() => null);
+  if (!own) return null;
+  const drawing = drawingAlone(own[0]).trim();
+  const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith('.draw.js') && n !== `${name}.draw.js`).slice(0, VERSIONS_READ);
+  const others = (await Promise.all(names.map(async (n) => {
+    const path = join(dir, n), of = n.slice(0, -'.draw.js'.length);
+    try {
+      const [made] = [await stat(path), await stat(join(dir, of))];
+      if (made.size > DRAW_SOURCE_LIMIT * 2) return null;
+      const text = await readFile(path, 'utf8');
+      return { name: of, from: madeAs(text).from, at: made.mtimeMs, same: drawingAlone(text).trim() === drawing };
+    } catch { return null; }
+  }))).filter((o) => o !== null);
+  // Everything that came from it, step by step. One older than this film was made before this film was improved.
+  const line = new Set([name]);
+  for (let grew = true; grew;) { grew = false; for (const o of others) if (o.from && line.has(o.from) && !line.has(o.name)) { line.add(o.name); grew = true; } }
+  const later = others.filter((o) => line.has(o.name) && !o.same && o.at > own[1].mtimeMs && join(dir, o.name) !== except).sort((a, b) => b.at - a.at);
+  return later[0]?.name ?? null;
+}
+
 /**
  * After a film is changed with from, scene.js in the export folder may still hold the film before the change. Whoever edits
  * scene.js next would undo it. So scene.js is brought up to date, but only where it holds that same drawing: any other
@@ -105,7 +134,13 @@ export async function gather(source: string, resolvePicture: (path: string) => P
     // The brand's typefaces are named by the brand, not by the drawing.
     fontsFor(brand && usesBrand(source) ? `${source}\n${Object.values(brand.fonts).join('\n')}` : source),
     ...names.map(async (name) => {
-      const got = await resolvePicture(/^(https?:|data:)/i.test(name) ? name : await locate(name));
+      const elsewhere = /^(https?:|data:)/i.test(name);
+      let got = await resolvePicture(elsewhere ? name : await locate(name));
+      // "assets/photo.png" for a photo that lies straight in the export folder.
+      if ('error' in got && !elsewhere && !isAbsolute(name) && basename(name) !== name) {
+        const beside = await resolvePicture(join(getExportDir(), basename(name)));
+        if (!('error' in beside)) got = beside;
+      }
       if ('error' in got) return got;
       const comma = got.src.indexOf(',');
       const kind = /^data:image\/([^,;]*)[^,]*;base64$/i.exec(got.src.slice(0, comma))?.[1].toLowerCase(), bytes = got.src.slice(comma + 1);

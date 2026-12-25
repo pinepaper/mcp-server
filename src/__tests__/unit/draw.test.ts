@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { filmsKept, formatOf, gather, paintScale, readDrawing, refreshWorkingCopy } from '../../draw/draw.js';
+import { filmsKept, formatOf, gather, paintScale, readDrawing, newerVersion, refreshWorkingCopy } from '../../draw/draw.js';
 import { jpegSize, pdfOfPicture } from '../../draw/page.js';
 import { changeDrawing, changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
@@ -137,6 +137,11 @@ describe('what a drawing may read', () => {
     const asked: string[] = [];
     await gather(source.replace('e.png', 'https://example.com/e.png'), async (p) => { asked.push(p); return { src: 'data:image/png;base64,QUJD' }; });
     expect(asked).toEqual(['https://example.com/e.png']);
+  });
+  it('finds a photo named in a folder that lies beside the film', async () => {
+    const ask = (path: string) => Promise.resolve(path === join(dir, 'photo.png') ? { src: 'data:image/png;base64,AAAA' } : { error: `could not read ${path}` });
+    expect('stage' in await gather('const p = image("assets/photo.png"); function draw() {}', ask)).toBe(true);
+    expect(await gather('const p = image("assets/none.png"); function draw() {}', ask)).toEqual({ error: `could not read ${join(dir, 'assets/none.png')}` });
   });
   it('hands an SVG over as one, with a size', async () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"/>').toString('base64');
@@ -273,6 +278,18 @@ describe('the helpers', () => {
     for (const n of ['smooth', 'out', 'back']) { expect(f[n](-1)).toBeCloseTo(0, 6); expect(f[n](0)).toBeCloseTo(0, 6); expect(f[n](1)).toBeCloseTo(1, 6); expect(f[n](9)).toBeCloseTo(1, 6); }
     expect(f.prog(2, 1, 3)).toBe(0.5); expect(f.wrap(-1, 10)).toBe(9); expect(f.rnd(2, 4)).toBe(3);
   });
+  it('takes a gradient and a placed part in the other common orders', () => {
+    const stops: unknown[] = [], was = (ctx as Record<string, unknown>).createLinearGradient;
+    (ctx as Record<string, unknown>).createLinearGradient = () => ({ addColorStop: (...a: unknown[]) => stops.push(a) });
+    const said = (...a: unknown[]) => { stops.length = 0; f.grad(0, 0, 0, 9, ...a); return stops.slice(); };
+    expect(said('#a', '#b', '#c')).toEqual([[0, '#a'], [.5, '#b'], [1, '#c']]);
+    expect(said(0, '#a', .3, '#b')).toEqual([[0, '#a'], [.3, '#b']]);
+    expect(said([0, '#a'], [.3, '#b'])).toEqual([[0, '#a'], [.3, '#b']]);
+    (ctx as Record<string, unknown>).createLinearGradient = was;
+    const placed = (...a: unknown[]) => { calls.length = 0; let ran = 0; f.at(1, 2, ...a, () => { ran++; }); return [ran, ...calls.filter((c) => /^(rotate|scale)/.test(c))]; };
+    expect(placed(.5, 2)).toEqual([1, 'rotate(0.5)', 'scale(2,2)']); expect(placed(.5)).toEqual([1, 'rotate(0.5)', 'scale(1,1)']);
+    expect(placed()).toEqual([1, 'rotate(0)', 'scale(1,1)']); expect(placed(1)).toEqual([1, 'rotate(0)', 'scale(1,1)']); expect(placed([-1, 1])).toEqual([1, 'rotate(0)', 'scale(-1,1)']);
+  });
   it('takes the space between letters in pixels, and shrinks it with the words', () => {
     f.say('A', 500, 100, 200, '#fff', { space: 4, fit: false });
     expect((ctx as { letterSpacing: string }).letterSpacing).toBe('4px');
@@ -387,6 +404,37 @@ describe('pinepaper_draw', () => {
       rmSync(scene);
       expect(await refreshWorkingCopy(first, second)).toBe(false);
       expect(existsSync(scene)).toBe(false);
+    });
+    it('finds the version made later from a film, and passes over what loses nothing', async () => {
+      const made = { width: 640, height: 360, duration: 2, fps: 30 };
+      const put = (film: string, from: string | null, says: string, at: number) => {
+        writeFileSync(join(dir, film), 'film'); writeFileSync(join(dir, `${film}.draw.js`), keptText(`const a = "${says}"; function draw() {}`, { ...made, ...(from ? { from } : {}) })); utimesSync(join(dir, `${film}.draw.js`), at, at);
+      };
+      const newer = (film: string, except = '') => newerVersion(join(dir, film), except && join(dir, except));
+      // Named "final", and older than the film whose name was changed.
+      put('w.mp4', null, 'Wilden', 100); put('w-final.mp4', 'w.mp4', 'Wilden!', 200); put('z.mp4', 'w-final.mp4', 'Zelstead', 300); put('other.mp4', null, 'Else', 900);
+      expect(await newer('w-final.mp4')).toBe('z.mp4');
+      expect(await newer('w.mp4')).toBe('z.mp4');
+      expect(await newer('z.mp4')).toBeNull(); expect(await newer('other.mp4')).toBeNull(); expect(await newer('gone.mp4')).toBeNull();
+      // The film about to be made again loses nothing; nor does another size of the same drawing, or an older one.
+      expect(await newer('w-final.mp4', 'z.mp4')).toBeNull();
+      put('z-tall.mp4', 'z.mp4', 'Zelstead', 400); expect(await newer('z.mp4')).toBeNull();
+      put('z-pink.mp4', 'z-tall.mp4', 'Zelstead pink', 500); expect(await newer('z.mp4')).toBe('z-pink.mp4');
+      put('z.mp4', 'w-final.mp4', 'Zelstead 2', 600); expect(await newer('z.mp4')).toBeNull();
+      // A header that names itself, or a circle, ends all the same.
+      put('loop.mp4', 'loop2.mp4', 'l', 100); put('loop2.mp4', 'loop.mp4', 'l2', 200); expect(await newer('loop.mp4')).toBe('loop2.mp4');
+    });
+    it('stops a change from the older film once, before the studio is touched, and films it when asked again', async () => {
+      const made = { width: 640, height: 360, duration: 2, fps: 30 }, s = studio({ success: true, open: false, media: 0 });
+      for (const [film, from, says, at] of [['a.mp4', '', 'Wilden', 100], ['b.mp4', 'a.mp4', 'Zelstead', 200]] as const) {
+        writeFileSync(join(dir, film), 'film'); writeFileSync(join(dir, `${film}.draw.js`), keptText(`const a = "${says}", c = "#ffffff"; function draw() {}`, { ...made, ...(from ? { from } : {}) })); utimesSync(join(dir, `${film}.draw.js`), at, at);
+      }
+      const change = { from: 'a.mp4', change: { '#ffffff': '#fcecc8' }, output: 'c.mp4' };
+      const first = await handleToolCall('pinepaper_draw', change, s.options);
+      expect(first.isError).toBe(true); expect(text(first as never)).toContain('from:\\"b.mp4\\"'); expect(text(first as never)).toContain('Nothing was filmed'); expect(s.asked).toEqual([]);
+      expect(text(await handleToolCall('pinepaper_draw', { from: 'a.mp4' }, s.options) as never)).toContain('"newerVersion":"b.mp4"');
+      expect(text(await handleToolCall('pinepaper_draw', change, s.options) as never)).toContain('stop here');
+      expect(text(await handleToolCall('pinepaper_draw', { ...change, from: 'b.mp4' }, s.options) as never)).toContain('stop here');
     });
     it('lists a kept drawing without a studio, and refuses a change it cannot make', async () => {
       writeFileSync(join(dir, 'a.mp4.draw.js'), keptText('const a = "Harvest", b = "#ff0000"; function draw() {}', { width: 640, height: 360, duration: 2, fps: 30 }));
