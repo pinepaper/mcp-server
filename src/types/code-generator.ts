@@ -1438,7 +1438,7 @@ if (${paint}) ${paint}.strokeColor = null;`;
     code += `
 if (item) item.visible = ${createVisible};`;
   }
-  if (Number(properties.animationDelay) > 0) code += `\n(${LATE_LOOP_JS})(item);`;
+  if (properties.animationType === 'typewriter' || Number(properties.animationDelay) > 0) code += `\nif (item) (${LOOP_SET_JS})(item, ${jsLiteral([properties.animationType])}, ${jsLiteral(properties.animationSpeed ?? 1)});`;
   if (hasCreateScale) {
     code += `
 const __scale = (function(it) {
@@ -1664,9 +1664,49 @@ const MIRROR_JS = `function(it, id, across) {
  */
 const LATE_LOOP_JS = `function(it) {
   const d = it && it.data;
-  if (!d || !(Number(d.animationDelay) > 0) || !d.animationType || d.animationType === 'none' || d.animationType === 'keyframe') return;
-  if (!(Array.isArray(d.keyframes) && d.keyframes.length)) d.keyframes = [{ time: 0, properties: {} }];
+  if (!d) return;
+  const keys = Array.isArray(d.keyframes) ? d.keyframes : [], ours = keys.length === 1 && keys[0] && keys[0].time === 0 && !Object.keys(keys[0].properties || {}).length;
+  // Typing goes by the scene's clock beside a key as well; without one it began some moments into a film.
+  const late = (Number(d.animationDelay) > 0 || (d.animationType === 'typewriter' && d.typewriterOnce)) && d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe';
+  if (late && !keys.length) d.keyframes = [{ time: 0, properties: {} }];
+  // A loop taken off, or set again without a delay, leaves nothing behind.
+  else if (!late && ours) delete d.keyframes;
 }`;
+/** Page code, before a loop is set: why this item cannot run it, or null. Both of these answered success and nothing moved. */
+const LOOP_REFUSED_JS = `function(it, types) {
+  if (types.indexOf('typewriter') !== -1 && it.className !== 'PointText') return 'typewriter types words, and this item is not a text: nothing was set.';
+  if (types.indexOf('path') !== -1 && !(it.data && it.data.animationPath)) return 'the loop "path" follows a path that was drawn for the item in the editor, and this item has none: nothing was set. To send it along a path use the relation moves_along_path (pinepaper_add_relation).';
+  return null;
+}`;
+/**
+ * Page code, after a loop is set. A typewriter types once and stays: the studio's own form is a wave, which opens with half the words,
+ * takes them away and types them again. With a delay nothing shows before the typing starts.
+ */
+const LOOP_SET_JS = `function(it, types, speed) {
+  const d = it.data || (it.data = {});
+  if (types.indexOf('typewriter') !== -1) {
+    if (d.typewriterOnce === undefined) d.typewriterOnce = true;
+    if (typeof speed === 'number' && speed > 0) d.typewriterSpeed = 16 * speed;
+    if (types.length === 1 && Number(d.animationDelay) > 0 && typeof d.bornAt !== 'number' && typeof app.setLifetime === 'function') app.setLifetime(it, Number(d.animationDelay), null);
+  }
+  (${LATE_LOOP_JS})(it);
+}`;
+/**
+ * Page code: writes a web page with the empty keys of late loops taken out and put back after: such a page plays an item's keys or its loop,
+ * never both, and with the key beside it the loop was gone. It has no late start either, so those items are named (`lateLoops`).
+ */
+const FOR_THE_WEB_JS = `async function(write) {
+  const held = [], late = [];
+  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach(function(e) {
+    const d = e && e.item && e.item.data, k = d && d.keyframes;
+    if (!d || !d.animationType || d.animationType === 'none' || d.animationType === 'keyframe') return;
+    if (Number(d.animationDelay) > 0) late.push(d.name || e.itemId || e.id);
+    if (Array.isArray(k) && k.length === 1 && !Object.keys((k[0] && k[0].properties) || {}).length) { held.push([d, k]); delete d.keyframes; }
+  });
+  try { const out = await write(); if (out && typeof out === 'object') out.lateLoops = late; return out; }
+  finally { held.forEach(function(h) { h[0].keyframes = h[1]; }); }
+}`;
+const LATE_IN_THE_WEB_JS = `(result.lateLoops && result.lateLoops.length ? { warning: 'a web page starts every loop at once: the delay of ' + result.lateLoops.join(', ') + ' is not in it. A film keeps it.' } : {})`;
 /** Page code: takes the delays the items have now, and answers a function that sees to the ones a stagger pattern gave since. */
 const LATE_MEMBERS_JS = `(() => {
   const all = function() { return (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(i) { return i && i.data; }); };
@@ -3728,11 +3768,13 @@ const item = app.getItemById(${ID});
 if (!item) {
   throw new Error('Item not found: ' + ${ID});
 }
+const __loops = ${jsLiteral(loops.length ? loops : [primaryType])}, __no = (${LOOP_REFUSED_JS})(item, __loops);
+if (__no) throw new Error(__no);
 app.animate(item, {
   ${animatePayload},
   animationSpeed: ${speed}${extra}
-});${delay !== undefined ? `
-(${LATE_LOOP_JS})(item);` : ''}
+});
+(${LOOP_SET_JS})(item, __loops, ${speed});
 
 // The engine records a refused type on the item rather than throwing, because
 // animate() is on too many paths for a throw to be safe. A console warning is
@@ -8747,8 +8789,10 @@ return __r;
 const targetId = ${animItemRef};
 const item = app.getItemById(targetId);
 if (!item) throw new Error('Item not found: ' + targetId);
-app.animate(item, { ${animPayload}, ...${animOpts} });${op.animationOptions && (op.animationOptions as Record<string, unknown>).animationDelay !== undefined ? `
-(${LATE_LOOP_JS})(item);` : ''}
+const __loops = ${jsLiteral(animLoops)}, __no = (${LOOP_REFUSED_JS})(item, __loops);
+if (__no) throw new Error(__no);
+app.animate(item, { ${animPayload}, ...${animOpts} });
+(${LOOP_SET_JS})(item, __loops, ${jsLiteral((op.animationOptions as Record<string, unknown> | undefined)?.animationSpeed ?? 1)});
 return { itemId: targetId, ${animReturn}${(() => { const w = animationOptionWarning(op.animationOptions); return w ? `, ignoredOptions: ${jsLiteral(unreadKeys(ANIMATION_OPTION_KEYS, op.animationOptions))}, warning: ${jsLiteral(w)}` : ''; })()} };
 `;
       }
@@ -10543,7 +10587,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
           }
           __cta = { left: __cb.x / __cw * 100, top: __cb.y / __ch * 100, width: __cb.width / __cw * 100, height: __cb.height / __ch * 100 };
         }` : ''}
-        const __w = await app.exportEngine.exportWidgetHTML({ download: false });
+        const __w = await (${FOR_THE_WEB_JS})(() => app.exportEngine.exportWidgetHTML({ download: false }));
         if (!__w || typeof __w.html !== 'string' || !__w.html) {
           result = { success: false, platform, format, error: 'the studio returned no widget page to build the ad from.' };
           break;
@@ -16226,7 +16270,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Export widget (pp:PinePaper ontology JSON)
 (async function() {
   if (!app.exportEngine || !app.exportEngine.exportWidget) return { error: 'Widget export not available' };
-  const result = await app.exportEngine.exportWidget(${jsLiteral(opts)});
+  const result = await (${FOR_THE_WEB_JS})(() => app.exportEngine.exportWidget(${jsLiteral(opts)}));
   if (!result || typeof result.json !== 'string' || result.json.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidget returned no scene JSON' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
@@ -16248,7 +16292,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   if (scriptSrc) deps.push({ kind: 'script', url: scriptSrc[1] });
   if (result.filename) deps.push({ kind: 'scene-json', url: result.filename, note: 'fetched at runtime — host it beside the page' });
   return { success: true, json: result.json, filename: result.filename, embedCode: embedCode, metadata: result.data?.metadata,
-    size: cs ? { width: cs.width, height: cs.height } : null,
+    size: cs ? { width: cs.width, height: cs.height } : null, ...${LATE_IN_THE_WEB_JS},
     dependencies: deps,
     note: 'this embed needs the files in dependencies at runtime. For a single self-contained file with no network calls (ads, email-safe hosting), use pinepaper_export_widget_html.' };
 })();`.trim();
@@ -16262,7 +16306,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Export widget as self-contained HTML
 (async function() {
   if (!app.exportEngine || !app.exportEngine.exportWidgetHTML) return { error: 'Widget HTML export not available' };
-  const result = await app.exportEngine.exportWidgetHTML(${jsLiteral(opts)});
+  const result = await (${FOR_THE_WEB_JS})(() => app.exportEngine.exportWidgetHTML(${jsLiteral(opts)}));
   if (!result || typeof result.html !== 'string' || result.html.length === 0) {
     return { success: false, step: 'export', error: 'export failed at the export step: exportWidgetHTML returned no page' + (result && result.error ? ' (' + result.error + ')' : '') };
   }
@@ -16285,7 +16329,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   __html = __html.replace(/<head>/i, function(m) { __applied.push('meta'); return m + '<meta name="description" content="' + __esc(${jsLiteral(input.alt)}) + '">'; });` : ''}
   result.html = __html;
   result.a11y = __applied;` : ''}
-  return { success: true, html: result.html,${input.lang || input.dir || input.alt ? ' a11y: result.a11y,' : ''} estimatedSize: result.estimatedSize, analysis: { itemTypes: [...result.analysis.itemTypes], relationTypes: [...result.analysis.relationTypes], hasSimpleAnimations: result.analysis.hasSimpleAnimations, hasKeyframeAnimations: result.analysis.hasKeyframeAnimations, hasMasks: result.analysis.hasMasks } };
+  return { success: true, ...${LATE_IN_THE_WEB_JS}, html: result.html,${input.lang || input.dir || input.alt ? ' a11y: result.a11y,' : ''} estimatedSize: result.estimatedSize, analysis: { itemTypes: [...result.analysis.itemTypes], relationTypes: [...result.analysis.relationTypes], hasSimpleAnimations: result.analysis.hasSimpleAnimations, hasKeyframeAnimations: result.analysis.hasKeyframeAnimations, hasMasks: result.analysis.hasMasks } };
 })();`.trim();
   }
   // ===========================================================================
