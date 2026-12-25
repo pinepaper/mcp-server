@@ -25,7 +25,7 @@ import {
 } from '../types/schemas.js';
 import { ITEM_TYPE_MAP, RELATION_TYPE_MAP, DIAGRAM_SHAPE_MAP } from './vocabulary.js';
 import { CREATE_APPLIED_KEYS, CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
-import { RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS } from '../tools/engine-lists.js';
+import { ANIMATION_TYPES, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS } from '../tools/engine-lists.js';
 
 /**
  * Known vocabulary field names → canonical valid-value list.
@@ -130,6 +130,36 @@ const BATCH_OP_VOCABULARY_FIELDS: Record<string, readonly string[]> = {
   execute_generator: ['generatorName'],
 };
 
+/**
+ * The words of these that are no loop: each was taken, nothing moved, and the answer was success. An item that is being made may also say
+ * 'none' or 'keyframe', and words write themselves with 'handwriting'.
+ */
+export function unknownLoops(names: readonly unknown[], making?: { itemType?: unknown }): string[] {
+  const taken: readonly string[] = [...ANIMATION_TYPES, 'none', ...(making ? ['keyframe'] : []), ...(making?.itemType === 'text' ? ['handwriting'] : [])];
+  return [...new Set(names.filter((n): n is string => typeof n === 'string' && !taken.includes(n)))];
+}
+
+/** What is said of them, with what to use to come in from a side once. */
+export const noLoopMessage = (names: readonly string[]): string => `${names.map((n) => JSON.stringify(n)).join(', ')} ${names.length > 1 ? 'are no loops' : 'is no loop'}, so nothing would move. Loops: ${ANIMATION_TYPES.join(', ')}. To slide in from a side once, use keyframe_animate with x.`;
+
+/** What is meant by a word that is spelt like another loop, or like none. */
+const LOOP_MEANT: Readonly<Record<string, string>> = { spin: 'rotate', slide: 'slideLeftRight', scroll: 'scrollLeft', type: 'typewriter' };
+
+/** Every loop an op of a batch names that does not exist, with the field it stands in. */
+function batchLoopViolations(op: Record<string, unknown>, opIndex: number, opType: string): BatchVocabularyViolation[] {
+  const props = (op.properties && typeof op.properties === 'object' ? op.properties : {}) as Record<string, unknown>;
+  const making = opType === 'animate' ? undefined : { itemType: op.itemType };
+  const named: Array<[string, unknown]> = [
+    ...(opType === 'animate' || opType === 'create' ? [['animationType', op.animationType] as [string, unknown]] : []),
+    ...(opType === 'animate' && Array.isArray(op.animations) ? op.animations.map((l, i): [string, unknown] => [`animations[${i}]`, l]) : []),
+    ['properties.animationType', props.animationType],
+  ];
+  return named.filter(([, loop]) => unknownLoops([loop], making).length).map(([field, received]) => ({
+    opIndex, opType, field,
+    hint: { field: 'animationType', label: 'loop', validValues: ANIMATION_TYPES, received, suggestion: LOOP_MEANT[received as string] ?? suggestTypo(received as string, ANIMATION_TYPES), reference: 'pinepaper_animate lists what each does; to slide in from a side once, use keyframe_animate with x' },
+  }));
+}
+
 export interface BatchVocabularyViolation {
   opIndex: number;
   opType: string;
@@ -232,6 +262,7 @@ export function validateBatchVocabulary(
   const violations: BatchVocabularyViolation[] = [];
   operations.forEach((op, opIndex) => {
     const opType = typeof op.type === 'string' ? op.type : '';
+    violations.push(...batchLoopViolations(op, opIndex, opType));
     const fields = BATCH_OP_VOCABULARY_FIELDS[opType];
     if (!fields) return;
     for (const field of fields) {

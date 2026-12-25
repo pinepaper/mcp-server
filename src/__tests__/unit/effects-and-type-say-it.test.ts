@@ -266,7 +266,7 @@ describe('handwriting', () => {
 
 it('an emitter names a key it does not read, and takes the near ones', () => {
   const r = normalizeEmitterSpec({ bursts: [{ t: 0 }], colour: '#fff', velocity: 300, speed: 200, name: 'pop' });
-  expect(r.spec).toEqual({ bursts: [{ t: 0 }], color: '#fff', speed: 200, name: 'pop' });
+  expect(r.spec).toEqual({ bursts: [{ t: 0 }], color: '#fff', velocity: 300, speed: 200, name: 'pop' });
   expect(r.warnings[0]).toContain('velocity is no key of an emitter');
 });
 

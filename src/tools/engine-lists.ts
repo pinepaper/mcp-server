@@ -12,6 +12,7 @@
  *   js/core/Provenance.js  sha256: 27e4d8becfa382c8
  *   js/core/StyledScene.js  sha256: 550fd9b58b7f5d87
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
+ *   js/core/Flip.js  sha256: 51323ddd8b899f4e
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
  *   js/RelationRegistry.js  sha256: 3b0be9a9d880d16d
@@ -710,6 +711,13 @@ export const PATTERN_KINDS = [
   'stagger',
   'ring',
   'orbit',
+] as const;
+
+/** 3 ways a flip brings in an item that was not there before (Flip.js); it takes any other name for the first. */
+export const FLIP_ENTRANCES = [
+  'fade',
+  'none',
+  'scale',
 ] as const;
 
 /** 39 functions a time_expression formula may call, each with its argument count (expr-to-ir.js FN1 = 1, FN2 = 2, COMPOSITE_ARITY, FNN). */

@@ -3615,7 +3615,7 @@ async function handleToolCallInner(
         if (passedAnimProps.length > 0) {
           return errorResult(ErrorCodes.INVALID_PROPERTIES,
             `Animation properties (${passedAnimProps.join(', ')}) cannot be set via pinepaper_modify_item — they will be silently ignored. ` +
-            `Use pinepaper_animate for loop animations (pulse, rotate, bounce, fade, wobble, slide) ` +
+            `Use pinepaper_animate for loop animations (pulse, rotate, bounce, fade, wobble, slideLeftRight) ` +
             `or pinepaper_keyframe_animate for timed/sequenced animations with precise control.`
           );
         }
@@ -6236,11 +6236,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           // A create_many item gets the checks a create gets, reported at its own path.
           const { ops, paths } = batchPreflightView(batchOperations as ReadonlyArray<Record<string, unknown>>);
           // A relation registered with register_custom_relation this session is a valid relationType, as in add_relation.
-          const violations = validateBatchVocabulary(ops, { relationType: CUSTOM_RELATION_NAMES });
+          // A word that all items of one create_many share is named once.
+          const named = new Set<string>(), opOf = (i: number) => paths[i]!.replace(/\.items\[\d+\]$/, '');
+          const violations = validateBatchVocabulary(ops, { relationType: CUSTOM_RELATION_NAMES })
+            .filter((v) => { const k = JSON.stringify([opOf(v.opIndex), v.field, v.hint.received]); return !named.has(k) && !!named.add(k); });
           if (violations.length > 0) {
+            const wrong = new Set(violations.map((v) => opOf(v.opIndex))).size;
             return errorResult(
               ErrorCodes.VALIDATION_ERROR,
-              `Batch preflight rejected ${violations.length} operation${violations.length > 1 ? 's' : ''} with unknown vocabulary value${violations.length > 1 ? 's' : ''}. Fix the offending fields and retry, or pass skipValidation: true to bypass.`,
+              `Batch preflight rejected ${wrong} operation${wrong > 1 ? 's' : ''} with unknown vocabulary value${violations.length > 1 ? 's' : ''}; nothing was run. Fix the offending fields and retry, or pass skipValidation: true to bypass.`,
               violations.map((v) => ({
                 path: `${paths[v.opIndex]}.${v.field}`,
                 opType: v.opType,

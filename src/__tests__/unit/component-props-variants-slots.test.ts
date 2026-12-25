@@ -48,7 +48,7 @@ describe('pinepaper_component P1 props, variants, slots & set_props parity', () 
     const setPropsCalls: unknown[] = [];
 
     const app = {
-      itemRegistry: new Map([['item_1', { item: { id: 1 } }]]),
+      itemRegistry: new Map<string, { item: object }>([['item_1', { item: { id: 1 } }], ['inst_1', { item: { data: { componentId: 'comp_1' } } }]]),
       defineComponent: (items: unknown[], opts: unknown) => {
         defineCalls.push({ items, opts });
         return { ok: true, id: 'comp_1', name: 'Card' };

@@ -154,6 +154,13 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
     const dg = new DesignGraph();
 
     const noCategory = (defs: Record<string, unknown>) => errorResult(ErrorCodes.INVALID_INPUT, `Nothing in category "${input.category}". Categories: ${[...new Set(Object.values(defs).map((d) => (d as { category?: string }).category).filter((c) => c && c !== 'abstract'))].join(', ')}.`);
+    const ofCategory = (defs: Record<string, unknown>) => Object.fromEntries(Object.entries(defs).filter(([, d]) => !input.category || (d as { category?: string }).category === input.category));
+    const uncategorised = (what: string) => (input.category ? { note: `${what} have no categories, so "${input.category}" was not used: these are all of them.` } : {});
+    // A type and a relation have two names each: the one an item is made with, and the one here ("circle" is pp:Circle).
+    const named = (name: string, keys: Record<string, unknown>, map: Readonly<Record<string, string>>) => Object.keys(keys).find((k) => k.toLowerCase() === name.toLowerCase()) ?? map[name] ?? map[name.toLowerCase()];
+    const nearest = (name: string, map: Readonly<Record<string, string>>) => { const near = suggestTypo(name.replace(/^pp:/i, ''), Object.keys(map)); return near ? ` The nearest is "${near}" (${map[near]}).` : ''; };
+    const typeOf = (name: string) => named(name, PP_VOCABULARY.types, ITEM_TYPE_MAP);
+    const noType = (name: string) => errorResult(ErrorCodes.INVALID_INPUT, `There is no item type "${name}".${nearest(name, ITEM_TYPE_MAP)} Types: ${Object.keys(ITEM_TYPE_MAP).join(', ')}.`);
     let result: unknown;
     switch (input.query) {
       case 'designs': {
@@ -179,25 +186,19 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         result = Object.fromEntries(filtered);
         break;
       }
-      case 'list_edges': {
-        const entries = Object.entries(PP_VOCABULARY.edges);
-        const filtered = input.category
-          ? entries.filter(([, def]) => (def as any).category === input.category)
-          : entries;
-        if (!filtered.length) return noCategory(PP_VOCABULARY.edges);
-        result = Object.fromEntries(filtered);
+      case 'list_edges':
+      case 'list_math_functions': {
+        const defs = input.query === 'list_edges' ? PP_VOCABULARY.edges : PP_VOCABULARY.mathFunctions, some = ofCategory(defs);
+        if (!Object.keys(some).length) return noCategory(defs);
+        result = some;
         break;
       }
       case 'list_generators': {
-        const entries = Object.entries(PP_VOCABULARY.generators);
-        const filtered = input.category
-          ? entries.filter(([, def]) => (def as any).category === input.category)
-          : entries;
-        const known = Object.fromEntries(filtered);
+        const known = ofCategory(PP_VOCABULARY.generators);
         // The vocabulary describes some; the studio knows which ones it can run. Both, when a studio is there to ask.
         const live = inStudio(options) ? replyResult(await executeOrGenerate(codeGenerator.generateListGenerators(), 'Generators the studio can run', options, 'pinepaper_query_ontology')) : {};
         const running = Array.isArray(live.generators) ? (live.generators as Array<{ name: string; category?: string; description?: string }>) : null;
-        if (!running && !filtered.length) return noCategory(PP_VOCABULARY.generators);
+        if (!running && !Object.keys(known).length) return noCategory(PP_VOCABULARY.generators);
         if (!running) { result = { ...known, partial: true, note: 'No studio answered, so this is the vocabulary\'s list. pinepaper_list_generators asks the studio.' }; break; }
         const wanted = input.category ? running.filter((g) => g.category === input.category || (PP_VOCABULARY.generators[g.name] as { category?: string } | undefined)?.category === input.category) : running;
         if (!wanted.length) return noCategory(Object.fromEntries(running.map((g) => [g.name, g])));
@@ -205,68 +206,44 @@ export const ontologyHandlers: Record<string, OntologyHandler> = {
         break;
       }
       case 'list_effects': {
-        result = [...ENGINE_EFFECT_TYPES];
+        result = input.category ? { effects: [...ENGINE_EFFECT_TYPES], ...uncategorised('effects') } : [...ENGINE_EFFECT_TYPES];
         break;
       }
       case 'list_patterns': {
-        result = PP_VOCABULARY.patterns;
+        result = { ...PP_VOCABULARY.patterns, ...uncategorised('patterns') };
         break;
       }
-      case 'list_math_functions': {
-        result = PP_VOCABULARY.mathFunctions;
-        break;
-      }
-      case 'type_hierarchy': {
-        if (!input.ppType) return errorResult(ErrorCodes.INVALID_INPUT, 'ppType is required for type_hierarchy');
-        result = dg.getTypeHierarchy(input.ppType);
-        break;
-      }
-      case 'type_children': {
-        if (!input.ppType) return errorResult(ErrorCodes.INVALID_INPUT, 'ppType is required for type_children');
-        result = dg.getTypeChildren(input.ppType);
-        break;
-      }
-      case 'type_properties': {
-        if (!input.ppType) return errorResult(ErrorCodes.INVALID_INPUT, 'ppType is required for type_properties');
-        result = dg.getPropertiesFor(input.ppType);
-        break;
-      }
+      case 'type_hierarchy':
+      case 'type_children':
+      case 'type_properties':
       case 'animatable_properties': {
-        if (!input.ppType) return errorResult(ErrorCodes.INVALID_INPUT, 'ppType is required for animatable_properties');
-        result = dg.getAnimatableProperties(input.ppType);
+        if (!input.ppType) return errorResult(ErrorCodes.INVALID_INPUT, `ppType is required for ${input.query}`);
+        const type = typeOf(input.ppType);
+        if (!type) return noType(input.ppType);
+        result = input.query === 'type_hierarchy' ? dg.getTypeHierarchy(type) : input.query === 'type_children' ? dg.getTypeChildren(type) : input.query === 'type_properties' ? dg.getPropertiesFor(type) : dg.getAnimatableProperties(type);
         break;
       }
       case 'is_subtype': {
         if (!input.typeA || !input.typeB) return errorResult(ErrorCodes.INVALID_INPUT, 'typeA and typeB are required for is_subtype');
-        result = { isSubtype: dg.isSubtypeOf(input.typeA, input.typeB) };
-        break;
-      }
-      case 'edge_info': {
-        const edgeName = input.relationName || input.ppType;
-        if (!edgeName) return errorResult(ErrorCodes.INVALID_INPUT, 'relationName or ppType is required for edge_info');
-        const ppEdge = PP_VOCABULARY.edges[edgeName] || PP_VOCABULARY.edges[RELATION_TYPE_MAP[edgeName] || ''];
-        result = ppEdge || { error: `Unknown edge: ${edgeName}` };
+        const a = typeOf(input.typeA), b = typeOf(input.typeB);
+        if (!a || !b) return noType(a ? input.typeB : input.typeA);
+        result = { isSubtype: dg.isSubtypeOf(a, b) };
         break;
       }
       case 'node_type': {
         if (!input.itemType) return errorResult(ErrorCodes.INVALID_INPUT, 'itemType is required for node_type');
-        const ppType = dg.getNodeType(input.itemType);
-        // The graph files what it does not know under groups, so that a scene is never refused; a question gets a plain answer.
-        if (ppType === 'pp:Group' && !/^(pp:)?group$/i.test(input.itemType) && ITEM_TYPE_MAP[input.itemType] !== 'pp:Group' && ITEM_TYPE_MAP[input.itemType.toLowerCase()] !== 'pp:Group') {
-          const near = suggestTypo(input.itemType, Object.keys(ITEM_TYPE_MAP));
-          return errorResult(ErrorCodes.INVALID_INPUT, `There is no item type "${input.itemType}".${near ? ` The nearest is "${near}" (${ITEM_TYPE_MAP[near]}).` : ''} Types: ${Object.keys(ITEM_TYPE_MAP).join(', ')}.`);
-        }
+        const ppType = typeOf(input.itemType);
+        if (!ppType) return noType(input.itemType);
         result = { ppType };
         break;
       }
-      case 'edge_type': {
-        if (!input.relationName) return errorResult(ErrorCodes.INVALID_INPUT, 'relationName is required for edge_type');
-        const ppEdge = dg.getEdgeType(input.relationName);
-        if (!ppEdge) {
-          const near = suggestTypo(input.relationName, Object.keys(RELATION_TYPE_MAP));
-          return errorResult(ErrorCodes.INVALID_INPUT, `There is no relation "${input.relationName}".${near ? ` The nearest is "${near}" (${RELATION_TYPE_MAP[near]}).` : ''} list_edges lists them.`);
-        }
-        result = { ppEdge };
+      case 'edge_type':
+      case 'edge_info': {
+        const name = input.relationName || (input.query === 'edge_info' ? input.ppType : undefined);
+        if (!name) return errorResult(ErrorCodes.INVALID_INPUT, input.query === 'edge_info' ? 'relationName or ppType is required for edge_info' : 'relationName is required for edge_type');
+        const ppEdge = named(name, PP_VOCABULARY.edges, RELATION_TYPE_MAP);
+        if (!ppEdge) return errorResult(ErrorCodes.INVALID_INPUT, `There is no relation "${name}".${nearest(name, RELATION_TYPE_MAP)} list_edges lists them.`);
+        result = input.query === 'edge_type' ? { ppEdge } : PP_VOCABULARY.edges[ppEdge];
         break;
       }
       default:

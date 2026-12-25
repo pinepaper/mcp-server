@@ -42,6 +42,8 @@
  * - PATTERN_KINDS. The kinds core/Patterns.js KINDS accepts. pinepaper_pattern
  *   hand-copied two of four (phase_wave, stagger) and refused ring and orbit,
  *   which the engine always had.
+ * - FLIP_ENTRANCES. The names core/Flip.js brings a new item in by. It draws
+ *   its default for any other one and says nothing.
  * - EXPRESSION_FUNCTIONS / EXPRESSION_CONSTANTS / EXPRESSION_REJECTED. The
  *   grammar of a time_expression formula (relations/expr-to-ir.js: FN1, FN2,
  *   COMPOSITE_ARITY, FNN, CONSTS, REJECT). An expression outside it parses to
@@ -103,6 +105,7 @@ const FILTER_REL = 'js/FilterSystem.js';
 const PROVENANCE_REL = 'js/core/Provenance.js';
 const STYLED_REL = 'js/core/StyledScene.js';
 const PATTERNS_REL = 'js/core/Patterns.js';
+const FLIP_REL = 'js/core/Flip.js';
 const EXPR_REL = 'js/relations/expr-to-ir.js';
 const RELATIONS_REL = 'js/RelationRegistry.js';
 const ANIM_REL = 'js/core/AnimationDriver.js';
@@ -402,6 +405,13 @@ function lineageKinds(src) {
   return kinds;
 }
 
+/** How a flip brings in an item that was not there before: its default, and every name entranceKeyframes compares with. */
+function flipEntrances(src) {
+  const first = /\benter:\s*'(\w+)'/.exec(src), others = [...src.matchAll(/\bo\.enter === '(\w+)'/g)].map((x) => x[1]);
+  if (!first || !others.length) throw new Error(`sync-engine-lists: the entrances were not found in ${FLIP_REL}`);
+  return [...new Set([first[1], ...others])];
+}
+
 function patternKinds(src) {
   const m = /const KINDS\s*=\s*Object\.freeze\(\[([^\]]*)\]\)/.exec(src);
   if (!m) throw new Error(`sync-engine-lists: KINDS not found in ${PATTERNS_REL}`);
@@ -622,6 +632,9 @@ async function generate() {
   const patternsSrc = readCommitted(PATTERNS_REL);
   if (!patternsSrc) throw new Error(`sync-engine-lists: cannot read ${PATTERNS_REL}`);
   const patterns = patternKinds(patternsSrc);
+  const flipSrc = readCommitted(FLIP_REL);
+  if (!flipSrc) throw new Error(`sync-engine-lists: cannot read ${FLIP_REL}`);
+  const entrances = flipEntrances(flipSrc);
   const exprSrc = readCommitted(EXPR_REL);
   if (!exprSrc) throw new Error(`sync-engine-lists: cannot read ${EXPR_REL}`);
   const expr = expressionGrammar(exprSrc);
@@ -680,6 +693,7 @@ async function generate() {
  *   ${PROVENANCE_REL}  sha256: ${digest(provSrc)}
  *   ${STYLED_REL}  sha256: ${digest(styledSrc)}
  *   ${PATTERNS_REL}  sha256: ${digest(patternsSrc)}
+ *   ${FLIP_REL}  sha256: ${digest(flipSrc)}
  *   ${EXPR_REL}  sha256: ${digest(exprSrc)}
  *   ${WIGGLE_REL}  sha256: ${digest(wiggleSrc)}
  *   ${RELATIONS_REL}  sha256: ${digest(relSrc)}
@@ -812,6 +826,11 @@ ${styled.map((x) => `  ${x.name}: ${JSON.stringify(x.info)},`).join('\n')}
 /** ${patterns.length} kinds: Patterns.js KINDS, what pinepaper_pattern can create. */
 export const PATTERN_KINDS = [
 ${list(patterns)}
+] as const;
+
+/** ${entrances.length} ways a flip brings in an item that was not there before (Flip.js); it takes any other name for the first. */
+export const FLIP_ENTRANCES = [
+${list(entrances)}
 ] as const;
 
 /** ${expr.functions.length} functions a time_expression formula may call, each with its argument count (expr-to-ir.js FN1 = 1, FN2 = 2, COMPOSITE_ARITY, FNN). */
