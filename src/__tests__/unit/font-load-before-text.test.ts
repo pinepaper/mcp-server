@@ -114,3 +114,51 @@ describe('font load accepts family', () => {
     }
   });
 });
+
+describe('the face, and not only the family', () => {
+  const faces = (opts: { has: string[] }) => {
+    const asked: string[] = [], sheets: string[] = [], measured: string[] = [];
+    const text = (content: string, fontFamily: string, fontWeight = 'normal') => {
+      let c = content;
+      return { fontFamily, fontWeight, get content() { return c; }, set content(v: string) { c = v; measured.push(v); } };
+    };
+    const document = {
+      fonts: { load: async (f: string) => { asked.push(f); return []; } },
+      createElement: () => ({ remove() {} }) as Record<string, unknown>,
+      head: { appendChild: (l: Record<string, any>) => { sheets.push(String(l.href)); setTimeout(() => (/wght@/.test(l.href) && !opts.has.includes('weights') ? l.onerror() : l.onload())); } },
+    };
+    const app = { checkFont: (f: string) => ({ available: opts.has.includes(f.split(',')[0]!.replace(/'/g, '')) }), ensureFontsLoaded: async () => ({ ok: true }) };
+    return { asked, sheets, measured, text, document, app };
+  };
+
+  it('a bold title loads the bold face before it is measured', async () => {
+    const s = studio({ loadable: true, availableAtStart: true });
+    const asked: string[] = [];
+    (s.document.fonts as unknown as Record<string, unknown>).load = async (f: string) => { asked.push(f); s.order.push('fonts.load'); };
+    await run(codeGenerator.generateModifyItem({ itemId: 'item_1', properties: { fontFamily: 'Fraunces', fontWeight: 'bold italic' } }), s);
+    expect(asked).toEqual(['italic 700 16px "Fraunces"']);
+    expect(s.order).toEqual(['fonts.load', 'check', 'modify']);
+  });
+
+  const open = (s: ReturnType<typeof faces>, texts: unknown[]) => {
+    const PointText = class {};
+    const paper = { PointText, view: { update() {} }, project: { getItems: () => texts } };
+    const app = { ...s.app, loadProjectDocument: () => ({ ok: true, counts: { items: texts.length }, warnings: [] }) };
+    const code = codeGenerator.generateLoadProject(false).trim();
+    return new Function('app', 'document', 'paper', 'window', `return eval(${JSON.stringify(code)})`)(app, s.document, paper, { __ppStage: { projectDoc: '{"kind":"pinepaper.project"}' } });
+  };
+  it('a file that is opened gets the faces its words are drawn in, and is measured again', async () => {
+    const s = faces({ has: ['Lilita One', 'Fraunces'] });
+    const r = await open(s, [s.text('Bakery Day', "'Lilita One', sans-serif"), s.text('Fresh', 'Fraunces', '700'), s.text('plain', 'sans-serif')]);
+    expect(s.asked).toEqual(['400 16px "Lilita One"', '700 16px "Fraunces"']);
+    expect(s.measured.filter((m) => !m.endsWith(' '))).toEqual(['Bakery Day', 'Fresh']);
+    expect(r.warnings).toEqual([]);
+  });
+  it('names a typeface that is nowhere to be had, once', async () => {
+    const s = faces({ has: [] });
+    const r = await open(s, [s.text('a', 'My Own'), s.text('b', 'My Own', 'bold')]);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain('"My Own" is not on this page');
+    expect(s.sheets.some((h) => h.endsWith('family=My+Own&display=swap'))).toBe(true);
+  });
+});

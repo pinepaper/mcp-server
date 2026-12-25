@@ -1541,7 +1541,7 @@ app.historyManager[app.historyManager.saveStateDebounced ? 'saveStateDebounced' 
     const body = open >= 0 && trimmed.endsWith('});') && open + 9 <= trimmed.length - 3
       ? `${trimmed.slice(0, open)}return { itemId${trimmed.slice(open + 9, -3)} };`
       : trimmed;
-    return `(async function() {${emitEnsureFont(properties.fontFamily as string)}\n${body}\n})();`;
+    return `(async function() {${emitEnsureFont(properties.fontFamily as string, properties.fontWeight)}\n${body}\n})();`;
   }
 
   return code.trim();
@@ -1602,6 +1602,49 @@ const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
 };
 
 
+/** A font weight as CSS writes it in a font shorthand, with its slant: 'bold italic' is 'italic 700'. */
+function cssWeight(weight: unknown): string {
+  const w = String(weight ?? '');
+  return `${/italic|oblique/i.test(w) ? 'italic ' : ''}${/[1-9]00/.exec(w)?.[0] ?? (/bold|heavy|black/i.test(w) ? '700' : '400')}`;
+}
+
+/**
+ * Page code: loads the faces these texts are drawn in and measures the texts again. Answers the families it could not get. A project
+ * opened in a new session, and the letters of the first title an effect took apart, were laid out in a stand-in face.
+ */
+const LOAD_FACES_JS = `async function(texts) {
+  const faces = new Map(), missing = [], D = typeof document !== 'undefined' ? document : null;
+  if (!D || !D.fonts || typeof D.fonts.load !== 'function') return missing;
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|-apple-system|ui-[a-z-]+)$/i;
+  texts.forEach(function(it) {
+    const family = String((it && it.fontFamily) || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+    if (!family || generic.test(family)) return;
+    const w = String(it.fontWeight || ''), css = (/italic|oblique/i.test(w) ? 'italic ' : '') + ((w.match(/[1-9]00/) || [])[0] || (/bold|heavy|black/i.test(w) ? '700' : '400'));
+    const key = css + '|' + family;
+    if (!faces.has(key)) faces.set(key, { family: family, css: css, full: String(it.fontFamily), text: '', items: [] });
+    const f = faces.get(key); f.items.push(it); if (f.text.length < 400) f.text += String(it.content || '');
+  });
+  const load = function(f) { return D.fonts.load(f.css + ' 16px ' + JSON.stringify(f.family), f.text || undefined).catch(() => []); };
+  const there = function(f) { const v = typeof app.checkFont === 'function' ? app.checkFont(f.full) : null; return !(v && v.available === false); };
+  const sheet = function(href) { return new Promise(function(res) {
+    const l = D.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = () => res(true); l.onerror = () => { l.remove(); res(false); }; setTimeout(() => res(false), 5000); D.head.appendChild(l);
+  }); };
+  let sheets = false;
+  for (const f of faces.values()) {
+    await load(f);
+    if (!there(f)) { if (!sheets && typeof app.ensureFontsLoaded === 'function') { sheets = true; try { await app.ensureFontsLoaded('all'); } catch (_) { /* asked again below */ } } await load(f); }
+    if (!there(f) && D.head) {
+      const base = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+'), weight = (f.css.match(/[1-9]00/) || ['400'])[0];
+      if (!(weight !== '400' && await sheet(base + ':wght@' + weight + '&display=swap'))) await sheet(base + '&display=swap');
+      await load(f);
+    }
+    if (!there(f)) { if (missing.indexOf(f.family) === -1) missing.push(f.family); continue; }
+    // Words are measured when they are written, not when their face arrives.
+    f.items.forEach(function(it) { try { const c = it.content; it.content = c + ' '; it.content = c; } catch (_) { /* as it was */ } });
+  }
+  return missing;
+}`;
+
 /**
  * Load a font family before text is drawn with it, and say if it still is not there.
  *
@@ -1617,15 +1660,19 @@ const MODIFY_DID_YOU_MEAN: Readonly<Record<string, string>> = {
  * then ask again. `__font` is set only when the first answer was "missing",
  * so an available font adds nothing to the result. Needs an async context.
  */
-export function emitEnsureFont(family: string): string {
+export function emitEnsureFont(family: string, weight?: unknown): string {
   const primary = family.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+  const face = cssWeight(weight), weightNumber = /[1-9]00/.exec(face)![0];
+  const loads = face === '400' ? `'16px ' + ${jsLiteral(jsLiteral(primary))}` : jsLiteral(`${face} 16px ${JSON.stringify(primary)}`);
   return `
-let __font = null;
+let __font = null;${face === '400' ? '' : `
+// The face the words are drawn in, not only the family: a bold title was measured in the regular one, and the bold came a moment later.
+try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}); } catch (_) { /* checked below */ }`}
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
   if (__v0 && __v0.available === false) {
     if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
-    try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load('16px ' + ${jsLiteral(jsLiteral(primary))}); } catch (_) { /* reported below */ }
+    try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${loads}); } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
     // Not in the studio's own sheets (Monoton, a common neon face, is not):
@@ -1634,15 +1681,19 @@ if (typeof app.checkFont === 'function') {
     if (!(__v1 && __v1.available === true) && typeof document !== 'undefined' && document.head) {
       __via = 'google-fonts';
       await new Promise(function(res) {
-        const id = 'pp-gf-' + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-');
+        const id = 'pp-gf-' + ${jsLiteral(primary)}.replace(/[^a-z0-9]+/gi, '-')${weightNumber === '400' ? '' : ` + '-${weightNumber}'`};
         if (document.getElementById(id)) return res();
+        const base = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(${jsLiteral(primary)}).replace(/%20/g, '+');
         const l = document.createElement('link');
         l.id = id; l.rel = 'stylesheet';
-        l.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(${jsLiteral(primary)}).replace(/%20/g, '+') + '&display=swap';
-        l.onload = res; l.onerror = res; setTimeout(res, 5000);
+        l.href = base + ${weightNumber === '400' ? "'&display=swap'" : `':wght@${weightNumber}&display=swap'`};
+        l.onload = res; l.onerror = ${weightNumber === '400' ? 'res' : `function() {
+          // A family that has no such weight is refused whole: take the one it has.
+          const plain = document.createElement('link'); plain.rel = 'stylesheet'; plain.href = base + '&display=swap'; plain.onload = res; plain.onerror = res; document.head.appendChild(plain);
+        }`}; setTimeout(res, 5000);
         document.head.appendChild(l);
       });
-      try { if (document.fonts) await document.fonts.load('16px ' + ${jsLiteral(jsLiteral(primary))}); } catch (_) { /* reported below */ }
+      try { if (document.fonts) await document.fonts.load(${loads}); } catch (_) { /* reported below */ }
       __v1 = app.checkFont(${jsLiteral(family)});
     }
     __font = (__v1 && __v1.available === true)
@@ -2562,7 +2613,7 @@ return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number'
   // through to an unconditional success. Async only when a font must load
   // before modifyItem re-measures the text.
   if (modFont) {
-    return `(async function() {${emitEnsureFont(properties.fontFamily as string)}\n${code.trim()}\n})();`;
+    return `(async function() {${emitEnsureFont(properties.fontFamily as string, properties.fontWeight)}\n${code.trim()}\n})();`;
   }
   return `(function() {\n${code.trim()}\n})();`;
 }
@@ -12634,7 +12685,7 @@ ${(() => {
   generateLoadProject(strict: boolean): string {
     return `
 // Load a project document, replacing the current scene
-(function() {
+(async function() {
   if (typeof app.loadProjectDocument !== 'function') { return { success: false, error: 'app.loadProjectDocument unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   ${SCENE_COUNTS_JS}
   const text = window.__ppStage && window.__ppStage.projectDoc;
@@ -12647,6 +12698,13 @@ ${(() => {
   if (r && r.ok !== false) { ${FORGET_KEPT_JS} }
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
+  // THE TYPEFACES OF THE WORDS. A file names them and does not hold them: a title in a web face opened in a plain one.
+  const __texts = typeof paper !== 'undefined' && paper.project && typeof paper.project.getItems === 'function' && paper.PointText ? paper.project.getItems({ class: paper.PointText }) : [];
+  if (__texts.length) {
+    const __gone = await (${LOAD_FACES_JS})(__texts);
+    if (__gone.length) __res.warnings = __res.warnings.concat(__gone.map((f) => 'the typeface ' + JSON.stringify(f) + ' is not on this page, so its words are drawn in a stand-in: load it again (pinepaper_font load, for a typeface of your own)'));
+    if (paper.view && typeof paper.view.update === 'function') paper.view.update();
+  }
   // CAPTION TRACKS COME BACK WITH THEIR LINES AND NOTHING DRAWING THEM: the studio looks for them one level too shallow.
   // An update that changes nothing binds the drawing again; on a studio that has done so it changes nothing.
   const __tracks = ${CAPTION_TRACKS_JS};
@@ -18723,6 +18781,9 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
       if (__it && __it.fillColor && !__it.fillColor.gradient && __page && __light(__it.fillColor) < 0.5 && __light(__page) > 0.6) { __opts.gradient = false; __kept = true; }
     } catch (_) { /* a page with no plain colour keeps the effect's own */ }
   }
+  // Each letter is set where the word's letters are measured, so the word's own face has to be here first.
+  const __word = app.getItemById && app.getItemById(${ITEM_REF_ID_JS}(${S(input.itemId)}));
+  if (__word && typeof __word.content === 'string') await (${LOAD_FACES_JS})([__word]);
   const r = await app.applyTextEffect(${S(input.itemId)}, ${S(input.effect)}, __opts);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'text effect failed' }; }
   // r.items are live Paper objects — NOT serializable, deliberately dropped.

@@ -15,6 +15,7 @@ function controller(main: unknown, after: Record<string, unknown>) {
     connect: async () => undefined,
     executeCode: async (code: string) => {
       if (code === EFFECT_BEFORE_JS) { calls.push('before'); return { success: true, result: { ok: true } }; }
+      if (code.includes('window.__ppKept')) return { success: true, result: null }; // the page remembers the call for a saved file (kept.ts)
       if (code.includes('__ppEffectBefore = null')) { calls.push('after'); return { success: true, result: { ok: true, checked: ['scene', 'items'], ...after } }; }
       calls.push('main');
       return { success: true, result: main };
