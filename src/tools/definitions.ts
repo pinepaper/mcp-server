@@ -6144,9 +6144,9 @@ ACTIONS:
     description: `Set, clear, or query the canvas background.
 
 ACTIONS:
-- set: Set background. Params: mode (color|pattern|generator), color, pattern, generator, generatorParams
+- set: a page colour (color), a field of shapes (pattern: dots, squares, triangles, hexagons, stars, diamonds) or a drawing (generator: a generator's name, with generatorParams). Give color beside a pattern or a drawing for the page behind it; a page colour set before is kept.
 - clear: Remove background entirely
-- get: Get current background settings`,
+- get: the colour, and the drawing on it`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -6158,12 +6158,12 @@ ACTIONS:
         mode: {
           type: 'string',
           enum: ['color', 'pattern', 'generator'],
-          description: 'Background type (for set)',
+          description: 'For set: taken from what is given when left out',
         },
-        color: { type: 'string', description: 'Hex color (for color mode)' },
-        pattern: { type: 'string', description: 'Pattern name (for pattern mode)' },
-        generator: { type: 'string', description: 'Generator name (for generator mode)' },
-        generatorParams: { type: 'object', description: 'Generator parameters' },
+        color: { type: 'string', description: 'Page colour, alone or behind a pattern or drawing' },
+        pattern: { type: 'string', description: 'dots | squares | triangles | hexagons | stars | diamonds' },
+        generator: { type: 'string', description: 'A generator name' },
+        generatorParams: { type: 'object', description: 'Settings of the drawing; for a pattern those of drawGrid (color1, color2, size, gap, colorMode, rows, cols)' },
       },
       required: ['action'],
     },
@@ -7894,32 +7894,32 @@ GENERATORS (highlights; all ${GeneratorNameSchema.options.length} are in the gen
 
 Classic:
 - drawSunburst: Radial rays from center (rayCount, colors, bgColor, opacity, rayGap, gradientRays)
-- drawSunsetScene: Animated sunset with clouds (sunColor, skyColors, cloudCount, skyOpacity, starCount, starColor, reflectionEnabled, reflectionOpacity)
-- drawGrid: Lines/dots/squares (gridType, spacing, lineColor, opacity, gap, randomRotation, colorMode: checkerboard|gradient|random|rows|columns, strokeColor, strokeWidth)
-- drawStackedCircles: Overlapping circles (count, colors, distribution: random|poisson|golden, opacityMin, opacityMax, blendMode, strokeWidth, strokeColor, sizeGradient, animationType: pulse|float|none)
+- drawSunsetScene: Animated sunset with clouds (skyColors, sunCoreColor, sunGlowColor, cloudCount, skyOpacity, starCount, starColor, reflectionEnabled, reflectionOpacity)
+- drawGrid: A field of shapes in rows and columns (shape: circle|square|diamond|triangle|star|hexagon, rows, cols, color1, color2, size: 0.1-1 of a cell, gap, randomRotation, colorMode: checkerboard|gradient|random|rows|columns, strokeColor, strokeWidth, opacity). A grid of LINES is pinepaper_create_grid.
+- drawStackedCircles: Overlapping circles (circleCount, minRadius, maxRadius, colors, distribution: random|poisson|golden, opacityMin, opacityMax, blendMode, strokeWidth, strokeColor, sizeGradient, animation: pulse|float|none)
 - drawCircuit: Tech circuit board (lineColor, nodeColor, density, traceOpacity, nodeOpacity, diagonalPaths, chipDensity: auto|none|low|medium|high)
 - drawWaves: Layered wave pattern (waveCount, colors, amplitude, frequency, opacity, fill, fillOpacity, amplitudeVariation, blendMode)
-- drawPattern: Geometric shapes in orbit (patternType, size, color, opacity, blendMode, layers: 1-5, layerScaleDecay)
+- drawPattern: Shapes on a ring (baseShape: circle|square|triangle|hexagon|star|pentagon, repetitions, colors, shapeSize, orbitRadius, opacity, blendMode, layers: 1-5, layerScaleDecay)
 
 New — Effects:
-- drawBokeh: Soft-focus circles (count, colors, minRadius, maxRadius, shadowBlur, distribution: random|poisson, driftAnimation)
+- drawBokeh: Soft-focus circles (circleCount, colors, minSize, maxSize, blurAmount, spread, blendMode, animated)
 
 New — Organic:
-- drawGradientMesh: Radial gradient blobs with screen blending (colors, blobCount, blendMode, drift)
-- drawFluidFlow: Sinusoidal stream paths with depth (streamCount, colors, depthLayers, speed)
-- drawOrganicFlow: Aurora/silk layers with fill-to-bottom (layerCount, colors, blendMode, fillToBottom)
+- drawGradientMesh: Radial gradient blobs with screen blending (colors, blobCount, minSize, maxSize, blurRadius, blendMode, animated)
+- drawFluidFlow: Sinusoidal stream paths (streamCount, colors, flowSpeed, turbulence, streamWidth, direction: horizontal|vertical|diagonal)
+- drawOrganicFlow: Aurora/silk layers (layerCount, colors, amplitude, speed, blendMode, fillEnabled)
 
 New — Geometric:
-- drawGeometricAbstract: Mixed translucent shapes (colors, shapeCount, blendMode, rotation)
+- drawGeometricAbstract: Mixed translucent shapes (shapeCount, shapeTypes: mixed|triangles|rectangles|circles|hexagons, colors, minSize, maxSize, blendMode, rotationRange)
 
 New — Particles:
 - drawWindField: Directional wind particles with noise turbulence (particleCount, colors, windDirection (degrees), windSpeed, turbulence, trailLength, trailWidth, opacity, bgColor; direction / speed are accepted for windDirection / windSpeed)
 
 New — Textures:
-- drawNoiseTexture: Perlin/grain/stipple noise (noiseType: perlin|grain|stipple, colors, scale, density, animated)
+- drawNoiseTexture: Perlin/grain/stipple noise (noiseType: perlin|grain|stipple, color, scale, density, intensity, animated)
 
 New — Tech:
-- drawGlobeWireframe: Vercel-style wireframe globe (bgColor, wireColor, glowColor, highlightColor, meridianCount, latitudeCount, globeRadius, nodeCount, nodeSize, animationEnabled, animationSpeed, strokeWidth, gridOpacity)
+- drawGlobeWireframe: A wireframe globe (bgColor, globeColor, lineColor, nodeColor, lineWidth, lineOpacity, meridianCount, latitudeCount, globeRadius, nodeCount, nodeSize, animated, pulseSpeed)
 
 PineMath — Math/Science:
 - drawFunctionPlot: Plot y=f(x) (expression, xMin, xMax, yMin, yMax, color, lineWidth, showAxes, showGrid, steps, animate: none|scroll-right|scroll-left|oscillate|bounce|wipe|custom)
@@ -7947,8 +7947,8 @@ OKLCH seeded backgrounds (palette + seed → reproducible):
 - drawScatter: scattered field of small shapes (circles/triangles/squares), palette-colored.
 - draw3DParametricCurve: plot a 3D curve (x(t),y(t),z(t)) projected to canvas. Try Helix: sin(t),cos(t),t/4.
 
-COMMON PARAMS (all generators):
-- bgColor: Background color ("none"/"transparent" for no background)
+COMMON PARAMS (the settings of any one: pinepaper_list_generators { generatorName }; a name it does not have is said in the reply):
+- bgColor: the drawing's own sheet, on most of them. On a page whose colour was set it is left out unless given ("none"/"transparent" for no background)
 - interactive: Make generated items selectable/draggable (default false)
 - clipToCanvas: Clip output to canvas bounds (default true, set false for overflow)`,
     inputSchema: {
@@ -7994,15 +7994,17 @@ COMMON PARAMS (all generators):
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `[Utility] Get a list of all available background generators with their parameters.
+    description: `[Utility] The background generators this studio has: a line about each, by group. With generatorName, the settings of one: what each takes and what it is when left out. With category, those of a whole group.
 
 USE WHEN:
 - User asks "what backgrounds are available?"
-- Need to show generator options
-- Discovering generator capabilities`,
+- Before pinepaper_execute_generator with params: the names and values it takes`,
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        generatorName: { type: 'string', description: 'One generator, with its settings (for example drawGrid)' },
+        category: { type: 'string', description: 'One group, with the settings of each (a group name from the list)' },
+      },
     },
   },
 

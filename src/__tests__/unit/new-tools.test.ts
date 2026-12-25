@@ -459,9 +459,9 @@ describe('Background code generation', () => {
     expect(code).toContain('#0f172a');
   });
 
-  it('set pattern calls app.setBackgroundPattern', () => {
+  it('a pattern is a field of its shape over the page', () => {
     const code = codeGenerator.generateBackground({ action: 'set', mode: 'pattern', pattern: 'dots' });
-    expect(code).toContain('app.setBackgroundPattern');
+    expect(code).toContain('app.executeGenerator("drawGrid"');
   });
 
   it('set generator is async and calls executeGenerator', () => {
