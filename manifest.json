@@ -315,7 +315,7 @@
     },
     {
       "name": "pinepaper_pro_studio",
-      "description": "Craft engine and technical pieces. action: audit_craft|enrich_craft (score / fill the scene's craft decisions) | kinematics_chart {chart:{type}} | pde_panel | handwriting {text}. Drawn pieces return an itemId."
+      "description": "Technical pieces. action: kinematics_chart {chart:{type}} | pde_panel | handwriting {text}. Drawn pieces return an itemId."
     },
     {
       "name": "pinepaper_world3d",

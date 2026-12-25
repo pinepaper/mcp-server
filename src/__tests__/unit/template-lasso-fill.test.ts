@@ -489,7 +489,7 @@ describe('a pathData path keeps its coordinates without a position', () => {
 
   it('a shape without its own coordinates still gets the default', () => {
     const code = codeGenerator.generateCreateItem({ itemType: 'circle', properties: { radius: 5 } } as never);
-    expect(code).toContain('"x": 400');
+    expect(code).toContain('"x": (app.canvasSize && app.canvasSize.width > 0 ? app.canvasSize.width / 2 : 400)');
   });
 });
 
@@ -603,7 +603,7 @@ describe('through the HANDLER: mesh colour and gif loop survive the schema', () 
   it('world3d extrude_path mesh.color reaches the diffuse uniform', async () => {
     const { handleToolCall } = await import('../../tools/handlers.js');
     const out = JSON.stringify(await handleToolCall('pinepaper_world3d', { action: 'extrude_path', pathId: 'item_1', mesh: { depth: 10, color: '#f97316' } }, { executionMode: 'code' } as never));
-    expect(out).toContain('\\"diffuse\\":[0.9764705882352941,0.45098039215686275,0.08627450980392157]');
+    expect(out).toContain('\\"diffuse\\":[0.9473,0.1714,0.008]');
   });
 
   it('agent_export gif loop is in the base settings every route builds from', async () => {

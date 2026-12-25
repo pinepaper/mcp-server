@@ -235,12 +235,38 @@ const AT_SECONDS_JS = `(() => {
 })`;
 
 /** Whether the page is light, as page code (an expression). A page with no colour of its own is white. */
-const PAGE_IS_LIGHT_JS = `(() => {
+export const PAGE_IS_LIGHT_JS = `(() => {
   try {
     const c = new paper.Color((typeof app.exportPageColor === 'function' && app.exportPageColor()) || '#ffffff');
     return c.alpha < .5 || .2126 * c.red + .7152 * c.green + .0722 * c.blue > .5;
   } catch (e) { return true; }
 })()`;
+
+/** The middle of the page along one side, as page code (an expression). */
+const middleJs = (side: 'width' | 'height'): string => `(app.canvasSize && app.canvasSize.${side} > 0 ? app.canvasSize.${side} / 2 : ${side === 'width' ? 400 : 300})`;
+/** One of a place's two numbers as page code: itself, or the middle of the page where none was given. */
+const atJs = (n: number): string => (n === MIDDLE.x ? middleJs('width') : n === MIDDLE.y ? middleJs('height') : String(n));
+
+/**
+ * create_item's code for a thing without a place: wherever a number that stands for the middle (MIDDLE) was written, also
+ * with an offset, the middle is worked out on the page. Only for such a thing: no other code is searched.
+ */
+export function inTheMiddle(code: string): string {
+  return code.replace(/\b\d+\.\d{9,}\b/g, (n) => {
+    const v = Number(n), whole = Math.round(v * 2) / 2, tail = v - whole;
+    const x = tail === MIDDLE.x - 400;
+    if (!x && tail !== MIDDLE.y - 300) return n;
+    const off = whole - (x ? 400 : 300);
+    return middleJs(x ? 'width' : 'height') + (off ? ` + ${off}` : '');
+  });
+}
+
+const standsIn = (p: { x: number; y: number }): boolean => p.x === MIDDLE.x || p.y === MIDDLE.y;
+const isMiddle = (p: { x: number; y: number }): boolean => p.x === MIDDLE.x && p.y === MIDDLE.y;
+
+/** For a piece drawn from many worked-out numbers: page code that moves it from 400, 300 to the middle, when no place was given. */
+const toTheMiddleJs = (item: string, position: { x: number; y: number }): string => !isMiddle(position) ? '' : `
+if (app.canvasSize && app.canvasSize.width > 0) ${item}.translate(new paper.Point(app.canvasSize.width / 2 - 400, app.canvasSize.height / 2 - 300));`;
 
 /**
  * Page code `(item, colours) => colour | null`: the first of the colours that can be read where the item stands, or null when what is
@@ -273,6 +299,184 @@ const READABLE_INK_JS = `(function(it, colours) {
   }
   return best;
 })`;
+
+/**
+ * A hat, arrow or bar is set as high as a capital letter with a line of air above it, so it floats over a small letter.
+ * Each is lowered to just above the ink below it; one that sits right already stays. Page code: a function of the
+ * equation's item.
+ */
+const SEAT_ACCENTS_JS = `(function(item) {
+  const toks = item && item.data && item.data.texTokens;
+  if (!Array.isArray(toks) || !item.children || toks.length !== item.children.length) return;
+  const g = document.createElement('canvas').getContext('2d');
+  const ink = function(c) {
+    g.font = (c.fontStyle === 'italic' ? 'italic ' : '') + (/bold/.test(String(c.fontWeight)) ? 'bold ' : '') + c.fontSize + 'px ' + c.fontFamily;
+    const m = g.measureText(c.content);
+    return { top: -m.actualBoundingBoxAscent, bottom: m.actualBoundingBoxDescent };
+  };
+  const at = item.position.clone();
+  let moved = false;
+  toks.forEach(function(t, i) {
+    if (t.kind !== 'text' || !/_mark$/.test(t.texKey || '')) return;
+    const mark = item.children[i], mid = t.x + t.width / 2;
+    let top = null;
+    toks.slice(0, i).forEach(function(b, j) {
+      if (b.y <= t.y || b.y - t.y > 2 * t.fontSize || b.x > mid || b.x + b.width < mid) return;
+      const y = b.y + (b.kind === 'text' ? ink(item.children[j]).top : 0);
+      if (top === null || y < top) top = y;
+    });
+    if (top === null) return;
+    const down = top - (t.y + ink(mark).bottom) - t.fontSize * .1;
+    if (down < t.fontSize * .08) return;
+    mark.translate(new paper.Point(0, down));
+    t.y += down;
+    moved = true;
+  });
+  if (moved) item.position = at;
+})`;
+
+/** The options each kind of pattern reads. */
+const PATTERN_READS: Record<PathOpInput['kind'], string[]> = {
+  concentric: ['count', 'step', 'fade'],
+  radial: ['count', 'radius', 'angle', 'phase', 'rotateItems'],
+  grid: ['count', 'rows', 'cols', 'gapX', 'gapY'],
+  extrude: ['count', 'depth', 'step', 'angle', 'shade', 'shadeStrength'],
+};
+
+/**
+ * A pattern as the tool describes it, in the studio's own units: it takes the phase in radians, an extrude's depth per copy
+ * and a ring's step as a ratio, and always spreads a radial pattern over the full circle. `after` is page code that puts
+ * right what no option says.
+ */
+function patternOptions(kind: PathOpInput['kind'], given: NonNullable<PathOpInput['pattern']>): { options: Record<string, unknown>; after: string } {
+  const { angle, phase, step, depth, ...rest } = given;
+  const options: Record<string, unknown> = { ...rest };
+  let after = '';
+  if (kind === 'radial') {
+    if (phase !== undefined) options.phase = (phase * Math.PI) / 180;
+    if (angle !== undefined && Math.abs(angle) < 360) after = `
+  // Part of a circle: each copy goes from its place on the full ring to its place on the arc, both ends included.
+  (function() {
+    const all = r.item && r.item.children ? r.item.children : [], src = all.filter(function(c) { return c.data && !c.data.patternIndex; })[0];
+    const copies = all.filter(function(c) { return c !== src; });
+    if (!src || copies.length < 2) return;
+    copies.forEach(function(c, i) {
+      const by = i / (copies.length - 1) * ${angle} - i / copies.length * 360;
+      if (${given.rotateItems !== false}) c.rotate(by, src.position); else c.position = c.position.rotate(by, src.position);
+    });
+  })();`;
+  } else if (kind === 'extrude') {
+    const count = Math.max(2, Math.min(200, Math.round(given.count ?? 6)));
+    if (depth !== undefined) options.depth = depth / count;
+    else if (step !== undefined) options.depth = step;
+    if (angle !== undefined) options.angle = angle;
+    if (options.shade === undefined) options.shade = true;
+  } else if (kind === 'concentric' && step !== undefined) {
+    // Above 3 the step can only be a distance: as a ratio the third ring would be off the page.
+    if (Math.abs(step) <= 3) options.step = step;
+    else after = `
+  (function() {
+    const all = r.item && r.item.children ? r.item.children : [], src = all.filter(function(c) { return c.data && !c.data.patternIndex; })[0];
+    const half = src ? Math.max(src.bounds.width, src.bounds.height) / 2 : 0;
+    if (!half) return;
+    all.filter(function(c) { return c !== src; }).sort(function(a, b) { return a.bounds.width - b.bounds.width; }).forEach(function(c, i) {
+      c.scale((half + ${step} * (i + 1)) / (Math.max(c.bounds.width, c.bounds.height) / 2), src.position);
+    });
+  })();`;
+  }
+  const unread = Object.keys(given).filter((k) => !PATTERN_READS[kind].includes(k));
+  if (unread.length) after += `
+  out.warning = ${jsLiteral(`a ${kind} pattern does not read ${unread.join(', ')}, so ${unread.length > 1 ? 'they' : 'it'} changed nothing. It reads ${PATTERN_READS[kind].join(', ')}.`)};`;
+  return { options, after };
+}
+
+/**
+ * Line widths and dashes in an SVG are in the units of the drawing, and the studio enlarges only the outlines: an icon on a
+ * 24-unit sheet shown 240 px wide had lines ten times too thin. `mark` gives every shape that is enlarged a name before the
+ * import, `widen` finds it by that name afterwards; a studio that enlarges the lines itself is noticed by the
+ * first one whose own width is written on it.
+ */
+const SVG_LINES_JS = `const lines = (() => {
+  const found = {}, own = {};
+  // Only scale and matrix enlarge; moving, turning and slanting keep the size.
+  const scaleOf = function(t) {
+    let k = 1;
+    (t || '').replace(/(scale|matrix)\\s*\\(([^)]*)\\)/g, function(_, kind, list) {
+      const n = list.trim().split(/[\\s,]+/).map(Number);
+      k *= Math.sqrt(Math.abs(kind === 'scale' ? n[0] * (n.length > 1 ? n[1] : n[0]) : n[0] * n[3] - n[1] * n[2]));
+      return '';
+    });
+    return k;
+  };
+  return {
+    mark: function(svg) {
+      // Without its namespace a drawing's own style sheet is not read, and what it colours came in as nothing.
+      const at = svg.search(/<svg\\b/i);
+      if (at >= 0 && !/\\sxmlns\\s*=/.test(svg.slice(at, svg.indexOf('>', at)))) svg = svg.slice(0, at + 4) + ' xmlns="http://www.w3.org/2000/svg"' + svg.slice(at + 4);
+      try {
+        const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'), root = doc.documentElement;
+        if (doc.querySelector('parsererror') || !/^svg$/i.test(root.tagName)) return svg;
+        const box = (root.getAttribute('viewBox') || '').trim().split(/[\\s,]+/).map(Number);
+        const w = parseFloat(root.getAttribute('width')), h = parseFloat(root.getAttribute('height'));
+        const sheet = box.length === 4 && box[2] > 0 && box[3] > 0 && w > 0 && h > 0 ? Math.min(w / box[2], h / box[3]) : 1;
+        let n = 0;
+        doc.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse').forEach(function(el) {
+          if (/non-scaling-stroke/.test((el.getAttribute('vector-effect') || '') + (el.getAttribute('style') || ''))) return;
+          let k = sheet, width = null;
+          for (let e = el; e && e !== root.parentNode; e = e.parentNode) {
+            if (e !== root && e.getAttribute) k *= scaleOf(e.getAttribute('transform'));
+            if (width === null && e.getAttribute) { const st = /(?:^|;)\\s*stroke-width\\s*:\\s*([\\d.]+)/.exec(e.getAttribute('style') || ''); width = st ? parseFloat(st[1]) : e.hasAttribute('stroke-width') ? parseFloat(e.getAttribute('stroke-width')) : null; }
+          }
+          if (!(k > 0) || Math.abs(k - 1) < .001) return;
+          const id = el.getAttribute('id') || '__line' + (++n);
+          if (found[id]) return;
+          if (!el.getAttribute('id')) { el.setAttribute('id', id); own[id] = 1; }
+          found[id] = { k: k, width: width };
+        });
+        return Object.keys(found).length ? new XMLSerializer().serializeToString(doc) : svg;
+      } catch (e) { return svg; }
+    },
+    widen: function(item) {
+      let already = null;
+      (function walk(it) {
+        const f = it.name && found[it.name];
+        if (f && (it.className === 'Path' || it.className === 'CompoundPath')) {
+          if (it.strokeColor && it.strokeWidth) {
+            if (already === null && f.width) already = Math.abs(it.strokeWidth - f.width * f.k) < Math.abs(it.strokeWidth - f.width);
+            if (!already) {
+              if (it.dashArray && it.dashArray.length) { it.dashArray = it.dashArray.map(function(d) { return d * f.k; }); it.dashOffset = (it.dashOffset || 0) * f.k; }
+              it.strokeWidth *= f.k;
+            }
+          }
+          if (own[it.name]) it.name = null;
+        } else (it.children || []).slice().forEach(walk);
+      })(item);
+      if (item.data && typeof item.data.svgSource === 'string') item.data.svgSource = item.data.svgSource.replace(/ id="__line\\d+"/g, '');
+    },
+  };
+})();`;
+
+/** Page code: refuses when a ValueTracker is named that nobody made. The studio answers 0 for one, which reads as a value. */
+const noTrackerJs = (names: string[]): string => `const __made = app._mathRuntime && app._mathRuntime.trackers && app._mathRuntime.trackers.trackers;
+  const __gone = !app._mathRuntime ? (typeof app._loadLatexMath === 'function' ? ${jsLiteral(names)} : []) : __made && typeof __made.has === 'function' ? ${jsLiteral(names)}.filter(function(n) { return !__made.has(n); }) : [];
+  if (__gone.length) return { success: false, error: 'no tracker is called ' + __gone.map(function(n) { return JSON.stringify(n); }).join(' or ') + '. '
+    + (__made && __made.size ? 'There ' + (__made.size === 1 ? 'is ' : 'are ') + Array.from(__made.keys()).map(function(n) { return JSON.stringify(n); }).join(', ') + '.' : 'Make it first with action create_tracker.') };`;
+
+/** Page code: `await app.createEquation(…)` with its accents seated, as one undo step. */
+const createEquationJs = (latex: string, opts: Record<string, unknown>): string => {
+  const { x, y, ...rest } = opts as { x: number; y: number };
+  const optsJs = `Object.assign(${jsLiteral(rest)}, { x: ${atJs(x)}, y: ${atJs(y)} })`;
+  return `await (async () => {
+    const h = app.historyManager, one = h && h.beginBatch && h.endBatch;
+    if (one) h.beginBatch();
+    try {
+      const made = await app.createEquation(${jsLiteral(latex)}, ${optsJs});
+      const it = typeof made === 'string' ? (typeof app.getItemById === 'function' ? app.getItemById(made) : null) : made;
+      try { ${SEAT_ACCENTS_JS}(it); } catch (e) { /* the marks stay where the studio put them */ }
+      return made;
+    } finally { if (one) h.endBatch(true); }
+  })()`;
+};
 
 /**
  * The studio's own check held against what this server's tools take, as page code. The lists in that check are older than the studio:
@@ -832,8 +1036,10 @@ import {
   ExplainerPropInput,
   AutoDirectCaptionsInput,
   ExportSvgInput,
+  MIDDLE,
 } from './schemas.js';
 import { OntologyCompiler } from '../ontology/ontology-compiler.js';
+import { withBags } from '../ontology/plain-nodes.js';
 import { z } from '../utils/zod.js';
 
 // =============================================================================
@@ -1350,7 +1556,7 @@ function generateCreateItemCode(
   if (typeof app.createEquation !== 'function') {
     return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
-  const __eqRes = await app.createEquation(${jsLiteral(latex)}, ${jsLiteral(eqOpts, 2)});
+  const __eqRes = ${createEquationJs(latex, eqOpts)};
   const __eqId = typeof __eqRes === 'string' ? __eqRes : (__eqRes && __eqRes.data && __eqRes.data.registryId);
   return __eqId
     ? { itemId: __eqId, type: 'equation',${typeof eqOpts.name === 'string' ? ` name: ${jsLiteral(eqOpts.name)},` : ''} latex: ${jsLiteral(latex)}, position: { x: ${position.x}, y: ${position.y} } }
@@ -6402,6 +6608,38 @@ function relationEasingCheckJs(relationType: string, params: Record<string, unkn
  * outline is the same at every one the reply says so. An easing on the first key is said too: a mask reads the
  * easing of the key a move ARRIVES at.
  */
+/**
+ * A rounded mask keyed by x, y, width and height. The studio moves its first four points only, and an outline with round
+ * corners has eight, so it came out torn. Here each such key becomes the whole outline, corners included; the studio holds
+ * an outline until the next key, so the way between two keys is written out. Page code: a function of the item, the mask's
+ * shape and its keys, that answers the keys to use.
+ */
+const ROUNDED_MASK_KEYS_JS = `(function(item, type, keys) {
+  const SIDES = ['x', 'y', 'width', 'height'], ms = app.maskingSystem;
+  if (type !== 'rounded' || !Array.isArray(keys) || !keys.some(function(k) { return SIDES.some(function(s) { return typeof (k.properties || {})[s] === 'number'; }); })) return keys;
+  if (typeof ms._interpolateMaskState !== 'function') throw new Error("this studio cannot move a rounded mask by x, y, width and height: key its scale, or use maskType 'rectangle'");
+  const b = item.bounds, r = function(v) { return Math.round(v * 100) / 100; };
+  const list = keys.slice().sort(function(p, q) { return p.time - q.time; });
+  const outline = function(t) {
+    const s = ms._interpolateMaskState(list, t, 'linear') || {}, n = function(k) { return typeof s[k] === 'number' ? s[k] : b[k]; };
+    const w = Math.max(1, n('width')), h = Math.max(1, n('height'));
+    const path = new paper.Path.Rectangle({ rectangle: [n('x'), n('y'), w, h], radius: Math.min(w, h) * .15, insert: false });
+    if (typeof s.rotation === 'number') path.rotate(s.rotation);
+    return { time: t, properties: { pathSegments: path.segments.map(function(g) { return { point: [r(g.point.x), r(g.point.y)], handleIn: [r(g.handleIn.x), r(g.handleIn.y)], handleOut: [r(g.handleOut.x), r(g.handleOut.y)] }; }) } };
+  };
+  const out = [];
+  list.forEach(function(k, i) {
+    if (i) {
+      const from = list[i - 1].time, long = k.time - from;
+      const still = JSON.stringify(outline(from).properties) === JSON.stringify(outline(k.time).properties);
+      const steps = still ? 1 : Math.min(300, Math.ceil(long * (long > 2 ? 30 : 60)));
+      for (let j = 1; j < steps; j++) out.push(outline(from + long * j / steps));
+    }
+    out.push(outline(k.time));
+  });
+  return out;
+})`;
+
 function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?: object; easing?: unknown }>): string {
   const sorted = [...keyframes].sort((a, b) => a.time - b.time);
   const times = sorted.map((k) => k.time);
@@ -6411,7 +6649,7 @@ function maskKeyWarningsJs(keyframes: ReadonlyArray<{ time: number; properties?:
   const firstEase = typeof fe === 'string' && fe !== 'linear'
     ? `easing ${JSON.stringify(fe)} is on the first mask keyframe, where it has no effect: a mask keyframe's easing shapes the move ARRIVING at it. Put it on the keyframe the mask moves to.`
     : null;
-  const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
+  const still = `The mask's outline is the same at every keyframe on this studio, so nothing will animate. Keys given: ${given.join(', ') || 'none'}. A rectangle or rounded mask moves when its keys give x, y, width and height together (canvas coordinates; x / y the top-left corner), a circle takes radius, and the other shapes take scale.`;
   const keyed = given;
   const spin = 'On this studio a keyed mask rotation is added again on every frame drawn, so the mask keeps turning instead of reaching the keyed angle (drawing one time twice turned it twice). Leave rotation out of the mask keys here; to turn a masked picture, rotate the item.';
   return `    const __mw = ${jsLiteral(firstEase ? [firstEase] : [])};
@@ -6482,9 +6720,10 @@ function generateBatchCreateCode(items: BatchCreateItem[]): string {
     const { x, y, position, ...props } = (it.params || {}) as Record<string, unknown>;
     const p = Array.isArray(position) ? { x: Number(position[0]), y: Number(position[1]) }
       : (position && typeof position === 'object') ? { x: Number((position as { x: unknown }).x), y: Number((position as { y: unknown }).y) }
-        : { x: typeof x === 'number' ? x : 400, y: typeof y === 'number' ? y : 300 };
+        : { x: typeof x === 'number' ? x : MIDDLE.x, y: typeof y === 'number' ? y : MIDDLE.y };
     const given = position !== undefined || typeof x === 'number' || typeof y === 'number';
-    const body = createItemBody(generateCreateItemCode(it.type as ItemType, p, props, undefined, given));
+    const made = createItemBody(generateCreateItemCode(it.type as ItemType, p, props, undefined, given));
+    const body = standsIn(p) ? inTheMiddle(made) : made;
     return `
   try {
     const r${i} = await (async function() {
@@ -6830,6 +7069,24 @@ function world3dHexColor(spec: Record<string, unknown> | undefined): Record<stri
   return out;
 }
 
+/**
+ * The colours of a mesh. A mesh is lit in linear light and turned into screen colours at the end, so a hex sent as it is
+ * came out pale (red as pink). A box of add_object, a light and the world's own colours are not, and
+ * keep world3dColor; a cloth does this itself.
+ */
+export function world3dMeshColors<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((v) => world3dMeshColors(v)) as unknown as T;
+  if (!value || typeof value !== 'object') return value;
+  const linear = (c: number) => Math.round((c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * 1e4) / 1e4;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    // A hex, or a triple in 0..255, is a screen colour; a triple in 0..1 is light already.
+    const screen = /^(color|diffuse|emissive|sheenColor)$/.test(k) && (typeof v === 'string' || (Array.isArray(v) && v.length === 3 && v.some((n) => typeof n === 'number' && n > 1)));
+    out[k] = screen ? (world3dColor(v) as number[]).map(linear) : world3dMeshColors(v);
+  }
+  return out as unknown as T;
+}
+
 /** Recursively convert every `color` field in a world3d payload. */
 function world3dColors<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => world3dColors(v)) as unknown as T;
@@ -6962,13 +7219,14 @@ export class PinePaperCodeGenerator {
     const setters = takeItemSetters(properties, { screenSpace: validated.screenSpace, stepTiming: validated.stepTiming, counter: validated.counter });
     const brandProps = { ...properties };
     delete properties.noBrand;
-    return withItemSetters(withBrandDefaults(generateCreateItemCode(
+    const code = withItemSetters(withBrandDefaults(generateCreateItemCode(
       validated.itemType,
       validated.position,
       properties,
       validated.data,
       positionGiven,
     ), validated.itemType, brandProps), setters, '__res.itemId');
+    return standsIn(validated.position) ? inTheMiddle(code) : code;
   }
 
   /**
@@ -7479,6 +7737,8 @@ ${asReturningBody(code)}
         }
         if (typeof input.x === 'number') opts.x = input.x;
         if (typeof input.y === 'number') opts.y = input.y;
+        opts.x ??= MIDDLE.x;
+        opts.y ??= MIDDLE.y;
         if (typeof input.fontSize === 'number') opts.fontSize = input.fontSize;
         if (input.color !== undefined) opts.color = input.color;
         if (typeof input.displayMode === 'boolean') opts.displayMode = input.displayMode;
@@ -7489,7 +7749,7 @@ ${asReturningBody(code)}
   if (typeof app.createEquation !== 'function') {
     return ${olderStudioRefusalJs('app.createEquation unavailable — update the studio', 'app.createEquation')};
   }
-  const __res = await app.createEquation(${jsLiteral(input.latex)}, ${jsLiteral(opts)});
+  const __res = ${createEquationJs(input.latex ?? '', opts)};
   const itemId = typeof __res === 'string' ? __res : (__res && __res.data && __res.data.registryId);
   if (!itemId) {
     return { success: false, action: 'create', error: 'app.createEquation failed to produce an item.' };
@@ -7552,6 +7812,7 @@ ${asReturningBody(code)}
   if (typeof app.getValueTrackerValue !== 'function') {
     return ${olderStudioRefusalJs('app.getValueTrackerValue unavailable — update the studio', 'app.getValueTrackerValue')};
   }
+  ${noTrackerJs([input.name ?? ''])}
   const val = app.getValueTrackerValue(${jsLiteral(input.name)}${input.time !== undefined ? `, ${jsLiteral(input.time)}` : ''});
   return { success: true, action: 'get_tracker', name: ${jsLiteral(input.name)}, value: val };
 })();`.trim();
@@ -7579,6 +7840,11 @@ ${asReturningBody(code)}
         if (input.decimals !== undefined) spec.decimals = input.decimals;
         if (input.template !== undefined) spec.template = input.template;
         if (input.span !== undefined) spec.span = input.span;
+        const [px, py] = Array.isArray(input.position) ? input.position : [input.position?.x, input.position?.y];
+        const x = input.x ?? px, y = input.y ?? py;
+        const readout = resolvedPreset === 'derivative_callout';
+        if (readout && x !== undefined) spec.x = x;
+        if (readout && y !== undefined) spec.y = y;
         return `
 // Register dynamic alwaysRedraw item
 (async function() {
@@ -7586,12 +7852,17 @@ ${asReturningBody(code)}
     return ${olderStudioRefusalJs('app.alwaysRedraw unavailable — update the studio', 'app.alwaysRedraw')};
   }
   const resolveRef = ${ITEM_REF_ID_JS};
-  const r = await app.alwaysRedraw(resolveRef(${jsLiteral(input.id)}), ${jsLiteral(spec)});
+  ${input.trackers?.length ? noTrackerJs(input.trackers) : ''}
+  const spec = ${jsLiteral(spec)};
+  ${readout ? `spec.style = Object.assign({ fillColor: ${PAGE_IS_LIGHT_JS} ? '#0f172a' : '#e2e8f0' }, spec.style);` : ''}
+  const id = resolveRef(${jsLiteral(input.id)});
+  const r = await app.alwaysRedraw(id, spec);
   if (r && r.ok === false) return { success: false, action: 'always_redraw', id: ${jsLiteral(input.id)}, error: r.reason || r.error || 'the studio did not bind ' + ${jsLiteral(input.id)} };
   // The studio answers with the drawn item itself: only what it shows is said, not its insides.
-  const __b = r && r.bounds;
-  return { success: true, action: 'always_redraw', id: ${jsLiteral(input.id)}, preset: ${jsLiteral(resolvedPreset)},
-    ...(r && typeof r.content === 'string' ? { content: r.content } : {}), ...(__b && isFinite(__b.width) ? { bounds: { x: __b.x, y: __b.y, width: __b.width, height: __b.height } } : {}) };
+  const drawn = r && r.bounds ? r : r && r.target && r.target.bounds ? r.target : null;
+  const __b = drawn && drawn.bounds;
+  return { success: true, action: 'always_redraw', id: ${jsLiteral(input.id)}, itemId: id, preset: spec.preset,
+    ...(drawn && typeof drawn.content === 'string' ? { content: drawn.content } : {}), ...(__b && isFinite(__b.width) ? { bounds: { x: __b.x, y: __b.y, width: __b.width, height: __b.height } } : {}) };
 })();`.trim();
       }
     }
@@ -7641,7 +7912,7 @@ ${asReturningBody(code)}
   generateImportSVG(
     svgString?: string,
     url?: string,
-    position: { x: number; y: number } = { x: 400, y: 300 },
+    position: { x: number; y: number } = MIDDLE,
     scale: number = 1.0,
     source?: 'generic' | 'figma'
   ): string {
@@ -7685,19 +7956,21 @@ ${asReturningBody(code)}
   let svgText = await response.text();
 ${INLINE_REMOTE_IMAGES}
   const _inl = await inlineRemoteImages(svgText);
-  svgText = _inl.svg;
+  ${SVG_LINES_JS}
+  svgText = lines.mark(_inl.svg);
   const _r = ${importExpr('svgText')};
   const imported = _r.item;
   if (!imported) {
     return { success: false, error: 'the response from ' + ${jsLiteral(url)} + ' did not parse as SVG. Check the URL serves the file itself rather than a page around it.' };
   }
-  imported.position = new paper.Point(${position.x}, ${position.y});
+  lines.widen(imported);
+  imported.position = new paper.Point(${atJs(position.x)}, ${atJs(position.y)});
   imported.scale(${scale});
   const itemId = app.registerItem(imported, 'svg-import', { source: 'mcp' });
   app.historyManager.saveState();
   const _b = imported.bounds;
   const _tiny = _b && _b.width < 16 && _b.height < 16;
-  return { success: true, itemId, changes: _r.changes, position: { x: ${position.x}, y: ${position.y} },
+  return { success: true, itemId, changes: _r.changes, position: { x: ${atJs(position.x)}, y: ${atJs(position.y)} },
     size: _b ? { width: Math.round(_b.width * 10) / 10, height: Math.round(_b.height * 10) / 10 } : null,
     ...(_tiny ? { warning: 'the SVG came in at ' + _b.width.toFixed(1) + 'x' + _b.height.toFixed(1) + ' px — too small to see (a root sized in em or % reads as 1 px). Pass scale, or give the SVG a width / height in px.' } : {}),
     ...(_inl.notes.length ? { imageWarnings: _inl.notes } : {}) };
@@ -7722,7 +7995,8 @@ ${INLINE_REMOTE_IMAGES}
 let svgString = \`${escapedSvg}\`;
 ${INLINE_REMOTE_IMAGES}
 const _inl = await inlineRemoteImages(svgString);
-svgString = _inl.svg;
+${SVG_LINES_JS}
+svgString = lines.mark(_inl.svg);
 const _r = ${importExpr('svgString')};
 const imported = _r.item;
 if (!imported) {
@@ -7737,7 +8011,8 @@ await (async function (root) {
     r.on('load', done); r.on('error', done); setTimeout(done, 3000);
   }); }));
 })(imported);
-imported.position = new paper.Point(${position.x}, ${position.y});
+lines.widen(imported);
+imported.position = new paper.Point(${atJs(position.x)}, ${atJs(position.y)});
 imported.scale(${scale});
 const itemId = app.registerItem(imported, 'svg-import', { source: 'mcp' });
 app.historyManager.saveState();
@@ -7745,7 +8020,7 @@ app.historyManager.saveState();
 // the import is said to be tiny, with the fix.
 const _b = imported.bounds;
 const _tiny = _b && _b.width < 16 && _b.height < 16;
-return { success: true, itemId, changes: _r.changes, position: { x: ${position.x}, y: ${position.y} },
+return { success: true, itemId, changes: _r.changes, position: { x: ${atJs(position.x)}, y: ${atJs(position.y)} },
   size: _b ? { width: Math.round(_b.width * 10) / 10, height: Math.round(_b.height * 10) / 10 } : null,
   ${sizeFix ? `sizeFix: ${jsLiteral(sizeFix)},` : ''}
   ${prepared.notDrawn.length ? `notDrawn: ${jsLiteral(prepared.notDrawn)},` : ''}
@@ -7964,7 +8239,8 @@ ${asReturningBody(generateClearCanvasCode())}
    */
   generateCreateGlossySphere(input: z.infer<typeof CreateGlossySphereInputSchema>): string {
     const validated = CreateGlossySphereInputSchema.parse(input);
-    const { position, radius, baseColor, lightDirection, glossiness, castShadow, shadowIntensity } = validated;
+    const { radius, baseColor, lightDirection, glossiness, castShadow, shadowIntensity } = validated;
+    const position = isMiddle(validated.position) ? { x: 400, y: 300 } : validated.position;
 
     // Calculate light offset based on direction
     const lightOffsets: Record<LightDirection, { x: number; y: number }> = {
@@ -7981,6 +8257,11 @@ ${asReturningBody(generateClearCanvasCode())}
     const lightOffset = lightOffsets[lightDirection];
     const lightX = position.x + radius * lightOffset.x;
     const lightY = position.y + radius * lightOffset.y;
+
+    // The shading runs out on the far side from the light, as far from the middle whichever side that is.
+    const reach = (radius * 0.8 * Math.SQRT2) / Math.hypot(lightOffset.x, lightOffset.y);
+    const darkX = position.x - lightOffset.x * reach;
+    const darkY = position.y - lightOffset.y * reach;
 
     // Specular highlight position (opposite of shadow direction)
     const highlightX = position.x + radius * lightOffset.x * 0.6;
@@ -8024,7 +8305,7 @@ sphere.fillColor = {
     radial: true
   },
   origin: [${lightX}, ${lightY}],
-  destination: [${position.x + radius * 0.8}, ${position.y + radius * 0.8}]
+  destination: [${darkX}, ${darkY}]
 };
 
 // Specular highlight (glossy shine)
@@ -8044,11 +8325,12 @@ const secondaryHighlight = new paper.Path.Ellipse({
   parent: sphereGroup
 });
 
+${toTheMiddleJs('sphereGroup', validated.position)}
 // Register the group
 const itemId = app.registerItem(sphereGroup, 'glossy-sphere', { source: 'mcp' });
 app.historyManager.saveState();
 
-({ itemId, type: 'glossy-sphere', position: { x: ${position.x}, y: ${position.y} }, radius: ${radius} });
+({ itemId, type: 'glossy-sphere', position: { x: sphere.position.x, y: sphere.position.y }, radius: ${radius} });
 `.trim();
   }
 
@@ -8057,7 +8339,8 @@ app.historyManager.saveState();
    */
   generateCreateDiagonalStripes(input: z.infer<typeof CreateDiagonalStripesInputSchema>): string {
     const validated = CreateDiagonalStripesInputSchema.parse(input);
-    const { position, width, height, stripeWidth, colors, angle, gap } = validated;
+    const { width, height, stripeWidth, colors, angle, gap } = validated;
+    const position = isMiddle(validated.position) ? { x: 400, y: 300 } : validated.position;
 
     const colorsJson = jsLiteral(colors);
 
@@ -8104,11 +8387,12 @@ const clippedGroup = new paper.Group({
 // Remove the original group since it's now in the clipped group
 // stripesGroup is already a child of clippedGroup
 
+${toTheMiddleJs('clippedGroup', validated.position)}
 // Register the clipped group
 const itemId = app.registerItem(clippedGroup, 'diagonal-stripes', { source: 'mcp' });
 app.historyManager.saveState();
 
-({ itemId, type: 'diagonal-stripes', position: { x: ${position.x}, y: ${position.y} }, stripeCount: numStripes * 2 });
+({ itemId, type: 'diagonal-stripes', position: { x: clipRect.position.x, y: clipRect.position.y }, stripeCount: numStripes * 2 });
 `.trim();
   }
 
@@ -8358,8 +8642,9 @@ for (let i = 0; fit && fit.px < 14 && !given.width && !given.height && i < 12; i
   size.width *= 1.15; size.height *= 1.15;
   fit = words(size.width, size.height);
 }
+const at = { x: ${atJs(position.x)}, y: ${atJs(position.y)} };
 const shapeConfig = {
-  position: { x: ${position.x}, y: ${position.y} },
+  position: { x: at.x, y: at.y },
   width: size.width,
   height: size.height,
   label: label,
@@ -8381,7 +8666,7 @@ const itemId = shape.data?.registryId || shape.id;
 ${shapeType === 'cloud' ? `// The studio's cloud is six circles, each with its own outline. They become one shape.
 const puffs = shape.children && shape.children[0];
 if (puffs && puffs.className === 'CompoundPath' && typeof puffs.unite === 'function') {
-  const middle = new paper.Path.Ellipse({ center: [${position.x}, ${position.y}], radius: [size.width * 0.38, size.height * 0.3], insert: false });
+  const middle = new paper.Path.Ellipse({ center: [at.x, at.y], radius: [size.width * 0.38, size.height * 0.3], insert: false });
   const one = Array.from(puffs.children).map((c) => new paper.Path({ segments: c.segments, closed: true, insert: false })).reduce((sum, c) => sum.unite(c, { insert: false }), middle);
   one.style = puffs.style;
   one.insertBelow(puffs);
@@ -8392,13 +8677,13 @@ const said = label && ((shape.data && shape.data.labelText) || (shape.children &
 if (said) {
   if (beneath) {
     said.fontSize = Math.max(12, Math.round(size.height * 0.12));
-    said.point = [${position.x}, ${position.y} + size.height / 2 + said.fontSize * 1.2];
+    said.point = [at.x, at.y + size.height / 2 + said.fontSize * 1.2];
   } else {
     tight = !fit.fits;
     said.fontSize = fit.px;
     said.leading = fit.px * 1.2;
     said.content = fit.lines.join('\\n');
-    said.position = [${position.x}, ${position.y} + size.height * ${lower ?? 0}];
+    said.position = [at.x, at.y + size.height * ${lower ?? 0}];
   }
 }
 // The studio writes every label in white, and most boxes are pale tints. The label takes whichever of dark and white reads
@@ -8425,7 +8710,7 @@ try {
 } catch (_) { /* a gradient box keeps the studio's label */ }
 app.historyManager.saveState();
 
-({ itemId, shapeType: ${jsLiteral(shapeType)}, position: { x: ${position.x}, y: ${position.y} }, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(tight ? { warning: 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.' } : {}) });
+({ itemId, shapeType: ${jsLiteral(shapeType)}, position: at, size: { width: Math.round(size.width), height: Math.round(size.height) }, ...(tight ? { warning: 'the words do not fit into ' + Math.round(size.width) + ' x ' + Math.round(size.height) + ': give a larger box, or fewer words.' } : {}) });
 `.trim();
   }
 
@@ -9282,10 +9567,10 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         const anyOp = op as Record<string, unknown>;
         let pos = op.position;
         if (!pos && (typeof anyOp.x === 'number' || typeof anyOp.y === 'number')) {
-          pos = { x: (anyOp.x as number) ?? 400, y: (anyOp.y as number) ?? 300 };
+          pos = { x: (anyOp.x as number) ?? MIDDLE.x, y: (anyOp.y as number) ?? MIDDLE.y };
         }
         if (!pos) {
-          pos = { x: 400, y: 300 };
+          pos = MIDDLE;
         }
         const opProps = { ...(op.properties || {}) } as Record<string, unknown>;
         const batchKeys = new Set([
@@ -9340,7 +9625,7 @@ ${itemSettersApplyJs(opSetters, '__created.itemId', '__created')}
 const __it = __created && __created.itemId ? app.getItemById(__created.itemId) : null;
 if (__it && __it.position) __it.position = new paper.Point(${pos.x}, ${pos.y});`;
         }
-        createCode += `
+        createCode = (standsIn(pos) ? inTheMiddle(createCode) : createCode) + `
 return __created;
 `;
         if (typeof opProps.pivot === 'string' && /(top|bottom|left|right)/i.test(opProps.pivot) && opProps.pivot.toLowerCase() !== 'center' && opProps.anchor == null && opProps.origin == null) {
@@ -9957,7 +10242,7 @@ return __imgRes;`.trim();
         const rawPos = ao.position;
         const pos = Array.isArray(rawPos)
           ? { x: Number(rawPos[0] ?? 400), y: Number(rawPos[1] ?? 300) }
-          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : { x: 400, y: 300 });
+          : (rawPos && typeof rawPos === 'object' ? { x: Number((rawPos as Record<string, unknown>).x ?? 400), y: Number((rawPos as Record<string, unknown>).y ?? 300) } : MIDDLE);
         const scale = ao.scale !== undefined ? Number(ao.scale) : 1.0;
         const svgCode = this.generateImportSVG(
           typeof ao.svgString === 'string' ? ao.svgString : undefined,
@@ -13867,6 +14152,10 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
 // Register custom relation: ${oneLine(validated.name)}
 (function() {
   try {
+    // A rule of the studio's own is never written over: what uses that name in the scene would do something else.
+    const __own = window.__ppCustomRelations && window.__ppCustomRelations[${jsLiteral(validated.name)}];
+    const __rule = app.relationRegistry && typeof app.relationRegistry.getRule === 'function' ? app.relationRegistry.getRule(${jsLiteral(validated.name)}) : null;
+    if (__rule && !__rule.custom && !__own) return { success: false, error: ${jsLiteral(`the studio already has a relation called ${JSON.stringify(validated.name)}, so nothing was registered: give yours another name, for example ${JSON.stringify('my_' + validated.name)}, or use the studio's with pinepaper_add_relation.`)} };
     app.registerRelationRule(${jsLiteral(validated.name)}, {
       description: ${jsLiteral(validated.description || '')},
       params: ${paramsStr},
@@ -13994,7 +14283,7 @@ ${maskEasingCheck}
     let maskedGroup;
     ${REST_BEFORE_MASK_JS}(item);
     if (${keyframesStr} && app.maskingSystem && app.maskingSystem.applyCustomMask) {
-      maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(customShape)}, ${keyframesStr}, mergedOpts);
+      maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(customShape)}, ${customShape === 'rounded' ? `${ROUNDED_MASK_KEYS_JS}(item, 'rounded', ${keyframesStr})` : keyframesStr}, mergedOpts);
     } else {
       maskedGroup = app.applyAnimatedMask(item, ${jsLiteral(preset)}, mergedOpts);
     }
@@ -14036,7 +14325,7 @@ ${validated.keyframes ? maskKeyWarningsJs(validated.keyframes) : '    const __mw
 ${missingEasingsJs(validated.keyframes, `, itemId: ${jsLiteral(validated.itemId)}`)}
   try {
     ${REST_BEFORE_MASK_JS}(item);
-    const maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(validated.maskType)}, ${keyframesStr}, ${maskOptionsStr});
+    const maskedGroup = app.maskingSystem.applyCustomMask(item, ${jsLiteral(validated.maskType)}, ${validated.maskType === 'rounded' ? `${ROUNDED_MASK_KEYS_JS}(item, 'rounded', ${keyframesStr})` : keyframesStr}, ${maskOptionsStr});
 ${maskKeyWarningsJs(validated.keyframes)}
     return Object.assign({ success: !!maskedGroup, itemId: ${jsLiteral(validated.itemId)}, maskType: ${jsLiteral(validated.maskType)} }, __mw.length ? { warnings: __mw } : {});
   } catch (error) {
@@ -18180,7 +18469,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
       : '';
     const opsJson = jsLiteral(ops, 2);
     const diagJson = jsLiteral(diagnostics);
-    const docJson = jsLiteral(input.doc);
+    const { doc: read, unread } = withBags(input.doc as Record<string, unknown>);
+    const docJson = jsLiteral(read);
     // awaitImages: the studio decorates a raster (fit, keyframes, mask) on its
     // 'load' event and re-runs its finalize steps when the last one lands; a
     // tool call that screenshots next wants that to have happened.
@@ -18241,7 +18531,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
       interactionsApplied: r.interactionsApplied, effectsApplied: r.effectsApplied,
       groupsCreated: r.groupsCreated, nested: r.nested,
       imagesFailed: r.imagesFailed, backgroundApplied: r.backgroundApplied, duration: r.duration,
-      diagnostics: diags, errors: [],
+      diagnostics: diags, errors: [],${unread.length ? `
+      warning: ${jsLiteral(`nothing reads ${unread.slice(0, 12).join(', ')}${unread.length > 12 ? ` and ${unread.length - 12} more` : ''}, so ${unread.length > 1 ? 'they' : 'it'} changed nothing in the picture.`)},` : ''}
     };
   }
   if (typeof app.create !== 'function' || typeof app.addRelation !== 'function') {
@@ -20156,7 +20447,9 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
   // map: persist it (item.data / project document) — it is DATA, not items;
   // grid: pass straight back into pathfind; collisionRects: pinepaper_physics
   // bodies (greedy-merged, so a 60x1 wall is ONE rect, not 60).
-  return { success: true, map: r.map, grid: r.grid, collisionRects: r.collisionRects, rectCount: r.collisionRects.length };
+  // The studio keeps the walls beside the grid; a grid that carries them is what pathfind walks round.
+  const grid = Object.assign({}, r.grid, r.collisionRects.length ? { obstacles: r.collisionRects } : {});
+  return { success: true, map: r.map, grid: grid, collisionRects: r.collisionRects, rectCount: r.collisionRects.length };
 })();`.trim();
       }
     }
@@ -20168,40 +20461,14 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
    * facade AND on a world existing, with the create hint in the error.
    */
   /**
-   * pinepaper_pro_studio — the studio's craft engine and technical drawing pieces. The drawing pieces are built
+   * pinepaper_pro_studio — the studio's technical drawing pieces and its handwriting. They are built
    * from Paper items the studio does not register, so each is registered here: then it can be moved, deleted,
    * saved and undone like any item.
    */
   generateProStudio(input: ProStudioInput): string {
     const S = (v: unknown) => jsLiteral(v);
     const older = (fn: string) => `if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
-    const craftOpts = { ...(input.intent !== undefined ? { intent: input.intent } : {}), ...(input.mode !== undefined ? { mode: input.mode } : {}) };
     switch (input.action) {
-      case 'audit_craft':
-        return `
-// Pro studio: score the scene's craft decisions
-(function() {
-  // @engine-methods auditDesignGraph
-  ${older('auditDesignGraph')}
-  ${WORLD3D_SLIM_JS}
-  let r;
-  try { r = app.auditDesignGraph(${S(craftOpts)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
-  return Object.assign({ success: true }, __slim(r, 0));
-})();`.trim();
-      case 'enrich_craft':
-        return `
-// Pro studio: fill the craft gaps the audit finds${input.apply === false ? ' (decisions only)' : ''}
-(async function() {
-  // @engine-methods enrichDesignGraph
-  ${older('enrichDesignGraph')}
-  ${WORLD3D_SLIM_JS}
-  let r;
-  try { r = await app.enrichDesignGraph(${S({ ...craftOpts, ...(input.apply === false ? { apply: false } : {}) })}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
-  if (!r) return { success: false, error: 'the studio returned nothing' };
-  const out = { success: true, appliedCount: r.appliedCount, applied: ${input.apply === false ? 'false' : 'r.appliedCount > 0'}, decisions: __slim(r.decisions, 0), before: __slim(r.before, 0), after: __slim(r.after, 0) };
-  ${input.includeJsonLd ? 'out.jsonLd = r.jsonLd;' : ''}
-  return out;
-})();`.trim();
       case 'kinematics_chart': {
         const opts = { ...(input.theme ? { theme: input.theme } : {}), ...(input.title ? { title: input.title } : {}), ...(input.bindings ? { bindings: input.bindings } : {}) };
         return `
@@ -20252,8 +20519,33 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
 (function() {
   // @engine-methods synthesizeHandwriting registerItem
   ${older('synthesizeHandwriting')}
+  // maxWidth is also the thickness of the studio's pen, so the lines are broken here and it is not passed on.
+  const asked = ${S(input.handwriting ?? {})}, wrapAt = asked.maxWidth, page = app.canvasSize || {};
+  delete asked.maxWidth;
+  if (asked.color === undefined && !${PAGE_IS_LIGHT_JS}) asked.color = '#f1f5f9';
+  const dry = function(t) { try { return app.synthesizeHandwriting(t, Object.assign({}, asked, { x: 0, y: 0, materialize: false })) || {}; } catch (e) { return {}; } };
+  const writes = function(c) { const d = dry(c); return !Array.isArray(d.strokes) || d.strokes.length > 0; };
+  const wide = function(t) { const b = dry(t).bounds; return b ? b.x + b.width : 0; };
+  const plain = {}, left = [];
+  let words = ${S(input.text)};
+  Array.from(new Set(Array.from(words.normalize('NFC')))).forEach(function(c) {
+    if (!c.trim() || writes(c)) return;
+    const base = c.normalize('NFD')[0];
+    if (base !== c && writes(base)) plain[c] = base; else left.push(c);
+  });
+  words = Array.from(words.normalize('NFC')).map(function(c) { return plain[c] || (left.indexOf(c) === -1 ? c : ''); }).join('');
+  if (left.length) words = words.replace(/  +/g, ' ');
+  const room = wrapAt || (page.width ? (typeof asked.x === 'number' ? page.width * .96 - asked.x : page.width * .9) : 0);
+  if (room > 0) words = words.split('\\n').map(function(line) {
+    const out = [];
+    line.split(' ').forEach(function(w) {
+      const longer = out.length ? out[out.length - 1] + ' ' + w : w;
+      if (out.length && wide(longer) > room) out.push(w); else out[Math.max(0, out.length - 1)] = longer;
+    });
+    return out.join('\\n');
+  }).join('\\n');
   let r;
-  try { r = app.synthesizeHandwriting(${S(input.text)}, ${S(input.handwriting ?? {})}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  try { r = app.synthesizeHandwriting(words, asked); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   const items = r && Array.isArray(r.items) ? r.items.filter(Boolean) : [];
   if (!items.length) { return { success: false, error: 'the studio wrote no strokes' }; }
   // A studio that groups and registers the strokes itself returns the itemId; regrouping them would empty its group.
@@ -20263,7 +20555,19 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
     group.name = 'handwriting';
     itemId = typeof app.registerItem === 'function' ? app.registerItem(group, 'handwriting', { text: ${S(input.text)} }) : null;
   }
-  return { success: true, itemId: itemId, strokes: Array.isArray(r.strokes) ? r.strokes.length : undefined, pointCount: r.pointCount, totalTime: r.totalTime, bounds: r.bounds };
+  // Left without a place it began at the page's corner, above its edge: it stands in the middle instead.
+  const it = itemId != null && typeof app.getItemById === 'function' ? app.getItemById(itemId) : null;
+  if (it && it.bounds && page.width && (asked.x === undefined || asked.y === undefined)) {
+    const c = it.bounds.center;
+    it.translate(new paper.Point(asked.x === undefined ? page.width / 2 - c.x : 0, asked.y === undefined ? page.height / 2 - c.y : 0));
+    if (app.historyManager) app.historyManager.saveState();
+  }
+  const b = it && it.bounds, bent = Object.keys(plain);
+  const said = (left.length ? 'This hand has no ' + left.join(' ') + ', so ' + (left.length > 1 ? 'they are' : 'it is') + ' left out. ' : '')
+    + (bent.length ? bent.map(function(c) { return c + ' is written ' + plain[c]; }).join(', ') + '. ' : '');
+  return Object.assign({ success: true, itemId: itemId, strokes: Array.isArray(r.strokes) ? r.strokes.length : undefined, pointCount: r.pointCount, totalTime: r.totalTime,
+    bounds: b ? { x: b.x, y: b.y, width: b.width, height: b.height } : r.bounds, lines: words.split('\\n').length },
+    said ? { warning: said + 'For the exact text use a cursive pinepaper_text_style.' } : {});
 })();`.trim();
     }
   }
@@ -20276,7 +20580,7 @@ ${input.medium === 'ink' && input.options && (input.options as Record<string, un
         if (input.control === true && input.character === false) {
           return `({ success: false, error: ${jsLiteral('control: true walks the character, and character: false leaves it out. Nothing was made. Drop one of the two.')} });`;
         }
-        const opts = S({ ...(input.character !== undefined ? { character: input.character } : {}), ...(input.control === true ? { control: true } : {}) });
+        const opts = S({ character: input.character ?? (input.control === true), ...(input.control === true ? { control: true } : {}) });
         return `
 // World3D: create — terrain, sky, shadows, walkable character, under the Paper canvas
 (async function() {
@@ -20370,7 +20674,7 @@ ${needWorld}
   const __o = app.addWorldObject(${S(world3dColors(input.object))});
   // addWorldObject returns the OBJECT; its id is what set/remove calls take.
   const id = (__o && typeof __o === 'object') ? (__o.id || null) : __o;
-  return id ? { success: true, objectId: id } : { success: false, error: 'object not added' };
+  return id ? { success: true, objectId: id, note: 'The studio lights a box from add_object darker than its colour. For the true colour use cube_field { cols: 1, rows: 1, size, color, x, y, z } or extrude_path.' } : { success: false, error: 'object not added' };
 })();`.trim();
       case 'remove_object':
         return `
@@ -20414,7 +20718,7 @@ ${needWorld}
         // neutral light grey, which lights readably. Explicit uniforms win.
         {
           const uniforms = { ...((mesh.uniforms as Record<string, unknown>) ?? {}) };
-          if (uniforms.diffuse === undefined) uniforms.diffuse = mesh.color !== undefined ? world3dColor(mesh.color) : [0.8, 0.8, 0.8];
+          if (uniforms.diffuse === undefined) uniforms.diffuse = mesh.color !== undefined ? world3dMeshColors({ color: mesh.color }).color : [0.8, 0.8, 0.8];
           if (uniforms.metalness === undefined && typeof mesh.metalness === 'number') uniforms.metalness = mesh.metalness;
           if (uniforms.roughness === undefined) uniforms.roughness = typeof mesh.roughness === 'number' ? mesh.roughness : 0.6;
           delete mesh.color; delete mesh.metalness; delete mesh.roughness;
@@ -20595,7 +20899,7 @@ ${needWorld}
           set_env_map: ['setWorldEnvMap', input.envMap, 'environment lighting'],
           set_post_fx: ['setWorldPostFX', input.postFx, 'post-processing'],
           add_cloth: ['addWorldCloth', input.simulation ?? {}, 'cloth'],
-          add_soft_body: ['addWorldSoftBody', input.simulation ?? {}, 'soft body'],
+          add_soft_body: ['addWorldSoftBody', world3dMeshColors(input.simulation ?? {}), 'soft body'],
           add_thermal_mesh: ['addWorldThermalMesh', input.simulation ?? {}, 'thermal mesh'],
           add_gas: ['addWorldGasSimulation', input.simulation ?? {}, 'gas simulation'],
           add_collider: ['addWorldPhysicsCollider', input.collider, 'collider'],
@@ -20609,12 +20913,14 @@ ${needWorld}
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
   ${WORLD3D_SLIM_JS}
+  let arg = ${S(arg2)}, said = {};${input.action === 'set_post_fx' ? `
+  ${WORLD3D_POST_FX_JS}` : ''}
   let r;
-  try { r = app.${fn}(${S(arg2)}); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
+  try { r = app.${fn}(arg); } catch (e) { return { success: false, error: String(e && e.message || e) }; }
   if (r && r.ok === false) { return { success: false, error: r.error || (Array.isArray(r.errors) && r.errors.length ? r.errors.map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join('; ') : 'the world refused the ${what}') }; }
   // A simulation's body is its solver state (positions, constraints); the id and counts are what a caller uses.
   const out = __slim(r && typeof r === 'object' && r.body ? Object.assign({}, r, { body: undefined }) : r, 0);
-  return Object.assign({ success: true, action: ${S(input.action)} }, out && typeof out === 'object' && !Array.isArray(out) ? out : { result: out });
+  return Object.assign({ success: true, action: ${S(input.action)} }, out && typeof out === 'object' && !Array.isArray(out) ? out : { result: out }, said);
 })();`.trim();
       }
 
@@ -20705,9 +21011,9 @@ ${needWorld}
         const MAP: Record<string, [string, unknown, string]> = {
           add_geometry_graph: ['addWorldGeometryGraph', input.graph ?? {}, 'geometry graph'],
           add_material_graph: ['addWorldMaterialGraph', input.graph ?? {}, 'material graph'],
-          add_text3d: ['addWorldText3D', input.text3d ?? {}, '3D text'],
-          add_csg: ['addWorldCSG', input.csg ?? {}, 'CSG boolean'],
-          add_convex_hull: ['addWorldConvexHull', input.convexHull ?? {}, 'convex hull'],
+          add_text3d: ['addWorldText3D', world3dMeshColors(input.text3d ?? {}), '3D text'],
+          add_csg: ['addWorldCSG', world3dMeshColors(input.csg ?? {}), 'CSG boolean'],
+          add_convex_hull: ['addWorldConvexHull', world3dMeshColors(input.convexHull ?? {}), 'convex hull'],
         };
         const [fn, spec, what] = MAP[input.action]!;
         return `
@@ -21152,7 +21458,7 @@ ${needWorld}
   // @engine-methods extrudeToMesh latheToMesh importOBJToWorld importGLTFToWorld
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
 ${needWorld}
-  const r = await app.${fn}(${S(input.source)}, ${S(input.importOptions ?? {})});
+  const r = await app.${fn}(${S(input.source)}, ${S(world3dMeshColors(input.importOptions ?? {}))});
   if (!r || r.ok === false) { return { success: false, error: (r && (r.error || r.reason)) || 'the world refused the import' }; }
   return { success: true, meshIds: r.ids, ...r };
 })();`.trim();
@@ -21361,7 +21667,7 @@ ${needWorld}
         const field: Record<string, unknown> = {
           id: input.meshId, cols: input.cols, rows: input.rows, spacing: input.spacing,
           size: input.size, height: input.height,
-          color: input.color !== undefined ? world3dColor(input.color) : undefined,
+          color: input.color !== undefined ? world3dMeshColors({ color: input.color }).color : undefined,
           x: input.x, y: input.y, z: input.z,
           instances: input.instances, motion: input.motion, keyframes: input.keyframes, loop: input.loop,
         };
@@ -21377,7 +21683,7 @@ ${needWorld}
   if (!app._world3d) {
     if (typeof app.createWorld3D !== 'function') { return { success: false, error: 'app.createWorld3D unavailable — the studio page is older than this tool, which needs a world3d-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
     createdWorld = ${S(world)};
-    await app.createWorld3D(createdWorld);
+    await app.createWorld3D(createdWorld, { character: false });
   }
   const specNote = ${specObject}
     ? 'spec was not read: cube_field takes a world NAME there (the world to make when none exists). For a custom world, call create with the spec object first.'
@@ -21432,7 +21738,7 @@ ${needWorld}
     const ground = typeof groundOp?.fillColor === 'string' ? groundOp.fillColor : undefined;
     return `
 // Design: compose a ${oneLine(style)} scene — ${oneLine(ops.length)} items, laid out server-side
-(function() {
+(async function() {
   if (typeof app.create !== 'function') { return { success: false, error: 'app.create unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const size = ${S({ width: scene.width, height: scene.height })};
   // The layout was computed for this size, so the canvas is set to it — and
@@ -21450,13 +21756,43 @@ ${needWorld}
   if (typeof app.setBackgroundColor === 'function') { try { app.setBackgroundColor(${S(ground)}); } catch (_) { /* ditto */ } }` : ''}
   const ids = [];
   const failed = [];
+  // A line is measured to be broken, so its face has to be there first.
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+    const faces = Array.from(new Set(ops.filter(function(o) { return o.fit && o.fontFamily; }).map(function(o) { return (o.fontWeight || 400) + ' 40px ' + o.fontFamily; })));
+    await Promise.race([Promise.all(faces.map(function(f) { return document.fonts.load(f).catch(function() {}); })), new Promise(function(done) { setTimeout(done, 3000); })]);
+  }
+  const made = {}, lines = [];
   for (const op of ops) {
-    const { type, note, name, ...props } = op;
+    const { type, note, name, fit, ...props } = op;
     try {
       const item = app.create(type, props);
-      if (item) { ids.push(item.data && item.data.id); } else { failed.push({ name: name, type: type, reason: 'create returned nothing' }); }
+      if (item) { ids.push(item.data && item.data.id); made[name] = item; if (fit) lines.push({ item: item, fit: fit }); } else { failed.push({ name: name, type: type, reason: 'create returned nothing' }); }
     } catch (e) { failed.push({ name: name, type: type, reason: (e && e.message) || String(e) }); }
   }
+  // Each line within its own width, broken where it is too long, from the top of its place when it no longer fits there; its
+  // panel grows with it, and a line below it makes room.
+  let above = null;
+  lines.forEach(function(l) {
+    const t = l.item, f = l.fit;
+    if (!t.bounds || typeof app.wrapText !== 'function') return;
+    const top = t.bounds.top, was = t.bounds.height;
+    if (t.bounds.width > f.width) {
+      const over = t.bounds.width / f.width, whole = t.content;
+      app.wrapText(t, f.width);
+      // A line a little too long for a place one line high is set smaller; broken, it would run into what is below.
+      if (over < 1.5 && f.height && t.bounds.height > f.height) { t.content = whole; if (t.data) { delete t.data._wrapSource; delete t.data.wrapWidth; } }
+      if (t.bounds.width > f.width) { t.fontSize = t.fontSize * f.width / t.bounds.width; if (t.data) t.data.fontSize = t.fontSize; }
+      if (t.bounds.height > was) t.translate(new paper.Point(0, (f.height > t.bounds.height ? f.top + (f.height - t.bounds.height) / 2 : Math.max(top, f.top)) - t.bounds.top));
+    }
+    const p = f.panel && made[f.panel], pad = p ? Math.max(12, f.top - p.bounds.top) : 0;
+    // The same words printed twice, a little apart, are one line in two inks.
+    if (above && above.content !== t.content && above.bounds.right > t.bounds.left && above.bounds.left < t.bounds.right && above.bounds.bottom + 8 > t.bounds.top && above.bounds.top < t.bounds.top) {
+      const down = new paper.Point(0, above.bounds.bottom + 16 + pad - t.bounds.top);
+      t.translate(down); if (p) p.translate(down);
+    }
+    if (p && t.bounds.bottom + pad > p.bounds.bottom) p.bounds = new paper.Rectangle(p.bounds.left, p.bounds.top, p.bounds.width, t.bounds.bottom + pad - p.bounds.top);
+    above = t;
+  });
 ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.height);
   const __dx = (__fit.width - size.width * __k) / 2, __dy = (__fit.height - size.height * __k) / 2;
   let __fitted = 0;
@@ -21534,7 +21870,19 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
 (function() {
   // @engine-methods describeInstances
   ${refuse('describeInstances')}
-  const item = app.create('instances', ${S(spec)});
+  // What was not said: the middle of the page, as large as the page allows there, in a colour that shows on it.
+  const spec = ${S(spec)}, page = app.canvasSize || {}, init = spec.init = Object.assign({}, spec.init);
+  if (page.width > 0 && page.height > 0) {
+    if (spec.x === undefined) spec.x = page.width / 2;
+    if (spec.y === undefined) spec.y = page.height / 2;
+    const room = function(at, side) { const r = 2 * Math.min(at, side - at); return r > 0 ? r : side; };
+    const w = room(spec.x, page.width), h = room(spec.y, page.height);
+    if (init.layout === 'disc' || init.layout === 'ring') { if (init.radius === undefined) init.radius = Math.min(w, h) * .42; }
+    else if (init.layout === 'line') { if (init.length === undefined) init.length = w * .84; }
+    else { if (init.width === undefined) init.width = w; if (init.height === undefined) init.height = h; }
+  }
+  if (spec.palette === undefined) spec.palette = [${PAGE_IS_LIGHT_JS} ? '#0f172a' : '#ffffff'];
+  const item = app.create('instances', spec);
   if (!item) { return { success: false, error: ${why} || 'the studio made no swarm from that spec' }; }
   const itemId = item.data && (item.data.registryId || item.data.id);${name ? `
   try { item.name = ${S(name)}; } catch (_) {}` : ''}
@@ -22182,7 +22530,7 @@ ${guard(input.action === 'remove' ? 'removeSound' : 'setSoundPlacement')}
       `  if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }`;
     // Paper items in the engine's answer become their registry ids: spread
     // as-is they would serialise to raw Paper dumps.
-    const pass = (expr: string) => `
+    const pass = (expr: string, after = '') => `
   ${REG_ID_JS}
   const __isItem = function (v) { return v && typeof v === 'object' && typeof v.className === 'string' && 'bounds' in v; };
   const __clean = function (v) { return __isItem(v) ? (__ppRegId(v) || ('paper:' + v.id)) : (Array.isArray(v) && v.some(__isItem) ? v.map(__clean) : v); };
@@ -22191,7 +22539,7 @@ ${guard(input.action === 'remove' ? 'removeSound' : 'setSoundPlacement')}
   const out = { success: true };
   Object.keys(r).forEach(function (k) { out[k] = __clean(r[k]); });
   // itemId, as every other tool names it; the engine says id.
-  if (out.itemId === undefined && typeof out.id === 'string') out.itemId = out.id;
+  if (out.itemId === undefined && typeof out.id === 'string') out.itemId = out.id;${after}
   return out;`;
 
     switch (input.action) {
@@ -22199,7 +22547,10 @@ ${guard(input.action === 'remove' ? 'removeSound' : 'setSoundPlacement')}
         return `
 // Path boolean: ${oneLine(input.op)} — CONSUMES its operands and leaves one result
 (function() {
-${guard('booleanOp')}${pass(`app.booleanOp(${S(input.itemIds)}, ${S(input.op)})`)}
+${guard('booleanOp')}${pass(`app.booleanOp(${S(input.itemIds)}, ${S(input.op)})`, input.op === 'divide' ? `
+  // One item with one fill: the cuts are there and cannot be seen yet.
+  if (r.item && r.item.children) out.pieces = r.item.children.length;
+  out.note = 'The pieces are one item with one fill, so the cuts do not show. pinepaper_group { action: "break_apart", itemId: ' + JSON.stringify(out.itemId) + ' } makes each piece an item of its own to colour or move.';` : '')}
 })();`.trim();
 
       case 'simplify':
@@ -22223,12 +22574,14 @@ ${guard('outlineStroke')}${pass(`app.outlineStroke(${S(input.itemId)}, ${S(input
 ${guard('togglePathClosed')}${pass(`app.togglePathClosed(${S(input.itemId)})`)}
 })();`.trim();
 
-      case 'pattern':
+      case 'pattern': {
+        const asked = patternOptions(input.kind, input.pattern ?? {});
         return `
 // Pattern: repeat the item — ${oneLine(input.kind)}
 (function() {
-${guard('patternFrom')}${pass(`app.patternFrom(${S(input.itemId)}, ${S(input.kind)}, ${S(input.pattern ?? {})})`)}
+${guard('patternFrom')}${pass(`app.patternFrom(${S(input.itemId)}, ${S(input.kind)}, ${S(asked.options)})`, asked.after)}
 })();`.trim();
+      }
 
       case 'get_geometry':
         return `
@@ -22829,6 +23182,16 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   if (createAs) {
     const { itemType, radius, ...style } = createAs;
     let item = null;
+    if (Array.isArray(result) && result.length && result.length < 3) {
+      // One or two points (where a line touches a circle) are places, not a shape: a marker on each.
+      const ids = result.map(function (p, i) {
+        const m = app.create(itemType || 'circle', { x: p.x, y: p.y, radius: (radius != null ? radius : 6), ...style, ...(style.name && i ? { name: style.name + ' ' + (i + 1) } : {}) });
+        if (m && m.bringToFront) m.bringToFront();
+        return m && m.data ? m.data.registryId : null;
+      });
+      if (app.historyManager) app.historyManager.saveState();
+      return { success: ids.every(Boolean), operation: ${op}, result, itemId: ids[0], itemIds: ids };
+    }
     if (Array.isArray(result)) {
       // Vertex list (regularPolygon / star / polygonFromVertices / tangent points)
       item = app.create('polygon', { points: result, ...style });
@@ -23038,6 +23401,32 @@ function generateContraptionCode(input: EventInput): string {
 
 // Export singleton instance
 /** Makes a studio reply JSON-sized: typed arrays and long arrays become their length; canvases, Paper items and functions go. */
+/**
+ * Before the studio's post effects are set: `arg` is what was asked, `said` goes beside the reply. The studio turns on every
+ * effect it has when one is asked for, so the others are sent as nothing. In an open-air world it then also draws a studio
+ * floor for the ground and pales the sky, so dark corners alone are laid over the world as an item instead.
+ */
+const WORLD3D_POST_FX_JS = `const world = app._world3d, env = (world.spec && world.spec.env) || {}, on = env.postfx && env.postfx.enabled, indoors = world.spec && world.spec.id === 'studio';
+  const corners = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.worldVignette; });
+  if (!arg || arg.enabled === false || arg.vignette !== undefined) corners.forEach(function(e) { if (app.deleteItem) app.deleteItem(e.itemId || e.id); else e.item.remove(); });
+  if (arg && arg.enabled !== false) {
+    const keys = Object.keys(arg).filter(function(k) { return k !== 'enabled'; });
+    if (!indoors && !on && keys.length === 1 && keys[0] === 'vignette') {
+      const page = app.canvasSize, dark = Math.max(0, Math.min(1, Number(arg.vignette) || 0));
+      if (!dark) return { success: true, action: 'set_post_fx', vignette: 0 };
+      const middle = new paper.Point(page.width / 2, page.height / 2), sheet = new paper.Path.Rectangle({ point: [0, 0], size: [page.width, page.height] });
+      sheet.fillColor = { gradient: { stops: [[0, .47], [.16, .59], [.5, .71], [.84, .8], [1, .88]].map(function(q) { return [new paper.Color(0, 0, 0, dark * q[0]), q[1]]; }), radial: true }, origin: middle, destination: new paper.Point(page.width, page.height) };
+      sheet.name = 'world-vignette';
+      const itemId = app.registerItem(sheet, 'rectangle', { name: 'world-vignette' });
+      sheet.data.worldVignette = true;
+      sheet.sendToBack();
+      if (app.historyManager) app.historyManager.saveState();
+      return { success: true, action: 'set_post_fx', vignette: dark, itemId: itemId, note: 'The dark corners are an item over the world and under everything else on the canvas; postFx: false takes them off.' };
+    }
+    ['ao', 'bloom', 'vignette', 'dof', 'ssr'].forEach(function(k) { if (arg[k] === undefined && !(on && env.postfx[k] !== undefined)) arg[k] = 0; });
+    if (!indoors) said.warning = 'In an open-air world this studio draws a round studio floor for the ground and a paler sky as soon as an effect is on. These effects are made for spec "studio"; postFx: false brings the land back.';
+  }`;
+
 const WORLD3D_SLIM_JS = `const __slim = function (v, d) {
     if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return v;
     if (typeof v === 'function') return undefined;

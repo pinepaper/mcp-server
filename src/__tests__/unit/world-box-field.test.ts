@@ -60,7 +60,7 @@ describe('cube_field', () => {
   it('makes a world when there is none, and says which', async () => {
     const { app, calls } = studio(false);
     const r = await run(gen({ action: 'cube_field', cols: 2, rows: 2 }), app);
-    expect(calls[0]).toEqual(['createWorld3D', ['field']]);
+    expect(calls[0]).toEqual(['createWorld3D', ['field', { character: false }]]);
     expect(r).toMatchObject({ success: true, createdWorld: 'field', count: 4 });
   });
 

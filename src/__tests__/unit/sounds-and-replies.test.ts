@@ -65,7 +65,7 @@ describe('long answers of the studio are cut to what helps', () => {
   it('always_redraw says the id, the preset and what it shows', async () => {
     const code = codeGenerator.generateEquation({ action: 'always_redraw', id: 'r', preset: 'derivative_callout', fn: 'x^2', trackers: ['x0'] } as Any);
     const r = await run(code, { alwaysRedraw: async () => ({ content: 'x = 1', bounds: { x: 1, y: 2, width: 3, height: 4 }, _project: {} }) });
-    expect(r).toEqual({ success: true, action: 'always_redraw', id: 'r', preset: 'derivative_callout', content: 'x = 1', bounds: { x: 1, y: 2, width: 3, height: 4 } });
+    expect(r).toEqual({ success: true, action: 'always_redraw', id: 'r', itemId: 'r', preset: 'derivative_callout', content: 'x = 1', bounds: { x: 1, y: 2, width: 3, height: 4 } });
     expect(await run(code, { alwaysRedraw: async () => ({ ok: false, reason: 'no such tracker' }) })).toMatchObject({ success: false, error: 'no such tracker' });
   });
   it('apply_spec names the parts, and says what could not be joined', async () => {

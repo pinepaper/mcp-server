@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 664b4969e4c4b6bfe6e9782f608a344338233c31
+ * Source: FxTool origin/main 3334974b211e5f715e0ab5b545c228db2b411a2c
  *   js/core/KeyframeInterpolator.js  sha256: d51b020ff3f27c86
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -14,15 +14,15 @@
  *   js/core/Patterns.js  sha256: fe3c0e06a68d7da2
  *   js/relations/expr-to-ir.js  sha256: 4d92d2f42b3356e9
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
- *   js/RelationRegistry.js  sha256: 7514bca6db09c35a
+ *   js/RelationRegistry.js  sha256: 3b0be9a9d880d16d
  *   js/core/AnimationDriver.js  sha256: 2edc57ddee1a3ce5
- *   js/PinePaper.js  sha256: 2ffa7ef0e3cce095
+ *   js/PinePaper.js  sha256: fda75597e091785a
  *   js/ItemAuraSystem.js  sha256: aed884788a635c29
  *   js/EffectSystem.js  sha256: 0c7b2fb8ac3e3c9a
  *   js/core/ParticleEmitter.js  sha256: aaccb07d2e9d4723
- *   js/GeneratorRegistry.js  sha256: c72a37c12fed1fee
+ *   js/GeneratorRegistry.js  sha256: 013b1754260c5ea8
  *   js/audio/SoundPresets.js  sha256: 713ef0d1e19dc128
- *   js/MapSystem.js  sha256: 04c9ae12e8fd86d0
+ *   js/MapSystem.js  sha256: f9e79a5dee68704d
  *   js/canvasPresets.js + js/core/CollagePatterns.js + js/core/ThreadPainting.js + js/shapes/*  sha256: 07e812d0604bca46
  */
 

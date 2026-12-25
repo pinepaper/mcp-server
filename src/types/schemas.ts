@@ -73,6 +73,13 @@ export const ColorSchema = z.union([
   GradientSchema,
 ]).describe('Color value - solid color string, gradient shorthand, or gradient object');
 
+/**
+ * The place of a thing no place was given for: the middle of its page, which only the page knows. These two numbers stand
+ * for it and code-generator.ts turns them into page code; where they are read as numbers they are 400, 300. The tail is a
+ * millionth and half a millionth, exact in binary, so that nothing a caller writes is taken for one.
+ */
+export const MIDDLE = { x: 400 + 2 ** -20, y: 300 + 2 ** -21 };
+
 // Simple color schema for cases where only solid colors are allowed
 export const SolidColorSchema = z.string().superRefine((v, ctx) => { if (!isCssColor(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${JSON.stringify(v)} is not a colour, and the studio would draw it black. ${COLOR_ERROR_HINT}` }); }).describe('Color value (hex, rgb, or named color)');
 
@@ -1263,7 +1270,7 @@ export type FilterType = z.infer<typeof FilterTypeSchema>;
 export const ImportSVGInputSchema = z.object({
   svgString: z.string().optional().describe('SVG markup string to import'),
   url: z.string().optional().describe('URL to fetch SVG from'),
-  position: PositionSchema.optional().default({ x: 400, y: 300 }),
+  position: PositionSchema.optional().default(MIDDLE),
   scale: z.number().optional().default(1.0).describe('Scale factor'),
   source: z.enum(['generic', 'figma']).optional()
     .describe("'figma' normalises Figma's Copy-as-SVG output first: strips the inherited root fill=\"none\" that makes everything invisible, adds a missing viewBox, and namespaces global ids like clip0 so a second import does not adopt the first one's clipPath"),
@@ -1354,7 +1361,7 @@ export const CounterSchema = z.union([
 
 export const CreateItemInputSchema = z.object({
   itemType: ItemTypeSchema,
-  position: PositionSchema.optional().default({ x: 400, y: 300 }),
+  position: PositionSchema.optional().default(MIDDLE),
   properties: colorCheckedProps().optional().default({}),
   animationType: z.string().optional().describe('Inline animation to apply on creation. Loop presets (bounce, breathe, fade, glow, jelly, path, pulse, rotate, scrollDown, scrollLeft, scrollRight, scrollUp, shake, slideLeftRight, slideUpDown, swing, typewriter, wobble) or "keyframe" with keyframes array. Equivalent to a follow-up pinepaper_animate / pinepaper_keyframe_animate call.'),
   animationSpeed: z.number().optional().describe('Speed multiplier for loop animations (default: 1.0). Ignored when animationType is "keyframe".'),
@@ -1390,9 +1397,9 @@ export type LightDirection = z.infer<typeof LightDirectionSchema>;
 
 // Create Glossy Sphere - high-level tool for creating 3D-looking spheres
 export const CreateGlossySphereInputSchema = z.object({
-  position: PositionSchema.optional().default({ x: 400, y: 300 }).describe('Center position of the sphere'),
+  position: PositionSchema.optional().default(MIDDLE).describe('Center position of the sphere (default: the middle of the page)'),
   radius: z.number().describe('Sphere radius in pixels'),
-  baseColor: z.string().describe('Main sphere color (hex, rgb, or named color)'),
+  baseColor: SolidColorSchema.describe('Main sphere color (hex, rgb, or named color)'),
   lightDirection: LightDirectionSchema.optional().default('top-left').describe('Direction of the light source'),
   glossiness: z.number().min(0).max(1).optional().default(0.7).describe('Glossiness/shininess level (0-1)'),
   castShadow: z.boolean().optional().default(true).describe('Whether to cast a shadow underneath'),
@@ -1403,7 +1410,7 @@ export type CreateGlossySphereInput = z.infer<typeof CreateGlossySphereInputSche
 
 // Create Diagonal Stripes - high-level tool for creating diagonal stripe patterns
 export const CreateDiagonalStripesInputSchema = z.object({
-  position: PositionSchema.optional().default({ x: 400, y: 300 }).describe('Center position of the stripe area'),
+  position: PositionSchema.optional().default(MIDDLE).describe('Center position of the stripe area (default: the middle of the page)'),
   width: z.number().describe('Total width of the stripe area'),
   height: z.number().describe('Total height of the stripe area'),
   stripeWidth: z.number().optional().default(50).describe('Width of each stripe'),
@@ -2175,7 +2182,7 @@ export type DiagramToolMode = z.infer<typeof DiagramToolModeSchema>;
  */
 export const CreateDiagramShapeInputSchema = z.object({
   shapeType: DiagramShapeTypeSchema,
-  position: PositionSchema.optional().default({ x: 400, y: 300 }),
+  position: PositionSchema.optional().default(MIDDLE),
   width: z.number().optional().describe('Shape width in pixels'),
   height: z.number().optional().describe('Shape height in pixels'),
   label: z.string().optional().describe('Text label inside the shape'),
@@ -4901,7 +4908,7 @@ export const GeometryInputSchema = z.object({
     .passthrough()
     .optional()
     .describe(
-      'When provided, also create a canvas item from the result: a vertex-list result → polygon, a circle result → circle, a point result → a small marker. Extra keys pass through to app.create. Omit for compute-only.'
+      'When provided, also create a canvas item from the result: a vertex-list result → polygon (one or two points → a marker on each), a circle result → circle, a point result → a small marker. Extra keys pass through to app.create. Omit for compute-only.'
     ),
 });
 export type GeometryInput = z.infer<typeof GeometryInputSchema>;
@@ -5920,16 +5927,12 @@ export const World3DInputSchema = z.object({
 export type World3DInput = z.infer<typeof World3DInputSchema>;
 
 /**
- * pinepaper_pro_studio — the studio's craft engine and its technical drawing pieces: a design-graph audit and
- * enrichment, a kinematics chart, a PDE panel and synthesized handwriting.
+ * pinepaper_pro_studio — technical drawing pieces: a kinematics chart, a PDE panel and synthesized handwriting.
  */
 export const ProStudioInputSchema = z.object({
-  action: z.enum(['audit_craft', 'enrich_craft', 'kinematics_chart', 'pde_panel', 'handwriting'])
-    .describe("'audit_craft' (score the scene's craft decisions) · 'enrich_craft' (fill the gaps the audit finds) · 'kinematics_chart' · 'pde_panel' · 'handwriting'"),
-  intent: z.string().optional().describe('audit_craft / enrich_craft: what the piece is for (e.g. "product hero"); shapes which rules apply.'),
-  mode: z.string().optional().describe("audit_craft / enrich_craft: '2d', '3d' or 'video' — what the rules check. pde_panel: 'eckart' draws the Eckart-Young low-rank approximation still; leave it out for the panel that evolves on scene time."),
-  apply: z.boolean().optional().describe('enrich_craft: false returns the decisions without changing the scene (default true: the enriched graph is built on the canvas).'),
-  includeJsonLd: z.boolean().optional().describe('enrich_craft: also return the enriched JSON-LD document (it can be large).'),
+  action: z.enum(['kinematics_chart', 'pde_panel', 'handwriting'])
+    .describe("'kinematics_chart' · 'pde_panel' · 'handwriting'"),
+  mode: z.string().optional().describe("pde_panel: 'eckart' draws the Eckart-Young low-rank approximation still; leave it out for the panel that evolves on scene time."),
   chart: z.object({
     type: z.enum(['crank_slider', 'planetary_gear', 'cam_follower']).optional(),
     name: z.string().optional(),
@@ -5945,8 +5948,8 @@ export const ProStudioInputSchema = z.object({
   y: z.number().optional().describe("pde_panel with mode 'eckart': the panel's centre y (default half its height)."),
   text: z.string().min(1).max(2000).optional().describe('handwriting: what to write.'),
   handwriting: z.object({
-    x: z.number().optional(), y: z.number().optional(),
-    fontSize: z.number().positive().optional(), maxWidth: z.number().positive().optional(),
+    x: z.number().optional().describe('Left edge (default: centred on the page).'), y: z.number().optional().describe("The first line's baseline (default: centred on the page)."),
+    fontSize: z.number().positive().optional(), maxWidth: z.number().positive().optional().describe('Where lines break, in px (default: the page).'),
     slant: z.number().optional().describe('RADIANS of forward lean (default 0.1).'),
     letterSpacing: z.number().optional(), lineSpacing: z.number().optional(),
     cursive: z.boolean().optional(), seed: z.number().int().optional(),
@@ -6267,25 +6270,26 @@ export const PathOpInputSchema = z.object({
   itemId: z.string().optional().describe('The item to operate on — every action except boolean and unlock_all.'),
   itemIds: z.array(z.string()).optional().describe('boolean: at least two paths. The FIRST is the base; the rest are applied to it in order.'),
   op: z.enum(['unite', 'subtract', 'intersect', 'exclude', 'divide']).optional().default('unite')
-    .describe("boolean: 'unite' merges · 'subtract' removes the later shapes from the first · 'intersect' keeps the overlap · 'exclude' keeps everything but the overlap · 'divide' splits into every region."),
+    .describe("boolean: 'unite' merges · 'subtract' removes the later shapes from the first · 'intersect' keeps the overlap · 'exclude' keeps everything but the overlap · 'divide' cuts the first along the others into pieces, kept as one item."),
   tolerance: z.number().positive().optional()
     .describe('simplify: how far the new curve may stray, in canvas units (default 2.5 — higher is fewer points and a looser shape). outline_stroke: flattening tolerance (defaults to an eighth of the stroke radius).'),
   kind: z.enum(['concentric', 'radial', 'grid', 'extrude']).optional().default('radial')
     .describe("pattern: 'concentric' rings outward · 'radial' around a circle · 'grid' rows and columns · 'extrude' a depth-wise stack."),
   pattern: z.object({
-    count: z.number().optional().describe('concentric / radial / extrude: how many copies.'),
-    radius: z.number().optional().describe('radial / concentric: distance from the original.'),
-    angle: z.number().optional().describe('radial: total sweep in DEGREES (360 is a full ring).'),
-    phase: z.number().optional().describe('radial: where the first copy starts, in DEGREES.'),
+    count: z.number().optional().describe('concentric / radial / grid / extrude: how many copies (2 to 200).'),
+    radius: z.number().optional().describe('radial: distance of the copies from the original.'),
+    angle: z.number().optional().describe('DEGREES. radial: how much of the circle the copies spread over (default 360). extrude: which way the stack runs (default 45, down to the right).'),
+    phase: z.number().optional().describe('radial: where the first copy stands, in DEGREES (0 is right, 90 is below).'),
     rows: z.number().optional().describe('grid: row count.'),
     cols: z.number().optional().describe('grid: column count.'),
-    gapX: z.number().optional().describe('grid: horizontal spacing in canvas units.'),
-    gapY: z.number().optional().describe('grid: vertical spacing in canvas units.'),
-    step: z.number().optional().describe('extrude / concentric: spacing between successive copies.'),
-    depth: z.number().optional().describe('extrude: total depth the stack spans.'),
-    rotateItems: z.boolean().optional().describe('radial: turn each copy to face along the ring instead of keeping its original angle.'),
-    shade: z.boolean().optional().describe('extrude: darken copies with depth, so the stack reads as receding.'),
-    shadeStrength: z.number().optional().describe('extrude: how strong that darkening is.'),
+    gapX: z.number().optional().describe('grid: horizontal distance from middle to middle.'),
+    gapY: z.number().optional().describe('grid: vertical distance from middle to middle.'),
+    step: z.number().optional().describe('concentric: the size of each ring against the one before (default 1.25; below 1 goes inward), or, above 3, the gap between rings in px. extrude: px per copy, in place of depth.'),
+    depth: z.number().optional().describe('extrude: how deep the whole stack is, in px (default 72).'),
+    rotateItems: z.boolean().optional().describe('radial: turn each copy with the circle (default true); false keeps them upright.'),
+    fade: z.boolean().optional().describe('concentric: rings fade as they grow (default true).'),
+    shade: z.boolean().optional().describe('extrude: darken copies with depth, so the stack reads as receding (default true).'),
+    shadeStrength: z.number().optional().describe('extrude: how strong that darkening is (0 to 1, default 0.55).'),
   }).optional().describe('pattern options. Copies are capped — past a few hundred this stops being a drawing aid and becomes a generator, which is a different tool.'),
   locked: z.boolean().optional().default(true).describe('set_locked: true locks (also clearing selectable and draggable, so it cannot be grabbed), false unlocks.'),
 })
@@ -6614,8 +6618,7 @@ export const EquationInputSchema = z.object({
   preset: z.enum([
     'tangent_line', 'secant_line', 'point_on_curve', 'riemann_sum', 'area_under_curve', 'derivative_callout',
     'tangentLine', 'secantLine', 'pointOnCurve', 'riemannRects', 'areaUnderCurve', 'valueReadout',
-    'custom',
-  ]).optional().describe('always_redraw: built-in math visual preset (snake_case or camelCase alias) or custom.'),
+  ]).optional().describe('always_redraw: built-in math visual preset (snake_case or camelCase alias).'),
   fn: z.string().optional().describe('always_redraw: JS/math expression y(x) for curve presets, e.g. "x*x" or "Math.sin(x)".'),
   trackers: z.array(z.string()).optional().describe('always_redraw: ValueTracker names depended on.'),
   xRange: z.array(z.number()).length(2).optional(),
@@ -6623,7 +6626,7 @@ export const EquationInputSchema = z.object({
   rect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
   domain: z.array(z.number()).length(2).optional(),
   n: z.number().int().min(1).optional(),
-  sample: z.number().optional(),
+  sample: z.enum(['left', 'right', 'midpoint']).optional(),
   samples: z.number().int().min(2).optional(),
   style: z.record(z.string(), z.unknown()).optional(),
   decimals: z.number().int().min(0).max(10).optional(),

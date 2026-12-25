@@ -52,19 +52,19 @@ export const P5_HELPERS: string = `
   window.CORNER = 'corner';
 
   // ==========================================================================
-  // CANVAS PROPERTIES
+  // CANVAS PROPERTIES: the page's size, not the size of the view it is shown in
   // ==========================================================================
 
   Object.defineProperty(window, 'width', {
     get: function() {
-      return paper.view ? paper.view.size.width : 800;
+      return app && app.canvasSize && app.canvasSize.width > 0 ? app.canvasSize.width : paper.view ? paper.view.size.width : 800;
     },
     configurable: true
   });
 
   Object.defineProperty(window, 'height', {
     get: function() {
-      return paper.view ? paper.view.size.height : 600;
+      return app && app.canvasSize && app.canvasSize.height > 0 ? app.canvasSize.height : paper.view ? paper.view.size.height : 600;
     },
     configurable: true
   });

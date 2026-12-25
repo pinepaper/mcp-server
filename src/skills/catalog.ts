@@ -211,7 +211,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
   },
   {
     name: 'pinepaper-brand-and-ui-design',
-    description: 'Brand-locked product showcases and UI mockups combining Brand Kits, UI Kit widgets, craft auditing, and typographic polish.',
+    description: 'Brand-locked product showcases and UI mockups combining Brand Kits, UI Kit widgets, and typographic polish.',
     compatibility: 'PinePaper MCP >=1.7.0',
     version: '1.0.0',
     bodyLines: [
@@ -221,10 +221,10 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '- SaaS UI product reveals, brand system lockups, design-token showcase cards, and interactive multi-component screens.',
       '',
       '## Studio Workflow & Art Direction',
-      '1. Load brand/UI tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_brand_kit", "pinepaper_ui_kit", "pinepaper_pro_studio", "pinepaper_compose", "pinepaper_stagger", "pinepaper_capture_frames"]`).',
+      '1. Load brand/UI tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_brand_kit", "pinepaper_ui_kit", "pinepaper_accessibility_check", "pinepaper_compose", "pinepaper_stagger", "pinepaper_capture_frames"]`).',
       '2. Establish palette, typography, and radii FIRST via `pinepaper_brand_kit` (`action: "set"` or `"apply"`).',
       '3. Assemble authentic product surfaces with `pinepaper_ui_kit` (`screen`, `card`, `stat`, `nav`, `button`) on a balanced 12-col grid.',
-      '4. Run `pinepaper_pro_studio` (`action: "audit_craft"` / `"enrich_craft"`) to tighten shadows, rhythm, and focal lighting.',
+      '4. Look at the page with `pinepaper_capture_frames` and check contrast with `pinepaper_accessibility_check`; tighten spacing, sizes and shadows by hand.',
       '5. Animate card entrances with `pinepaper_stagger` and verify crisp legibility via `pinepaper_capture_frames`.',
     ],
   },
@@ -383,7 +383,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
   },
   {
     name: 'pinepaper-design-review-and-accessibility',
-    description: 'Automated design-graph craft audit, Craft enrichment, WCAG contrast/photosensitivity verification, scene linting, and before/after diffing.',
+    description: 'WCAG contrast/photosensitivity verification, scene linting, and before/after diffing.',
     compatibility: 'PinePaper MCP >=1.7.0',
     version: '1.0.0',
     bodyLines: [
@@ -393,8 +393,8 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '- Auditing and upgrading draft scenes for contrast, visual hierarchy, craft lighting/depth, and safe-zone compliance.',
       '',
       '## Studio Audit Workflow',
-      '1. Load review tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_pro_studio", "pinepaper_accessibility_check", "pinepaper_lint_scene", "review", "history", "pinepaper_capture_frames"]`).',
-      '2. Score the scene first with `pinepaper_pro_studio` (`action: "audit_craft"`), then auto-apply hierarchy/depth improvements with `enrich_craft` when needed.',
+      '1. Load review tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_accessibility_check", "pinepaper_lint_scene", "pinepaper_modify_item", "review", "history", "pinepaper_capture_frames"]`).',
+      '2. Look at the scene first with `pinepaper_capture_frames`: one clear focus, sizes that differ, even margins. Mend what is off with `pinepaper_modify_item`.',
       '3. Run `pinepaper_accessibility_check` (WCAG contrast `>= 4.5:1` / flash threshold) and `pinepaper_lint_scene` (clipping & overlaps).',
       '4. Fix any flagged spacing/contrast issues, animate the showcase reveal cleanly, and confirm zero regressions across frames via `pinepaper_capture_frames`.',
     ],
