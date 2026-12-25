@@ -117,6 +117,28 @@ describe('the fingerprint is authored state, not the live frame (first live swee
     expect(probe(effectAfterJs([]), s.app, win).changed).toEqual([]);
   });
 
+  /** The studio's history: a direct save is a step at once, a grouped one waits when the last step was a moment ago. */
+  const history = (over: Record<string, unknown> = {}) => {
+    const h = { history: ['start'], currentIndex: 0, batchMode: false, _saveDebounceTimer: null as unknown,
+      saveState() { h.history = [...h.history.slice(0, h.currentIndex + 1), `step ${h.history.length}`]; h.currentIndex = h.history.length - 1; },
+      saveStateDebounced() { h.saveState(); }, ...over };
+    return h;
+  };
+  it('a change that recorded no undo step gets one, and one that did gets no second', () => {
+    const s = studio(); const win: Record<string, unknown> = {}; const h = s.app.historyManager = history();
+    const call = (change: () => void) => { probe(EFFECT_BEFORE_JS, s.app, win); change(); return probe(effectAfterJs([]), s.app, win).stepSaved; };
+    expect(call(() => { s.box.fillColor = color('#0000ff'); })).toBe(true);
+    expect(h.history).toEqual(['start', 'step 1']);
+    expect(call(() => { s.box.fillColor = color('#00ffff'); h.saveState(); })).toBe(false);
+    expect(h.history).toHaveLength(3);
+    // Nothing changed, a step already waiting, a batch still open, an undo: no step either.
+    expect(call(() => undefined)).toBe(false);
+    expect(call(() => { s.box.fillColor = color('#123456'); h._saveDebounceTimer = 1; })).toBe(false); h._saveDebounceTimer = null;
+    expect(call(() => { s.box.fillColor = color('#223456'); h.batchMode = true; })).toBe(false); h.batchMode = false;
+    expect(call(() => { s.box.fillColor = color('#323456'); h.currentIndex = 1; })).toBe(false);
+    expect(h.history).toHaveLength(3);
+  });
+
   it('scene filters and the camera track count as changes (sweep v2)', () => {
     const s = studio(); const win: Record<string, unknown> = {};
     const filters: unknown[] = []; const cam: unknown[] = [];
