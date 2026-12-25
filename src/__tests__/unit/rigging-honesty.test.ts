@@ -40,25 +40,25 @@ describe('deform apply surfaces the studio refusal', () => {
 
 describe('a character action says what it applied, and fails when nothing was', () => {
   const studio = (skeleton: boolean) => {
-    const item = { id: 'item_1', data: { characterId: 'c1' } };
+    const item = { id: 'item_1', data: { characterId: 'c1', id: 'item_1' } };
     return { getItemById: () => item, addRelation: () => true, animate() {},
-      riggingSystem: { skeletons: new Map(skeleton ? [['character_c1', {}]] : []), applyBoneAngles() {}, solveFK() {} } };
+      riggingSystem: { skeletons: new Map(skeleton ? [['skeleton_1', { rootItem: { id: 'item_1' } }]] : []), applyBoneAngles() {}, solveFK() {} } };
   };
-  it('no skeleton: a pose action with no animation fallback fails, naming why', () => {
-    const r: any = run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'point' } as never), studio(false));
+  it('no skeleton: a pose action with no animation fallback fails, naming why', async () => {
+    const r: any = await run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'point' } as never), studio(false));
     expect(r.success).toBe(false);
     expect(r.error).toContain('no skeleton');
   });
-  it('no skeleton: wave runs the whole-figure fallback and says so', () => {
-    const r: any = run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'wave' } as never), studio(false));
+  it('no skeleton: wave runs the whole-figure fallback and says so', async () => {
+    const r: any = await run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'wave' } as never), studio(false));
     expect(r.success).toBe(true);
     expect(r.applied).toEqual(['whole-figure wobble']);
     expect(r.warning).toContain('no skeleton');
   });
-  it('with a skeleton: bone angles are applied', () => {
-    const r: any = run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'point' } as never), studio(true));
-    expect(r.applied).toEqual(['bone angles']);
-    expect(r.warning).toBeUndefined();
+  it('with a skeleton: an action it does not have is refused, with the ones it has', async () => {
+    const r: any = await run(codeGenerator.generateCharacterAction({ characterId: 'item_1', action: 'point' } as never), studio(true));
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/"point".*wave, nod, idle, dance, jump, walk, run/);
   });
 });
 

@@ -24,6 +24,7 @@ import {
 import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
+import { FIGURE_ACTS } from '../character/figure-acts.js';
 import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
 import { picturesIn, pictureSize, pictureSizes } from '../scene/picture.js';
 import { expandSceneArgs, SCENE_KEYS, SceneError } from '../scene/scene.js';
@@ -3925,7 +3926,7 @@ async function handleToolCallInner(
           return {
             content: [{
               type: 'text',
-              text: `"${act}" is a facial expression — use pinepaper_character_pose with { expression: "${act}" }. Actions: walk, run, locomotion, wave, dance, jump, idle`,
+              text: `"${act}" is a facial expression — use pinepaper_character_pose with { expression: "${act}" }. Actions: ${FIGURE_ACTS.join(', ')}`,
             }],
             isError: true,
           };

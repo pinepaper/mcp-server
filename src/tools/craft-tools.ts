@@ -68,7 +68,7 @@ function localWords(text: string): string {
     .replace('Thread stroke width in px (default: 1.8).', 'Thread stroke width in px (default: 84% of density, so the threads nearly touch).')
     .replace('Default knot bead radius in px (default: 5).', "Default knot bead radius in px (default: 1.5% of the page's width, less where the points stand close).")
     .replace('Weave layer opacity (0.0 to 1.0, default: 0.85).', 'Weave layer opacity (0.0 to 1.0, default: 1).')
-    .replace('toggle: height in points (default 31).', 'toggle: height in points, 31 as on a phone (default: grows with the page).')
+    .replace('toggle: height in points (default 31).', 'toggle: height in points (default 31, as on a phone; without a place it is larger, for a page of its own).')
     .replace('hishi/kaki_no_hana = diamond grid with persimmon flower intersections.', 'hishi = diamond grid; kaki_no_hana draws the same diamonds.')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
@@ -251,8 +251,9 @@ export function generateDrawSubdivision(input: DrawSubdivisionInput, frame?: Cra
 
 /**
  * The kit draws a single piece as large as it is on a phone's screen, which on a page of its own is half the width, and a
- * switch 7% of it. Left without a size, a card is 80% of the short side here and a switch grows with it, its label beside it
- * on the page and in a colour that shows there. Page code, put between the kit and the call.
+ * switch 7% of it. Left without a place and a size, a card is 80% of the short side here and a switch grows with it, its label beside
+ * it on the page. One that is put somewhere shares the page with others, and keeps the kit's size. A label shows on a dark page
+ * either way. Page code, put between the kit and the call.
  */
 const KIT_FITS_PAGE_JS = `  (function() {
     var c = app.getCanvasSize ? app.getCanvasSize() : null;
@@ -262,7 +263,7 @@ const KIT_FITS_PAGE_JS = `  (function() {
       var draw = UIKit[name];
       if (typeof draw !== 'function') return;
       UIKit[name] = function(o) {
-        var alone = o && typeof o === 'object' && !Array.isArray(o) && o.kind !== 'phone' && !o.phone && o.width === undefined && o.scale === undefined && o.size === undefined;
+        var alone = o && typeof o === 'object' && !Array.isArray(o) && o.kind !== 'phone' && !o.phone && ['x', 'y', 'width', 'height', 'scale', 'size'].every(function(k) { return o[k] === undefined; });
         return draw.apply(UIKit, alone ? [Object.assign(fit(o), o)] : arguments);
       };
     };
