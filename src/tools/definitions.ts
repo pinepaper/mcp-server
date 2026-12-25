@@ -20,7 +20,7 @@ import { STICK_GAITS, STICK_POSES, STICK_SEQUENCES, STICK_EXPRESSIONS, STICK_PRO
 import { AgentBatchOperationTypeSchema, GeneratorNameSchema, ItemTypeSchema, GRADIENT_DITHER_DOC } from '../types/schemas.js';
 import { expressionGrammarText } from './expression-grammar.js';
 import { VIDEO_TO_ANIMATION_DESCRIPTION, VIDEO_TO_ANIMATION_JSON_SCHEMA } from './video-to-animation.js';
-import { ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
+import { ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES, ENGINE_EASING_NAMES, WIGGLE_PROPERTIES, RELATION_PARAM_KEYS, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, FILTER_DOCS, LINEAGE_KINDS, STYLED_SCENE_STYLES, STYLED_SCENE_STYLE_INFO, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES } from './engine-lists.js';
 import {
   EffectTypeSchema,
   AgentExportFormatSchema,
@@ -7011,6 +7011,7 @@ CUSTOM PORTS:
 Define specific ports with position and type:
 - position: where on the item (top, bottom, left, right, corners)
 - type: input (accept incoming), output (start outgoing), or both
+A place that has a port already keeps it, and it takes the type given: every diagram shape has the standard four.
 
 EXAMPLES:
 - Standard 4 ports: {itemId: "shape_1", portType: "standard"}
@@ -7397,7 +7398,7 @@ EXAMPLES:
     description: `Load a map and import/export its config. Call action: "load" first.
 
 ACTIONS:
-- load           — { mapId: "usa"|"world"|"worldHighRes", projection?, center?: [lon, lat], options? } — options.fitBounds: [[west, south], [east, north]] in degrees fills the page with that area (mercator, naturalEarth, equalEarth): the sure way to show one country. Or center with options.scale, which puts that place in the middle; scale is the projection's own, unit-less number (about 1300 for India, 4000 for Texas on a 1080-tall page). center alone turns the whole world to face that longitude. "usa" whole is drawn with Alaska and Hawaii as insets (albersUsa)
+- load           — { mapId, projection?, center?: [lon, lat], options? } — mapId: world or worldHighRes (countries; worldHighRes in more detail), usa (states), usaCounties (known by name: all that share one take a colour together), canadaProvinces, indiaStates, or one region or country cut out of the world: africa, europe, france, …. options.fitBounds: [[west, south], [east, north]] in degrees fills the page with that area (mercator, naturalEarth, equalEarth): the sure way to show a country among its neighbours. Or center with options.scale, which puts that place in the middle; scale is the projection's own, unit-less number (about 1300 for India, 4000 for Texas on a 1080-tall page). center alone turns the whole world to face that longitude. "usa" whole is drawn with Alaska and Hawaii as insets (albersUsa)
 - pan, zoom      — REFUSED: the map has no view transform, and a camera move would change only the studio view, which a canvas export ignores. For a moving frame, keyframe a camera animation and export with framing:"camera"
 - export_config  — {}
 - import_custom  — { geojson | url, projection?, fillColor?, strokeColor?, strokeWidth?, options? (as for load) } — the studio page may not read most addresses: pass the contents as geojson
@@ -7407,7 +7408,7 @@ For region styling/selection use pinepaper_map_regions; for animations use pinep
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['load', 'pan', 'zoom', 'export_config', 'import_custom'], description: 'Map action' },
-        mapId: { type: 'string', description: 'Map identifier (load)' },
+        mapId: { type: 'string', enum: [...ENGINE_MAPS], description: 'Which map (load)' },
         projection: { type: 'string', enum: [...ENGINE_MAP_PROJECTIONS], description: 'Projection (load / import_custom)' },
         fillColor: { type: 'string', description: 'Colour of the land' },
         strokeColor: { type: 'string', description: 'Colour of the borders' },
@@ -7440,7 +7441,7 @@ ACTIONS:
 - unhighlight      — { regionIds?: string[] }              omit to clear all
 - apply_colors     — { data: Record<regionId, value>, options? }   choropleth coloring
 - add_marker       — { lat, lon, label?, color?, size?, shape?: circle|pin|star }   a pin's tip is the place
-- add_labels       — { regions?: string[], style?: { fontSize, color, backgroundColor }, formatter? }   without regions every one that has room gets its name; formatter is a text with {name}, {code} or {value}, e.g. "{name}: {value}"
+- add_labels       — { regions?: string[], style?: { fontSize, color, backgroundColor }, formatter? }   without regions every one that has room gets its name; formatter is a text with {name}, {code} or {value}, e.g. "{name}: {value}". Each gets an itemId, and moves with the colour behind it; the words of one that has a colour behind it are its label, as on any labelled shape
 - get_at_point     — { x, y }                              region id + name at canvas coords, and its (lon, lat)
 - select           — { regionIds: string[] }
 - deselect         — { regionIds?: string[] }              omit to deselect all
@@ -10590,7 +10591,7 @@ DATA FORMAT: Array of objects, e.g. [{category: "A", value: 10}, {category: "B",
 OPTIONS (vary by chart type):
 - Common: title, width, height, x, y, colors, axisColor, labelColor, labelFontSize, bgColor, showValues (false leaves out the figures at the marks)
 - animation: { type, duration } plays once: bars grow; line and area 'progressive' (draws itself) or 'wave'; scatter 'entrance' or 'pulse'
-  Without width and height a chart fills 80% of the page's width and up to 65% of its height.
+  With none of x, y, width and height a chart fills the page (80% of its width, up to 65% of its height). With any of them it is 400 x 300 where no width or height is given: two charts side by side need both.
   x / y are the chart's CENTRE (measured: x 1000, y 300 at 800x600 reads back as bounds [600, -25, 800, 625]) — pass the centre of the rect you want it in, not its top-left.
 - Bar: barWidth, barGap, xLabel, yLabel
     orient: 'horizontal' flips bars to grow rightward from a left Y-axis — best for long category names

@@ -164,6 +164,32 @@ export const ENGINE_MAP_PROJECTIONS = [
   'conicConformal',
 ] as const;
 
+/** 22 maps the studio brings with it: the keys of MapSystem.js's bundledMaps table. */
+export const ENGINE_MAPS = [
+  'world',
+  'worldHighRes',
+  'usa',
+  'usaCounties',
+  'canada',
+  'canadaProvinces',
+  'mexico',
+  'southAmerica',
+  'brazil',
+  'argentina',
+  'europe',
+  'uk',
+  'germany',
+  'france',
+  'india',
+  'indiaStates',
+  'china',
+  'japan',
+  'southeastAsia',
+  'russia',
+  'africa',
+  'australia',
+] as const;
+
 /** 29 built-in instruments (SoundPresets.js INSTRUMENT_NAMES). A starting set: define_instrument adds to the same live table. */
 export const ENGINE_INSTRUMENTS = [
   'sine',

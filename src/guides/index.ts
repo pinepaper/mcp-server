@@ -119,7 +119,7 @@ ${load('map')} Load a map first, then colour it, mark it or move it.
 
 ${show(...US_MAP)}
 
-- **Which map:** \`usa\` (states), \`world\` (countries), \`worldHighRes\` (countries in more detail).
+- **Which map:** \`world\` (countries) or \`worldHighRes\` (in more detail), \`usa\` (states), \`usaCounties\`, \`canadaProvinces\`, \`indiaStates\`, or one part of the world: \`africa\`, \`europe\`, \`france\`, \`japan\` and others.
 - **Names:** regions go by their full names: \`California\`, \`France\`, \`United States of America\`. A name that is not on the map comes back in the reply.
 - **Fill the page:** \`options.fitBounds: [[west, south], [east, north]]\` in degrees, with \`mercator\`, \`naturalEarth\` or \`equalEarth\`. Without it the whole map is fitted; \`usa\` has Alaska and Hawaii as insets below left.
 - **Colour by number:** \`apply_colors\`, with \`colorScale\` one of \`blues\`, \`greens\`, \`reds\`, \`oranges\`, \`purples\`, \`heat\`.

@@ -25,7 +25,7 @@ import { CallToolResult, TextContent, ImageContent } from '../mcp/index.js';
 import { exportPerScene } from './scene-cache-export.js';
 import { boundedStructured, reportedIgnoredPaths } from './reply-fields.js';
 import { FIGURE_ACTS } from '../character/figure-acts.js';
-import { codeGenerator, generateQueryMutationsCode, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
+import { codeGenerator, generateQueryMutationsCode, SCENE_COUNTS_JS, SHEET_RUBRIC, normalizeBatchDashAliases, normalizeBatchLineAliases } from '../types/code-generator.js';
 import { picturesIn, pictureSize, pictureSizes } from '../scene/picture.js';
 import { expandSceneArgs, SCENE_KEYS, SceneError } from '../scene/scene.js';
 import { expandBatchMacros, BatchMacroError, batchPreflightView, withKeyframeDefaults } from './batch-macros.js';
@@ -2594,13 +2594,18 @@ export function rowFileNames(rows: ReadonlyArray<{ id?: string }>, outputPath: u
 }
 
 /** After a project file was opened on this page: what its document does not hold is made again, through the same tools. */
-export async function keptAgain(json: string, options: HandlerOptions): Promise<{ madeAgain?: string[]; warnings: string[] }> {
+export async function keptAgain(json: string, options: HandlerOptions): Promise<{ madeAgain?: string[]; warnings: string[]; counts?: unknown }> {
   const page = options.browserController ?? getBrowserController();
-  return makeKeptAgain(json, (tool, args) => handleToolCall(tool, args, { ...options, staleBuildChecked: true }), async (code) => {
+  const run = async (code: string): Promise<unknown> => {
     const r = await page.executeCode(code, false, { governorTimeoutMs: 120_000 });
     if (!r.success) throw new Error(r.error || 'the page did not answer');
     return r.result;
-  });
+  };
+  const made = await makeKeptAgain(json, (tool, args) => handleToolCall(tool, args, { ...options, staleBuildChecked: true }), run);
+  if (!made.madeAgain) return made;
+  // The tour of a plane or a pin on the globe is a relation, which was not there when the file was counted.
+  const counts = await run(`(function() { ${SCENE_COUNTS_JS} return __ppSceneCounts(); })();`).catch(() => undefined);
+  return { ...made, ...(counts ? { counts } : {}) };
 }
 
 /** What the page code returned, out of a reply made by executeOrGenerate. */
