@@ -51,6 +51,46 @@ const RELATION_PUBLIC_PARAMS_JS = "((p) => Object.fromEntries(Object.entries(p |
  */
 const ITEM_REF_ID_JS = "(function(ref) { if (typeof ref !== 'string') return ref; const reg = app.itemRegistry; const all = reg && typeof reg.getAll === 'function' ? reg.getAll() : []; if (all.some(function(e) { return (e.id || e.itemId) === ref; })) return ref; const hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; }); return hits.length === 1 ? (hits[0].id || hits[0].itemId) : ref; })";
 
+/**
+ * The items a call names, by id or by name, as page code: `(refs) => { ids, items, missing }`. The studio's own lookups take ids only,
+ * so a name passed on as written found nothing and the call went on without it, answering success. `missing` says in words what no
+ * single item answers to: nothing has that name, or several do.
+ */
+const ITEMS_NAMED_JS = `(function(refs) {
+  const reg = app.itemRegistry, all = reg && typeof reg.getAll === 'function' ? reg.getAll() : [];
+  const out = { ids: [], items: [], missing: [] };
+  [].concat(refs === undefined || refs === null ? [] : refs).forEach(function(ref) {
+    if (ref && typeof ref === 'object') ref = ref.itemId || ref.id || ref.item;
+    if (typeof ref !== 'string' || !ref) return;
+    let hits = all.filter(function(e) { return e && (e.id || e.itemId) === ref; });
+    if (!hits.length) hits = all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === ref; });
+    // A studio item the registry's list leaves out still answers to its id.
+    if (!hits.length && typeof app.getItemById === 'function') { const it = app.getItemById(ref); if (it) hits = [{ itemId: (it.data && (it.data.registryId || it.data.id)) || ref, item: it }]; }
+    if (hits.length === 1) { const id = hits[0].id || hits[0].itemId; if (out.ids.indexOf(id) === -1) { out.ids.push(id); out.items.push(hits[0].item || (app.getItemById && app.getItemById(id))); } }
+    else out.missing.push(hits.length ? JSON.stringify(ref) + ' is the name of ' + hits.length + ' items; use an id' : 'no item is called ' + JSON.stringify(ref));
+  });
+  return out;
+})`;
+
+/**
+ * Camera keys with the id of the item a focus names, as page code: `{ keys, missing }`. By a name, or a name nobody has, the camera
+ * went to the middle of the page and answered success.
+ */
+const cameraFocusJs = (keys: string): string => `(function(keys) {
+  const named = ${ITEMS_NAMED_JS}, missing = [];
+  const out = (Array.isArray(keys) ? keys : []).map(function(k) {
+    const f = k && typeof k === 'object' ? (k.focus !== undefined ? k.focus : k.properties && k.properties.focus) : null;
+    if (f && typeof f === 'object' && !Array.isArray(f) && Number.isFinite(f.x) && Number.isFinite(f.y)) return Object.assign({}, k, { focus: [f.x, f.y] });
+    const ref = typeof f === 'string' ? f : f && typeof f === 'object' && !Array.isArray(f) && typeof f.item === 'string' ? f.item : null;
+    if (ref === null) return k;
+    const n = named(ref);
+    if (!n.ids.length) { if (missing.indexOf(n.missing[0]) === -1) missing.push(n.missing[0]); return k; }
+    return Object.assign({}, k, { focus: typeof f === 'string' ? n.ids[0] : Object.assign({}, f, { item: n.ids[0] }) });
+  });
+  return { keys: out, missing: missing.filter(Boolean) };
+})(${keys})`;
+export { cameraFocusJs };
+
 /** The caption tracks on the canvas, oldest first, as page code. */
 const CAPTION_TRACKS_JS = "(app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(g) { return g && g.data && g.data.kind === 'captionTrack'; })";
 
@@ -2863,6 +2903,8 @@ function generateAddRelationCode(
   params: Record<string, unknown>,
   noTarget = false
 ): string {
+  // The page has one camera. Asked for on an item, the move was stored as that item's own and nothing moved.
+  if (relationType === 'camera_animates') { sourceId = 'camera'; targetId = 'camera'; noTarget = false; }
   // AN UNKNOWN ENDPOINT IS REFUSED, NOT STORED. The engine
   // stores a relation to an id it cannot resolve, returns true, and says "it
   // will be skipped every frame and nothing will move" only in a warning this
@@ -2902,7 +2944,10 @@ function generateAddRelationCode(
   }
   const __params = ${relationItemOptionKeys(relationType, params).length ? relationOptionsJs(relationType, params, (r) => `${ITEM_REF_ID_JS}(${jsLiteral(r)})`) : JSON.stringify(params, null, 2)};
   ${eventNameResolveJs(relationType, '__params')}
-  const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
+${relationType === 'camera_animates' ? `  const __focus = ${cameraFocusJs('__params.keyframes')};
+  if (__focus.missing.length) return { success: false, relationType: 'camera_animates', error: 'the camera has nothing to look at: ' + __focus.missing.join('; ') + '. pinepaper_get_items lists ids and names.' };
+  if (Array.isArray(__params.keyframes)) __params.keyframes = __focus.keys;
+` : ''}  const success = app.addRelation(__src, __tgt, ${jsLiteral(relationType)}, __params);
   if (!success) {
     const __why = ${relationRefusalReasonJs(jsLiteral(relationType))};
     return { success: false, relationType: ${jsLiteral(relationType)}, error: 'the studio refused the ' + ${jsLiteral(relationType)} + ${noTarget ? `' relation on ' + __src + ' (no target)'` : `' relation between ' + __src + ' and ' + __tgt`} + (__why ? ': ' + __why : '.') };
@@ -8437,6 +8482,9 @@ return { itemId: targetId, ${animReturn}${(() => { const w = animationOptionWarn
           const camGuard = relationEasingGuardJs(op.relationType, op.relationOptions);
           return `
 ${camGuard}const __camP = Object.assign({ loop: false, delay: 0 }, ${camOpts});
+const __focus = ${cameraFocusJs('__camP.keyframes')};
+if (__focus.missing.length) return { success: false, relationType: 'camera_animates', error: 'the camera has nothing to look at: ' + __focus.missing.join('; ') };
+if (Array.isArray(__camP.keyframes)) __camP.keyframes = __focus.keys;
 const __camRes = app.camera && app.camera.animate
   ? app.camera.animate(__camP.keyframes || [], __camP.duration, __camP.loop, __camP.delay, __camP)
   : app.addRelation('camera', null, 'camera_animates', __camP);
@@ -16328,8 +16376,41 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
    * an explicit list. WYSIWYG between editor and any export size (one camera).
    */
   generateCameraDirector(input: CameraDirectorInput): string {
+    // The studio pads "wide" by 2.6 whatever the subject is, so a wide shot of everything, or of something large, showed the empty
+    // space around the page. It also skipped a shot of an item it could not find and counted it.
+    const frame = `const __frame = function(asked) {
+    const named = ${ITEMS_NAMED_JS};
+    const page = app.getCanvasSize ? app.getCanvasSize() : null, bounded = !!page && page.width > 0 && page.height > 0 && !page.unbounded;
+    const fills = { tight: 1 / 1.25, medium: 1 / 1.7, wide: 1 / 2.6 }, out = { shots: [], skipped: [], missing: [] };
+    (asked || []).forEach(function(s, i) {
+      const subjects = [].concat(s.subjects === undefined || s.subjects === null ? 'everything' : s.subjects);
+      if (!subjects.length || subjects.indexOf('everything') !== -1) { out.shots.push(Object.assign({}, s, { subjects: 'everything', framing: 1 })); return; }
+      const n = named(subjects);
+      if (!n.ids.length) { out.skipped.push({ shot: i + 1, reason: n.missing.join('; ') }); return; }
+      out.missing = out.missing.concat(n.missing);
+      let b = null;
+      n.items.forEach(function(it) { const r = it && it.bounds; if (r && r.width > 0) b = b ? b.unite(r) : r; });
+      const share = b && bounded ? Math.max(b.width / page.width, b.height / page.height) : 0;
+      // A number up to 1 is the share of the frame the subject fills; above 1 it is a zoom, as the manual has always said.
+      const fill = typeof s.framing === 'number' && s.framing > 0 ? (s.framing > 1 && share ? s.framing * share : s.framing) : fills[s.framing] || fills.medium;
+      out.shots.push(Object.assign({}, s, { subjects: n.ids, framing: Math.min(1, Math.max(fill, share)) }));
+      if (out.shots.length === 1) out.first = b;
+    });
+    return out;
+  };
+  // The studio sizes a shot for its own window, which is wider than the page, and a film shows the page: every shot was nearer than
+  // asked. The first key says by how much, so a studio that sizes for the page is left alone.
+  const __forThePage = function(plan) {
+    const page = app.getCanvasSize ? app.getCanvasSize() : null, cam = app.relationRegistry && app.relationRegistry._cameraAnimation;
+    const keys = cam && cam.params && cam.params.keyframes;
+    if (!Array.isArray(keys) || !keys.length || !(keys[0].zoom > 0) || !page || !(page.width > 0) || !(page.height > 0) || page.unbounded) return;
+    const b = plan.first, fill = plan.shots[0].framing;
+    const width = plan.shots[0].subjects === 'everything' ? page.width : b ? Math.max(b.width / fill, b.height / fill * page.width / page.height) : 0;
+    const k = width > 0 ? page.width / width / keys[0].zoom : 1;
+    if (Number.isFinite(k) && Math.abs(k - 1) > .005) keys.forEach(function(key) { if (key.zoom > 0) key.zoom = Math.round(key.zoom * k * 1e4) / 1e4; });
+  };`;
     if (input.action === 'shots') {
-      const shotsJson = JSON.stringify(input.shots ?? []);
+      const shotsJson = jsLiteral(input.shots ?? []);
       const opts = JSON.stringify({ loop: !!input.loop });
       return `
 // Camera director — apply explicit shot list
@@ -16337,9 +16418,17 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
   if (typeof app.applyDirectorShots !== 'function') {
     return { success: false, error: 'app.applyDirectorShots unavailable — the studio page is older than this tool, which needs a build with the camera director (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const shots = ${shotsJson};
-  const ok = app.applyDirectorShots(shots, ${opts});
-  return { success: !!ok, mode: 'shots', shotCount: shots.length, loop: ${!!input.loop} };
+  ${frame}
+  const asked = ${shotsJson};
+  if (!asked.length) return { success: false, mode: 'shots', error: 'shots needs at least one shot: { subjects: "everything" | [item ids or names], framing, hold }' };
+  const plan = __frame(asked);
+  if (!plan.shots.length) return { success: false, mode: 'shots', error: 'no shot could be filmed: ' + plan.skipped.map(function(x) { return x.reason; }).join('; ') };
+  const ok = app.applyDirectorShots(plan.shots, ${opts});
+  if (!ok) return { success: false, mode: 'shots', error: 'the studio made no camera move from these shots' };
+  __forThePage(plan);
+  return { success: true, mode: 'shots', shotCount: plan.shots.length, loop: ${!!input.loop},
+    ...(plan.skipped.length ? { skipped: plan.skipped, warning: plan.skipped.length + ' of ' + asked.length + ' shots are not in the film: ' + plan.skipped.map(function(x) { return 'shot ' + x.shot + ' (' + x.reason + ')'; }).join(', ') } : {}),
+    ...(plan.missing.length ? { notFound: plan.missing } : {}) };
 })();`.trim();
     }
     const opts = JSON.stringify({
@@ -16351,12 +16440,21 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
     return `
 // Camera director — auto-direct a walkthrough of the scene
 (function() {
-  if (typeof app.autoDirectStory !== 'function') {
+  if (typeof app.autoDirectStory !== 'function' || typeof app.applyDirectorShots !== 'function') {
     return { success: false, error: 'app.autoDirectStory unavailable — the studio page is older than this tool, which needs a build with the camera director (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const shots = app.autoDirectStory(${opts});
-  if (!shots) return { success: false, mode: 'auto', error: 'No items to direct — add content first' };
-  return { success: true, mode: 'auto', shotCount: shots.length, shots: shots };
+  ${frame}
+  let shots = app.autoDirectStory(${opts});
+  if (!shots) {
+    // The studio's walkthrough needs two stops. With one thing on the page it is the whole page, then that thing.
+    const only = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { const it = e && e.item; return it && it.visible !== false && it.bounds && it.bounds.width > 0 && !(it.data && (it.data.isDecorative || it.data.isBackground)); });
+    if (!only.length) return { success: false, mode: 'auto', error: 'No items to direct — add content first' };
+    shots = [{ subjects: 'everything', framing: 'wide', hold: 1, ease: 'smooth' }].concat(only.slice(0, 8).map(function(e) { return { subjects: [e.id || e.itemId], framing: 'medium', hold: ${numberJs(input.hold, 1.2)}, moveIn: 'push-in', ease: 'smooth' }; }));
+  }
+  const plan = __frame(shots);
+  if (!plan.shots.length || !app.applyDirectorShots(plan.shots, { loop: ${!!input.loop} })) return { success: false, mode: 'auto', error: 'the studio made no camera move from this scene' };
+  __forThePage(plan);
+  return { success: true, mode: 'auto', shotCount: plan.shots.length, shots: plan.shots };
 })();`.trim();
   }
 
