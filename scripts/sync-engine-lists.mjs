@@ -61,6 +61,9 @@
  *   every relation (assoc.params.X), before any rule runs: a time window and
  *   its relatives. No rule's own block reads them, so RELATION_PARAM_KEYS alone
  *   called params.window "ignored" on a relation it was gating.
+ * - RELATION_PARTNERS. The relations between two items, each with the studio's
+ *   own sentence for it. Bound with no target, they answer success and do nothing,
+ *   or take the item off the page (orbits, attached_to: a place next to nothing).
  * - ANIMATION_TYPES / ANIMATION_WAVEFORMS / ANIMATION_ORIGINS. The loop
  *   animations core/AnimationDriver.js switches on, and the waveform and
  *   origin a field motion (ripple, undulate) reads. animationType was checked
@@ -610,6 +613,48 @@ function relationParamKeys(src) {
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+/** These sentences name a target, and the rule still does its work without one: it takes the item itself, or pulses an event. */
+const ALONE = new Set(['camera_follows', 'camera_tracks', 'ribbon_trail', 'on_complete', 'at_beat', 'triggers_animation', 'controls', 'on_event_step_active']);
+/** These need one and leave it out of a sentence: parallax reads the target's place, the others keep their value in the target. */
+const PARTNER_UNSAID = { parallax: '{item} moves with {target} at a different speed', on_event_store_set: 'when {item} fires, store a value in {target}', on_event_store_increment: 'when {item} fires, add to a number stored in {target}', restores_from: '{item} takes its value back from {target}' };
+function relationPartners(src) {
+  const out = new Map(Object.entries(PARTNER_UNSAID)), file = ts.createSourceFile('RelationRegistry.js', src, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const texts = (n) => (n && ts.isArrayLiteralExpression(n) ? n.elements.filter(ts.isStringLiteralLike).map((e) => e.text) : []);
+  const named = (o, k) => o.properties.find((p) => p.name && p.name.text === k)?.initializer;
+  const rule = (name, sentences, internal) => {
+    if (internal || ALONE.has(name) || !sentences.length || !sentences.every((t) => t.includes('{target}'))) return;
+    const full = sentences.filter((t) => t.includes('{item}'));
+    out.set(name, (full.find((t) => (t.match(/\{/g) || []).length === 2) || full[0] || sentences[0]).replace(/\{(?!item\}|target\})(\w+)\}/g, 'params.$1'));
+  };
+  const own = (name, o) => rule(name, texts(named(o, 'templates')), named(o, 'internal')?.kind === ts.SyntaxKind.TrueKeyword);
+  const visit = (n) => {
+    if (ts.isCallExpression(n) && n.expression.name?.text === 'registerRule' && ts.isStringLiteral(n.arguments[0]) && n.arguments[1]) {
+      if (ts.isObjectLiteralExpression(n.arguments[1])) own(n.arguments[0].text, n.arguments[1]);
+    } else if (ts.isVariableDeclaration(n) && n.name.text === 'EVENT_RELATION_TEMPLATES') {
+      for (const p of n.initializer.properties) rule(p.name.text, texts(p.initializer), false);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  // Rules written in a file of their own, by the name they are registered under.
+  for (const [name, rel, ident] of PARTNER_FILES) {
+    const mod = readCommitted(rel), at = mod.search(new RegExp(`(?:const|function) ${ident}\\b`));
+    const list = at >= 0 && /templates:\s*(\[[^\]]*\])/.exec(mod.slice(at));
+    if (!list) throw new Error(`sync-engine-lists: no sentences for ${name} in ${rel}`);
+    rule(name, texts(ts.createSourceFile('t.js', `(${list[1]})`, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS).statements[0].expression.expression), false);
+  }
+  for (const n of ['orbits', 'attached_to', 'follows', 'points_at', 'mirrors', 'part_of', 'on_click_fire', 'spring_follow', 'then']) if (!out.has(n)) throw new Error(`sync-engine-lists: ${n} is not among the relations with a partner`);
+  return [...out].sort((a, b) => a[0].localeCompare(b[0]));
+}
+const PARTNER_FILES = [
+  ['part_of', 'js/relations/part-of.js', 'createPartOfRule'],
+  ['spring_follow', 'js/relations/SpringFollowRule.js', 'springFollowRule'],
+  ['after', 'js/relations/sequence.js', 'afterRule'],
+  ['then', 'js/relations/sequence.js', 'thenRule'],
+  ['looks_at', 'js/assets/CharacterInteractions.js', 'looks_at'],
+  ['reacts_to', 'js/assets/CharacterInteractions.js', 'reacts_to'],
+];
+
 async function generate() {
   const easingSrc = readCommitted(EASING_REL);
   const worldSrc = readCommitted(WORLD_REL);
@@ -641,6 +686,7 @@ async function generate() {
   const relSrc = readCommitted(RELATIONS_REL);
   if (!relSrc) throw new Error(`sync-engine-lists: cannot read ${RELATIONS_REL}`);
   const relKeys = relationParamKeys(relSrc);
+  const relPartners = relationPartners(relSrc);
   const wiggleSrc = readCommitted(WIGGLE_REL);
   if (!wiggleSrc) throw new Error(`sync-engine-lists: cannot read ${WIGGLE_REL}`);
   const wiggleProps = (() => {
@@ -846,6 +892,11 @@ ${list(expr.constants)}
 /** ${relKeys.length} relation rules: the params each declares or reads (RelationRegistry.js). A key outside its list is never read. */
 export const RELATION_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
 ${relKeys.map(([n, ks]) => `  ${n}: [${ks.map((k) => `'${k}'`).join(', ')}],`).join('\n')}
+});
+
+/** ${relPartners.length} relations between two items, each with the studio's own sentence for it. Without a target they do nothing, or lose the item. */
+export const RELATION_PARTNERS: Readonly<Record<string, string>> = Object.freeze({
+${relPartners.map(([n, t]) => `  ${n}: ${JSON.stringify(t)},`).join('\n')}
 });
 
 /** Read by RelationRegistry.js's relation loop on every relation, whatever its rule (assoc.params.X). */

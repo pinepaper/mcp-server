@@ -574,8 +574,8 @@ For glossy 3D spheres, use pinepaper_create_glossy_sphere instead. For diagonal 
             {
               type: 'object',
               properties: {
-                x: { type: 'number', description: 'X coordinate (default: 400)' },
-                y: { type: 'number', description: 'Y coordinate (default: 300)' },
+                x: { type: 'number', description: 'X coordinate (default: the middle of the page)' },
+                y: { type: 'number', description: 'Y coordinate (default: the middle of the page)' },
               },
             },
             {
@@ -843,8 +843,8 @@ EXAMPLES:
         position: {
           type: 'object',
           properties: {
-            x: { type: 'number', description: 'X coordinate (default: 400)' },
-            y: { type: 'number', description: 'Y coordinate (default: 300)' },
+            x: { type: 'number', description: 'X coordinate (default: the middle of the page)' },
+            y: { type: 'number', description: 'Y coordinate (default: the middle of the page)' },
           },
           description: 'Center position of the sphere',
         },
@@ -915,8 +915,8 @@ EXAMPLES:
         position: {
           type: 'object',
           properties: {
-            x: { type: 'number', description: 'X coordinate (default: 400)' },
-            y: { type: 'number', description: 'Y coordinate (default: 300)' },
+            x: { type: 'number', description: 'X coordinate (default: the middle of the page)' },
+            y: { type: 'number', description: 'Y coordinate (default: the middle of the page)' },
           },
           description: 'Center position of the stripe area',
         },
@@ -1834,7 +1834,7 @@ Do NOT group a whole scene/infographic whose elements are meant to move independ
 
 ACTIONS:
 - group: combine itemIds (registry IDs) into a new group. Optional groupName. Returns { groupId, itemCount }.
-- ungroup: dissolve the group with groupId back into its individual items (which keep their own ids). Returns { ungrouped: true }.
+- ungroup: dissolve the group with groupId back into its individual items, which keep their ids and the place, size and turn they are seen in. Returns { ungrouped: true }.
 - break_apart: split an IMPORTED SVG / group / compound-path (itemId) into its individually movable sub-parts, re-wrapped as one group. Use this after pinepaper_import_asset / import_svg when the user wants to move or recolor the PARTS of an imported object (a wheel, a window) — an imported icon is a single opaque item until broken apart. Each part gets its own registry id. Returns { groupId, partIds, partCount }.
 
 EXAMPLES:
@@ -1856,6 +1856,7 @@ EXAMPLES:
         },
         itemId: { type: 'string', description: 'For break_apart: registry ID of the imported SVG / group / compound-path to decompose.' },
         groupName: { type: 'string', description: 'For group: optional name (e.g. "car", "robot").' },
+        name: { type: 'string', description: 'The same as groupName.' },
         groupId: { type: 'string', description: 'For ungroup: registry ID of the group to dissolve.' },
       },
       required: ['action'],
@@ -3006,7 +3007,7 @@ SOUND AND DRAWING:
 - create places a sound and marks it on the canvas with its wave. The mark is for the editor; visual.inPicture: true draws it in pictures and films too. Reshaping the wave does not change the sound.
 - timbre_from_path reads ANY drawn path as harmonic content. A curve someone drew by hand becomes the partials of a note.
 
-A name, note, chord or waveform the studio does not have is refused by name before anything is placed or played. A spec key it does not read is named in warning.
+A name, note, chord or waveform the studio does not have is refused by name and that sound is not placed or played; the good cues of a sequence are. A spec key it does not read is named in warning.
 
 A path with no length cannot be a timbre, and the engine answers a flat single-partial timbre for anything that is not one — a real answer and a refusal look identical — so the item is checked before the call and a non-path is refused by name.
 
@@ -3034,7 +3035,7 @@ READ WITHOUT PLAYING:
 
 ON THE CANVAS — a placed sound is a timeline item:
 - create: { spec?, visual?: { width? (220), height? (64), position? ({ x, y }), color?, inPicture?, startTime? (s), duration? (s) } } → { itemId, placement? } — startTime / duration place it in the same call.
-- sequence: { cues: [{ t (s, required), spec? | preset? (an instrument name) + note?, duration?, visual? }] } → { placed, itemIds, cues, failed? } — a whole bed in ONE call; failures come back by index. preset is shorthand for spec: { instrument: preset, note }.
+- sequence: { cues: [{ t (s, required), spec? | preset? (an instrument name) + note?, duration?, visual? }] } → { placed, itemIds, cues, failed? } — a whole bed in ONE call. When a cue is refused the call is an error, but the other cues are in place: send only those in failed again, or the rest is heard twice. preset is shorthand for spec: { instrument: preset, note }.
 - set_placement: { itemId or name, placement: { startTime?, duration? } } (seconds; no other keys are read) → { placed }
 - remove: { itemId } → { removed } · stop_all: {} → { stopped } — stops everything sounding now; placed sounds stay placed.
 
@@ -6766,8 +6767,8 @@ Use pinepaper_auto_layout to automatically arrange shapes in a clean layout.`,
         position: {
           type: 'object',
           properties: {
-            x: { type: 'number', description: 'X coordinate (default: 400)' },
-            y: { type: 'number', description: 'Y coordinate (default: 300)' },
+            x: { type: 'number', description: 'X coordinate (default: the middle of the page)' },
+            y: { type: 'number', description: 'Y coordinate (default: the middle of the page)' },
           },
           description: 'Position on canvas',
         },
@@ -7466,7 +7467,8 @@ highlight and apply_colors return the regions they coloured, by id, and name any
       properties: {
         action: { type: 'string', enum: ['highlight', 'unhighlight', 'apply_colors', 'add_marker', 'add_labels', 'get_at_point', 'select', 'deselect', 'get_highlighted'], description: 'Region action' },
         regionIds: { type: 'array', items: { type: 'string' } },
-        color: { type: 'string' },
+        color: { type: 'string', description: 'fillColor is the same' },
+        fillColor: { type: 'string', description: 'The same as color' },
         opacity: { type: 'number' },
         data: { type: 'object', description: 'Region → value (apply_colors)', additionalProperties: true },
         options: { type: 'object', additionalProperties: true },
@@ -7969,7 +7971,7 @@ PineMath — Math/Science:
 
 S6 Procedural (seeded, OKLCH palettes, curated presets, optional Motion). All take: palette (ocean|neon|ember|slate|dusk|pastel|mint|lagoon…), colorMode (gradient|random|mono), bgColor, seed (same seed → identical output), animation (none|driftX|driftY|rotate|pulse), animationSpeed:
 - drawTruchet: Truchet tiles — interlocking arcs/diagonals (tileSize, lineWidth, variant: arcs|diagonals, lineColor). Presets: Ocean Maze, Neon Circuit, Ember Weave, Slate Diagonals.
-- drawHalftone: halftone dot field (toneMode: radial|noise|linear, dotSpacing, maxDotRadius, contrast, dotColor, opacity). Presets: Sunburst Dots, Noise Field, Pop Ramp, Soft Mono.
+- drawHalftone: halftone dot field (toneMode: radial|noise|linear, dotSpacing, maxDotRadius, contrast, palette, colorMode: gradient|mono, dotColor, opacity). dotColor alone makes every dot that colour; with a palette it needs colorMode mono. Presets: Sunburst Dots, Noise Field, Pop Ramp, Soft Mono.
 - drawRibbons: flowing Bézier ribbons (ribbonCount, ribbonWidth, amplitude, waviness, opacity). Presets: Deep Current, Aurora, Silk, Mint Flow.
 
 GPU / GLSL math-art (transpiled to a fragment shader, 60fps; all take renderScale 0.25–1, transparentBg, speed):
@@ -8466,9 +8468,9 @@ USE WHEN:
 
 STYLES: ${STYLED_SCENE_STYLES.map((k) => `${k} (${STYLED_SCENE_STYLE_INFO[k]})`).join('; ')}. Default watercolor; the studio also takes its aliases (watercolour, papercut, 1bit…), and an unknown style is refused with the list.
 
-THE COMPOSITION is data (spec). Every key is optional; omitted keys take the 'valley' preset, a valley with a village, laid out for the page: size [W, H], duration, camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, vegetation, effects {steam, ripples, scars}, hud {label}. transition {name, start, length}, structure {x, w, h} or pylons [x, …] make it change on the way: from start on it turns grey and a power station rises.
+THE COMPOSITION is data (spec). Every key is optional; omitted keys take the 'valley' preset, a valley with a village, laid out for the page: size [W, H], duration, camera {zoom: [from, to], pan}, palette, sun, clouds, ridges, foreground, river, settlements, vegetation, effects {steam, ripples, scars}, hud {label}. transition {name, start, length}, structure {x, w, h} or pylons [x, …] make it change on the way: from start on it turns grey and a power station rises. Places and sizes are shares of the page, 0 to 1 (structure {x: 0.56, w: 0.33, h: 0.16}: x is its left edge, and it stands on the ground).
 
-THEN EXPORT FOR ITS DURATION: the result carries duration, and the scene runs that long. Pass it as agent_export's duration; a different length cuts the scene short or holds its last frame.
+THEN EXPORT: the result carries duration, and agent_export without a duration makes the film that long. A shorter one cuts the scene, a longer one holds its last frame.
 
 KNOW:
 - Calling again with the same id REPLACES the scene, which is how to change style.
@@ -8481,7 +8483,7 @@ EXAMPLE: { style: 'ink', duration: 6 }`,
       type: 'object',
       properties: {
         style: { type: 'string', description: `${STYLED_SCENE_STYLES.join(' | ')} (default watercolor)` },
-        duration: { type: 'number', description: 'Seconds the scene runs (default 8). Export for this long.' },
+        duration: { type: 'number', description: 'Seconds the scene runs (default 8).' },
         id: { type: 'string', description: 'Scene id (default "styled-scene"); the same id replaces the scene.' },
         spec: { type: 'object', description: "The composition; omitted keys take the 'valley' preset.", additionalProperties: true },
       },
@@ -9812,7 +9814,7 @@ FRAMING: canvas (default, full canvas) | camera (camera_animates first-keyframe 
 ⚠️ When user asks for "video", always use format: "mp4".
 
 EXAMPLES:
-- {platform: "instagram"} — the format of the table: a film of the scene's own length when it moves (a gif stops at 15 s), else a picture (a time, a region or a file name with an ending decides first)
+- {platform: "instagram"} — the format of the table: a film of the scene's own length when it moves (a gif stops at 15 s), else a picture (a time, a region or a file name with an ending decides first). With a format given and no duration a film is 5 s (a styled scene: its own length), and the reply says what that leaves out
 - {platform: "instagram", format: "mp4"} — force MP4
 - {platform: "web", format: "svg"} — animated SVG
 - {platform: "youtube", format: "mp4", framing: "camera"} — render only what the camera frames during the walkthrough

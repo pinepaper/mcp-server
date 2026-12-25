@@ -11,7 +11,7 @@ import { reshapeOutline } from '../tools/outline.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
 import { noteNotDrawn, prepareSvg } from '../utils/svg-prepare.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
-import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
+import { ENGINE_GENERATOR_NAMES, WORLD3D_COLOR_PATHS, PATTERN_KINDS, EXPRESSION_FUNCTION_ARITY, EXPRESSION_CONSTANTS, EXPRESSION_REJECTED, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS, RELATION_PARTNERS, WIGGLE_PROPERTIES, ANIMATION_OPTION_KEYS, FILTER_TYPES, FILTER_PARAM_RANGES } from '../tools/engine-lists.js';
 import { EFFECT_PARAM_KEYS, EMITTER_SPEC_KEYS } from '../tools/engine-lists.js';
 import { noLoopMessage, unknownLoops } from '../ontology/hints.js';
 import { expressionGrammarText } from '../tools/expression-grammar.js';
@@ -19,9 +19,10 @@ import { REQUIRED_ENGINE_METHODS, OPTIONAL_ENGINE_METHODS } from '../tools/engin
 import { FORGET_KEPT_JS, GOES_ON_JS, KEPT_CAPTURE_JS, REST_JS } from '../tools/kept.js';
 import { HANDWRITING_LETTERS_JS } from '../tools/handwriting.js';
 import { HAND_WOBBLE_JS, STYLE_IN_PLACE_JS, TAKE_PLACE_JS } from '../tools/takes-place.js';
-import { AT_REST_JS, BEND_JS, KEEP_MIRROR_JS } from '../tools/at-rest.js';
+import { AT_REST_JS, BEND_JS, BENT_IN_GROUPS_JS, GROUPS_FIRST_JS, KEEP_MIRROR_JS } from '../tools/at-rest.js';
 import { parseCssColor, relativeLuminance } from '../utils/a11y.js';
 import { CHART_JS, CONNECTORS_FOLLOW_JS, LABEL_JS, pageRebuiltJs } from '../tools/page-rebuilt.js';
+import { importInOrderJs } from '../tools/mermaid-plan.js';
 import { BEHIND_MASK_JS, ORIGINAL_JS, KEYS_BESIDE_MASK_JS, KEYS_INSIDE_MASK_JS, MASK_OFF_JS, PUT_MASK_JS } from '../tools/masked-keys.js';
 import { FIGURE_ACTS, figureActJs } from '../character/figure-acts.js';
 import { CONFIG_KEY_SOURCES, NORMALIZE_PARAM_READS, MODIFY_CHANGE_READS } from '../tools/shape-params.js';
@@ -3881,6 +3882,21 @@ export function targetlessStepProblem(relationType: unknown, target: unknown): s
 /** True in the page when the studio runs on_event_step_active with no target. */
 export const STEP_ACTIVE_TARGETLESS_JS = "(typeof app !== 'undefined' && !!app && app.TARGETLESS_EVENT_RELATIONS?.has?.('on_event_step_active') === true)";
 
+/** Drawn round the item, or a look it takes itself when the pointer comes or goes: with no second item named, the item is its own. */
+const ITS_OWN_PARTNER = /^(circumscribes|on_enter_\w+|on_exit_\w+)$/;
+const itselfWhenAlone = (relationType: unknown, source: unknown, target: unknown): unknown =>
+  (target == null || target === '') && ITS_OWN_PARTNER.test(String(relationType)) && !String(source).includes('*') ? source : target;
+
+/**
+ * A relation between two items, bound to one. The studio takes it and answers success: with orbits or attached_to the
+ * item is drawn next to nothing and is gone from the film, mirrors makes it jump, follows and points_at do nothing.
+ */
+export function partnerProblem(relationType: unknown, target: unknown, key = 'targetId'): string | null {
+  const said = typeof relationType === 'string' && Object.hasOwn(RELATION_PARTNERS, relationType) ? RELATION_PARTNERS[relationType] : undefined;
+  if (!said || (target != null && target !== '')) return null;
+  return `${String(relationType)} is between two items and ${key} is missing, so nothing was bound: ${said.replace('{item}', 'sourceId').replace('{target}', key)}. Pass the other item's id or name as ${key}.`;
+}
+
 /**
  * fireIfProblem for any relation a tool is about to add: an on_event_fire_if
  * itself, or one an on_event_add_relation will add when its event fires
@@ -3893,6 +3909,7 @@ export function relationSpecProblem(relationType: unknown, params: unknown, ...t
   // that lists it in TARGETLESS_EVENT_RELATIONS and does nothing on an older one. Only a caller with no page to ask
   // (create_scene, which binds no relation without a target) refuses it outright.
   if (target.length > 1 && target[1] === 'no-page' && targetlessStepProblem(relationType, target[0])) return targetlessStepProblem(relationType, target[0]);
+  if (target.length && partnerProblem(relationType, target[0])) return partnerProblem(relationType, target[0]);
   if (relationType === 'on_event_fire_if') return fireIfProblem(p);
   if (relationType === 'time_expression' && typeof p.expression === 'string') return expressionProblem(p.expression);
   if (typeof relationType === 'string' && VISIBILITY_REACTION.test(relationType)) return visibilityProblem(relationType, p);
@@ -3901,6 +3918,7 @@ export function relationSpecProblem(relationType: unknown, params: unknown, ...t
     const inner = p.type === 'on_event_fire_if' ? fireIfProblem(innerParams) : visibilityProblem(p.type as string, innerParams);
     return inner ? `the ${String(p.type)} it adds: ${inner.replace(/params\./g, 'params.params.')}` : null;
   }
+  if (relationType === 'on_event_add_relation') return partnerProblem(p.type, p.target, 'params.target');
   return null;
 }
 
@@ -4249,7 +4267,7 @@ function generateAddRelationCode(
   const __named = {};
   const __end = function(id) {
     if (typeof app._isKnownRelationEndpoint !== 'function' || app._isKnownRelationEndpoint(norm(id))) return id;
-    const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+    const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
     const hits = (${GIVEN_THE_NAME_JS})(all.filter(function(e) { const it = (e && e.item) || {}; return (it.name || e.name || (it.data && it.data.name)) === id; }), function(e) { return e.item; });
     if (hits.length > 1) return { ambiguous: id, count: hits.length };
     if (hits.length === 1) { const rid = hits[0].id || hits[0].itemId; __named[rid] = id; return rid; }
@@ -4697,6 +4715,12 @@ function aliasGeneratorParams(name: string, params: Record<string, unknown>): Re
     out[to] = to === 'colors' && !Array.isArray(out[from]) ? [out[from]] : to === 'color' && Array.isArray(out[from]) ? (out[from] as unknown[])[0] : out[from];
     delete out[from];
   }
+  if (name === 'drawBokeh') {
+    // The studio lays its places as far apart as the smallest circle is wide and takes the first ones, which lie together in one spot.
+    // A circle has any size between the two, so with the two changed over the circles are the same and lie all over the page.
+    const [min, max] = [Number(out.minSize ?? 0.03), Number(out.maxSize ?? 0.12)];
+    if (max > min) Object.assign(out, { minSize: max, maxSize: min });
+  }
   return out;
 }
 
@@ -4704,6 +4728,8 @@ function aliasGeneratorParams(name: string, params: Record<string, unknown>): Re
 function withOwnWords(name: string, params: Record<string, unknown>): Record<string, unknown> {
   const given = (words: unknown) => String(words ?? '').trim() !== '';
   if (name === 'drawWordSearch' && given(params.customWords) && !params.title && (params.theme ?? 'custom') === 'custom') return { ...params, title: 'Word Search' };
+  // The studio colours the dots from a palette unless it is told one colour, so a colour alone was never seen.
+  if (name === 'drawHalftone' && given(params.dotColor) && params.colorMode === undefined && params.palette === undefined) return { ...params, colorMode: 'mono' };
   if (name === 'drawTracingSheet' && given(params.customText) && params.mode === undefined) return { ...params, mode: 'custom' };
   return params;
 }
@@ -5723,6 +5749,46 @@ export function regionCoverCrop(r: { x: number; y: number; width: number; height
   return { x: round(r.x + (r.width - w) / 2), y: r.y, width: round(w), height: r.height, cropped: true };
 }
 
+/**
+ * The generators that draw on the page itself: what each calls its group, and the two that draw round the middle of the page instead of
+ * from its corner, one at the region's size already, one as large as the page lets it be.
+ */
+const PLOTS_ON_THE_PAGE: Readonly<Record<string, { role: string; middle?: true; pageSize?: true }>> = {
+  drawFunctionPlot: { role: 'functionPlot' }, drawParametricCurve: { role: 'parametricCurve' }, draw3DParametricCurve: { role: 'parametricCurve3D' },
+  drawSimulation: { role: 'simulation' }, drawSpectrumAnalyzer: { role: 'spectrumAnalyzer' }, drawParametricCollection: { role: 'parametricCollection' },
+  drawTrajectoidSimulation: { role: 'trajectoidSimulation', middle: true }, draw3DSurface: { role: '3dSurface', middle: true, pageSize: true },
+};
+
+/**
+ * THE PLOTS LIE BESIDE THE REGION. The maths and science generators draw at the region's size but on the page itself, from its top left
+ * corner, over what is there. Each is one group that keeps its own place while its lines move, so the group goes to the region, after
+ * the wait most of them draw behind. An undo and an opened file draw a region again by the same door (generatorRegistry.execute), so
+ * the step is put there once a page. A group that has been moved already is left alone.
+ */
+export const PLOTS_INTO_REGIONS_JS = `(() => {
+  const reg = app.generatorRegistry, how = ${jsLiteral(PLOTS_ON_THE_PAGE)};
+  if (!reg || typeof reg.execute !== 'function' || Object.prototype.hasOwnProperty.call(reg, 'execute')) return;
+  reg.execute = function (name, params, options) {
+    const run = () => Object.getPrototypeOf(this).execute.apply(this, arguments);
+    const box = options && options.region, words = app.textItemGroup, from = Object.prototype.hasOwnProperty.call(how, name) ? how[name] : null;
+    if (!from || !box || !(box.width > 0) || !words || !words.children) return run();
+    const had = new Set(words.children), result = run();
+    let taken = false;
+    const place = () => words.children.slice().forEach((g) => {
+      const page = app.canvasSize;
+      if (had.has(g) || g.className !== 'Group' || g.applyMatrix !== false || !g.matrix || !g.matrix.isIdentity() || taken || !g.data || g.data.generatorRole !== from.role) return;
+      taken = true;
+      if (!from.middle || !page) return g.translate(new paper.Point(box.x, box.y));
+      const mid = new paper.Point(page.width / 2, page.height / 2);
+      if (from.pageSize) g.scale(Math.min(box.width / page.width, box.height / page.height), mid);
+      g.translate(new paper.Point(box.x + box.width / 2, box.y + box.height / 2).subtract(mid));
+    });
+    if (result && result.pending) result.pending = result.pending.then((r) => { place(); return r; }); else place();
+    if (window.__ppPlotWait !== undefined) window.__ppPlotWait = result && result.pending;
+    return result;
+  };
+})();`;
+
 function emitGeneratorRun(generatorName: string, paramsJson: string, region?: GeneratorRegion): string {
   const options = jsLiteral(region ? { region } : {});
   const itemId = region && typeof region.shape === 'object' ? region.shape.itemId : null;
@@ -5795,12 +5861,15 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
   // WHAT THE GENERATOR MADE, by id: the registry before and after. A batch's itemIds are its $N slots (create and
   // group ops only), so these go in createdIds.
   const __gIds = function () {
-    const all = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+    const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
     return (all || []).map(function (e) { return e && (e.itemId || e.id || (e.item && e.item.data && e.item.data.registryId)); }).filter(Boolean);
   };
   const __gBefore = __gIds();
-  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts);
-  const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
+${region && PLOTS_ON_THE_PAGE[generatorName] ? `  ${PLOTS_INTO_REGIONS_JS}
+  window.__ppPlotWait = null;
+  try { await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts); await window.__ppPlotWait; } finally { delete window.__ppPlotWait; }
+` : `  await app.executeGenerator(${jsLiteral(generatorName)}, __gp, __gopts);
+`}  const __gCreated = __gIds().filter(function (id) { return __gBefore.indexOf(id) === -1; });${shaped ? `
   const __shapes = !!(app.generatorRegistry && typeof app.generatorRegistry._regionClipPath === 'function');` : ''}
   const __oddNote = __odd.length ? __odd.join(', ') + (__odd.length > 1 ? ' are not settings' : ' is not a setting') + ' of ' + ${jsLiteral(generatorName)} + ', so nothing came of ' + (__odd.length > 1 ? 'them' : 'it') + '. It has: ' + __has.filter(function(k) { return ${jsLiteral(GENERATOR_COMMON_PARAMS)}.indexOf(k) === -1; }).join(', ') + ${jsLiteral(GENERATOR_INSTEAD[generatorName] ? `. ${GENERATOR_INSTEAD[generatorName]}` : '.')} : null;
   return { success: true, generator: ${jsLiteral(generatorName)}, createdIds: __gCreated, ...(__oddNote ? { ignoredParams: __odd, paramsWarning: __oddNote } : {}), ...(__bgDefaulted ? { bgColorDefaulted: 'none', bgColorNote: ${jsLiteral(region ? 'the generator drew without its own backdrop, so the page shows around it in the region. Pass params.bgColor for a filled box.' : 'the page has its own background colour, so the generator drew without its own opaque backdrop. Pass params.bgColor to fill the page with one.')} } : {}), ...(__interactiveDefault ? { interactive: true, interactiveNote: 'a foreground generator: its parts are editable items (interactive: true by default for ui, infographics and captions generators). Pass params.interactive: false for one flattened composition.' } : {})${region ? `, region: ${jsLiteral(region)}, ...(__covered ? { warning: 'the pattern is drawn, but behind the shape, which is filled and covers it. Make the shape see-through (pinepaper_modify_item, fillOpacity 0, or a strokeColor and no fill), or lay a copy of it on top.' } : {})` : ''}${shaped ? `, ...(__shapes ? {} : { regionShapeApplied: false, warning: ${jsLiteral(`this studio does not clip generator regions to a shape, so ${typeof region!.shape === 'object' ? 'the region had no box and the generator drew across the whole canvas' : `the ${region!.shape} was drawn as a rectangle`}. It needs an engine with region shapes.`)} })` : ''} };`;
@@ -6396,7 +6465,7 @@ const MEDIA_PURGE = `
  * full clear already relies on.) The previous batch's $N ids named items that are gone, so they are forgotten too.
  */
 const ID_COUNTER_RESET = `
-  if (app.itemRegistry && typeof app.itemRegistry.nextId === 'number' && typeof app.itemRegistry.getAll === 'function') {
+  if (app.itemRegistry && typeof app.itemRegistry.nextId === 'number' && app.itemRegistry.getAll) {
     let __maxLive = 0;
     app.itemRegistry.getAll().forEach(function (e) {
       const m = /^item_(\\d+)$/.exec((e && (e.id || e.itemId || (e.item && e.item.data && (e.item.data.registryId || e.item.data.id)))) || '');
@@ -7202,16 +7271,65 @@ const componentNamedJs = (ref: string): string => `const __comp = (function(ref)
  */
 const KEEP_COPY_NAMES_JS = `(function() {
     const parts = function(n, see) { (n.children || []).forEach(function(c) { if (c.data && c.data.componentKey) see(c, c.data.componentKey); parts(c, see); }); };
+    // Where a part stands on the page, by a point that its words and its size do not move.
+    const spot = function(n) {
+      try { return n.className === 'PointText' ? (n.parent ? n.parent.localToGlobal(n.point) : n.point) : n.segments && n.segments.length ? n.localToGlobal(n.segments[0].point) : n.className === 'Group' ? null : n.localToGlobal(new paper.Point(0, 0)); } catch (_) { return null; }
+    };
+    // A copy that was only sized has no matrix of its own: its parts were made larger, and they say by how much. [a, b, c, d] from \`now\` to \`was\`.
+    const look = function(n) {
+      const g = n.className === 'PointText' || n.className === 'Raster' ? n.globalMatrix : null;
+      return g ? { m: [g.a, g.b, g.c, g.d] } : n.segments && n.segments.length > 2 ? { p: n.segments.map(function(s) { return n.localToGlobal(s.point); }) } : null;
+    };
+    const turned = function(was, now) {
+      if (!was || !now) return null;
+      if (was.m && now.m) { const w = was.m, n = new paper.Matrix(now.m[0], now.m[1], now.m[2], now.m[3], 0, 0); if (!n.isInvertible()) return null; const r = new paper.Matrix(w[0], w[1], w[2], w[3], 0, 0).append(n.invert()); return [r.a, r.b, r.c, r.d]; }
+      if (!was.p || !now.p || was.p.length !== now.p.length) return null;
+      const mid = function(l) { return l.reduce(function(a, q) { return a.add(q); }, new paper.Point(0, 0)).divide(l.length); }, cw = mid(was.p), cn = mid(now.p);
+      let xx = 0, xy = 0, yy = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+      now.p.forEach(function(q, i) { const n = q.subtract(cn), w = was.p[i].subtract(cw); xx += n.x * n.x; xy += n.x * n.y; yy += n.y * n.y; ux += w.x * n.x; uy += w.x * n.y; vx += w.y * n.x; vy += w.y * n.y; });
+      const det = xx * yy - xy * xy;
+      return Math.abs(det) < 1e-6 ? null : [(ux * yy - uy * xy) / det, (vx * yy - vy * xy) / det, (uy * xx - ux * xy) / det, (vy * xx - vx * xy) / det];
+    };
+    const alike = function(a, b) { return a.every(function(v, i) { return Math.abs(v - b[i]) < .002; }); };
+    // Of the parts that say something, what most say; a card that was made wider is not a copy that was.
+    const agreed = function(all) { const even = all.filter(function(r) { return Math.abs(r[0] - r[3]) < .002 && Math.abs(r[1] + r[2]) < .002; }), of = even.length ? even : all.length && all.every(function(r) { return alike(r, all[0]); }) ? all : [];
+      return of.map(function(r) { return { r: r, n: of.filter(function(o) { return alike(o, r); }).length }; }).sort(function(a, b) { return b.n - a.n; }).map(function(x) { return x.r; })[0] || null; };
     const call = function(it, name) { if ((it.name || '') !== name) it.name = name || null; if (it.data) { if (name) it.data.name = name; else delete it.data.name; } };
     const had = (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).filter(function(e) { return e && e.item && e.item.data && e.item.data.componentId; }).map(function(e) {
       const of = {};
       parts(e.item, function(c, k) { of[k] = c.name || c.data.name || ''; });
-      return { id: e.itemId || e.id, name: e.item.name || e.item.data.name || '', given: e.item.data.nameGiven, of: of };
+      const it = e.item, m = it.matrix, at = {}, seen = {};
+      parts(it, function(c, k) { const p = spot(c); if (p) at[k] = p; seen[k] = look(c); });
+      const data = {};
+      ['_rotPivotPinned', '_bakedRotation', 'originalRotation', 'originalScale', 'originalScaleX', 'originalScaleY', 'authoredScale', '_propOwner'].forEach(function(k) { if (it.data[k] !== undefined) data[k] = it.data[k]; });
+      return { id: e.itemId || e.id, name: it.name || it.data.name || '', given: it.data.nameGiven, of: of,
+        pose: m ? [m.a, m.b, m.c, m.d] : null, own: it.applyMatrix === false, at: at, seen: seen, data: data, pivot: it.applyMatrix === false && it.pivot ? it.localToGlobal(it.pivot) : null, was: it };
     });
+    // The rebuilt copy stands where the old one stood by one part, but upright and at its first size: it is turned and sized about that part.
+    const stand = function(h, it) {
+      if (!h.pose || !it.matrix || it === h.was) return;
+      const now = it.matrix, said = [];
+      if (h.own || !alike([now.a, now.b, now.c, now.d], [1, 0, 0, 1])) { const r = new paper.Matrix(h.pose[0], h.pose[1], h.pose[2], h.pose[3], 0, 0).append(new paper.Matrix(now.a, now.b, now.c, now.d, 0, 0).invert()); said.push([r.a, r.b, r.c, r.d]); }
+      else parts(it, function(c, k) { const r = turned(h.seen[k], look(c)); if (r) said.push(r); });
+      const back = agreed(said);
+      if (back && !alike(back, [1, 0, 0, 1])) {
+        let p = null;
+        parts(it, function(c, k) { const q = p ? null : spot(c); if (q && h.at[k] && Math.abs(q.x - h.at[k].x) + Math.abs(q.y - h.at[k].y) < .01) p = q; });
+        if (!p) { reset.push(h.name || h.id); return; }
+        if (h.own) it.applyMatrix = false;
+        it.transform(new paper.Matrix().translate(p).append(new paper.Matrix(back[0], back[1], back[2], back[3], 0, 0)).translate(p.multiply(-1)));
+      }
+      Object.keys(h.data).forEach(function(k) { it.data[k] = h.data[k]; });
+      if (!h.own) return;
+      Object.keys(h.data).forEach(function(k) { it.data[k] = h.data[k]; });
+      if (h.pivot) it.pivot = it.globalToLocal(h.pivot);
+    };
+    const reset = [];
     return function() { had.forEach(function(h) {
       const e = app.itemRegistry.get(h.id), it = e && e.item;
+      if (it) stand(h, it);
       if (it) { call(it, h.name); if (h.given && it.data) it.data.nameGiven = true; parts(it, function(c, k) { if (h.of[k]) call(c, h.of[k]); }); }
-    }); };
+    }); if (app.historyManager) app.historyManager.saveState(); return reset.length ? { warning: reset.join(', ') + ' could not be given back the size and the turn it had: set them again with pinepaper_modify_item.' } : {}; };
   })()`;
 
 /** The part of the copy `__n` that a key or a part's own name means, as `__key`. The studio took any key, and nothing changed. */
@@ -7802,7 +7920,7 @@ export const SHEET_RUBRIC = {
  * after a load, so a round trip can be checked (keyframes in = keyframes out).
  */
 export const SCENE_COUNTS_JS = `function __ppSceneCounts() {
-  const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+  const all = (app.itemRegistry && app.itemRegistry.getAll) ? app.itemRegistry.getAll() : [];
   let animated = 0, keyframes = 0;
   all.forEach(function (e) {
     const k = e && e.item && e.item.data && e.item.data.keyframes;
@@ -7822,7 +7940,7 @@ const REG_ID_JS = `function __ppRegId(it) {
     const id = n.data && (n.data.id || n.data.registryId);
     if (id && app.itemRegistry && app.itemRegistry.get(id)) return id;
   }
-  const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+  const all = (app.itemRegistry && app.itemRegistry.getAll) ? app.itemRegistry.getAll() : [];
   for (let n = it; n; n = n.parent) { const e = all.find(function (x) { return x && x.item === n; }); if (e) return e.itemId; }
   return null;
 }`;
@@ -7914,6 +8032,7 @@ export class PinePaperCodeGenerator {
     const rt = input.relationType as string | undefined;
     const validated = AddRelationInputSchema.parse(customName ? { ...input, relationType: 'orbits' } : input);
     if (customName) (validated as { relationType?: string }).relationType = rt;
+    validated.targetId = itselfWhenAlone(validated.relationType, validated.sourceId, validated.targetId) as typeof validated.targetId;
 
     // A PRESET decides its own relationType and params, so this is a different
     // call, not a defaulted one. applyRelationPreset refuses with
@@ -8775,7 +8894,7 @@ throw new Error('Either svgString or url must be provided');
 ${asReturningBody(generateClearCanvasCode())}
   })();
   if (own) { app.setBackgroundColor(colour); window.__ppPageAsked = asked; }
-  ` : ''}const result = app.importMermaid(mermaidText, ${optsJson});
+  ` : ''}const result = ${importInOrderJs(`app.importMermaid(mermaidText, ${optsJson})`)};
   ${CONNECTORS_FOLLOW_JS};
 
   // NEVER RETURN THE RAW NODES. They are Paper.js items, and a Paper item
@@ -10146,7 +10265,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
     if (typeof s !== 'string' || !s) return s;
     if (app.getItemById && app.getItemById(s)) return s;
     if (__byName[s]) return __byName[s];
-    if (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+    if (app.itemRegistry && app.itemRegistry.getAll) {
       const __all = app.itemRegistry.getAll();
       for (let __i = 0; __i < __all.length; __i++) {
         const v = __all[__i];
@@ -10440,7 +10559,7 @@ const __like = function(n) {
   }
   return n.length === p;
 };
-const __entries = app.itemRegistry && typeof app.itemRegistry.getAll === 'function' ? app.itemRegistry.getAll() : [];
+const __entries = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
 const __hits = __entries.filter(function(e) { const it = (e && e.item) || {}; return __like(it.name || e.name || (it.data && it.data.name)); }).map(function(e) { return e.id || e.itemId; });
 if (!__hits.length) return { success: false, itemId: __pat, error: 'no item has a name matching ' + JSON.stringify(__pat) + ', so nothing was changed. pinepaper_get_items lists the names.' };
 const __done = [];
@@ -10517,6 +10636,7 @@ if (__camRes === false) return { success: false, relationType: 'camera_animates'
 return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
 `;
         }
+        if (op.update !== true) op = { ...op, targetId: itselfWhenAlone(op.relationType, op.sourceId, op.targetId) as typeof op.targetId };
         const srcRef = batchRef(op.sourceId);
         const tgtRef = batchRef(op.targetId);
         const resolvedRelOpts = op.relationOptions && typeof op.relationOptions === 'object'
@@ -10527,7 +10647,7 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
           )))
           : (op.relationOptions || {});
         const relOpts = relationOptionsJs(op.relationType, resolvedRelOpts as Record<string, unknown>);
-        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, op.targetId)
+        const fireIf = relationSpecProblem(op.relationType, op.relationOptions, ...(op.update === true ? [] : [op.targetId]) as [unknown?])
           ?? (op.update === true ? null : relationMissingItemProblem(op.relationType, op.relationOptions));
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
@@ -12127,7 +12247,7 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  // THE PAG
           // inside it, which is exactly the overflow in either direction.
           const __rx = ${regionSrc!.x}, __ry = ${regionSrc!.y}, __rr = ${regionSrc!.x + regionSrc!.width}, __rb = ${regionSrc!.y + regionSrc!.height};
           const crossing = [], coveringExcluded = [];
-          if (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+          if (app.itemRegistry && app.itemRegistry.getAll) {
             app.itemRegistry.getAll().forEach(function(e) {
               const b = e && e.item && e.item.visible !== false && e.item.bounds;
               if (!b || !(b.width > 0)) return;
@@ -13159,7 +13279,7 @@ ${stillTime === undefined ? `  if (__stillT === null && result && result.success
     } catch (_) { /* the export stands */ }
   }
   // A SOUND PAST THE END: placed, accepted, and not in the file. The video's length decides, as it should; it is said.
-  if (result && result.success && ['mp4', 'webm'].indexOf(${jsLiteral(format)}) !== -1 && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+  if (result && result.success && ['mp4', 'webm'].indexOf(${jsLiteral(format)}) !== -1 && app.itemRegistry && app.itemRegistry.getAll) {
     try {
       const __end = (result.video && result.video.durationS) || ${jsLiteral(duration ?? null)};
       const __late = __end ? app.itemRegistry.getAll().filter(function (e) { const d = (e.item || e).data; return d && d.isSoundChip && typeof d.clipStartTime === 'number' && d.clipStartTime >= __end; }) : [];
@@ -14670,6 +14790,9 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
   let __doc = null;
   try { __doc = JSON.parse(text); } catch (e) { return { success: false, error: 'not a PinePaper scene file (not JSON); nothing was changed' }; }
   if (!__doc || __doc.kind !== 'pinepaper.project') { return { success: false, error: 'not a PinePaper scene file (no kind "pinepaper.project"); nothing was changed' }; }
+  if (!app.generatorRegistry && text.indexOf('"generatorRegions"') !== -1 && typeof app.ensureHeavyModules === 'function') await app.ensureHeavyModules();
+  ${PLOTS_INTO_REGIONS_JS}
+  if (text.indexOf('"deform') !== -1) ${BENT_IN_GROUPS_JS}
   const r = app.loadProjectDocument(__doc, { strict: ${strict ? 'true' : 'false'} });
   if (r && r.ok !== false) { ${FORGET_KEPT_JS} if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}();
     // The charts known so far were on the page before this one; an item of the file may have the id of one of them.
@@ -14677,6 +14800,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
     if (__cs && __cs._charts) __cs._charts.clear();
     ${pageRebuiltJs(() => chartFiguresJs(PAGE_IS_LIGHT_JS))}; }
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
+  ${GROUPS_FIRST_JS}
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
   // THE TYPEFACES OF THE WORDS. A file names them and does not hold them: a title in a web face opened in a plain one.
   const __texts = typeof paper !== 'undefined' && paper.project && typeof paper.project.getItems === 'function' && paper.PointText ? paper.project.getItems({ class: paper.PointText }) : [];
@@ -14722,7 +14846,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
     // returned a scene. getAll() yields registry ENTRIES
     // ({ itemId, item, type, properties }), not bare Paper items, so the
     // geometry has to be read off entry.item.
-    if (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+    if (app.itemRegistry && app.itemRegistry.getAll) {
       for (const entry of app.itemRegistry.getAll()) {
         const item = entry.item;
         if (!item) continue;
@@ -15375,7 +15499,7 @@ ${maskKeyWarningsJs(validated.keyframes)}
         .find(function(t) { return t && (t.id === ${jsLiteral(templateId)} || t.templateId === ${jsLiteral(templateId)}); });
       const items = tpl && tpl.data && Array.isArray(tpl.data.items) ? tpl.data.items : null;
       const declared = items ? items.filter(function(i) { return i && i.type === 'group' && i.paperJSON; }).length : 0;
-      if (declared > 0 && app.itemRegistry && typeof app.itemRegistry.getAll === 'function') {
+      if (declared > 0 && app.itemRegistry && app.itemRegistry.getAll) {
         const clipped = (app.itemRegistry.getAll() || []).filter(function(e) {
           const it = e && (e.item || e);
           return it && it.className === 'Group' && it.clipped === true;
@@ -16440,7 +16564,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
         return this._facadeCall('setComponentOverride', `__n.ids[0], __key, ${jsLiteral(input.prop || '')}, ${jsLiteral(input.value ?? null)}`,
           'Component: set override', `${namedItemsJs(jsLiteral(input.instanceId || ''))}
   ${componentPartJs(input.componentKey || '')}
-  const __named = ${KEEP_COPY_NAMES_JS};`, '__named();');
+  const __named = ${KEEP_COPY_NAMES_JS};`, "Object.assign(r && typeof r === 'object' ? r : {}, __named());");
       case 'set_props': {
         const args = [
           '__n.ids[0]',
@@ -16457,9 +16581,9 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
   const __unknown = __cid ? __componentUnknown(__cid, ${jsLiteral(input.props ? Object.keys(input.props) : [])}, ${jsLiteral(input.variant ?? null)}) : null;
   const __named = ${KEEP_COPY_NAMES_JS};
   const r = app.setComponentProps(${args});
-  __named();
+  const __kept = __named();
   if (!r || r.ok === false) return { success: false, error: (r && r.error) || 'the props were not set' };
-  return Object.assign({ success: true }, __unknown ? { warning: __unknown } : {});
+  return Object.assign({ success: true }, __kept, __unknown ? { warning: __unknown + (__kept.warning ? ' ' + __kept.warning : '') } : {});
 })();`.trim();
       }
       case 'sync':
@@ -16470,13 +16594,13 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
   ${componentNamedJs(input.componentId || '')}
   const __named = ${KEEP_COPY_NAMES_JS};
   const r = app.syncComponent(__comp.id);
-  __named();
+  const __kept = __named();
   // The items it was defined from are not the component: changed, they change no copy, and "rebuilt 3" read as if they had.
-  return Object.assign({ success: !!r && r.ok !== false }, r, r && r.ok !== false ? { note: 'rebuilt from the component as it is stored. The items it was defined from are not part of it: to change every copy, change one instance and call update_from_instance.' } : {});
+  return Object.assign({ success: !!r && r.ok !== false }, r, __kept, r && r.ok !== false ? { note: 'rebuilt from the component as it is stored. The items it was defined from are not part of it: to change every copy, change one instance and call update_from_instance.' } : {});
 })();`.trim();
       case 'update_from_instance':
         return this._facadeCall('updateComponentFromInstance', '__n.ids[0]', 'Component: update from instance', `${namedItemsJs(jsLiteral(input.instanceId || ''))}
-  const __named = ${KEEP_COPY_NAMES_JS};`, '__named();');
+  const __named = ${KEEP_COPY_NAMES_JS};`, "Object.assign(r && typeof r === 'object' ? r : {}, __named());");
       case 'detach':
         return this._facadeCall('detachComponentInstance', '__n.ids[0]', 'Component: detach', namedItemsJs(jsLiteral(input.instanceId || '')));
     }
@@ -16566,7 +16690,9 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 // Does the scene move, and for how long
 (async function() {
   const m = await ${SCENE_MOTION_JS}(${look ? FRAMES_MOVE_JS : 'null'});
-  return { moves: m.moves.length > 0, seconds: m.chain || m.own };
+  let styled = 0;
+  if (!m.chain && app.textItemGroup) app.textItemGroup.children.forEach(function(it) { const s = it && it.data && it.data.styledScene; if (s && it.visible !== false && s.duration > styled) styled = s.duration; });
+  return { moves: m.moves.length > 0 || styled > 0, seconds: Math.max(m.chain || m.own, styled), ...(styled ? { styled: styled } : {}) };
 })();`.trim();
   }
 
@@ -16861,7 +16987,7 @@ ${resolveSource}
     return { success: false, error: (d && (d.error || d.reason)) || 'the diff refused without saying why' };
   }
   const saw = (d.added || []).length + (d.removed || []).length + (d.changed || []).length + (d.unchanged || 0);
-  const live = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function')
+  const live = (app.itemRegistry && app.itemRegistry.getAll)
     ? (app.itemRegistry.getAll() || []).length
     : 0;
   if (saw === 0 && live > 0) {
@@ -18722,6 +18848,16 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   // The studio's valley turns into a grey power station after some seconds, whatever was asked for, and is laid out on a wide page only.
   const spec = Object.assign(${asksForChange ? '{}' : '{ transition: { name: \'none\', start: 999, length: 1 }, structure: false, pylons: [] }'}, ${jsLiteral(input.spec ?? {})});
   const page = app.getCanvasSize ? app.getCanvasSize() : null;
+  // The composition is in shares of the page. A power station at x 500 is 500 pages away: the valley turned grey and nothing came.
+  const across = Array.isArray(spec.size) ? spec.size : page && page.width > 0 ? [page.width, page.height] : [1920, 1080];
+  const share = (v, i) => (typeof v === 'number' && Math.abs(v) > 1 ? Math.round(v / across[i] * 1000) / 1000 : v), pixels = [];
+  if (spec.structure && typeof spec.structure === 'object') {
+    const as = Object.assign({}, spec.structure, { ...(spec.structure.x !== undefined ? { x: share(spec.structure.x, 0) } : {}), ...(spec.structure.w !== undefined ? { w: share(spec.structure.w, 0) } : {}), ...(spec.structure.h !== undefined ? { h: share(spec.structure.h, 1) } : {}) });
+    if (as.y !== undefined) { delete as.y; pixels.push('no structure.y: it stands on the ground'); }
+    if (['x', 'w', 'h'].some((k) => as[k] !== spec.structure[k])) pixels.push('structure as ' + JSON.stringify(as));
+    spec.structure = as;
+  }
+  if (Array.isArray(spec.pylons) && spec.pylons.some((v) => share(v, 0) !== v)) { spec.pylons = spec.pylons.map((v) => share(v, 0)); pixels.push('pylons as ' + JSON.stringify(spec.pylons)); }
   if (spec.size === undefined && page && page.width > 0 && page.height > 0 && !page.unbounded) {
     // Houses and trees are drawn for a page 1080 high.
     const k = 1080 / Math.min(page.width, page.height);
@@ -18729,7 +18865,17 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   }
   const r = await app.styledScene(spec, ${jsLiteral(opts)});
   if (!r || r.ok === false) { return { success: false, error: (r && r.error) || 'the styled scene was refused' }; }
-  const notes = ['export for ' + r.duration + ' s (agent_export duration: ' + r.duration + '): the scene runs that long'];
+  // IT HOLDS ITS LAST FRAME. The studio takes the scene off the page at its end, so a film a second longer ended on a blank page.
+  // Of several scenes the longest holds; a shorter one still ends and shows what lies under it.
+  const all = app._styledScenes ? Array.from(app._styledScenes.values()).filter((e) => e && e.raster && e.raster.parent && e.raster.data.styledScene) : [];
+  const longest = Math.max.apply(null, all.map((e) => e.raster.data.styledScene.duration));
+  all.forEach((e) => {
+    const d = e.raster.data.styledScene.duration, plate = e.plate;
+    if (typeof app.setLifetime === 'function') app.setLifetime(e.raster, 0, d === longest ? null : d);
+    if (!plate.held) e.plate = { held: true, drawAt: (t) => plate.drawAt(Math.min(Number(t) || 0, d - 0.001)) };
+  });
+  const notes = ['the scene runs ' + r.duration + ' s, and so does a film of it without a duration; a longer film holds its last frame'];
+  if (pixels.length) notes.push('places are shares of the page, 0 to 1, so your values were taken as: ' + pixels.join('; '));
   if (r.style === 'dither' || r.style === 'ascii') notes.push(r.style + ' needs a Chrome renderer (WebKit ignores the canvas filter it uses)');
   notes.push('the scene redraws every exported frame; after a page reload it is a still until styled_scene is called again');
   return { success: true, itemId: r.id, style: r.style, width: r.width, height: r.height, duration: r.duration, firstFrameMs: r.firstFrameMs, notes: notes };
@@ -18910,6 +19056,7 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
       if (__rest.zIndex !== undefined) { group.data = group.data || {}; group.data.zIndex = __rest.zIndex; }
     }
   }
+  if (app._initialized && app._initialized.has('deformPresets')) ${BENT_IN_GROUPS_JS}
   const __pv = ${pivotExpr};
   // A canvas point: the group turns and scales about it, and its position names it. Setting it moves nothing.
   if (__pv && typeof paper !== 'undefined' && paper.Point && group.matrix) group.pivot = group.matrix.inverseTransform(new paper.Point(__pv[0], __pv[1]));
@@ -18964,6 +19111,18 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
     const ids = (r.items || []).map(function (it) { return it && it.data && (it.data.registryId || it.data.id); }).filter(Boolean);
     return { success: true, ungrouped: true, groupId: gid, generator: true, itemIds: ids, count: ids.length };
   }
+  // THE PARTS KEEP THE PLACE, SIZE AND TURN THEY ARE SEEN IN. What the group was given lies in its matrix, which went with it.
+  const __said = [], __m = group.matrix, __moves = function(it) { return !!(it && it.data && Array.isArray(it.data.keyframes) && it.data.keyframes.length); };
+  if (hasGM && (!__gd.isUserGroup || (typeof app.groupManager.isLocked === 'function' && app.groupManager.isLocked(group)))) return { success: false, error: (__gd.isUserGroup ? 'the group is locked: unlock it first' : gid + ' is not a group made with action group, so there is nothing to ungroup. break_apart takes imported drawings to pieces') + '.' };
+  const __kids = Array.isArray(group.children) ? group.children.slice() : [], __held = [group].concat(__kids).filter(__moves);
+  if (__held.length) __said.push(__held[0] === group ? 'the movement of the group went with it: give the parts keyframes of their own.' : 'parts with keyframes go on at the places of their keys, which were counted inside the group: check them.');
+  if (__m && typeof __m.isIdentity === 'function' && !__m.isIdentity()) {
+    const by = __m.clone();
+    __kids.forEach(function(it) { it.applyMatrix = false; it.transform(by); });
+    group.applyMatrix = false;
+    group.matrix = new paper.Matrix();
+  }
+  if (typeof group.opacity === 'number' && group.opacity < 1) __kids.forEach(function(it) { it.opacity *= group.opacity; });
   if (hasGM) {
     app.groupManager.ungroupAll(group);
   } else {
@@ -18995,11 +19154,12 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
     }
   }
   if (app.historyManager) app.historyManager.saveState();
-  return { success: true, ungrouped: true, groupId: gid };
+  return { success: true, ungrouped: true, groupId: gid, ...(__said.length ? { warning: __said.join(' ') } : {}) };
 })();`.trim();
     }
     const idsArrayExpr = jsLiteral(input.itemIds ?? []);
-    const nameExpr = input.groupName !== undefined ? jsLiteral(input.groupName) : 'undefined';
+    const named = input.groupName ?? input.name;
+    const nameExpr = named !== undefined ? jsLiteral(named) : 'undefined';
     return `
 // Group ${oneLine((input.itemIds || []).length)} items${input.groupName ? ` as ${jsLiteral(input.groupName)}` : ''}
 (function() {${this.groupCodeBody(idsArrayExpr, nameExpr)}
@@ -19079,7 +19239,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   // timed captions and passed with nothing checked. The times: 0, inside each
   // text's lifetime, every keyframe time, and every second of the duration —
   // the playhead is moved, lifetimes applied, and put back.
-  const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+  const all = (app.itemRegistry && app.itemRegistry.getAll) ? app.itemRegistry.getAll() : [];
   ${REG_ID_JS}
   const weaken = function(c, s) { return c && Object.assign({}, c, { a: c.a * s }); };
   const snap = function(t) {
@@ -19683,7 +19843,9 @@ ${guard}
 (async function() {
 ${guard}
   if (typeof A.sequenceMedia !== 'function') { return { success: false, action: 'sequence', error: 'this studio is too old to sequence media (no sequenceMedia) — nothing was changed.' }; }
-  const r = await A.sequenceMedia(${jsLiteral(seqOpts)});
+  const __o = ${jsLiteral(seqOpts)}, __m = typeof A.listMedia === 'function' ? A.listMedia() || [] : [];
+  if (__o.ids) __o.ids = __o.ids.map((x) => (__m.some((c) => c && c.id === x) ? x : ${ITEM_REF_ID_JS}(x)));
+  const r = await A.sequenceMedia(__o);
   if (!r || r.ok === false) return { success: false, action: 'sequence', error: (r && r.reason) || 'the studio refused the sequence' };
   const __n = Array.isArray(r.placed) ? r.placed.length : 0;
   const __asked = ${input.ids ? input.ids.length : 0};
@@ -19699,7 +19861,8 @@ ${guard}
 (function() {
 ${guard}
   if (typeof A.addTransition !== 'function') { return { success: false, action: 'add_transition', error: 'this studio is too old for clip transitions (no addTransition) — nothing was changed.' }; }
-  const r = A.addTransition(${jsLiteral(input.fromItemId)}, ${jsLiteral(input.toItemId)}, ${jsLiteral(input.transition ?? {})});
+  const __m = typeof A.listMedia === 'function' ? A.listMedia() || [] : [], __id = (x) => (__m.some((c) => c && c.id === x) ? x : ${ITEM_REF_ID_JS}(x));
+  const r = A.addTransition(__id(${jsLiteral(input.fromItemId)}), __id(${jsLiteral(input.toItemId)}), ${jsLiteral(input.transition ?? {})});
   if (!r || r.ok === false) return { success: false, action: 'add_transition', error: (r && r.reason) || 'the studio refused the transition' };
   return Object.assign({ success: true, action: 'add_transition' }, r);
 })();`.trim();
@@ -24353,7 +24516,9 @@ const WORLD3D_AIM_JS = `const world = app._world3d, said = [], actors = (app.lis
   for (let i = 0; i < aims.length; i++) {
     const ref = cam[aims[i]];
     if (typeof ref !== 'string' || !ref || actors.indexOf(ref) >= 0) continue;
-    const at = typeof app.getWorldNodePosition === 'function' ? app.getWorldNodePosition(ref) : null;
+    // The studio's own look-up leaves out the boxes of add_object.
+    const box = (world.objects || []).find(function(o) { return o && o.id === ref; });
+    const at = box ? [box.x || 0, box.y || 0, box.z || 0] : typeof app.getWorldNodePosition === 'function' ? app.getWorldNodePosition(ref) : null;
     if (!at) return { success: false, error: 'nothing in this world is called ' + JSON.stringify(ref) + ', so the camera is as it was. Give ' + aims[i] + ' as [x, y, z] or the id of an actor, an object or a mesh. ' + there() };
     cam[aims[i]] = [at[0], at[1], at[2]].map(function(n) { return Math.round(n * 1000) / 1000; });
     said.push(aims[i] + ' is where ' + ref + ' is now, [' + cam[aims[i]].join(', ') + ']: the camera does not go along when it moves.');

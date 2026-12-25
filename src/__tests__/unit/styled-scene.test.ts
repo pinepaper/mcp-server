@@ -23,7 +23,7 @@ describe('styled_scene', () => {
     const r = await run(app, { style: 'ink', duration: 6, spec: { hud: { label: 'x' } } });
     expect(seen).toEqual([expect.objectContaining({ hud: { label: 'x' } }), { style: 'ink', duration: 6 }]);
     expect(r).toMatchObject({ success: true, itemId: 'item_9', duration: 6 });
-    expect(r.notes[0]).toContain('agent_export duration: 6');
+    expect(r.notes[0]).toContain('runs 6 s');
   });
 
   it('an engine refusal is a failure, with the engine\'s reason', async () => {

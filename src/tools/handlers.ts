@@ -7167,7 +7167,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const bgExecMode = options.executionMode ?? getExecutionMode();
         // A MOVING SCENE GOES TO A PLATFORM AS A FILM. Without a format it came back as one picture, where the manual promises the
         // format of the platform. A file name with an ending, a second to show or a region asks for what it says. A film whose format
-        // was picked here is as long as its scene; one asked for by its format takes the usual 5 s, and what that leaves out is said.
+        // was picked here is as long as its scene; one asked for by its format takes the usual 5 s, and what that leaves out is said;
+        // a styled scene says its own length, and is filmed for that.
         let formatNote: string | undefined, lengthNote: string | undefined;
         if (bgExecMode !== 'code' && options.executeInBrowser && !options._backgroundRunner) {
           const unasked = input.format === undefined || input.format === 'auto', given = args as Record<string, unknown>;
@@ -7177,11 +7178,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const timed = ['duration', 'frames', 'startTime', 'perScene'].some((k) => given[k] !== undefined);
           const page = options.browserController || getBrowserController();
           const looked = isFilm && page.connected && (byPlatform || !timed) ? await page.executeCode(codeGenerator.generateDoesItMove(!!byPlatform), false, { bypassGovernor: true }).catch(() => null) : null;
-          const seen = looked?.result as { moves?: unknown; seconds?: unknown } | null | undefined;
+          const seen = looked?.result as { moves?: unknown; seconds?: unknown; styled?: number } | null | undefined;
           const whole = !timed && typeof seen?.seconds === 'number' ? seen.seconds : 0, most = film === 'gif' ? GIF_MAX_DURATION_S : VIDEO_MAX_DURATION_S;
           const secs = (n: number) => `${Math.round(n * 100) / 100} s`, aFilm = `${film === 'gif' || film === 'webm' ? 'a' : 'an'} ${film}`;
           let picked: { format?: string; duration?: number } = {};
-          if (unasked && (named.success || (byPlatform && seen?.moves === true))) {
+          if ((unasked && (named.success || (byPlatform && seen?.moves === true))) || (whole > 0 && seen?.styled)) {
             const own = whole > 0 ? Math.min(Math.max(whole, 0.5), most) : undefined;
             picked = { format: film, ...(own ? { duration: own } : {}) };
             const length = whole > most ? ` of its first ${secs(most)}: the scene is ${secs(whole)} and ${aFilm} stops there. ${film === 'gif' ? `For all of it pass format "mp4" and duration: ${Math.min(VIDEO_MAX_DURATION_S, Math.ceil(whole * 100) / 100)}.` : 'Export the rest with startTime.'}`
