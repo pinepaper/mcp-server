@@ -163,7 +163,6 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 | 你没有自己的 AI 助手 | 网站上的聊天功能，已包含 AI 模型 |
 | `doctor --launch` 发现了你无法解决的问题，或者影片在本机要花太久 | 影片在 PinePaper 的服务器上渲染，你的电脑可以做别的事 |
 | 你想从现成的作品开始 | [数百个模板](https://cloud.pinepaper.studio/templates?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)：更换文字、颜色、照片和音乐 |
-| 你想要一个可以分享的链接，而不是文件 | 把影片发布到它自己的页面：公开、仅限链接、私密或设置密码 |
 | 需要由你自己的软件来制作影片 | [渲染 API](https://cloud.pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=when_cloud)，提供密钥和价格估算 |
 
 **拿不准？** 先运行 `doctor --launch`。如果一切就绪，就用本地版，它是免费的。否则，Cloud 是得到影片的另一种方式。

@@ -7049,6 +7049,8 @@ app.historyManager.saveState();
   });
   app.itemRegistry.clear();
 })();
+{${SCENE_CHAIN_DROP}
+}
 `);
     }
 
@@ -13106,6 +13108,9 @@ ${maskKeyWarningsJs(validated.keyframes)}
     return { success: false, error: 'no template "' + __tid + '". Nearest: ' + __near.join(', ') + '. List them with listOnly: true.' };
   }
   try {
+    // Before the template, not after: a template may bring a chain of its own.
+    {${SCENE_CHAIN_DROP}
+    }
     await app.templateManager.loadTemplate(__tid, true);
 
     // DID THE CLIPPED CHARACTER PARTS SURVIVE?
