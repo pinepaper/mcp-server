@@ -4,9 +4,9 @@
  * FxTool's ITEM_TYPE_MAP and type classes (anchor, description, parentType,
  * mcpTool, mcpAction), read from the loaded module.
  *
- * Source: FxTool origin/main 07280d8878324f5503d83a2935cc61abfc7840aa
+ * Source: FxTool origin/main ec7f584105584e203754553f01c1ab2936938e03
  *   js/ontology/Vocabulary.js
- * sha256: 6d0d602192a6f1a5
+ * sha256: bc7fd6961474a588
  *
  * vocabulary.ts merges these over its hand-written port: the engine's map
  * wins where the two disagree, and a class the port lacks is added.
@@ -42,6 +42,7 @@ export const UPSTREAM_ITEM_TYPE_MAP: Readonly<Record<string, string>> = Object.f
   "diagram-shape": "pp:DiagramShape",
   "disk": "pp:Disk",
   "ellipse": "pp:Ellipse",
+  "emitter": "pp:ParticleEmitter",
   "event": "pp:Event",
   "formularaster": "pp:ProceduralField",
   "group": "pp:Group",
@@ -263,6 +264,13 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "description": "Abstract: elements whose content is language. They carry the scene's meaning, are what a screen reader announces, and re-measure when the content changes — so anything depending on their bounds must run after.",
     "parentType": "pp:CanvasElement"
   },
+  "pp:CaptionTrack": {
+    "anchor": null,
+    "description": "Timed captions as one item: words with start and end times, a style and a placement. Words are highlighted on scene time, and the track reads and writes SRT.",
+    "parentType": "pp:Group",
+    "mcpTool": "pinepaper_captions",
+    "mcpAction": "create"
+  },
   "pp:CartesianCoordinates": {
     "anchor": "wd:Q62912",
     "description": "Cartesian X/Y axes — the most common coordinate system for charts",
@@ -288,7 +296,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:Concept"
   },
   "pp:CharacterAction": {
-    "anchor": "wd:Q1156828",
+    "anchor": null,
     "description": "A dynamic storytelling pose, gait, motion brick, or facial expression executed on a target pp:Character.",
     "parentType": "pp:Concept"
   },
@@ -566,6 +574,13 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "anchor": "schema:Event",
     "description": "Event announcement and schedule card with date, venue, and RSVP callout.",
     "parentType": "pp:MotionScene"
+  },
+  "pp:ExplainerProp": {
+    "anchor": null,
+    "description": "A board or card shown beside a speaker and timed to the talk: note cards, equation steps, tables, counting boards and picture boards. Its type and its script live in one spec, and what it shows is a function of scene time.",
+    "parentType": "pp:Group",
+    "mcpTool": "pinepaper_explainer_prop",
+    "mcpAction": "create"
   },
   "pp:FacetedSeries": {
     "description": "Small multiples — separate panels per series Small multiples: each panel is simple and all share a scale, so comparison is across panels rather than within one. The scale must be shared or the panels lie.",
@@ -866,7 +881,7 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
     "parentType": "pp:MotionScene"
   },
   "pp:PBRMaterial": {
-    "anchor": "schema:Material",
+    "anchor": null,
     "description": "Physically-based material specification carrying Cook-Torrance GGX roughness, metalness, IOR, transmission, attenuation, iridescence, clearcoat, and procedural normal maps.",
     "parentType": "pp:WorldMaterial"
   },
@@ -878,6 +893,13 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:ParallelCoordinates": {
     "description": "Parallel axes for multivariate comparison For multivariate data where relationships BETWEEN axes matter; axis ORDER changes which relationships are visible, so it is part of the analysis.",
     "parentType": "pp:CoordinateSystem"
+  },
+  "pp:ParticleEmitter": {
+    "anchor": null,
+    "description": "One item that draws many particles (confetti, sparks, snow, a trail) as a pure function of its seed and the scene time, so a scrub and every export draw the same frame. It is an item, not a generator: it can be moved, keyed, saved and named by a relation.",
+    "parentType": "pp:CanvasElement",
+    "mcpTool": "pinepaper_emitter",
+    "mcpAction": "create"
   },
   "pp:Path": {
     "anchor": null,
@@ -1185,6 +1207,13 @@ export const UPSTREAM_TYPES: Readonly<Record<string, UpstreamTypeDef>> = Object.
   "pp:SpatialTask": {
     "description": "Show geographic distribution (where?) Favours a map, but only when LOCATION is the variable; when it is merely an attribute, a bar chart usually reads better than a map.",
     "parentType": "pp:AnalyticalTask"
+  },
+  "pp:SpeakerStage": {
+    "anchor": null,
+    "description": "The frame a talking video sits in: a backdrop, the clipped speaker, and timed cues that move the speaker between full frame and a corner while something else is shown.",
+    "parentType": "pp:Group",
+    "mcpTool": "pinepaper_speaker_stage",
+    "mcpAction": "create"
   },
   "pp:SphereGeometry": {
     "anchor": null,
