@@ -40,7 +40,7 @@ function maskStudio(easings = ['linear', 'easeOut', 'easeInOutElastic']) {
   };
   const app = {
     maskingSystem,
-    applyAnimatedMask: () => ({ id: 7, data: {} }),
+    applyAnimatedMask: (item: any, how: { maskType: string; keyframes: any[] }, opts: unknown) => maskingSystem.applyCustomMask(item, how.maskType, how.keyframes, opts),
     getItemById: (id: string) => ({ id }),
     listAnimatableProperties: () => ({ properties: [], easings }),
   };

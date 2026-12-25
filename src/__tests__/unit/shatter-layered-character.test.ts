@@ -25,7 +25,7 @@ describe('pinepaper_shatter_image', () => {
     // pieces:100 on a 3:2 photo becomes 12x8=96 — the caller needs the real
     // rows/cols to keyframe tiles by index.
     const c = codeGenerator.generateShatterImage(ShatterImageInputSchema.parse({ itemId: 'img_1', pieces: 100, keepSource: true }));
-    expect(c).toContain('.open("img_1")');
+    expect(c).toContain('.open(__photos[0] || "img_1", ');
     expect(c).toContain('app.shatterImage(__at.ref');
     expect(c).toContain('"keepSource":true');
     expect(c).toContain('tiles: r.tiles');

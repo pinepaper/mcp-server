@@ -154,8 +154,8 @@ describe('patterns, points and balls', () => {
 it('a rounded mask moves as a whole outline, and a mask keyed by scale is left alone', async () => {
   let keys: Array<{ time: number; properties: Record<string, unknown[]> }> = [];
   const item = { parent: {}, bounds: { x: 100, y: 100, width: 600, height: 400 } };
-  const app = { getItemById: () => item, maskingSystem: {
-    applyCustomMask: (_: unknown, __: string, k: typeof keys) => { keys = k; return {}; },
+  const app = { getItemById: () => item, applyAnimatedMask: (_: unknown, how: { keyframes: typeof keys }) => { keys = how.keyframes; return {}; }, maskingSystem: {
+    applyCustomMask() {},
     _interpolateMaskState: (k: Array<{ time: number; properties: Record<string, number> }>, t: number) => (t <= k[0].time ? k[0] : k[1]).properties } };
   const paper = { Path: { Rectangle: function (o: { rectangle: number[]; radius: number }) {
     return { segments: Array.from({ length: 8 }, () => ({ point: { x: o.rectangle[0], y: o.rectangle[2] }, handleIn: { x: o.radius, y: 0 }, handleOut: { x: 0, y: 0 } })) }; } } };

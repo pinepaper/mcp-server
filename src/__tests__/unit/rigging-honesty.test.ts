@@ -26,15 +26,15 @@ describe('deform apply surfaces the studio refusal', () => {
   const app = (ret: unknown, warnings: unknown[] = []) => ({
     deformPresets: { apply: () => ret }, itemRegistry: { get: () => ({ item: {} }) }, lastReceipt: { warnings },
   });
-  it('a named refusal in the receipt fails the call with its code', () => {
-    const r: any = run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'wobble' } as never), app(undefined, [{ kind: 'deform-no-geometry', message: 'item_1 has no path to deform' }]));
+  it('a named refusal in the receipt fails the call with its code', async () => {
+    const r: any = await run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'wobble' } as never), app(undefined, [{ kind: 'deform-no-geometry', message: 'item_1 has no path to deform' }]));
     expect(r.success).toBe(false);
     expect(r.code).toBe('deform-no-geometry');
     expect(r.error).toContain('no path');
   });
-  it('an ok:false return fails the call; a plain return succeeds', () => {
-    expect((run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'x' } as never), app({ ok: false, reason: 'deform-unknown-preset' })) as any).success).toBe(false);
-    expect((run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'wobble' } as never), app(undefined)) as any).success).toBe(true);
+  it('an ok:false return fails the call; a plain return succeeds', async () => {
+    expect((await run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'x' } as never), app({ ok: false, reason: 'deform-unknown-preset' })) as any).success).toBe(false);
+    expect((await run(codeGenerator.generateDeform({ action: 'apply', itemId: 'item_1', preset: 'wobble' } as never), app(undefined)) as any).success).toBe(true);
   });
 });
 

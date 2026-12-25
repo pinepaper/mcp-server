@@ -287,7 +287,8 @@ describe('Mask codegen — FxTool mask symbols', () => {
     });
     expect(code).not.toContain('app.maskSystem');
     expect(code).toContain('app.getItemById(targetId)');
-    expect(code).toContain('app.applyAnimatedMask(item, "iris"');
+    expect(code).toContain('app.applyAnimatedMask(item,');
+    expect(code).toContain('(item, "iris", ');
     expect(code).toContain('"duration":1.2');
   });
 
@@ -298,20 +299,23 @@ describe('Mask codegen — FxTool mask symbols', () => {
       options: { duration: 0.8 },
     });
     expect(code).not.toContain('app.maskSystem');
-    expect(code).toContain('app.applyAnimatedMask(item, "wipeLeft"');
+    expect(code).toContain('app.applyAnimatedMask(item,');
+    expect(code).toContain('(item, "wipeLeft", ');
     expect(code).toContain('app.getItemById');
   });
 
-  it('pinepaper_apply_mask (custom keyframes): routes to app.maskingSystem.applyCustomMask with positional args', () => {
+  // The door of the page itself, not maskingSystem's: only that one keeps the keys an item has.
+  it('pinepaper_apply_mask (custom keyframes): goes through the same door, with the shape and its keys', () => {
     const code = codeGenerator.generateApplyAnimatedMask({
       itemId: 'item_5',
       maskType: 'star',
       keyframes: [{ time: 0, properties: {} }, { time: 1, properties: {} }],
     });
-    expect(code).toContain('app.maskingSystem.applyCustomMask(item,');
+    expect(code).toContain('app.applyAnimatedMask(item,');
+    expect(code).toContain('maskType: "star"');
   });
 
-  it('pinepaper_apply_custom_mask: uses maskingSystem.applyCustomMask with positional args (item, type, keyframes, opts)', () => {
+  it('pinepaper_apply_custom_mask: goes through the same door', () => {
     const code = codeGenerator.generateApplyCustomMask({
       itemId: 'item_5',
       maskType: 'star',
@@ -319,7 +323,8 @@ describe('Mask codegen — FxTool mask symbols', () => {
       maskOptions: { repeat: 2 },
     } as any);
     expect(code).not.toContain('app.maskSystem');
-    expect(code).toContain('app.maskingSystem.applyCustomMask(item,');
+    expect(code).toContain('app.applyAnimatedMask(item,');
+    expect(code).toContain('maskType: "star"');
     expect(code).toContain('"star"');
     expect(code).toContain('app.getItemById');
   });
@@ -327,7 +332,8 @@ describe('Mask codegen — FxTool mask symbols', () => {
   it('pinepaper_remove_mask: resolves item and passes the masked group to app.removeMask', () => {
     const code = codeGenerator.generateRemoveMask({ itemId: 'item_5' });
     expect(code).not.toContain('app.maskSystem');
-    expect(code).toContain('app.removeMask(maskedGroup)');
+    expect(code).toContain('app.removeMask(');
+    expect(code).toContain('(maskedGroup);');
     expect(code).toContain('app.getItemById');
   });
 });

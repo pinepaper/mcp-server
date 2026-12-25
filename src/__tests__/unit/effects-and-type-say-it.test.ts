@@ -77,7 +77,7 @@ describe('what is drawn from an item takes its place', () => {
     const app = paints(studio());
     app.item('circle', { name: 'ball', data: { keyframes: [{ time: 0, properties: { x: 1, color: '#fff' } }, { time: 1, properties: { color: '#000' } }] } });
     const r = await run(apply('ball'), app);
-    expect(r.warning).toContain('except color');
+    expect(r.warning).toContain('but not its keys for color');
     expect(app.items.get('item_1').item.data.keyframes).toEqual([{ time: 0, properties: { x: 1 } }]);
   });
   it('an effect goes over with its relation, and is not made twice', async () => {
@@ -347,7 +347,7 @@ describe('what is laid on the page is seen', () => {
     const make = (o: Reply) => g.generateCreateLetterCollage!.call(codeGenerator, { text: 'SEA', style: 'image', ...o });
     const app = studio({ applyGlyphMask: () => app.item('group', {}) });
     app.create = () => app.item('text', { bounds: { width: 900, height: 300, center: 'middle' } });
-    const photo = app.item('image', { name: 'photo', bounds: { width: 300, height: 200 } });
+    const photo = app.item('image', { name: 'photo', className: 'Raster', bounds: { width: 300, height: 200 } });
     expect((await run(make({}), app)).error).toContain('imageItemId');
     expect((await run(make({ imageItemId: 'poto' }), app)).error).toContain('no item is called');
     expect(await run(make({ imageItemId: 'photo' }), app)).toMatchObject({ success: true, textId: 'item_2', collageId: 'item_3' });

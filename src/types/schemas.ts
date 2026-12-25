@@ -5542,7 +5542,7 @@ export const ShatterImageInputSchema = z.object({
   pieces: z.number().int().positive().max(2500).optional().describe('Approximate piece count (default 100); the grid solves for square-ish tiles at the source aspect, so 100 of a 3:2 photo lands as 12×8.'),
   rows: z.number().int().positive().max(50).optional().describe('Exact grid rows — overrides pieces.'),
   cols: z.number().int().positive().max(50).optional().describe('Exact grid cols — overrides pieces.'),
-  keepSource: z.boolean().optional().describe('Leave the original in place, hidden, so the pieces can be dropped and the photo restored.'),
+  keepSource: z.boolean().optional().describe('No longer needed: the photo is always kept, hidden, for the next cut.'),
 });
 export type ShatterImageInput = z.infer<typeof ShatterImageInputSchema>;
 

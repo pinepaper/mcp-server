@@ -2224,19 +2224,26 @@ function handleValidationError(error: ZodError, i18n?: I18nManager, args?: unkno
  * Default is 'on_request' for optimal performance per best practices.
  */
 /** Page code: remember the id of every item on the canvas. */
-const MARK_ITEMS_BEFORE_RUN = `(function () {
+export const MARK_ITEMS_BEFORE_RUN = `(function () {
   if (typeof paper === 'undefined' || !paper.project) return { ok: false };
   const ids = new Set();
-  paper.project.getItems({}).forEach(function (i) { ids.add(i.id); });
+  ids.names = new Set();
+  paper.project.getItems({}).forEach(function (i) { ids.add(i.id); if (i.data && i.data.id) ids.names.add(i.data.id); });
   window.__ppPreRunIds = ids;
   return { ok: true };
 })();`;
 
 /** Page code: remove every item that was not there at the mark, outermost first. */
-const REMOVE_ITEMS_CREATED_SINCE_MARK = `(function () {
+export const REMOVE_ITEMS_CREATED_SINCE_MARK = `(function () {
   const pre = window.__ppPreRunIds;
   window.__ppPreRunIds = null;
   if (!pre || typeof paper === 'undefined' || !paper.project) return { ok: false };
+  // An item that was masked, painted or bent by the run is drawn by a new one under its old id, or beside its hidden original: it was there.
+  const keep = function (i) { if (!pre.has(i.id)) pre.add(i.id); Array.from(i.children || []).forEach(keep); };
+  paper.project.getItems({}).forEach(function (i) {
+    const d = i.data || {}, beside = d.drawnFrom && i.parent ? Array.from(i.parent.children || []) : [];
+    if (!pre.has(i.id) && ((pre.names && pre.names.has(d.id)) || beside.some(function (c) { return pre.has(c.id) && c.data && (c.data.waitKey === d.drawnFrom || c.data.id === d.drawnFrom); }))) keep(i);
+  });
   const fresh = paper.project.getItems({}).filter(function (i) { return !pre.has(i.id); });
   const freshIds = new Set(fresh.map(function (i) { return i.id; }));
   const tops = fresh.filter(function (i) { return !(i.parent && freshIds.has(i.parent.id)); });

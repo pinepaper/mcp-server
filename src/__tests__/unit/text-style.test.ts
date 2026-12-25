@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
+import { TAKE_PLACE_JS } from '../../tools/takes-place.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { TextStyleInputSchema } from '../../types/schemas.js';
 
@@ -40,13 +41,13 @@ describe('generateTextStyle codegen', () => {
     const c = codeGenerator.generateTextStyle(TextStyleInputSchema.parse({
       action: 'apply_style', itemId: 't1', styleKey: 'arcade', fontFamily: 'suggested', variant: 2,
     }));
-    expect(c).toContain('.open("t1")');
+    expect(c).toContain('.open("t1", ');
     expect(c).toContain('app.applyTextStyle(__at.ref, "arcade"');
     expect(c).toContain('"fontFamily":"suggested"');
     expect(c).toContain('"variant":2');
     // r.id IS the caller's id (the group adopts it) — the result must carry it
     // so the caller learns their handle still works.
-    expect(c).toContain('id: r.id');
+    expect(c).toContain('id: __took.itemId || r.id');
     expect(c).toContain('app.applyTextStyle unavailable');
   });
 
@@ -94,7 +95,7 @@ describe('generateTextStyle codegen', () => {
     ]) {
       const c = codeGenerator.generateTextStyle(TextStyleInputSchema.parse(input));
       expect(() => new Function(c)).not.toThrow();
-      expect(c).not.toContain('historyManager.saveState');
+      expect(c.replace(TAKE_PLACE_JS, '')).not.toContain('historyManager.saveState');
     }
   });
 });
