@@ -59,27 +59,42 @@ return (words, x, y, size, o = {}) => {
 };`,
   },
   {
-    name: 'tracing', takes: 'text:t x:n y:n w:n h:n', makes: 'one row of handwriting practice: guide lines, a letter to copy, then the same in dots to trace', words: 'letters handwriting writing practice worksheet dotted alphabet numbers name school kids printable',
-    call: 'tracing(text,x,y,w,h,{model:true, color:"#222", dots:"#8a8f98", guide:"#9db7d5", times}) draws a row in that box; as many copies as fit, or times',
-    example: 'in draw: ["Aa","Bb","cat"].forEach((s,i)=>tracing(s,60,220+i*150,696,120))',
+    name: 'tracing', takes: 'text:t x:n y:n w:n h:n', makes: 'one row of handwriting practice: guide lines, a letter to copy, then the same in dots to trace, each with a dot where the pen starts; on rows from 96 high the letter to copy has its strokes numbered', words: 'letters handwriting writing practice worksheet dotted alphabet numbers name school kids printable',
+    call: 'tracing(text,x,y,w,h,{model:true, color:"#222", dots:"#8a8f98", guide:"#9db7d5", start:"#2e8b47"|false, times}) fills the row in that box: as many copies as fit, or times',
+    example: 'in draw, 120 high for a small child: ["r","Aa","cat"].forEach((s,i)=>tracing(s,60,220+i*150,696,120))',
     source: `const PEN = ${JSON.stringify(PEN_LETTERS)};
 return (text, x, y, w, h, o = {}) => {
   const said = String(text), letters = [...said], pen = letters.every((c) => PEN[c]), dots = o.dots || '#8a8f98', color = o.color || '#222', guide = o.guide || '#9db7d5';
+  // Where the pen starts, on a letter or two; the order of the strokes on one letter to copy, where the numbers have room.
+  const start = o.start === false || !pen || letters.length > 2 ? '' : typeof o.start === 'string' ? o.start : '#2e8b47', order = start && letters.length === 1 && o.model !== false && h >= 96 && PEN[said][2];
   let k = h / 140; const GAP = 20;
   cx.save();
   const face = o.font || 'Poppins';
   const wide = () => { if (pen) return letters.reduce((a, c) => a + PEN[c][0] + GAP, -GAP) * k; cx.font = 100 * k * 1.35 + 'px "' + face + '"'; return cx.measureText(said).width; };
   if (wide() > w * .94) k *= w * .94 / wide();
-  const one = wide(), gap = 52 * k, base = y + 100 * h / 140, copies = Math.max(1, Math.min(o.times || 99, Math.floor((w * .97 + gap) / (one + gap))));
+  // The copies stand in columns across the whole row, so rows of different letters line up.
+  const one = wide(), pad = start && letters.length === 1 ? 25 * k : 0, left = x + w * .015 + pad, room = w * .97 - pad, gap = 64 * k, base = y + 100 * h / 140;
+  const copies = Math.max(1, Math.min(o.times || 99, Math.floor((room + gap) / (one + gap)))), column = room / copies;
   const rule = (Y, dash) => { cx.beginPath(); cx.moveTo(x, Y); cx.lineTo(x + w, Y); cx.setLineDash(dash ? [h * .07, h * .05] : []); cx.lineWidth = Math.max(1, h * .012); cx.strokeStyle = guide; cx.lineCap = 'butt'; cx.stroke(); };
   rule(base - 100 * k); rule(base - 50 * k, true); rule(base);
   cx.lineCap = cx.lineJoin = 'round';
+  const spot = (X, Y, r) => { cx.beginPath(); cx.arc(X, Y, r, 0, TAU); cx.fill(); };
   for (let i = 0; i < copies; i++) {
     const solid = i === 0 && o.model !== false;
-    cx.save(); cx.translate(x + w * .015 + i * (one + gap), base - 100 * k); cx.strokeStyle = solid ? color : dots;
+    cx.save(); cx.translate(left + i * column, base - 100 * k); cx.strokeStyle = solid ? color : dots;
     if (pen) {
       cx.scale(k, k); cx.lineWidth = solid ? 7 : 5; cx.setLineDash(solid ? [] : [.01, 10]);
-      for (const c of letters) { if (PEN[c][1]) cx.stroke(new Path2D(PEN[c][1])); cx.translate(PEN[c][0] + GAP, 0); }
+      for (const c of letters) {
+        const [across, strokes] = PEN[c];
+        if (strokes) cx.stroke(new Path2D(strokes));
+        if (strokes && start && !(solid && order)) { const [X, Y] = strokes.slice(1).split(' '); cx.fillStyle = start; spot(+X, +Y, Math.max(5, 2.6 / k)); }
+        cx.translate(across + GAP, 0);
+      }
+      if (solid && order) {
+        const r = 8.5;
+        cx.translate(-PEN[said][0] - GAP, 0); cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '700 ' + r * 1.45 + 'px "Poppins"';
+        for (let n = 0; n < order.length; n += 2) { cx.fillStyle = start; spot(order[n], order[n + 1], r); cx.fillStyle = '#fff'; cx.fillText(n / 2 + 1, order[n], order[n + 1] + r * .1); }
+      }
     } else {
       cx.textAlign = 'left'; cx.textBaseline = 'alphabetic'; cx.lineWidth = 2.4 * k; cx.setLineDash(solid ? [] : [.01, 6 * k]);
       if (solid) { cx.fillStyle = color; cx.fillText(said, 0, 100 * k); } else cx.strokeText(said, 0, 100 * k);
