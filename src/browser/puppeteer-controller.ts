@@ -1883,6 +1883,8 @@ export class PinePaperBrowserController {
     this.page = null;
     this.isConnected = false;
     this.connectingPromise = null;
+    // The next page is a new one because this one was closed, not because it reloaded.
+    this.tokenPlanted = false;
     console.error('[PinePaper] Disconnected from browser');
   }
 

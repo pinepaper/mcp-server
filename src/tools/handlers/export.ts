@@ -21,6 +21,7 @@ import { ExportStepError, errorText, verifySavedFile, writeStep } from '../expor
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../../utils/capabilities.js';
 import { resolveSceneDir, scenePathForReply, saveSceneToStore, loadSceneFromStore, listSceneProjects, checkProjectDocument, sanitizeProjectId, sceneDirConfigured, MAX_PROJECT_BYTES } from '../../utils/scene-store.js';
 import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
+import { OPEN_SCENE_CODE } from '../../draw/open-scene.js';
 
 /**
  * The words a refused save by projectId says, by why the person was not able to allow the default folder. Nothing
@@ -67,6 +68,41 @@ export async function restoreStoredProject(
   const said = String((page && page.error) || res.error || 'the studio did not load it');
   const cut = said.length > 600 ? `${said.slice(0, 600)}... (cut: ${said.length} characters)` : said;
   return { restored: false, note: `failed to restore project "${projectId}": ${cut}` };
+}
+
+/** What is on the page, held while its browser closes or goes elsewhere. `json` is null when the studio could not write it down. */
+export interface HeldScene { items: number; json: string | null; lost: number }
+
+/**
+ * A page that closes takes everything on it along. Connecting again another way opened an empty studio and said "Connected", and a
+ * disconnect said "Browser closed", each without a word about the work. Null when nothing is on the page.
+ */
+export async function holdOpenScene(ctl: Pick<PinePaperBrowserController, 'executeCode'>): Promise<HeldScene | null> {
+  const looked = await ctl.executeCode(OPEN_SCENE_CODE, false, { bypassGovernor: true }).catch(() => null);
+  const scene = (looked?.success ? looked.result : null) as { open?: boolean; items?: number } | null;
+  if (!scene?.open) return null;
+  const run = await ctl.executeCode(codeGenerator.generateCaptureProject(), false, { governorTimeoutMs: 120_000 }).catch(() => null);
+  const doc = (run?.success ? run.result : null) as { success?: boolean; json?: string; unserialized?: unknown[] } | null;
+  const ok = doc?.success === true && typeof doc.json === 'string' && doc.json.length > 0;
+  return { items: Number(scene.items) || 0, json: ok ? doc!.json! : null, lost: Array.isArray(doc?.unserialized) ? doc!.unserialized!.length : 0 };
+}
+
+/** The held scene as a file in the export folder, and the words that say so. */
+export async function keepHeldScene(held: HeldScene): Promise<string> {
+  const what = held.items ? `${held.items} item${held.items === 1 ? '' : 's'}` : 'a scene';
+  if (held.json === null) return ` The page had ${what} on it, which could not be saved and ${held.items === 1 ? 'is' : 'are'} gone.`;
+  const path = join(getExportDir(), `scene-before-closing-${Date.now()}.json`);
+  const wrote = await mkdir(getExportDir(), { recursive: true }).then(() => writeFile(path, held.json!, 'utf-8')).then(() => true, () => false);
+  return wrote
+    ? ` The page had ${what} on it, kept in ${path}: pinepaper_import_scene { path: ${JSON.stringify(path)} } opens it again.${held.lost ? ' Drawing code that no file can hold is not in it.' : ''}`
+    : ` The page had ${what} on it, which could not be saved and ${held.items === 1 ? 'is' : 'are'} gone.`;
+}
+
+/** The held scene on the page that is open now. */
+export async function putHeldSceneBack(ctl: Pick<PinePaperBrowserController, 'executeCode'>, held: HeldScene): Promise<boolean> {
+  if (held.json === null) return false;
+  const r = await ctl.executeCode(codeGenerator.generateLoadProject(false), false, { stage: { projectDoc: held.json } }).catch(() => null);
+  return !!r?.success && (r.result as { success?: boolean } | undefined)?.success !== false;
 }
 
 export type ExportHandler = (

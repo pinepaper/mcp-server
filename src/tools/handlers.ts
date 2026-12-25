@@ -258,7 +258,7 @@ import { toolGuideHandlers } from './handlers/tool-guide.js';
 import { mapHandlers } from './handlers/maps.js';
 import { ontologyHandlers } from './handlers/ontology.js';
 import * as designSystems from '../design/design-systems.js';
-import { exportHandlers, restoreStoredProject } from './handlers/export.js';
+import { exportHandlers, holdOpenScene, keepHeldScene, putHeldSceneBack, restoreStoredProject, type HeldScene } from './handlers/export.js';
 import { generateHandlers } from './handlers/generate.js';
 import { reportHandlers } from './handlers/report.js';
 import { beatHandlers } from './handlers/beats.js';
@@ -2532,6 +2532,19 @@ export function smoothingLevelField(args: unknown): Record<string, string> {
   return { smoothingNote: `smoothing ${asked} was applied, but Chromium draws 'low', 'medium' and 'high' the same, so it looks like 'low'. The visible choice is 'off' (nearest-neighbour, hard pixel edges) or not.` };
 }
 
+/**
+ * A file of its own for every row of a batch. One outputPath for all of them was one file, written over by each row: "rendered: 3"
+ * and only the last picture was left. The row's id goes before the extension (its number when it has none, or shares its id).
+ */
+export function rowFileNames(rows: ReadonlyArray<{ id?: string }>, outputPath: unknown): ((index: number) => string) | null {
+  if (typeof outputPath !== 'string' || !outputPath || rows.length < 2) return null;
+  const word = (i: number) => (rows[i]!.id ?? '').normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60);
+  const words = rows.map((_, i) => word(i).toLowerCase());
+  const slash = Math.max(outputPath.lastIndexOf('/'), outputPath.lastIndexOf('\\')), dot = outputPath.lastIndexOf('.');
+  const at = dot > slash + 1 ? dot : outputPath.length;
+  return (i) => `${outputPath.slice(0, at)}-${words[i] && words.indexOf(words[i]!) === i && words.lastIndexOf(words[i]!) === i ? word(i) : i + 1}${outputPath.slice(at)}`;
+}
+
 /** What the page code returned, out of a reply made by executeOrGenerate. */
 export function replyResult(reply: CallToolResult): Record<string, unknown> {
   const text = reply.content?.find((c): c is TextContent => c.type === 'text')?.text ?? '';
@@ -4496,7 +4509,7 @@ async function handleToolCallInner(
             try {
               const controller = options.browserController || getBrowserController();
               if (!controller.connected) await controller.connect();
-              const r = await controller.executeCode(`(function() { const ids = ${jsLiteral(itemIds)}; return ids.filter(function(id) { const e = app.itemRegistry && app.itemRegistry.get(id); return !(e && e.item); }); })();`, false);
+              const r = await controller.executeCode(`(function() { const ids = ${jsLiteral(itemIds)}; return ids.filter(function(id) { const e = app.itemRegistry && app.itemRegistry.get(id); return !((e && e.item) || (app.getItemById && app.getItemById(id))); }); })();`, false);
               if (r.success && Array.isArray(r.result)) missingItems = r.result as string[];
             } catch { /* unchecked: said below */ }
           }
@@ -4516,6 +4529,7 @@ async function handleToolCallInner(
           const busy = getBackgroundExportRegistry().busy();
           if (busy) return studioPageBusyRefusal(busy, 'pinepaper_render_batch', 'This batch');
         }
+        const fileOf = rowFileNames(input.rows, input.export.outputPath);
         const rowResults: Array<Record<string, unknown>> = [];
         for (let i = 0; i < input.rows.length; i++) {
           const row = input.rows[i];
@@ -4543,7 +4557,7 @@ async function handleToolCallInner(
           if (!failed) {
             // saveToFile: a small still would otherwise come back inline, and a
             // batch row must name a file.
-            const r = await handleToolCall('pinepaper_agent_export', input.export, { ...options, saveToFile: true, staleBuildChecked: true });
+            const r = await handleToolCall('pinepaper_agent_export', fileOf ? { ...input.export, outputPath: fileOf(i) } : input.export, { ...options, saveToFile: true, staleBuildChecked: true });
             const text = toolText(r);
             if (r.isError) { fail('export', r); }
             else {
@@ -5202,7 +5216,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // it down so the new config takes effect. Runs even when disconnected,
         // because getBrowserController() reuses the stale singleton (and its old
         // config) on the next call otherwise.
+        // What is on the page goes along: an address that does not answer gives the old one back, with its scene.
+        let held: HeldScene | null = null;
+        let before: { headless: boolean; studioUrl: string } | null = null;
         if (urlChanged || (controller.connected && controller.isHeadless !== headless)) {
+          if (controller.connected) {
+            before = { headless: controller.isHeadless, studioUrl: controller.studioUrl };
+            held = await holdOpenScene(controller);
+          }
           await resetBrowserController();
           controller = getBrowserController(cfg);
         }
@@ -5212,6 +5233,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const wasConnected = newController.connected;
           if (!newController.connected) await newController.connect();
           const restoredNote = (!wasConnected || typeof args.projectId === 'string') ? await tryRestoreProject(newController) : '';
+          // A project asked for takes the page; the scene that was open is kept in a file then.
+          const heldNote = !held ? '' : !targetProjectId && await putHeldSceneBack(newController, held)
+            ? ` What was on the page came along (${held.items} item${held.items === 1 ? '' : 's'}${held.lost ? '; drawing code that no file can hold did not' : ''}).`
+            : await keepHeldScene(held);
+          held = null;
 
           const canvasSizeResult = await newController.executeCode(
             `const size = app.getCanvasSize ? app.getCanvasSize() : { width: 800, height: 600 }; ({ width: size.width || 800, height: size.height || 600 });`,
@@ -5222,12 +5248,23 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             : { width: 800, height: 600 };
 
           return {
-            content: [{ type: 'text', text: `Connected to PinePaper Studio (${newController.studioUrl || 'default'}, headless: ${headless}, canvas: ${canvasSize.width}x${canvasSize.height})${restoredNote}.` }],
+            content: [{ type: 'text', text: `Connected to PinePaper Studio (${newController.studioUrl || 'default'}, headless: ${headless}, canvas: ${canvasSize.width}x${canvasSize.height})${restoredNote}.${heldNote}` }],
           };
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : 'Failed to connect';
+          // Left as it was, every later call went to the address that did not answer.
+          await resetBrowserController();
+          let now = ' The next call opens the default studio again.';
+          if (before) {
+            const back = getBrowserController(before);
+            const answered = await back.connect().then(() => true, () => false);
+            const whole = answered && (!held || await putHeldSceneBack(back, held));
+            now = answered ? ` Still on ${before.studioUrl}${held && whole ? `, with the ${held.items} item${held.items === 1 ? '' : 's'} that ${held.items === 1 ? 'was' : 'were'} on the page` : ''}.` : ' The studio that was open could not be opened again either.';
+            if (held && !whole) now += await keepHeldScene(held);
+          }
           return {
-            content: [{ type: 'text', text: `Browser connection failed: ${errorMessage}` }],
+            isError: true,
+            content: [{ type: 'text', text: `Browser connection failed: ${errorMessage}.${now}`.replace(/\.\.(?= )/, '.') }],
           };
         }
       }
@@ -5246,13 +5283,15 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           };
         }
 
+        const held = await holdOpenScene(controller);
+        const heldNote = held ? await keepHeldScene(held) : '';
         await controller.disconnect();
 
         return {
           content: [
             {
               type: 'text',
-              text: '✅ Disconnected from PinePaper Studio. Browser closed.',
+              text: `✅ Disconnected from PinePaper Studio. Browser closed.${heldNote}`,
             },
           ],
         };

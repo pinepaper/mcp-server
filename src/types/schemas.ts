@@ -4565,7 +4565,7 @@ export const RenderBatchRowSchema = z.object({
 export const RenderBatchInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
   rows: z.array(RenderBatchRowSchema).min(1).max(100).describe('One entry per creative (max 100).'),
-  export: z.record(z.string(), z.unknown()).describe('agent_export options used for every row (format, platform, quality, duration, ad, …).'),
+  export: z.record(z.string(), z.unknown()).describe('agent_export options used for every row (format, platform, quality, duration, ad, …). With outputPath each row gets a file of its own: the row id, or its number, goes before the extension.'),
   estimateOnly: z.boolean().optional().describe('Validate the rows and return the plan without rendering.'),
 });
 export type RenderBatchInput = z.infer<typeof RenderBatchInputSchema>;
