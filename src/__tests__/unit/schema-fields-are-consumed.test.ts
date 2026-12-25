@@ -97,7 +97,7 @@ function consumerSource(): string {
  * of a text search, not evidence of a bug.
  *
  * Every entry below was checked against FxTool origin/main and IS read:
- *   stick     opts.poseAt (2 sites), opts.trouser, opts.withHair,
+ *   stick     opts.poseAt (2 sites), opts.trouser,
  *             opts.groundY, and the vocabulary added when
  *             export/long-form-streaming landed: opts.gait (checked against
  *             GAIT_NAMES), opts.gaitSeconds, opts.gaitFrom, opts.sequenceFrom
@@ -120,7 +120,7 @@ const SPREAD_THROUGH_VERIFIED: Readonly<Record<string, readonly string[]>> = Obj
   // poseAt is not on this list because choreograph calls app.poseAt: the
   // name appears on this side, so the text search counts it. The stick's
   // opts.poseAt is still the spread-through read described above.
-  StickInputSchema: ['trouser', 'withHair', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
+  StickInputSchema: ['trouser', 'gait', 'gaitSeconds', 'gaitFrom', 'sequenceFrom', 'sequenceSeconds'],
   // The spec goes to the engine whole, and its instance painter reads this one.
   InstancesInputSchema: ['colorMode'],
   WorldTourInputSchema: ['highlightColors'],

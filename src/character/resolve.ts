@@ -37,7 +37,11 @@ interface ConceptSeed {
 interface DepictionSeed {
   concept: string; style: string; variant: string; height: number;
   palette: Record<string, string>;
-  parts: Record<string, { at: [number, number]; path: string; fill?: string | null; carriedBy?: string; inkWeight?: number }>;
+  parts: Record<string, { at: [number, number]; path: string; fill?: string | null; carriedBy?: string; inkWeight?: number;
+    /** A LINE, not a shape: drawn in the colour role `stroke`, `strokeWidth` wide in the drawing's own units, never filled. */
+    open?: boolean; stroke?: string; strokeWidth?: number;
+    /** Where this drawing puts the part in the stack, when the concept's own order does not suit it. */
+    z?: number }>;
   omits?: string[];
 }
 type Ink = { color: string; width: number; join?: string; cap?: string; union?: boolean };
@@ -91,11 +95,13 @@ function composeDepiction(
   style: string | undefined,
   variant: string,
   notes: string[],
+  lines: Map<string, { stroke: string; width: number }>,
 ): CharacterDepiction | null {
   const line = ancestry(conceptId);
   let height = 0;
   const palette: Record<string, string> = {};
   const parts: CharacterDepiction['parts'] = {};
+  const drawnAt = new Map<string, number>();
 
   for (const cid of [...line].reverse()) {
     const want = cid === conceptId ? variant : 'default';
@@ -130,6 +136,8 @@ function composeDepiction(
         ...(p.carriedBy ? { carriedBy: p.carriedBy } : {}),
         ...(typeof p.inkWeight === 'number' ? { inkWeight: p.inkWeight } : {}),
       };
+      if (typeof p.z === 'number') drawnAt.set(pid, p.z); else drawnAt.delete(pid);
+      if (p.open) lines.set(pid, { stroke: p.stroke ?? 'ink', width: p.strokeWidth ?? 3 }); else lines.delete(pid);
     }
     // A drawing may SUPERSEDE an ancestor's anatomy, not only override it — a
     // floating body has no legs, and the inherited ones stand under it
@@ -147,6 +155,7 @@ function composeDepiction(
       if (!z.has(p.id)) z.set(p.id, p.z);
     }
   }
+  for (const [pid, at] of drawnAt) z.set(pid, at);
   const ordered: CharacterDepiction['parts'] = {};
   for (const pid of Object.keys(parts).sort((a, b) => (z.get(a) ?? 0) - (z.get(b) ?? 0))) {
     ordered[pid] = parts[pid]!;
@@ -169,6 +178,67 @@ function composeDepiction(
   const st = styles.find((x) => x.id === styleId);
   return { concept: conceptId, height: height || 100, palette, parts: ordered, ...(st?.ink ? { ink: st.ink } : {}) };
 }
+
+/**
+ * A part that is a LINE — a leg, a whisker. The performer knows shapes only: it closes every path and fills it, so a leg
+ * came out as a sliver in the default fill. Its ink copy becomes the outline (the line's width and the ink on each side
+ * of it), and the part itself the line.
+ */
+function drawLines(ops: Op[], id: string, dep: CharacterDepiction, k: number, lines: Map<string, { stroke: string; width: number }>): Op[] {
+  if (!lines.size) return ops;
+  return ops.map((op) => {
+    if (op.tool !== 'pinepaper_create_item') return op;
+    const props = op.args.properties as Record<string, unknown>;
+    const pid = String(props.id).slice(id.length + 1);
+    const line = lines.get(pid.replace(/__ink$/, ''));
+    if (!line) return op;
+    const isInk = pid.endsWith('__ink');
+    return { ...op, args: { ...op.args, properties: {
+      ...props, closed: false, fillColor: 'transparent', strokeCap: 'round', strokeJoin: 'round',
+      strokeColor: isInk ? props.strokeColor : (dep.palette[line.stroke] ?? line.stroke),
+      strokeWidth: (line.width + (isInk && dep.ink ? dep.ink.width * 1.2 : 0)) * k,
+    } } };
+  });
+}
+
+/**
+ * The colours a caller gives, by role (skin, hair) or by part (wing, head). A name the drawing has neither for was dropped
+ * without a word, so it is said, with the names there are.
+ */
+function recolour(dep: CharacterDepiction, colours: Record<string, string>, lines: Map<string, { stroke: string; width: number }>, notes: string[]): void {
+  const parts = Object.entries(dep.parts);
+  const roles = new Set([...parts.map(([, p]) => p.fill), ...[...lines.values()].map((l) => l.stroke)].filter((r): r is string => !!r && r in dep.palette));
+  const unknown: string[] = [];
+  // Hair is drawn in the ink unless it is given a colour of its own.
+  if (colours.ink && !colours.hair && dep.palette.hair === dep.palette.ink) colours = { ...colours, hair: colours.ink };
+  for (const [name, colour] of Object.entries(colours)) {
+    if (typeof colour !== 'string' || !colour) continue;
+    const named = parts.filter(([pid]) => pid === name && !lines.has(pid));
+    if (roles.has(name)) dep.palette[name] = colour;
+    else if (named.length) for (const [pid, p] of named) dep.parts[pid] = { ...p, fill: colour };
+    else unknown.push(name);
+  }
+  if (unknown.length) {
+    notes.push(`note: palette ${unknown.map((n) => `"${n}"`).join(', ')} coloured nothing: ${dep.concept} has no such colour. It has: ${[...roles].join(', ')}.`);
+  }
+}
+
+/**
+ * A line somebody speaks is a row of syllables: three to four openings a second, of uneven length. Held as one beat the
+ * mouth opened once and stood open to the end of the line. A beat as short as a word stays one opening.
+ */
+function syllables(b: Beat): Beat[] {
+  if (b?.channel !== 'say' || typeof b.at !== 'number' || typeof b.until !== 'number' || b.until - b.at <= 0.8) return [b];
+  const out: Beat[] = [];
+  for (let t = b.at, i = 0; b.until - t >= 0.25; i++) {
+    const every = 0.27 + 0.13 * ((i * 0.618034) % 1);
+    out.push({ ...b, at: Math.round(t * 1000) / 1000, until: Math.round((t + Math.min(every - 0.01, b.until - t)) * 1000) / 1000 });
+    t += every;
+  }
+  return out;
+}
+
+type Op = { tool: string; args: Record<string, unknown> };
 
 export interface CharacterArgs {
   concept: string;
@@ -216,7 +286,8 @@ export function resolveCharacter(args: CharacterArgs): CharacterResult {
 
   const notes: string[] = [];
   const style = args.style ? String(args.style) : undefined;
-  const dep = composeDepiction(conceptId, style, args.variant ? String(args.variant) : 'default', notes);
+  const lines = new Map<string, { stroke: string; width: number }>();
+  const dep = composeDepiction(conceptId, style, args.variant ? String(args.variant) : 'default', notes, lines);
   if (!dep) {
     const has = variantsOf(conceptId, style);
     return {
@@ -227,14 +298,12 @@ export function resolveCharacter(args: CharacterArgs): CharacterResult {
     };
   }
 
+  if (conceptId === 'pp:Character') notes.push('note: this drawing is a head. For a whole person use pinepaper_original_character.');
+
   // A part's `fill` is a palette ROLE, so a piece with its own colours can take
   // the figure in without minting a second depiction — the GEOMETRY stays the
   // graph's, which is what keeps it the same character in every shot.
-  if (args.palette && typeof args.palette === 'object') {
-    for (const [role, colour] of Object.entries(args.palette)) {
-      if (typeof colour === 'string' && colour) dep.palette[role] = colour;
-    }
-  }
+  if (args.palette && typeof args.palette === 'object') recolour(dep, args.palette, lines, notes);
   if (typeof args.ink === 'string' && args.ink && dep.ink) dep.ink = { ...dep.ink, color: args.ink };
 
   // `at` OR `position`, and `scale` as well as `height`: every other placing
@@ -242,7 +311,7 @@ export function resolveCharacter(args: CharacterArgs): CharacterResult {
   // written the way the rest of the vocabulary reads must not land dead-centre
   // at the default size.
   const pos = args.at ?? args.position ?? {};
-  const beats: Beat[] = Array.isArray(args.beats) ? [...args.beats] : [];
+  const beats: Beat[] = Array.isArray(args.beats) ? args.beats.flatMap(syllables) : [];
   // WORD TIMINGS ARE BEATS — a voice track's timings are exactly a list of
   // instants a mouth should open, so they become `say` beats rather than a
   // second mechanism.
@@ -268,16 +337,17 @@ export function resolveCharacter(args: CharacterArgs): CharacterResult {
   }
 
   const charId = String(args.id ?? conceptId.replace(/^pp:/, '').toLowerCase());
+  const height = Number(args.height ?? (args.scale != null ? 300 * Number(args.scale) : 300));
   const r = performCharacter({
     id: charId,
     depiction: dep,
     at: { x: Number(pos.x ?? 400), y: Number(pos.y ?? 300) },
-    height: Number(args.height ?? (args.scale != null ? 300 * Number(args.scale) : 300)),
+    height,
     channels: inherited,
     beats,
     durationSeconds: Number(args.durationSeconds ?? 5),
   });
-  return { ok: true, ops: r.ops, parts: r.parts, tracks: r.tracks, notes };
+  return { ok: true, ops: drawLines(r.ops, charId, dep, height / dep.height, lines), parts: r.parts, tracks: r.tracks, notes };
 }
 
 /** The channels a concept declares — what `beats` may name. */

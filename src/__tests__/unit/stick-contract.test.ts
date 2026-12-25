@@ -27,7 +27,7 @@ import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 /** The opts object literal the emitter hands to app.stickFigure / app.stickSet. */
 function emittedOpts(input: unknown): Record<string, unknown> {
   const code = codeGenerator.generateStick(StickInputSchema.parse(input));
-  const m = /app\.stick(?:Figure|Set)\((\{[\s\S]*?\})\);/.exec(code);
+  const m = /const opts = (\{[\s\S]*?\});/.exec(code);
   if (!m) throw new Error(`no engine call in:\n${code}`);
   return JSON.parse(m[1]) as Record<string, unknown>;
 }

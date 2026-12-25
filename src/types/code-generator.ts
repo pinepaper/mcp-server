@@ -5,6 +5,7 @@
  * This code is designed to run in the browser context where window.PinePaper is available.
  */
 
+import { STICK_EXPRESSIONS, STICK_PROPS } from '../tools/stick-vocabulary.js';
 import { compileChoreography } from '../tools/choreograph.js';
 import { reshapeOutline } from '../tools/outline.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
@@ -2643,10 +2644,29 @@ const __words = (function(it) {
 })(app.getItemById && app.getItemById(${ID}));`;
   }
 
+  // A NEW OUTLINE IS IN PAGE COORDINATES, AND create_item's IS NOT: written from 0 0 as there, it threw the shape into the corner of
+  // the page. One drawn from its own corner or about its own middle, away from where the item was, keeps the item's place.
+  const reshapes = typeof properties.pathData === 'string' && properties.pathData.trim() !== '';
+  const placed = ['x', 'y', 'position'].some((k) => properties[k] !== undefined);
+  if (reshapes) {
+    code += `
+const __placed = (function(it) {
+  const was = it && it.bounds ? { x: it.bounds.center.x, y: it.bounds.center.y } : null;
+  return function() {
+    const b = it && it.bounds;
+    if (!was || !b) return null;
+    const c = b.center, near = function(v) { return Math.abs(v) <= 1; };
+    const own = (near(b.left) && near(b.top)) || (near(c.x) && near(c.y)), inside = was.x >= b.left && was.x <= b.right && was.y >= b.top && was.y <= b.bottom;
+    if (${!placed} && own && !inside) it.position = it.position.add([was.x - c.x, was.y - c.y]);
+    return { x: Math.round(it.bounds.center.x * 10) / 10, y: Math.round(it.bounds.center.y * 10) / 10 };
+  };
+})(app.getItemById && app.getItemById(${ID}));`;
+  }
+
   if (Object.keys(restProperties).length > 0) {
     code += `
 _modified = app.modifyItem(${ID}, ${jsLiteral(restProperties, 2)}) !== false;
-if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — nothing was modified' }; }`;
+if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — nothing was modified' }; }${reshapes ? '\nconst __centre = __placed();' : ''}`;
   } else {
     code += `
 if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID} }; }`;
@@ -2885,7 +2905,7 @@ let __mpb = null;
     __mpb = { applied: false, warning: 'imageStart could not be confirmed: this item is not an animated image, or this studio does not report image playback (app.getImagePlayback).' };
   }
 }` : ''}
-return { success: true, itemId: ${ID}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };`;
+return { success: true, itemId: ${ID}${reshapes ? ', ...(__centre ? { position: __centre } : {})' : ''}${typeof properties.imageStart === 'number' ? ', playback: __mpb' : ''}${properties.content !== undefined ? `, ...(__ctKeys ? { contentTrackWarning: 'this text\\'s content is keyframed (' + __ctKeys + ' key(s)), so the track sets it on every frame and this edit does not show. Change the content keys with pinepaper_keyframe_animate (append: true replaces same-time keys), or animate another property.' } : {})` : ''}${modFit ? ', textFit: __textFit' : ''}${modWrapApplies ? ', textWrap: __textWrap' : ''}${modRewrap ? ', ...(__textRewrap ? { textWrap: __textRewrap } : {})' : ''}${modDirection ? ', direction: __direction' : ''}${modTabular ? ', tabularFigures: __tabular' : ''}${modTypography.length ? ', typography: __typography' : ''}${modFillOpacity ? ', fillOpacity: __fillOpacity' : ''}${modStrokePos ? ', strokePosition: __strokePos' : ''}${affine ? `, affine: ${jsLiteral({ skewX, skewY, matrix, note: 'applied to the current shape: calling again compounds it. To undo, apply the inverse (negative skew, or the inverse matrix).' })}` : ''}${modLifetime ? ', lifetime: __lifetime' : ''}${modFont ? ', ...(__font ? { font: __font } : {})' : ''}${modWarning}${shapeReport}${under.length ? ', ...(__keyed ? { keyedWarning: __keyed } : {})' : ''}${properties.zIndex !== undefined ? `, ...(__alone ? { zIndexWarning: ${jsLiteral('zIndex orders only the items that have one, and no other item beside this one has: nothing moved. Give the others a zIndex too, or use pinepaper_transform { action: "reorder", order: "bringToFront" | "sendToBack" | "moveUp" | "moveDown" }.')} } : {})` : ''} };`;
 
   // Wrapped, because the body now RETURNS early on a miss rather than falling
   // through to an unconditional success. Async only when a font must load
@@ -3314,6 +3334,35 @@ function visibilityProblem(relationType: string, p: Record<string, unknown>): st
   return `${relationType} reads params.visible (true shows, false hides; absent shows), not params.value, so this would `
     + `${p.value === false || p.value === 0 || p.value === 'hidden' ? 'show the item instead of hiding it' : 'do nothing the value says'}. Pass params.visible: ${JSON.stringify(p.value === false || p.value === 0 || p.value === 'hidden' ? false : true)}.`;
 }
+
+/**
+ * Page statements ahead of an expression, with `__face.warning` for the reply after it. An expression the studio does not have was
+ * kept and never moved a face, and so was one that bends an outline (talk, smile, frown) on a face made of pictures: a picture
+ * has no outline. `source` is page code for the character's id.
+ */
+const expressionCheckJs = (type: unknown, params: unknown, source: string): string => {
+  if (type !== 'expresses') return '';
+  const name = (params as { expression?: unknown } | undefined)?.expression;
+  return `const __face = (function(id, name) {
+  const R = app.riggingSystem, reg = app.relationRegistry;
+  if (!R || typeof R.getExpressionPreset !== 'function') return {};
+  const preset = R.getExpressionPreset(name);
+  if (!preset) return { error: (name ? 'there is no expression ' + JSON.stringify(name) : 'say which expression') + '. params.expression is one of ' + (typeof R.getAvailableExpressions === 'function' ? R.getAvailableExpressions() : ['blink', 'smile', 'frown', 'surprise', 'wink', 'talk']).join(', ') + '.' };
+  if (!reg || typeof reg.queryByTarget !== 'function') return {};
+  const still = [], moved = [];
+  reg.queryByTarget(id, 'part_of').forEach(function(c) {
+    const role = c.params && c.params.role, t = role && preset.transforms[role];
+    if (!t) return;
+    const moves = ['scaleX', 'scaleY', 'opacity', 'rotation'].some(function(k) { return t[k] !== undefined; }) || (c.item && c.item.segments);
+    (moves ? moved : still).push(role + ' (' + c.itemId + ')');
+  });
+  const why = still.length ? JSON.stringify(name) + ' bends an outline, and ' + still.join(', ') + ' is a picture, which has none. Key its scaleY with pinepaper_keyframe_animate instead (1, 0.4, 1 in 0.3 s, loop: true, opens and closes a mouth).' : null;
+  if (!moved.length) return { error: why || JSON.stringify(name) + ' moves ' + preset.affectedRoles.join(', ') + ', and this item has no such part: a part is bound with a part_of relation to it and params.role.' };
+  return why ? { warning: why } : {};
+})(${source}, ${jsLiteral(name ?? null)});
+if (__face.error) return { success: false, relationType: 'expresses', error: __face.error };
+`;
+};
 
 function generateAddRelationCode(
   sourceId: string,
@@ -3778,10 +3827,32 @@ function aliasGeneratorParams(name: string, params: Record<string, unknown>): Re
  */
 function generateRemoveRelationCode(
   sourceId: string,
-  targetId: string,
+  targetId?: string | null,
   relationType?: RelationType
 ): string {
   const relationArg = relationType ? jsLiteral(relationType) : 'undefined';
+  if (targetId === undefined || targetId === null || targetId === sourceId || /^(null|none|)$/i.test(targetId.trim())) {
+    // A motion of the item's own is held with no target, or with the item itself for one.
+    return `
+// Remove relation without a partner: ${oneLine(sourceId)}${relationType ? ` (${oneLine(relationType)})` : ''}
+(function() {
+  const src = ${ITEM_REF_ID_JS}(${jsLiteral(sourceId)}), type = ${relationArg};
+  if (src === 'camera') {
+    app.removeRelation(src, null, type);
+    app.historyManager.saveState();
+    return { success: true, sourceId: src, targetId: null };
+  }
+  const all = app.getRelations(src) || [], to = function(r) { return r.target !== undefined ? r.target : r.targetId; };
+  const own = all.filter(function(r) { const t = to(r); return (t === null || t === undefined || t === src) && (!type || (r.relation || r.type) === type); });
+  own.forEach(function(r) { app.removeRelation(src, to(r), r.relation || r.type); });
+  if (!own.length) {
+    return { success: false, sourceId: src, targetId: null, removed: 0, error: 'nothing was removed: ' + src + ' has no ' + (type ? type + ' ' : '') + 'relation without a partner. '
+      + (all.length ? 'It has ' + all.map(function(r) { return (r.relation || r.type) + (to(r) && to(r) !== src ? ' to ' + to(r) : ''); }).join(', ') + ': pass targetId for one of those.' : 'It has no relation at all.') };
+  }
+  app.historyManager.saveState();
+  return { success: true, sourceId: src, targetId: null, removed: own.length, relations: own.map(function(r) { return r.relation || r.type; }) };
+})();`.trim();
+  }
   return `
 // Remove relation: ${oneLine(sourceId)} -> ${oneLine(targetId)}${relationType ? ` (${oneLine(relationType)})` : ''}
 const __rs = ${ITEM_REF_ID_JS}(${jsLiteral(sourceId)});
@@ -3799,6 +3870,13 @@ if (__removed !== 0) app.historyManager.saveState();
   : { success: true, sourceId: __rs, targetId: __rt, ...(__removed === null ? {} : { removed: __removed }) });
 `.trim();
 }
+
+/**
+ * The relations the studio's rigging brings with it. It is loaded when first used, and until then the studio refuses them as "not
+ * loaded yet": a drawing's face, in a session that had no rig, could never blink. Page code that loads it first; empty for the rest.
+ */
+const RIG_RELATIONS: readonly string[] = ['expresses', 'pose_layer', 'locomotion', 'ik_target', 'bone_attached', 'bone_skinned'];
+const rigRelationReadyJs = (type: unknown): string => (RIG_RELATIONS.includes(String(type)) ? "if (typeof app.ensureRigging === 'function') await app.ensureRigging();\n" : '');
 
 /**
  * Template for querying relations
@@ -4478,6 +4556,155 @@ ${guard.after}
 /**
  * Template for executing generators
  */
+/**
+ * Sets a captured clip going, as page code: `(r) => what to say of it`. The studio saves the poses and hands back the way the
+ * figure went, and plays neither, so it stood in its first pose for the whole film. `steps` and `rootTrack` are its answer.
+ */
+const PLAY_CLIP_JS = `(function(r) {
+  const R = app.riggingSystem, steps = r.steps || [], track = r.rootTrack || [], out = {};
+  const sk = R && R.skeletons && R.skeletons.get(r.skeletonId);
+  if (!steps.length || !sk || !R.playPoseSequence(r.skeletonId, steps.map(function(s) { return { t: s.at, pose: s.pose }; }), {})) {
+    return { warning: 'the clip was read but is not playing: the figure stands still. Play its poses (list_poses) with pinepaper_rigging play_pose_sequence.' };
+  }
+  out.plays = '0 to ' + Math.round(steps[steps.length - 1].at * 100) / 100 + ' s, once; then the last pose is held';
+  // The way of the root counts from where the figure stands.
+  const from = sk.rootPosition, a = track[0];
+  if (a && from && track.length > 1) {
+    const x0 = from.x, y0 = from.y;
+    const keys = track.map(function(k) { return { t: k.time, x: x0 + k.x - a.x, y: y0 + k.y - a.y }; });
+    if (R.moveRoot(r.skeletonId, keys, {})) {
+      const to = keys[keys.length - 1], at = function(k) { return { x: Math.round(k.x), y: Math.round(k.y) }; };
+      out.travels = { from: at(keys[0]), to: at(to) };
+      const page = app.canvasSize;
+      if (page && page.width && keys.some(function(k) { return k.x < 0 || k.x > page.width || k.y < 0 || k.y > page.height; })) {
+        out.warning = 'the clip carries the figure off the page. Start it elsewhere, make it smaller, or let it walk on the spot (pinepaper_rigging stop_root_track).';
+      }
+    }
+  }
+  const notes = (r.warnings || []).filter(function(w) { return !/rootTrack/.test(w); });
+  if (notes.length) out.notes = notes;
+  return out;
+})`;
+
+/**
+ * How tall a rig stands, joint to joint, as page code: `(skeletonId) => px`. A clip's way over the page is scaled by it, or a
+ * small figure crosses the page in two steps.
+ */
+const RIG_HEIGHT_JS = `(function(id) {
+  const sk = app.riggingSystem && app.riggingSystem.skeletons && app.riggingSystem.skeletons.get(id);
+  if (!sk || !sk.bones) return null;
+  const ys = [];
+  sk.bones.forEach(function(b) { [b.position, b.endPosition].forEach(function(p) { if (p && Number.isFinite(p.y)) ys.push(p.y); }); });
+  const h = ys.length ? Math.max.apply(null, ys) - Math.min.apply(null, ys) : 0;
+  return h > 1 ? h : null;
+})`;
+
+/**
+ * The frames of a sprite sheet, as page code: `(skeletonId, opts) => undo`. The studio turns the bones and photographs its own
+ * window at once: the parts follow their bones only when the scene is evaluated, so every frame was the same, cut at the window's
+ * zoom, with the page behind it. Each frame is the scene at its moment, the figure alone, held still at its root. It is handed to
+ * the studio's own packing through the three steps that take a frame; a studio without those steps is left to itself.
+ */
+const SPRITE_FRAMES_JS = `(function(id, opts) {
+  const sys = app.spriteSystem, rig = app.riggingSystem, sk = rig && rig.skeletons && rig.skeletons.get(id);
+  const steps = ['_collectFrameSpecs', '_applyFrameState', '_computeCharacterBounds', '_captureFrame'];
+  if (!sk || typeof app.sceneAt !== 'function' || !steps.every(function(k) { return typeof sys[k] === 'function'; })) return function() {};
+  const specs = sys._collectFrameSpecs(id, opts), parts = new Set();
+  sk.bones.forEach(function(b) { (b.attachedItemIds || []).forEach(function(i) { const it = app.getItemById(i); if (it) parts.add(it); }); });
+  (app.itemRegistry.getAll() || []).forEach(function(e) { const it = e.item; if (it && it.data && it.data.isRigLimb && it.data.skeletonId === id) parts.add(it); });
+  // A part inside another is drawn with it.
+  const items = Array.from(parts).filter(function(it) { for (let p = it.parent; p; p = p.parent) if (parts.has(p)) return false; return it.visible !== false; })
+    .sort(function(a, b) { return a.isAbove(b) ? 1 : -1; });
+  if (!specs.length || !items.length) return function() {};
+  // The figure is left as it stood: its bones, its root, and how far a walk had come.
+  const seq = sk.activePoseSeq, now = Number(app.playbackTime) || 0, layers = sk.poseLayers, last = app._sceneAtLastT;
+  const were = Array.from(sk.bones.values()).map(function(b) { return [b, b.angle]; }), root = { x: sk.rootPosition.x, y: sk.rootPosition.y }, gone = sk._distanceTraveled;
+  const phases = (layers || []).map(function(l) { return [l, l._timeAccum, l._cycleProgress]; });
+  const putBack = function() {
+    if (seq) sk.activePoseSeq = seq; else delete sk.activePoseSeq;
+    if (layers) sk.poseLayers = layers;
+    phases.forEach(function(p) { p[0]._timeAccum = p[1]; p[0]._cycleProgress = p[2]; });
+    were.forEach(function(w) { w[0].angle = w[1]; });
+    sk.rootPosition.x = root.x; sk.rootPosition.y = root.y;
+    if (gone === undefined) delete sk._distanceTraveled; else sk._distanceTraveled = gone;
+    app.sceneAt(now, { delta: 0 });
+    app._sceneAtLastT = last;
+  };
+  const angles = function(poseId) { const p = rig.poses.get(poseId); if (!p) throw new Error('no saved pose ' + JSON.stringify(poseId) + ' (pinepaper_rigging list_poses)'); return { pose: poseId }; };
+  // A saved pose is shown as it was saved, without the walk that plays over it.
+  const shoot = function(spec, i) {
+    if (layers) sk.poseLayers = spec.type === 'baked' ? layers : [];
+    let t = i;
+    if (spec.type === 'baked') t = spec.time;
+    else if (spec.type === 'interpolated') { rig.playPoseSequence(id, [Object.assign({ t: 0 }, angles(spec.poseIdA)), Object.assign({ t: 1 }, angles(spec.poseIdB))], {}); t = spec.t; }
+    else rig.playPoseSequence(id, [Object.assign({ t: 0 }, angles(spec.poseId)), Object.assign({ t: i + 1 }, angles(spec.poseId))], {});
+    app.sceneAt(t);
+    const group = new paper.Group({ children: items.map(function(it) { return it.clone({ insert: false, deep: true }); }), insert: false });
+    const raster = group.rasterize({ resolution: 72, insert: false }), b = raster.bounds;
+    return { name: spec.name, canvas: raster.canvas || raster.image, x: b.x - sk.rootPosition.x, y: b.y - sk.rootPosition.y, w: b.width, h: b.height };
+  };
+  let shots;
+  try { shots = specs.map(shoot); } finally { putBack(); }
+  const x = Math.min.apply(null, shots.map(function(s) { return s.x; })), y = Math.min.apply(null, shots.map(function(s) { return s.y; }));
+  const w = Math.ceil(Math.max.apply(null, shots.map(function(s) { return s.x + s.w; })) - x), h = Math.ceil(Math.max.apply(null, shots.map(function(s) { return s.y + s.h; })) - y);
+  let at = 0;
+  sys._computeCharacterBounds = function() { return { x: 0, y: 0, width: w, height: h }; };
+  sys._applyFrameState = function(_r, _s, spec) { at = specs.findIndex(function(s) { return s.name === spec.name; }); };
+  sys._captureFrame = function(region) {
+    const c = document.createElement('canvas'), s = shots[at];
+    c.width = region.width; c.height = region.height;
+    c.getContext('2d').drawImage(s.canvas, s.x - x - region.x, s.y - y - region.y, s.w, s.h);
+    return c;
+  };
+  return function() { steps.slice(1).forEach(function(k) { delete sys[k]; }); };
+})`;
+
+/**
+ * The line of a stick figure, as page code: it is near black, so on a dark page the arms and legs could not be seen. Where none is
+ * asked for and what stands behind the figure is dark, the figure is drawn in light lines, its face dark. Behind it is the
+ * topmost large item at its place, a room's wall for example, or else the page.
+ */
+const STICK_INK_JS = `(function(o) {
+  if (o.ink || o.style) return;
+  const at = o.at || (o.travel && o.travel[0]) || {}, page = app.canvasSize || { width: 800, height: 600 };
+  const spot = new paper.Point(Number.isFinite(at.x) ? at.x : page.width / 2, (Number.isFinite(at.y) ? at.y : page.height * 0.62) - 90 * (o.scale || 1));
+  let behind = null;
+  ((app.itemRegistry && app.itemRegistry.getAll && app.itemRegistry.getAll()) || []).forEach(function(e) {
+    const it = e.item;
+    if (!it || !it.visible || !it.bounds || it.opacity < 0.5 || it.bounds.width < 120 || it.bounds.height < 120 || !it.fillColor || !it.fillColor.alpha || it.fillColor.gradient || typeof it.contains !== 'function' || !it.contains(spot)) return;
+    if (!behind || it.isAbove(behind)) behind = it;
+  });
+  const c = behind && behind.fillColor;
+  if (c ? .2126 * c.red + .7152 * c.green + .0722 * c.blue > .3 : ${PAGE_IS_LIGHT_JS}) return;
+  o.ink = '#f1f5f9';
+  if (!o.skin) o.skin = '#1f2937';
+  if (o.withHair && !o.hair) o.hair = '#cbd5e1';
+})`;
+
+/**
+ * The item a deform bends, as page code: `(item, preset, then) => then(item, what to add to the reply)`. Letters and pictures have
+ * no points to move: the studio shifted or scaled them as a whole and answered success. Still words are bent as outlines of their
+ * own letters, with the text kept (hidden) beside them; what cannot be bent is said. The presets left out here only stretch, and
+ * stretch a word or a picture as they do a shape.
+ */
+const DEFORM_TARGET_JS = `(function(item, preset, then) {
+  const bent = item.data && item.data.outlinedBy && app.getItemById ? app.getItemById(item.data.outlinedBy) : null;
+  if (bent) return then(bent, { outlines: item.data.outlinedBy });
+  if (['fold', 'squeeze', 'squash', 'pinch', 'breathe'].indexOf(preset) >= 0) return then(item, {});
+  const whole = function(what) { return { warning: what + ' has no outline to bend, so "' + preset + '" only moves, turns or stretches it as a whole.' }; };
+  const flat = [];
+  (function look(it) { if (it.className === 'Raster') flat.push('a picture'); else if (it.className === 'PointText') flat.push('a text'); (it.children || []).forEach(look); })(item);
+  if (item.className !== 'PointText') return then(item, flat.length ? whole(item.className === 'Raster' ? 'a picture' : flat[0] + ' in this group') : {});
+  const d = item.data || {}, rel = d.associations || {};
+  const moving = (d.keyframes && d.keyframes.length) || (d.animationType && d.animationType !== 'none') || Object.keys(rel).some(function(k) { return (rel[k] || []).length; });
+  if (moving || typeof app.textToOutlines !== 'function') return then(item, { warning: whole('a text').warning + (moving ? ' A text without a motion of its own can be bent: deform it first, then move the outlines.' : '') });
+  return app.textToOutlines(item, { keepEditable: true }).then(function(o) {
+    const shapes = o && o.ok && app.getItemById(o.id);
+    if (!shapes) return then(item, { warning: whole('a text').warning + ' Its letters could not be made into outlines: ' + ((o && o.error) || 'no reason given') + '. With a web font (fontFamily: "Poppins", "Lilita One") they can.' });
+    return then(shapes, { outlines: o.id, note: 'the letters are bent as outlines (' + o.id + '): move, animate or recolour that item. The text is kept hidden behind it.' });
+  });
+})`;
+
 function generateImportMotionCaptureCode(
   bvh: string,
   mode: 'import' | 'retarget',
@@ -4493,13 +4720,15 @@ function generateImportMotionCaptureCode(
     return `
 // Retarget a BVH clip onto an existing rig — proportions from the rig, motion from the capture
 (async function() {
-  const res = await app.retargetBVH(${bvhLiteral}, ${jsLiteral(skeletonId ?? '')}, ${optsLiteral});
+  const opts = ${optsLiteral}, tall = ${RIG_HEIGHT_JS}(${jsLiteral(skeletonId ?? '')});
+  if (tall && opts.height === undefined) opts.height = tall;
+  const res = await app.retargetBVH(${bvhLiteral}, ${jsLiteral(skeletonId ?? '')}, opts);
   if (!res || res.ok === false) {
     return { success: false, error: (res && res.error) || 'retarget failed',
              unmatchedSource: res && res.unmatchedSource, unmatchedTarget: res && res.unmatchedTarget };
   }
-  return { success: true, skeletonId: res.skeletonId, matched: res.matched,
-           unmatchedSource: res.unmatchedSource, unmatchedTarget: res.unmatchedTarget };
+  return Object.assign({ success: true, skeletonId: res.skeletonId, matched: res.matched,
+           unmatchedSource: res.unmatchedSource, unmatchedTarget: res.unmatchedTarget, duration: res.duration }, ${PLAY_CLIP_JS}(res));
 })()`;
   }
   return `
@@ -4509,8 +4738,8 @@ function generateImportMotionCaptureCode(
   if (!res || res.ok === false) {
     return { success: false, error: (res && res.error) || 'import failed' };
   }
-  return { success: true, skeletonId: res.skeletonId, bones: res.bones, poses: res.poses,
-           duration: res.duration };
+  return Object.assign({ success: true, skeletonId: res.skeletonId, bones: res.bones, poses: res.poses,
+           duration: res.duration }, ${PLAY_CLIP_JS}(res));
 })()`;
 }
 
@@ -5911,6 +6140,20 @@ export function selfTargetModifyJs(src: string, type: string): string {
   return `[targetId].concat(targetId === null ? [undefined, ${src}] : targetId === ${src} ? [null, undefined] : []).some((__t) => app.modifyRelationParams(${src}, __t, ${type}, __p))`;
 }
 
+/** Keys of an angle map that mean the whole figure and name no bone. */
+const RIG_WIDE_ANGLES: readonly string[] = ['yaw', '__yaw', 'rootRotation', '__rootRot', 'boneScales'];
+
+/** What a rig preset is given: its name, and its place as the studio takes it (x and y), or every figure stood in the middle of the page. */
+function rigPresetOptions(call: Record<string, unknown>): Record<string, unknown> {
+  const at = call.rootPosition as { x?: unknown; y?: unknown } | unknown[] | undefined;
+  const [x, y] = Array.isArray(at) ? at : [at?.x, at?.y];
+  return {
+    ...(call.options && typeof call.options === 'object' ? call.options : {}),
+    ...(call.name !== undefined ? { name: call.name } : {}),
+    ...(x !== undefined ? { x: Number(x) } : {}), ...(y !== undefined ? { y: Number(y) } : {}),
+  };
+}
+
 /**
  * POSE KEYS THAT MOVE NOTHING. A pose names bones by id, and the studio sets the angle of any bone it has
  * and skips an id it does not. A bone with nothing attached to it or to any bone below it (a one-piece arm hangs from the
@@ -5932,6 +6175,8 @@ export function unseenPoseBonesJs(skeletonId: string, boneIds: readonly string[]
       if (__unknown.length) __poseWarnings.push({ code: 'pose_bone_unknown', bones: __unknown, message: __unknown.join(', ') + (__unknown.length > 1 ? ' are not bones' : ' is not a bone') + ' of this skeleton, so ' + (__unknown.length > 1 ? 'their angles were' : 'its angle was') + ' not applied. list_bones gives the ids.' });
       let __skinned = false;
       try { const __rr = app.relationRegistry; (__rr && typeof __rr.queryActive === 'function' ? __rr.queryActive() : []).forEach(function (e) { (e.associations || []).forEach(function (a) { if (a.relation === 'bone_skinned') __skinned = true; }); }); } catch (e) { __skinned = true; }
+      // Limbs drawn along the bones (render_limbs) follow every bone and are attached to none.
+      if (typeof window !== 'undefined' && window.__ppLimbs && window.__ppLimbs[${jsLiteral(skeletonId)}]) __skinned = true;
       if (!__skinned) {
         const __bare = __asked.filter(function (id) { const b = __resBone(id); return b && !__carries(b.id, {}); });
         if (__bare.length) __poseWarnings.push({ code: 'pose_bone_carries_nothing', bones: __bare.map(function (id) { const b = __resBone(id); return b && b.name ? b.id + ' (' + b.name + ')' : id; }), message: __bare.map(function (id) { const b = __resBone(id); return b && b.name ? b.id + ' (' + b.name + ')' : id; }).join(', ') + ': no item is attached to ' + (__bare.length > 1 ? 'these bones' : 'this bone') + ' or to any bone below ' + (__bare.length > 1 ? 'them' : 'it') + ', so ' + (__bare.length > 1 ? 'their keys turn' : 'its keys turn') + ' the bone and draw nothing. list_bones shows which bones carry items (attachedItemIds); on a figure whose arm or leg is one piece, pose the upper bone.' });
@@ -6671,7 +6916,9 @@ export class PinePaperCodeGenerator {
     // NO TARGET (event reactions like on_event_play_sound, self-relations): the
     // engine is handed the source as the target, but the reply must not say
     // "item_2 → item_2" — a model reads that as the event wired to itself.
-    return code;
+    const ready = rigRelationReadyJs(validated.relationType);
+    return ready ? `(async function() {\n  ${ready}${expressionCheckJs(validated.relationType, validated.params, `${ITEM_REF_ID_JS}(${jsLiteral(validated.sourceId)})`)}  const __bound = await (${code.replace(/^(?:\s*\/\/[^\n]*\n)+/, '').replace(/;\s*$/, '')});
+  return ${validated.relationType === 'expresses' ? "__face.warning ? Object.assign(__bound, { warning: [__bound.warning, __face.warning].filter(Boolean).join(' ') }) : " : ''}__bound;\n})();` : code;
   }
 
   /**
@@ -6679,7 +6926,7 @@ export class PinePaperCodeGenerator {
    */
   generateRemoveRelation(
     sourceId: string,
-    targetId: string,
+    targetId?: string | null,
     relationType?: RelationType
   ): string {
     return generateRemoveRelationCode(sourceId, targetId, relationType);
@@ -7849,7 +8096,7 @@ ${createItemBody(code)}
         continue;
       }
       codeParts.push(`
-// Add relation: ${oneLine(source)} ${oneLine(type)} ${oneLine(target)}
+${rigRelationReadyJs(type)}// Add relation: ${oneLine(source)} ${oneLine(type)} ${oneLine(target)}
 (function() {
   const sourceId = idOf(${jsLiteral(source)});
   const targetId = ${target == null ? 'null' : `idOf(${jsLiteral(target)})`};
@@ -9097,7 +9344,7 @@ return { success: true, relationType: 'camera_animates', sourceId: 'camera' };
           ?? (op.update === true ? null : relationMissingItemProblem(op.relationType, op.relationOptions));
         // Target-less step_active: refused in the page, only on a studio that would drop it (targetlessStepProblem).
         const stepNoTarget = targetlessStepProblem(op.relationType, op.targetId);
-        const stepGuard = (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
+        const stepGuard = rigRelationReadyJs(op.relationType) + expressionCheckJs(op.relationType, op.relationOptions, srcRef) + (stepNoTarget ? `if (!${STEP_ACTIVE_TARGETLESS_JS}) throw new Error(${jsLiteral('on_event_step_active: ' + stepNoTarget)});\n` : '')
           // An easing name the studio lacks, as pinepaper_add_relation refuses it.
           + relationEasingGuardJs(op.relationType, op.relationOptions);
         if (fireIf) return `
@@ -9213,7 +9460,7 @@ if (!relationId) {
 }
 const __reply = { relationId, sourceId, targetId, relationType: ${jsLiteral(String(op.relationType))}${relationOptionFields(op.relationType, op.relationOptions, 'warning')} };
 ${EV_MERGE_JS('__reply')}
-return __reply;
+${op.relationType === 'expresses' ? "if (__face.warning) __reply.warning = [__reply.warning, __face.warning].filter(Boolean).join(' ');\n" : ''}return __reply;
 `;
       }
 
@@ -9712,7 +9959,7 @@ __skRefs.push(__skId);
 return { success: true, action: 'create_skeleton', skeletonId: __skId, ref: '$sk' + (__skRefs.length - 1) };`);
         }
         if (act === 'apply_rig_preset') {
-          const opts = jsLiteral(Object.assign({}, ao.options && typeof ao.options === 'object' ? ao.options : {}, ao.name !== undefined ? { name: ao.name } : {}));
+          const opts = jsLiteral(rigPresetOptions(ao));
           return `return (async function() { if (typeof app.applyRigPreset !== 'function') return { success: false, action: 'apply_rig_preset', error: 'app.applyRigPreset unavailable' };
 const __pr = await app.applyRigPreset(${jsLiteral(String(ao.preset || ''))}, ${opts});
 if (!__pr || __pr.ok === false) return { success: false, action: 'apply_rig_preset', error: (__pr && (__pr.reason || __pr.error)) || 'applyRigPreset failed' };
@@ -9830,9 +10077,14 @@ return Object.assign({ success: true, action: 'add_pose_keyframe', skeletonId: _
         if (act === 'apply_bone_angles') {
           const anglesRad = degMapToRad(ao.boneAngles ?? ao.pose ?? {});
           return rigBody(`const __skId = ${skExpr};
-const __ok = R.applyBoneAngles(__skId, ${jsLiteral(anglesRad)}, ${jsLiteral(ao.options || {})});
-if (!__ok) return { success: false, action: 'apply_bone_angles', error: ${missingSkCheck(`'applyBoneAngles failed for ' + __skId`)} };
-return { success: true, action: 'apply_bone_angles', skeletonId: __skId };`);
+if (typeof R.getSkeleton === 'function' && !R.getSkeleton(__skId)) return { success: false, action: 'apply_bone_angles', error: __skMissing(__skId) };
+const __names = {};
+(typeof R.listBones === 'function' ? R.listBones(__skId) : []).forEach(function(b) { __names[b.id] = 1; if (b.name) __names[b.name] = 1; });
+const __unknown = Object.keys(__names).length ? ${jsLiteral(Object.keys((anglesRad ?? {}) as Record<string, unknown>).filter((k) => !RIG_WIDE_ANGLES.includes(k)))}.filter(function(k) { return !__names[k]; }) : [];
+const __why = __unknown.length ? __unknown.join(', ') + ' not found on skeleton ' + __skId + ', so not turned. list_bones gives the names.' : null;
+if (__why && __unknown.length === ${Object.keys((anglesRad ?? {}) as Record<string, unknown>).length}) return { success: false, action: 'apply_bone_angles', error: __why };
+R.applyBoneAngles(__skId, ${jsLiteral(anglesRad)}, ${jsLiteral(ao.options || {})});
+return Object.assign({ success: true, action: 'apply_bone_angles', skeletonId: __skId }, __why ? { warning: __why } : {});`);
         }
         if (act === 'play_pose_sequence') {
           const seq = Array.isArray(ao.sequence)
@@ -14872,8 +15124,10 @@ ${loads}
     return { success: false, error: 'app.defineComponent() unavailable — update PinePaper Studio.' };
   }
 ${input.props || input.variants || input.slots ? `  if (typeof app.setComponentProps !== 'function') return { success: false, error: 'props, variants and slots need a studio with parameterized components; this page is older (reload it with pinepaper_refresh_page, or update a local studio). Nothing was made.' };
-` : ''}  const items = ${ids}.map((id) => app.itemRegistry.get(id)?.item).filter(Boolean);
-  if (!items.length) return { success: false, error: 'no live items for the given ids' };
+` : ''}  // Defined of what is found alone, a card came out without its label.
+  const __n = ${ITEMS_NAMED_JS}(${ids}), items = __n.items.filter(Boolean);
+  if (__n.missing.length) return { success: false, error: __n.missing.join('; ') + '. Nothing was defined; pinepaper_get_items lists ids and names.' };
+  if (!items.length) return { success: false, error: 'pass itemIds: the items the component is made of' };
   const r = app.defineComponent(items, ${jsLiteral(defineOpts)});
   return { success: r.ok !== false, ...r };
 })();`.trim();
@@ -14962,7 +15216,14 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
 })();`.trim();
       }
       case 'sync':
-        return this._facadeCall('syncComponent', jsLiteral(input.componentId || ''), 'Component: sync');
+        return `
+// Component: sync
+(function() {
+  if (typeof app.syncComponent !== 'function') return { success: false, error: 'app.syncComponent() unavailable — update PinePaper Studio.' };
+  const r = app.syncComponent(${jsLiteral(input.componentId || '')});
+  // The items it was defined from are not the component: changed, they change no copy, and "rebuilt 3" read as if they had.
+  return Object.assign({ success: !!r && r.ok !== false }, r, r && r.ok !== false ? { note: 'rebuilt from the component as it is stored. The items it was defined from are not part of it: to change every copy, change one instance and call update_from_instance.' } : {});
+})();`.trim();
       case 'update_from_instance':
         return this._facadeCall('updateComponentFromInstance', jsLiteral(input.instanceId || ''), 'Component: update from instance');
       case 'detach':
@@ -16162,14 +16423,22 @@ ${asReturningBody(run)}
 
   generateDeform(input: DeformInput): string {
     const guard = `if (!app.deformPresets) return { error: 'DeformPresets not available' };`;
+    // At full strength these two draw a shape together to nothing, once a second. A blink is meant to close.
+    const softened = (input.preset === 'pinch' || input.preset === 'fold') && input.amplitude === undefined ? { amplitude: input.phase === 'blink' ? 0.9 : 0.4 } : {};
+    const once = input.action === 'trigger' || input.loop === false;
+    const otherPhase = once && input.phase && input.phase !== 'once' ? `it plays once, so phase "${input.phase}", which repeats, was left out` : null;
+    // There and back in one go: the studio's own "once" bends to the full and jumps back. At the very end it says it is done.
+    const onceJs = once ? `if (app.deformPresets.registerPhase) app.deformPresets.registerPhase('once', function(t, f) { return t * f >= 1 ? 1 : Math.sin(Math.PI * t * f) * 0.9999; });
+  ` : '';
     switch (input.action) {
       case 'apply': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for deform apply' }; })();`;
         if (!input.preset) return `(function() { return { error: 'preset is required for deform apply' }; })();`;
-        const params: Record<string, unknown> = {};
+        const params: Record<string, unknown> = { ...softened };
         if (input.frequency !== undefined) params.frequency = input.frequency;
         if (input.amplitude !== undefined) params.amplitude = input.amplitude;
         if (input.phase) params.phase = input.phase;
+        if (once) params.phase = 'once';
         if (input.loop !== undefined) params.loop = input.loop;
         if (input.axis) params.axis = input.axis;
         if (input.turns !== undefined) params.turns = input.turns;
@@ -16184,24 +16453,27 @@ ${asReturningBody(run)}
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
+  ${onceJs}return ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)}, function(item, about) {
   // The engine refuses by name (deform-unknown-preset, deform-no-item, deform-no-geometry), in its return and in the
   // receipt. The return is read, so a refused deform is not a success.
-  const __r = app.deformPresets.apply(entry.item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
+  const __r = app.deformPresets.apply(item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
   const __rw = (app.lastReceipt && Array.isArray(app.lastReceipt.warnings) ? app.lastReceipt.warnings : [])
     .filter(function (w) { return w && /^deform-/.test(String(w.kind || w.code || '')); });
   if (__r === false || (__r && (__r.ok === false || __r.success === false)) || __rw.length) {
     const __why = (__r && (__r.reason || __r.error)) || __rw.map(function (w) { return w.message || w.reason || w.kind || w.code; }).join(' ') || 'the studio did not apply the deform';
     return { success: false, action: 'apply', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)}, error: __why, ...(__rw.length ? { code: __rw[0].kind || __rw[0].code } : {}) };
   }
-  return { success: true, action: 'apply', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} };
+  return Object.assign({ success: true, action: 'apply', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} }, about${otherPhase ? `, { note: ${jsLiteral(otherPhase)} }` : ''});
+  });
 })();`.trim();
       }
       case 'trigger': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for deform trigger' }; })();`;
         if (!input.preset) return `(function() { return { error: 'preset is required for deform trigger' }; })();`;
-        const params: Record<string, unknown> = {};
+        const params: Record<string, unknown> = { ...softened };
         if (input.amplitude !== undefined) params.amplitude = input.amplitude;
-        if (input.speed !== undefined) params.speed = input.speed;
+        // How fast one go is played is the frequency of its phase.
+        if (input.speed !== undefined) { params.speed = input.speed; params.frequency = input.speed; }
         const itemIdStr = jsLiteral(input.itemId);
         return `
 // Trigger one-shot deformation
@@ -16209,8 +16481,10 @@ ${asReturningBody(run)}
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  app.deformPresets.trigger(entry.item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
-  return { success: true, action: 'trigger', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} };
+  ${onceJs}return ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)}, function(item, about) {
+    if (app.deformPresets.trigger(item, ${jsLiteral(input.preset)}, ${jsLiteral(params)}) === false) return { success: false, action: 'trigger', itemId: ${itemIdStr}, error: 'the studio did not apply the deform' };
+    return Object.assign({ success: true, action: 'trigger', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} }, about);
+  });
 })();`.trim();
       }
       case 'remove': {
@@ -16222,7 +16496,9 @@ ${asReturningBody(run)}
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  app.deformPresets.remove(entry.item);
+  // Words are bent as the outlines of their letters.
+  const bent = entry.item.data && entry.item.data.outlinedBy && app.getItemById ? app.getItemById(entry.item.data.outlinedBy) : null;
+  app.deformPresets.remove(bent || entry.item);
   return { success: true, action: 'remove', itemId: ${itemIdStr} };
 })();`.trim();
       }
@@ -16441,7 +16717,10 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Generate sprite sheet from skeleton
 (async function() {
   ${guard}
-  const sheet = await app.generateSpriteSheet(${jsLiteral(input.skeletonId || '')}, ${jsLiteral(opts)});
+  const id = ${jsLiteral(input.skeletonId || '')}, opts = ${jsLiteral(opts)};
+  const undo = ${SPRITE_FRAMES_JS}(id, opts);
+  let sheet;
+  try { sheet = await app.generateSpriteSheet(id, opts); } finally { undo(); }
   return { success: true, action: 'generate', spriteSheetId: sheet.id, name: sheet.name, width: sheet.atlasWidth, height: sheet.atlasHeight, frameCount: sheet.frames?.size ?? sheet.frames?.length ?? 0 };
 })();`.trim();
       }
@@ -16457,7 +16736,37 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 (async function() {
   ${guard}
   const player = await app.playSpriteSheet(${jsLiteral(input.spriteSheetId || '')}, ${jsLiteral(opts)});
-  return { success: true, action: 'play', playerId: player.id };
+  ${input.fps !== undefined ? `// Starting an animation puts its own rate back.
+  player._fps = ${input.fps};
+  ` : ''}// A FILM ASKS FOR A MOMENT. The studio loads each frame as a picture, which arrives after the film has moved on, and counts time
+  // from the last drawing; here the frame is the one of the moment, and is there at once.
+  if (player._callbackId && player._raster && typeof player._cropFrame === 'function' && typeof app.addOnFrameCallback === 'function') {
+    const cut = {};
+    player._showFrame = function(i) {
+      const f = this._currentAnimation && this._sheet.frames.get(this._currentAnimation.frames[i]);
+      if (!f || !this._raster) return;
+      if (!cut[f.name]) {
+        const c = cut[f.name] = document.createElement('canvas');
+        c.width = f.sourceW || f.w; c.height = f.sourceH || f.h;
+        const g = c.getContext('2d');
+        if (f.rotated) { g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(this._sheet._atlasCanvas, f.x, f.y, f.h, f.w, 0, 0, f.h, f.w); }
+        else g.drawImage(this._sheet._atlasCanvas, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+      }
+      this._raster.image = cut[f.name];
+    };
+    let clock = 0;
+    app.addOnFrameCallback(player._callbackId, function(e) {
+      const a = player._currentAnimation;
+      if (!player._playing || player._destroyed || !a) return;
+      clock = Number.isFinite(e.sceneTime) ? e.sceneTime : clock + (e.paused ? 0 : e.delta || 0);
+      const n = a.frames.length, k = Math.floor(clock * player._fps + 1e-6), there = player._loop ? k % n : Math.min(k, n - 1);
+      const round = Math.max(1, 2 * n - 2), swing = player._loop ? k % round : Math.min(k, round);
+      player._frameIndex = a.direction === 'reverse' ? n - 1 - there : a.direction === 'pingpong' ? (swing < n ? swing : round - swing) : there;
+      player._showFrame(player._frameIndex);
+    });
+    player._showFrame(0);
+  }
+  return { success: true, action: 'play', playerId: player._callbackId, animation: player._currentAnimation ? player._currentAnimation.name : null, fps: player._fps };
 })();`.trim();
       }
       case 'export':
@@ -16465,8 +16774,8 @@ if (!app.spriteSystem) return { error: 'SpriteSheetSystem not available' };`;
 // Export sprite sheet
 (async function() {
   ${guard}
-  const result = await app.exportSpriteSheet(${jsLiteral(input.spriteSheetId || '')}, { format: ${jsLiteral(input.format || 'png')}, download: true, includeMetadata: true });
-  return { success: true, action: 'export', format: ${jsLiteral(input.format || 'png')} };
+  const result = await app.exportSpriteSheet(${jsLiteral(input.spriteSheetId || '')}, { format: ${jsLiteral(input.format || 'png')}, download: false, includeMetadata: true });
+  return { success: true, action: 'export', format: ${jsLiteral(input.format || 'png')}, data: result.atlasDataUrl, metadata: result.metadata };
 })();`.trim();
       default:
         return `(function() { return { error: 'Unknown sprite sheet action: ${(input as any).action}' }; })();`;
@@ -16761,6 +17070,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   // ===========================================================================
 
   generatePhysics(input: PhysicsInput): string {
+    // A kinematic body follows its item and a static one stands: a speed or a push was taken and moved neither.
+    const v = input.velocity ?? { x: 0, y: 0 }, along = Math.abs(v.x) >= Math.abs(v.y) ? 'x' : 'y';
+    const notMovedJs = `if (__state.type === 'kinematic' || __state.type === 'static') return { success: false, error: 'a ' + __state.type + ' body takes no push and no speed. ' + (__state.type === 'static' ? 'Add it with bodyType: "dynamic" to have it moved.' : 'It follows its item, so move the item: pinepaper_keyframe_animate, or pinepaper_add_relation { sourceId: ' + JSON.stringify(__id) + ', relationType: "time_expression", params: { property: "${along}", expression: "' + Math.round(__state.${along}) + ' + ${v[along] || 100} * t" } }.') };`;
     const guard = `if (!app.physicsWorld) return { error: 'PhysicsWorld not available' };`;
     switch (input.action) {
       case 'init': {
@@ -16808,7 +17120,12 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   if (!it) return { error: 'Item not found: ' + ${itemIdStr} };
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
   if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
-  const ok = app.physicsWorld.addBody(__id, ${jsLiteral(config)});
+  // The studio weighs a body by its size, so one push shot a small ball away and did not move a big one. It is added once to
+  // learn that weight, and again with the density that makes it the mass asked for (1), its turning weight with it.
+  const w = app.physicsWorld, cfg = ${jsLiteral(config)}, want = ${input.mass ?? 1};
+  let ok = app.physicsWorld.addBody(__id, Object.assign({}, cfg, { mass: undefined }));
+  const body = ok && cfg.type === 'dynamic' && w._bodies && w._bodies.get(__id) && w._bodies.get(__id).body, weighs = body && typeof body.getMass === 'function' ? body.getMass() : 0;
+  if (weighs > 0 && want > 0 && Math.abs(weighs / want - 1) > 1e-6) ok = app.physicsWorld.addBody(__id, Object.assign({}, cfg, { density: want / weighs, mass: undefined }));
   return { success: ok, action: 'add_body', itemId: ${itemIdStr}, bodyType: ${jsLiteral(input.bodyType || 'dynamic')} };
 })();`.trim();
       }
@@ -16834,7 +17151,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 (function() {
   ${guard}
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
-  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  const __state = app.physicsWorld.getBodyState(__id);
+  if (!__state) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  ${notMovedJs}
   // A force acts for one step, which is an impulse of force x step. As a force it would wait in the body through a reset
   // and add up; as an impulse it is speed, which the reset clears.
   const __f = ${jsLiteral(input.force)}, __dt = app.physicsWorld._fixedDt || 1 / 60, __i = { x: (__f.x || 0) * __dt, y: (__f.y || 0) * __dt };
@@ -16852,7 +17171,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 (function() {
   ${guard}
   const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
-  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  const __state = app.physicsWorld.getBodyState(__id);
+  if (!__state) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  ${notMovedJs}
   if (window.__ppPushes) window.__ppPushes.list.push(['applyImpulse', __id, ${jsLiteral(input.impulse)}]);
   app.physicsWorld.applyImpulse(__id, ${jsLiteral(input.impulse)});
   return { success: true, action: 'apply_impulse', itemId: ${itemIdStr}, impulse: ${jsLiteral(input.impulse)} };
@@ -16866,8 +17187,9 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Set body velocity
 (function() {
   ${guard}
-  const __id = ${ITEM_REF_ID_JS}(${itemIdStr});
-  if (!app.physicsWorld.getBodyState(__id)) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  const __id = ${ITEM_REF_ID_JS}(${itemIdStr}), __state = app.physicsWorld.getBodyState(__id);
+  if (!__state) return { success: false, error: 'No physics body for item: ' + ${itemIdStr} + '. Add it with add_body first.' };
+  ${notMovedJs}
   if (window.__ppPushes) window.__ppPushes.list = window.__ppPushes.list.filter(function(c) { return c[1] !== __id; });
   if (window.__ppPushes) window.__ppPushes.list.push(['setVelocity', __id, ${jsLiteral(input.velocity)}]);
   app.physicsWorld.setVelocity(__id, ${jsLiteral(input.velocity)});
@@ -16893,7 +17215,12 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
 // Create ground plane
 (function() {
   ${guard}
-  const groundId = app.physicsWorld.createGround(${y}, ${w});
+  const w = app.physicsWorld;
+  let groundId = app.physicsWorld.createGround(${y}, ${w});
+  // The studio puts the MIDDLE of a slab 10 px thick at y, so things came to rest above the line. Its top is put there; a
+  // studio that does so itself has its middle lower already.
+  const at = groundId && w.getBodyState(groundId);
+  if (at && Math.abs(at.y - ${y}) < 0.5 && typeof w.removeBody === 'function') { w.removeBody(groundId); groundId = w.createGround(${y + 5}, ${w}); }
   return { success: true, action: 'create_ground', groundId, y: ${y}, width: ${w} };
 })();`.trim();
       }
@@ -18767,16 +19094,24 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
     return { success: false, error: 'Character not found: ' + targetId };
   }
 
-  const itemId = charItem.id || (charItem.data && charItem.data.id) || targetId;
-  const skelId = (charItem.data && charItem.data.characterId) ? 'character_' + charItem.data.characterId : null;
+  // The registry's id: an item's own id is a number of the drawing library, and no relation holds to it.
+  const itemId = (charItem.data && (charItem.data.registryId || charItem.data.id)) || targetId;
 
   // WHAT WAS APPLIED, NOT ASSUMED. A concept character (pinepaper_character) has parts and keyframes but no
   // skeleton, so the skeleton branch does nothing there, and the reply says what was applied.
   const rs = app.riggingSystem;
-  const hasSkeleton = !!(skelId && rs && rs.skeletons && rs.skeletons.has(skelId));
+  // A made character's rig is held to the part that stands for the whole figure.
+  const skelId = rs && rs.skeletons ? Array.from(rs.skeletons.keys()).find(function(id) {
+    const root = rs.skeletons.get(id).rootItem;
+    return (root && root.id === itemId) || (charItem.data && charItem.data.characterId && id === 'character_' + charItem.data.characterId);
+  }) || null : null;
+  const hasSkeleton = !!skelId;
   const applied = [];
   if (act === 'walk' || act === 'run' || act === 'locomotion') {
-    if (typeof app.addRelation === 'function' && app.addRelation(itemId, null, 'locomotion', { skeletonId: skelId, speed: speed, cycleDistance: 150 })) applied.push('locomotion relation');
+    // Where it walks to is a move of its root.
+    const stepsOut = !hasSkeleton ? null : app.autoWalk ? app.autoWalk(skelId, { speed: speed / 100 }) : rs.autoWalk ? rs.autoWalk(skelId, { speed: speed / 100 }) : null;
+    if (stepsOut && stepsOut.ok !== false) applied.push('a walk, slowly to the right; to cross the page add pinepaper_rigging move_root { skeletonId: ' + JSON.stringify(skelId) + ', keyframes: [{ t, x, y }] }');
+    else if (hasSkeleton) return { success: false, characterId: targetId || itemId, action: act, error: 'this rig has no walk: load_pose_library first, or move it with move_root (pinepaper_rigging, skeletonId ' + JSON.stringify(skelId) + ')' };
   } else if (hasSkeleton && typeof rs.applyBoneAngles === 'function') {
     rs.applyBoneAngles(skelId, { spine: 0.1, left_arm: -0.5, right_arm: 0.5 });
     if (typeof rs.solveFK === 'function') rs.solveFK(skelId);
@@ -18804,32 +19139,31 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 
     return `
 // Character Pose / Expression
-(function() {
-  const targetId = ${S(targetId)};
+(async function() {
+  ${rigRelationReadyJs('expresses')}  const targetId = ${S(targetId)};
   const expr = ${S(expr)};
-
   const charItem = targetId
-    ? (app.getItemById(targetId) || (app.getAllItems && app.getAllItems().find(i => (i.data && i.data.characterId === targetId) || i.name === targetId)))
+    ? (app.getItemById(${ITEM_REF_ID_JS}(targetId)) || (app.getAllItems && app.getAllItems().find(i => (i.data && i.data.characterId === targetId) || i.name === targetId)))
     : (app.selectedItems && app.selectedItems[0]);
 
   if (!charItem) {
     return { success: false, error: 'Character not found: ' + targetId };
   }
 
-  const itemId = charItem.id || (charItem.data && charItem.data.id) || targetId;
-
-  // Touch riggingSystem first to ensure expression rules are initialized
-  const rs = app.riggingSystem;
-  if (typeof app.addRelation === 'function') {
-    app.addRelation(itemId, null, 'expresses', {
-      expression: expr,
-      duration: ${duration === null ? 'null' : duration},
-      interval: ${interval === null ? 'null' : interval},
-    });
+  // The registry's id: an item's own id is a number of the drawing library, and no relation holds to it.
+  const itemId = (charItem.data && (charItem.data.registryId || charItem.data.id)) || targetId;
+  ${expressionCheckJs('expresses', { expression: expr }, 'itemId')}
+  if (!app.addRelation(itemId, null, 'expresses', {
+    expression: expr,
+    duration: ${duration === null ? 'null' : duration},
+    interval: ${interval === null ? 'null' : interval},
+  })) {
+    const why = ${relationRefusalReasonJs(jsLiteral('expresses'))};
+    return { success: false, error: 'the studio refused the expression ' + expr + (why ? ': ' + why : '.') };
   }
 
   if (app._scheduleRepaint) app._scheduleRepaint();
-  return { success: true, characterId: targetId || itemId, expression: expr };
+  return { success: true, characterId: targetId || itemId, expression: expr, ...(__face.warning ? { warning: __face.warning } : {}) };
 })();`.trim();
   }
 
@@ -21029,6 +21363,9 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
       if (opts.walk === true) opts.walk = [{ seconds: 1.2, from: 0 }];
       else if (opts.walk === false) delete opts.walk;
 
+      // A colour for hair asks for hair: the studio draws none unless it is told to, and the man stayed bald.
+      if (opts.hair !== undefined && opts.withHair === undefined) opts.withHair = true;
+
       // `facing` is read for chairs and for nothing else. Passing it here
       // would be accepted and ignored, so it is refused by name instead — the add_ports precedent.
       if (opts.facing !== undefined) {
@@ -21046,15 +21383,32 @@ ${fitTo ? `  const __k = Math.min(__fit.width / size.width, __fit.height / size.
       }
     }
 
+    // The studio draws the figure without a prop or a face it does not know, and says nothing.
+    const unknown: string[] = [];
+    if (action === 'figure') {
+      if (typeof opts.prop === 'string' && !STICK_PROPS.includes(opts.prop)) unknown.push(`no prop "${opts.prop}", so the hand is empty: one of ${STICK_PROPS.join(', ')}`);
+      const faces = [opts.expression, ...(Array.isArray(opts.expressions) ? opts.expressions.map((e: { expression?: unknown }) => e?.expression) : [])];
+      const lost = [...new Set(faces.filter((e) => typeof e === 'string' && !STICK_EXPRESSIONS.includes(e)))];
+      if (lost.length) unknown.push(`no expression ${lost.map((e) => `"${String(e)}"`).join(', ')}, so the face stays as it is: one of ${STICK_EXPRESSIONS.join(', ')}`);
+    }
+
     const fn = action === 'figure' ? 'stickFigure' : 'stickSet';
     return `
 // Stick: ${oneLine(action)}
 (async function() {
   // @engine-methods stickFigure stickSet
   if (typeof app.${fn} !== 'function') { return { success: false, error: 'app.${fn} unavailable — the studio page is older than this tool, which needs the stick kit (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.${fn}(${S(opts)});
+  const opts = ${S(opts)};
+${action === 'figure' ? `  ${STICK_INK_JS}(opts);
+` : ''}  const r = await app.${fn}(opts);
   if (!r || r.ok === false) { return { success: false, error: (r && (r.reason || r.error)) || 'the stick kit produced nothing' }; }
-  return { success: true, ...r${action === 'figure' ? ", anchor: app.stickFigureAnchorsFeet === true ? 'feet' : 'hip'" : ''} };
+${action === 'figure' ? `  // Eyes are white whatever the line, so on light lines the pupils are given their dark back.
+  if (opts.ink) Object.keys(r.items || {}).filter(function(k) { return /_pupil_[lr](__|$)/.test(k); }).forEach(function(k) {
+    const it = app.getItemById(r.items[k]), c = it && it.fillColor;
+    if (c && .2126 * c.red + .7152 * c.green + .0722 * c.blue > .5) it.fillColor = '#111827';
+  });
+${unknown.length ? `  r.warnings = (r.warnings || []).concat(${S(unknown)});
+` : ''}` : ''}  return { success: true, ...r${action === 'figure' ? ', ...(opts.ink ? { ink: opts.ink } : {})' : ''}${action === 'figure' ? ", anchor: app.stickFigureAnchorsFeet === true ? 'feet' : 'hip'" : ''} };
 })();`.trim();
   }
 
@@ -21804,17 +22158,21 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
         const rawAngles = input.boneAngles && typeof input.boneAngles === 'object' ? input.boneAngles : {};
         const anglesRad = S(Object.fromEntries(Object.entries(rawAngles).map(([k, deg]) => [k, (Number(deg) * Math.PI) / 180])));
         return wrap('Rigging: apply bone angles',
-          `  const ok = R.applyBoneAngles(${S(input.skeletonId)}, ${anglesRad}, ${S(input.options ?? {})});
+          `  // The studio answers nothing here, so whether the rig is there is asked first.
+  if (!R.getSkeleton(${S(input.skeletonId)})) { return { success: false, action: 'apply_bone_angles', error: "no such skeleton. Call list_skeletons for the ids that exist" }; }
+  ${unseenPoseBonesJs(String(input.skeletonId), Object.keys(rawAngles))}
+  const __none = __poseWarnings.find(function(w) { return w.code === 'pose_bone_unknown' && w.bones.length === ${Object.keys(rawAngles).length}; });
+  if (__none) { return { success: false, action: 'apply_bone_angles', error: __none.message }; }
+  R.applyBoneAngles(${S(input.skeletonId)}, ${anglesRad}, ${S(input.options ?? {})});
   if (app.historyManager) app.historyManager.saveState();
-  if (!ok) { return { success: false, action: 'apply_bone_angles', error: "no such skeleton. Call list_skeletons for the ids that exist" }; }
-  return { success: true, action: 'apply_bone_angles', skeletonId: ${S(input.skeletonId)} };`);
+  return Object.assign({ success: true, action: 'apply_bone_angles', skeletonId: ${S(input.skeletonId)} }, __poseWarnings.length ? { warnings: __poseWarnings } : {});`);
       }
       case 'apply_rig_preset':
         return `
 // Rigging: apply rig preset
 (async function() {
   if (typeof app.applyRigPreset !== 'function') { return { success: false, action: 'apply_rig_preset', error: 'app.applyRigPreset unavailable' }; }
-  const opts = ${S(Object.assign({}, input.options ?? {}, input.name !== undefined ? { name: input.name } : {}))};
+  const opts = ${S(rigPresetOptions(input as Record<string, unknown>))};
   const r = await app.applyRigPreset(${S(input.preset ?? '')}, opts);
   if (!r || r.ok === false) { return { success: false, action: 'apply_rig_preset', error: (r && (r.reason || r.error)) || 'applyRigPreset failed' }; }
   return Object.assign({ success: true, action: 'apply_rig_preset' }, r);
@@ -22122,7 +22480,7 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   const r = await app.importBVH(${S(input.bvhText ?? '')}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'BVH import failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
-  return { success: true, action: 'import_bvh', skeletonId: r.skeletonId, poses: r.poses, duration: r.duration, warnings: r.warnings || [] };
+  return Object.assign({ success: true, action: 'import_bvh', skeletonId: r.skeletonId, poses: r.poses, duration: r.duration }, ${PLAY_CLIP_JS}(r));
 })();`.trim();
       }
       case 'retarget_bvh': {
@@ -22134,12 +22492,14 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
 // Rigging: retarget a BVH clip onto an EXISTING rig (matched by bone name)
 (async function() {
   if (typeof app.retargetBVH !== 'function') { return { success: false, error: 'app.retargetBVH unavailable — the studio page is older than this tool, which needs a BVH-capable build (reload it with pinepaper_refresh_page, or update a local studio)' }; }
-  const r = await app.retargetBVH(${S(input.bvhText ?? '')}, ${S(input.skeletonId)}, ${opts});
+  const opts = ${opts}, tall = ${RIG_HEIGHT_JS}(${S(input.skeletonId)});
+  if (tall) opts.height = tall;
+  const r = await app.retargetBVH(${S(input.bvhText ?? '')}, ${S(input.skeletonId)}, opts);
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'BVH retarget failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
   // matched/unmatched matter: a retarget that matched 2 of 15 bones "succeeded"
   // and looks broken — the caller needs the numbers to know which happened.
-  return { success: true, action: 'retarget_bvh', skeletonId: r.skeletonId, matched: r.matched, unmatchedSource: r.unmatchedSource, unmatchedTarget: r.unmatchedTarget, poses: r.poses, duration: r.duration, warnings: r.warnings || [] };
+  return Object.assign({ success: true, action: 'retarget_bvh', skeletonId: r.skeletonId, matched: r.matched, unmatchedSource: r.unmatchedSource, unmatchedTarget: r.unmatchedTarget, poses: r.poses, duration: r.duration }, ${PLAY_CLIP_JS}(r));
 })();`.trim();
       }
       case 'import_spine': {
@@ -22154,7 +22514,10 @@ ${guard('unlockAllItems')}${pass('app.unlockAllItems()')}
   const r = await app.importSpine(${S(input.spineJson ?? '')}, ${opts});
   if (!r || !r.ok) { return { success: false, error: (r && r.error) || 'Spine import failed' }; }
   // (facade snapshots history itself — a second saveState here would cost an extra undo step)
-  return { success: true, action: 'import_spine', skeletonId: r.skeletonId, bones: r.bones, placeholders: r.placeholders, animations: (r.animations || []).map(function(a) { return a.name; }), warnings: r.warnings || [] };
+  const names = (r.animations || []).map(function(a) { return a.name; }), first = (r.animations || [])[0];
+  return Object.assign({ success: true, action: 'import_spine', skeletonId: r.skeletonId, bones: r.bones, placeholders: r.placeholders, animations: names, warnings: r.warnings || [] },
+    first ? Object.assign(${PLAY_CLIP_JS}({ skeletonId: r.skeletonId, steps: first.steps }), { playing: first.name }) : {},
+    names.length > 1 ? { note: 'another animation is played by its poses, named after it (list_poses), with play_pose_sequence.' } : {});
 })();`.trim();
       }
     }

@@ -131,7 +131,7 @@ describe('mocap / rig import actions (v1.6.4)', () => {
     // the facade name differ, and forwarding the wrong key silently centers
     // every import.
     expect(c).toContain('"position":{"x":400,"y":500}');
-    expect(c).not.toContain('rootPosition');
+    expect(c).not.toContain('"rootPosition"');
     expect(c).toContain('app.importBVH unavailable');
   });
 

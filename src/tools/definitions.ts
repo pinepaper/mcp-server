@@ -715,7 +715,7 @@ MODIFIABLE PROPERTIES:
 - shadowBlur: Shadow blur radius
 - shadowOffset: Shadow offset [x, y]
 - blendMode: Blend mode (normal, multiply, screen, overlay, etc.)
-- pathData: SVG path data — RESHAPE the geometry itself, not just its styling. This is how you straighten a hand-drawn box or correct a traced outline without deleting and recreating the item, which would lose its id and every relation and keyframe pointing at it. Requires a studio from 2026-08 or later: before that the property was silently dropped while the same call applied the fill and stroke and reported success.
+- pathData: SVG path data, in PAGE coordinates (one that starts at 0 0 keeps the item's place; the result's position says where the middle is) — RESHAPE the geometry itself, not just its styling. This is how you straighten a hand-drawn box or correct a traced outline without deleting and recreating the item, which would lose its id and every relation and keyframe pointing at it. Requires a studio from 2026-08 or later: before that the property was silently dropped while the same call applied the fill and stroke and reported success.
 
 GRADIENT OBJECT FORMAT:
 {type: "linear"|"radial", stops: [{color: "#fff", offset: 0}, {color: "#000", offset: 1}], origin: [x,y], destination: [x,y]}
@@ -975,9 +975,10 @@ DO NOT USE FOR:
 - Simple property animation → pinepaper_animate
 - Timed keyframe tracks you author yourself → pinepaper_keyframe_animate
 
-RESULT:
-- import   → { skeletonId, bones, poses, duration }
-- retarget → { skeletonId, matched, unmatchedSource, unmatchedTarget }
+RESULT: the clip plays from 0 s, once, and carries the figure over the page the way the person went; then the last pose is held.
+- import   → { skeletonId, bones, poses, duration, plays, travels }
+- retarget → { skeletonId, matched, unmatchedSource, unmatchedTarget, plays, travels }
+To walk on the spot: pinepaper_rigging stop_root_track.
 
 BONE MATCHING: a BVH edge is named for the joint it ENDS at, so "LeftLeg" is the thigh and "LeftFoot" the shin — the alias table accounts for this. Anything it cannot place is reported in unmatchedSource/unmatchedTarget rather than silently driving half the rig; pass boneMap to resolve those explicitly.
 
@@ -2740,11 +2741,11 @@ RECIPE — assemble-from-pieces: shatter with keepSource, keyframe each tile fro
       idempotentHint: false,
       openWorldHint: true,
     },
-    description: `Land a DECOMPOSED character illustration as one Group of role-bound parts — eyes that blink, a mouth that talks, with ZERO further wiring.
+    description: `Land a DECOMPOSED character illustration as one Group of role-bound parts — eyes that blink with ZERO further wiring, a mouth to key.
 
 Input is the output of a single-image layer decomposer (See-through — one flat anime drawing in, ~20 occlusion-inpainted layers out — or any PSD-style layer dump with the same manifest shape). The decomposition model does NOT run here: it needs a GPU and minutes per image; run it where it fits and import the folder.
 
-Layer tags resolve to the role tokens the expresses presets read: decomposer tags (eyel / eyer, iridesl / iridesr, eyebrowl / eyebrowr, hairf, mouth, face…) and the role tokens themselves (eye_left, pupil_right…) both work, in any case and with _ or - separators, so blink / smile / talk work on the imported character immediately — through an 'expresses' RELATION (pinepaper_add_relation relationType expresses), which is the only thing that drives them. pinepaper_animate applies ambient motion (bounce, pulse, wobble) and cannot blink: asking it to is a silent no-op.
+Layer tags resolve to the role tokens the expresses presets read: decomposer tags (eyel / eyer, iridesl / iridesr, eyebrowl / eyebrowr, hairf, mouth, face…) and the role tokens themselves (eye_left, pupil_right…) both work, in any case and with _ or - separators, so blink works on the imported character immediately — through an 'expresses' RELATION (pinepaper_add_relation { sourceId: <groupId>, relationType: "expresses", params: { expression: "blink" } }; also wink, surprise; talk, smile and frown bend a drawn outline, which a picture has not: key the mouth's scaleY for those), which is the only thing that drives them. pinepaper_animate applies ambient motion (bounce, pulse, wobble) and cannot blink: asking it to is a silent no-op.
 
 Params: { info — the decomposer manifest, whose parts live under info.parts (or info.tag2pinfo) as an OBJECT KEYED BY TAG, not a layers[] array: { eyel: { xyxy: [x0,y0,x1,y1], depth_median: <draw order> }, … } plus frame_size [h,w]. An array here imports nothing and reports no parts. images ({tag: PNG data URL or CORS-reachable https URL} — data URLs are the reliable path; ~20 layers of base64 is a big call, use URLs when you can), position?, scale?, name? }
 A supplied image that does not land (no manifest entry, no usable xyxy) FAILS the call by name, with skipped: [...] and the groupId of what did land; layers that imported without a role are listed in unroled.
@@ -2901,7 +2902,9 @@ action 'figure' builds the figure. action 'set' builds the floor, the wall and t
         propSide: { type: 'string', enum: ['L', 'R'], description: "figure: which hand. 'left'/'right' are accepted and normalised." },
         garment: { type: 'string', description: 'figure: clothing colour.' },
         trouser: { type: 'string', description: 'figure: legwear colour.' },
-        hair: { type: 'string', description: 'figure: hair colour.' },
+        hair: { type: 'string', description: 'figure: hair colour. Giving one draws the hair.' },
+        ink: { type: 'string', description: 'figure: line colour (near black; light when what is behind the figure is dark).' },
+        skin: { type: 'string', description: 'figure: face colour (white; dark when the lines are light).' },
         withHair: { type: 'boolean', description: 'figure: draw hair at all.' },
         groundY: { type: 'number', description: 'set: the y a ROOM floor sits at.' },
         surfaceY: { type: 'number', description: 'set: the y a TABLETOP object sits on.' },
@@ -3413,9 +3416,11 @@ BEATS ARE INSTANTS OR SPANS. \`at\` is when it happens; \`until\` is how long fo
 
 WHAT YOU GET BACK: the items and keyframe tracks the beats compile to. They are ordinary scene items afterwards — modify, animate and relate them like anything else.
 
+DRAWINGS: pp:Character (a HEAD, no body), pp:Bird, pp:Pigeon, pp:Tree, pp:Cloud, pp:Room, pp:Building, pp:House, pp:Vehicle, pp:Bus, pp:Sailboat, pp:Lighthouse. A whole person: pinepaper_original_character.
+
 WALKING, POSES, ACTIONS: a concept character moves through its channels and has no skeleton, so a walk, a pose or a rigging call acts on nothing (and the reply says so). For a figure that walks, poses and acts, make it with pinepaper_original_character, which is rigged.
 
-NOT LIP SYNC. \`say\` opens and closes a mouth for the length of a line. Matching phonemes needs the word timings a voice track carries; pass \`timings\` if you have them and each entry drives one mouth opening.`,
+NOT LIP SYNC. \`say\` with \`until\` opens and closes the mouth three to four times a second for the length of the line. With the word timings of a voice track pass \`timings\`: each entry is one opening.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -3434,7 +3439,7 @@ NOT LIP SYNC. \`say\` opens and closes a mouth for the length of a line. Matchin
         height: { type: 'number', description: 'Drawn height in pixels. Every amplitude in the graph is a fraction, so the performance scales with it.' },
         position: { type: 'object', description: 'Where the figure stands — a synonym for `at`, because the rest of this surface says position. `at` wins if both are sent.' },
         scale: { type: 'number', description: 'Size as a multiplier of the 300px default, for callers who think in scale rather than pixels. `height` wins if both are sent.' },
-        palette: { type: 'object', description: "Override the depiction's own colours: part id → colour. Only the parts you name change." },
+        palette: { type: 'object', description: "The drawing's own colours by role: pp:Character has skin, hair, ink; pp:Bird body, breast, wing, beak, foot; pp:Bus paint, glass, tyre, trim. An unknown name is said in notes, with the names there are." },
         ink: { type: 'string', description: 'Ink colour for the stroked copies that make the figure read as drawn rather than filled. Overrides the style\'s own.' },
         id: { type: 'string', description: 'Prefix for the created items (default: the concept name).' },
         style: { type: 'string', description: 'Style id for the depiction (default: the concept\'s own).' },
@@ -3505,16 +3510,16 @@ ACTIONS:
 - set_target_path: { skeletonId, chainId, waypoints[] ({x,y,out?,in?} bezier tangents), duration?, loop? } — the IK effector travels an ARC, not a straight line
 - save_pose: { skeletonId, name? } → { poseId } (snapshot current bone angles)
 - save_shape_key: { skeletonId, name? } → { shapeKeyId } (per-item visual delta for facial-style blends)
-- import_bvh: { bvhText, view? (side|front), fps? (15; 0 = every frame), height? (320px), rootPosition?, name? } → { skeletonId, poses, duration, warnings } — build a NEW rig from a BVH mocap clip (CMU / Mixamo), stick figure included. Root translation returns as a separate track rather than baked into poses.
-- retarget_bvh: { bvhText, skeletonId, fps?, name? } → { skeletonId, matched, unmatchedSource, unmatchedTarget, poses, duration } — drive an EXISTING rig with a BVH clip, bones matched by name. CHECK matched/unmatched in the result: a retarget that matched 2 of 15 bones "succeeds" and looks broken.
-- import_spine: { spineJson, rootPosition?, name? } → { skeletonId, bones, placeholders, animations, warnings } — import a Spine editor JSON export (bones, poses, attachment placeholders).
+- import_bvh: { bvhText, view? (side|front), fps? (15; 0 = every frame), height? (320px), rootPosition?, name? } → { skeletonId, poses, duration, warnings } — build a NEW rig from a BVH mocap clip (CMU / Mixamo), stick figure included. It plays from 0 s, once, and travels (stop_root_track: on the spot).
+- retarget_bvh: { bvhText, skeletonId, fps?, name? } → { skeletonId, matched, unmatchedSource, unmatchedTarget, poses, duration } — drive an EXISTING rig with a BVH clip, bones matched by name; plays from 0 s, once. CHECK matched/unmatched in the result: a retarget that matched 2 of 15 bones "succeeds" and looks broken.
+- import_spine: { spineJson, rootPosition?, name? } → { skeletonId, bones, placeholders, animations, warnings } — import a Spine editor JSON export (bones, poses, attachment placeholders); its first animation plays.
 - list_skeletons: {} → { skeletons: [{ id, name, boneCount, rootBoneId, hasIK, hasPhysics }], count } — needs no skeletonId; the place to find one on a rig you did not build.
 - stop_pose_sequence: { skeletonId } — stops the playing pose sequence; joints go back to their poses / rest. Refused (a no-op, not a fault) when nothing was playing.
 - apply_pose_transition: { skeletonId, transitionName, poseIdMap? ({ transitionPoseName: savedPoseId }) } — plays a named stock transition (walk, run, flap …; list_pose_libraries returns the names). It plays poses BY NAME, so load_pose_library first; poseIdMap is built from list_poses by name when omitted.
 - stop_root_track: { skeletonId } — stops a move_root locomotion track; the figure stays where it is. Refused (a no-op) when no track was running.
 - set_ik_target: { skeletonId, chainId, targetItemId } — bind an IK chain target to a canvas item (id or name).
 - apply_bone_angles: { skeletonId, boneAngles ({ boneIdOrName: angleDeg }) } — apply relative bone angles immediately in degrees.
-- apply_rig_preset: { preset, name?, options? } → { skeletonId, bones, boneMap } — build a preset skeleton (humanoid, quadruped, bird, fish).
+- apply_rig_preset: { preset, name?, rootPosition? (the hip), options? } → { skeletonId, bones, boneMap } — build a preset skeleton (humanoid, quadruped, bird, fish).
 - render_limbs: { skeletonId, style? } → { count, sockets } — auto-render tapered capsules, torso, head, headband/sash, and named tip sockets directly from solved FK.
 - set_ground_plane: { skeletonId, groundY, footBones?, footRadius?, mode? } — clamp/pin feet to a floor y.
 - plants_on: { skeletonId, shinBoneId, targetItemId, options? } — two-bone IK foot plant.
@@ -3556,7 +3561,7 @@ BREAKDOWN POSES: a breakdown keyframe shapes the ARC + SPACING between key poses
         shapeKeyId: { type: 'string', description: 'Saved shape key id — load_shape_key.' },
         weight: { type: 'number', description: 'Shape key weight (default 1) — load_shape_key.' },
         options: { type: 'object', description: 'Pass-through options — auto_* / bake_animation / move_root / skin_path / play_pose_sequence.' },
-        rootPosition: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, description: 'Skeleton root position — create_skeleton.' },
+        rootPosition: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, description: 'Skeleton root position — create_skeleton, apply_rig_preset, import_bvh, import_spine.' },
         parentBoneId: { type: 'string', description: 'Parent bone id (omit for root) — add_bone.' },
         length: { type: 'number', description: 'Bone length px (default 80) — add_bone.' },
         angle: { type: 'number', description: 'Bone rest angle deg — add_bone.' },
@@ -3881,14 +3886,14 @@ USE WHEN:
       type: 'object',
       properties: {
         sourceId: { type: 'string', description: 'Source item: its id, or its name when one item holds it' },
-        targetId: { type: 'string', description: 'Target item: its id, or its name when one item holds it. A pair with no relation between them is an error, not a success.' },
+        targetId: { type: ['string', 'null'], description: 'Target item: its id, or its name when one item holds it. Leave it out for a motion without a partner (time_expression, wiggles, expresses). Nothing to remove is an error, not a success.' },
         relationType: {
           type: 'string',
           enum: [...RelationTypeSchema.options],
           description: 'Specific relation type to remove (optional - removes all if not specified)',
         },
       },
-      required: ['sourceId', 'targetId'],
+      required: ['sourceId'],
     },
   },
 
@@ -5717,8 +5722,8 @@ ACTIONS:
 - instantiate: Place an instance. Params: componentId, position, overrides?, props?, variant?, slots? → { instanceId, parts: [{key, type, content?}], orphaned, orphanedSlots }. overrides is { <componentKey>: { <prop>: value } } — keys come from list (each component's parts) or from a previous instantiate.
 - set_override: Change ONE part of ONE instance without detaching it. Params: instanceId, componentKey, prop, value
 - set_props: Apply parameterized props and/or a named variant onto an existing instance. Params: instanceId, props?, variant?
-- sync: Push the master's current state to every instance (overrides are preserved). Params: componentId
-- update_from_instance: Promote an instance's edits back into the master. Params: instanceId
+- sync: Rebuild every instance from the stored master (overrides are preserved). Params: componentId. The master is a copy made by define: changing the original items afterwards changes neither it nor any instance.
+- update_from_instance: To change them all, change ONE instance (its parts are items) and call this: its edits become the master and every instance follows. Params: instanceId
 - detach: Make an instance an ordinary independent item. Params: instanceId
 
 Overrides are the point: an instance can differ from its master and still receive master updates.
@@ -6312,9 +6317,11 @@ EXAMPLE — Choose effect for a victory card:
     description: `Apply vertex deformation presets to items for organic motion effects.
 
 ACTIONS:
-- apply: Apply looping deformation. Params: itemId, preset, frequency, amplitude (0-1), phase, loop, axis, turns, waves, maxDisplacement, speed, steps
+- apply: Apply looping deformation. Params: itemId, preset, frequency, amplitude (0-1), phase, loop (false: once, there and back, in 1/frequency s), axis, turns, waves, maxDisplacement, speed, steps
 - trigger: One-shot deformation (auto-removes). Params: itemId, preset, amplitude, speed
 - remove: Restore original geometry. Params: itemId
+
+Words are bent as outlines of their letters (the reply names the new item). A picture cannot be bent: it is only stretched, turned or moved, and the reply says so.
 
 PRESETS: fold, squeeze, squash, pinch, bulge, twist, ripple, wave, breathe, melt, shear, inflate, wobble, fluid_bleed
 
@@ -6334,13 +6341,13 @@ PHASES: sin, blink, linear, pingpong, once, elastic, heartbeat, stepped`,
           description: 'Deformation preset name',
         },
         frequency: { type: 'number', description: 'Oscillation speed (default: 1)' },
-        amplitude: { type: 'number', description: 'Deformation strength 0-1 (default: 1)' },
+        amplitude: { type: 'number', description: 'Deformation strength 0-1 (default: 1; fold and pinch 0.4, at 1 they close to nothing)' },
         phase: {
           type: 'string',
           enum: ['sin', 'blink', 'linear', 'pingpong', 'once', 'elastic', 'heartbeat', 'stepped'],
           description: 'Phase driver for animation timing',
         },
-        loop: { type: 'boolean', description: 'Loop the deformation (default: true)' },
+        loop: { type: 'boolean', description: 'Loop the deformation (default: true). false plays it once.' },
         axis: { type: 'string', enum: ['horizontal', 'vertical'], description: 'Axis for fold/wave presets' },
         turns: { type: 'number', description: 'Rotation amount for twist preset' },
         waves: { type: 'number', description: 'Wave count for ripple/wave presets' },
@@ -6471,7 +6478,7 @@ EXAMPLES:
 ACTIONS:
 - generate: Create sprite sheet from skeleton. Params: skeletonId, poses, transition, bakedAnimation, animations, padding, name
 - play: Play sprite animation on canvas. Params: spriteSheetId, x, y, animation, fps, scale
-- export: Export sprite sheet as image + metadata. Params: spriteSheetId, format (png|webp)`,
+- export: Save the sheet. Params: spriteSheetId, format (png|webp) → { filePath, metadataPath (JSON: where each frame lies) }`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -6524,7 +6531,7 @@ ACTIONS:
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `Add continuous physics behaviors and trigger interaction actions.
+    description: `Add continuous behaviors that answer the pointer on a LIVE page, and trigger interaction actions. Nothing of a behavior is in a film or a picture: for movement in a film use pinepaper_add_relation (orbits, follows, avoids) or keyframes.
 
 ACTIONS:
 - add_behavior: Attach a continuous behavior. Params: itemId, behaviorType, params
@@ -10670,14 +10677,14 @@ The magic system analyzes canvas content via the design graph, selects type-appr
 
 ACTIONS:
 - init: Start physics world. Params: gravity ({x, y}, default {x:0, y:980})
-- add_body: Register item as physics body. Params: itemId, bodyType (static|dynamic|kinematic), mass, friction, restitution, fixedRotation, shape (auto|circle|rect)
+- add_body: Register item as physics body. Params: itemId, bodyType (dynamic; static stands; kinematic follows its item, so animate the item), mass (1, whatever its size), friction, restitution, fixedRotation, shape (auto|circle|rect)
 - remove_body: Remove from physics. Params: itemId
 A push (the next three) is given at the START of the film, every time it is exported.
 - apply_force: One short push, in px/s². Params: itemId, force ({x, y})
 - apply_impulse: Instant velocity change. Params: itemId, impulse ({x, y})
-- set_velocity: Set linear velocity. Params: itemId, velocity ({x, y})
+- set_velocity: Set the speed of a dynamic body, px/s. Params: itemId, velocity ({x, y})
 - get_state: Get body position/velocity/rotation. Params: itemId
-- create_ground: Static floor plane. Params: y, width
+- create_ground: Static floor; things rest on y. Params: y, width
 - create_joint: Connect two bodies. Params: itemId, targetItemId, jointType (revolute|distance|weld|prismatic), jointParams`,
     inputSchema: {
       type: 'object',

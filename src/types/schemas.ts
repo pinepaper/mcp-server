@@ -1466,7 +1466,7 @@ export const AddRelationInputSchema = z.object({
 // Remove Relation
 export const RemoveRelationInputSchema = z.object({
   sourceId: z.string().describe('Source item ID'),
-  targetId: z.string().describe('Target item ID'),
+  targetId: z.string().nullish().describe('Target item ID; left out for a motion without a partner (time_expression, wiggles)'),
   relationType: RelationTypeSchema.optional().describe('Specific relation type to remove'),
 });
 
@@ -6041,7 +6041,9 @@ export const StickInputSchema = z.object({
   propSide: z.enum(['L', 'R', 'left', 'right']).optional().describe("figure: which hand holds it. The engine compares against 'L' | 'R'; the long spellings are normalised to those, because 'right' reaching it unconverted tested equal to neither and put every prop in the left hand."),
   garment: z.string().optional().describe('figure: clothing.'),
   trouser: z.string().optional().describe('figure: legwear.'),
-  hair: z.string().optional().describe('figure: hair style.'),
+  hair: z.string().optional().describe('figure: hair colour. Giving one draws the hair.'),
+  ink: z.string().optional().describe('figure: line colour (near black; light when what is behind the figure is dark).'),
+  skin: z.string().optional().describe('figure: face colour (white; dark when the lines are light).'),
   withHair: z.boolean().optional().describe('figure: draw hair at all.'),
   groundY: z.number().optional().describe('The y the figure stands on.'),
   surfaceY: z.number().optional().describe('The y of the surface an object sits on.'),

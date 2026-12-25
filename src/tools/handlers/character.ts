@@ -323,6 +323,8 @@ export function generateCharacterCode(
 
   out.push('app.historyManager?.endBatch?.(true);');
   out.push(`// ${plan.parts.length} parts, ${plan.tracks} keyframe tracks`);
-  out.push(`return ${jsLiteral({ parts: plan.parts, tracks: plan.tracks, notes: plan.notes })};`);
+  // The ids the studio gave: a second figure of the same name gets others, and with the planned ones in the reply a change
+  // to "his" skin went to the first.
+  out.push(`return Object.assign(${jsLiteral({ parts: plan.parts, tracks: plan.tracks, notes: plan.notes })}, { parts: ${jsLiteral(plan.parts)}.map(function(p) { return __ppChar[p] || p; }) });`);
   return out.join('\n\n');
 }
