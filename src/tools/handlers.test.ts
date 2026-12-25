@@ -1633,7 +1633,8 @@ describe('handleToolCall', () => {
       const text = (result.content[0] as { type: string; text: string }).text;
       // With both a preset and keyframes, the keyframes win.
       expect(text).toContain('iris');
-      expect(text).toContain('maskType: "rectangle"');
+      // An iris is a circle, also with keys of its own.
+      expect(text).toContain('maskType: "circle"');
     });
   });
 
