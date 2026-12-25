@@ -13,6 +13,7 @@
  *   file, which is what playable networks take. A playable is interactive, so
  *   only the CTA is a click-through — a full-area link would swallow the play.
  */
+import { jsLiteral } from './js-literal.js';
 
 export interface CtaBox { left: number; top: number; width: number; height: number } // percent of the canvas
 
@@ -39,7 +40,7 @@ export function pinSceneBackground(html: string, bg: string | null | undefined):
   // `r.load(SCENE);` is a statement of its own in the engine's page.
   const load = /(^|[;{}\n]\s*)([A-Za-z_$][\w$]*\.load\(SCENE\))/;
   if (!load.test(html)) return { html, applied: false };
-  return { html: html.replace(load, (_m, pre: string, call: string) => `${pre}SCENE.background=${jsString(bg.trim())};${call}`), applied: true };
+  return { html: html.replace(load, (_m, pre: string, call: string) => `${pre}SCENE.background=${jsLiteral(bg.trim())};${call}`), applied: true };
 }
 
 function backgroundStyle(bg: string | null | undefined): string {
@@ -48,8 +49,6 @@ function backgroundStyle(bg: string | null | undefined): string {
 }
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** A string as a JS literal inside a <script> — JSON, with "</" broken so it cannot close the tag. */
-const jsString = (v: string) => JSON.stringify(v).replace(/<\//g, '<\\/');
 
 function injectHead(html: string, fragment: string): string {
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}\n${fragment}`);
@@ -89,7 +88,7 @@ export function buildHtml5Ad(html: string, o: AdOptions): string {
     `<meta name="ad.size" content="width=${Math.round(o.width)},height=${Math.round(o.height)}">`,
     // The network replaces clickTag at serve time; the value here is the
     // landing page for a test, or empty.
-    `<script>var clickTag = ${jsString(o.clickUrl ?? '')};</script>`,
+    `<script>var clickTag = ${jsLiteral(o.clickUrl ?? '')};</script>`,
   ].join('\n') + backgroundStyle(o.background);
   // The pattern the display networks document: an anchor that opens
   // window.clickTag in a new window.
@@ -101,7 +100,7 @@ export function buildPlayable(html: string, o: AdOptions): string {
   const head = `<script src="mraid.js"></script>` + backgroundStyle(o.background);
   const script = `<script>
 (function () {
-  var url = ${jsString(o.clickUrl ?? '')};
+  var url = ${jsLiteral(o.clickUrl ?? '')};
   function openStore(e) {
     if (e) e.preventDefault();
     if (window.mraid && typeof mraid.open === 'function') mraid.open(url); else window.open(url);

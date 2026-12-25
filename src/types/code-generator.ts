@@ -400,7 +400,7 @@ const __patSpec = {
   params: __resolvePatParams(${S(p.params || {})}),
   ${normWin ? `window: ${S(normWin)},` : ''}
 };
-const __patRes = app.addPattern(__patSpec);
+${p.kind === 'stagger' ? `const __late = ${LATE_MEMBERS_JS};\n` : ''}const __patRes = app.addPattern(__patSpec);${p.kind === 'stagger' ? '\n__late();' : ''}
 if (__patRes && __patRes.ok) __createdPatterns.push(${S(id)});
 return Object.assign({ success: !!(__patRes && __patRes.ok) }, __patRes || {});`.trim();
     }
@@ -1194,7 +1194,7 @@ function generateCreateItemCode(
     if (itemType === 'shader') {
       const shaderName = params.shader;
       if (typeof shaderName !== 'string' || !SHADER_ITEM_NAMES.includes(shaderName)) {
-        return `({ success: false, error: ${jsLiteral(`shader ${jsLiteral(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
+        return `({ success: false, error: ${jsLiteral(`shader ${JSON.stringify(shaderName ?? null)} is not one the studio draws; a shader item takes shader: ${SHADER_ITEM_NAMES.map((n) => JSON.stringify(n)).join(' | ')}. electric_arc, vortex, rain_veil and ink_bleed are effects on an item: pinepaper_apply_effect.`)} });`;
       }
     }
     // The marks of a field are painted in `fill` and nothing else, at four tenths of its strength: a colour given under another
@@ -1438,6 +1438,7 @@ if (${paint}) ${paint}.strokeColor = null;`;
     code += `
 if (item) item.visible = ${createVisible};`;
   }
+  if (Number(properties.animationDelay) > 0) code += `\n(${LATE_LOOP_JS})(item);`;
   if (hasCreateScale) {
     code += `
 const __scale = (function(it) {
@@ -1657,6 +1658,22 @@ const MIRROR_JS = `function(it, id, across) {
   return null;
 }`;
 
+/**
+ * Page code: a loop asked to start late does. The studio reads the delay of a loop only beside another loop or a keyframe, and a single one
+ * began at 0 s all the same; beside a key that sets nothing it waits, and begins from rest. A studio that reads the delay itself is not hurt.
+ */
+const LATE_LOOP_JS = `function(it) {
+  const d = it && it.data;
+  if (!d || !(Number(d.animationDelay) > 0) || !d.animationType || d.animationType === 'none' || d.animationType === 'keyframe') return;
+  if (!(Array.isArray(d.keyframes) && d.keyframes.length)) d.keyframes = [{ time: 0, properties: {} }];
+}`;
+/** Page code: takes the delays the items have now, and answers a function that sees to the ones a stagger pattern gave since. */
+const LATE_MEMBERS_JS = `(function() {
+  const all = function() { return (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).map(function(e) { return e && e.item; }).filter(function(i) { return i && i.data; }); };
+  const was = new Map(all().map(function(i) { return [i, i.data.animationDelay]; }));
+  return function() { all().filter(function(i) { return i.data.animationDelay !== was.get(i); }).forEach(${LATE_LOOP_JS}); };
+})()`;
+
 /** A font weight as CSS writes it in a font shorthand, with its slant: 'bold italic' is 'italic 700'. */
 function cssWeight(weight: unknown): string {
   const w = String(weight ?? '');
@@ -1718,11 +1735,11 @@ const LOAD_FACES_JS = `async function(texts) {
 export function emitEnsureFont(family: string, weight?: unknown): string {
   const primary = family.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
   const face = cssWeight(weight), weightNumber = /[1-9]00/.exec(face)![0];
-  const loads = face === '400' ? `'16px ' + ${jsLiteral(jsLiteral(primary))}` : jsLiteral(`${face} 16px ${JSON.stringify(primary)}`);
+  const loads = face === '400' ? `'16px ' + ${jsLiteral(JSON.stringify(primary))}` : jsLiteral(`${face} 16px ${JSON.stringify(primary)}`);
   return `
 let __font = null;${face === '400' ? '' : `
 // The face the words are drawn in, not only the family: a bold title was measured in the regular one, and the bold came a moment later.
-try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${jsLiteral(primary)}`)}); } catch (_) { /* checked below */ }`}
+try { if (typeof document !== 'undefined' && document.fonts) await document.fonts.load(${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}); } catch (_) { /* checked below */ }`}
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
   if (__v0 && __v0.available === false) {
@@ -3697,7 +3714,8 @@ if (!item) {
 app.animate(item, {
   ${animatePayload},
   animationSpeed: ${speed}${extra}
-});
+});${delay !== undefined ? `
+(${LATE_LOOP_JS})(item);` : ''}
 
 // The engine records a refused type on the item rather than throwing, because
 // animate() is on too many paths for a throw to be safe. A console warning is
@@ -4185,7 +4203,7 @@ function generateKeyframeAnimateCode(
   const firstEaseWarn = __firstEase ? `
   __warn.push(${jsLiteral(__firstEase)});` : '';
   const easingAtCheck = easingAt !== undefined ? `
-  if (__opts && Object.prototype.hasOwnProperty.call(__opts, 'easingAt')) __warn.push('easingAt ' + ${jsLiteral(jsLiteral(easingAt))} + ' was not applied: this studio predates it, so every easing was read as the move ARRIVING at its key. Put each easing on the key the move goes to instead.');` : '';
+  if (__opts && Object.prototype.hasOwnProperty.call(__opts, 'easingAt')) __warn.push('easingAt ' + ${jsLiteral(JSON.stringify(easingAt))} + ' was not applied: this studio predates it, so every easing was read as the move ARRIVING at its key. Put each easing on the key the move goes to instead.');` : '';
   const runtimeWarning = `, ...(${textKeysJs ? '__ignored.length || ' : ''}__filterIgnored.length ? { ignoredProperties: ${textKeysJs ? '__ignored.concat(__filterIgnored)' : '__filterIgnored'} } : {}), ...(__warn.length ? { warning: __warn.join(' ') } : {})`;
 
   // Said where the old guess would have read this track differently: a time over 100 with no unit given.
@@ -4381,7 +4399,7 @@ function emitGeneratorRun(generatorName: string, paramsJson: string, region?: Ge
     const __gl = await app.listGenerators();
     const __gn = Array.isArray(__gl) && __gl.pending !== true ? __gl.map(function(g) { return typeof g === 'string' ? g : g && g.name; }).filter(Boolean) : [];
     if (__gn.length && __gn.indexOf(${jsLiteral(generatorName)}) === -1 && typeof app[${jsLiteral(generatorName)}] !== 'function') {
-      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(jsLiteral(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
+      return { success: false, error: 'this studio has no generator ' + ${jsLiteral(JSON.stringify(generatorName))} + ', so nothing was drawn. ${(ENGINE_GENERATOR_NAMES as readonly string[]).includes(generatorName) ? 'It is in the list this server ships, which can be newer than the studio that is running.' : 'It is not a built-in name, and no app method of that name is defined: a custom generator has to be defined on app before it is run.'} pinepaper_list_generators shows the ' + __gn.length + ' this studio has.' };
     }
   }
   // A GENERATOR'S OWN BACKDROP OVER THE CALLER'S PAGE. Most of the studio's generators declare a bgColor whose
@@ -7482,7 +7500,7 @@ ${createItemBody(code)}
 // Apply animation: ${oneLine(type)} to ${oneLine(target)}
 {
   const targetId = idOf(${jsLiteral(target)});
-  if (!targetId) problem('no item of this scene is named ' + ${jsLiteral(jsLiteral(target))} + ', so its ' + ${jsLiteral(type)} + ' was not set.');
+  if (!targetId) problem('no item of this scene is named ' + ${jsLiteral(JSON.stringify(target))} + ', so its ' + ${jsLiteral(type)} + ' was not set.');
   else {
     const r = await (async function() {
 ${asReturningBody(move).replace(/"__target"/g, 'targetId')}
@@ -8676,7 +8694,8 @@ return __r;
 const targetId = ${animItemRef};
 const item = app.getItemById(targetId);
 if (!item) throw new Error('Item not found: ' + targetId);
-app.animate(item, { ${animPayload}, ...${animOpts} });
+app.animate(item, { ${animPayload}, ...${animOpts} });${op.animationOptions && (op.animationOptions as Record<string, unknown>).animationDelay !== undefined ? `
+(${LATE_LOOP_JS})(item);` : ''}
 return { itemId: targetId, ${animReturn}${(() => { const w = animationOptionWarning(op.animationOptions); return w ? `, ignoredOptions: ${jsLiteral(unreadKeys(ANIMATION_OPTION_KEYS, op.animationOptions))}, warning: ${jsLiteral(w)}` : ''; })()} };
 `;
       }
@@ -14146,7 +14165,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
   if (!${S(v.members ?? null)}) return { success: false, error: 'create needs members: { names: [...] }, { ids: [...] }, { tag } or an array' };
   const __spec = ${S(spec)};
   ${patternChecks('__spec')}
-  const r = app.addPattern(__spec);
+  ${v.kind === 'stagger' ? `const __late = ${LATE_MEMBERS_JS};\n  ` : ''}const r = app.addPattern(__spec);${v.kind === 'stagger' ? '\n  __late();' : ''}
   return Object.assign({ success: !!(r && r.ok) }, r || {}, app.lastReceipt ? { receipt: app.lastReceipt } : {}, __gone.length ? { notFound: __gone } : {});`;
         break;
       }
@@ -14171,12 +14190,12 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
       case 'remove':
         body = `${need('removePattern')}
   const had = app.removePattern(${S(v.id)});
-  return had ? { success: true, removed: ${S(v.id)} } : { success: false, error: 'no pattern ' + ${S(jsLiteral(v.id ?? ''))} };`;
+  return had ? { success: true, removed: ${S(v.id)} } : { success: false, error: 'no pattern ' + ${S(JSON.stringify(v.id ?? ''))} };`;
         break;
       case 'get':
         body = `${need('getPattern')}
   const p = app.getPattern(${S(v.id)});
-  return p ? Object.assign({ success: true }, p) : { success: false, error: 'no pattern ' + ${S(jsLiteral(v.id ?? ''))} };`;
+  return p ? Object.assign({ success: true }, p) : { success: false, error: 'no pattern ' + ${S(JSON.stringify(v.id ?? ''))} };`;
         break;
       default:
         body = `${need('listPatterns')}
@@ -14254,6 +14273,7 @@ ${input.cutSound !== undefined ? `  const __cuts = (__cr && __cr.cuts) || (app.s
       item.data.timeOffset = item.data._staggerBaseOffset + (Number(r.delays[i]) || 0);
       shiftedTracks++;
     });
+    items.forEach(${LATE_LOOP_JS});
   }
   return {
     success: r && r.ok === true,
@@ -14741,7 +14761,7 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
   if (typeof app.listReveals === 'function') {
     const __keys = (app.listReveals() || []).map(function (r) { return r && r.key; });
     if (__keys.length && __keys.indexOf(${jsLiteral(input.reveal)}) === -1) {
-      return { success: false, error: 'unknown reveal ' + ${jsLiteral(jsLiteral(input.reveal))} + ' — known: ' + __keys.join(', ') + '. Nothing was changed.' };
+      return { success: false, error: 'unknown reveal ' + ${jsLiteral(JSON.stringify(input.reveal))} + ' — known: ' + __keys.join(', ') + '. Nothing was changed.' };
     }
   }
   return await ${apply.replace(/^\/\/[^\n]*\n/, '').replace(/;\s*$/, '')};
@@ -15349,7 +15369,7 @@ case 'analyze_palette':
   // The engine takes the ITEM, not its id (it clones it); an id string makes
   // add throw. Resolved here, and a miss named.
   const _item = app.getItemById(${jsLiteral(input.itemId || '')});
-  if (!_item) return { success: false, action: 'add', error: 'no item ' + ${jsLiteral(jsLiteral(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
+  if (!_item) return { success: false, action: 'add', error: 'no item ' + ${jsLiteral(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
   const _ok = app.addToPrecomp(${jsLiteral(input.precompId || '')}, _item);
   if (_ok === false || _ok === null || _ok === undefined) {
     return { success: false, action: 'add', error: 'nothing was added — check the precompId (create returns it as a string) and the itemId with pinepaper_get_items.' };
@@ -15363,7 +15383,7 @@ case 'analyze_palette':
   // The item, not its id (the engine checks item.parent); and its answer is
   // read — null means nothing was removed.
   const _item = app.getItemById(${jsLiteral(input.itemId || '')});
-  if (!_item) return { success: false, action: 'remove', error: 'no item ' + ${jsLiteral(jsLiteral(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
+  if (!_item) return { success: false, action: 'remove', error: 'no item ' + ${jsLiteral(JSON.stringify(input.itemId || ''))} + ' on the canvas — check the id with pinepaper_get_items.' };
   const _r = app.removeFromPrecomp(${jsLiteral(input.precompId || '')}, _item);
   if (_r === null || _r === undefined || _r === false) {
     return { success: false, action: 'remove', error: 'nothing was removed — the item is not in that precomp, or the precompId is not a precomp (create returns it; list shows them).' };
@@ -19480,7 +19500,7 @@ ${needWorld}
   // @engine-methods removeWorldConstraint
   if (typeof app.removeWorldConstraint !== 'function') { return { success: false, error: 'app.removeWorldConstraint unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' }; }
   const ok = !!app.removeWorldConstraint(${S(input.constraintId)});
-  return ok ? { success: true, removed: ${S(input.constraintId)} } : { success: false, error: 'no world constraint ' + ${S(jsLiteral(input.constraintId ?? ''))} + ' (list_constraints shows the ids)' };
+  return ok ? { success: true, removed: ${S(input.constraintId)} } : { success: false, error: 'no world constraint ' + ${S(JSON.stringify(input.constraintId ?? ''))} + ' (list_constraints shows the ids)' };
 })();`.trim();
 
       case 'list_constraints':

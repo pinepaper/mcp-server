@@ -167,3 +167,28 @@ it('a relation is changed by the names that made it', async () => {
   await s.run(codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'relation', sourceId: 'moon', targetId: 'earth', relationType: 'orbits', update: true, relationOptions: { speed: 2 } }] } as never));
   expect(changed).toEqual([['item_1', 'item_2', 'orbits', 2]]);
 });
+
+describe('a loop that starts late', () => {
+  // The studio reads the delay of a single loop only beside a keyframe; an empty one sets nothing and makes it wait.
+  const late = [{ time: 0, properties: {} }];
+  const moving = () => { const s = studio(); s.app.animate = (it: Any, o: Any) => { it.data.animationType = o.animationType; it.data.animationDelay = o.animationDelay; }; s.add('circle'); return s; };
+  it('waits, from the tool that sets it and from a batch', async () => {
+    const one = moving(); await one.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse', delay: 0.7 } as never)); expect(one.items[0]!.item.data.keyframes).toEqual(late);
+    const batch = moving(); await batch.run(codeGenerator.generateAgentBatchExecute({ operations: [{ type: 'animate', itemId: 'item_1', animationType: 'pulse', animationOptions: { animationDelay: 0.7 } }] } as never)); expect(batch.items[0]!.item.data.keyframes).toEqual(late);
+  });
+  it('keeps the keys an item has, and an item without a delay as it is', async () => {
+    const s = moving(); const keys = [{ time: 1, properties: { x: 5 } }]; s.items[0]!.item.data.keyframes = keys;
+    await s.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse', delay: 0.7 } as never)); expect(s.items[0]!.item.data.keyframes).toBe(keys);
+    const now = moving(); await now.run(codeGenerator.generateAnimate({ itemId: 'item_1', animationType: 'pulse' } as never)); expect(now.items[0]!.item.data.keyframes).toBeUndefined();
+  });
+  it('waits when a stagger or a stagger pattern gives the delay', async () => {
+    const s = moving(); s.items[0]!.item.data.animationType = 'pulse'; s.add('circle').data.animationType = 'pulse';
+    s.app.staggerItems = (ids: string[]) => { ids.forEach((id, i) => { s.app.itemRegistry.get(id).item.data.animationDelay = i * 0.5; }); return { ok: true, delays: [0, 0.5], applied: 2 }; };
+    await s.run(codeGenerator.generateStagger({ action: 'apply', itemIds: ['item_1', 'item_2'], opts: { each: 0.5 } } as never));
+    expect(s.items.map((e) => e.item.data.keyframes)).toEqual([undefined, late]);
+    const p = moving(); p.items[0]!.item.data.animationType = 'pulse'; const other = p.add('circle'); Object.assign(other.data, { animationType: 'pulse', animationDelay: 2 });
+    p.app.addPattern = () => { p.items[0]!.item.data.animationDelay = 0.4; return { ok: true }; };
+    await p.run(codeGenerator.generatePattern({ action: 'create', id: 'row', kind: 'stagger', members: ['item_1'] } as never));
+    expect(p.items.map((e) => e.item.data.keyframes)).toEqual([late, undefined]);
+  });
+});
