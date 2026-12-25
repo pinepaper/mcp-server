@@ -130,6 +130,7 @@ import {
   AgentResetInputSchema,
   AgentBatchExecuteInputSchema,
   AgentBatchOperationSchema,
+  AgentExportFormatSchema,
   AgentExportInputSchema,
   ExportStoreInputSchema,
   AgentAnalyzeInputSchema,
@@ -227,7 +228,7 @@ import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } 
 import { groupProblems, compactExportLint, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
-import { basename, join, extname, resolve, isAbsolute } from 'node:path';
+import { basename, dirname, join, extname, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -687,10 +688,10 @@ interface AdExportResult {
  * checks: the upload's size against the budget, and anything the page fetches
  * from outside (networks block or must allow-list external requests).
  */
-async function saveAdExport(r: AdExportResult, input: { ad?: { clickUrl?: string; maxBytes?: number } }, platform: string) {
-  const exportDir = getExportDir();
+async function saveAdExport(r: AdExportResult, input: { ad?: { clickUrl?: string; maxBytes?: number } }, platform: string, target: string | null = null) {
+  const exportDir = target ? dirname(target) : getExportDir();
   await mkdir(exportDir, { recursive: true });
-  const stamp = `pinepaper_${fileLabel(platform)}_${Date.now()}`;
+  const stamp = target ? basename(target, extname(target)) : `pinepaper_${fileLabel(platform)}_${Date.now()}`;
   const opts = { width: r.adSize.width, height: r.adSize.height, clickUrl: input.ad?.clickUrl, cta: r.cta, background: r.background };
   const warnings = [...(r.fidelity?.warnings ?? [])];
   // The renderer paints SCENE.background over the page CSS, so the scene's own
@@ -1430,6 +1431,8 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
+    // Which second a still shows, and why that one.
+    ...Object.fromEntries(['time', 'stillTimeNote', 'effectsNote'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
     ...(Array.isArray(cleanResult.warnings) && cleanResult.warnings.length ? { warnings: cleanResult.warnings } : {}),
     ...(Array.isArray((cleanResult.fidelity as { warnings?: unknown[] } | undefined)?.warnings)
       && ((cleanResult.fidelity as { warnings?: unknown[] }).warnings!.length > 0)
@@ -4520,10 +4523,12 @@ async function handleToolCallInner(
         const controller = options.browserController || getBrowserController();
         if (!controller.connected) await controller.connect();
         const run = await controller.executeCode(code, false);
-        const m = run.result as { texts?: TextSample[]; sampledTimes?: number; page?: string | null; series?: number[][]; fps: number; flashUnavailable?: string } | undefined;
+        const m = run.result as { texts?: TextSample[]; sampledTimes?: number; page?: string | null; series?: number[][]; fps: number; duration?: number; openSceneOnly?: boolean; flashUnavailable?: string } | undefined;
         if (!run.success || !m) return errorResult(ErrorCodes.EXECUTION_ERROR, run.error || 'the studio returned no measurements');
         const report: Record<string, unknown> = {};
         const page = parseCssColor(m.page);
+        // Which seconds the answer is about: a pass said nothing of the seconds after them.
+        const looked = m.duration !== undefined ? { seconds: `0 to ${Math.round(m.duration * 100) / 100}`, ...(m.openSceneOnly ? { scope: 'the scene open on the page, not the others of its chain' } : {}) } : {};
         if (m.texts) {
           // Samples over time: each text judged at every moment it showed,
           // reported at its worst. Nothing visible at any sampled time is not
@@ -4534,19 +4539,20 @@ async function handleToolCallInner(
             const prev = worst.get(f.id);
             if (!prev || f.ratio < prev.ratio) worst.set(f.id, f);
           }
-          const ids = new Set(m.texts.filter((t) => t.fill).map((t) => t.id));
+          const skippedAll = new Set(c.skipped.map((x) => x.id));
+          const ids = new Set([...m.texts.filter((t) => t.fill && !skippedAll.has(t.id)).map((t) => t.id), ...worst.keys()]);
           const skippedIds = [...new Map(c.skipped.map((x) => [x.id, x])).values()];
           report.contrast = ids.size === 0
-            ? { pass: null, checked: 0, sampledTimes: m.sampledTimes, skipped: skippedIds,
-                note: 'no text was visible at any sampled time (0 s, each text\'s lifetime, keyframe times, every second of duration), so contrast was not checked — pass the scene duration, or check a frame where the text shows.' }
-            : { pass: worst.size === 0, checked: ids.size, sampledTimes: m.sampledTimes, failing: [...worst.values()], skipped: skippedIds,
-                method: 'WCAG 1.4.3 AA (4.5:1, 3:1 for large text) between each text fill and the solid fill of the topmost item under its centre, or the page background' + (c.pageAssumed ? ' (none set, so white was assumed)' : '') + ', at every sampled time the text showed; the worst is reported. Approximate: text over a photo or gradient is not judged.' };
+            ? { pass: null, checked: 0, sampledTimes: m.sampledTimes, ...looked, skipped: skippedIds,
+                note: skippedIds.length ? 'every text that shows is over a picture or a gradient, which this check does not judge: look at a frame.' : 'no text was visible at any sampled time (0 s, each text\'s lifetime, keyframe times, every second of duration), so contrast was not checked — pass the scene duration, or check a frame where the text shows.' }
+            : { pass: worst.size === 0, checked: ids.size, sampledTimes: m.sampledTimes, ...looked, failing: [...worst.values()], skipped: skippedIds,
+                method: 'WCAG 1.4.3 AA (4.5:1, 3:1 for large text) between each text fill, at its opacity, and what lies under its centre, or the page background' + (c.pageAssumed ? ' (none set, so white was assumed)' : '') + ', at every sampled time the text showed; the worst is reported. Approximate: text over a photo, or over a gradient it reads on only in part, is not judged and is in skipped.' };
         }
         if (m.flashUnavailable) report.flash = { checked: false, reason: m.flashUnavailable };
         else if (m.series) {
           const f = checkFlashes(m.series, m.fps);
           report.flash = { pass: f.failing.length === 0, maxFlashesPerSecond: f.maxFlashesPerSecond, failing: f.failing.map((x) => ({ ...x, region: ['top-left', 'top', 'top-right', 'left', 'centre', 'right', 'bottom-left', 'bottom', 'bottom-right'][x.region] })),
-            frames: m.series.length, fps: m.fps,
+            frames: m.series.length, fps: m.fps, seconds: `0 to ${Math.round((m.series.length / m.fps) * 100) / 100}`,
             method: 'WCAG 2.3.1 general flash: opposing luminance changes of >= 10% with the darker state below 0.8, over a 3 x 3 grid; more than 3 flashes in any second fails. A heuristic screen, not a certified PSE test (red flashes are not checked).' };
         }
         // A check that could not run (pass: null) is not a pass.
@@ -5003,7 +5009,7 @@ async function handleToolCallInner(
         const code = codeGenerator.generateGetItems(
           input.filter as
             | {
-                type?: ItemType;
+                type?: ItemType | 'image' | 'group';
                 source?: string;
                 hasAnimation?: boolean;
                 hasRelation?: boolean;
@@ -5372,7 +5378,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         const fullPage = args.fullPage === true;
         const canvasOnly = fullPage ? false : args.canvasOnly !== false;
         // fallback: false (the canvas's own pixels whatever the page shows) is passed only when asked for.
+        // A page that moves shows whatever second it has reached; with time it is held at that second for the picture, then goes on.
+        const time = typeof args.time === 'number' && Number.isFinite(args.time) && args.time >= 0 ? args.time : undefined;
+        if (args.time !== undefined && time === undefined) return errorResult(ErrorCodes.INVALID_PARAMS, 'time is the second to show, 0 or more.', { time: args.time }, { toolName: 'pinepaper_browser_screenshot' });
+        const page = async (code: string) => (await controller.executeCode(code, false, { bypassGovernor: true }).catch(() => null))?.result as Record<string, unknown> | undefined;
+        const held = time === undefined ? undefined : await page(codeGenerator.generateHoldForShot(time));
+        if (time !== undefined && held?.ok !== true) return errorResult(ErrorCodes.SCREENSHOT_FAILED, `the page could not be put at second ${time}, so no picture was taken. pinepaper_agent_export with format "png" and time draws one.`, undefined, { toolName: 'pinepaper_browser_screenshot' });
         const screenshot = await controller.takeScreenshot({ canvasOnly, fullPage, ...(args.fallback === false ? { fallback: false } : {}) });
+        if (held) await page('(async function() { if (typeof window.__ppShotBack === "function") await window.__ppShotBack(); return { ok: true }; })();');
 
         if (!screenshot) {
           // Capture canvas state for debugging
@@ -5392,7 +5405,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // Which picture this is: the canvas's own pixels, or the canvas as the page shows it, and why it fell back.
         const info = (controller as { lastScreenshotInfo?: ScreenshotInfo | null }).lastScreenshotInfo;
         const shot = screenshotResult(screenshot);
-        if (info) shot.content.push({ type: 'text', text: JSON.stringify({ screenshot: info }) } as TextContent);
+        const second = held
+          ? { second: time, moving: undefined, ...(held.scene ? { scene: held.scene } : {}), ...(held.blending ? { blending: 'the film is still blending in from the scene before' } : {}) }
+          : {};
+        if (info) shot.content.push({ type: 'text', text: JSON.stringify({ screenshot: { ...info, ...second } }) } as TextContent);
         return shot;
       }
 
@@ -7109,8 +7125,34 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           }
           resolvedSheetTarget = rs.fullPath;
         }
-        const finalize = (res: CallToolResult) => finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget, options);
+        const finalize = async (res: CallToolResult) => {
+          const out = await finalizeSavedExportOutputs(res, input, resolvedOutTarget, resolvedSheetTarget, options);
+          return formatNote && !out.isError ? { ...out, content: [...out.content, { type: 'text' as const, text: `FORMAT: ${formatNote}` }] } : out;
+        };
         const bgExecMode = options.executionMode ?? getExecutionMode();
+        // A MOVING SCENE GOES TO A PLATFORM AS A FILM. Without a format it came back as one picture, where the manual promises the
+        // format of the platform. A file name with an ending, a second to show or a region asks for what it says.
+        let formatNote: string | undefined;
+        if ((input.format === undefined || input.format === 'auto') && bgExecMode !== 'code' && options.executeInBrowser && !options._backgroundRunner) {
+          const named = extname(input.outputPath ?? '').slice(1).toLowerCase();
+          const asked = AgentExportFormatSchema.safeParse(named === 'jpeg' ? 'jpg' : named);
+          let picked: { format?: string; duration?: number } = {};
+          if (asked.success) picked = { format: asked.data };
+          else if (input.time === undefined && !input.region && (options.browserController || getBrowserController()).connected) {
+            const film = codeGenerator.movingFormatOf(input.platform);
+            const looked = film ? await (options.browserController || getBrowserController()).executeCode(codeGenerator.generateDoesItMove(), false, { bypassGovernor: true }).catch(() => null) : null;
+            const seen = looked?.result as { moves?: unknown; seconds?: unknown } | null | undefined;
+            if (film && seen?.moves === true) {
+              const own = typeof seen.seconds === 'number' && seen.seconds > 0 ? Math.min(seen.seconds, film === 'gif' ? 15 : 60) : undefined;
+              picked = { format: film, ...((args as { duration?: unknown }).duration === undefined && own ? { duration: own } : {}) };
+              formatNote = `the scene moves, so ${input.platform} gets ${film === 'mp4' ? 'an mp4' : 'a gif'}${picked.duration ? ` of ${Math.round(picked.duration * 100) / 100} s, its own length` : ''}. For a picture pass format "png".`;
+            }
+          }
+          if (picked.format) {
+            Object.assign(input, picked);
+            args = { ...args, ...picked };
+          }
+        }
         // Fast ~2s browser-native 2x2 preview contact sheet (skips full video encode)
         if ((input.format === 'sheet' || input.contactSheetOnly === true) && !input.estimateOnly) {
           const dur = Math.max(0.5, Number(input.duration ?? 4));
@@ -7723,7 +7765,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
         if ((format === 'html5-ad' || format === 'playable') && typeof exportResult?.adPage === 'string') {
           try {
-            return finalize(withEngineReport(await saveAdExport(exportResult as AdExportResult, input, input.platform || 'auto'), exportBrowserResult.report));
+            return finalize(withEngineReport(await saveAdExport(exportResult as AdExportResult, input, input.platform || 'auto', resolvedOutTarget), exportBrowserResult.report));
           } catch (saveError) {
             return exportStepErrorResult(saveError, 'save', { format });
           }

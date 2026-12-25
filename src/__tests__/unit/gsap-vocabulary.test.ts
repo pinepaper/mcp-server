@@ -220,7 +220,7 @@ describe('pinepaper_play_timeline — rate, progress, scroll', () => {
 
   it('the original four actions are untouched', () => {
     expect(codeGenerator.generatePlayTimeline('play', 5, true)).toContain('playKeyframeTimeline');
-    expect(codeGenerator.generatePlayTimeline('seek', undefined, undefined, 2.5)).toContain('setPlaybackTime(2.5)');
+    expect(codeGenerator.generatePlayTimeline('seek', undefined, undefined, 2.5)).toContain('const t = 2.5;');
   });
 });
 

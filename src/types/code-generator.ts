@@ -97,6 +97,143 @@ const ITEMS_NAMED_JS = `(function(refs) {
   return out;
 })`;
 
+/**
+ * Hold the whole page at a second, as page code: `(t) => whole`. A seek alone did not last: the clock of a playing scene, and the one
+ * that runs loops and relations while nothing plays, went on from where they were, so a picture taken a moment later showed another second.
+ */
+const HOLD_AT_JS = `((t) => {
+  if (typeof app.pauseKeyframeTimeline === 'function') app.pauseKeyframeTimeline();
+  const whole = typeof app.sceneAt === 'function';
+  if (whole) app.sceneAt(t); else if (typeof app.setPlaybackTime === 'function') app.setPlaybackTime(t);
+  // A looping timeline leaves its wrapped time behind, and a held page goes on reading its relations at it.
+  if (app.playbackTime !== t) app.playbackTime = t;
+  return whole;
+})`;
+
+/** Give a paused page its loops, relations and generators back, as page code; the keyframes stay where they are. */
+const UNPAUSE_JS = `(() => {
+  app.isAnimationPaused = false;
+  const tr = app.transport;
+  if (tr && tr.isPaused && typeof tr.requestPlay === 'function' && typeof tr.requestEnd === 'function') { tr.requestPlay('canvas-timeline'); tr.requestEnd('canvas-timeline'); }
+})`;
+
+/**
+ * Let a held page go on from the second it shows, as page code: `() => { duration, loop } | null`. Its own timeline goes on with its
+ * own length; a page that never had one gets its loops and relations back. Null when keyframes wait for a first play.
+ */
+const GO_ON_JS = `(() => {
+  if (app.keyframeDuration > 0 && typeof app.resumeKeyframeTimeline === 'function') {
+    app.resumeKeyframeTimeline();
+    return { duration: app.keyframeDuration, loop: !!app.keyframeLoop };
+  }
+  if (app.keyframeItems && app.keyframeItems.size) return null;
+  ${UNPAUSE_JS}();
+  return {};
+})`;
+
+/**
+ * Put the scene a chain shows at a second on the page, as page code: `async (t) => { local, scene, blending, back } | null`. A still of a
+ * chain drew the scene that was open at every second, while its film went from one to the next. Null when there is no chain to follow.
+ */
+const CHAIN_SCENE_JS = `(async (t) => {
+  const sm = app.sceneManager;
+  if (!sm || typeof sm.hasRenderableChain !== 'function' || !sm.hasRenderableChain() || typeof sm.chainFrameAt !== 'function' || typeof sm.loadSceneForRender !== 'function') return null;
+  const f = sm.chainFrameAt(t);
+  if (!f) return null;
+  const hm = app.historyManager, was = sm.currentSceneId, before = hm && typeof hm.captureSnapshot === 'function' ? hm.captureSnapshot() : null;
+  if (sm.isPlayingChain && typeof sm.stopChain === 'function') sm.stopChain();
+  const saved = sm.scenes && typeof sm.scenes.get === 'function' ? sm.scenes.get(f.sceneId) : null;
+  await sm.loadSceneForRender(f.sceneId);
+  if (typeof app.awaitSceneFonts === 'function') { try { await app.awaitSceneFonts(); } catch (_) { /* drawn in the face there is */ } }
+  return { local: f.localTime, scene: (saved && saved.name) || f.sceneId, blending: !!f.transition, back: async () => {
+    if (before && typeof hm.applySnapshot === 'function') {
+      const replaying = hm._replaying;
+      hm._replaying = true;
+      try { hm.applySnapshot(before); } finally { hm._replaying = replaying; }
+      sm.currentSceneId = was;
+    } else if (was) await sm.loadSceneForRender(was);
+  } };
+})`;
+
+/** An item somebody asked about keeps who changed it: the studio leaves that to whoever makes the change, and every count stood at 1. */
+const touchedJs = (ref: string, via: string): string => `if (typeof app.touchItem === 'function') app.touchItem(${ref}, { actor: 'agent', via: ${jsLiteral(via)} });`;
+
+/** The size a platform takes, and the format of a still and of a film there. */
+const PLATFORM_PRESETS: Record<string, { width: number; height: number; staticFormat: string; animatedFormat: string }> = {
+  'instagram': { width: 1080, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
+  'instagram-story': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
+  'tiktok': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
+  'youtube': { width: 1920, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
+  'youtube-4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+  '4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+  'uhd': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+  '3840x2160': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
+  '4k-portrait': { width: 2160, height: 3840, staticFormat: 'png', animatedFormat: 'mp4' },
+  'youtube-thumbnail': { width: 1280, height: 720, staticFormat: 'png', animatedFormat: 'png' },
+  'twitter': { width: 1200, height: 675, staticFormat: 'png', animatedFormat: 'gif' },
+  'linkedin': { width: 1200, height: 627, staticFormat: 'png', animatedFormat: 'gif' },
+  'web': { width: 800, height: 600, staticFormat: 'svg', animatedFormat: 'svg' },
+  'print-a4': { width: 2480, height: 3508, staticFormat: 'pdf', animatedFormat: 'pdf' },
+  'print-letter': { width: 2550, height: 3300, staticFormat: 'pdf', animatedFormat: 'pdf' },
+  'print-a4-landscape': { width: 3508, height: 2480, staticFormat: 'pdf', animatedFormat: 'pdf' },
+  'print-letter-landscape': { width: 3300, height: 2550, staticFormat: 'pdf', animatedFormat: 'pdf' },
+};
+
+/** What an item is called and says, as page code: `(item, entry) => { name?, content? }`. Wrapped words come back as they were given. */
+const ITEM_WORDS_JS = `((it, entry) => {
+  const d = it.data || {}, name = it.name || (entry && entry.name) || d.name;
+  return Object.assign({}, name ? { name: name } : {}, typeof it.content === 'string' ? { content: typeof d._wrapSource === 'string' ? d._wrapSource : it.content } : {});
+})`;
+
+/** A fill or an outline in words, as page code: "#rrggbb", "rgba(…)", or the kind of gradient with its colours. Null for none. */
+const COLOUR_WORDS_JS = `((c) => {
+  const css = (x) => x.toCSS(x.alpha === 1);
+  try { return !c ? null : c.gradient ? (c.gradient.radial ? 'radial' : 'linear') + ' gradient: ' + c.gradient.stops.map((s) => css(s.color)).join(', ') : css(c); } catch (_) { return null; }
+})`;
+
+/** What covers the page and is no item, as page code: `() => { backgroundDrawing?, looseDrawings? }`. No list of items names these. */
+const PAGE_COVER_JS = `(() => {
+  const back = app.patternGroup && app.patternGroup.children ? app.patternGroup.children.length : 0;
+  const loose = (app.textItemGroup && app.textItemGroup.children ? Array.from(app.textItemGroup.children) : []).filter((it) => {
+    const d = it.data || {};
+    return !d.id && !d.registryId && !d.isSystemItem && !d.isSelectionUI && !d.isRigGhost && it.visible !== false && it.bounds && it.bounds.width > 0;
+  }).length;
+  const cfg = app.config || {};
+  return Object.assign({}, back ? { backgroundDrawing: cfg.currentBackgroundGenerator || back + ' shapes' } : {}, cfg.backgroundImage ? { backgroundImage: true } : {}, loose ? { looseDrawings: loose } : {});
+})`;
+
+/**
+ * The studio's own look at the scene, as page code: `(options) => result`. It reads the page's colour only as "#rrggbb" and is handed
+ * "rgb(…)", so on a coloured page it took no notice of a card between the page and the words. The colour is handed over as it is read.
+ */
+const LINT_SCENE_JS = `((options) => {
+  const own = app.exportPageColor, had = Object.prototype.hasOwnProperty.call(app, 'exportPageColor');
+  if (typeof own !== 'function' || typeof paper === 'undefined' || !paper.Color) return app.lintScene(options);
+  app.exportPageColor = function() { const c = own.apply(app, arguments); try { const p = new paper.Color(c); return p.alpha === 1 ? p.toCSS(true) : c; } catch (_) { return c; } };
+  try { return app.lintScene(options); } finally { if (had) app.exportPageColor = own; else delete app.exportPageColor; }
+})`;
+
+/** How long the scene on the page is by what it holds, in seconds, as page code; 0 when nothing in it ends. */
+const SCENE_SECONDS_JS = `(() => {
+  let end = Number(app.keyframeDuration) || 0;
+  const reach = (t) => { if (Number.isFinite(t) && t > end) end = t; };
+  (app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach((e) => {
+    const d = (e && e.item && e.item.data) || {};
+    if (Array.isArray(d.keyframes)) d.keyframes.forEach((k) => reach(Number(k && k.time) + (Number(d.timeOffset) || 0)));
+    if (typeof d.bornAt === 'number') reach(d.bornAt + (typeof d.ttl === 'number' ? d.ttl : 1));
+  });
+  const camera = app.relationRegistry && app.relationRegistry._cameraAnimation;
+  if (camera && camera.params && Array.isArray(camera.params.keyframes)) camera.params.keyframes.forEach((k) => reach(Number(k && k.time)));
+  return end;
+})`;
+
+/** The second the places in a reply belong to, as page code; empty on a page where nothing has moved yet. */
+const AT_SECONDS_JS = `(() => {
+  const t = app.playbackTime, set = (s) => !!(s && s.size), ties = app.relationRegistry;
+  const moves = set(app.keyframeItems) || set(app.animatedItems) || !!(ties && typeof ties.queryActive === 'function' && ties.queryActive().length);
+  return moves && t > 0 ? { atSeconds: Math.round(t * 1000) / 1000 } : {};
+})`;
+
 /** Whether the page is light, as page code (an expression). A page with no colour of its own is white. */
 const PAGE_IS_LIGHT_JS = `(() => {
   try {
@@ -2671,6 +2808,7 @@ if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — not
     code += `
 if (!app.getItemById(${ID})) { return { success: false, error: 'no item ' + ${ID} }; }`;
   }
+  code += `\n${touchedJs(`app.getItemById(${ID})`, 'modify_item')}`;
 
   if (Object.keys(outline).length > 0) {
     code += `
@@ -3995,6 +4133,7 @@ app.animate(item, {
   animationSpeed: ${speed}${extra}
 });
 (${LOOP_SET_JS})(item, __loops, ${speed});
+${touchedJs('item', 'animate')}
 
 // The engine records a refused type on the item rather than throwing, because
 // animate() is on too many paths for a throw to be safe. A console warning is
@@ -4529,6 +4668,7 @@ ${late.before}${leadKeys}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
 ${guard.after}
   ${deadKeysJs('__deadKeys')}${easingAtCheck}${firstEaseWarn}${textKeyCheck}${filterKeyCheck}
+  if (__ki) { ${touchedJs('__ki', 'keyframe_animate')} }
   const __now = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return k && k.time; }) : [];
   const __kept = __prev.every(function(t) { return __now.indexOf(t) >= 0; });${append ? `
   // Property gaps across the merged track (the same check a single call makes
@@ -5079,6 +5219,12 @@ const GET_ITEMS_ENTRY_JS = `entry => {
   if (isImage && it.bounds) out.size = { width: r2(it.bounds.width), height: r2(it.bounds.height) };
   if (typeof it.rotation === 'number' && Math.abs(it.rotation) > 1e-6) out.rotation = r2(it.rotation);
   if (typeof it.opacity === 'number' && it.opacity !== 1) out.opacity = r2(it.opacity);
+  // What a group holds, by id. Parts the list does not name are only counted.
+  if (it.className === 'Group' && it.children && !(it.data && it.data.masked)) {
+    const kids = Array.from(it.children), ids = kids.map(function(k) { const d = (k && k.data) || {}; return d.registryId || null; }).filter(Boolean);
+    if (ids.length) out.members = ids;
+    if (kids.length > ids.length) out.parts = kids.length;
+  }
   // The mask an import was given, as its own reply says it.
   if (it.data && it.data.masked && it.data.maskType) out.mask = it.data.maskType;
   // An animated image's playback as stored. Images only.
@@ -5100,7 +5246,7 @@ const GET_ITEMS_GRAPH_JS = `(out, entry) => {
   const id = entry.id || entry.itemId;
   const d = it.data || {};
   // What it says and how it looks, so a scene can be read back without a second call.
-  const css = (c) => { try { return c ? (c.gradient ? 'gradient' : c.toCSS(c.alpha === 1)) : null; } catch (_) { return null; } };
+  const css = ${COLOUR_WORDS_JS};
   if (typeof it.content === 'string') { out.content = d._wrapSource !== undefined && typeof d._wrapSource === 'string' ? d._wrapSource : it.content; if (it.fontSize) out.fontSize = it.fontSize; if (it.fontFamily) out.fontFamily = it.fontFamily; }
   const fill = css(it.fillColor), stroke = css(it.strokeColor);
   if (fill) out.fillColor = fill;
@@ -5124,13 +5270,13 @@ const graph = { items: items.length, edges: items.reduce((n, i) => n + (i.edges 
 `;
 
 function generateGetItemsCode(filter?: {
-  type?: ItemType;
+  type?: ItemType | 'image' | 'group';
   source?: string;
   hasAnimation?: boolean;
   hasRelation?: boolean;
 }, graph = false): string {
   const mapJs = graph ? `entry => (${GET_ITEMS_GRAPH_JS})((${GET_ITEMS_ENTRY_JS})(entry), entry)` : GET_ITEMS_ENTRY_JS;
-  const tail = graph ? `${GET_ITEMS_GRAPH_TAIL_JS}\n({ items, count: items.length, patterns, graph });` : '({ items, count: items.length });';
+  const tail = graph ? `${GET_ITEMS_GRAPH_TAIL_JS}\nconst when = ${AT_SECONDS_JS}();\n({ items, count: items.length, ...when, patterns, graph });` : `const when = ${AT_SECONDS_JS}();\n({ items, count: items.length, ...when });`;
   // A filter OBJECT is not the same as a filter. `{}` is already handled, but
   // so is `{ type: undefined }` and anything whose keys this function does not
   // recognise: those have a non-zero key count and contribute no conditions,
@@ -5194,7 +5340,6 @@ function generatePlayTimelineCode(
   duration?: number,
   loop?: boolean,
   time?: number,
-  deterministic?: boolean,
   extra?: PlayTimelineExtra
 ): string {
   const S = (v: unknown) => jsLiteral(v);
@@ -5245,7 +5390,9 @@ function generatePlayTimelineCode(
     return { success: false, error: 'app.setProgress unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
   const time = app.setProgress(${S(extra?.progress ?? 0)});
-  return { success: true, action: 'set_progress', progress: ${S(extra?.progress ?? 0)}, time };
+  ${HOLD_AT_JS}(time);
+  return { success: true, action: 'set_progress', progress: ${S(extra?.progress ?? 0)}, time, held: true${extra?.progress ? `,
+    ...(app.keyframeDuration > 0 ? {} : { warning: 'this timeline has no length yet, so every share of it is second 0: play it once with a duration, or seek to a second.' })` : ''} };
 })();
 `.trim();
     case 'list_scrub_anchors':
@@ -5309,8 +5456,13 @@ function generatePlayTimelineCode(
     case 'play':
       return `
 // Play keyframe timeline
-app.playKeyframeTimeline(${duration || 5}, ${loop ?? false}, { timeUnits: 'seconds' });
-({ success: true, action: 'play', duration: ${duration || 5}, loop: ${loop ?? false} });
+(function() {
+${duration === undefined && loop === undefined ? `  // A page held by pause or seek goes on from where it stands.
+  const on = app.isAnimationPaused && !app.isPlayingKeyframes ? ${GO_ON_JS}() : null;
+  if (on) return Object.assign({ success: true, action: 'play', resumed: true, from: app.playbackTime || 0 }, on);
+` : ''}  app.playKeyframeTimeline(${duration || 5}, ${loop ?? false}, { timeUnits: 'seconds' });
+  return { success: true, action: 'play', duration: ${duration || 5}, loop: ${loop ?? false} };
+})();
 `.trim();
     case 'pause':
       return `
@@ -5325,22 +5477,15 @@ app.stopKeyframeTimeline();
 ({ success: true, action: 'stop' });
 `.trim();
     case 'seek':
-      if (deterministic) {
-        return `
-// Deterministic seek — evaluate the whole scene at the exact time (keyframes + relations + generators)
+      return `
+// Seek: the whole scene at one second, held there
 (function() {
   const t = ${time || 0};
-  if (typeof app.sceneAt === 'function') { app.sceneAt(t); return { success: true, action: 'seek', time: t, deterministic: true }; }
-  // Fallback for older studio builds without sceneAt
-  app.setPlaybackTime(t);
-  return { success: true, action: 'seek', time: t, deterministic: false, note: 'app.sceneAt unavailable — used setPlaybackTime (keyframe state only); the studio page is older than this tool: reload it with pinepaper_refresh_page, or update a local studio, for deterministic relations/generators' };
+  const whole = ${HOLD_AT_JS}(t);
+  const chain = app.sceneManager && Array.isArray(app.sceneManager.sceneChain) ? app.sceneManager.sceneChain.length : 0;
+  return { success: true, action: 'seek', time: t, deterministic: whole, held: true,
+    note: (whole ? '' : 'app.sceneAt unavailable — used setPlaybackTime (keyframe state only); the studio page is older than this tool: reload it with pinepaper_refresh_page, or update a local studio, for deterministic relations/generators. ') + (chain > 1 ? 'Second ' + t + ' of the scene on the page, not of the chain: pinepaper_agent_export with time shows a second of the chain. ' : '') + 'The page stands still at this second until play, which goes on from here.' };
 })();
-`.trim();
-      }
-      return `
-// Seek to time
-app.setPlaybackTime(${time || 0});
-({ success: true, action: 'seek', time: ${time || 0} });
 `.trim();
   }
 }
@@ -5478,6 +5623,8 @@ const ID_COUNTER_RESET = `
  * drawing could not be filmed at all. The saved scenes stay: a film in several scenes is built with a clear between them.
  */
 const SCENE_CHAIN_DROP = `
+  // A page held by a seek or a pause would hold what is drawn on it next.
+  if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}();
   let __chainDropped = 0;
   const __sm = app._initialized && app._initialized.has('sceneManager') ? app.sceneManager : null;
   if (__sm && Array.isArray(__sm.sceneChain) && __sm.sceneChain.length) {
@@ -7050,7 +7197,7 @@ ${asReturningBody(code)}
    * Generate code for getting items
    */
   generateGetItems(filter?: {
-    type?: ItemType;
+    type?: ItemType | 'image' | 'group';
     source?: string;
     hasAnimation?: boolean;
     hasRelation?: boolean;
@@ -7067,10 +7214,11 @@ ${asReturningBody(code)}
     duration?: number,
     loop?: boolean,
     time?: number,
-    deterministic?: boolean,
+    // Both kinds of seek evaluate the whole scene now.
+    _deterministic?: boolean,
     extra?: PlayTimelineExtra
   ): string {
-    return generatePlayTimelineCode(action, duration, loop, time, deterministic, extra);
+    return generatePlayTimelineCode(action, duration, loop, time, extra);
   }
 
   /**
@@ -8986,7 +9134,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
   const __ppLintNow = function () {
     try {
       if (typeof app === 'undefined' || !app || typeof app.lintScene !== 'function') return [];
-      const r = app.lintScene({ warningsOnly: true });
+      const r = ${LINT_SCENE_JS}({ warningsOnly: true });
       return r && Array.isArray(r.warnings) ? r.warnings : [];
     } catch (e) {
       return [{ code: 'LINT_FAILED', severity: 'info', message: 'the scene lint could not run: ' + ((e && typeof e.message === 'string' && e.message) || 'no reason given') }];
@@ -9742,25 +9890,11 @@ return { success: !!filterId, filterId, filterType: ${jsLiteral(ft)}${hasAnyTarg
       }
 
       case 'play_timeline': {
-        const ptAction = op.action || 'play';
-        const ptDuration = numberJs(op.duration || 5, 5);
-        const ptLoop = booleanJs(op.loop);
-        if (ptAction === 'play') {
-          return `
-app.playKeyframeTimeline(${ptDuration}, ${ptLoop}, { timeUnits: 'seconds' });
-return { success: true, action: 'play', duration: ${ptDuration}, loop: ${ptLoop} };
-`;
-        } else if (ptAction === 'stop') {
-          return `
-app.stopKeyframeTimeline();
-return { success: true, action: 'stop' };
-`;
-        } else {
-          return `
-app.setPlaybackTime(${numberJs(op.time)});
-return { success: true, action: 'seek', time: ${numberJs(op.time)} };
-`;
-        }
+        // The same code as pinepaper_play_timeline: a batch read every action it did not know as a seek to 0.
+        const ptAction = String(op.action || 'play');
+        const known = ['play', 'pause', 'stop', 'seek'];
+        if (!known.includes(ptAction)) return `return { success: false, error: ${jsLiteral(`play_timeline in a batch takes ${known.join(', ')}, not ${JSON.stringify(ptAction)}: use pinepaper_play_timeline for the others.`)} };`;
+        return asReturningBody(generatePlayTimelineCode(ptAction as 'play' | 'pause' | 'stop' | 'seek', op.duration === undefined ? undefined : Number(op.duration) || 5, typeof op.loop === 'boolean' ? op.loop : undefined, Number(op.time) || 0));
       }
 
       case 'pattern': {
@@ -10326,25 +10460,7 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
     }
 
     // Platform presets
-    const platformPresets: Record<string, { width: number; height: number; staticFormat: string; animatedFormat: string }> = {
-      'instagram': { width: 1080, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
-      'instagram-story': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
-      'tiktok': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
-      'youtube': { width: 1920, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
-      'youtube-4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
-      '4k': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
-      'uhd': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
-      '3840x2160': { width: 3840, height: 2160, staticFormat: 'png', animatedFormat: 'mp4' },
-      '4k-portrait': { width: 2160, height: 3840, staticFormat: 'png', animatedFormat: 'mp4' },
-      'youtube-thumbnail': { width: 1280, height: 720, staticFormat: 'png', animatedFormat: 'png' },
-      'twitter': { width: 1200, height: 675, staticFormat: 'png', animatedFormat: 'gif' },
-      'linkedin': { width: 1200, height: 627, staticFormat: 'png', animatedFormat: 'gif' },
-      'web': { width: 800, height: 600, staticFormat: 'svg', animatedFormat: 'svg' },
-      'print-a4': { width: 2480, height: 3508, staticFormat: 'pdf', animatedFormat: 'pdf' },
-      'print-letter': { width: 2550, height: 3300, staticFormat: 'pdf', animatedFormat: 'pdf' },
-      'print-a4-landscape': { width: 3508, height: 2480, staticFormat: 'pdf', animatedFormat: 'pdf' },
-      'print-letter-landscape': { width: 3300, height: 2550, staticFormat: 'pdf', animatedFormat: 'pdf' },
-    };
+    const platformPresets = PLATFORM_PRESETS;
 
     const resolutionBoxes: Record<string, { width: number; height: number }> = {
       '720p': { width: 1280, height: 720 },
@@ -10705,7 +10821,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
   const __lint = (function () {
     if (typeof app.lintScene !== 'function') return null;
     try {
-      const r = app.lintScene({ warningsOnly: true });
+      const r = ${LINT_SCENE_JS}({ warningsOnly: true });
       return r && Array.isArray(r.warnings) ? r.warnings : null;
     } catch (e) {
       return [{ code: 'LINT_FAILED', severity: 'info', message: 'the scene lint could not run before the export: ' + ((e && typeof e.message === 'string' && e.message) || 'no reason given') }];
@@ -10805,11 +10921,21 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
     if (__playing) {
       __stillT = 0;
       __stillTimeNote = 'the scene was playing, so this still is its first frame (time 0), the frame a video starts on. Pass time for another moment.';
+      const __moves = app.relationRegistry && app.relationRegistry._cameraAnimation, __end = __moves && __moves.params && Array.isArray(__moves.params.keyframes) ? Math.max.apply(null, __moves.params.keyframes.map(function(k) { return Number(k && k.time) || 0; })) : 0;
+      if (__end > 0) __stillTimeNote += ' The camera has not moved yet there: its move ends at second ' + Math.round(__end * 100) / 100 + '.';
     }
-  }
+${['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat) ? `    const __links = app.sceneManager && Array.isArray(app.sceneManager.sceneChain) ? app.sceneManager.sceneChain.length : 0;
+    if (__links > 1) __stillTimeNote = 'this still is the scene open on the page' + (__playing ? ', at its first frame' : '') + ', not a moment of the chain of ' + __links + ' scenes. Pass time for the scene the film shows at that second.';
+` : ''}  }
 ` : ''}  {${CAMERA_LOOKS_AT_PAGE}
   }
-  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
+${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat) ? `  const __prevAt = typeof app.playbackTime === 'number' ? app.playbackTime : 0;
+  const __chain = await ${CHAIN_SCENE_JS}(__stillT);
+  if (__chain) {
+    __stillT = __chain.local;
+    __stillTimeNote = 'second ${stillTime} of the chain: scene ' + JSON.stringify(__chain.scene) + ' at its own second ' + Math.round(__chain.local * 1000) / 1000 + (__chain.blending ? '. The film is still blending in from the scene before; this still shows the new scene alone.' : '.');
+  }
+` : ''}  // A STILL SHOWS WHAT IS ALIVE AT ITS MOMENT. Lifetimes that fall back to the
   // MCP's frame callback are applied by the frame loop, and a seek does not run
   // it — so a png at time 0.8 s would show nothing staged at 0.8 s, and an item
   // past its ttl would still show. The visibility pass runs here for stills.
@@ -10829,7 +10955,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
   // whatever frame the playhead is on — two identical builds gave PNGs that
   // differed in the animated streak while their MP4s were byte-identical.
   // Seek, render, and put the playhead back afterwards.
-  const __prevT = typeof app.playbackTime === 'number' ? app.playbackTime : 0;
+  const __prevT = ${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat) ? '__prevAt' : "typeof app.playbackTime === 'number' ? app.playbackTime : 0"};
   // A PDF STILL HOLDS ITS MOMENT. exportPDF awaits its PDF library
   // and then captures the live view, so a playing timeline ran on past the seek
   // and the page showed about t=1.3 s whatever time asked for. The timeline is
@@ -10867,7 +10993,10 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
     }
   }
 
-  try {
+${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  // THE PAGE COLOUR IS A SHAPE OF ITS OWN IN A STILL, and stayed under a picture asked for without it.
+  const __ground = app._blendBgRect, __groundFill = __ground ? __ground.fillColor : null;
+  if (__ground) __ground.fillColor = null;
+` : ''}  try {
     // jpg / webp render as png, then re-encode below.
     switch ((format === 'jpg' || format === 'webp') ? 'png' : format) {
       case 'svg': {
@@ -11094,7 +11223,9 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         // loop rides in the BASE settings for a gif, so every route carries it:
         // the direct one below, and also camera framing and a studio without
         // _quickExportVideo, which build from these.
-        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${jsLiteral(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : ''} };
+${format === 'apng' && transparent === undefined ? `        // A page that was given a colour keeps it, as in every other format; only a page without one is see-through.
+        const __css = app.canvasEl && app.canvasEl.style ? app.canvasEl.style.backgroundColor : '', __coloured = !!__css && !/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(__css);
+` : ''}        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${jsLiteral(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : format === 'apng' ? ', transparent: !__coloured' : ''} };
 
         // THE EXPORT STORE. A long export cannot come back as one base64
         // string: base64 of a gigabyte is larger than the gigabyte, and it
@@ -11202,7 +11333,7 @@ ${stillTime === undefined ? `  if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(
         } else if (format === 'apng') {
           const blob = await __apngVx.export(cameraDims ? { ...baseVideoSettings, width: cameraDims.width, height: cameraDims.height } : baseVideoSettings);
           result = await deliver(blob);
-          if (result.success) result.transparent = ${transparent !== false};
+          if (result.success) result.transparent = ${transparent === undefined ? '!__coloured' : transparent !== false};
           if (result.success && cameraDims) result.dimensions = cameraDims;
         } else if (cameraDims && app.exportEngine && app.exportEngine.videoExporter) {
           const blob = await app.exportEngine.videoExporter.export({ ...baseVideoSettings, width: cameraDims.width, height: cameraDims.height });
@@ -11654,7 +11785,8 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
   // Not said for camera framing (the camera chooses that frame) or an
   // unbounded canvas (its stills crop to the artwork, said on their own), and
   // a scale the caller asked for is theirs, not the preset's.
-  if (result && result.success && framing !== 'camera' && __cv && !__cv.unbounded && __cv.width > 0 && __cv.height > 0
+  // Nor for a pdf: its page has the canvas's shape in millimetres, which read as pixels looked like a wrong size.
+  if (result && result.success && format !== 'pdf' && framing !== 'camera' && __cv && !__cv.unbounded && __cv.width > 0 && __cv.height > 0
     && result.dimensions && typeof result.dimensions === 'object' && result.dimensions.width > 0 && result.dimensions.height > 0) {
     const __fw = result.dimensions.width, __fh = result.dimensions.height;
     const __us = ${scale !== undefined ? scale : 1};
@@ -11670,7 +11802,7 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
 `}  // A LANDSCAPE CANVAS FOR A PORTRAIT PLATFORM (or the reverse) is not an
   // aspect nuance but the wrong deliverable: tiktok on a 16:9 canvas came out
   // 1920x1080 with only a note. Said where a caller looks.
-  if (result && result.success && __fit) {
+  if (result && result.success && __fit && format !== 'pdf') {
     const __pw = __fit.preset.split('x').map(Number), __uw = __fit.used.split('x').map(Number);
     if ((__pw[0] > __pw[1]) !== (__uw[0] > __uw[1]) && __pw[0] !== __pw[1]) {
       result.fidelity = result.fidelity || { warnings: [] };
@@ -11722,7 +11854,8 @@ ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS 
     result.fidelity.warnings = (result.fidelity.warnings || []).concat(result.pdfPageWarnings);
     if (result.fidelity.note) delete result.fidelity.note;
   }
-  const __vr = __vx && __vx.lastVideoReport;
+${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat) ? `  if (__chain) { try { await __chain.back(); } catch (_) { /* the still is already rendered */ } }
+` : ''}  const __vr = __vx && __vx.lastVideoReport;
   if (result && result.success && __vr && typeof __vr === 'object') result.video = __vr;${webmAlpha ? `
   // A TRANSPARENT WEBM is confirmed from the encoder's own record: an alpha
   // stream with frames in it. A studio without WebM alpha writes an opaque
@@ -11936,13 +12069,14 @@ ${(() => {
     })};\n`;
   })()}
   if (__releaseView) __releaseView();
-  if (__pdfEvaluated && typeof app._restoreReactionJournal === 'function') {
+${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  if (__ground) __ground.fillColor = __groundFill;
+` : ''}  if (__pdfEvaluated && typeof app._restoreReactionJournal === 'function') {
     try { app._restoreReactionJournal(); } catch (_) { /* the page is already rendered */ }
   }
   if (__stillT !== null) {
     try { if (typeof app.sceneAt === 'function') app.sceneAt(__prevT); else app.setPlaybackTime(__prevT); } catch (_) { /* the still is already rendered */ }
     if (__pausedForStill) { try { app.resumeKeyframeTimeline(); } catch (_) { /* the still is already rendered */ } }
-    if (result && result.success) { result.time = __stillT; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
+    if (result && result.success) { result.time = ${stillTime !== undefined ? stillTime : '__stillT'}; if (__stillTimeNote) result.stillTimeNote = __stillTimeNote; }
     // PARTICLES GROW ONLY WHILE A FILM RUNS. A still at second 3 shows confetti as it looks in the first tenth of a second, so
     // it reads as an effect that does nothing.
     if (result && result.success && __stillT > 0 && app._initialized && app._initialized.has('effectSystem')
@@ -11950,7 +12084,12 @@ ${(() => {
       result.effectsNote = 'an effect made of particles (confetti, sparkle, smoke, rain, snow, bubbles) grows only while a film plays: this still shows it as it begins. Judge it in a film or its contact sheet.';
     }
   }
-  // SCREEN-SPACE ITEMS: SVG and Lottie write geometry, not the
+${stillTime === undefined ? `  if (__stillT === null && result && result.success && app.playbackTime > 0 && ['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(format) !== -1) result.time = Math.round(app.playbackTime * 1000) / 1000;
+` : ''}${stillTime !== undefined && exportFormat === 'svg' ? `  if (result && result.success && result.hasAnimations) {
+    delete result.time;
+    result.stillTimeNote = 'this svg moves, and plays from its start: time has no part in it. For the picture at one second export png, or pdf for lines.';
+  }
+` : ''}  // SCREEN-SPACE ITEMS: SVG and Lottie write geometry, not the
   // camera's frame map, so a HUD item is placed as if the camera had not moved.
   if (result && result.success && typeof app.screenSpaceItems === 'function' && ['svg', 'lottie', 'dotlottie'].indexOf(${jsLiteral(format)}) !== -1) {
     try {
@@ -13389,7 +13528,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
   try { __doc = JSON.parse(text); } catch (e) { return { success: false, error: 'not a PinePaper scene file (not JSON); nothing was changed' }; }
   if (!__doc || __doc.kind !== 'pinepaper.project') { return { success: false, error: 'not a PinePaper scene file (no kind "pinepaper.project"); nothing was changed' }; }
   const r = app.loadProjectDocument(__doc, { strict: ${strict ? 'true' : 'false'} });
-  if (r && r.ok !== false) { ${FORGET_KEPT_JS} }
+  if (r && r.ok !== false) { ${FORGET_KEPT_JS} if (app.transport && app.transport.isPaused) ${UNPAUSE_JS}(); }
   if (!r || r.ok === false) { return { success: false, error: 'the document was refused: ' + ((r && r.errors && r.errors.join('; ')) || 'invalid project document'), warnings: (r && r.warnings) || [] }; }
   const __res = { success: true, counts: __ppSceneCounts(), warnings: r.warnings || [], meta: r.meta || null };
   // THE TYPEFACES OF THE WORDS. A file names them and does not hold them: a title in a web face opened in a plain one.
@@ -13443,6 +13582,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
         const itemData = {
           id: entry.itemId,
           type: entry.type || item.data?.type || item.className?.toLowerCase() || 'unknown',
+          ...${ITEM_WORDS_JS}(item, entry),
           position: item.position ? { x: item.position.x, y: item.position.y } : null,
           bounds: item.bounds ? {
             x: item.bounds.x,
@@ -13454,9 +13594,11 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
         };
 
         // Collect common properties
-        if (item.fillColor) itemData.properties.fillColor = item.fillColor.toCSS ? item.fillColor.toCSS() : item.fillColor;
-        if (item.strokeColor) itemData.properties.strokeColor = item.strokeColor.toCSS ? item.strokeColor.toCSS() : item.strokeColor;
-        if (item.strokeWidth) itemData.properties.strokeWidth = item.strokeWidth;
+        const __fill = ${COLOUR_WORDS_JS}(item.fillColor), __line = ${COLOUR_WORDS_JS}(item.strokeColor);
+        if (__fill) itemData.properties.fillColor = __fill;
+        if (__line) itemData.properties.strokeColor = __line;
+        if (item.fontSize) itemData.properties.fontSize = item.fontSize;
+        if (__line && item.strokeWidth) itemData.properties.strokeWidth = item.strokeWidth;
         if (item.opacity !== undefined) itemData.properties.opacity = item.opacity;
         // TRUE ROTATION, not the property. create() BAKES an angle into the path
         // segments under Paper's applyMatrix default, so item.rotation reads back 0 on
@@ -13467,7 +13609,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
         // it that happens to be zero.
         const _rot = typeof app.authoredRotation === 'function' ? app.authoredRotation(item) : ((item.data?._bakedRotation || 0) + (item.rotation || 0));
         if (_rot) itemData.properties.rotation = _rot;
-        if (item.data?.content) itemData.properties.content = item.data.content;
+        if (item.data?.content && itemData.content === undefined) itemData.properties.content = item.data.content;
         if (item.visible === false) itemData.properties.visible = false;
 
         // THE SECOND TIMELINE. A video/audio item carries its own clip window
@@ -13514,7 +13656,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
           sourceId: rel.fromId,
           targetId: rel.toId ?? null,   // null = self-relation, not a missing edge
           type: rel.relation,
-          params: rel.params
+          params: ${RELATION_PUBLIC_PARAMS_JS}(rel.params)
         });
       }
     }
@@ -13529,7 +13671,10 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
       relations: relations,
       decorative: decorative,
       backgroundColor: backgroundColor,
+      ...${PAGE_COVER_JS}(),
       canvasSize: canvasSize,
+      ...${AT_SECONDS_JS}(),
+      ...(app.relationRegistry && app.relationRegistry._cameraAnimation && app.relationRegistry._cameraAnimation.params && Array.isArray(app.relationRegistry._cameraAnimation.params.keyframes) ? { cameraMove: { keys: app.relationRegistry._cameraAnimation.params.keyframes.length, seconds: Math.max.apply(null, app.relationRegistry._cameraAnimation.params.keyframes.map(function(k) { return Number(k && k.time) || 0; })) } } : {}),
       itemCount: items.length,
       relationCount: relations.length,
       // NOT A BACKUP. This summary carries positions and bounds, not
@@ -13781,7 +13926,7 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
   const __ppLintNow = function () {
     try {
       if (typeof app === 'undefined' || !app || typeof app.lintScene !== 'function') return [];
-      const r = app.lintScene({ warningsOnly: true });
+      const r = ${LINT_SCENE_JS}({ warningsOnly: true });
       return r && Array.isArray(r.warnings) ? r.warnings : [];
     } catch (e) {
       return [{ code: 'LINT_FAILED', severity: 'info', message: 'the scene lint could not run: ' + ((e && typeof e.message === 'string' && e.message) || 'no reason given') }];
@@ -13949,8 +14094,13 @@ ${maskKeyWarningsJs(validated.keyframes)}
   }
   const item = app.getItemById(${jsLiteral(itemId)});
   if (!item) { return { success: false, error: 'no item ' + ${jsLiteral(itemId)} }; }
-  const r = app.listAnimatableProperties(item);
-  return { success: true, ...r };
+  const r = app.listAnimatableProperties(item) || {};
+  // The studio's table is the same for every kind of item: a photo takes no fill and no outline, and only a clip or a sound has a level.
+  const kind = (item.data && item.data.type) || '', photo = item.className === 'Raster';
+  const dead = photo ? ['fillColor', 'color', 'strokeColor', 'strokeWidth', 'radius'] : [];
+  const properties = (r.properties || []).filter(function(p) { return dead.indexOf(p.name) === -1 && (p.appliesTo !== 'audio' || kind === 'audio') && (p.appliesTo !== 'video' || kind === 'video'); })
+    .map(function(p) { return p.name === 'zIndex' ? Object.assign({}, p, { note: 'draw order among the items that have a zIndex, rounded: key or set it on the ones this item passes as well, or nothing changes' }) : p; });
+  return { success: true, ...r, properties: properties, count: properties.length, discrete: properties.filter(function(p) { return !p.interpolates; }).map(function(p) { return p.name; }) };
 })();`.trim();
   }
 
@@ -13958,39 +14108,13 @@ ${maskKeyWarningsJs(validated.keyframes)}
     return `
 // Get animatable properties for mask types
 (function() {
+  // Written from what each shape draws when one property is keyed. Opacity, radiusX, radiusY and cornerRadius draw nothing on any of them.
+  const shape = { properties: ['x', 'y', 'scale', 'rotation'], description: 'x / y are its centre; scale 1 is the size of the item' };
   return {
-    rectangle: {
-      properties: ['x', 'y', 'width', 'height', 'rotation', 'opacity'],
-      description: 'Rectangular mask with position and size'
-    },
-    circle: {
-      properties: ['x', 'y', 'radius', 'scale', 'opacity'],
-      description: 'Circular mask with center and radius'
-    },
-    ellipse: {
-      properties: ['x', 'y', 'radiusX', 'radiusY', 'rotation', 'scale', 'opacity'],
-      description: 'Elliptical mask with separate radii'
-    },
-    star: {
-      properties: ['x', 'y', 'radius', 'scale', 'rotation', 'opacity'],
-      description: 'Star mask with configurable points'
-    },
-    triangle: {
-      properties: ['x', 'y', 'scale', 'rotation', 'opacity'],
-      description: 'Triangular mask'
-    },
-    hexagon: {
-      properties: ['x', 'y', 'scale', 'rotation', 'opacity'],
-      description: 'Hexagonal mask'
-    },
-    heart: {
-      properties: ['x', 'y', 'scale', 'rotation', 'opacity'],
-      description: 'Heart-shaped mask'
-    },
-    rounded: {
-      properties: ['x', 'y', 'width', 'height', 'cornerRadius', 'rotation', 'opacity'],
-      description: 'Rounded rectangle mask'
-    }
+    rectangle: { properties: ['x', 'y', 'width', 'height', 'rotation'], description: 'x / y are its top-left corner; give x, y, width and height together' },
+    circle: { properties: ['x', 'y', 'radius', 'scale'], description: 'x / y are its centre; radius in pixels, or scale, not both' },
+    ellipse: shape, star: shape, triangle: shape, hexagon: shape, heart: shape,
+    rounded: { properties: ['scale', 'rotation'], description: 'turns and grows about its centre; its place and corners are fixed' }
   };
 })();
 `.trim();
@@ -15274,6 +15398,48 @@ ${input.props || input.variant !== undefined || input.slots ? `  if (typeof app.
     }
   }
 
+  /** Hold the page at a second for a picture; `window.__ppShotBack` puts it back as it was. */
+  generateHoldForShot(time: number): string {
+    const t = Number(time) || 0;
+    return `
+// Hold the page at second ${t} for a picture
+(async function() {
+  const at = app.playbackTime || 0, keyed = typeof app.keyframeClockTime === 'function' ? app.keyframeClockTime() : at;
+  const playing = !!app.isPlayingKeyframes, paused = !!(app.transport && app.transport.isPaused);
+  const chain = await ${CHAIN_SCENE_JS}(${t});
+  ${HOLD_AT_JS}(chain ? chain.local : ${t});
+  if (typeof paper !== 'undefined' && paper.view && typeof paper.view.update === 'function') paper.view.update();
+  window.__ppShotBack = async () => {
+    delete window.__ppShotBack;
+    if (chain) await chain.back();
+    ${HOLD_AT_JS}(at);
+    // Keyframes that were not playing stood at their own second, which is not the one loops had reached.
+    if (keyed !== at) { app.setPlaybackTime(keyed); app.playbackTime = at; }
+    if (playing) app.resumeKeyframeTimeline();
+    else if (!paused) ${UNPAUSE_JS}();
+  };
+  return { ok: true${''}, ...(chain ? { scene: chain.scene, blending: chain.blending } : {}) };
+})();`.trim();
+  }
+
+  /** The format a moving scene takes on a platform, where it is another than a still's. */
+  movingFormatOf(platform: string | undefined): string | null {
+    const preset = platform ? PLATFORM_PRESETS[platform] : undefined;
+    return preset && preset.animatedFormat !== preset.staticFormat ? preset.animatedFormat : null;
+  }
+
+  /** Whether the page moves, by the studio's own check of what a still would lose, and how long it is. */
+  generateDoesItMove(): string {
+    return `
+// Does the scene move, and for how long
+(function() {
+  const sm = app.sceneManager, chain = sm && typeof sm.hasRenderableChain === 'function' && sm.hasRenderableChain() && typeof sm.chainDuration === 'function' ? sm.chainDuration() : 0;
+  const ee = app.exportEngine, seen = ee && typeof ee.exportFidelity === 'function' ? ee.exportFidelity('png') : null;
+  const camera = app.relationRegistry && app.relationRegistry._cameraAnimation;
+  return { moves: chain > 0 || !!camera || !!(seen && (seen.warnings || []).some(function(w) { return w && w.code === 'animation'; })), seconds: chain || ${SCENE_SECONDS_JS}() };
+})();`.trim();
+  }
+
   generateProvenance(input: ProvenanceInput): string {
     const id = '__n.ids[0]', named = namedItemsJs(jsLiteral(input.itemId));
     switch (input.action) {
@@ -16126,13 +16292,18 @@ ${asReturningBody(run)}
   const item = entry.item;
   return {
     success: true, action: 'get_by_id',
-    itemId: ${jsLiteral(input.itemId || '')},
-    type: item.data?.itemType || item.className,
+    itemId: item.data?.registryId || entry.id || entry.itemId || ${jsLiteral(input.itemId || '')},
+    type: entry.type || item.data?.type || item.className,
+    ...${ITEM_WORDS_JS}(item, entry),
     position: { x: item.position.x, y: item.position.y },
     bounds: item.bounds ? { x: item.bounds.x, y: item.bounds.y, width: item.bounds.width, height: item.bounds.height } : null,
+    ...(item.fontSize ? { fontSize: item.fontSize, fontFamily: item.fontFamily } : {}),
+    fillColor: ${COLOUR_WORDS_JS}(item.fillColor),
+    ...(item.strokeColor ? { strokeColor: ${COLOUR_WORDS_JS}(item.strokeColor), strokeWidth: item.strokeWidth } : {}),
     visible: item.visible,
     opacity: item.opacity,
     rotation: typeof app.authoredRotation === 'function' ? app.authoredRotation(item) : ((item.data?._bakedRotation || 0) + (item.rotation || 0)),
+    ...${AT_SECONDS_JS}(),
     selected: item.selected,
   };
 })();`.trim();
@@ -16144,21 +16315,14 @@ ${asReturningBody(run)}
 (function() {
   ${REG_ID_JS}
   const point = new paper.Point(${input.x ?? 0}, ${input.y ?? 0});
-  ${all
-    ? `const results = app.hitTestAll(point, { tolerance: ${tolerance} });
-  const hits = results.map(r => ({
-    itemId: __ppRegId(r.item),
-    type: r.item?.data?.type || r.item?.className,
-    point: r.point ? { x: r.point.x, y: r.point.y } : null
-  }));
-  return { success: true, action: 'hit_test', x: ${input.x ?? 0}, y: ${input.y ?? 0}, hits, count: hits.length };`
-    : `const result = app.hitTest(point, { tolerance: ${tolerance} });
-  if (!result) return { success: true, action: 'hit_test', x: ${input.x ?? 0}, y: ${input.y ?? 0}, hit: null };
-  return {
-    success: true, action: 'hit_test',
-    x: ${input.x ?? 0}, y: ${input.y ?? 0},
-    hit: { itemId: __ppRegId(result.item), type: result.item?.data?.type || result.item?.className, point: result.point ? { x: result.point.x, y: result.point.y } : null }
-  };`}
+  // What nobody sees is not what is there: an item faded away, or in a group that has, still answers the studio's test.
+  const seen = function(it) { for (let p = it; p; p = p.parent) { if (p.visible === false || p.opacity === 0) return false; } return !!it; };
+  const say = function(r) { return Object.assign({ itemId: __ppRegId(r.item), type: (r.item.data && r.item.data.type) || r.item.className }, ${ITEM_WORDS_JS}(r.item), r.point ? { point: { x: r.point.x, y: r.point.y } } : {}); };
+  const one = ${all ? 'null' : `app.hitTest(point, { tolerance: ${tolerance} })`};
+  const found = one && seen(one.item) ? [one] : ${all ? '' : '!one ? [] : '}app.hitTestAll(point, { tolerance: ${tolerance} }) || [];
+  const hits = found.filter(function(r) { return r && seen(r.item); }).map(say);
+  const unseen = found.filter(function(r) { return r && r.item && !seen(r.item); }).map(function(r) { return __ppRegId(r.item); });
+  return Object.assign({ success: true, action: 'hit_test', x: ${input.x ?? 0}, y: ${input.y ?? 0} }, ${all ? '{ hits: hits, count: hits.length }' : '{ hit: hits[0] || null }'}, unseen.length ? { unseen: unseen } : {}, ${AT_SECONDS_JS}());
 })();`.trim();
       }
       case 'is_empty':
@@ -16166,7 +16330,8 @@ ${asReturningBody(run)}
 // Check if canvas is empty
 (function() {
   const items = app.itemRegistry.getAll();
-  return { success: true, action: 'is_empty', empty: items.length === 0, count: items.length };
+  const cover = ${PAGE_COVER_JS}();
+  return Object.assign({ success: true, action: 'is_empty', empty: items.length === 0 && !Object.keys(cover).length, count: items.length }, cover);
 })();`.trim();
       default:
         return `(function() { return { error: 'Unknown query action: ${(input as any).action}' }; })();`;
@@ -17743,12 +17908,13 @@ ${input.actionType === 'showFeedback' ? `  // The studio writes its feedback in 
   generateAccessibilityCheck(input: AccessibilityCheckInput): string {
     const checks = input.checks ?? ['contrast', 'flash'];
     const fps = input.fps ?? 20;
-    const duration = input.duration ?? 5;
-    const n = Math.min(1200, Math.max(3, Math.round(duration * fps)));
+    const own = `Math.min(60, ${SCENE_SECONDS_JS}() || 5)`;
     return `
 // Accessibility measurements (${oneLine(checks.join(', '))})
 (async function() {
-  const out = { success: true, fps: ${fps}, duration: ${duration} };
+  const sm = app.sceneManager, chain = sm && typeof sm.hasRenderableChain === 'function' && sm.hasRenderableChain() ? sm : null;
+  const length = ${input.duration ?? own};
+  const out = { success: true, fps: ${fps}, duration: length };
   const rgba = function(c) {
     if (!c || c.gradient || typeof c.red !== 'number') return null;
     return { r: Math.round(c.red * 255), g: Math.round(c.green * 255), b: Math.round(c.blue * 255), a: typeof c.alpha === 'number' ? c.alpha : 1 };
@@ -17760,17 +17926,41 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   // text's lifetime, every keyframe time, and every second of the duration —
   // the playhead is moved, lifetimes applied, and put back.
   const all = (app.itemRegistry && typeof app.itemRegistry.getAll === 'function') ? app.itemRegistry.getAll() : [];
+  ${REG_ID_JS}
+  // Everything drawn, from the back to the front, with how strongly it shows: an item's own opacity and that of every group around it.
+  const drawn = function() {
+    const list = [];
+    const walk = function(it, strength) {
+      const d = (it && it.data) || {};
+      if (!it || it.visible === false || d.isSystemItem || d.isSelectionUI || d.isRigGhost || it.guide) return;
+      const s = strength * (typeof it.opacity === 'number' ? it.opacity : 1);
+      if (s < 0.02) return;
+      if (it.children && it.className !== 'CompoundPath') { Array.from(it.children).forEach(function(k) { walk(k, s); }); return; }
+      if (!it.clipMask) list.push({ item: it, strength: s });
+    };
+    if (typeof paper !== 'undefined' && paper.project && paper.project.layers) Array.from(paper.project.layers).forEach(function(l) { walk(l, 1); });
+    else all.forEach(function(e) { walk(e && e.item, 1); });
+    return list;
+  };
+  const weaken = function(c, s) { return c && Object.assign({}, c, { a: c.a * s }); };
+  const covers = function(it, p) { return !!it.bounds && it.bounds.contains(p) && (it.closed === false || typeof it.contains !== 'function' || it.className === 'Raster' || it.contains(p)); };
   const snap = function(t) {
-    const texts = all.filter(function(e) { return e && e.item && e.item.className === 'PointText' && e.item.visible !== false && e.item.opacity !== 0 && String(e.item.content || '').trim() !== ''; });
-    const solids = all.filter(function(e) { return e && e.item && e.item.className !== 'PointText' && e.item.visible !== false && rgba(e.item.fillColor) && e.item.bounds; });
-    return texts.map(function(e) {
-      const it = e.item, c = it.bounds.center;
-      const under = solids.filter(function(s) { return s.item.bounds.contains(c) && typeof s.item.isBelow === 'function' && s.item.isBelow(it); });
-      const top = under.reduce(function(best, s) { return (!best || (typeof s.item.isAbove === 'function' && s.item.isAbove(best.item))) ? s : best; }, null);
-      const w = String(it.fontWeight || '');
-      return { id: e.itemId, t: t, content: String(it.content), fill: rgba(it.fillColor), fontSize: it.fontSize || 0,
-        bold: w === 'bold' || Number(w) >= 700, behind: top ? rgba(top.item.fillColor) : null, behindId: top ? top.itemId : undefined };
-    });
+    const list = drawn();
+    return list.map(function(e, at) {
+      const it = e.item;
+      if (it.className !== 'PointText' || String(it.content || '').trim() === '') return null;
+      const c = it.bounds.center, w = String(it.fontWeight || '');
+      // What lies under the words, one on the other: a colour, the colours of a gradient, or a picture.
+      const under = list.slice(0, at).filter(function(b) { return b.item.className !== 'PointText' && covers(b.item, c); }).map(function(b) {
+        const f = b.item.fillColor, id = __ppRegId(b.item) || undefined;
+        if (b.item.className === 'Raster' || b.item.className === 'SymbolItem') return { id: id, picture: true, strength: b.strength };
+        if (f && f.gradient) return { id: id, colors: f.gradient.stops.map(function(s) { return weaken(rgba(s.color), b.strength); }).filter(Boolean) };
+        const flat = rgba(f);
+        return flat && flat.a > 0 ? { id: id, colors: [weaken(flat, b.strength)] } : null;
+      }).filter(Boolean);
+      return { id: __ppRegId(it) || String(it.content).trim().slice(0, 20), t: t, content: String(it.content), fill: weaken(rgba(it.fillColor), e.strength), strength: e.strength, fontSize: (it.fontSize || 0) * (it.scaling ? Math.abs(it.scaling.y) || 1 : 1),
+        bold: w === 'bold' || Number(w) >= 700, behind: null, under: under };
+    }).filter(Boolean);
   };
   const times = [0];
   all.forEach(function(e) {
@@ -17778,8 +17968,11 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     if (typeof d.bornAt === 'number') times.push(d.bornAt + Math.min(0.1, (typeof d.ttl === 'number' ? d.ttl : 1) / 2));
     if (Array.isArray(d.keyframes)) d.keyframes.forEach(function(k) { if (k && typeof k.time === 'number') times.push(k.time); });
   });
-  Array.from({ length: Math.floor(${duration}) + 1 }, function(_, i) { times.push(i); });
-  const uniq = times.filter(function(t, i) { return t >= 0 && t <= ${duration} + 1e-6 && times.indexOf(t) === i; }).sort(function(a, b) { return a - b; }).slice(0, 60);
+  Array.from({ length: Math.floor(length) + 1 }, function(_, i) { times.push(i); });
+  const every = times.filter(function(t, i) { return t >= 0 && t <= length + 1e-6 && times.indexOf(t) === i; }).sort(function(a, b) { return a - b; });
+  // At most 60, spread over the whole length: the first 60 of a long scene left its end unseen.
+  const uniq = every.length <= 60 ? every : Array.from({ length: 60 }, function(_, i) { return every[Math.round(i * (every.length - 1) / 59)]; });
+  if (chain) out.openSceneOnly = true;
   const L = globalThis.__ppMcp;
   const at = function(t) {
     // sceneAt applies relations at t; setPlaybackTime alone leaves them one frame behind (they apply on the next frame).
@@ -17805,7 +17998,8 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     small.width = W; small.height = H;
     const ctx = small.getContext('2d', { willReadFrequently: true });
     const lut = Array.from({ length: 256 }, function(_, v) { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
-    const times = Array.from({ length: ${n} }, function(_, i) { return i / ${fps}; });
+    const whole = ${input.duration !== undefined ? 'length' : `chain && typeof chain.chainDuration === 'function' ? Math.min(60, chain.chainDuration() || length) : length`};
+    const times = Array.from({ length: Math.min(1200, Math.max(3, Math.round(whole * ${fps}))) }, function(_, i) { return i / ${fps}; });
     // Waits for video per frame where the studio can.
     const __cap = typeof app.captureFramesAtAsync === 'function' ? app.captureFramesAtAsync.bind(app) : app.captureFramesAt.bind(app);
     out.series = await __cap(times, { capture: function(c) {
@@ -18010,6 +18204,15 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
     // THE LIVE CANVAS, unless one was given: the engine lays out for 1080x1080
     // otherwise, which would put items at (540,540) on a 640x360 canvas.
     const __opts = ${engineOptsJson};
+    // An empty page takes the size the document was made on; a page with items on it keeps its own, and that is said.
+    let __sizeNote = null;
+    const __want = __opts.canvas ? null : doc['pp:dimensions'], __ww = __want && Number(__want['schema:width']), __wh = __want && Number(__want['schema:height']);
+    const __have = app.getCanvasSize ? app.getCanvasSize() : null;
+    if (__ww > 0 && __wh > 0 && __have && (Math.abs(__have.width - __ww) > 1 || Math.abs(__have.height - __wh) > 1)) {
+      const __full = app.itemRegistry && app.itemRegistry.getAll && app.itemRegistry.getAll().length > 0;
+      if (!__full && typeof app.setCanvasSize === 'function') app.setCanvasSize({ width: __ww, height: __wh });
+      else __sizeNote = 'the document was made on a page of ' + __ww + 'x' + __wh + ' and this page is ' + __have.width + 'x' + __have.height + ': its items keep their own places. Build it on an empty page to get its size.';
+    }
     if (!__opts.canvas && app.getCanvasSize) { const __c = app.getCanvasSize(); if (__c && __c.width > 0) __opts.canvas = { width: __c.width, height: __c.height }; }
     // REGISTRY IDS. The engine returns the DOCUMENT's ids ("bar"), which no
     // other tool resolves; the new registry entries are found by diffing.
@@ -18027,6 +18230,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
       itemIds: __new, itemCount: __new.length, docIds: docIds,
       ...(Object.keys(idMap).length ? { idMap: idMap } : { note: 'document ids could not be paired with registry ids one to one; use itemIds' }),
       canvas: __opts.canvas || null,
+      ...(__sizeNote ? { warning: __sizeNote } : {}),
       // Every count the engine returns, not a chosen three. imagesFailed is the
       // one that matters most: a raster that never decoded leaves a scene that
       // looks built and is not, and dropping the count is how that becomes
@@ -18082,7 +18286,7 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   if (typeof app.lintScene !== 'function') {
     return { success: false, error: 'app.lintScene unavailable — the studio page is older than this tool, which needs a build with the relational linter (reload it with pinepaper_refresh_page, or update a local studio)' };
   }
-  const result = app.lintScene(${optsJson});
+  const result = ${LINT_SCENE_JS}(${optsJson});
   // THE RELATIONS AS BOUND, so a later agent can find the one to edit without exporting the scene to read it:
   // from, to, type and params, capped. And the custom relation definitions registered on this page, as given.
   const __rels = [];
@@ -23011,6 +23215,8 @@ export function generateAutoKeyCode(itemId: string, props: Record<string, unknow
     return (v === undefined || typeof v === 'function') ? undefined : c(v);
   };
   const state = (track.length && typeof app.getInterpolatedState === 'function') ? (app.getInterpolatedState(item, AT) || {}) : {};
+  // The studio answers a colour as an object of its own; a key and a reply hold it as one is written.
+  Object.keys(state).forEach(function(p) { const c = state[p]; if (/color$/i.test(p) && c && typeof c.toCSS === 'function' && !c.gradient) state[p] = c.toCSS(c.alpha === 1); });
   const byTime = {};
   const put = function(t, p, v, e) { const k = byTime[t] || (byTime[t] = { time: t, properties: {} }); k.properties[p] = v; if (e) k.easing = e; };
   const changes = [];
@@ -23052,15 +23258,36 @@ export function generateQueryMutationsCode(itemId: string, property?: string, ra
   if (!item) return { success: false, error: ${jsLiteral(`no item "${itemId}" on the canvas.`)} };
   const P = ${jsLiteral(property ?? null)}, R = ${jsLiteral(range ?? null)}, FPS = ${fps};
   const track = (item.data && Array.isArray(item.data.keyframes)) ? item.data.keyframes : [];
-  const series = {};
+  // "color" and "position" are what the other tools call these.
+  const same = { color: ['color', 'fillColor'], fillColor: ['fillColor', 'color'], position: ['position', 'x', 'y'], size: ['width', 'height', 'radius'], scale: ['scale', 'scaleX', 'scaleY'] };
+  const want = P ? (Object.prototype.hasOwnProperty.call(same, P) ? same[P] : [P]) : null;
+  // A colour the studio has read is an object or a row of numbers from 0 to 1.
+  const said = function(p, v) {
+    if (!/color$/i.test(p) || !v || typeof v !== 'object') return v;
+    try {
+      const n = Array.isArray(v) ? v.filter(function(x) { return typeof x === 'number'; }) : null;
+      const c = typeof v.toCSS === 'function' ? v : n ? new paper.Color(n) : new paper.Color(v);
+      return c.gradient ? v : c.toCSS(c.alpha === 1);
+    } catch (e) { return v; }
+  };
+  const series = {}, keyed = [];
   track.forEach(function(k) {
-    if (R && (k.time < R[0] || k.time > R[1])) return;
+    const inside = !(R && (k.time < R[0] || k.time > R[1]));
     Object.keys((k && k.properties) || {}).forEach(function(p) {
-      if (P && p !== P) return;
-      (series[p] = series[p] || []).push({ t: k.time, frame: Math.round(k.time * FPS), value: k.properties[p], easing: k.easing || null });
+      if (keyed.indexOf(p) === -1) keyed.push(p);
+      if (!inside || (want && want.indexOf(p) === -1)) return;
+      (series[p] = series[p] || []).push({ t: k.time, frame: Math.round(k.time * FPS), value: said(p, k.properties[p]), easing: k.easing || null });
     });
   });
-  return { success: true, itemId: ${jsLiteral(itemId)}, source: 'keyframes', series: series, keys: track.length,
+  // What moves it and is no key: without this an empty list reads as "it stands still".
+  const d = item.data || {}, id = d.registryId || d.id || ${jsLiteral(itemId)}, moved = [];
+  const loops = Array.isArray(d.animations) && d.animations.length ? d.animations.map(function(l) { return (l && l.type) || l; }) : d.animationType && d.animationType !== 'none' && d.animationType !== 'keyframe' ? [d.animationType] : [];
+  loops.forEach(function(l) { moved.push('the loop animation ' + l + ' (pinepaper_animate)'); });
+  (typeof app.getRelations === 'function' ? app.getRelations(id) || [] : []).forEach(function(r) { const to = r.target || r.targetId; moved.push('the relation ' + (r.relation || r.type) + (to ? ' to ' + to : '')); });
+  const empty = !Object.keys(series).length;
+  return { success: true, itemId: ${jsLiteral(itemId)}, source: 'keyframes', series: series, keys: track.length, keyedProperties: keyed,
+    ...(moved.length ? { alsoMovedBy: moved } : {}),
+    ...(empty ? { why: !track.length ? 'this item has no keyframes' + (moved.length ? '; what moves it is in alsoMovedBy.' : ' and nothing else moves it.') : P && !keyed.some(function(p) { return want.indexOf(p) !== -1; }) ? JSON.stringify(P) + ' is not keyed on this item; keyedProperties are.' : 'no key lies in that range.' } : {}),
     note: 'the item\\'s keyframe track, read back. Who changed what and the before value per edit need the studio\\'s mutation log, which this studio does not expose yet.' };
 })();`.trim();
 }

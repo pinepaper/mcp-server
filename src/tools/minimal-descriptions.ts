@@ -102,7 +102,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   // --- Animation ---
   pinepaper_animate: 'Animate item with one or more concurrent loop animations (itemId, animationType or animations[], speed, intensity, delay).',
   pinepaper_keyframe_animate: 'Keyframe animate. itemId, keyframes: [{time, properties:{opacity,scale,x,y,rotation,...}, easing}], duration. Clip window: timeOffset, clipInPoint, clipOutPoint.',
-  pinepaper_play_timeline: 'Playback. action: play|pause|stop|seek|set_time_scale|get_time_scale|get_progress|set_progress|bind_scroll|unbind_scroll|list_scrub_anchors. rate 0 freezes, <0 reverses; progress 0..1.',
+  pinepaper_play_timeline: 'Playback: play|pause|stop|seek|set_time_scale|get_time_scale|get_progress|set_progress|bind_scroll|unbind_scroll|list_scrub_anchors. seek holds until play. rate 0 freezes, <0 reverses.',
 
   // --- Masks ---
   pinepaper_apply_animated_mask: 'Apply mask. itemId, preset: wipeLeft|wipeRight|iris|irisOut|star|heart|curtainH|curtainV|cinematic|diagonalWipe|revealUp|revealDown.',
@@ -194,7 +194,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_browser_connect: 'Connect to PinePaper Studio browser instance.',
   pinepaper_browser_disconnect: 'Disconnect from browser.',
   pinepaper_equation: 'LaTeX equations, term morphs and ValueTracker math. action: create|morph|create_tracker|animate_tracker|get_tracker|always_redraw.',
-  pinepaper_browser_screenshot: 'Take canvas screenshot (canvasOnly: true default strips UI chrome; fullPage: true captures full viewport).',
+  pinepaper_browser_screenshot: 'Take canvas screenshot. time: the second to show. canvasOnly (default) strips UI chrome; fullPage captures the viewport.',
   pinepaper_browser_status: 'Check browser connection status.',
 
   // --- Performance ---

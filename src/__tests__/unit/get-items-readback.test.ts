@@ -7,7 +7,7 @@ import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';
 
 const run = (code: string, entries: unknown[]) =>
-  new Function('app', `return (function(){ ${code.replace(/\n\(\{ items, count: items\.length \}\);\s*$/, '\nreturn { items, count: items.length };')} })();`)({
+  new Function('app', `return (function(){ ${code.replace(/\n\(\{ items, count: items\.length, \.\.\.when \}\);\s*$/, '\nreturn { items, count: items.length, ...when };')} })();`)({
     itemRegistry: { getAll: () => entries },
     getRelations: () => [],
   }) as { items: Array<Record<string, unknown>> };

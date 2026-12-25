@@ -1894,12 +1894,12 @@ Returns cuts (seconds), the grid (bpm, phase, period, confidence) and, with clip
   {
     name: 'pinepaper_query_mutations',
     annotations: { title: 'Query Property Keyframes', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: `A property's values over time: the item's keyframe series ({t, frame, value, easing} per key), for one property or all, optionally within [from, to] seconds. The read side of modify_item { atTime } (auto-key): "what changed at 4 s?", "show the colour over time". It reads the item's keyframe track; it does not yet say WHO made each change or the value before it — that needs the studio's mutation log.`,
+    description: `A property's values over time: the item's keyframe series ({t, frame, value, easing} per key), for one property or all, optionally within [from, to] seconds. The read side of modify_item { atTime } (auto-key): "what changed at 4 s?", "show the colour over time". It reads the item's keyframe track; an item that a loop or a relation moves has no keys, and the reply names what moves it. It does not yet say WHO made each change or the value before it — that needs the studio's mutation log.`,
     inputSchema: {
       type: 'object',
       properties: {
         itemId: { type: 'string' },
-        property: { type: 'string', description: 'One property; all animated properties when omitted.' },
+        property: { type: 'string', description: 'One property (color and position find their keys too); all animated properties when omitted.' },
         range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[from, to] seconds.' },
         fps: { type: 'number', description: 'For the frame numbers (default 30).' },
       },
@@ -1918,8 +1918,8 @@ Returns cuts (seconds), the grid (bpm, phase, period, confidence) and, with clip
     },
     description: `Check the live scene for two accessibility failures that stop ads and broadcast spots: low text contrast and flashing.
 
-- contrast: WCAG 1.4.3 AA — 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold). Each text's fill against the solid fill of the topmost item under it, or the page background. Text over a photo or gradient is skipped and listed.
-- flash: WCAG 2.3.1 general flash — samples the timeline (duration, fps) and fails any region of the frame with more than 3 flashes in a second. It seeks deterministically, so playback is not disturbed.
+- contrast: WCAG 1.4.3 AA — 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold). Each text's fill, at its opacity, against what lies under it, or the page background. Text over a photo, or over a gradient it reads on only in part, is skipped and listed.
+- flash: WCAG 2.3.1 general flash — samples the timeline (duration, fps) and fails any region of the frame with more than 3 flashes in a second. It seeks deterministically, so playback is not disturbed. The reply says which seconds were looked at.
 
 Both are heuristic screens and say so: not a certified photosensitive-epilepsy (PSE) test, and red flashes are not checked. Needs a live studio for verdicts; in code-only mode it returns the measuring code.
 
@@ -1928,7 +1928,7 @@ EXAMPLE: { checks: ["contrast", "flash"], duration: 6, fps: 20 }`,
       type: 'object',
       properties: {
         checks: { type: 'array', items: { type: 'string', enum: ['contrast', 'flash'] }, description: 'Which checks (default both).' },
-        duration: { type: 'number', exclusiveMinimum: 0, maximum: 120, description: 'Seconds of the timeline to sample (default 5): flash samples it at fps; contrast at 0 s, inside each text lifetime, at keyframe times and every second.' },
+        duration: { type: 'number', exclusiveMinimum: 0, maximum: 120, description: 'Seconds to look at (default: the scene\'s own length, up to 60; 5 when nothing in it ends): flash samples it at fps; contrast at 0 s, inside each text lifetime, at keyframe times and every second.' },
         fps: { type: 'integer', minimum: 10, maximum: 60, description: 'flash: samples per second (default 20).' },
       },
     },
@@ -4307,13 +4307,13 @@ USE WHEN:
 - Seeking to specific time
 - Controlling animation state
 
-PLAYBACK: play { duration?, loop? } · pause {} (holds the playhead) · stop {} (stops and rewinds) · seek { time (s), deterministic? }
+PLAYBACK: play { duration?, loop? } · pause {} (holds the playhead) · stop {} (stops and rewinds) · seek { time (s) }
 
-DETERMINISTIC SEEK: pass deterministic: true with action 'seek' to evaluate the WHOLE scene at the exact time via app.sceneAt(t) — keyframes + relations + generators all tick to t, so the same time always yields the same frame (paired with a seed in pinepaper_capture_frames for reproducible output). Plain seek only sets the keyframe playback state. Use deterministic seek before pinepaper_browser_screenshot to capture a reproducible frame.
+SEEK shows the whole scene (keyframes, relations, loops, generators) at that second and holds it there, so a picture taken later still shows it. play without duration goes on from there with the timeline's own length and loop. For one picture, pinepaper_browser_screenshot { time } needs no seek and leaves the page playing.
 
 RATE (set_time_scale / get_time_scale): 1 is real time, 0.5 half speed, 0 freezes the clock WITHOUT stopping playback, and a negative rate runs the scene backwards. Changing it preserves the current position — the clock is rebased, so the playhead does not jump. Export is deliberately unaffected: a scene watched at 0.5x still exports its real duration rather than a file twice as long.
 
-PROGRESS (get_progress / set_progress): the timeline as 0..1, which is the unit a scrubber or a progress bar actually has. set_progress returns the seconds it landed on.
+PROGRESS (get_progress / set_progress): the timeline as 0..1, which is the unit a scrubber or a progress bar actually has. set_progress holds the page there, as seek does, and returns the seconds it landed on.
 
 SCROLL (bind_scroll / unbind_scroll / list_scrub_anchors): drive the timeline from how far the reader has scrolled instead of from a clock — what makes a scroll-told story a story rather than a video that happens to be on the page. Anchors ('top bottom' = the moment the element appears, 'bottom top' = the moment it is gone) say where the range starts and ends; scrub is a smoothing time constant so the playhead chases the scroll instead of snapping to it. Chiefly for embeds and generated code — nothing scrolls a headless page. ALWAYS unbind before rebinding or navigating away: the listener holds the scene alive. bind_scroll releases a previous binding for you, and unbind_scroll on nothing bound answers { bound: false } rather than failing.`,
     inputSchema: {
@@ -4362,7 +4362,7 @@ SCROLL (bind_scroll / unbind_scroll / list_scrub_anchors): drive the timeline fr
         },
         deterministic: {
           type: 'boolean',
-          description: 'For seek: evaluate the full scene at the exact time via app.sceneAt(t) — deterministic (same t → same frame). Default false.',
+          description: 'For seek: not needed any more, every seek shows the full scene at the exact time.',
         },
       },
       required: ['action'],
@@ -4545,7 +4545,7 @@ PIVOT: a keyed rotation or scale turns the mask about the point it was drawn aro
     description: `Which properties can be animated — on an ITEM, or on each mask type.
 
 - With { itemId }: what THAT item can animate, filtered by its type, from the engine's own table. Each entry carries an 'interpolates' flag, and two of them are FALSE: content and blendMode are DISCRETE — they hold until the next keyframe rather than blending toward it. Treating content as tweenable is what makes every word in a cycler land half a beat early. The result also reports the default easing and every easing name the engine accepts.
-- With no itemId: the older MASK-TYPE table.
+- With no itemId: what each MASK shape can animate.
 
 Needs a studio that publishes the item-side table; without one, the tool says so and pinepaper_keyframe_animate's own ANIMATABLE PROPERTIES section is the fallback.`,
     inputSchema: {
@@ -6197,9 +6197,9 @@ ACTIONS:
     description: `Query canvas items and spatial information.
 
 ACTIONS:
-- get_by_id: Get detailed item info. Params: itemId
-- hit_test: Find items at coordinates. Params: x, y, tolerance, all (bool)
-- is_empty: Check if canvas has any items`,
+- get_by_id: Get detailed item info (words, colours, place). Params: itemId (or its name)
+- hit_test: Find what is seen at coordinates. Params: x, y, tolerance, all (bool). unseen: items there that are invisible
+- is_empty: Whether anything is on the page, a drawn background included`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -8191,7 +8191,7 @@ USE WHEN:
 - Checking animated items
 - Scene inspection
 
-THE WHOLE SCENE IN ONE CALL: graph: true returns every item with its words, colours, size, keyframe track and its relations (edges with targets and params), plus the declared patterns, so the scene can be read back without a call per item. An image always reports scale and size; other items report scale, rotation and opacity only when they differ from the default.
+THE WHOLE SCENE IN ONE CALL: graph: true returns every item with its words, colours, size, keyframe track and its relations (edges with targets and params), plus the declared patterns, so the scene can be read back without a call per item. An image always reports scale and size; other items report scale, rotation and opacity only when they differ from the default. A group names its members. atSeconds is the second the places belong to while the scene moves.
 
 AFTER A GENERATOR, THIS IS A PARTIAL VIEW. A generator may register some, all or none of what it paints: measured on a cleared canvas, drawSunsetScene registers 6 of its 27 objects, drawSunburst 1 of 18, and drawPattern none of its 15. That is by design — a large procedural field would cost memory per path — but it means the canvas can look partly addressable while the rest is silently absent, which is worse for a caller than either extreme. Do not infer canvas contents from this after running a generator; ask app.config.currentBackgroundGenerator / generatorParams for what ran.`,
     inputSchema: {
@@ -8203,7 +8203,7 @@ AFTER A GENERATOR, THIS IS A PARTIAL VIEW. A generator may register some, all or
           properties: {
             type: {
               type: 'string',
-              enum: ['text', 'circle', 'star', 'rectangle', 'triangle', 'polygon', 'ellipse', 'path', 'line', 'arc'],
+              enum: [...ItemTypeSchema.options, 'image', 'group'],
               description: 'Filter by item type',
             },
             source: {
@@ -8408,7 +8408,7 @@ OUTPUT FORMAT:
     description: `Export the scene: a SUMMARY for inspection by default, or with full: true a RESTORABLE project document saved to a file.
 
 SUMMARY (default) — for reading the scene, not for saving it:
-- items (id, type, position, bounds, active window), relations, decorative items, backgroundColor, canvasSize
+- items (id, type, name, words, colours, position, bounds, active window), relations, a drawn background, decorative items, backgroundColor, canvasSize
 - It does NOT carry keyframe tracks, rigging or scene chains, so a scene rebuilt from it has no motion. The result says so (note).
 
 FULL (full: true) — to save work and restore it later:
@@ -8955,7 +8955,7 @@ USE WHEN:
 - User explicitly asks to "see" or "show" the canvas
 - Final verification after completing a creative task
 - Debugging visual issues or unexpected behavior
-- Verifying animations are running (take 2 screenshots with delay)
+- One moment of a moving scene: pass time (seconds). The page is held there for the picture, then goes on; the reply says the second shown
 
 ⚠️ PERFORMANCE BEST PRACTICE:
 Take ONE screenshot per creative task, NOT per operation!
@@ -8980,6 +8980,10 @@ Returns a base64-encoded PNG image of the canvas.`,
         fullPage: {
           type: 'boolean',
           description: 'Capture the full browser viewport instead of cropping to the canvas (default: false).',
+        },
+        time: {
+          type: 'number',
+          description: 'The second to show, on a scene chain the second of the chain. Without it the picture is whatever second the page has reached.',
         },
       },
     },
@@ -9398,7 +9402,7 @@ EFFECTS:
     effectType: ${EFFECT_TYPES_LIST}
 
 PLAYBACK:
-  play_timeline — {action: "play"|"stop"|"seek", duration, loop}
+  play_timeline — {action: "play"|"pause"|"stop"|"seek", duration, loop, time}; seek holds the page there until play
 
 COMPACT FORMS (they run as the long forms do, and cost a third as much to send on a dense scene):
   create_many — {itemType, name, properties, items}: one create per item. properties is what they share; an item is [x, y] or {x, y, …what differs}. name is a prefix (name-0, name-1 …) unless an item names itself. An item that moves is [x, y, vx, vy] or {x, y, vx, vy}: it travels vx, vy units a second for duration seconds (duration on the op, or on the item). An item may carry keys or keyframes instead. easing and loop on the op are the defaults for every moving item (linear, no loop). A batch saves and draws once, so thousands are fast (2,000 in under a second).
@@ -9539,7 +9543,7 @@ EXAMPLE — Animated sky scene with timed reveals:
               // Timeline, Pattern & Rigging action
               action: {
                 type: 'string',
-                description: 'Action for play_timeline (play|stop|seek), pattern, or rigging (create_skeleton, add_bone, render_limbs, set_ground_plane, plants_on, reaches_for, attach_item, skin_path, add_pose_keyframe, move_root, etc.)',
+                description: 'Action for play_timeline (play|pause|stop|seek), pattern, or rigging (create_skeleton, add_bone, render_limbs, set_ground_plane, plants_on, reaches_for, attach_item, skin_path, add_pose_keyframe, move_root, etc.)',
               },
               time: { type: 'number', description: 'For play_timeline seek or rigging add_pose_keyframe: time in seconds' },
               // Rigging fields
@@ -9785,7 +9789,7 @@ FRAMING: canvas (default, full canvas) | camera (camera_animates first-keyframe 
 ⚠️ When user asks for "video", always use format: "mp4".
 
 EXAMPLES:
-- {platform: "instagram"} — auto-selects best format
+- {platform: "instagram"} — the format of the table: a film of the scene's own length when it moves, else a picture (a time, a region or a file name with an ending decides first)
 - {platform: "instagram", format: "mp4"} — force MP4
 - {platform: "web", format: "svg"} — animated SVG
 - {platform: "youtube", format: "mp4", framing: "camera"} — render only what the camera frames during the walkthrough
@@ -9825,7 +9829,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
             maxBytes: { type: 'integer', minimum: 1, description: 'Upload size budget (zip for html5-ad, HTML for playable). html5-ad default 150000 (Google Ads display); set your network figure.' },
           },
         },
-        transparent: { type: 'boolean', description: 'png / webp still: true keeps the alpha channel; without it a page with no background is filled with the studio page colour (white) and fidelity says so. apng: keep the alpha channel (the default; false fills the background colour). webm: true writes a VP9 alpha channel where the studio supports it; result.video.alpha confirms it, and fidelity says when it did not. Not for mp4 / gif.' },
+        transparent: { type: 'boolean', description: 'png / webp still: true keeps the alpha channel; without it a page with no background is filled with the studio page colour (white) and fidelity says so. apng: keep the alpha channel (the default on a page without a colour; a coloured page keeps its colour unless true). webm: true writes a VP9 alpha channel where the studio supports it; result.video.alpha confirms it, and fidelity says when it did not. Not for mp4 / gif.' },
         alphaQuantizer: { type: 'integer', minimum: 0, maximum: 63, description: 'webm with transparent: alpha-stream quality, 0 = lossless … 63.' },
         loop: { anyOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 1000 }], description: 'gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times (email clients often want a few plays, not forever). Refused on video formats — see SEAMLESS LOOPS.' },
         codec: { type: 'string', enum: ['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1'], description: "mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 \u2192 hevc \u2192 h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264." },
@@ -10249,11 +10253,11 @@ USE WHEN:
       idempotentHint: true,
       openWorldHint: false,
     },
-    description: `Validate and score the open scene (send nothing) or a template definition against the PinePaper ontology.
+    description: `Validate the open scene (send nothing), or validate and score a template definition, against the PinePaper ontology.
 
 Three-phase analysis:
 1. Schema validation — checks required fields, known item/relation types, keyframe structure, semantic vocabulary compliance
-2. Quality scoring — rates across 5 dimensions: completeness (0.20), animationDesign (0.25), semanticRichness (0.20), compositionUse (0.15), structuralDepth (0.20)
+2. Quality scoring, for a definition only (an open scene has no description, tags or moods to score) — rates across 6 dimensions: completeness (0.17), animationDesign (0.22, left out when nothing moves), semanticRichness (0.17), compositionUse (0.12), structuralDepth (0.17), relationalDensity (0.15)
 3. Semantic diagnostics — the studio's OntologyValidator (the same "one validator, two surfaces" library the Cloud pre-render gate runs), executed Node-side over the definition: dangling relation targets and unknown item/relation types (with nearest-id suggestions), duplicate edges, relation cycles, and keyframe order/easing issues. Returns { ok, diagnostics:[{code, severity, message, target, fix}], validatorVersion } under "diagnostics".
 
 Quality tiers: basic (<0.4), fair (0.4-0.6), good (0.6-0.8), excellent (>=0.8)

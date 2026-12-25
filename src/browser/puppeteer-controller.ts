@@ -94,6 +94,7 @@ export function captureStudioFrame(): string | null {
   const win = window as unknown as {
     app?: {
       canvasSize?: { width?: number; unbounded?: boolean };
+      playbackTime?: number;
       captureFrameDataURL?: (opts?: Record<string, unknown>) => string;
     };
   };
@@ -108,12 +109,26 @@ export function captureStudioFrame(): string | null {
     }
     const frameUrl = app.captureFrameDataURL(captureOpts);
     if (typeof frameUrl === 'string' && frameUrl.startsWith(prefix) && frameUrl.length > prefix.length) {
+      // The second this frame shows: the page moves on before the reply can ask.
+      (win as { __ppShotAt?: number }).__ppShotAt = app.playbackTime;
       return frameUrl.slice(prefix.length);
     }
   } catch {
     // An older or busy studio: the canvas is read instead.
   }
   return null;
+}
+
+/** Runs IN THE PAGE. The second the picture just taken shows; empty for a page that stands at its start. */
+export async function shownSecond(): Promise<{ second?: number; moving?: string }> {
+  const win = window as unknown as { app?: { playbackTime?: number }; __ppShotAt?: number };
+  const now = win.app?.playbackTime, at = typeof win.__ppShotAt === 'number' ? win.__ppShotAt : now;
+  delete win.__ppShotAt;
+  if (typeof now !== 'number' || typeof at !== 'number') return {};
+  await new Promise((r) => setTimeout(r, 60));
+  const moving = win.app?.playbackTime !== now;
+  if (!moving && !at) return {};
+  return { second: Math.round(at * 1000) / 1000, ...(moving ? { moving: 'the page is playing, so the next picture shows another second: pass time for the one you want' } : {}) };
 }
 
 /** Runs IN THE PAGE. The canvas's own pixels as a base64 PNG, with no judgement of what the page shows; null when there is no canvas to read. */
@@ -2343,7 +2358,11 @@ export class PinePaperBrowserController {
       return undefined;
     }
     const __shotStart = Date.now();
-    try { return await this._takeScreenshot(opts); } finally { BROWSER_TIME.screenshotMs += Date.now() - __shotStart; }
+    try {
+      const shot = await this._takeScreenshot(opts);
+      if (shot && this.lastScreenshotInfo) Object.assign(this.lastScreenshotInfo, await this.page.evaluate(shownSecond).catch(() => ({})));
+      return shot;
+    } finally { BROWSER_TIME.screenshotMs += Date.now() - __shotStart; }
   }
 
   private async _takeScreenshot(opts: { canvasOnly?: boolean; fullPage?: boolean; fallback?: boolean } = {}): Promise<string | undefined> {
@@ -2715,6 +2734,11 @@ export class PinePaperBrowserController {
 
     console.error('[PinePaper] Waiting for PinePaper Studio to initialize...');
     await this.page.waitForFunction(pinePaperIsReady, { polling: 50, timeout: this.config.timeout });
+    // What this server makes is an assistant's work: unsaid, the studio writes "user" on every item.
+    await this.page.evaluate(() => {
+      const app = (window as unknown as { app?: { setActor?: (actor: string) => unknown } }).app;
+      if (app && typeof app.setActor === 'function') app.setActor('agent');
+    }).catch(() => undefined);
   }
 
   /**
