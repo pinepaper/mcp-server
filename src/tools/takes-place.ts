@@ -44,7 +44,7 @@ export const HAND_WOBBLE_JS = `(function(g, rough, seed) {
  * they were. The studio sets the new words with their baseline on the middle of the old ones, a third of a line too high, and did it
  * again with every new word and every new size.
  */
-export const STYLE_IN_PLACE_JS = `(function(ref, was, key, options) {
+export const STYLE_IN_PLACE_JS: string = `(function(ref, was, key, options) {
   const words = function(it) { const all = it && it.className === 'Group' ? Array.from(it.children || []).filter(function(c) { return c.className === 'PointText'; }) : it ? [it] : []; return all[all.length - 1]; };
   const middle = function(it) { const w = words(it), c = w && w.bounds && w.bounds.center; return c ? { x: c.x, y: c.y } : null; };
   const mid = middle(was), r = app.applyTextStyle(ref, key, options), e = r && r.ok && app.itemRegistry && app.itemRegistry.get(r.id), now = e && e.item, to = middle(now);

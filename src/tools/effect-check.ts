@@ -151,7 +151,7 @@ function __ppLandStep() {
  * and going back to a step without one takes the camera away and shows the whole page again. Page code that runs before any call that may
  * make a camera, once for a page.
  */
-export const CAMERA_IN_STEPS_JS = `try { (() => {
+export const CAMERA_IN_STEPS_JS: string = `try { (() => {
   const h = app.historyManager, reg = app.relationRegistry;
   if (!h || !reg || h.__ppCamera || typeof h.captureSnapshot !== 'function' || typeof h.applySnapshot !== 'function') return;
   const take = h.captureSnapshot, put = h.applySnapshot, named = (s) => (Array.isArray(s.relationData) ? s.relationData : []).some((r) => r && r.relation === 'camera_animates');

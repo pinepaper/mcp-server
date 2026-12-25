@@ -10,7 +10,7 @@
 const LID = 30;
 
 /** Page code `(plan, nodes, edges, frame, fitLabel) => plan`. */
-export const MERMAID_PLAN_JS = `(function(plan, nodes, edges, frame, fitLabel) {
+export const MERMAID_PLAN_JS: string = `(function(plan, nodes, edges, frame, fitLabel) {
   if (!plan || !(plan.boxes instanceof Map) || !Array.isArray(plan.routes)) return plan;
   const boxes = plan.boxes, down = plan.flow !== 'LR', all = Array.from(boxes.values());
   const step = function(axis, whole) {

@@ -359,6 +359,6 @@ describe('template load notices dropped character parts', () => {
 
   it('never lets the check itself break a load', () => {
     expect(code()).toContain('a check that cannot run must not fail the load');
-    expect(code()).toContain("typeof app.itemRegistry.getAll === 'function'");
+    expect(code()).toContain('app.itemRegistry && app.itemRegistry.getAll');
   });
 });

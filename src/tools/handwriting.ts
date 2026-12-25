@@ -6,7 +6,7 @@
  */
 
 /** Page code `(text) => { text, missing, left }`: teaches the pen the accented letters of the text. `missing` are letters, `left` are signs. */
-export const HANDWRITING_LETTERS_JS = `(function(text) {
+export const HANDWRITING_LETTERS_JS: string = `(function(text) {
   const pen = app.cursiveFont, same = { '\\u2018': "'", '\\u2019': "'", '\\u201c': '"', '\\u201d': '"', '\\u2013': '-', '\\u2014': '-', '\\u2026': '...', '\\u00a0': ' ' };
   let out = String(text).normalize('NFC').replace(/[\\u2018\\u2019\\u201c\\u201d\\u2013\\u2014\\u2026\\u00a0]/g, function(c) { return same[c]; });
   if (!pen || typeof pen.hasGlyph !== 'function' || typeof pen.registerGlyph !== 'function' || !pen._glyphs) return { text: out, missing: [], left: [] };

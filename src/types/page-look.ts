@@ -30,7 +30,7 @@ export const FULL_PAGE_JS = `(() => {
  *   finished picture, because what blends with the page, and a scene that fades into another, need it there.
  * - `edges(url, colour)`: the colour where a camera sees past the edge of the page, which is what the film shows there.
  */
-export const PAGE_PICTURE_JS = `((kind) => {
+export const PAGE_PICTURE_JS: string = `((kind) => {
   const ground = () => kind === 'clear' || app._world3d || typeof app.exportPageColor !== 'function' || (kind === 'still' && typeof app.isPageTransparent === 'function' && app.isPageTransparent()) ? null : kind === 'film' ? ${FULL_COLOUR_JS}(app.exportPageColor()) : app.exportPageColor();
   const draw = (options, c) => {
     if (typeof app.captureFrameDataURL !== 'function') return c && c.toDataURL ? c.toDataURL() : '';

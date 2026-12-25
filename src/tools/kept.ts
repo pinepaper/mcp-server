@@ -110,7 +110,7 @@ export const FORGET_KEPT_JS = `if (typeof window !== 'undefined') { window.__ppK
  * it going again: a group motion was saved where it stood at that instant, inside a group no list knows, and its members were gone
  * when the file was opened; a morph was saved as a later shape.
  */
-export const REST_JS = `const __ppRest = function() {
+export const REST_JS: string = `const __ppRest = function() {
   const w = typeof window !== 'undefined' ? window : {}, goes = ${GOES_ON_JS};
   if (Array.isArray(w.__ppMotions)) w.__ppMotions = w.__ppMotions.filter(function(m) { return goes.motion(m); });
   const motions = (Array.isArray(w.__ppMotions) ? w.__ppMotions : []).filter(function(m) { return m && m.group && m.group.parent; });
@@ -151,7 +151,7 @@ export const CAMERA_ASKED_JS = `(() => {
  * Page code: what the document in `doc` does not hold, as `{ kept, saved, lost }`. `kept` goes into the file, `saved` names its kinds,
  * and `lost` says what can be kept neither way.
  */
-export const KEPT_CAPTURE_JS = `const __ppKeep = function(doc) {
+export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
   const w = typeof window !== 'undefined' ? window : {};
   const had = function(name) { return !!(app._initialized && app._initialized.has(name)); };
   const clean = function(o) { try { return JSON.parse(JSON.stringify(o, function(k, v) { return typeof v === 'function' || (k.charAt(0) === '_' && k !== '_director') ? undefined : v; })); } catch (_) { return {}; } };

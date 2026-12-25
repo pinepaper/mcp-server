@@ -2,6 +2,32 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.12
+
+Repairs. Every tool was called, and the picture, film or file it made was looked at. What used to answer "success" and give something else now gives what was asked for, or says what it could not do and what to do instead.
+
+- **Charts show the figures they were given:** a loss goes down from a zero line (it was drawn as a gain), months stand in a row under a line chart, and bars, points and axes carry their figures. Long names are whole. New numbers are drawn after an undo and in an opened file as well. A still of a chart that draws itself shows it whole. A chart with neither a place nor a size fills the page.
+- **Maps show what was asked for:** the USA fills the page with Alaska and Hawaii as insets, `center` with a `scale` puts that place in the middle, markers can be seen with their names beside them, and every map the Studio has can be loaded. On a globe tour each stop lights up with its name.
+- **Diagrams that can be read:** words fill their box and stay inside it, shapes keep their proportions, and every shape the Studio lists can be made, with a label. Automatic layout moves the diagram and leaves the rest of the page alone. Arrows follow a shape that is moved and go with one that is deleted. `flow: true` runs dashes along a connector.
+- **An item stays the item you made:** painted, styled, bent, masked or cut into pieces, it keeps its id, name, movement and links, so the next change reaches what is on the page. A button keeps its words and round corners when its colour or width changes, a photo keeps its proportions, and one you flipped stays the right way up.
+- **Saving and opening keeps the work:** a camera move, physics, bending, morphs, rigged limbs, a coloured map, typefaces and loops that start late come back when `pinepaper_import_scene` opens the file. What can't be kept is named.
+- **Groups and components:** a group that is taken apart leaves its parts where they are seen, and changing one copy of a component leaves the others their size, turn and place.
+- **Names work wherever an item is meant:** also in camera shots, relations, filters, components and comments. A name nobody has is refused instead of answered with success, and so is a relation between two items when the second one is missing.
+- **Figures:** the bird and the tree of `pinepaper_character` are drawn anew, a talking head opens its mouth, a made figure waves, jumps and dances with its arms and legs, a stick figure can be seen on a dark page, a sprite sheet shows the whole figure in every pose, and a captured walk plays and crosses the page.
+- **Motion:** a loop with a delay waits and then starts from rest, a typewriter types once, "once" plays once, a drop that comes later is an entrance, words bend, and a push moves a body by its mass.
+- **A thing made without a place stands in the middle of the page**, on every page size. A photo larger than the page fits it.
+- **Backgrounds and generators:** a pattern is sized for the page, a white page you asked for stays white, and a setting a generator does not have is named.
+- **Posters, cloth and cards:** a poster shows only the words it was given, each line in its place, with the shapes of its style. Weaves, knots and all four sashiko patterns look like cloth. A single card or switch is as large as the page allows.
+- **3D worlds:** meshes have the colour that was asked for, a vignette is only a vignette, and a new world has no block figure unless you ask for one.
+- **Handwriting:** accents are written, and without a colour the ink is dark on a light page and white on a dark one.
+- **Sound:** an instrument, note or chord that does not exist is refused by name, a cue longer than its sound is held, and cuts on every bar start on the beat.
+- **Captions and speaker:** palettes, looks and places that don't exist are refused with the ones there are, and your own caption colours are used. Captions stay on a phone page.
+- **Exports:** a still shows the second you ask for and says which it is. A moving scene sent to a platform without a format comes back as a film as long as the scene, up to a limit the reply names. A styled scene holds its last frame. An animated PNG keeps the colour of its page; `transparent: true` leaves it out.
+- **Checks you can trust:** contrast is judged against what really lies behind the words, and the questions about a page are answered with what is on it.
+- **Shorter replies:** pictures come back as pictures and files instead of text, and answers that ran to hundreds of thousands of characters are now a few lines.
+- **Gone:** `audit_craft` and `enrich_craft` of `pinepaper_pro_studio`. Their answers were not about the page.
+- **One way for your text into the page:** every value a tool writes into page code goes through the same quoting, and a test holds every tool to it.
+
 ## 1.7.11
 
 - **One message everywhere:** the instructions an assistant gets on connecting, the agent guide, the tool descriptions, the built-in guides and the skills now say the same thing. A film, a picture or a page to print is drawn with `pinepaper_draw`. Something to keep changing is one `pinepaper_agent_batch_execute` call, with people, animals and objects drawn as named, grouped parts. An SVG import is for artwork you already have.

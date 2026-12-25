@@ -24,7 +24,7 @@ export const LOOPS_OF_JS = `(function(it) {
  * Page code `(group) => group`: a group that is moved by its middle has another middle as soon as a part is changed, or moves by
  * itself, and every part jumped or slid. The point it is moved by is written down once, as it is at the start of the scene.
  */
-export const HOLD_GROUP_JS = `(function(g) {
+export const HOLD_GROUP_JS: string = `(function(g) {
   if (!g || g.className !== 'Group' || g.clipped || !g.data || !(g.data.isUserGroup || g.data.registryId || g.data.id)) return g;
   const inside = function(n) { for (let p = n && n.parent; p; p = p.parent) if (p === g) return true; return false; };
   // One that is bent as a whole is drawn from points of its own every frame, and its middle goes with them.
@@ -60,7 +60,7 @@ export const GROUPS_FIRST_JS = `[app.keyframeItems, app.animatedItems].forEach(f
  * and draws a bent one from points of its own, so it stayed behind. It has a step for a part that something else places on every frame
  * (a bone); a part of such a group takes that step, by as much as it was moved since the bend was last drawn.
  */
-export const BENT_IN_GROUPS_JS = `(() => {
+export const BENT_IN_GROUPS_JS: string = `(() => {
   const dp = app.deformPresets, own = (n, k) => Object.prototype.hasOwnProperty.call(n, k);
   if (!dp || typeof dp._trackPlacement !== 'function' || typeof dp._isPlaced !== 'function' || own(dp, '_trackPlacement')) return;
   const track = dp._trackPlacement, mark = dp._markSnapshotRotation;
@@ -86,7 +86,7 @@ export const BENT_IN_GROUPS_JS = `(() => {
  * points of the item, so one with a matrix of its own (a turned or a keyed one) is bent without it. `take` takes a bend off and answers
  * what it was, or null; `again` puts that on an item.
  */
-export const BEND_JS = `({
+export const BEND_JS: string = `({
   put: function(it, name, params) {
     ${BENT_IN_GROUPS_JS}
     for (let p = it.parent; p; p = p.parent) (${HOLD_GROUP_JS})(p);
