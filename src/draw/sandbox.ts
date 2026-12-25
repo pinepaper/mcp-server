@@ -11,6 +11,7 @@
  * That boundary is the browser's own. Nothing here tries to recognise bad code.
  */
 import { KIT_NAMES, KIT_SOURCE } from './kit.js';
+import { partsSource, partsUsed } from './parts/index.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
 
 /** The hook the drawing is shown through, and the key its film lives under in the page. */
@@ -92,9 +93,9 @@ self.onmessage = (first) => {
 };
 `;
 
-/** The worker's whole script: the part above, then the drawing as the body of one function whose arguments are its scope. */
+/** The worker's whole script: the part above, the functions the drawing calls (parts), then the drawing as the body of one function whose arguments are its scope. */
 export function workerScript(source: string): string {
-  const head = `const FIRST_LINE = 0;${WORKER_SOURCE}function drawing(${SCOPE.join(', ')}) { return (function () {\n`;
+  const head = `const FIRST_LINE = 0;${WORKER_SOURCE}${partsSource(partsUsed(source))}function drawing(${SCOPE.join(', ')}) { return (function () {\n`;
   const first = head.split('\n').length;
   return `${head.replace('FIRST_LINE = 0', `FIRST_LINE = ${first}`)}${source}\n;return typeof draw === "function" ? draw : null; })(); }`;
 }

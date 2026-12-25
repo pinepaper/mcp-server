@@ -22,13 +22,13 @@ export const DRAW_SAVE_SCENE = {
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, or to a picture or printable page (output .png, .jpg, .pdf). Replies with a sheet of frames. To change a film made before: {from:"latest"} shows the newest one\'s drawing and films nothing. Then one call with every edit: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for another shape.',
-  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it: a maze, word search or tracing sheet ({load:["generators"]}: they come out correct), a Lottie file, diagram, map, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
+  pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, picture or printable page. Hard to draw right: {find:"maze"} tells how to call it in the drawing: maze, wordSearch, tracing (letters), walker (person walking), chart, fit (new shape), along, textOn (curve). To change a film: {from:"latest"} shows its drawing. Then every edit in one call: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for a new shape.',
+  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it: a Lottie file, diagram, map, template or sound; or a video in a 3D landscape with a camera and models, {load:["physics"]}. {toolkit:"minimal"} for the scene tools, or {load:["map"]} for those and a group or tool by name.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
     type: 'object',
-    properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' }, from: { type: 'string' }, change: { type: 'object', additionalProperties: { type: 'string' } } },
+    properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' }, from: { type: 'string' }, change: { type: 'object', additionalProperties: { type: 'string' } }, find: { type: 'string' } },
   },
   pinepaper_set_toolkit: { type: 'object', properties: { toolkit: { type: 'string' }, load: { type: 'array', items: { type: 'string' } } } },
 };

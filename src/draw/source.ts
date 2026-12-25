@@ -201,11 +201,15 @@ function withoutComments(code: string): string {
     from = isLine ? end : end + 2;
   }
 }
-/** Whether the drawing's code asks for the brand: `brand.` or `brand` in code, not in its words. */
-export function usesBrand(source: string): boolean {
+/** The drawing's code, without what stands in its strings and comments. */
+export function codeAlone(source: string): string {
   let code = '', from = 0;
   for (const q of quotedIn(source)) { code += source.slice(from, q.start); from = q.end; }
-  code = withoutComments(code + source.slice(from));
+  return withoutComments(code + source.slice(from));
+}
+/** Whether the drawing's code asks for the brand: `brand.` or `brand` in code, not in its words. */
+export function usesBrand(source: string): boolean {
+  const code = codeAlone(source);
   return /(?<![\w$.])brand(?![\w$])/.test(code) && !/\b(?:const|let|var|function)\s+brand(?![\w$])/.test(code);
 }
 const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;

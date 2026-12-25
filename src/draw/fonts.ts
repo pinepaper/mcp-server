@@ -49,7 +49,7 @@ export async function fontsFor(source: string): Promise<FontBytes[]> {
   if (offline === '1' || offline.toLowerCase() === 'true') return [];
   const faces = Object.entries(DRAW_FONTS)
     // A helper's own default face is named by no drawing, so it comes whenever the helper is used.
-    .filter(([family]) => source.includes(family) || (family === 'Poppins' && /\bsay\(/.test(source)))
+    .filter(([family]) => source.includes(family) || (family === 'Poppins' && /\b(say|tracing|textOn)\(/.test(source)))
     .flatMap(([family, weights]) => weights.map((weight) => ({ family, weight })));
   const got = await Promise.all(faces.map(({ family, weight }) => {
     const key = `${family}/${weight}`;

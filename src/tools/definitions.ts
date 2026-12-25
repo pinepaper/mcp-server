@@ -8627,12 +8627,15 @@ The drawing (file, default scene.js in the export folder, or code) has constants
 
 The drawing is kept beside its film (output.mp4.draw.js). To change a film: from: "latest" (the newest one, or its name) alone shows its drawing, words and colours and films nothing; then from, output and change {"old words": "new", "#ff0000": "#00aa77", "lerp(80,120,u)": "lerp(80,300,u)"} film a new version, with no file to write. A film made in this session may keep its name, to fix it; one the person has should get a new one. If a newer version of the film exists, the first call says so and films nothing. A key is words or a colour in the drawing's strings, or a piece of its code exactly as it stands, found once; to add something, send the line before it, followed by the new code. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
+For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, chart, fit, along, textOn, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
+
 output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness. An error names the line and the moment it failed.`,
     inputSchema: {
       type: 'object',
       properties: {
         width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number', description: 'seconds' },
         fps: { type: 'integer', description: 'default 30' },
+        find: { type: 'string', description: 'words for a function a drawing can call; films nothing' },
         file: { type: 'string' }, code: { type: 'string', description: 'the drawing itself, instead of file' },
         output: { type: 'string' },
         from: { type: 'string', description: 'a film made before, to change, or "latest"' },
@@ -10409,9 +10412,12 @@ USE WHEN:
 - Navigating the type hierarchy (parent/child relationships)
 - Understanding how types relate to each other
 
-QUERIES (15):
+QUERIES (16):
 What was made before:
 - designs: films, pictures and saved projects made on this computer, newest first. search: words to find in their name, the words they show, their parts, fonts, brand or colours ("bakery", "green", "#2f855a"). Each gives its file, size, words, colours and fonts.
+
+For a drawing:
+- drawing_functions: what a pinepaper_draw drawing can call for things that are hard to get right (a maze, a word search, a walking person, a chart, words on a curve), each with how to call it. search: words for one. A film's record names those it uses, so designs finds "maze" too.
 
 Listing:
 - list_types: All item types (filter by category, includeAbstract)
@@ -10443,11 +10449,11 @@ Lookup:
             'list_types', 'list_edges', 'list_generators', 'list_effects',
             'list_patterns', 'list_math_functions',
             'type_hierarchy', 'type_children', 'type_properties', 'animatable_properties',
-            'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs',
+            'is_subtype', 'edge_info', 'node_type', 'edge_type', 'designs', 'drawing_functions',
           ],
           description: 'Query type',
         },
-        search: { type: 'string', description: 'Words to find — for designs' },
+        search: { type: 'string', description: 'Words to find — for designs and drawing_functions' },
         ppType: { type: 'string', description: 'pp: namespaced type (e.g. "pp:Circle") — for hierarchy/property queries' },
         itemType: { type: 'string', description: 'PinePaper item type string (e.g. "circle") — for node_type lookup' },
         relationName: { type: 'string', description: 'Relation name (e.g. "orbits") — for edge_type/edge_info lookup' },
