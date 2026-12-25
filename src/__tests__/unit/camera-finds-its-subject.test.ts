@@ -6,10 +6,11 @@
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { handleToolCall } from '../../tools/handlers.js';
+import { inPage } from '../helpers/in-page.js';
 
 type Page = Record<string, unknown>;
 type Shot = { subjects: unknown; framing: number };
-const run = (code: string, app: Page): Page => new Function('app', 'window', `return eval(${JSON.stringify(code)})`)(app, {}) as Page;
+const run = (code: string, app: Page): Page => inPage(code, { app, window: {} }) as Page;
 
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height, unite(o: { x: number; y: number; width: number; height: number }) {
   const l = Math.min(x, o.x), t = Math.min(y, o.y); return box(l, t, Math.max(x + width, o.x + o.width) - l, Math.max(y + height, o.y + o.height) - t);

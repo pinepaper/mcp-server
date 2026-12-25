@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator as gen } from '../../types/code-generator.js';
+import { inPage } from '../helpers/in-page.js';
 
 function plateApp() {
   const item = { data: { registryId: 'item_9' } as Record<string, unknown> };
@@ -18,8 +19,7 @@ describe('shader / field create', () => {
     const code = gen.generateCreateItem({ itemType: 'shader', position: { x: 10, y: 20 }, properties: { shader: 'water', width: 800, height: 400 } });
     const { app, item } = plateApp();
     // Same evaluation the browser controller uses: the snippet's completion value.
-    // eslint-disable-next-line no-eval
-    const r = (0, eval)(`(function(app){ return eval(${JSON.stringify(code)}); })`)(app);
+    const r = inPage(code, { app });
     expect(r.itemId).toBe('item_9');
     expect(item.data.renderAs).toBe('shader');
     expect((item.data.renderParams as Record<string, unknown>).shader).toBe('water');

@@ -26,6 +26,7 @@ import {
   QueryCapabilitiesInputSchema,
   PlayTimelineInputSchema,
 } from '../../types/schemas.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const G = new PinePaperCodeGenerator();
 
@@ -37,10 +38,7 @@ const actionsOf = (schema: unknown): string[] => {
 };
 
 /** Throws on a syntax error without running anything. */
-const parses = (code: string) => {
-   
-  new Function(`return (function(app, paper){ ${code} });`);
-};
+const parses = (code: string) => parsesAsPage(code);
 
 describe('emitted rigging code is valid JavaScript', () => {
   const actions = actionsOf(RiggingInputSchema);

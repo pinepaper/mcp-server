@@ -5,9 +5,10 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { inPage } from '../helpers/in-page.js';
 
 type Page = Record<string, unknown>;
-const run = (code: string, app: Page): Promise<Record<string, unknown>> => Promise.resolve(new Function('app', 'window', 'paper', `return eval(${JSON.stringify(code)})`)(app, {}, { Color: class { red = 0; green = 0; blue = 0; alpha = 0; constructor(c: string) { const n = parseInt(c.slice(1), 16); this.red = (n >> 16) / 255; this.green = ((n >> 8) & 255) / 255; this.blue = (n & 255) / 255; this.alpha = 1; } } }) as Record<string, unknown>);
+const run = (code: string, app: Page): Promise<Record<string, unknown>> => Promise.resolve(inPage(code, { app, window: {}, paper: { Color: class { red = 0; green = 0; blue = 0; alpha = 0; constructor(c: string) { const n = parseInt(c.slice(1), 16); this.red = (n >> 16) / 255; this.green = ((n >> 8) & 255) / 255; this.blue = (n & 255) / 255; this.alpha = 1; } } } }) as Record<string, unknown>);
 const registry = (...items: Array<{ id: string; name: string }>) => ({ getAll: () => items.map((i) => ({ id: i.id, item: { name: i.name } })), nextId: 1 });
 
 describe('a clear', () => {

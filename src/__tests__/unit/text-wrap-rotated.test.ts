@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator, emitTextWrap, emitTextFit } from '../../types/code-generator.js';
+import { inPage } from '../helpers/in-page.js';
 
 const gen = new PinePaperCodeGenerator();
 const SENT = 'PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS';
@@ -104,7 +105,7 @@ describe('modify_item content keeps a maxWidth wrap', () => {
     return { item, studio };
   };
   const modify = (props: Record<string, unknown>) => gen.generateModifyItem({ itemId: 'item_1', properties: props } as never);
-  const exec = (code: string, studio: unknown) => new Function('app', `return ${code.trim().startsWith('(') ? code : `(function(){${code}})()`}`)(studio);
+  const exec = (code: string, studio: unknown) => inPage(code, { app: studio });
   for (const deg of [0, 45]) {
     it(`rotation ${deg}: new words are wrapped to the recorded width, centre held`, () => {
       const { item, studio } = setup(deg);

@@ -5,9 +5,10 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { inPageBody, parsesAsPage } from '../helpers/in-page.js';
 
 const NASTY = "Bob's \"hat\" \\ </script>";
-const parses = (code: string) => { new Function('app', 'window', 'paper', `return (async () => { ${code} })`); };
+const parses = (code: string) => parsesAsPage(code, true);
 
 describe('a quoted id', () => {
   const calls: Array<[string, () => string]> = [
@@ -31,7 +32,7 @@ describe('a quoted id', () => {
     const app = { modifyItem: (id: string) => { seen.push(id); return true; }, getItemById: () => ({}), itemRegistry: { get: () => ({ item: { data: {} } }) }, historyManager: { saveState() {} } };
     const code = codeGenerator.generateModifyItem({ itemId: NASTY, properties: { x: 1 } } as never);
     const body = code.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-    await new Function('app', 'window', 'paper', `return (async () => { ${body} })`)(app, {}, {})();
+    await inPageBody(body, { app, window: {}, paper: {} });
     expect(seen[0]).toBe(NASTY);
   });
 });

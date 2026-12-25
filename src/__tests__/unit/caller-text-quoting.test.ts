@@ -8,11 +8,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { codeGenerator } from '../../types/code-generator.js';
 import { jsLiteral } from '../../utils/js-literal.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const HOSTILE = "a'b\"c\n// x');alert(1)// <\/script>";
 
 function parses(code: string) {
-  expect(() => new Function(`return (async () => {\n${code}\n})`)).not.toThrow();
+  expect(() => parsesAsPage(code, true)).not.toThrow();
 }
 
 describe('caller text is a literal in generated code', () => {

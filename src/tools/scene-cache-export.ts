@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import type { CallToolResult } from '../mcp/index.js';
 import { hasFfmpeg, ffmpegUnavailableWhy, segmentStreams, concatSegments, muxAudio, muxSilence } from './export-file-receipt.js';
 import { exportFileLink } from '../utils/export-dir.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 interface ChainEntry { sceneId: string; duration: number; transition: string | null; cutSound: boolean }
 interface ChainInfo { ok: boolean; reason?: string; chain?: ChainEntry[]; entries?: unknown[]; loop?: boolean; ranges?: boolean; programAudio?: boolean; current?: string | null; scenes?: string; buildId?: string | null }
@@ -61,7 +62,7 @@ const LOAD_ALONE = (sceneId: string) => `(async function () {
   const sm = app.sceneManager;
   if (window.__ppSceneCacheChain === undefined) window.__ppSceneCacheChain = sm.sceneChain;
   sm.sceneChain = [];
-  const ok = await sm.loadSceneForRender(${JSON.stringify(sceneId)});
+  const ok = await sm.loadSceneForRender(${jsLiteral(sceneId)});
   return { success: ok !== false };
 })();`;
 
@@ -69,7 +70,7 @@ const LOAD_ALONE = (sceneId: string) => `(async function () {
 const RESTORE = (current: string | null) => `(async function () {
   const sm = app.sceneManager;
   if (window.__ppSceneCacheChain !== undefined) { sm.sceneChain = window.__ppSceneCacheChain; delete window.__ppSceneCacheChain; }
-  ${current ? `try { await sm.loadSceneForRender(${JSON.stringify(current)}); } catch (e) { /* the chain is back; the scene shown is the last rendered */ }` : ''}
+  ${current ? `try { await sm.loadSceneForRender(${jsLiteral(current)}); } catch (e) { /* the chain is back; the scene shown is the last rendered */ }` : ''}
   return { success: true };
 })();`;
 

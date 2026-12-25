@@ -14,6 +14,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const emit = (url: string): string => codeGenerator.generateImportImage({ url } as never);
 
@@ -44,7 +45,7 @@ describe('a big image does not bloat the generated code', () => {
 
   it('emits valid JavaScript either way', () => {
     for (const u of ['__ppStage:k', 'https://cdn.example/a.png']) {
-      expect(() => new Function(`return (function(app, paper, window){ ${emit(u)} });`), u).not.toThrow();
+      expect(() => parsesAsPage(emit(u)), u).not.toThrow();
     }
   });
 });

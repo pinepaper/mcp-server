@@ -40,6 +40,7 @@
  */
 import { resolveCharacter, type CharacterArgs } from '../../character/resolve.js';
 import { pathBBox, shiftPath } from '../../character/path-bbox.js';
+import { jsLiteral } from '../../utils/js-literal.js';
 
 export interface CharacterOp { tool: string; args: Record<string, unknown> }
 
@@ -270,7 +271,7 @@ export function generateCharacterCode(
       const partId = String((op.args.properties as Record<string, unknown>)?.id ?? '');
       const body = gen.generateCreateItem(parse.createItem(op.args));
       // `itemId` is declared by the generated code inside this same block.
-      const bind = partId ? `\n__ppChar[${JSON.stringify(partId)}] = itemId;` : '';
+      const bind = partId ? `\n__ppChar[${jsLiteral(partId)}] = itemId;` : '';
       out.push(`{\n${body}${bind}\n}`);
     } else if (op.tool === 'pinepaper_keyframe_animate') {
       const partId = String(op.args.itemId ?? '');
@@ -283,8 +284,8 @@ export function generateCharacterCode(
       const token = `__PP_REF_${partId}__`;
       const body = gen
         .generateKeyframeAnimate(parse.keyframeAnimate({ ...op.args, itemId: token }))
-        .split(JSON.stringify(token)).join(`__ppChar[${JSON.stringify(partId)}]`)
-        .split(`'${token}'`).join(`__ppChar[${JSON.stringify(partId)}]`);
+        .split(jsLiteral(token)).join(`__ppChar[${jsLiteral(partId)}]`)
+        .split(`'${token}'`).join(`__ppChar[${jsLiteral(partId)}]`);
       out.push(`{\n${body}\n}`);
     }
   }
@@ -311,8 +312,8 @@ export function generateCharacterCode(
           'if (app.addRelation) {',
           ...bindings.map(
             (b) =>
-              `  app.addRelation(__ppChar[${JSON.stringify(b.part)}], __ppChar[${JSON.stringify(plan.root)}],` +
-              ` 'part_of_figure', { role: ${JSON.stringify(b.role)}, concept: ${JSON.stringify(plan.concept)} });`,
+              `  app.addRelation(__ppChar[${jsLiteral(b.part)}], __ppChar[${jsLiteral(plan.root)}],` +
+              ` 'part_of_figure', { role: ${jsLiteral(b.role)}, concept: ${jsLiteral(plan.concept)} });`,
           ),
           '}',
         ].join('\n'),
@@ -322,6 +323,6 @@ export function generateCharacterCode(
 
   out.push('app.historyManager?.endBatch?.(true);');
   out.push(`// ${plan.parts.length} parts, ${plan.tracks} keyframe tracks`);
-  out.push(`return ${JSON.stringify({ parts: plan.parts, tracks: plan.tracks, notes: plan.notes })};`);
+  out.push(`return ${jsLiteral({ parts: plan.parts, tracks: plan.tracks, notes: plan.notes })};`);
   return out.join('\n\n');
 }

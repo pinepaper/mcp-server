@@ -14,7 +14,8 @@ describe('hidden tools', () => {
     const code = gen.generateRegisterItem({ itemJson: ['Path', {}], itemType: 'circle' });
     expect(code).toContain('app.itemRegistry.register(item, "circle"');
     expect(code).not.toMatch(/^\s*app\.itemRegistry\.set\(/m);
-    expect(code).not.toMatch(/textItemGroup\.addChild/);
+    // Pictures, films and saved files are made from this layer: beside it the item was listed and never seen.
+    expect(code).toContain('app.textItemGroup.addChild(item)');
     expect(code).toContain('!(item instanceof paper.Item)');
   });
 

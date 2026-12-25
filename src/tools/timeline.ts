@@ -29,6 +29,7 @@
  */
 
 import { ENGINE_EASING_NAMES } from './engine-lists.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types
@@ -952,7 +953,7 @@ export function compileBatchTimelines(operations: ReadonlyArray<Record<string, u
  * `refExpr` turns a "$N" target into the batch's runtime reference.
  */
 export function emitTimelineOpBody(plan: TimelinePlan, refExpr: (target: string) => string): string {
-  const J = (v: unknown) => JSON.stringify(v);
+  const J = (v: unknown) => jsLiteral(v);
   const tracks = plan.tracks.map((t) => `
   {
     const __tr = ${refExpr(t.target)};

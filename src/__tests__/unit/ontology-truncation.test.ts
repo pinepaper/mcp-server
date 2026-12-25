@@ -17,6 +17,7 @@ import { describe, it, expect } from 'bun:test';
 import { PinePaperCodeGenerator } from '../../types/code-generator.js';
 import { GetCanvasOntologyInputSchema } from '../../types/schemas.js';
 import { maxOf } from '../zod-walk';
+import { inPage } from '../helpers/in-page.js';
 
 const gen = new PinePaperCodeGenerator();
 
@@ -32,7 +33,7 @@ const gen = new PinePaperCodeGenerator();
  */
 function run(code: string, ctx: Record<string, unknown>): any {
   const app = { exportCanvasOntology: () => ctx };
-  const out = new Function('app', 'return eval(' + JSON.stringify(code) + ');')(app);
+  const out = inPage(code, { app });
   if (out === undefined) throw new Error('emitted code returned nothing — the harness is broken, not the code');
   return out;
 }

@@ -17,6 +17,7 @@ import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { SoundInputSchema } from '../../types/schemas.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { parsesAsPage } from '../helpers/in-page.js';
 
 const gen = (input: Record<string, unknown>) =>
   codeGenerator.generateSound(SoundInputSchema.parse(input));
@@ -206,6 +207,6 @@ describe('sequence places a whole bed in one call', () => {
 
   it('emits valid JavaScript', () => {
     const code = seq([{ t: 0, preset: 'kick' }, { t: 1, spec: { partials: [{ h: 2, amp: 0.5 }] } }]);
-    expect(() => new Function(`return (function(app){ ${code} });`)).not.toThrow();
+    expect(() => parsesAsPage(code)).not.toThrow();
   });
 });

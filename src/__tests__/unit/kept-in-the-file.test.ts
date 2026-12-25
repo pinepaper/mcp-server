@@ -6,9 +6,10 @@ import { describe, it, expect } from 'bun:test';
 import { codeGenerator } from '../../types/code-generator.js';
 import { isKept, keptNote, madeBy, makeKeptAgain, rememberCallJs } from '../../tools/kept.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { inPage } from '../helpers/in-page.js';
 
 type Page = Record<string, any>;
-const js = (code: string, app: Page, window: Page): any => new Function('app', 'window', `return eval(${JSON.stringify(code)})`)(app, window);
+const js = (code: string, app: Page, window: Page): any => inPage(code, { app, window });
 const ok = (result: Page) => ({ content: [{ type: 'text' as const, text: JSON.stringify({ success: true, result }) }] });
 const no = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ success: false, error: { message } }) }] });
 

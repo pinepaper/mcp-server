@@ -2271,7 +2271,7 @@ export async function studioJobGate(
   if (mode === 'code' || !options.executeInBrowser || options.deferred) return {};
   const controller = options.browserController || getBrowserController();
   if (!controller.connected) { try { await controller.connect(); } catch { return {}; } }
-  const args = JSON.stringify({ ...(input.name ? { name: input.name } : {}), clearCanvas: input.clearCanvas !== false });
+  const args = jsLiteral({ ...(input.name ? { name: input.name } : {}), clearCanvas: input.clearCanvas !== false });
   const START = `(async function () {
   const A = typeof window !== 'undefined' ? window.PinePaperAgent : null;
   if (!A || !A.startJob) return { legacy: true };
@@ -7384,7 +7384,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     var ee = window.app && window.app.exportEngine;
                     var ve = ee && ee.videoExporter;
                     if (!ve || typeof ve.export10BitYuv !== 'function') throw new Error('export10BitYuv unavailable');
-                    return await ve.export10BitYuv(${JSON.stringify({
+                    return await ve.export10BitYuv(${jsLiteral({
                       ...(input.fps !== undefined ? { fps: input.fps } : {}),
                       ...(input.duration !== undefined ? { duration: input.duration } : {}),
                       raw10BitWindowHook: hookName,

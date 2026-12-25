@@ -6,6 +6,7 @@ import { handleToolCall } from '../../tools/handlers.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { AgentExportInputSchema } from '../../types/schemas.js';
 import { jsLiteral } from '../../utils/js-literal.js';
+import { inPage } from '../helpers/in-page.js';
 
 const origFontDir = process.env.PINEPAPER_FONT_DIR;
 const dirs: string[] = [];
@@ -76,7 +77,7 @@ describe('SVG options on a studio that predates them (the generated code is run)
   const oldStudio = () => ({ exportAnimatedSVG: () => '<svg><animate/><text>hi</text></svg>' });
   // The generated code is an async function since the studio's SVG document export became async: its value is awaited,
   // as the page-side runner awaits it.
-  const run = async (code: string, app: unknown) => (await new Function('app', `return eval(${jsLiteral(code)});`)(app)) as Record<string, unknown>;
+  const run = async (code: string, app: unknown) => (await inPage(code, { app })) as Record<string, unknown>;
 
   it('pinepaper_export_svg names the options it could not apply', async () => {
     const r = await run(codeGenerator.generateExportSVG({ mode: 'static', textToPath: true }), oldStudio());

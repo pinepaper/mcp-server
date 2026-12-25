@@ -17,6 +17,7 @@ import type { CallToolResult } from '../../mcp/index.js';
 import { errorResult, executeOrGenerate, type HandlerOptions } from '../handlers.js';
 import { ErrorCodes } from '../../types/schemas.js';
 import { cameraFocusJs, missingEasingsJs } from '../../types/code-generator.js';
+import { jsLiteral } from '../../utils/js-literal.js';
 
 export type CameraHandler = (
   args: Record<string, unknown>,
@@ -175,9 +176,9 @@ export const cameraHandlers: Record<string, CameraHandler> = {
       const ko = k as Record<string, unknown>;
       return ko.easing !== undefined ? { ...k, easing: normEase(ko.easing) as typeof k.easing } : k;
     });
-    const keyframesStr = JSON.stringify(normKeyframes);
+    const keyframesStr = jsLiteral(normKeyframes);
     const relParams: Record<string, unknown> = { keyframes: JSON.parse(keyframesStr), duration, loop, delay, fov };
-    const relParamsStr = JSON.stringify(relParams);
+    const relParamsStr = jsLiteral(relParams);
     // pitch / yaw: FxTool f116b6ad renders them (a per-frame projection, into
     // MP4 / WebM / GIF and capture_frames) and exposes
     // relationRegistry.cameraTilt; production b3591f71 accepts them and draws
@@ -199,7 +200,7 @@ ${missingEasingsJs(normKeyframes)}
   if (focus.missing.length) return { success: false, error: 'the camera has nothing to look at: ' + focus.missing.join('; ') + '. pinepaper_get_items lists ids and names.' };
   const r = app.camera && app.camera.animate ? app.camera.animate(focus.keys, ${duration}, ${loop}, ${delay}, { fov: ${fov} }) : app.addRelation('camera', 'camera', 'camera_animates', Object.assign(${relParamsStr}, { keyframes: focus.keys }));
   return Object.assign({ success: r !== false, keyframes: ${keyframes.length}, tiltRenders: tiltRenders },
-    ${lastEaseWarning ? `{ warnings: [${JSON.stringify(lastEaseWarning)}] }` : '{}'},
+    ${lastEaseWarning ? `{ warnings: [${jsLiteral(lastEaseWarning)}] }` : '{}'},
     ${tilted} && !tiltRenders ? { note: 'pitch / yaw have NO visible effect on this studio. zoom and focus work. For a tilted object use a world3d scene, or a studio build that renders camera tilt.' } : {});
 })();`;
     return executeOrGenerate(code, `Animates camera with ${keyframes.length} keyframes over ${duration}s`, options, 'pinepaper_camera_animate');

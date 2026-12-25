@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { generateDeps } from '../../tools/handlers/generate.js';
 import { handleToolCall } from '../../tools/handlers.js';
+import { inPageBody } from '../helpers/in-page.js';
 
 const saved = { ...generateDeps };
 const env = { key: process.env.PINEPAPER_API_KEY, url: process.env.PINEPAPER_CLOUD_URL };
@@ -223,7 +224,7 @@ describe('text layer layout in the page', () => {
     const app = { getItemById: (id: string) => (id === 'plate_1' ? plate : null), getCanvasSize: () => ({ width: W, height: H }), create: (_t: string, p: Record<string, any>) => mk(p) };
     const code = emitTextLayersPlacement([{ content: 'SUMMER SALE', role: 'headline' }, { content: 'Ends Sunday', role: 'caption' }], 'plate_1');
     const paper = { Rectangle: class { constructor(public left: number, public top: number, public width: number, public height: number) {} } };
-    const r = await new Function('app', 'window', 'document', 'paper', `return (async function() {${code}})()`)(app, {}, undefined, paper);
+    const r = await inPageBody(code, { app, window: {}, document: undefined, paper });
     const [cap, head] = [r.textItems.find((t: any) => t.role === 'caption'), r.textItems.find((t: any) => t.role === 'headline')];
     const headItem = made.find((m) => m.content === 'SUMMER SALE')!, capItem = made.find((m) => m.content === 'Ends Sunday')!;
     expect(headItem).toMatchObject({ x: 54, y: 68, anchor: 'top-left', fontFamily: 'Anton', color: '#ffffff' });   // 5% of 1080 / 1350

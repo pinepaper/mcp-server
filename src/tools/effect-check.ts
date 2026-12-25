@@ -15,6 +15,7 @@
  * was the engine's full snapshot until the first live sweep: that carries the
  * playhead and live transforms, so during playback every no-op looked changed.
  */
+import { jsLiteral } from '../utils/js-literal.js';
 
 /** In-page fingerprint, shared by both probes. */
 const FINGERPRINT_JS = `function __ppFingerprint() {
@@ -162,7 +163,7 @@ export function effectAfterJs(ids: string[]): string {
     }
   } catch (e) { /* the change stands without a step of its own */ }
   window.__ppHistoryBefore = null;
-  const ids = ${JSON.stringify(ids)};
+  const ids = ${jsLiteral(ids)};
   const missing = ids.filter(function (id) {
     try {
       if (app.getItemById && app.getItemById(id)) return false;

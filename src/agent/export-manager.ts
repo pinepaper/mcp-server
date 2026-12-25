@@ -13,6 +13,7 @@ import {
   ContentAnalysis,
   ExportRecommendation,
 } from './types.js';
+import { jsLiteral } from '../utils/js-literal.js';
 
 // =============================================================================
 // EXPORT MANAGER CLASS
@@ -488,7 +489,7 @@ app.setCanvasSize({
   width: ${preset.dimensions.width},
   height: ${preset.dimensions.height}
 });
-({ success: true, platform: '${platform}', dimensions: ${JSON.stringify(preset.dimensions)} });
+({ success: true, platform: '${platform}', dimensions: ${jsLiteral(preset.dimensions)} });
     `.trim();
   }
 }
