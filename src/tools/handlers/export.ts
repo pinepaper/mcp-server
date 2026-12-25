@@ -11,7 +11,7 @@ import { readFile, writeFile, mkdir, stat } from '../../utils/fs.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confineAssetPath } from '../../utils/asset-paths.js';
-import { executeOrGenerate, recordOpenScene, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
+import { executeOrGenerate, keptAgain, recordOpenScene, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
 import { exportFileLink } from '../../utils/export-dir.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ExportSvgInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
@@ -22,6 +22,7 @@ import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH } from '../../u
 import { resolveSceneDir, scenePathForReply, saveSceneToStore, loadSceneFromStore, listSceneProjects, checkProjectDocument, sanitizeProjectId, sceneDirConfigured, MAX_PROJECT_BYTES } from '../../utils/scene-store.js';
 import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 import { OPEN_SCENE_CODE } from '../../draw/open-scene.js';
+import { keptNote } from '../kept.js';
 
 /**
  * The words a refused save by projectId says, by why the person was not able to allow the default folder. Nothing
@@ -63,15 +64,21 @@ export async function restoreStoredProject(
   }
   const res = await ctl.executeCode(codeGenerator.generateLoadProject(true), false, { stage: { projectDoc: loaded.json } });
   const page = (res.result ?? null) as { success?: boolean; error?: string } | null;
-  if (res.success && page && page.success !== false) return { restored: true, note: `restored project "${projectId}"` };
+  if (res.success && page && page.success !== false) {
+    const again = await keptAgain(loaded.json, optionsFor(ctl));
+    return { restored: true, note: `restored project "${projectId}"${again.warnings.length ? `, except: ${again.warnings.join('; ')}` : ''}` };
+  }
   // The studio's own words, cut as render_batch cuts a row's error: the page's text is not the server's to pass on whole.
   const said = String((page && page.error) || res.error || 'the studio did not load it');
   const cut = said.length > 600 ? `${said.slice(0, 600)}... (cut: ${said.length} characters)` : said;
   return { restored: false, note: `failed to restore project "${projectId}": ${cut}` };
 }
 
+/** The options a tool runs with on a page that is reached through its controller alone. */
+const optionsFor = (ctl: Pick<PinePaperBrowserController, 'executeCode'>): HandlerOptions => ({ browserController: ctl as PinePaperBrowserController, executeInBrowser: true, executionMode: 'puppeteer' });
+
 /** What is on the page, held while its browser closes or goes elsewhere. `json` is null when the studio could not write it down. */
-export interface HeldScene { items: number; json: string | null; lost: number }
+export interface HeldScene { items: number; json: string | null; lost: string[] }
 
 /**
  * A page that closes takes everything on it along. Connecting again another way opened an empty studio and said "Connected", and a
@@ -82,9 +89,9 @@ export async function holdOpenScene(ctl: Pick<PinePaperBrowserController, 'execu
   const scene = (looked?.success ? looked.result : null) as { open?: boolean; items?: number } | null;
   if (!scene?.open) return null;
   const run = await ctl.executeCode(codeGenerator.generateCaptureProject(), false, { governorTimeoutMs: 120_000 }).catch(() => null);
-  const doc = (run?.success ? run.result : null) as { success?: boolean; json?: string; unserialized?: unknown[] } | null;
+  const doc = (run?.success ? run.result : null) as { success?: boolean; json?: string; unserialized?: unknown[]; lost?: unknown[] } | null;
   const ok = doc?.success === true && typeof doc.json === 'string' && doc.json.length > 0;
-  return { items: Number(scene.items) || 0, json: ok ? doc!.json! : null, lost: Array.isArray(doc?.unserialized) ? doc!.unserialized!.length : 0 };
+  return { items: Number(scene.items) || 0, json: ok ? doc!.json! : null, lost: [...(doc?.unserialized?.length ? ['drawing code that no file can hold'] : []), ...(doc?.lost ?? []).map(String)] };
 }
 
 /** The held scene as a file in the export folder, and the words that say so. */
@@ -94,7 +101,7 @@ export async function keepHeldScene(held: HeldScene): Promise<string> {
   const path = join(getExportDir(), `scene-before-closing-${Date.now()}.json`);
   const wrote = await mkdir(getExportDir(), { recursive: true }).then(() => writeFile(path, held.json!, 'utf-8')).then(() => true, () => false);
   return wrote
-    ? ` The page had ${what} on it, kept in ${path}: pinepaper_import_scene { path: ${JSON.stringify(path)} } opens it again.${held.lost ? ' Drawing code that no file can hold is not in it.' : ''}`
+    ? ` The page had ${what} on it, kept in ${path}: pinepaper_import_scene { path: ${JSON.stringify(path)} } opens it again.${held.lost.length ? ` Not in it: ${held.lost.join('; ')}.` : ''}`
     : ` The page had ${what} on it, which could not be saved and ${held.items === 1 ? 'is' : 'are'} gone.`;
 }
 
@@ -102,7 +109,9 @@ export async function keepHeldScene(held: HeldScene): Promise<string> {
 export async function putHeldSceneBack(ctl: Pick<PinePaperBrowserController, 'executeCode'>, held: HeldScene): Promise<boolean> {
   if (held.json === null) return false;
   const r = await ctl.executeCode(codeGenerator.generateLoadProject(false), false, { stage: { projectDoc: held.json } }).catch(() => null);
-  return !!r?.success && (r.result as { success?: boolean } | undefined)?.success !== false;
+  const ok = !!r?.success && (r.result as { success?: boolean } | undefined)?.success !== false;
+  if (ok) await keptAgain(held.json, optionsFor(ctl)).catch(() => undefined);
+  return ok;
 }
 
 export type ExportHandler = (
@@ -181,7 +190,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
       try { await controller.connect(); } catch { return executeOrGenerate(code, 'Capture a project document', options, 'pinepaper_export_scene'); }
     }
     const run = await controller.executeCode(code, false, { governorTimeoutMs: 120_000 });
-    const v = (run.result ?? {}) as { success?: boolean; error?: string; json?: string; counts?: Record<string, unknown>; unserialized?: Array<{ kind?: string; id?: string }> };
+    const v = (run.result ?? {}) as { success?: boolean; error?: string; json?: string; counts?: Record<string, unknown>; unserialized?: Array<{ kind?: string; id?: string }>; saved?: string[]; lost?: string[] };
     if (!run.success || v.success === false || typeof v.json !== 'string' || v.json.length === 0) {
       const why = run.error || v.error || (typeof v.json === 'string' ? 'the studio returned an empty project document' : 'the project document could not be captured');
       return errorResult(ErrorCodes.EXECUTION_ERROR, `export failed at the export step: ${why}`, { code, step: 'export', path: null, reason: why }, { toolName: 'pinepaper_export_scene' });
@@ -201,10 +210,11 @@ export const exportHandlers: Record<string, ExportHandler> = {
       }
     } catch { /* the scene saves without them; nothing to report beyond the absence */ }
     const lost = Array.isArray(v.unserialized) ? v.unserialized : [];
-    const customWarning = lost.length ? {
+    const beside = keptNote(v.saved ?? [], v.lost ?? []);
+    const customWarning = { ...beside, ...(lost.length ? {
       unserialized: lost,
-      warning: `${lost.length} piece(s) of per-frame drawing will NOT be in the file: ${lost.map((u) => `${u.kind ?? 'callback'} ${u.id ?? ''}`.trim()).join(', ')}. They are JavaScript functions, which a document cannot carry. Re-create them as pinepaper_render_hook (saved as source) or pinepaper_emitter (saved as data) to keep them.`,
-    } : {};
+      warning: `${beside.warning ? `${beside.warning} ` : ''}${lost.length} piece(s) of per-frame drawing will NOT be in the file: ${lost.map((u) => `${u.kind ?? 'callback'} ${u.id ?? ''}`.trim()).join(', ')}. They are JavaScript functions, which a document cannot carry. Re-create them as pinepaper_render_hook (saved as source) or pinepaper_emitter (saved as data) to keep them.`,
+    } : {}) };
 
     if (input.projectId) {
       const stored = await saveSceneToStore(input.projectId, v.json, {
@@ -334,6 +344,16 @@ export const exportHandlers: Record<string, ExportHandler> = {
         note = ` — this file carries custom relation definitions (${names}) that were NOT registered: their compute and apply code runs in the studio, so they load only with registerCustomRelations: true (on a server started with ${CAPABILITY_SWITCH.code}=1). Relations of those types in the scene do nothing until they are registered.`;
       }
     }
-    return executeOrGenerate(code, `Load project document ${path}${note}`, options, 'pinepaper_import_scene', { projectDoc: text });
+    const opened = await executeOrGenerate(code, `Load project document ${path}${note}`, options, 'pinepaper_import_scene', { projectDoc: text });
+    if (opened.isError || (options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser) return opened;
+    const again = await keptAgain(text, options);
+    if (!again.madeAgain && !again.warnings.length) return opened;
+    const first = opened.content?.[0];
+    if (first?.type !== 'text') return opened;
+    try {
+      const o = JSON.parse(first.text) as { result?: { warnings?: unknown[] } & Record<string, unknown> };
+      o.result = { ...o.result, ...(again.madeAgain ? { madeAgain: again.madeAgain } : {}), warnings: [...(o.result?.warnings ?? []), ...again.warnings] };
+      return { ...opened, content: [{ type: 'text' as const, text: JSON.stringify(o, null, 2) }, ...opened.content!.slice(1)] };
+    } catch { return opened; }
   },
 };
