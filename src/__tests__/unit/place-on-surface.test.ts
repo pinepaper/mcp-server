@@ -18,7 +18,7 @@ describe('place_on_surface', () => {
 
   it('passes every option by name and awaits the engine', () => {
     const code = gen.generatePlaceOnSurface(PlaceOnSurfaceInputSchema.parse({ photoId: 'item_1', sourceId: 'item_2', glare: 0.2, slot: 'tv', hideSource: false }));
-    expect(code).toContain('await app.placeOnSurface("item_1", "item_2", {"glare":0.2,"slot":"tv","hideSource":false})');
+    expect(code).toContain('await app.placeOnSurface("item_1", "item_2", {"glare":0.2,"spill":0.1,"slot":"tv","hideSource":false})');
     expect(code).not.toContain('r.item');
   });
 });

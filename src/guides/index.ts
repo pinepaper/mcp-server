@@ -219,7 +219,7 @@ ${load('effects', 'filters')}
 
 ${show(EFFECT)}
 
-\`size\` multiplies the item's own size. It is not pixels: 1.15 to 1.6 suits a glow, and 30 covers the page. Others: \`sparkle\`, \`confetti\`, \`fire\`, \`smoke\`, \`rain\`, \`snow\`, \`trail\`, \`shockwave\`.
+The \`size\` of a glow is how many times its own width it swells to: 1.15 to 1.6 suits it, and 30 covers the page. Of most others it is the size of a particle in pixels. The same effect again replaces the first. Others: \`sparkle\`, \`confetti\`, \`fire\`, \`smoke\`, \`rain\`, \`snow\`, \`trail\`, \`shockwave\`.
 
 Particles that must be the same on every frame and every export (confetti at two seconds, a trail behind a car): \`pinepaper_emitter\`.
 

@@ -109,6 +109,8 @@ const ANIM_REL = 'js/core/AnimationDriver.js';
 const WIGGLE_REL = 'js/relations/wiggle-properties.js';
 const PINEPAPER_REL = 'js/PinePaper.js';
 const AURA_REL = 'js/ItemAuraSystem.js';
+const EFFECT_REL = 'js/EffectSystem.js';
+const EMITTER_REL = 'js/core/ParticleEmitter.js';
 const GENERATORS_REL = 'js/GeneratorRegistry.js';
 const SOUNDS_REL = 'js/audio/SoundPresets.js';
 const PRESETS_REL = 'js/canvasPresets.js';
@@ -141,6 +143,38 @@ function effectTypes(relSrc, auraSrc) {
   const auras = [...reg.matchAll(/^  ([a-z_]+):\s*\{/gm)].map((m) => m[1]);
   if (particles.length < 10 || auras.length < 4) throw new Error(`sync-engine-lists: effect lists look wrong (${particles.length} particle, ${auras.length} aura)`);
   return { particles, auras };
+}
+
+/**
+ * THE SETTINGS OF EACH EFFECT: every config.X its class reads, and for a shader aura the keys of its defaultParams and every
+ * params.X the aura system reads. The rules in RelationRegistry.js declare others (a color for confetti, which reads colors), and an
+ * unknown key is taken without a word.
+ */
+function effectParamKeys(effectSrc, auraSrc, effects) {
+  const parts = effectSrc.split(/^(?:export )?class (\w+)/m), reads = new Map();
+  for (let i = 1; i < parts.length; i += 2) reads.set(parts[i], [...new Set([...parts[i + 1].matchAll(/\bconfig\??\.([a-zA-Z]\w*)/g)].map((m) => m[1]))]);
+  const every = reads.get('Effect') || [];
+  const out = effects.particles.map((name) => {
+    const cls = new RegExp(`case '${name}':\\s*effect = new (\\w+)\\(`).exec(effectSrc);
+    const own = cls && reads.get(cls[1]);
+    if (!own || !own.length) throw new Error(`sync-engine-lists: no settings read for the effect ${name}`);
+    return [name, [...own, ...every].sort()];
+  });
+  const shared = [...auraSrc.matchAll(/\bparams\??\.([a-zA-Z]\w*)/g)].map((m) => m[1]);
+  for (const name of effects.auras) {
+    const def = blockAfter(auraSrc.slice(auraSrc.search(new RegExp(`^  ${name}: \\{`, 'm'))), /defaultParams: /);
+    if (!def) throw new Error(`sync-engine-lists: no defaultParams for the aura ${name}`);
+    out.push([name, [...new Set([...def.slice(def.indexOf('{') + 1).matchAll(/(?:^|,)\s*([a-zA-Z]\w*):/gm)].map((m) => m[1]).concat(shared))].sort()]);
+  }
+  return out;
+}
+
+/** What an emitter's spec is read for: PARTICLE_KEYS and every s.X of normalizeEmitterSpec. The studio names an unread key in a burst, not in the spec. */
+function emitterKeys(src) {
+  const look = /const PARTICLE_KEYS = \[([^\]]*)\]/.exec(src), read = blockAfter(src, /export function normalizeEmitterSpec\(/);
+  const keys = look && read ? [...new Set([...look[1].matchAll(/'(\w+)'/g), ...read.matchAll(/\bs\.([a-zA-Z]\w*)/g)].map((m) => m[1]))].sort() : [];
+  if (keys.length < 30) throw new Error(`sync-engine-lists: only ${keys.length} emitter keys read from ${EMITTER_REL}`);
+  return keys;
 }
 
 /**
@@ -591,6 +625,12 @@ async function generate() {
   const auraSrc = readCommitted(AURA_REL);
   if (!auraSrc) throw new Error(`sync-engine-lists: cannot read ${AURA_REL}`);
   const effects = effectTypes(relSrc, auraSrc);
+  const effectSrc = readCommitted(EFFECT_REL);
+  if (!effectSrc) throw new Error(`sync-engine-lists: cannot read ${EFFECT_REL}`);
+  const effectKeys = effectParamKeys(effectSrc, auraSrc, effects);
+  const emitterSrc = readCommitted(EMITTER_REL);
+  if (!emitterSrc) throw new Error(`sync-engine-lists: cannot read ${EMITTER_REL}`);
+  const emitter = emitterKeys(emitterSrc);
   const genSrc = readCommitted(GENERATORS_REL);
   if (!genSrc) throw new Error(`sync-engine-lists: cannot read ${GENERATORS_REL}`);
   const generators = generatorNames(genSrc);
@@ -622,6 +662,8 @@ async function generate() {
  *   ${ANIM_REL}  sha256: ${digest(animSrc)}
  *   ${PINEPAPER_REL}  sha256: ${digest(ppSrc)}
  *   ${AURA_REL}  sha256: ${digest(auraSrc)}
+ *   ${EFFECT_REL}  sha256: ${digest(effectSrc)}
+ *   ${EMITTER_REL}  sha256: ${digest(emitterSrc)}
  *   ${GENERATORS_REL}  sha256: ${digest(genSrc)}
  *   ${SOUNDS_REL}  sha256: ${digest(soundSrc)}
  *   ${PRESETS_REL} + ${COLLAGE_REL} + ${THREAD_REL} + js/shapes/*  sha256: ${designDigest}
@@ -675,6 +717,16 @@ ${list([...effects.particles, ...effects.auras])}
 /** The shader auras alone. */
 export const ENGINE_AURA_TYPES = [
 ${list(effects.auras)}
+] as const;
+
+/** What each effect reads (EffectSystem.js, ItemAuraSystem.js). A key outside its list does nothing. */
+export const EFFECT_PARAM_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+${effectKeys.map(([n, k]) => `  ${n}: [${k.map((x) => `'${x}'`).join(', ')}],`).join('\n')}
+});
+
+/** ${emitter.length} keys an emitter's spec is read for (ParticleEmitter.js normalizeEmitterSpec). */
+export const EMITTER_SPEC_KEYS = [
+${list(emitter)}
 ] as const;
 
 /** ${easings.length} names: EASING_NAMES, the keys of the engine's easing table. Keyframes, masks, relations and the camera all resolve through it. */
