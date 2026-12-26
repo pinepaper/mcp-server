@@ -2490,15 +2490,17 @@ export const LOAD_FACES_JS: string = `async function(texts) {
     if (!faces.has(key)) faces.set(key, { family: family, css: css, full: String(it.fontFamily), text: '', items: [] });
     const f = faces.get(key); f.items.push(it); if (f.text.length < 400) f.text += String(it.content || '');
   });
-  const load = function(f) { return D.fonts.load(f.css + ' 16px ' + JSON.stringify(f.family), f.text || undefined).catch(() => []); };
+  // One limit for all of it: on a slow connection each face waited for its own, one after another, until opening the scene failed.
+  const late = new Promise(function(res) { setTimeout(res, 5000); }), soon = function(p) { return Promise.race([p, late]); };
+  const load = function(f) { return soon(D.fonts.load(f.css + ' 16px ' + JSON.stringify(f.family), f.text || undefined).catch(() => [])); };
   const there = function(f) { const v = typeof app.checkFont === 'function' ? app.checkFont(f.full) : null; return !(v && v.available === false); };
-  const sheet = function(href) { return new Promise(function(res) {
-    const l = D.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = () => res(true); l.onerror = () => { l.remove(); res(false); }; setTimeout(() => res(false), 5000); D.head.appendChild(l);
-  }); };
-  let sheets = false;
-  for (const f of faces.values()) {
+  const sheet = function(href) { return soon(new Promise(function(res) {
+    const l = D.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = () => res(true); l.onerror = () => { l.remove(); res(false); }; D.head.appendChild(l);
+  })); };
+  let sheets = null;
+  await Promise.all(Array.from(faces.values()).map(async function(f) {
     await load(f);
-    if (!there(f)) { if (!sheets && typeof app.ensureFontsLoaded === 'function') { sheets = true; try { await app.ensureFontsLoaded('all'); } catch (_) { /* asked again below */ } } await load(f); }
+    if (!there(f)) { if (typeof app.ensureFontsLoaded === 'function') { sheets = sheets || soon(Promise.resolve(app.ensureFontsLoaded('all')).catch(() => null)); await sheets; } await load(f); }
     if (!there(f) && D.head) {
       const base = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+'), weight = (f.css.match(/[1-9]00/) || ['400'])[0];
       if (!(weight !== '400' && await sheet(base + ':wght@' + weight + '&display=swap'))) await sheet(base + '&display=swap');
@@ -2508,12 +2510,15 @@ export const LOAD_FACES_JS: string = `async function(texts) {
     const want = +(f.css.match(/[1-9]00/) || ['400'])[0], worn = [];
     if (want > 700 && there(f) && D.head && D.fonts.forEach) {
       D.fonts.forEach(function(x) { if (String(x.family).replace(/^['"]|['"]$/g, '') === f.family) worn.push(String(x.weight).split(' ').map(Number)); });
-      if (worn.length && !worn.some((w) => want >= w[0] && want <= (w[1] || w[0]))) { await sheet('https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+') + ':wght@' + want + '&display=swap'); await load(f); }
+      if (worn.length && !worn.some((w) => want >= w[0] && want <= (w[1] || w[0]))) {
+        const came = await sheet('https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+') + ':wght@' + want + '&display=swap'); await load(f);
+        if (came !== true) missing.push(f.family + ' ' + want);
+      }
     }
-    if (!there(f)) { if (missing.indexOf(f.family) === -1) missing.push(f.family); continue; }
+    if (!there(f)) { if (missing.indexOf(f.family) === -1) missing.push(f.family); return; }
     // Words are measured when they are written, not when their face arrives.
     f.items.forEach(function(it) { try { const c = it.content; it.content = c + ' '; it.content = c; } catch (_) { /* as it was */ } });
-  }
+  }));
   return missing;
 }`;
 
@@ -2555,15 +2560,16 @@ export function emitEnsureFont(family: string, weight?: unknown): string {
   const face = cssWeight(weight), weightNumber = /[1-9]00/.exec(face)![0];
   // The studio asks after a family by its regular face, and warned of a fallback under a bold title that was right.
   const plain = `'16px ' + ${jsLiteral(JSON.stringify(primary))}`;
-  const load = `await Promise.all([${face === '400' ? plain : `${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}, ${plain}`}].map((f) => document.fonts.load(f)));`;
+  const load = `await Promise.all([${face === '400' ? plain : `${jsLiteral(`${face} 16px ${JSON.stringify(primary)}`)}, ${plain}`}].map((f) => Promise.race([document.fonts.load(f), __late])));`;
+  // One limit for the whole wait: on a slow connection its parts came to more than a call may take, and the item was not made.
   return `
-let __font = null;${face === '400' ? '' : `
+let __font = null; const __late = new Promise((r) => setTimeout(r, 5000));${face === '400' ? '' : `
 // The face the words are drawn in, not only the family: a bold title was measured in the regular one, and the bold came a moment later.
 try { if (typeof document !== 'undefined' && document.fonts) ${load} } catch (_) { /* checked below */ }`}
 if (typeof app.checkFont === 'function') {
   const __v0 = app.checkFont(${jsLiteral(family)});
   if (__v0 && __v0.available === false) {
-    if (typeof app.ensureFontsLoaded === 'function') { try { await app.ensureFontsLoaded('all'); } catch (_) { /* reported below */ } }
+    if (typeof app.ensureFontsLoaded === 'function') { try { await Promise.race([app.ensureFontsLoaded('all'), __late]); } catch (_) { /* reported below */ } }
     try { if (typeof document !== 'undefined' && document.fonts) ${load} } catch (_) { /* reported below */ }
     let __v1 = app.checkFont(${jsLiteral(family)});
     let __via = 'studio';
@@ -2582,7 +2588,7 @@ if (typeof app.checkFont === 'function') {
         l.onload = res; l.onerror = ${weightNumber === '400' ? 'res' : `function() {
           // A family that has no such weight is refused whole: take the one it has.
           const plain = document.createElement('link'); plain.rel = 'stylesheet'; plain.href = base + '&display=swap'; plain.onload = res; plain.onerror = res; document.head.appendChild(plain);
-        }`}; setTimeout(res, 5000);
+        }`}; __late.then(res);
         document.head.appendChild(l);
       });
       try { if (document.fonts) ${load} } catch (_) { /* reported below */ }
