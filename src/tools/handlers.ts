@@ -8,6 +8,7 @@
 
 import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js';
 import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenOutputCheck } from './frozen-output.js';
+import { chatLine, chatReport, withPreset } from './chat-fit.js';
 import { validateImageBytes, validateImageDataUrl } from './image-integrity.js';
 import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
@@ -1447,6 +1448,7 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     ...(video && video.frames !== undefined ? { [cleanResult.format === 'gif' ? 'renderedFrames' : 'frames']: compactVideoFrames(video.frames) } : {}),
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
+    ...Object.fromEntries(['platformFitness', 'downscaled', 'fpsReduced', 'budget'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
     // Which second a still shows, and why that one.
     ...Object.fromEntries(['time', 'stillTimeNote', 'effectsNote'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
@@ -7364,6 +7366,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             + (askedFormat.startsWith('hap') ? 'ffmpeg -i frame_%05d.png -c:v hap -format hap_q out.mov' : 'ffmpeg -i frame_%05d.png -c:v prores_ks -profile:v 4444 out.mov')
             + ' — or webm / apng for alpha in the browser.');
         }
+        const asked = args;
+        args = withPreset(args);
         const input = AgentExportInputSchema.parse(args);
         let resolvedOutTarget: string | null = null;
         if (input.outputPath !== undefined) {
@@ -7397,7 +7401,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // a styled scene says its own length, and is filmed for that.
         let formatNote: string | undefined, lengthNote: string | undefined;
         if (bgExecMode !== 'code' && options.executeInBrowser && !options._backgroundRunner) {
-          const unasked = input.format === undefined || input.format === 'auto', given = args as Record<string, unknown>;
+          const unasked = input.format === undefined || input.format === 'auto', given = asked as Record<string, unknown>;
           const named = AgentExportFormatSchema.safeParse(extname(input.outputPath ?? '').slice(1).toLowerCase().replace(/^jpeg$/, 'jpg'));
           const byPlatform = unasked && !named.success && input.time === undefined && !input.region ? codeGenerator.movingFormatOf(input.platform) : null;
           const film = String(unasked ? (named.success ? named.data : byPlatform) : input.format), isFilm = /^(mp4|webm|gif|apng)$/.test(film);
@@ -7415,6 +7419,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               : own ? ` of ${secs(own)}${own === whole ? ', its own length' : ', the shortest there is'}.` : timed ? '.' : ` of ${secs(input.duration)}: nothing in it ends, so pass duration for another length.`;
             if (byPlatform) formatNote = `the scene moves, so ${input.platform} gets ${aFilm}${length} For a picture pass format "png".`;
             else if (looked) formatNote = `${aFilm}${length}`;
+          } else if (input.preset && input.format === 'gif' && whole > 0 && whole !== input.duration) {
+            // A preset's length is the most it takes: a shorter scene keeps its own, and what is cut off a longer one is said.
+            if (whole > input.duration) lengthNote = `the scene is ${secs(whole)} and preset "${input.preset}" stops a gif at ${secs(input.duration)}: what comes after that, such as a closing line, is not in it. Bring it forward, or export preset "whatsapp" for all of it.`;
+            else {
+              input.duration = Math.max(whole, 0.5);
+              args = { ...args, duration: input.duration };
+            }
           } else if (whole > input.duration + 0.05) {
             lengthNote = `the scene is ${secs(whole)} and this film stops at ${secs(input.duration)}, the length without a duration. For all of it pass duration: ${Math.min(most, Math.ceil(whole * 100) / 100)}${whole > most ? ' (the most a ' + film + ' takes)' : ''}.`;
           }
@@ -8016,8 +8027,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
-            const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
-              ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
+            const durFramesConflict = asked && typeof asked === 'object' && 'frames' in asked && (asked as Record<string, unknown>).frames !== undefined && 'duration' in asked && (asked as Record<string, unknown>).duration !== undefined
+              ? `both frames (${(asked as Record<string, unknown>).frames}) and duration (${(asked as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
               : undefined;
             const effFps = input.fps ?? (input.quality === 'draft' ? 15 : input.quality === 'high' ? 60 : 30);
             const framesFloorNote = input.frames !== undefined && ['mp4', 'webm', 'gif', 'apng'].includes(format) && input.frames / effFps < 0.5
@@ -8154,8 +8165,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 : []),
             ];
             const exportOccNotice = buildOcclusionNotice(exportOccSources);
-            const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
-              ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
+            const durFramesConflict = asked && typeof asked === 'object' && 'frames' in asked && (asked as Record<string, unknown>).frames !== undefined && 'duration' in asked && (asked as Record<string, unknown>).duration !== undefined
+              ? `both frames (${(asked as Record<string, unknown>).frames}) and duration (${(asked as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
               : undefined;
             const effFps = input.fps ?? (input.quality === 'draft' ? 15 : input.quality === 'high' ? 60 : 30);
             const framesFloorNote = input.frames !== undefined && ['mp4', 'webm', 'gif', 'apng'].includes(format) && input.frames / effFps < 0.5
@@ -8165,10 +8176,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               const fid = (exportResult.fidelity = exportResult.fidelity || { warnings: [] });
               fid.warnings = [...(Array.isArray(fid.warnings) ? fid.warnings : []), { code: 'frames_below_duration_floor', message: framesFloorNote }];
             }
+            const platformReport = 'gif' in receipt && receipt.gif ? chatReport(receipt.gif, fileSize) : null;
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
             const cleanResult = {
               ...exportResult,
               data: undefined,
+              ...(platformReport ? { platformFitness: platformReport } : {}),
               filePath,
               fileSize,
               file: receipt,
@@ -8189,7 +8202,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               content: [{
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n`
-                  + (dropNote ? `DROPPED: ${dropNote}\n` : '') + audioDeliveryLine(delivery) + studioEncoderLine(studioEnc) + bitrateCapLine(cap)
+                  + (dropNote ? `DROPPED: ${dropNote}\n` : '') + chatLine(platformReport) + audioDeliveryLine(delivery) + studioEncoderLine(studioEnc) + bitrateCapLine(cap)
                   + (durFramesConflict ? `CONFLICT: ${durFramesConflict}\n` : '')
                   + (framesFloorNote ? `NOTE: ${framesFloorNote}\n` : '')
                   // The studio's own warning on a saved file (a GIF over its maxBytes budget) goes in the words,

@@ -8,6 +8,7 @@
  * 3. TypeScript type inference
  */
 
+import { EXPORT_PRESET_NAMES } from '../tools/chat-fit.js';
 import { z } from '../utils/zod.js';
 
 /**
@@ -3148,6 +3149,7 @@ export const AgentExportInputSchema = z.object({
   alphaQuantizer: z.number().int().min(0).max(63).optional().describe('webm with transparent: quality of the alpha stream, 0 = lossless … 63 (the studio\'s default otherwise).'),
   loop: z.union([z.boolean(), z.number().int().min(0).max(1000)]).optional().describe('gif / apng: true = loop forever, false / 0 / 1 = play once, n = play n times.'),
   maxBytes: z.number().int().positive().optional().describe('gif only: a size budget in bytes (email wants <= 1 MB). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. The result reports each attempt and budget.met; met: false with a warning means the smallest try is still over.'),
+  preset: z.enum(EXPORT_PRESET_NAMES).optional().describe('Where the film goes: chat = a GIF of at most 480 px, 4 s and 1 MB; whatsapp / social = an MP4 with AAC sound. What you set yourself wins.'),
   codec: z.enum(['h264', 'hevc', 'h265', 'hevc10', 'h265-10bit', 'hevc-10bit', 'av1']).optional().describe("mp4 only: the video codec. 'h264' (the default) | 'hevc' (or 'h265') | 'hevc10' (10-bit; also 'h265-10bit', 'hevc-10bit') | 'av1'. HEVC and AV1 give a smaller file at the same quality; H.264 plays everywhere. The studio checks the browser can encode it at this size first, and falls back hevc10 → hevc → h264 when it cannot: the result then carries codecFallback { asked, used, reason } and the warning codec_substituted. deterministic covers H.264 only: an HEVC or AV1 file is not pinned to repeat byte for byte. An older studio ignores codec and writes H.264."),
   encoder: z.enum(['browser', 'x264', 'x265', 'x265-10bit', 'hevc-vt-10bit', 'hevc-nvenc-10bit', 'hevc-vaapi-10bit']).optional().describe("mp4 only: 'browser' (default WebCodecs encode) | 'x264' (libx264 CRF + aq-mode=3 BT.709 via the user's FFmpeg, PINEPAPER_ALLOW_FFMPEG=1) | 'x265' (libx265 hvc1 CRF + aq-mode=3 BT.709 via the user's FFmpeg) | 'x265-10bit' (libx265 Main10 yuv420p10le for minimal gradient banding; pair with bitDepth: 10 for true end-to-end 10-bit float compositing) | 'hevc-vt-10bit' | 'hevc-nvenc-10bit' | 'hevc-vaapi-10bit' (hardware Main10 HEVC with automatic libx265 fallback). With FFmpeg encoders, the studio renders a fast near-lossless intermediate encoded by FFmpeg for highest perceptual fidelity."),
   colorSpace: z.enum(['bt709', 'bt709-limited']).optional().describe("mp4 only: 'bt709' or 'bt709-limited' (the same: BT.709, limited range, tagged) for players and edit suites that expect it. broadcast and transparent exports are BT.709 already, so it changes nothing there. result.video.colorSpace says what was written; the result warns colorspace_not_applied when the studio used its encoder default. frameHashes / frameDigest of a colorSpace or broadcast export may be taken over the encoder's BT.709 input rather than RGB, so compare them only with exports made with the same colour settings."),

@@ -8,6 +8,7 @@
  * User-facing messages (errors, success) are translated via i18n.
  */
 
+import { EXPORT_PRESET_NAMES } from './chat-fit.js';
 import { SCENE_GUIDE } from '../scene/guide.js';
 import { Tool } from '../mcp/index.js';
 import { I18nManager } from '../i18n/index.js';
@@ -9849,6 +9850,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
           enum: ['svg', 'png', 'gif', 'apng', 'mp4', 'webm', 'pdf', 'jpg', 'webp', 'srt', 'vtt', 'wav', 'scc', 'html5-ad', 'playable', 'sheet', 'auto'],
           description: "Override format (auto-detected if not specified). 'sheet' renders a fast 2x2 4-frame preview PNG without encoding video. 'scc' is broadcast CEA-608 captions (CC1, pop-on, 29.97 drop-frame; two rows of 32 characters, Latin set) from the same timed text as srt / vtt — the result names captions cut, characters dropped and captions that had to go on late. 'html5-ad' is a display-network HTML5 ad (Google Ads, DV360 / CM360, most DSPs): a zip with index.html carrying the ad.size meta and a clickTag click target (the whole ad, or ad.ctaItemId's box), plus a backup PNG saved beside it; the result checks the zip against ad.maxBytes (default 150000) and lists any external requests. 'playable' is an MRAID playable: one HTML file loading mraid.js, whose CTA (ad.ctaItemId, required) opens ad.clickUrl (required) through mraid.open. Both are built from the standalone widget page at the canvas size. 'apng' is animation with FULL alpha (stepped PNG frames, saved as .png; transparent unless transparent: false) — the answer for an animated overlay or sticker, since webm here cannot carry alpha and gif's transparency is 1-bit. 'jpg' / 'webp' are stills for a byte budget (ad specs): the png render re-encoded at the quality tier's compression — draft 0.6, standard 0.85, high 0.95 — so lower quality means a smaller file; 'srt' / 'vtt' write a caption file from every text item that has a lifetime (bornAt / ttl) — one cue each, in start order; duration closes a caption with no ttl. jpg has no transparency: it is flattened onto the scene's background colour, or white when none is set. 'wav' exports the SOUNDTRACK ON ITS OWN, with no frames rendered — no platform preset resolves to it, so it must be asked for by name, and platform dimensions, framing and quality do not apply.",
         },
+        preset: { type: 'string', enum: [...EXPORT_PRESET_NAMES], description: "Where the film goes. 'chat': a GIF of at most 480 px, 4 s and 1 MB, for chats that show a larger one as a still picture. 'whatsapp' | 'social': an MP4 with AAC sound, which chat and social apps play by themselves: the safer choice for sending to a person. What you set yourself (format, duration, fps, scale, maxBytes) wins." },
         sampleRate: {
           type: 'number',
           description: 'wav only: samples per second (default 48000). Rejected for any other format.',
