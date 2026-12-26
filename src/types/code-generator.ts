@@ -5,6 +5,7 @@
  * This code is designed to run in the browser context where window.PinePaper is available.
  */
 
+import { presetMaxSide } from '../tools/chat-fit.js';
 import { STICK_EXPRESSIONS, STICK_PROPS } from '../tools/stick-vocabulary.js';
 import { compileChoreography } from '../tools/choreograph.js';
 import { reshapeOutline } from '../tools/outline.js';
@@ -11947,6 +11948,8 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
         ? clamp4k(even(baseBox.width * scale), even(baseBox.height * scale))
         : { width: even(baseBox.width * scale), height: even(baseBox.height * scale) })
       : { width: baseBox.width, height: baseBox.height };
+    // A preset for a chat holds the longest side of the file. A page that is smaller keeps its size.
+    const maxSide = presetMaxSide(validated);
     const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
@@ -12095,7 +12098,7 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
     const k = ${scale !== undefined && scale > 1 ? 'Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h))' : '1'};
     return k < 1 ? { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) } : { width: w, height: h };
   };
-  const dimensions = (__canvasDims && __canvasDims.width && __canvasDims.height)
+  ${maxSide !== null ? 'let' : 'const'} dimensions = (__canvasDims && __canvasDims.width && __canvasDims.height)
     ? __cap4k(__even(__canvasDims.width), __even(__canvasDims.height))
     : __presetDims;
   const __fit = null;` : `  // A PRESET IS A SIZE, NOT PERMISSION TO STRETCH.
@@ -12226,7 +12229,12 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
     }
   }
 
-  // Preflight: same resolved settings as the real export, but render nothing.
+${maxSide !== null ? `  const __full = dimensions;
+  if (Math.max(dimensions.width, dimensions.height) > ${maxSide}) {
+    const k = ${maxSide} / Math.max(dimensions.width, dimensions.height), ev = (n) => Math.max(2, Math.round(n * k / 2) * 2);
+    dimensions = { width: ev(dimensions.width), height: ev(dimensions.height) };
+  }
+` : ''}  // Preflight: same resolved settings as the real export, but render nothing.
   // Branching HERE rather than in a separate tool is deliberate — the estimate
   // has to see the same platform dimensions, fps and quality the export would
   // use, and a parallel tool would re-derive them and drift.
@@ -12697,7 +12705,7 @@ ${stillTime !== undefined ? `          if (__chain && __chain.blending) {
         // _quickExportVideo, which build from these.
 ${format === 'apng' && transparent === undefined ? `        // A page that was given a colour keeps it, as in every other format; only a page without one is see-through.
         const __css = app.canvasEl && app.canvasEl.style ? app.canvasEl.style.backgroundColor : '', __coloured = !!__css && !/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(__css);
-` : ''}        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${scale !== undefined && scale !== 1 ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${jsLiteral(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : format === 'apng' ? ', transparent: !__coloured' : ''} };
+` : ''}        const baseVideoSettings = { format, fps: settings.fps, quality: settings.compression, duration: ${videoDuration}${(scale !== undefined && scale !== 1) || maxSide !== null ? ', width: dimensions.width, height: dimensions.height' : ''}${gifLoop !== undefined ? `, ...(format === 'gif' || format === 'apng' ? { loop: ${jsLiteral(gifLoop)} } : {})` : ''}${encodeOptsJs}${transparent !== undefined ? `, transparent: ${transparent}` : format === 'apng' ? ', transparent: !__coloured' : ''} };
 
         // THE EXPORT STORE. A long export cannot come back as one base64
         // string: base64 of a gigabyte is larger than the gigabyte, and it
@@ -13247,7 +13255,8 @@ ${format === 'apng' && transparent === undefined ? `        // A page that was g
     if (result.fidelity.note) delete result.fidelity.note;
   }
   if (result && result.success && __fit) result.platformFit = __fit;
-${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID.
+${maxSide !== null ? `  if (result && result.success && __full !== dimensions && !result.downscaled) result.downscaled = { from: { width: __full.width, height: __full.height }, to: { width: dimensions.width, height: dimensions.height }, reason: ${jsLiteral('preset ' + String(validated.preset))} };
+` : ''}${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID.
   // A named platform renders the FILE at the preset's size; the canvas is not
   // resized, so the scene keeps the canvas's layout, scaled to fill the file.
   // A 640x360 canvas under youtube comes back 1920x1080. The
