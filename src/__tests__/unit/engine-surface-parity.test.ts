@@ -69,8 +69,6 @@ export function emitterFiles(dir = SRC): string[] {
  * Adding an entry here is not a fix and the reviewer should say so.
  */
 const KNOWN_DRIFT: Readonly<Record<string, number>> = Object.freeze({
-  // What a studio brought back by itself after a file was opened. Read only where it is there; it ships with the studio after this one.
-  lastRestored: 1,
   // EMPTY, and that is the point of the shape. All six were fixed in the same
   // change that inverted the guard: diagramManager → diagramSystem (with three
   // signature corrections behind it), timeline → timelineState / animatedItems,
@@ -116,8 +114,8 @@ export function countInto(counts: Map<string, number>, src: string): void {
   }
   // A PROBED top-level name is forward compatibility, exactly as a probed
   // facade method is: `typeof app.x === 'function'` is exempt just as
-  // `typeof app.x.y === 'function'` is.
-  for (const m of src.matchAll(/typeof\s+app\.([A-Za-z_]\w*)\s*===?\s*'function'/g)) {
+  // `typeof app.x.y === 'function'` is. A thing that is read and not called is asked for with 'object'.
+  for (const m of src.matchAll(/typeof\s+app\.([A-Za-z_]\w*)\s*===?\s*'(?:function|object)'/g)) {
     counts.delete(m[1]);
   }
 }
@@ -304,6 +302,12 @@ describe('facade methods exist too', () => {
     );
     expect(counts.has('aheadOfShipped')).toBe(false);
     expect(counts.get('alsoNotShipped')).toBe(1);
+  });
+
+  it('so does one of a thing that is read and not called', () => {
+    const counts = new Map<string, number>();
+    countInto(counts, "const l = typeof app.aheadOfShipped === 'object' ? app.aheadOfShipped : null; const n = app.alsoNotShipped;");
+    expect(counts.has('aheadOfShipped')).toBe(false); expect(counts.get('alsoNotShipped')).toBe(1);
   });
 
   it('a probe is only an excuse where the call is actually guarded', () => {

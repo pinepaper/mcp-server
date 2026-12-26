@@ -267,7 +267,7 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
 /** Page code, after a file was opened: the kinds a studio already set going again by itself. */
 const ALREADY_JS = `(async function() {
   // A studio that brings things back by itself may still be at it when the document is in.
-  const L = app.lastRestored;
+  const L = typeof app.lastRestored === 'object' ? app.lastRestored : null;
   if (L && L.ready) await Promise.race([L.ready, new Promise(function(r) { setTimeout(r, 15000); })]).catch(function() {});
   const had = function(name) { return !!(app._initialized && app._initialized.has(name)); }, out = [];
   try { if (had('physicsWorld') && app.physicsWorld._bodies && app.physicsWorld._bodies.size) out.push('physics'); } catch (_) {}
