@@ -155,7 +155,7 @@ export function splitDrawing(source: string): { segments: Segment[]; marked: str
       // A function written inside draw() paints when it is called, not here.
       if (DEFINES.test(text)) continue;
       // fill() and then stroke() are one shape: the second has no path of its own.
-      const goesOn = /^[\w$]+\.(fill|stroke)\s*\(/.test(text) && !path && last;
+      const goesOn = /^[\w$]+\.(fill|stroke)\s*\(\s*\)/.test(text) && !path && last;
       if (goesOn) { last![1] = st.end; pending = -1; continue; }
       if (!paints.length) { if (pending < 0) pending = st.start; if (opens) path = true; continue; }
       last = [pending < 0 ? st.start : pending, st.end]; spans.push(last);

@@ -8668,7 +8668,9 @@ The drawing is kept beside its film (output.mp4.draw.js). To change a film: from
 
 For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, along, textOn, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
 
-output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness. An error names the line and the moment it failed.`,
+output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness.
+
+from with editable: true turns a picture or page into a scene of named items, open for pinepaper_agent_batch_execute and saved beside it (poster.png.pinepaper.json). Not a film. An error names the line and the moment it failed.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -8679,6 +8681,7 @@ output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pd
         output: { type: 'string' },
         from: { type: 'string', description: 'a film made before, to change, or "latest"' },
         change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words, colours or exact code to new' },
+        editable: { type: 'boolean', description: 'with from, a picture or page: make it a scene of named items and real text, open to edit' },
       },
     },
   },

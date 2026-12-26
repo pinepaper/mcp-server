@@ -12,6 +12,7 @@
  */
 import { KIT_NAMES, KIT_SOURCE } from './kit.js';
 import { partsSource, partsUsed } from './parts/index.js';
+import { RECORD_SOURCE } from './editable.js';
 import { MOVED_SOURCE } from './moved.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
 import { jsLiteral } from '../utils/js-literal.js';
@@ -55,7 +56,7 @@ OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
   return c;
 };
 let source = '';
-${WORDS_SOURCE}${MOVED_SOURCE}// Every font a drawing sets is noted, so one that is not here can be named.
+${WORDS_SOURCE}${MOVED_SOURCE}${RECORD_SOURCE}// Every font a drawing sets is noted, so one that is not here can be named.
 const fontOf = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
 const hearFonts = (c) => Object.defineProperty(c, 'font', { get() { return fontOf.get.call(c); }, set(v) { fontOf.set.call(c, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
 async function load(m) {
@@ -66,6 +67,7 @@ async function load(m) {
   for (const p of m.pictures) pictures[p.name] = await createImageBitmap(new Blob([p.bytes])).catch(() => { throw new Error('"' + p.name + '" could not be read as a picture'); });
   canvas = new OffscreenCanvas(m.width * m.scale, m.height * m.scale);
   cx = canvas.getContext('2d');
+  if (m.record) recordOn(cx);
   hearFonts(cx); hearWords(cx);
   if (m.parts) { partsFrom(m.parts); partsOn(cx); }
   state = 20250101;
@@ -95,6 +97,7 @@ self.onmessage = (first) => {
     try {
       if (m.do === 'load') { await load(m); reply({ id: m.id, ok: true }); }
       else if (m.do === 'parts') { partsFrom(m.parts); reply({ id: m.id, ok: true }); }
+      else if (m.do === 'record') { reply({ id: m.id, ok: true, ops: await recorded(m) }); }
       else if (m.do === 'where') { const r = whereParts(m, paintAt); reply({ id: m.id, ok: true, ...r }, r.map ? [r.map.buffer] : []); }
       else if (m.do === 'words') reply({ id: m.id, ok: true, words: wordsSaid() });
       else if (m.do === 'fonts') reply({ id: m.id, ok: true, graphics, missing: [...asked].filter((f) => !/^(serif|sans-serif|monospace|cursive|system-ui|ui-[a-z-]+)$/.test(f) && !shown(f)) });
@@ -117,7 +120,7 @@ export const drawingFirstLine = (script: string): number => Number(/^const FIRST
 /** The frame's page: a policy that allows no request, and one line that starts the worker and hands it its port. */
 export const FRAME_PAGE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"><script>onmessage=function(e){if(e.source!==parent)return;onmessage=null;var w=new Worker(URL.createObjectURL(new Blob([e.data],{type:'text/javascript'})));w.onerror=function(x){parent.postMessage({ppDraw:x.message||'worker error',line:x.lineno||0},'*')};w.postMessage(e.ports[0],[e.ports[0]])}</script>`;
 
-export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean }
+export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean; /** Listen to what is painted, for editable.ts. */ record?: boolean }
 
 /** The least length of an SVG picture's long side once it is pixels. */
 const SVG_LONG_SIDE = 2048;
@@ -189,7 +192,7 @@ export function installDrawingCode(spec: DrawSpec): string {
     if (m.ok !== true) return w({ ok: false, error: String(m.error).slice(0, 400) });
     if ('bitmap' in m && !(m.bitmap instanceof ImageBitmap)) return w({ ok: false, error: 'no picture came back' });
     const g = m.graphics;
-    w({ ok: true, bitmap: m.bitmap, graphics: g ? { asked: g.asked === true, ok: g.ok === true, soft: g.soft === true } : undefined, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined, words: typeof m.words === 'string' ? m.words.slice(0, 400000) : undefined });
+    w({ ok: true, bitmap: m.bitmap, graphics: g ? { asked: g.asked === true, ok: g.ok === true, soft: g.soft === true } : undefined, ops: Array.isArray(m.ops) ? m.ops.slice(0, 20000) : undefined, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined, words: typeof m.words === 'string' ? m.words.slice(0, 400000) : undefined });
   };
   // A script that does not parse never takes its port, so the frame says so itself. Read as text, from that frame only.
   const broken = (e) => {

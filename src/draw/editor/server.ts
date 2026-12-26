@@ -19,6 +19,10 @@ export interface EditorDoor {
   resolvePicture: (path: string) => Promise<{ src: string } | { error: string }>;
   /** Films the drawing as it is in its file. Answers why not, or null. */
   film: () => Promise<string | null>;
+  /** Makes the picture a scene of items beside it. Answers the file and what is in it, or why not. */
+  editable?: () => Promise<{ file: string; items: number; note: string } | { error: string }>;
+  /** Opens that scene in PinePaper Studio, in a window. Answers why not, or null. */
+  openScene?: () => Promise<string | null>;
 }
 
 const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -58,6 +62,11 @@ export async function startEditor(door: EditorDoor): Promise<{ url: string; clos
         return json({ ...(error ? { error } : {}), state: await door.session.state() });
       } finally { filming = false; }
     }
+    if (method === 'POST' && (path === 'editable' || path === 'open-scene')) {
+      if (filming || !door.editable || !door.openScene) return json({ error: filming ? 'Something is being made already.' : 'Not here.' });
+      filming = true;
+      try { if (path === 'editable') return json(await door.editable()); const error = await door.openScene(); return json(error ? { error } : {}); } finally { filming = false; }
+    }
     return { status: 404, type: 'text/plain', body: 'not here' };
   };
   const server = await createLoopbackHttpServer((req, send) => {
@@ -66,7 +75,7 @@ export async function startEditor(door: EditorDoor): Promise<{ url: string; clos
     if (`http://${req.host}` !== own || !same(given, secret)) return refuse(403);
     if (req.method !== 'GET' && (req.method !== 'POST' || req.origin !== own)) return refuse(403);
     const work = () => answer(path, req.method, req.body);
-    (path === 'film' || path === 'version' ? work() : inTurn(work)).then(
+    (/^(film|version|editable|open-scene)$/.test(path) ? work() : inTurn(work)).then(
       (r) => send(r.status, { ...ALWAYS, 'Content-Type': r.type, ...(r.policy ? { 'Content-Security-Policy': r.policy } : {}) }, r.body),
       (e: unknown) => send(500, { ...ALWAYS, 'Content-Type': 'application/json' }, JSON.stringify({ error: e instanceof Error ? e.message : String(e) })),
     );

@@ -18,7 +18,7 @@ footer{grid-column:1/4;display:grid;grid-template-columns:minmax(0,1fr) 470px;ba
 #code{display:flex;flex-direction:column;min-height:0;background:#0b1020;border-left:1px solid #2b3452}#code>div{display:flex;align-items:center;gap:8px;padding:6px 14px;color:#8f9bc0;font-size:12px}#code>div span{flex:1}#code button{padding:3px 10px;font-size:12px}pre,#edit{margin:0;padding:4px 14px 10px;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;color:#c9d2ee;overflow:auto;flex:1;white-space:pre;tab-size:2}#edit{border:0;border-radius:0;background:#0b1020;resize:none}pre mark{background:#33408a;color:#fff;border-radius:3px}
 .stage{position:absolute;width:1px;height:1px;left:-9px;border:0;opacity:0}`;
 
-const BODY = `<header><b>PinePaper</b><span id="film"></span><span id="said" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button><button id="save" class="pri">Save film</button></header>
+const BODY = `<header><b>PinePaper</b><span id="film"></span><span id="said" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button><button id="scene" hidden title="Every part an item of its own and every word real text, in PinePaper Studio">Make editable</button><button id="save" class="pri">Save film</button></header>
 <aside aria-label="Film"><h2>Files</h2><div id="files"></div><h2>Parts</h2><div id="parts"></div><h2 id="allwords">All words</h2><div id="words"></div></aside>
 <main><div id="pic"><canvas id="show"></canvas><div id="sels"></div></div><div id="wrong" role="alert" hidden></div></main>
 <aside class="r" aria-label="This part"><div id="one"></div></aside>
@@ -130,7 +130,7 @@ const span = (k) => { const g = seen && seen.got[k]; if (!g || !g.length || g.ev
 const fill = (box, kids) => { const top = box.scrollTop; box.replaceChildren(...kids); box.scrollTop = top; };
 function list() {
   $('film').textContent = state.film; document.title = state.film + ' · PinePaper'; document.body.classList.toggle('still', state.still);
-  $('save').textContent = filming ? 'Making it…' : state.still ? 'Save picture' : 'Save film'; $('save').disabled = filming; $('undo').disabled = filming || !state.canUndo; $('redo').disabled = filming || !state.canRedo;
+  $('save').textContent = filming ? 'Making it…' : state.still ? 'Save picture' : 'Save film'; $('save').disabled = filming; $('scene').hidden = !state.still; $('scene').disabled = filming; if (sceneOf !== null && sceneOf !== state.source + JSON.stringify(state.made)) { sceneOf = null; $('scene').textContent = 'Make editable'; } $('undo').disabled = filming || !state.canUndo; $('redo').disabled = filming || !state.canRedo;
   fill($('files'), state.files.map((f) => (f.kind === 'before' ? row('↺', 'the version before', 'bring back', false, () => change({ do: 'before' })) : row(f.kind === 'film' ? '▶' : '✎', f.name, size(f.bytes)))));
   fill($('parts'), whole || !state.parts.length ? [el('div', 'hint', 'This code is written as one piece, so it stays one part. Its words, colours and code can be changed.')] : state.parts.map((p) => {
     const r = row(isWord(p) ? 'T' : '◻', p.name, p.change.hide ? 'hidden' : span(p.place), picked.has(p.key), (e) => { pick(p.key, e.shiftKey || e.metaKey || e.ctrlKey); goTo(p); }); if (p.change.hide) r.classList.add('off'); r.setAttribute('aria-pressed', picked.has(p.key)); return r; }));
@@ -138,7 +138,7 @@ function list() {
   fill($('words'), wordsNow().map((w) => row('', w.text.replace(/\n/g, ' '), '', false, () => { const p = state.parts[w.part]; picked = new Set(p && !whole ? [p.key] : []); lone = p && !whole ? null : w.at; all(); if (p && !whole) goTo(p); const box = document.querySelector('[data-at="' + w.at + '"]'); if (box) { box.focus(); box.select(); } })));
   bars(); clock();
 }
-let lone = null;
+let lone = null, sceneOf = null;
 // A part picked in a list that is not seen now: the film goes to the middle of when it is.
 function goTo(p) { const g = seen && seen.got[p.place]; if (playing || boxes[p.place] || !g || !picked.has(p.key)) return; const on = g.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); if (!on.length) return; time = (on[on.length >> 1] + .5) / seen.N * state.made.duration; clock(); frame(); where().then(() => { if (!$('one').contains(document.activeElement)) side(); }); }
 function bars() {
@@ -266,6 +266,12 @@ $('save').onclick = async () => {
   filming = true; list(); const began = Date.now(), tick = setInterval(() => say('Making ' + state.film + '… ' + Math.round((Date.now() - began) / 1000) + ' s'), 500);
   try { const r = await post('film'); clearInterval(tick); filming = false; if (r.state) await take(r.state, r.error); else say(r.error, true); if (r.error) wrong(r.error); else say(state.film + ' is made (' + Math.round((Date.now() - began) / 1000) + ' s)'); }
   catch (e) { say('It was not made: ' + e.message, true); } finally { clearInterval(tick); filming = false; list(); }
+};
+// First it is made, and the button then opens it. A change to the drawing asks for a new one.
+$('scene').onclick = async () => {
+  const open = sceneOf !== null; filming = true; list(); say(open ? 'Opening PinePaper Studio…' : 'Making every part an item of its own…');
+  try { const r = await post(open ? 'open-scene' : 'editable'); filming = false; if (r.error) { say(open ? 'It could not be opened' : 'It was not made', true); wrong(r.error); } else if (open) say('Open in PinePaper Studio, in its own window'); else { wrong(''); sceneOf = state.source + JSON.stringify(state.made); $('scene').textContent = 'Open in PinePaper'; say(r.items + ' items in ' + r.file + '. ' + r.note); } }
+  catch (e) { say('It was not made: ' + e.message, true); } finally { filming = false; list(); }
 };
 const writing = (on) => { $('edit').hidden = $('keep').hidden = $('drop').hidden = !on; $('read').hidden = $('write').hidden = on; };
 $('write').onclick = () => { const p = chosen()[0], t = $('edit'); writing(true); t.value = state.source; t.focus(); if (p) { t.setSelectionRange(p.start, p.end); t.scrollTop = Math.max(0, (state.source.slice(0, p.start).split('\n').length - 2) * 18.6); } };

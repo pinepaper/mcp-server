@@ -2478,7 +2478,7 @@ function cssWeight(weight: unknown): string {
  * Page code: loads the faces these texts are drawn in and measures the texts again. Answers the families it could not get. A project
  * opened in a new session, and the letters of the first title an effect took apart, were laid out in a stand-in face.
  */
-const LOAD_FACES_JS = `async function(texts) {
+export const LOAD_FACES_JS: string = `async function(texts) {
   const faces = new Map(), missing = [], D = typeof document !== 'undefined' ? document : null;
   if (!D || !D.fonts || typeof D.fonts.load !== 'function') return missing;
   const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|-apple-system|ui-[a-z-]+)$/i;
@@ -2503,6 +2503,12 @@ const LOAD_FACES_JS = `async function(texts) {
       const base = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+'), weight = (f.css.match(/[1-9]00/) || ['400'])[0];
       if (!(weight !== '400' && await sheet(base + ':wght@' + weight + '&display=swap'))) await sheet(base + '&display=swap');
       await load(f);
+    }
+    // The family may be here without this weight (Poppins comes up to 700): its letters were then drawn in another one.
+    const want = +(f.css.match(/[1-9]00/) || ['400'])[0], worn = [];
+    if (want > 700 && there(f) && D.head && D.fonts.forEach) {
+      D.fonts.forEach(function(x) { if (String(x.family).replace(/^['"]|['"]$/g, '') === f.family) worn.push(String(x.weight).split(' ').map(Number)); });
+      if (worn.length && !worn.some((w) => want >= w[0] && want <= (w[1] || w[0]))) { await sheet('https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f.family).replace(/%20/g, '+') + ':wght@' + want + '&display=swap'); await load(f); }
     }
     if (!there(f)) { if (missing.indexOf(f.family) === -1) missing.push(f.family); continue; }
     // Words are measured when they are written, not when their face arrives.
