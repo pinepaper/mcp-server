@@ -18,7 +18,7 @@ PinePaper est un serveur MCP (Model Context Protocol) open source pour la vidéo
 - **Gratuit et open source.** Licence MIT, sans compte, sans crédits, sans filigrane.
 - **Fait sur votre ordinateur.** Votre Chrome, Edge ou Brave charge la page de PinePaper Studio et y crée la vidéo.
 - **Pour toutes sortes de travaux.** Films de produit en 3D, coloriages, jeux pour la classe, publications, graphiques, invitations, écrans de stream et SVG animés.
-- **Facile à modifier.** Demandez d’autres mots, une autre langue ou d’autres couleurs, et le film est refait à partir de son propre dessin.
+- **Facile à modifier.** Demandez d’autres mots, une autre langue ou d’autres couleurs, et le film est refait à partir de son propre dessin. Ou modifiez-le vous-même dans un éditeur sur votre ordinateur : `pinepaper-mcp preview film.mp4`.
 
 **Trois façons de commencer :** [ajoutez-le à votre assistant IA](#installation), utilisez-le en [ligne de commande](#ligne-de-commande) ou ouvrez [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), le service hébergé, dans votre navigateur. Les agents IA peuvent l’installer eux-mêmes avec [ces étapes](docs/AGENT_INSTALL.md) ([texte brut](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en anglais).
 
@@ -95,6 +95,7 @@ Ou placez `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` devant l’
 | `pinepaper-mcp tools search chart` | Cherche des outils ; `tools show <name>` affiche ce qu’un outil attend |
 | `pinepaper-mcp docs --list` | Liste les guides inclus ; `docs <name>` en affiche un |
 | `pinepaper-mcp init my-video` | Commence un projet à partir d’un modèle |
+| `pinepaper-mcp preview film.mp4` | Ouvre un film ou une image dessinés dans l'éditeur de votre ordinateur : déplacez des éléments, changez les mots et les couleurs, puis enregistrez |
 | `pinepaper-mcp preview my-video --watch` | L’ouvre dans une fenêtre qui suit vos modifications |
 | `pinepaper-mcp check my-video` | Cherche les erreurs avant le rendu |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | Crée le MP4, WebM, GIF, SVG, PNG ou PDF |
@@ -118,7 +119,7 @@ Les fichiers terminés sont dans `~/Downloads/PinePaper`.
 
 ### Un dessin, ou quelque chose à modifier
 
-**Par défaut, c’est un dessin.** L’assistant écrit un dessin et reçoit un film, une image ou une page. Le dessin est gardé à côté, par exemple sous le nom `output.mp4.draw.js`, pour changer plus tard les mots et les couleurs sans tout redessiner.
+**Par défaut, c’est un dessin.** L’assistant écrit un dessin et reçoit un film, une image ou une page. Le dessin est gardé à côté, par exemple sous le nom `output.mp4.draw.js`, pour changer plus tard les mots et les couleurs sans tout redessiner. Une image ou une page peut aussi devenir ensuite une scène modifiable : demandez-le, ou cliquez sur « Make editable » dans l'éditeur.
 
 **Une scène modifiable** est faite d’éléments séparés que vous pouvez déplacer, restyler, relier et ouvrir dans PinePaper Studio. Nommez PinePaper et dites ce que vous voulez, par exemple un SVG animé, un fichier Lottie, un organigramme ou une carte. Le serveur propose **189 outils** en tout, et ne charge que ceux dont une tâche a besoin. Pour toujours commencer ainsi, définissez `PINEPAPER_TOOLKIT=minimal`.
 

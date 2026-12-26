@@ -19,11 +19,11 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 - **Free and open source.** MIT licence, no account, no credits, no watermark.
 - **Made on your computer.** Your own Chrome, Edge or Brave loads the PinePaper Studio page and renders the video there.
 - **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
-- **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing.
+- **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing. Or [change it by hand](#change-it-by-hand) in an editor on your computer.
 
 **Three ways to start:** [add it to your AI assistant](#install), use it from the [command line](#command-line), or open [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), the hosted service in your browser. AI agents can set it up themselves with [these steps](docs/AGENT_INSTALL.md) ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)).
 
-[Examples](#made-with-one-sentence) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+[Examples](#made-with-one-sentence) · [Change it by hand](#change-it-by-hand) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
 ## Made with one sentence
 
@@ -135,6 +135,23 @@ These are animated SVGs: small files that stay sharp at any size and play in a G
 
 The exact tool calls behind them are in [the reference](docs/REFERENCE.md#made-with-tool-calls). To get one of your own, name PinePaper in the request: "Using PinePaper, make an animated SVG badge for my README that says Build passing, with a pulsing green dot."
 
+## Change it by hand
+
+What your assistant drew opens in an editor on your own computer. It is part of this package, and free.
+
+```bash
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~/Downloads/PinePaper/output.mp4
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/local-editor.png" width="760" alt="The local editor with a bake sale poster. Its title is picked, with its words, colours, place and size beside it, a list of parts on the left and the code below"></p>
+
+- **Click a part,** then drag it, pull a corner, recolour it, hide it or type new words. Undo takes any step back.
+- **Work with your assistant.** It sees what you changed, and its changes show up in the window.
+- **Save film** makes the video again from what you see.
+- **Make editable** turns a picture or a page into separate items with real text and opens it in [PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=editor), to move, animate and restyle. This is for pictures and pages; a film stays one drawing.
+
+It needs the drawing that is saved beside the file, such as `output.mp4.draw.js`, so keep the two together. [How it works](docs/REFERENCE.md#the-local-editor).
+
 ## Install
 
 **Let your assistant do it.** Paste this to an assistant that can run commands:
@@ -187,6 +204,7 @@ Or put `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` in front of an
 | `pinepaper-mcp tools search chart` | Finds tools; `tools show <name>` prints what one takes |
 | `pinepaper-mcp docs --list` | Lists the built-in guides; `docs <name>` prints one |
 | `pinepaper-mcp init my-video` | Starts a project from a template |
+| `pinepaper-mcp preview film.mp4` | Opens a drawn film or picture in the [local editor](#change-it-by-hand) |
 | `pinepaper-mcp preview my-video --watch` | Opens it in a window that follows your changes |
 | `pinepaper-mcp check my-video` | Looks for mistakes before you render |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | Makes the MP4, WebM, GIF, SVG, PNG or PDF |
@@ -211,7 +229,7 @@ Finished files are saved in `~/Downloads/PinePaper`.
 
 ### A drawing, or something to edit
 
-**A drawing is the default.** The assistant writes one drawing and gets a film, a picture or a page back. The drawing is kept beside it, for example as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again.
+**A drawing is the default.** The assistant writes one drawing and gets a film, a picture or a page back. The drawing is kept beside it, for example as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again, by your assistant or [by hand](#change-it-by-hand). A picture or page can also be turned into an editable scene afterwards: ask for it, or press Make editable in the editor.
 
 **An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example editable vector graphics, an animated SVG, a Lottie file, a diagram, a flowchart or a map, and the assistant loads those tools. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
 

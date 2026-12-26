@@ -18,7 +18,7 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 - **免费、开源。** MIT 许可证，无需账号，无需积分，没有水印。
 - **在你的电脑上制作。** 你自己的 Chrome、Edge 或 Brave 打开 PinePaper Studio 页面，并在其中生成视频。
 - **用途广泛。** 3D 产品短片、涂色页、课堂谜题、社交媒体内容、图表、邀请函、直播画面和动画 SVG。
-- **容易修改。** 想换文字、语言或颜色，说一声，影片就会从它自己的绘图重新生成。
+- **容易修改。** 想换文字、语言或颜色，说一声，影片就会从它自己的绘图重新生成。也可以在自己电脑上的编辑器里亲手修改：`pinepaper-mcp preview film.mp4`。
 
 **三种开始方式：**[添加到你的 AI 助手](#安装)，在[命令行](#命令行)中使用，或打开 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)，在浏览器中使用的托管服务。AI 智能体可以按[这些步骤](docs/AGENT_INSTALL.md)自行完成设置（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。
 
@@ -95,6 +95,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp tools search chart` | 查找工具；`tools show <name>` 显示某个工具需要什么 |
 | `pinepaper-mcp docs --list` | 列出内置指南；`docs <name>` 显示其中一篇 |
 | `pinepaper-mcp init my-video` | 从模板开始一个项目 |
+| `pinepaper-mcp preview film.mp4` | 在你电脑上的编辑器中打开画好的影片或图片：移动各个部分，修改文字和颜色，再重新保存 |
 | `pinepaper-mcp preview my-video --watch` | 在窗口中打开，并随你的修改更新 |
 | `pinepaper-mcp check my-video` | 在渲染前查找错误 |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | 生成 MP4、WebM、GIF、SVG、PNG 或 PDF |
@@ -118,7 +119,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 
 ### 一幅绘图，还是可编辑的场景
 
-**默认是绘图。** 助手写出一份绘图，得到影片、图片或页面。绘图文件会保存在旁边，例如 `output.mp4.draw.js`，以后改文字和颜色不必重画。
+**默认是绘图。** 助手写出一份绘图，得到影片、图片或页面。绘图文件会保存在旁边，例如 `output.mp4.draw.js`，以后改文字和颜色不必重画。图片或页面之后也可以变成可编辑的场景：直接提出要求，或在编辑器中点击“Make editable”。
 
 **可编辑的场景**由独立的元素组成，你可以移动、改样式、相互关联，并在 PinePaper Studio 中打开。说出 PinePaper 的名字和你想要的东西，例如动画 SVG、Lottie 文件、流程图或地图。服务器共提供 **189 个工具**，只加载任务需要的那些。想每次都这样开始，请设置 `PINEPAPER_TOOLKIT=minimal`。
 
