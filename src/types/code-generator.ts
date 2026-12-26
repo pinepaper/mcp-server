@@ -2334,7 +2334,7 @@ const ONE_NAMED_JS = `(function(ref) {
 function shareShapeCode(code: string): string {
   // The longest first: a piece that is taken out of the middle of a longer one leaves that one unrecognised.
   return ([['__ppMirror', KEEP_MIRROR_JS], ['__ppNewSize', NEW_SIZE_JS], ['__ppTakePlace', TAKE_PLACE_JS], ['__ppShape', SHAPE_JS], ['__ppPutMask', PUT_MASK_JS], ['__ppAtRest', AT_REST_JS], ['__ppBesideMask', KEYS_BESIDE_MASK_JS], ['__ppInsideMask', KEYS_INSIDE_MASK_JS], ['__ppWords', KEEP_WORDS_JS], ['__ppRelabel', RELABEL_DIAGRAM_JS], ['__ppReads', LABEL_READS_JS], ['__ppInRoom', WORDS_IN_ROOM_JS], ['__ppLabel', LABEL_JS], ['__ppKeyed', KEYED_SAID_JS], ['__ppOne', ONE_NAMED_JS],
-    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS]] as Array<[string, string]>).sort((a, b) => b[1].length - a[1].length).reduce((out, [name, piece]) => {
+    ['__ppLoopRefused', LOOP_REFUSED_JS], ['__ppLoopSet', LOOP_SET_JS], ['__ppOriginal', ORIGINAL_JS], ['__ppEffectAnew', EFFECT_ANEW_JS], ['__ppStartColours', START_COLOURS_JS]] as Array<[string, string]>).sort((a, b) => b[1].length - a[1].length).reduce((out, [name, piece]) => {
     const parts = out.split(piece);
     if (parts.length < 3) return out;
     const open = /^\((?:async )?function ?\(\) ?\{/m.exec(parts[0]);
@@ -5284,7 +5284,7 @@ function keyTimeGuard(a: {
 /**
  * A PROPERTY WHOSE FIRST KEY COMES LATE. The studio gives it that key's value from the first frame, so what the item
  * was made with never shows. Read before the keys are added, said only where the two values differ. When
- * the track has an earlier key, numbers move from the item's own value and are left out; a colour or a radius does not.
+ * the track has an earlier key, numbers and plain colours move from the item's own value and are left out; a radius does not.
  * In a batch, ops on one item are `joined`: each holds its first value back to the start, so there nothing is left out.
  * `before` declares `name` (the sentence or null) and goes ahead of addAnimation.
  */
@@ -5319,6 +5319,8 @@ function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, 
         if (had.some(function(k) { return k && k.properties && k.properties[l.p] !== undefined && k.time <= l.t; })) return null;
         if (typeof l.v !== 'string' && l.p !== 'radius' && (l.after || had.some(function(k) { return k && k.time < l.t; }))) return null;
         const was = now(l.p);
+        // A plain colour moves from the item's own, as numbers do (START_COLOURS_JS).
+        if (${!append} && l.after && /color$/i.test(l.p) && typeof was === 'string') return null;
         if (['number', 'string', 'boolean'].indexOf(typeof was) < 0 || typeof was !== typeof l.v) return null;
         if (typeof was === 'number' ? Math.abs(was - l.v) < 0.001 : String(was).toLowerCase() === String(l.v).toLowerCase()) return null;
         const v = typeof was === 'number' ? Math.round(was * 1000) / 1000 : was;
@@ -5330,6 +5332,33 @@ function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, 
     field: `, ...(${name} ? { lateKeyWarning: ${name} } : {})`,
   };
 }
+
+/**
+ * Page code `(keys, item)`: a colour first keyed later than the track begins gets the item's own colour on the track's first key, so it moves
+ * from there, as numbers do. Without it the studio left the item in whatever colour the last picture or film had put it: a second
+ * export, or a saved file, began in the end colour.
+ */
+const START_COLOURS_JS = `(function(keys, it) {
+  try {
+    if (!Array.isArray(keys) || keys.length < 2 || !it) return keys;
+    const d = it.data || {}, o = Array.isArray(d.keyframes) && d.keyframes.length ? d.originalKeyframeState : null, look = (o && o.paint) || it;
+    const css = function(c) { return typeof c === 'string' ? c : c && !c.gradient && typeof c.toCSS === 'function' ? c.toCSS(false) : undefined; };
+    const first = keys.reduce(function(a, k) { return Number(k.time) < Number(a.time) ? k : a; });
+    ['color', 'fillColor', 'strokeColor', 'shadowColor'].forEach(function(p) {
+      const has = function(k) { return k.properties && k.properties[p] !== undefined; }, late = keys.filter(has);
+      if (!late.length || has(first) || late.some(function(k) { return k.leadIn || k.enterDuration || typeof k.properties[p] !== 'string'; }) || (p === 'color' && first.properties && first.properties.fillColor !== undefined)) return;
+      const own = css(look[p === 'color' ? 'fillColor' : p]);
+      if (own) first.properties = Object.assign({}, first.properties, { [p]: own });
+    });
+  } catch (_) { /* the keys as they were given */ }
+  return keys;
+})`;
+/** Whether a track has a colour that START_COLOURS_JS may have to begin. */
+const coloursStartLate = (keyframes: readonly unknown[], append: boolean): boolean => {
+  if (append || keyframes.length < 2) return false;
+  const ks = keyframes as Array<{ time?: unknown; properties?: Record<string, unknown> }>, first = ks.reduce((a, k) => (Number(k.time) < Number(a.time) ? k : a));
+  return ks.some((k) => Object.keys(k.properties ?? {}).some((p) => /^(color|fillColor|strokeColor|shadowColor)$/.test(p) && first.properties?.[p] === undefined));
+};
 
 function generateKeyframeAnimateCode(
   itemId: string,
@@ -5443,7 +5472,7 @@ ${guard.before}
     } catch (_) { return null; }
   })()` : 'null'};
 ${late.before}${leadKeys}
-  app.addAnimation(${addAnimTarget}, ${leadKeys ? '__keys' : keyframesJson}, __opts);
+  app.addAnimation(${addAnimTarget}, ${coloursStartLate(keyframes, append) ? `${START_COLOURS_JS}(${leadKeys ? '__keys' : keyframesJson}, __ki)` : leadKeys ? '__keys' : keyframesJson}, __opts);
   const __warn = [];${unitsNote}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
 ${guard.after}
@@ -10967,7 +10996,7 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
 })()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}${kfLate.before}${kfLead}
-app.addAnimation(targetId, ${kfLead ? '_kfKeys' : kfJson}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
+app.addAnimation(targetId, ${coloursStartLate((kfSource || []) as unknown[], kfAppend) ? `${START_COLOURS_JS}(${kfLead ? '_kfKeys' : kfJson}, _kfItem)` : kfLead ? '_kfKeys' : kfJson}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
 ${KEYS_INSIDE_MASK_JS}(_kfItem);
 return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
