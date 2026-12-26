@@ -38,6 +38,8 @@ describe('the draw tool set', () => {
     for (const t of tools) for (const n of JSON.stringify(t).match(/pinepaper_[a-z_]+/g) ?? []) expect(LISTED, `${t.name} -> ${n}`).toContain(n);
     expect(serverInstructions('draw')).toBe(drawInstructions());
     expect(drawInstructions().length).toBeLessThan(4096);
+    // A wish without details is made and not asked back about; what is not known is left open and not made up.
+    expect(drawInstructions()).toMatch(/vague wish.*Do not ask.*say what you assumed.*blank to fill/s);
     const prevExport = process.env.PINEPAPER_EXPORT_DIR;
     process.env.PINEPAPER_EXPORT_DIR = '/' + 'd'.repeat(120);
     try {
