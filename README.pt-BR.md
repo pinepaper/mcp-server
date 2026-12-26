@@ -43,6 +43,22 @@ Cada exemplo foi feito em um notebook a partir da frase abaixo dele, sem nada ed
 
 **[Mais exemplos, cada um com sua frase (em inglês) →](docs/EXAMPLES.md)**
 
+## Mude você mesmo
+
+O que o seu assistente desenhou abre em um editor no seu próprio computador. Ele faz parte deste pacote e é grátis.
+
+```bash
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~/Downloads/PinePaper/output.mp4
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/local-editor.png" width="760" alt="O editor com um cartaz; o título está selecionado"></p>
+
+- **Clique em uma parte** para mover, mudar o tamanho ou a cor, esconder ou escrever outras palavras. Tudo pode ser desfeito.
+- **Save film** refaz o vídeo a partir do que você vê.
+- **Make editable** transforma uma imagem ou página em itens separados com texto de verdade e abre no PinePaper Studio. Filmes continuam sendo um só desenho.
+
+O editor precisa do desenho que fica ao lado do arquivo, por exemplo `output.mp4.draw.js`. Mantenha os dois juntos.
+
 ## Instalação
 
 **Deixe seu assistente fazer.** Cole isto em um assistente que possa executar comandos:

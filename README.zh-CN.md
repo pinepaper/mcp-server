@@ -43,6 +43,22 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 
 **[更多例子，每个都附上原句（英文） →](docs/EXAMPLES.md)**
 
+## 亲手修改
+
+助手画好的内容，可以在你自己电脑上的编辑器中打开。编辑器包含在本软件包中，免费使用。
+
+```bash
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~/Downloads/PinePaper/output.mp4
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/local-editor.png" width="760" alt="编辑器中打开的一张海报，标题已被选中"></p>
+
+- **点击某个部分**，即可移动、缩放、换颜色、隐藏，或改写文字。每一步都可以撤销。
+- **Save film** 按你看到的画面重新生成影片。
+- **Make editable** 把图片或页面变成带有真实文字的独立元素，并在 PinePaper Studio 中打开。影片仍然是一份完整的绘图。
+
+编辑器需要保存在文件旁边的绘图，例如 `output.mp4.draw.js`，请把两个文件放在一起。
+
 ## 安装
 
 **让助手来装。** 把这段话粘贴给能运行命令的助手：
