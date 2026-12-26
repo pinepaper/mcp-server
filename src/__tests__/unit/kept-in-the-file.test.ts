@@ -136,6 +136,15 @@ describe('opening the file', () => {
     expect(sk).toMatchObject({ rootPosition: { x: 300, y: 310 }, _distanceTraveled: 0 });
     expect(bent).toEqual(['wave']); expect(phases[0]![0]).toBe('once'); expect(phases[0]![1](0.5, 1)).toBeCloseTo(0.9999, 3); expect(phases[0]![1](0.98, 1)).toBeLessThan(0.1); expect(phases[0]![1](1, 1)).toBe(1);
   });
+  it('keeps which mesh wears a shared material, for a studio that builds the world by itself', async () => {
+    const world = { meshes: [{ id: 'text_1', material: 'gold', ownSurface: { roughness: 0.2 } }, { id: 'cube_1' }] };
+    const app = { _initialized: new Set(), itemRegistry: { getAll: () => [], get: () => null }, getItemById: () => null, captureProjectDocument: () => ({ kind: 'pinepaper.project' }), _world3d: world } as Page;
+    const doc = JSON.parse((await js(codeGenerator.generateCaptureProject('n'), app, { __ppKept: [call('pinepaper_world3d', { action: 'create' })].map((c) => ({ ...c, kind: 'world3d' })) })).json);
+    expect(doc.mcpKept.wears).toEqual([{ mesh: 'text_1', material: 'gold', own: { roughness: 0.2 } }]);
+    const code = (await open(doc.mcpKept, undefined, ['world3d'])).codes.find((c) => c.includes('kept.wears'))!, fresh = { meshes: [{ id: 'text_1' }, { id: 'cube_1' }] as Page[] };
+    await js(code, { _initialized: new Set(), _world3d: fresh }, {});
+    expect(fresh.meshes).toEqual([{ id: 'text_1', material: 'gold', ownSurface: { roughness: 0.2 } }, { id: 'cube_1' }]);
+  });
   it('answers nothing for a file without any of it', async () => {
     expect(await makeKeptAgain(JSON.stringify({ kind: 'pinepaper.project' }), async () => ok({}) as never, async () => { throw new Error('asked for nothing'); })).toEqual({ warnings: [] });
   });

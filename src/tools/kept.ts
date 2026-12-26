@@ -225,6 +225,11 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
   } catch (_) { /* no rig */ }
   const camera = ${CAMERA_ASKED_JS}();
   if (camera) kept.camera = camera;
+  // Which mesh wears a shared material: a note of our own on the mesh, which a studio that builds the world by itself does not make.
+  try {
+    const wears = ((app._world3d && app._world3d.meshes) || []).filter(function(m) { return m && m.id && m.material && m.ownSurface; }).map(function(m) { return { mesh: m.id, material: m.material, own: clean(m.ownSurface) }; });
+    if (wears.length && has('world3d')) kept.wears = wears;
+  } catch (_) { /* no world */ }
   if (app._components && app._components.size) kept.components = clean(Array.from(app._components.values()));
 
   // What neither holds.
@@ -331,6 +336,10 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
     if (!app._components || !app._components.size) { app._components = app._components || new Map(); kept.components.forEach(function(c) { if (c && c.id) app._components.set(c.id, c); }); }
     say('components', true);
   }
+  (kept.wears || []).forEach(function(k) {
+    const m = ((app._world3d && app._world3d.meshes) || []).find(function(x) { return x.id === k.mesh; });
+    if (m && !m.material) { m.material = k.material; m.ownSurface = k.own; }
+  });
   const ms = kept.regions && app._initialized && app._initialized.has('mapSystem') ? app.mapSystem : null;
   if (ms && ms.currentMap && ms.currentMap.projection) {
     if (kept.turn) ms._globeRotation = kept.turn;
