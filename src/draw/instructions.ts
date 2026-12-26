@@ -46,7 +46,7 @@ export function drawInstructions(): string {
   return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML, libraries or Python.
 A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
 Ready made: maze, wordSearch, tracing, walker, along, textOn.
-To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first; by hand: pinepaper-mcp preview film.mp4
+To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
  Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
