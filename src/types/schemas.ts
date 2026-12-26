@@ -5454,8 +5454,11 @@ export const DrawInputSchema = z.object({
   duration: z.number().min(0.5).max(120).optional(),
   fps: z.number().int().min(1).max(60).optional(),
   output: z.string().min(1).optional(),
+  /** With from: the picture as an editable scene, each part an item with a name, each word real text. */
+  editable: z.boolean().optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })
-  .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] });
+  .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] })
+  .refine((v) => !v.editable || (!!v.from && !v.change), { message: 'editable takes from: the picture, and no change. Change it first, or change the items after.', path: ['editable'] });
 export type DrawInput = z.infer<typeof DrawInputSchema>;
 
 /** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track. */

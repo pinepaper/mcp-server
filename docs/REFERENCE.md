@@ -171,6 +171,7 @@ Run `pinepaper-mcp help <command>` or `pinepaper-mcp <command> --help` to see al
 - **Click a part** in the picture or in the list, then drag it, pull a corner, or type its place, size and turn. Hold Shift to pick several. A part can be hidden, named, and put back as it was drawn.
 - **Change words and colours.** A colour is changed in the picked part alone; "Use it everywhere" changes the rest.
 - **Edit the code**, with the picked part marked in it.
+- **Make editable** (pictures and pages) turns every part into an item with a name and every word into real text, saved as `poster.png.pinepaper.json`; the button then opens it in PinePaper Studio. Your assistant can do the same with `pinepaper_draw {"from": "poster.png", "editable": true}` and go on from there. The scene is compared with the picture first, and is not kept if it looks different. Something no item can hold, such as a blur or a 3D view, comes along as a picture of that one thing.
 - **Save film** makes the file again. The drawing before it is kept as `film.mp4.previous.draw.js`.
 
 Every change is written to the drawing at once and can be undone. A change your assistant makes to the same drawing shows up in the window, and your assistant sees yours. The parts are the statements of the drawing's `draw()` function; code written as one piece stays one part, and its words, colours and code can still be changed.

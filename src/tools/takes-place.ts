@@ -332,7 +332,30 @@ export const TAKE_PLACE_JS = `(() => {
     if (plain.length) said.unshift('Left as they are: ' + plain.slice(0, 6).join(', ') + (plain.length > 6 ? ' and ' + (plain.length - 6) + ' more' : '') + '.');
     return { r: Object.assign({}, made[0], { id: idOf(it) }), all: made, took: Object.assign({ itemId: idOf(it), parts: made.length }, said.length ? { warning: said.join(' ') } : {}) };
   };
+  // Words painted in layers and marked sameWords (draw/editable.ts): letters and type change in all, the colour on top, the edge in its own.
+  const reword = function(it, look, rest) {
+    const ls = Array.from(it.children).filter((c) => c.className === 'PointText'), top = ls[ls.length - 1], left = [], lines = ls.filter((c) => c !== top && c.strokeColor), edge = lines[lines.length - 1];
+    if (!top) return Promise.resolve({ success: false, error: 'the words of this item are gone' });
+    const by = Number(look.fontSize) > 0 ? Number(look.fontSize) / top.fontSize : 1;
+    Object.keys(look).forEach(function(k) {
+      const v = look[k];
+      if (k === 'content' || k === 'text') ls.forEach((c) => { c.content = String(v); });
+      else if (/^(fontFamily|fontWeight|letterSpacing)$/.test(k)) ls.forEach((c) => { c[k] = k === 'letterSpacing' && typeof v === 'number' ? v + 'px' : v; });
+      else if (k === 'fontSize') ls.forEach((c) => { c.fontSize *= by; if (c.strokeWidth) c.strokeWidth *= by; });
+      else if (/^(color|fill|fillColor)$/.test(k)) top.fillColor = v;
+      else if (k === 'strokeColor' && edge) edge.strokeColor = v;
+      else if (k === 'strokeWidth' && edge) edge.strokeWidth = Number(v);
+      else left.push(k);
+    });
+    const id = it.data.id || it.data.registryId;
+    if (rest && Object.keys(rest).length) app.modifyItem(id, rest);
+    // By this name: a batch takes the plain call out of each step and saves once itself.
+    const steps = app.historyManager; if (steps) steps.saveState();
+    return Promise.resolve({ success: true, itemId: id, layers: ls.length, ...(left.length ? { warning: 'Not changed on words made of layers: ' + left.join(', ') + '.' } : {}) });
+  };
   const relook = function(ref, look, change, rest) {
+    const same = app.getItemById && app.getItemById(ref);
+    if (same && same.data && same.data.sameWords === true && same.children) return reword(same, look, rest);
     const top = find(ref), inside = behind(top), shown = inside || top, worn = [];
     if (!shown || !reg) return null;
     const walk = function(it) { const d = it.data || {}; if ((d.drawnBy && original(it)) || (d.textStyle && !d.drawnAs)) worn.push(it); else Array.from(it.children || []).forEach(function(c) { if (c && c.visible !== false) walk(c); }); };

@@ -214,13 +214,14 @@ describe('radial gradient shorthand geometry', () => {
     //   1) 1eabb5ca: batch wrapper collects createdIds[] for all created items
     //   2) ed4b0d9b: transparent gradient stops resolve to nearest opaque stop RGB
     //   4) 1.7.12: a bend put back on after a change sets the curve of a bend that plays once
+    //   5) 1.7.12: words made of layers change as one
     //   3) 1.7.12: a changed shape keeps the words on it, and a change its keyframes paint over is said
     const golden: Array<[unknown, string]> = [
-      ['#ff8800', 'a420b980f133470156ebadb87b50f92e6847470c9f3595dbe19dfe5736a7b46e'],
-      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'fed438199d2084fc90389c035b59fd01a62cd2d88da9d7e93047623a22cfd3b8'],
-      ['linear-gradient(to right, red, blue)', 'ec55690d3b450a6071acdb06df40c922e3842558641bec2d82afc9194c0cb42b'],
-      ['radial(#fde68a, #f59e0b 60%, transparent)', 'e75949e89462a782379bbc867caeb33d680c57b95328d7c86d89dea0567a6905'],
-      ['radial-gradient(coral 0.25, #111827 0.75)', 'ce66ea51142ade98acd356d9631732bddf88bdb96eb97e28c0c40ddda8ce23de'],
+      ['#ff8800', 'b3179bbe7137b7f6877d9271ad37e891dccdc32299f4222e9416699b44f28839'],
+      ['linear(180deg, #090d1f, #1e1b4b 52%, #311035)', 'eacbf64f19bcbf05c9e85eec9069f9b67dd267f893c01b26712245e3e8441b51'],
+      ['linear-gradient(to right, red, blue)', 'f76d6fa758bab2ddbfed198c953d525a5049f92ebbbc3b3e0eede13893bfc159'],
+      ['radial(#fde68a, #f59e0b 60%, transparent)', '0c64bdd1ecdcd9232328838bbe5f176f399e5cb350a0d1113dd5fd6189926b2a'],
+      ['radial-gradient(coral 0.25, #111827 0.75)', '4fabf5bba3a2fc0291f18ba678b1c23ae132207a33b9db4ef7c2dafe06310221'],
     ];
     for (const [c, hash] of golden) {
       const code = codeGenerator.generateAgentBatchExecute({ operations: [
@@ -232,8 +233,8 @@ describe('radial gradient shorthand geometry', () => {
       expect([c, createHash('sha256').update(code).digest('hex')]).toEqual([c, hash]);
     }
     const objects: Array<[unknown, string]> = [
-      [{ type: 'radial', stops: [{ color: '#fff', offset: 0 }, { color: '#000', offset: 1 }] }, '8b126caa537545fc6b04b8406fa7725bc831d938a30dfe3b961a693c99c088e8'],
-      [{ type: 'radial', stops: ['#fff', '#000'], origin: [10, 20], destination: [60, 20] }, '91b428dd6350c14434aa641aba63aa54344ce3fa96f91275b9eb6a1b5a43f2f0'],
+      [{ type: 'radial', stops: [{ color: '#fff', offset: 0 }, { color: '#000', offset: 1 }] }, 'e38436cb9f147065261344d759bcb6bce1ef48b74a618b0e02159cb456d2d80c'],
+      [{ type: 'radial', stops: ['#fff', '#000'], origin: [10, 20], destination: [60, 20] }, 'c0ffb273c311b68debf186bc5ce86fc972edc302440331302e2483961f096d5b'],
     ];
     for (const [c, hash] of objects) {
       const code = codeGenerator.generateAgentBatchExecute({ operations: [

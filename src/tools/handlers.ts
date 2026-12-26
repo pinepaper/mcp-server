@@ -215,6 +215,8 @@ export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
 import { partsText, partsUsed } from '../draw/parts/index.js';
+import { buildEditableCode, compareEditableCode, EDITABLE_STAGE_KEY, editableStage, LOOKS_SAME } from '../draw/editable.js';
+import { splitDrawing } from '../draw/split.js';
 import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
@@ -4210,7 +4212,7 @@ async function handleToolCallInner(
         const format = formatOf(output);
         if (!format) return refuse(`output "${output}" must end in .mp4, .webm or .gif, or in .png, .jpg or .pdf for a still.`);
         // from alone only reads: what the kept drawing says and which colours it uses.
-        const listing = !!input.from && !input.change && !input.output;
+        const listing = !!input.from && !input.change && !input.output && !input.editable;
         if (!listing && ((options.executionMode ?? getExecutionMode()) === 'code' || !options.executeInBrowser)) return refuse('pinepaper_draw needs the studio in a browser (PINEPAPER_EXECUTION_MODE=puppeteer); this server is in code mode.');
         if (input.from === LATEST) {
           if (!films.length) return refuse('No film with its drawing is in the export folder yet. Draw one, or name the film in from.');
@@ -4230,6 +4232,58 @@ async function handleToolCallInner(
           // The drawing goes as plain text and not inside the JSON, so a piece of it can be sent back exactly as it is read. One text, so no app
           // is given a structured copy of the first half and shows only that.
           return { content: [{ type: 'text', text: `${JSON.stringify(holds)}${whole ? `\n\n${shown}` : ''}` }] };
+        }
+        if (input.editable) {
+          const kind = formatOf(fromFilm), { width, height } = was;
+          if (!kind || !isStill(kind)) return refuse(`${JSON.stringify(basename(fromFilm))} is a film, and only a picture or a page can be made editable: parts of a film change their shape as it plays. Change a film with from and change, or by hand with \`pinepaper-mcp preview\`.`);
+          if (!width || !height) return refuse('The drawing does not say how large it is.');
+          const busy = getBackgroundExportRegistry().busy();
+          if (busy) return studioPageBusyRefusal(busy, toolName, 'This');
+          const given = await gather(drawing.source, resolveImageSource, was.brand ?? null, was.parts, true);
+          if ('error' in given) return refuse(given.error);
+          const looked = await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName), scene = replyResult(looked);
+          if (looked.isError && scene.success !== true) return looked;
+          if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
+          if (scene.open === true) return refuse('Another scene is open, and this would replace it. Save it (pinepaper_export_scene {"full":true}) and clear the page (pinepaper_clear_canvas), then ask again; pinepaper_set_toolkit {"toolkit":"minimal"} has both.');
+          const clear = () => handleToolCall('pinepaper_clear_canvas', {}, options);
+          const cleared = await clear();
+          if (cleared.isError) return cleared;
+          const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [{ type: 'set_canvas_size', width, height }, { type: 'set_background', backgroundColor: '#ffffff' }] }, options);
+          if (canvas.isError) return canvas;
+          let kept = false;
+          const checkName = `editable-check-${Date.now()}.png`, check = join(getExportDir(), checkName);
+          try {
+            const running = replyResult(await executeOrGenerate(installDrawingCode({ width, height, duration: 1, fps: 30, scale: 1, still: true, record: true }), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: given.stage }));
+            if (running.success !== true) return refuse(String(running.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+            const made = replyResult(await executeOrGenerate(buildEditableCode(), 'Make editable', options, toolName, { [EDITABLE_STAGE_KEY]: editableStage(splitDrawing(drawingAlone(drawing.source)).segments.map((x) => x.name)) }));
+            await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
+            if (made.success !== true) return refuse(String(made.error ?? 'the items could not be made'), ErrorCodes.EXECUTION_ERROR);
+            // Looked at before it is handed over: what does not look like the drawing is not called the same.
+            const shown = await handleToolCall('pinepaper_agent_export', { platform: 'auto', format: 'png', quality: 'high', time: 0, outputPath: checkName }, options);
+            if (shown.isError) return shown;
+            const file = String((shown.structuredContent as { filePath?: unknown } | undefined)?.filePath ?? check);
+            const looks = replyResult(await executeOrGenerate(compareEditableCode(), 'Compare', options, toolName, { [EDITABLE_STAGE_KEY]: (await readFile(file)).toString('base64') }));
+            await unlink(file).catch(() => undefined);
+            if (looks.success !== true) return refuse(`The scene could not be compared with its drawing: ${String(looks.error ?? 'no answer')}`, ErrorCodes.EXECUTION_ERROR);
+            const at = Array.isArray(looks.at) ? ` near ${looks.at.join(', ')}` : '';
+            if (Number(looks.all) > LOOKS_SAME.all || Number(looks.square) > LOOKS_SAME.square) return refuse(`As separate items it does not look like the drawing (${(Number(looks.all) * 100).toFixed(1)}% is different, most of it${at}), so it was not kept. The picture and its drawing are as they were: change it with from and change.`);
+            const doc = replyResult(await executeOrGenerate(codeGenerator.generateCaptureProject(basename(fromFilm)), 'Save the scene', options, toolName));
+            if (doc.success !== true || typeof doc.json !== 'string') return refuse(`The scene could not be saved: ${String(doc.error ?? 'no answer')}`, ErrorCodes.EXECUTION_ERROR);
+            const path = `${fromFilm}.pinepaper.json`;
+            await writeFile(path, doc.json);
+            kept = true;
+            const items = Array.isArray(made.made) ? made.made as Array<{ id: string; name: string; words?: Array<{ id: string; words: string }> }> : [], pictures = Number(made.pictures) || 0, missing = Array.isArray(made.fontsNotFound) ? made.fontsNotFound : [];
+            let words = 0;
+            const listed = items.slice(0, 80).map((x) => ({ id: x.id, name: x.name, ...(x.words ? { words: x.words.filter(() => words++ < 80) } : {}) }));
+            const reply = { success: true, scene: path, width, height, items: listed, ...(items.length > listed.length ? { itemsInAll: items.length } : {}),
+              ...(pictures ? { pictures } : {}), ...(missing.length ? { fontsNotFound: missing } : {}),
+              note: `The scene is open: change it with pinepaper_agent_batch_execute, by id or name.${pictures ? ` ${pictures === 1 ? 'One thing' : `${pictures} things`} no item can hold came along as a picture.` : ''} The picture and its drawing are as they were.` };
+            return { content: [{ type: 'text', text: JSON.stringify(reply) }], structuredContent: reply };
+          } finally {
+            await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
+            await unlink(check).catch(() => undefined);
+            if (!kept) await clear().catch(() => undefined);
+          }
         }
         if (input.from && !input.output) return refuse('name the new film in output, so the first one is not replaced by accident.');
         // The film a changed one came from, when that changed one is being improved under its own name.
