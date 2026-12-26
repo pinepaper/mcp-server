@@ -4265,7 +4265,7 @@ async function handleToolCallInner(
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
-        let given = await gather(source, resolveImageSource);
+        let given = await gather(source, resolveImageSource, null, was.parts);
         if ('error' in given) return refuse(given.error);
         // A scene that is open is saved first and put back after. One that cannot be is not cleared.
         const looked = await executeOrGenerate(OPEN_SCENE_CODE, 'Open scene', options, toolName);
@@ -4281,7 +4281,7 @@ async function handleToolCallInner(
         const asksBrand = usesBrand(source), brand = asksBrand ? was.brand ?? brandOf(scene.brand) : null;
         if (asksBrand && !brand) return refuse('The drawing reads brand, and no brand is set. Set one with pinepaper_brand_kit {action:"set", kit:{name, colors:{primary}}} (pinepaper_set_toolkit {load:["pinepaper_brand_kit"]} lists it), or write the colours in the drawing.');
         if (brand) {
-          given = await gather(source, resolveImageSource, brand);
+          given = await gather(source, resolveImageSource, brand, was.parts);
           if ('error' in given) return refuse(given.error);
         }
         const stage = given.stage;
@@ -4332,7 +4332,7 @@ async function handleToolCallInner(
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
             const cameFrom = improves !== undefined ? improves : input.from ? basename(input.from).replace(/\.draw\.js$/, '') : null;
-            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}) });
+            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}) });
             const replaces = improves !== undefined && kept !== null && typeof sc.filePath === 'string' && await writeFile(previousPath(sc.filePath), drawing.source).then(() => true, () => false);
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
             if (saved && typeof sc.filePath === 'string') {
