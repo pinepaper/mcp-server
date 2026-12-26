@@ -7587,10 +7587,13 @@ function generateCreateGridCode(
   const cols = Math.max(1, Math.round(${numberJs(cols, 10)})), rows = Math.max(1, Math.round(${numberJs(rows, 10)}));
 ${animated ? `  if (typeof app.createGrid !== 'function') return { success: false, error: 'app.createGrid unavailable — the studio page is older than this tool (reload it with pinepaper_refresh_page, or update a local studio)' };
   const made = app.createGrid({ cols: cols, rows: rows, strokeColor: ${jsLiteral(strokeColor)}, strokeWidth: ${numberJs(strokeWidth, 1)}, animated: true, waveSpeed: ${numberJs(waveSpeed, 2)}, waveAmplitude: ${numberJs(waveAmplitude, 2)}, interactive: true });
-  const item = made && made.group, size = app.view && app.view.viewSize;
+  const item = made && made.group;
   if (!item) return { success: false, error: 'the studio made no grid' };
-  // Its lines keep moving in their own measure; the group brings them to the page's.
-  if (size && size.width > 0 && size.height > 0) {
+  // Its lines keep moving in their own measure; the group brings them to the page's. How large they were made is read from the
+  // lines: a studio may make them as large as its window or as the page.
+  const size = { width: 0, height: 0 };
+  (made.lines || []).forEach(function(l) { if (l && l.baseX > size.width) size.width = l.baseX; if (l && l.baseY > size.height) size.height = l.baseY; });
+  if (size.width > 0 && size.height > 0 && (Math.abs(size.width - W) > 0.5 || Math.abs(size.height - H) > 0.5)) {
     (made.lines || []).forEach(function(l) { if (l && l.line) l.line.strokeScaling = false; });
     item.applyMatrix = false;
     if (typeof item.scale === 'function') item.scale(W / size.width, H / size.height, [0, 0]);

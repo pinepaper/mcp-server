@@ -69,3 +69,17 @@ describe('the list of generators', () => {
     expect(r.isError).toBeFalsy(); expect((r.content[0] as { text: string }).text).toContain('const name = "drawGrid"');
   });
 });
+
+describe('a grid that moves', () => {
+  const make = async (made: { width: number; height: number }) => {
+    const scaled: number[][] = [], cols = 4, rows = 2;
+    const lines = [...Array.from({ length: cols + 1 }, (_, i) => ({ line: {}, baseX: (i * made.width) / cols, baseY: null })), ...Array.from({ length: rows + 1 }, (_, j) => ({ line: {}, baseX: null, baseY: (j * made.height) / rows }))];
+    const group = { data: { id: 'item_1', registryId: 'item_1' }, scale: (x: number, y: number) => scaled.push([x, y]), sendToBack() {} };
+    const app = { getCanvasSize: () => ({ width: 1080, height: 1080 }), view: { viewSize: { width: 1200, height: 600 } }, createGrid: () => ({ lines, group }), itemRegistry: { getAll: () => [], get: () => null } };
+    const result = await inPage(codeGenerator.generateCreateGrid({ cols, rows, animated: true } as never), { app, window: {} });
+    expect(result).toMatchObject({ success: true });
+    return scaled;
+  };
+  it('is brought to the page when the studio made it as large as its window', async () => { expect(await make({ width: 1200, height: 600 })).toEqual([[1080 / 1200, 1080 / 600]]); });
+  it('is left alone when the studio made it as large as the page', async () => { expect(await make({ width: 1080, height: 1080 })).toEqual([]); });
+});
