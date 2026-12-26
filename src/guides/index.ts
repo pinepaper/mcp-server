@@ -30,7 +30,7 @@ const GETTING_STARTED = `# Getting started
 
 Two ways to make something. Choose by what the person will do with it.
 
-**A film, a picture or a page to print** → \`pinepaper_draw\`. You write plain canvas code, one call makes the file. How: \`pinepaper://docs/draw\`.
+**A film, a picture or a page to print** → \`pinepaper_draw\`. You write plain canvas code, one call makes the file. How: \`pinepaper://docs/draw\`. To change one: \`{"from": "latest"}\` shows its drawing. A person can also change it by hand: \`pinepaper-mcp preview film.mp4\` opens it in an editor on their computer. A picture that is to be moved, animated or taken apart: \`{"from": "poster.png", "editable": true}\` turns it into named items.
 
 **Something to keep changing** (an editable scene, or an animated SVG) → \`pinepaper_agent_batch_execute\`. One call makes separate, named items. The rest of this page is about that.
 

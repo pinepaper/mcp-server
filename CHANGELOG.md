@@ -4,7 +4,7 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 
 ## 1.7.12
 
-Repairs. Every tool was called, and the picture, film or file it made was looked at. What used to answer "success" and give something else now gives what was asked for, or says what it could not do and what to do instead.
+An editor on your own computer for what was drawn, drawn pictures that become editable scenes, and repairs. Every tool was called, and the picture, film or file it made was looked at. What used to answer "success" and give something else now gives what was asked for, or says what it could not do and what to do instead.
 
 - **Charts show the figures they were given:** a loss goes down from a zero line (it was drawn as a gain), months stand in a row under a line chart, and bars, points and axes carry their figures. Long names are whole. New numbers are drawn after an undo and in an opened file as well. A still of a chart that draws itself shows it whole. A chart with neither a place nor a size fills the page.
 - **Maps show what was asked for:** the USA fills the page with Alaska and Hawaii as insets, `center` with a `scale` puts that place in the middle, markers can be seen with their names beside them, and every map the Studio has can be loaded. On a globe tour each stop lights up with its name.

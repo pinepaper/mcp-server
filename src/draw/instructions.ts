@@ -22,13 +22,13 @@ export const DRAW_SAVE_SCENE = {
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, picture or printable page. {find:"maze"} tells how to call what is hard to draw right: maze, wordSearch, tracing, walker, along, textOn. To change a film: {from:"latest"} shows its drawing. Then every edit in one call: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for a new shape.',
+  pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, picture or printable page. {find:"maze"} tells how to call what is hard to draw right: maze, wordSearch, tracing, walker, along, textOn. To change a film: {from:"latest"} shows its drawing. Then every edit in one call: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for a new shape. {from:"poster.png", editable:true} makes a picture (no film) editable items.',
   pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it, by an everyday word: {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a landscape with a camera and models. {toolkit:"minimal"} for the scene tools.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
     type: 'object',
-    properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' }, from: { type: 'string' }, change: { type: 'object', additionalProperties: { type: 'string' } }, find: { type: 'string' } },
+    properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' }, from: { type: 'string' }, change: { type: 'object', additionalProperties: { type: 'string' } }, find: { type: 'string' }, editable: { type: 'boolean' } },
   },
   pinepaper_set_toolkit: { type: 'object', properties: { toolkit: { type: 'string' }, load: { type: 'array', items: { type: 'string' } } } },
 };
@@ -46,7 +46,7 @@ export function drawInstructions(): string {
   return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML, libraries or Python.
 A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
 Ready made: maze, wordSearch, tracing, walker, along, textOn.
-To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
+To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first; by hand: pinepaper-mcp preview film.mp4
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
  Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
