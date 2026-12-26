@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const L=240,R=1040,T=230,B=560;
 const W=R-L,H=B-T,P=2*(W+H);
 // electron flow path: leaves battery negative (left end), goes round to positive

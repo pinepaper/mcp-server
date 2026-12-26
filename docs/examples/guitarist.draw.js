@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const BPM=112, B=60/BPM;
 const dust=Array.from({length:70},()=>[Math.random(),Math.random(),rnd(1,2.8),Math.random()*6]);
 const crowd=Array.from({length:15},(_,i)=>[i*92+rnd(-25,25),rnd(-12,22),rnd(34,46),Math.random()*6]);

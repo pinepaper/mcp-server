@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const N=12, KEY=false;
 // word, row, col, row step, col step
 const W=[["PLANET",0,1,0,1],["COMET",4,2,1,1],["ROCKET",2,10,1,0],["MOON",2,3,0,1],["ORBIT",10,3,0,1],["STAR",5,8,1,0],["GALAXY",2,0,1,0],["ALIEN",11,6,0,1]];

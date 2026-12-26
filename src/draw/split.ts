@@ -8,11 +8,12 @@
  * Only places that are sure to begin a statement are marked. What cannot be told apart safely stays one part with what comes before it.
  */
 import { DRAW_FONTS } from './fonts.js';
-import { quotedIn, type Quoted } from './source.js';
+import { quotedIn, said, type Quoted } from './source.js';
 
 export interface Segment { /** What a change is kept under: the function it calls and which one of those it is. */ key: string; name: string; start: number; end: number }
 /** What a person changed about a part. cx, cy: the point it is resized and turned about. */
-export interface PartChange { dx?: number; dy?: number; scale?: number; rot?: number; hide?: boolean; name?: string; cx?: number; cy?: number }
+export interface PartChange { dx?: number; dy?: number; scale?: number; rot?: number; hide?: boolean; name?: string; cx?: number; cy?: number;
+  /** Colours this part alone is painted in: the drawing's own, and what stands for it. */ colours?: Record<string, string> }
 
 const MAX_SEGMENTS = 120;
 /** Fewer than this in draw() itself, and the functions it hands a whole scene to are cut as well. */
@@ -99,6 +100,7 @@ function branches(code: string, start: number, to: number, level: number): State
   }
 }
 
+const DEFINES = /^(?:function\b|(?:const|let|var)\s+[\w$]+\s*=\s*(?:function\b|\([^()]*\)\s*=>|[\w$]+\s*=>))/;
 const HELPERS: Readonly<Record<string, string>> = { disc: 'Circle', oval: 'Oval', box: 'Box', poly: 'Shape', line: 'Line', glow: 'Glow', say: 'Words' };
 const CANVAS: Readonly<Record<string, string>> = { fill: 'Shape', stroke: 'Line', fillRect: 'Colour area', strokeRect: 'Frame', fillText: 'Words', strokeText: 'Words', drawImage: 'Picture', putImageData: 'Picture' };
 const CALL = /(?<![\w$])((?:[A-Za-z_$][\w$]*\.)?)([A-Za-z_$][\w$]*)\s*\(/g;
@@ -144,6 +146,8 @@ export function splitDrawing(source: string): { segments: Segment[]; marked: str
     for (const st of list) {
       const text = code.slice(st.start, st.end), paints = painted(text, known), opens = /\.beginPath\s*\(/.test(text);
       if (st.inside && paints.length && !path) { for (const branch of st.inside) walk(branch); pending = -1; last = null; continue; }
+      // A function written inside draw() paints when it is called, not here.
+      if (DEFINES.test(text)) continue;
       // fill() and then stroke() are one shape: the second has no path of its own.
       const goesOn = /^[\w$]+\.(fill|stroke)\s*\(/.test(text) && !path && last;
       if (goesOn) { last![1] = st.end; pending = -1; continue; }
@@ -169,11 +173,11 @@ export function splitDrawing(source: string): { segments: Segment[]; marked: str
   for (const [start, end] of spans.slice(0, MAX_SEGMENTS)) {
     const by = painted(code.slice(start, end), known), own = by.find(([n]) => !Object.hasOwn(HELPERS, n) && !Object.hasOwn(CANVAS, n)), [fn, what] = own ?? by[0]!;
     const n = (keys.get(fn) ?? 0) + 1; keys.set(fn, n);
-    const texts = quotes.filter((q) => q.start >= start && q.end <= end).map((q) => source.slice(q.start, q.end).replace(/\\n/g, ' ').trim()).filter((t) => /\p{L}{2,}|\d/u.test(t) && !SETTING.test(t) && !DRAW_FONTS[t]);
+    const texts = quotes.filter((q) => q.start >= start && q.end <= end).map((q) => said(source.slice(q.start, q.end)).replace(/\s+/g, ' ').trim()).filter((t) => /\p{L}{2,}|\d/u.test(t) && !SETTING.test(t) && !DRAW_FONTS[t]);
     // A comment just before it is the name its writer gave it.
     const note = /(?:^|\n)[ \t]*\/\/[ \t]*([^\n]{2,60})\n[ \t]*$/.exec(source.slice(Math.max(0, start - 110), start))?.[1]?.replace(/[-=*_─]{2,}/g, '').split(/[:(;,.]/)[0]!.trim();
-    const shortest = what.length < 3 || what === 'Words';
-    let name = note && /\p{L}{2}/u.test(note) ? note : texts.length && (shortest || (own && texts.length < 5 && /^(head|title|label|caption|text|txt|word|headline|line)/i.test(fn))) ? texts.join(' ') : what;
+    const shortest = what.length < 3 || what === 'Words', called = what.length < 3 ? 'Shape' : what;
+    let name = note && /\p{L}{2}/u.test(note) ? note : texts.length && (shortest || (own && texts.length < 5 && /^(head|title|label|caption|text|txt|word|headline|line)/i.test(fn))) ? texts.join(' ') : called;
     name = (name.charAt(0).toUpperCase() + name.slice(1)).replace(/\s+/g, ' ').slice(0, 48).trim() || 'Part';
     if (segments.length === 0 && /^(fillRect|box)$/.test(fn) && !note) name = 'Page colour';
     const twice = (names.get(name) ?? 0) + 1; names.set(name, twice);
@@ -191,8 +195,10 @@ export function changesByPlace(segments: readonly Segment[], parts: Readonly<Rec
   return out;
 }
 /** Whether a change does anything to the picture; a new name alone does not. */
-export const alters = (c: PartChange): boolean => !!(c.dx || c.dy || c.rot || c.hide || (c.scale !== undefined && c.scale !== 1));
+export const alters = (c: PartChange): boolean => !!(c.dx || c.dy || c.rot || c.hide || c.colours || (c.scale !== undefined && c.scale !== 1));
 
+/** A colour as code writes one: #1C1C1C, rgb(28,28,28), hsla(0 0% 10% / .5). */
+export const PLAIN_COLOUR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/a-z-]{1,60}\))$/i;
 const within = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v * 1000) / 1000)) : undefined);
 /** Part changes as they may be: from a file or a page, so read field by field. */
 export function readParts(value: unknown): Record<string, PartChange> | undefined {
@@ -207,6 +213,10 @@ export function readParts(value: unknown): Record<string, PartChange> | undefine
     if (rot !== undefined) c.rot = rot;
     if (o.hide === true) c.hide = true;
     if (typeof o.name === 'string' && o.name.trim()) c.name = o.name.replace(/[\r\n\u2028\u2029]/g, ' ').trim().slice(0, 48);
+    if (o.colours && typeof o.colours === 'object') {
+      const pairs = Object.entries(o.colours as Record<string, unknown>).filter((e): e is [string, string] => PLAIN_COLOUR.test(e[0]) && typeof e[1] === 'string' && PLAIN_COLOUR.test(e[1]) && e[0] !== e[1]).slice(0, 24);
+      if (pairs.length) c.colours = Object.fromEntries(pairs);
+    }
     if (Object.keys(c).length) out[key] = c;
   }
   return Object.keys(out).length ? out : undefined;

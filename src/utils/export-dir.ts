@@ -18,7 +18,11 @@ import { basename, extname, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { env } from './env.js';
 
+let chosen: string | null = null;
+/** The folder a command was pointed at (the editor: where its film lies), before the setting and the default. */
+export function useExportDir(dir: string | null): void { chosen = dir; }
 export function getExportDir(): string {
+  if (chosen) return chosen;
   const configured = env('PINEPAPER_EXPORT_DIR');
   if (configured) return configured;
   try {

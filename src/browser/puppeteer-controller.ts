@@ -952,6 +952,13 @@ async function loadPuppeteer(): Promise<{
   );
 }
 
+/** Opens one page of this computer in a window of its own, with a profile of its own. `closed` is told when the person shuts it. */
+export async function openWindow(url: string, closed: () => void): Promise<{ close: () => Promise<void> }> {
+  const browser = await (await loadPuppeteer()).launch({ headless: false, defaultViewport: null, args: [`--app=${url}`, '--window-size=1440,920', '--no-first-run', '--no-default-browser-check'] });
+  browser.once('disconnected', closed);
+  return { close: () => browser.close().catch(() => undefined) };
+}
+
 /** A browser a controller launched, let go of and left running for reuse (leaveBrowserRunning). */
 export interface LeftBrowser {
   /** The browser's process id. */

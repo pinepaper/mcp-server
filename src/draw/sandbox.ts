@@ -13,7 +13,6 @@
 import { KIT_NAMES, KIT_SOURCE } from './kit.js';
 import { partsSource, partsUsed } from './parts/index.js';
 import { MOVED_SOURCE } from './moved.js';
-import { type PartChange } from './split.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
 import { jsLiteral } from '../utils/js-literal.js';
 
