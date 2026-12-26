@@ -210,7 +210,7 @@ import {
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, isOpusMp4, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, CONTACT_SHEET_FRACTIONS, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, soundLine, soundReport, gifLines, deliverAacIfOpus, isOpusMp4, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, CONTACT_SHEET_FRACTIONS, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
 import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
@@ -1444,6 +1444,7 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     // A GIF merges repeated frames into longer delays, so the frames rendered are not the frames in the file;
     // the file's count is the gif.frames below, and this one is named for what it is.
     ...(video && video.frames !== undefined ? { [cleanResult.format === 'gif' ? 'renderedFrames' : 'frames']: compactVideoFrames(video.frames) } : {}),
+    ...(cleanResult.sound !== undefined ? { sound: cleanResult.sound } : {}),
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
@@ -4478,7 +4479,7 @@ async function handleToolCallInner(
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
-              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }),
+              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
             };
@@ -8025,12 +8026,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               fid.warnings = [...(Array.isArray(fid.warnings) ? fid.warnings : []), { code: 'frames_below_duration_floor', message: framesFloorNote }];
             }
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}), ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}), ...(framesFloorNote ? { framesFloorNote } : {}), ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
+            const sound = soundReport(format, exportResult);
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...(sound ? { sound } : {}), ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}), ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}), ...(framesFloorNote ? { framesFloorNote } : {}), ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${durFramesConflict ? `CONFLICT: ${durFramesConflict}\n` : ''}${framesFloorNote ? `NOTE: ${framesFloorNote}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${durFramesConflict ? `CONFLICT: ${durFramesConflict}\n` : ''}${framesFloorNote ? `NOTE: ${framesFloorNote}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${soundLine(sound)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report));
           } catch (streamError) {
@@ -8163,6 +8165,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               fid.warnings = [...(Array.isArray(fid.warnings) ? fid.warnings : []), { code: 'frames_below_duration_floor', message: framesFloorNote }];
             }
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
+            const sound = soundReport(format, exportResult);
             const cleanResult = {
               ...exportResult,
               data: undefined,
@@ -8172,6 +8175,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}),
               ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}),
               ...(framesFloorNote ? { framesFloorNote } : {}),
+              ...(sound ? { sound } : {}),
               ...(exportOccNotice ? { actionRequired: exportOccNotice } : {}),
               ...audioDeliveryFields(delivery),
               ...studioEncoderFields(studioEnc),
@@ -8195,6 +8199,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                   + (exportOccNotice ? `Notice: ${exportOccNotice}\n` : '')
                   + receiptErrorLine(receipt)
                   + ('receiptError' in receipt ? '' : probeLines(receipt))
+                  + soundLine(sound)
                   + gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)
                   + lintLines(exportResult)
                   + `\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
