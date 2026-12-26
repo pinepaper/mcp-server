@@ -12,6 +12,8 @@
  */
 import { KIT_NAMES, KIT_SOURCE } from './kit.js';
 import { partsSource, partsUsed } from './parts/index.js';
+import { MOVED_SOURCE } from './moved.js';
+import { type PartChange } from './split.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
 import { jsLiteral } from '../utils/js-literal.js';
 
@@ -25,7 +27,7 @@ export const SVG_LIMIT_MS = 5000;
 export const START_LIMIT_MS = 100_000;
 
 /** The names a drawing sees as its own: the helpers, seeded or frozen stand-ins, and nothing for what a worker lacks. */
-const SCOPE = [...KIT_NAMES, 'image', 'Math', 'Date', 'performance', 'document', 'window', 'width', 'height', 'duration', 'brand'];
+const SCOPE = [...KIT_NAMES, 'image', 'Math', 'Date', 'performance', 'document', 'window', 'width', 'height', 'duration', 'brand', '__part'];
 export const WORKER_SOURCE = String.raw`
 let port, frame, draw, cx, canvas, state = 1, pictures = {}, asked = new Set();
 const RealMath = Math, RealDate = Date;
@@ -54,7 +56,7 @@ OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
   return c;
 };
 let source = '';
-${WORDS_SOURCE}// Every font a drawing sets is noted, so one that is not here can be named.
+${WORDS_SOURCE}${MOVED_SOURCE}// Every font a drawing sets is noted, so one that is not here can be named.
 const fontOf = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
 const hearFonts = (c) => Object.defineProperty(c, 'font', { get() { return fontOf.get.call(c); }, set(v) { fontOf.set.call(c, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
 async function load(m) {
@@ -66,17 +68,22 @@ async function load(m) {
   canvas = new OffscreenCanvas(m.width * m.scale, m.height * m.scale);
   cx = canvas.getContext('2d');
   hearFonts(cx); hearWords(cx);
+  if (m.parts) { partsFrom(m.parts); partsOn(cx); }
   state = 20250101;
-  const scope = { ${KIT_NAMES.join(', ')}, image, Math: seeded, Date: Still, performance: { now: () => 0 }, document: page, window: undefined, width: m.width, height: m.height, duration: m.duration, brand: m.brand || null };
+  const scope = { ${KIT_NAMES.join(', ')}, image, Math: seeded, Date: Still, performance: { now: () => 0 }, document: page, window: undefined, width: m.width, height: m.height, duration: m.duration, brand: m.brand || null, __part };
   draw = drawing(...${jsLiteral(SCOPE)}.map((n) => scope[n]));
   if (!draw) throw new Error('the drawing has no function draw(ctx, t, {width, height, duration})');
 }
-function one(m) {
+function paintAt(m) {
   state = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
-  cx.reset(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
+  cx.reset(); partsStart(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
   const slot = RealMath.floor(m.t * ${NOTES_A_SECOND} + 1e-6), note = m.film === true && !words.seenAt.has(slot);
   if (note) { words.seenAt.add(slot); words.on = []; }
   draw(cx, m.t, { ...frame });
+  return note;
+}
+function one(m) {
+  const note = paintAt(m);
   const bitmap = canvas.transferToImageBitmap();
   if (note) { try { noteFrame(m.t, bitmap); } catch (e) { words.on = null; } }
   return bitmap;
@@ -88,6 +95,8 @@ self.onmessage = (first) => {
     const m = e.data;
     try {
       if (m.do === 'load') { await load(m); reply({ id: m.id, ok: true }); }
+      else if (m.do === 'parts') { partsFrom(m.parts); reply({ id: m.id, ok: true }); }
+      else if (m.do === 'where') { const r = whereParts(m, paintAt); reply({ id: m.id, ok: true, ...r }, r.map ? [r.map.buffer] : []); }
       else if (m.do === 'words') reply({ id: m.id, ok: true, words: wordsSaid() });
       else if (m.do === 'fonts') reply({ id: m.id, ok: true, graphics, missing: [...asked].filter((f) => !/^(serif|sans-serif|monospace|cursive|system-ui|ui-[a-z-]+)$/.test(f) && !shown(f)) });
       else { const bitmap = one(m); reply({ id: m.id, ok: true, bitmap }, [bitmap]); }
@@ -209,7 +218,7 @@ export function installDrawingCode(spec: DrawSpec): string {
   let pictures;
   try { pictures = await Promise.all(sent.pictures.map(async (p) => ({ name: p.name, bytes: p.svg ? await pixels(p) : bytes(p.bytes) }))); }
   catch (e) { window.removeEventListener('message', broken); film.close(); return { success: false, error: e.message }; }
-  const loaded = await film.ask({ do: 'load', ...spec, source: sent.source, fonts, pictures, brand: sent.brand }, 20000, [...fonts, ...pictures].map((x) => x.bytes));
+  const loaded = await film.ask({ do: 'load', ...spec, source: sent.source, parts: sent.parts, fonts, pictures, brand: sent.brand }, 20000, [...fonts, ...pictures].map((x) => x.bytes));
   window.removeEventListener('message', broken);
   if (!loaded.ok) { film.close(); return { success: false, error: loaded.error }; }
   let drawn = 0;

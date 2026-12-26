@@ -4,6 +4,7 @@
  */
 import { DRAW_FONTS } from './fonts.js';
 import { jsLiteral } from '../utils/js-literal.js';
+import { readParts, type PartChange } from './split.js';
 
 /** One quoted piece of the drawing. start..end is what stands between the quotes (or between the ${} of a template). */
 export interface Quoted { start: number; end: number; quote: '"' | "'" | '`'; whole: boolean }
@@ -165,6 +166,24 @@ export function wordsAndColours(source: string): { words: string[]; colours: str
   return { words: [...words].slice(0, 80), colours: [...colours].slice(0, 80) };
 }
 
+/** One word or colour where it stands in a drawing: `at` is where its quoted text starts. */
+export interface Piece { at: number; end: number; text: string; kind: 'word' | 'colour' }
+/** Every word a viewer reads and every colour, at each place it stands. */
+export function piecesOf(source: string): Piece[] {
+  const out: Piece[] = [];
+  for (const q of quotedIn(source)) {
+    const text = said(source.slice(q.start, q.end));
+    if (forViewers(text)) out.push({ at: q.start, end: q.end, text, kind: 'word' });
+    else for (const m of text.matchAll(COLOUR)) out.push({ at: q.start, end: q.end, text: m[0], kind: 'colour' });
+  }
+  return out;
+}
+/** Puts other words at one place only. Null when that place does not say `was` any more. */
+export function changePiece(source: string, at: number, was: string, to: string): string | null {
+  const q = quotedIn(source).find((x) => x.start === at);
+  return q && said(source.slice(q.start, q.end)) === was ? source.slice(0, q.start) + quoted(to, q.quote) + source.slice(q.end) : null;
+}
+
 /** The pictures a drawing names as image("path"), where it is code: not in a comment, and not inside another string. */
 export function picturesNamed(source: string): string[] {
   const names = quotedIn(source)
@@ -174,7 +193,7 @@ export function picturesNamed(source: string): string[] {
 }
 
 /** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
-export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string }
+export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string; /** What a person moved, resized, turned, hid or named (split.ts), by part. */ parts?: Record<string, PartChange> }
 
 /** The brand a drawing sees as `brand`: every role is there, filled from the ones the kit names. */
 export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string } }
@@ -228,8 +247,8 @@ export const keptText = (source: string, made: Made): string => `// pinepaper_dr
 export function madeAs(source: string): Partial<Made> {
   try {
     const o = JSON.parse(FIRST.exec(source)?.[1] ?? '{}') as Record<string, unknown>;
-    const brand = brandOf(o.brand);
-    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}), ...(typeof o.from === 'string' ? { from: o.from } : {}) };
+    const brand = brandOf(o.brand), parts = readParts(o.parts);
+    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}), ...(typeof o.from === 'string' ? { from: o.from } : {}), ...(parts ? { parts } : {}) };
   } catch { return {}; }
 }
 /** The file a film's drawing is kept in, beside the film. */

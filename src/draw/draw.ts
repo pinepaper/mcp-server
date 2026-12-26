@@ -9,6 +9,7 @@ import { capabilityAllowed } from '../utils/capabilities.js';
 import { getExportDir } from '../utils/export-dir.js';
 import { fontsFor } from './fonts.js';
 import { drawingFirstLine, workerScript } from './sandbox.js';
+import { changesByPlace, splitDrawing, type PartChange } from './split.js';
 import { type Brand, drawingAlone, keptPath, madeAs, picturesNamed, usesBrand } from './source.js';
 import { normalizeSvgSize } from '../utils/svg-size.js';
 import { DRAW_SOURCE_LIMIT, type DrawInput } from '../types/schemas.js';
@@ -127,7 +128,7 @@ export async function refreshWorkingCopy(before: string, kept: string): Promise<
 }
 
 /** Everything the sealed worker is given, as the one text staged beside the page code. */
-export async function gather(source: string, resolvePicture: (path: string) => Promise<{ src: string } | { error: string }>, brand: Brand | null = null): Promise<{ stage: string } | { error: string }> {
+export async function gather(source: string, resolvePicture: (path: string) => Promise<{ src: string } | { error: string }>, brand: Brand | null = null, parts?: Record<string, PartChange>, editing = false): Promise<{ stage: string } | { error: string }> {
   const names = picturesNamed(source);
   if (names.length > MAX_PICTURES) return { error: `the drawing names ${names.length} pictures; up to ${MAX_PICTURES} are read.` };
   const [fonts, ...pictures] = await Promise.all([
@@ -151,6 +152,8 @@ export async function gather(source: string, resolvePicture: (path: string) => P
   ]);
   const bad = pictures.find((p): p is { error: string } => 'error' in p);
   if (bad) return bad;
-  const script = workerScript(source);
-  return { stage: JSON.stringify({ script, firstLine: drawingFirstLine(script), source, fonts, pictures, brand }) };
+  // Marked only where a part was changed, or in the editor: a film without changes runs exactly as it was written.
+  const cut = editing || parts ? splitDrawing(source) : null, changes = cut ? changesByPlace(cut.segments, parts) : {};
+  const moved = !!cut && (editing || Object.keys(changes).length > 0), script = workerScript(moved ? cut.marked : source);
+  return { stage: JSON.stringify({ script, firstLine: drawingFirstLine(script), source, fonts, pictures, brand, ...(moved ? { parts: changes } : {}) }) };
 }
