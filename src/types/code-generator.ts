@@ -14768,10 +14768,14 @@ ${input.quad === undefined ? `  if (__was && r.detected && (r.detected.spread > 
   ${SCENE_COUNTS_JS}
   ${REST_JS}
   ${KEPT_CAPTURE_JS}
+  // A studio that can puts the files of small uploads into the document, so that it opens with its clips in any browser. They are waited
+  // for before anything is put at rest: what falls would fall on meanwhile.
+  const __files = typeof app.projectMediaReady === 'function' && typeof app.exportProject === 'function';
+  if (__files) await app.projectMediaReady();
   const __goOn = __ppRest();
   let doc, more;
   try {
-    doc = app.captureProjectDocument(${jsLiteral(name ? { name } : {})});
+    doc = __files ? app.exportProject(${jsLiteral(name ? { name } : {})}) : app.captureProjectDocument(${jsLiteral(name ? { name } : {})});
     // What the document does not hold rides in the file beside it (tools/kept.ts), or is named.
     more = __ppKeep(doc);
   } finally { await __goOn(); }

@@ -77,6 +77,15 @@ describe('a full save', () => {
     const r = await save(app, { __ppKept: [{ tool: 'pinepaper_rigging', kind: 'rig', args: { action: 'auto_walk', skeletonId: 's1' }, home: { x: 300, y: 300 } }] });
     expect(log).toEqual(['start', 'saved 300']); expect(sk.rootPosition.x).toBe(418); expect(r.doc.mcpKept.limbs[0].home).toEqual({ x: 300, y: 300 });
   });
+  it('has the files of small uploads in it where the studio can, waited for before anything is put at rest, and then names no loss', async () => {
+    const log: string[] = [], clip = { kind: 'video', registryId: 'item_1', name: 'beach.mp4' };
+    const app = (media: Page | undefined) => page({ has: ['physicsWorld'], app: { physicsWorld: { _bodies: new Map([['item_2', {}]]), resetWorld: () => { log.push('start'); return true; } },
+      projectMediaReady: async () => { log.push('files'); }, exportProject: () => { log.push('saved'); return { kind: 'pinepaper.project', ...(media ? { media } : {}) }; } } });
+    const window = () => ({ __ppKept: [{ tool: 'pinepaper_media', kind: 'media', tooLong: true }], PinePaperAgent: { listMedia: () => [clip] } });
+    const inside = await save(app({ v1: { kind: 'video', text: 'AAAA' } }), window());
+    expect(log).toEqual(['files', 'start', 'saved']); expect(inside.doc.media.v1.text).toBe('AAAA'); expect(inside.lost.join()).not.toContain('clip');
+    expect((await save(app(undefined), window())).lost.join()).toContain('beach.mp4');
+  });
   it('holds a bend that plays once also when it is over, and no other that is off', async () => {
     const one = item('item_1'), two = item('item_2');
     const r = await save(page({ has: ['deformPresets'], app: { deformPresets: { _active: new Map(), _attachedSpecs: new Map([['item_1', { item: one, presetName: 'wave', params: { phase: 'once', loop: false } }], ['item_2', { item: two, presetName: 'wave', params: { phase: 'sin' } }]]) } } }), {});
@@ -122,6 +131,13 @@ describe('opening the file', () => {
   it('leaves alone what the studio brought back by itself', async () => {
     const { r, calls } = await open({ calls: [call('pinepaper_physics', { action: 'init' })] }, undefined, ['physics']);
     expect(calls).toEqual([]); expect(r.madeAgain).toEqual(['falling and colliding bodies']);
+  });
+  it('uploads again only the clips whose file the studio did not have, with their trim', async () => {
+    const calls: Array<[string, Page]> = [], up = (n: string, id: string) => call('pinepaper_media', { action: 'upload_video', url: n }, id), trim = (id: string) => call('pinepaper_media', { action: 'set_clip', id, inPoint: 1 });
+    const run = async (files: string[]) => { calls.length = 0; return makeKeptAgain(file({ calls: [up('small.mp4', 'item_1'), up('large.mp4', 'item_2'), trim('item_1'), trim('item_2')] }), async (tool, args) => { calls.push([tool, args]); return ok({ media: { registryId: 'item_9' } }) as never; }, async (code) => (code.includes('kinds: out') ? { success: true, kinds: [], files } : { success: true, made: [], failed: [] })); };
+    expect((await run(['item_1'])).madeAgain).toEqual(['uploaded clips and sounds']); expect(calls.map(([, a]) => a.url ?? a.id)).toEqual(['large.mp4', 'item_2']);
+    await run(['item_1', 'item_2']); expect(calls).toEqual([]);
+    await run([]); expect(calls).toHaveLength(4);
   });
   it('says what could not be made again, and does not trim a clip that is not there', async () => {
     const { r, calls } = await open({ calls: [call('pinepaper_media', { action: 'upload_video', url: 'gone.mp4' }, 'item_3'), call('pinepaper_media', { action: 'set_clip', id: 'item_3', inPoint: 1, outPoint: 2 })] }, () => no('no file gone.mp4'));

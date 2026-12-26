@@ -172,7 +172,10 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
   const all = list0.filter(function(c) { return goes.call(c) && !(c.kind === 'physics' && (idle || (falls(c) && !goes.body(idAt(c.args.itemId))))); }), ms = had('mapSystem') ? app.mapSystem : null;
   // After an undo the studio has the picture of a map, and no more: it is saved as that.
   const map = ms && ms.currentMap && ms.currentMap.projection && all.some(function(c) { return c.kind === 'map' && c.made && there(c.made); }) ? ms : null;
+  // The studio put the files of these uploads into the document itself.
+  const inFile = (function() { try { const A = w.PinePaperAgent; return !!(doc && doc.media) && Object.keys(doc.media).length >= (A && typeof A.listMedia === 'function' ? A.listMedia().length : Infinity); } catch (_) { return false; } })();
   const calls = all.filter(function(c) {
+    if (c.tooLong && c.kind === 'media' && inFile) return false;
     if (c.tooLong) { lost.push(c.kind === 'media' ? 'an uploaded clip or sound that was sent as data and not as a file' : 'a map or 3D scene made from very long data'); return false; }
     if (c.made && !there(c.made)) return false;
     // Movement of a map that is no longer on the page.
@@ -236,7 +239,7 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
   try {
     const A = w.PinePaperAgent, media = A && typeof A.listMedia === 'function' ? A.listMedia() : [];
     const known = calls.filter(function(c) { return c.kind === 'media' && c.made; }).map(function(c) { return c.made; });
-    media.forEach(function(m) { if (m && known.indexOf(m.registryId) === -1) lost.push((m.kind === 'video' ? 'the clip ' : 'the sound ') + JSON.stringify(m.name || m.registryId || m.id) + (m.kind === 'video' ? ' (its first picture stays)' : '')); });
+    if (!inFile) media.forEach(function(m) { if (m && known.indexOf(m.registryId) === -1) lost.push((m.kind === 'video' ? 'the clip ' : 'the sound ') + JSON.stringify(m.name || m.registryId || m.id) + (m.kind === 'video' ? ' (its first picture stays)' : '')); });
   } catch (_) { /* no media */ }
   try { const pw = had('physicsWorld') && app.physicsWorld; if (pw && pw._bodies && pw._bodies.size && !has('physics')) lost.push('falling and colliding bodies'); } catch (_) { /* none */ }
   try { if (ms && !has('map') && ((ms._regionAnimations && ms._regionAnimations.size) || ms._globeMode)) lost.push('the movement of the map'); } catch (_) { /* none */ }
@@ -262,14 +265,18 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
 };`;
 
 /** Page code, after a file was opened: the kinds a studio already set going again by itself. */
-const ALREADY_JS = `(function() {
+const ALREADY_JS = `(async function() {
+  // A studio that brings things back by itself may still be at it when the document is in.
+  const L = app.lastRestored;
+  if (L && L.ready) await Promise.race([L.ready, new Promise(function(r) { setTimeout(r, 15000); })]).catch(function() {});
   const had = function(name) { return !!(app._initialized && app._initialized.has(name)); }, out = [];
   try { if (had('physicsWorld') && app.physicsWorld._bodies && app.physicsWorld._bodies.size) out.push('physics'); } catch (_) {}
   // The map of the scene before leaves its colours and its globe behind; without a projection there is no live map on this page.
   try { const ms = had('mapSystem') ? app.mapSystem : null; if (ms && ms.currentMap && ms.currentMap.projection && ((ms._regionAnimations && ms._regionAnimations.size) || ms._globeMode)) out.push('map'); } catch (_) {}
   try { if (app._world3d && Array.isArray(app._world3d.meshes) && app._world3d.meshes.length) out.push('world3d'); } catch (_) {}
-  try { const A = window.PinePaperAgent; if (A && typeof A.listMedia === 'function' && A.listMedia().length) out.push('media'); } catch (_) {}
-  return { success: true, kinds: out };
+  const files = L && L.media && Array.isArray(L.media.restored) ? L.media.restored : null;
+  try { const A = window.PinePaperAgent; if (!files && A && typeof A.listMedia === 'function' && A.listMedia().length) out.push('media'); } catch (_) {}
+  return { success: true, kinds: out, files: files || [] };
 })();`;
 
 /** Page code: the call is remembered under the id the thing keeps, or the next save would find nothing it made. */
@@ -415,9 +422,16 @@ export async function makeKeptAgain(
   const calls = (Array.isArray(kept.calls) ? kept.calls : []).filter((c): c is KeptCall => plain(c) && typeof c.tool === 'string' && plain(c.args) && isKept(c.tool, c.args)).slice(0, MOST_CALLS);
   const state = await page(ALREADY_JS).catch(() => null);
   const already = plain(state) && Array.isArray(state.kinds) ? state.kinds as string[] : [];
+  const files = plain(state) && Array.isArray(state.files) ? (state.files as unknown[]).filter((f): f is string => typeof f === 'string') : [];
   const again = async (kind: Kind): Promise<void> => {
-    const mine = calls.filter((c) => RULES[c.tool]!.kind === kind);
+    let mine = calls.filter((c) => RULES[c.tool]!.kind === kind);
     if (!mine.length) return;
+    if (kind === 'media' && files.length) {
+      // Those whose file the studio had are back with their trim and pace; only the others are uploaded again.
+      const others = new Set(mine.filter((c) => c.made && !files.includes(c.made)).map((c) => c.made));
+      if (!others.size) { made.push(kind); return; }
+      mine = mine.filter((c) => (c.made ? others.has(c.made) : typeof c.args.id === 'string' && others.has(c.args.id)));
+    }
     if (already.includes(kind)) { made.push(kind); return; }
     let ok = 0;
     const gone = new Set<string>();
