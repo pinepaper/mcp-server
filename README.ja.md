@@ -18,7 +18,7 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 - **無料でオープンソース。** MIT ライセンス。アカウントもクレジットも不要で、透かしも入りません。
 - **あなたのパソコンで作成。** お使いの Chrome、Edge、Brave が PinePaper Studio のページを開き、その中で動画を作ります。
 - **いろいろな用途に。** 3D の商品動画、ぬりえ、授業用パズル、SNS 投稿、グラフ、招待状、配信画面、アニメーション SVG。
-- **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。
+- **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。自分のパソコン上のエディターで直接直すこともできます：`pinepaper-mcp preview film.mp4`。
 
 **始め方は 3 つ：**[お使いの AI アシスタントに追加する](#インストール)、[コマンドライン](#コマンドライン)で使う、または [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)（ブラウザで使えるホスト型サービス）を開く。AI エージェントは[この手順](docs/AGENT_INSTALL.md)で自分で設定できます（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。
 
@@ -95,6 +95,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp tools search chart` | ツールを探します。`tools show <name>` で必要な入力がわかります |
 | `pinepaper-mcp docs --list` | 付属ガイドの一覧です。`docs <name>` で 1 つ表示します |
 | `pinepaper-mcp init my-video` | テンプレートからプロジェクトを始めます |
+| `pinepaper-mcp preview film.mp4` | 描かれた動画や画像を、パソコン上のエディターで開きます。部品を動かし、文字や色を変えて、保存し直せます |
 | `pinepaper-mcp preview my-video --watch` | 変更に合わせて更新されるウィンドウで開きます |
 | `pinepaper-mcp check my-video` | 書き出す前に間違いを探します |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4、WebM、GIF、SVG、PNG、PDF を作ります |
@@ -118,7 +119,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 
 ### 描画か、編集できるシーンか
 
-**標準は描画です。** アシスタントが 1 つの描画データを書き、動画、画像、ページが返ります。描画データは `output.mp4.draw.js` のような名前で隣に残るので、あとから描き直さずに文字や色を変えられます。
+**標準は描画です。** アシスタントが 1 つの描画データを書き、動画、画像、ページが返ります。描画データは `output.mp4.draw.js` のような名前で隣に残るので、あとから描き直さずに文字や色を変えられます。画像やページは、あとから編集できるシーンに変えることもできます。そう頼むか、エディターで「Make editable」を押してください。
 
 **編集できるシーン**は別々の部品でできていて、動かしたり、見た目を変えたり、つないだり、PinePaper Studio で開いたりできます。PinePaper の名前を出して、アニメーション SVG、Lottie ファイル、フローチャート、地図など、欲しいものを伝えてください。サーバーには全部で **189 個のツール**があり、作業に必要なものだけが読み込まれます。いつもこの方法で始めるには `PINEPAPER_TOOLKIT=minimal` を設定します。
 

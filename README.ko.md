@@ -18,7 +18,7 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 - **무료, 오픈 소스.** MIT 라이선스이며 계정, 크레딧, 워터마크가 없습니다.
 - **내 컴퓨터에서 제작.** 내 Chrome, Edge, Brave가 PinePaper Studio 페이지를 열고 그 안에서 동영상을 만듭니다.
 - **여러 가지 용도로.** 3D 제품 영상, 색칠 도안, 수업용 퍼즐, SNS 게시물, 차트, 초대장, 방송 화면, 애니메이션 SVG.
-- **쉬운 수정.** 문구, 언어, 색을 바꿔 달라고 하면 원래 그림 파일에서 영상을 다시 만듭니다.
+- **쉬운 수정.** 문구, 언어, 색을 바꿔 달라고 하면 원래 그림 파일에서 영상을 다시 만듭니다. 내 컴퓨터의 편집기에서 직접 고칠 수도 있습니다: `pinepaper-mcp preview film.mp4`.
 
 **시작하는 세 가지 방법:** [AI 어시스턴트에 추가](#설치)하거나, [명령줄](#명령줄)에서 쓰거나, 브라우저에서 쓰는 호스팅 서비스인 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)를 여세요. AI 에이전트는 [이 단계](docs/AGENT_INSTALL.md)로 직접 설정할 수 있습니다([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어).
 
@@ -95,6 +95,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp tools search chart` | 툴을 찾습니다. `tools show <name>`은 필요한 입력을 보여 줍니다 |
 | `pinepaper-mcp docs --list` | 포함된 안내서 목록입니다. `docs <name>`은 하나를 보여 줍니다 |
 | `pinepaper-mcp init my-video` | 템플릿으로 프로젝트를 시작합니다 |
+| `pinepaper-mcp preview film.mp4` | 그려진 영상이나 그림을 내 컴퓨터의 편집기에서 엽니다. 각 부분을 옮기고, 글자와 색을 바꾸고, 다시 저장합니다 |
 | `pinepaper-mcp preview my-video --watch` | 변경 내용을 따라가는 창에서 엽니다 |
 | `pinepaper-mcp check my-video` | 만들기 전에 실수를 찾습니다 |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4, WebM, GIF, SVG, PNG, PDF를 만듭니다 |
@@ -118,7 +119,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 
 ### 그림, 또는 편집할 수 있는 장면
 
-**기본은 그림입니다.** 어시스턴트가 그림 하나를 코드로 쓰면 영상, 이미지, 페이지가 나옵니다. 그림 파일은 `output.mp4.draw.js` 처럼 옆에 보관되므로 나중에 다시 그리지 않고 문구와 색을 바꿀 수 있습니다.
+**기본은 그림입니다.** 어시스턴트가 그림 하나를 코드로 쓰면 영상, 이미지, 페이지가 나옵니다. 그림 파일은 `output.mp4.draw.js` 처럼 옆에 보관되므로 나중에 다시 그리지 않고 문구와 색을 바꿀 수 있습니다. 그림이나 페이지는 나중에 편집 가능한 장면으로 바꿀 수도 있습니다. 그렇게 요청하거나 편집기에서 “Make editable”을 누르세요.
 
 **편집할 수 있는 장면**은 따로따로 된 요소로 이루어져 옮기고, 꾸미고, 서로 연결하고, PinePaper Studio에서 열 수 있습니다. PinePaper라는 이름과 함께 애니메이션 SVG, Lottie 파일, 순서도, 지도 등 원하는 것을 말하세요. 서버에는 모두 **189개의 툴**이 있고 작업에 필요한 것만 불러옵니다. 항상 이렇게 시작하려면 `PINEPAPER_TOOLKIT=minimal`을 설정하세요.
 
