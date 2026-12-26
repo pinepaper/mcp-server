@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const CREAM='#f4e6cf', EMB='#ff7a2a';
 const sparks=Array.from({length:90},()=>({x:rnd(-1,1),s:rnd(.5,1.5),p:rnd(0,1),r:rnd(1.2,3.6),w:rnd(0,TAU)}));
 const beans=Array.from({length:46},(_,i)=>({x:rnd(0,1280),y:rnd(0,70),r:rnd(0,TAU),s:rnd(.8,1.25),h:Math.random()}));

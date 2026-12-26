@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const D=[['May',31],['June',54],['July',72],['August',46]];
 let R=7;const rr=()=>(R=(R*16807)%2147483647)/2147483647;
 const drops=Array.from({length:140},()=>({x:rr()*1280,y:rr()*720,v:260+rr()*240,l:10+rr()*16,a:.08+rr()*.18}));

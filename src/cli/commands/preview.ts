@@ -1,6 +1,7 @@
 /**
  * `pinepaper-mcp preview [file-or-dir]` — Open a visible PinePaper Studio browser,
- * load a scene or batch onto the canvas, and optionally watch for file edits.
+ * load a scene or batch onto the canvas, and optionally watch for file edits. A film made by
+ * pinepaper_draw opens in the local editor instead.
  */
 
 import { watch, type FSWatcher } from '../../utils/fs.js';
@@ -9,14 +10,18 @@ import { handleToolCall, type HandlerOptions } from '../../tools/handlers.js';
 import { env } from '../../utils/env.js';
 import { boolFlag, strFlag } from '../args.js';
 import { emitJson, failWith, redactUrl, resolveSceneInput, type ResolvedSceneInput } from '../output.js';
+import { editFilm, filmTarget } from '../film-editor.js';
 import { loadSceneIntoStudio, withScopedCapabilities } from '../scene-runner.js';
 import { parseCommandArgs, type CliCommand } from '../types.js';
 
 const HELP = `PinePaper Interactive Preview
 
-Open PinePaper Studio in a visible browser window and load your scene.
+Open a film or picture made by pinepaper_draw in the local editor: change its words and
+colours, move, resize, turn or hide its parts, edit its code, and save the film again.
+Or open PinePaper Studio in a visible browser window and load your scene.
 
 USAGE:
+  pinepaper-mcp preview film.mp4              Edit a drawn film (.mp4 .webm .gif .png .jpg .pdf)
   pinepaper-mcp preview [file-or-dir] [options]
 
 OPTIONS:
@@ -25,13 +30,14 @@ OPTIONS:
   --allow-code          Allow custom relations/hooks in loaded scene
   --allow-local-files   Let the preview read local files (a saved .pinepaper.json project, image paths); off by default
   --studio-url <url>    Override Studio URL
+  --no-open             Film editor: only print its address, open no window
   --json                Emit initial load status as JSON (with --watch, stays open)
   -h, --help            Show help`;
 
 export const previewCommand: CliCommand = {
   name: 'preview',
   category: 'Authoring & Preview',
-  summary: 'Open visible PinePaper Studio with the scene loaded and optional --watch reload',
+  summary: 'Edit a drawn film (preview film.mp4), or open a scene in a visible PinePaper Studio',
   usage: 'pinepaper-mcp preview [file-or-dir] [--watch] [--play]',
   helpText: HELP,
   async run(argv) {
@@ -41,8 +47,18 @@ export const previewCommand: CliCommand = {
       'allow-code': { type: 'boolean' },
       'allow-local-files': { type: 'boolean' },
       'studio-url': { type: 'string' },
+      'no-open': { type: 'boolean' },
     });
     if (parsed.kind !== 'ok') return parsed.code;
+
+    const target = filmTarget(parsed.parsed.positionals[0] || '.');
+    if (target && 'error' in target) return failWith(parsed.json, 'preview', target.error, 1);
+    if (target) {
+      const studioUrl = strFlag(parsed.parsed.flags, 'studio-url') || env('PINEPAPER_STUDIO_URL')?.trim() || undefined;
+      try {
+        return await editFilm(target.film, { json: parsed.json, noOpen: boolFlag(parsed.parsed.flags, 'no-open') === true, allowLocalFiles: boolFlag(parsed.parsed.flags, 'allow-local-files') === true, ...(studioUrl ? { studioUrl } : {}) });
+      } catch (e) { return failWith(parsed.json, 'preview', e instanceof Error ? e.message : String(e), 1); }
+    }
 
     let input: ResolvedSceneInput;
     try {

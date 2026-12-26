@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const W=1280,H=720;
 const stars=Array.from({length:170},()=>({x:rnd(0,W),y:rnd(0,520),r:rnd(.5,2),p:rnd(0,TAU)}));
 const craters=Array.from({length:22},()=>({x:rnd(0,W),y:rnd(590,715),r:rnd(12,55)}));

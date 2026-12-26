@@ -37,6 +37,10 @@ Now "make the tail longer" is one small change, and "move the cat to the left" m
 
 For motion, prefer a relation where one describes it: "the moon orbits the earth" is one line and keeps working when the earth moves. Use keyframes for a move with set times.
 
+## Small changes by hand
+
+A film or picture from `pinepaper_draw` can be changed without an assistant: `pinepaper-mcp preview film.mp4` opens it in an editor on your computer, where words, colours, places and sizes are changed by hand. Offer it to someone who wants to nudge things themselves. What they change is in the drawing, so `pinepaper_draw {"from": "film.mp4"}` goes on from there.
+
 ## Two things that catch people out
 
 **An item that never moves.** Setting an item's `animationType` to `keyframe` gives it no keyframes, so it stays still, and stays invisible if it started at opacity 0. Give the keyframes themselves, with `pinepaper_keyframe_animate`, the `keyframe_animate` operation, or `keyframes` when you create the item.

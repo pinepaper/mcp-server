@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const BLUE='#4f8dff', RED='#ff4d5e', INK='#f4f1ff';
 // heart drawn as viewed from the front: the body's right side is on screen left
 function mk(pts){ // smooth sampled path with arc lengths

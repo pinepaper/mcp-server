@@ -2,6 +2,7 @@
 // Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+// To change it by hand, name the film beside this file: npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview film.mp4
 const D=[['Engineering',58,'#ff7a59'],['Sales',37,'#ffc145'],['Design',24,'#4fd1c5'],['Support',16,'#8b9cff']];
 function draw(ctx,t,{width:W,height:H}){
  ctx.fillStyle=grad(0,0,0,H,'#171b2e','#0d0f1a');ctx.fillRect(0,0,W,H);

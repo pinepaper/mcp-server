@@ -573,13 +573,16 @@ export async function loopbackHealthFetch(
   });
 }
 
+/** The most a page on this computer may send to the server beside it. */
+const LOOPBACK_BODY_LIMIT = 4_000_000;
 /**
- * Bind a read-only HTTP server strictly on IPv4 loopback (127.0.0.1:0).
+ * Bind an HTTP server strictly on IPv4 loopback (127.0.0.1:0).
  * Kept in safe-fetch.ts so node:http stays confined to this single file.
+ * A handler sees who asked (host, origin) and, of a POST, what was sent; whether that is allowed is the handler's to say.
  */
 export async function createLoopbackHttpServer(
   handler: (
-    req: { method: string; url: string },
+    req: { method: string; url: string; host: string; origin: string | null; body: string },
     send: (status: number, headers: Record<string, string | number>, body?: Buffer | string, headOnly?: boolean) => void,
   ) => void,
 ): Promise<{ url: string; close: () => Promise<void> }> {
@@ -590,7 +593,17 @@ export async function createLoopbackHttpServer(
       if (headOnly || body === undefined) res.end();
       else res.end(body);
     };
-    handler({ method: (req.method || 'GET').toUpperCase(), url: req.url || '/' }, send);
+    const method = (req.method || 'GET').toUpperCase(), asked = { method, url: req.url || '/', host: req.headers.host ?? '', origin: req.headers.origin ?? null };
+    if (method !== 'POST') { handler({ ...asked, body: '' }, send); return; }
+    const parts: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= LOOPBACK_BODY_LIMIT) { parts.push(chunk); return; }
+      if (!res.headersSent) send(413, { 'Content-Type': 'text/plain' }, 'too much');
+      req.destroy();
+    });
+    req.on('end', () => { if (size <= LOOPBACK_BODY_LIMIT) handler({ ...asked, body: Buffer.concat(parts).toString('utf8') }, send); });
   });
 
   await new Promise<void>((resolveListen, rejectListen) => {
@@ -609,7 +622,8 @@ export async function createLoopbackHttpServer(
 
   return {
     url: `http://127.0.0.1:${addr.port}`,
-    close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose())),
+    // A page left open keeps its connection, and close() alone would wait for it.
+    close: () => new Promise<void>((resolveClose) => { server.close(() => resolveClose()); server.closeAllConnections?.(); }),
   };
 }
 

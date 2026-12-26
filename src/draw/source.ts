@@ -69,7 +69,7 @@ export function quotedIn(source: string): Quoted[] {
 
 const PLAIN: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
 /** What a quoted piece says once its escapes are read. */
-const said = (raw: string): string => raw.replace(/\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2})|\r?\n|([^]))/gi, (all, a, b, c, d) => {
+export const said = (raw: string): string => raw.replace(/\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2})|\r?\n|([^]))/gi, (all, a, b, c, d) => {
   const hex = a ?? b ?? c;
   if (hex !== undefined) { const code = parseInt(hex, 16); return code > 0x10ffff ? all : String.fromCodePoint(code); }
   return d === undefined ? '' : PLAIN[d] ?? d;
@@ -167,13 +167,15 @@ export function wordsAndColours(source: string): { words: string[]; colours: str
 }
 
 /** One word or colour where it stands in a drawing: `at` is where its quoted text starts. */
-export interface Piece { at: number; end: number; text: string; kind: 'word' | 'colour' }
+export interface Piece { at: number; end: number; text: string; kind: 'word' | 'colour';
+  /** One small word, which may as well be a setting (`round`): it is a word if the drawing is seen to write it. */ maybe?: true }
 /** Every word a viewer reads and every colour, at each place it stands. */
 export function piecesOf(source: string): Piece[] {
   const out: Piece[] = [];
   for (const q of quotedIn(source)) {
     const text = said(source.slice(q.start, q.end));
     if (forViewers(text)) out.push({ at: q.start, end: q.end, text, kind: 'word' });
+    else if (/^\s*[a-z][\w-]*\s*$/.test(text) && text.trim().length > 1) out.push({ at: q.start, end: q.end, text, kind: 'word', maybe: true });
     else for (const m of text.matchAll(COLOUR)) out.push({ at: q.start, end: q.end, text: m[0], kind: 'colour' });
   }
   return out;
@@ -234,14 +236,19 @@ export function usesBrand(source: string): boolean {
 }
 const FIRST = /^\/\/ pinepaper_draw (\{[^\n]*\})\r?\n/;
 /** Said under it, for a person who opens the file: what it is, and how to make it again. Comments only, so it is never in the film. */
-const NOTE = `// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
+const NOTE_BEFORE = `// Made with PinePaper, free and open source: https://github.com/pinepaper/mcp-server
 // It is canvas code that uses PinePaper's drawing helpers, so PinePaper is what runs it.
 // To change it, give this file to your assistant and ask: "Using PinePaper, make this again with new words or colors."
+`;
+/** The command that opens a drawn film in the local editor. */
+export const EDIT_COMMAND = 'npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview';
+const NOTE = `${NOTE_BEFORE}// To change it by hand, name the film beside this file: ${EDIT_COMMAND} film.mp4
 `;
 /** The drawing alone, without the lines a kept one starts with. */
 export const drawingAlone = (source: string): string => {
   const drawing = source.replace(FIRST, '').replace(/\r\n/g, '\n');
-  return drawing.startsWith(NOTE) ? drawing.slice(NOTE.length) : drawing;
+  for (const note of [NOTE, NOTE_BEFORE]) if (drawing.startsWith(note)) return drawing.slice(note.length);
+  return drawing;
 };
 export const keptText = (source: string, made: Made): string => `// pinepaper_draw ${jsLiteral(made)}\n${NOTE}${drawingAlone(source)}`;
 export function madeAs(source: string): Partial<Made> {

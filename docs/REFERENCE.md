@@ -144,6 +144,7 @@ pinepaper-mcp doctor
 pinepaper-mcp init my-video --template solar-system
 pinepaper-mcp check ./my-video
 pinepaper-mcp preview ./my-video --watch
+pinepaper-mcp preview film.mp4          # edit a film or picture made by pinepaper_draw
 pinepaper-mcp snapshot ./my-video --times 0,1,2 --sheet
 pinepaper-mcp render ./my-video -f mp4 -o final.mp4
 pinepaper-mcp benchmark --preset wave --runs 2
@@ -157,11 +158,24 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp render ./
 |---|---|---|
 | **Setup & Diagnostics** | `doctor`, `info`, `browser`, `setup` | Check Node/Puppeteer/Chrome/Studio health (`doctor`), print active config (`info`), verify headless WebCodecs/WebGL (`browser verify`), and print client config snippets (`setup claude-code`). |
 | **Docs & Discovery** | `docs`, `tools` | Read built-in guides and workflow examples (`docs getting-started`, `docs relations`), or search and inspect schemas across every MCP tool (`tools search morph`, `tools show pinepaper_agent_export`). |
-| **Authoring & Preview** | `init`, `preview` | Scaffold `pinepaper.json` + `scene.batch.json` starters (`init`), or open a live visible Studio window with `--watch` hot-reload (`preview`). |
+| **Authoring & Preview** | `init`, `preview` | Scaffold `pinepaper.json` + `scene.batch.json` starters (`init`), or open a live visible Studio window with `--watch` hot-reload (`preview`). `preview film.mp4` opens a drawn film in the [local editor](#the-local-editor). |
 | **Quality & Rendering** | `check` (`validate`, `lint`), `snapshot` (`frames`), `render`, `benchmark`, `call` | Validate schemas and relation graphs (`check`), capture deterministic PNG keyframes/contact sheets (`snapshot`), export MP4/WebM/GIF/APNG/SVG/PNG/PDF/HTML (`render`), profile throughput/determinism (`benchmark`), or invoke any MCP tool directly (`call`). |
 | **MCP Server** | `serve` (default), `help` | Start the stdio MCP server (`serve`, or omit subcommand) or show help for any command (`help <command>`). |
 
 Run `pinepaper-mcp help <command>` or `pinepaper-mcp <command> --help` to see all flags for any subcommand.
+
+### The local editor
+
+`pinepaper-mcp preview film.mp4` opens a film, picture or page made by `pinepaper_draw` in a window on your computer. It needs the drawing that was saved beside the film (`film.mp4.draw.js`), so keep the two files together.
+
+- **Click a part** in the picture or in the list, then drag it, pull a corner, or type its place, size and turn. Hold Shift to pick several. A part can be hidden, named, and put back as it was drawn.
+- **Change words and colours.** A colour is changed in the picked part alone; "Use it everywhere" changes the rest.
+- **Edit the code**, with the picked part marked in it.
+- **Save film** makes the file again. The drawing before it is kept as `film.mp4.previous.draw.js`.
+
+Every change is written to the drawing at once and can be undone. A change your assistant makes to the same drawing shows up in the window, and your assistant sees yours. The parts are the statements of the drawing's `draw()` function; code written as one piece stays one part, and its words, colours and code can still be changed.
+
+The window talks only to a small server on your own computer, at an address with a secret in it, and that server can change only this film's files. `--no-open` prints the address instead of opening a window.
 
 ### Agent Skills & Coding Agents
 
