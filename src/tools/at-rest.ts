@@ -88,6 +88,8 @@ export const BENT_IN_GROUPS_JS: string = `(() => {
  */
 export const BEND_JS: string = `({
   put: function(it, name, params) {
+    // There and back in one go: the studio's own "once" bends to the full and jumps back. At the very end it says it is done.
+    if (params && params.phase === 'once' && app.deformPresets.registerPhase) app.deformPresets.registerPhase('once', function(t, f) { return t * f >= 1 ? 1 : Math.sin(Math.PI * t * f) * 0.9999; });
     ${BENT_IN_GROUPS_JS}
     for (let p = it.parent; p; p = p.parent) (${HOLD_GROUP_JS})(p);
     if (it.data && it.data.heldByMiddle) { delete it.data.heldByMiddle; if (it.applyMatrix !== false) it.pivot = null; }

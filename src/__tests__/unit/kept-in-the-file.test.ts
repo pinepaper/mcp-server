@@ -70,6 +70,18 @@ describe('a full save', () => {
     expect(r.lost).toEqual(['the clip "beach.mp4" (its first picture stays)', '1 drawing that is no item (pinepaper_register_item makes one of each)']);
     expect(keptNote(r.saved, r.lost)).toMatchObject({ alsoSaved: expect.arrayContaining(['the camera move']), warning: expect.stringMatching(/^NOT in the file: the clip "beach\.mp4"/) });
   });
+  it('is made with what falls and who walks where they set out, and leaves a walker where it had got to', async () => {
+    const log: string[] = [], sk = { rootPosition: { x: 418, y: 300 }, bones: new Map(), renderedLimbs: true };
+    const app = page({ has: ['physicsWorld', 'riggingSystem'], app: { physicsWorld: { _bodies: new Map([['item_1', {}]]), resetWorld: () => { log.push('start'); return true; } }, riggingSystem: { skeletons: new Map([['s1', sk]]) },
+      captureProjectDocument: () => { log.push(`saved ${sk.rootPosition.x}`); return { kind: 'pinepaper.project' }; } } });
+    const r = await save(app, { __ppKept: [{ tool: 'pinepaper_rigging', kind: 'rig', args: { action: 'auto_walk', skeletonId: 's1' }, home: { x: 300, y: 300 } }] });
+    expect(log).toEqual(['start', 'saved 300']); expect(sk.rootPosition.x).toBe(418); expect(r.doc.mcpKept.limbs[0].home).toEqual({ x: 300, y: 300 });
+  });
+  it('holds a bend that plays once also when it is over, and no other that is off', async () => {
+    const one = item('item_1'), two = item('item_2');
+    const r = await save(page({ has: ['deformPresets'], app: { deformPresets: { _active: new Map(), _attachedSpecs: new Map([['item_1', { item: one, presetName: 'wave', params: { phase: 'once', loop: false } }], ['item_2', { item: two, presetName: 'wave', params: { phase: 'sin' } }]]) } } }), {});
+    expect(r.doc.mcpKept.deforms).toEqual([{ id: 'item_1', layers: [['wave', { phase: 'once', loop: false }]] }]);
+  });
   it('writes nothing beside a document that holds everything', async () => {
     const r = await save(page(), {});
     expect(r.doc).not.toHaveProperty('mcpKept'); expect(r.saved).toEqual([]); expect(keptNote(r.saved, r.lost)).toEqual({});
@@ -114,6 +126,15 @@ describe('opening the file', () => {
   it('says what could not be made again, and does not trim a clip that is not there', async () => {
     const { r, calls } = await open({ calls: [call('pinepaper_media', { action: 'upload_video', url: 'gone.mp4' }, 'item_3'), call('pinepaper_media', { action: 'set_clip', id: 'item_3', inPoint: 1, outPoint: 2 })] }, () => no('no file gone.mp4'));
     expect(calls).toHaveLength(1); expect(r).toEqual({ warnings: ['uploaded clips and sounds: not made again (no file gone.mp4)'] });
+  });
+  it('puts a walker back to its start where the studio drew its limbs by itself, and gives "once" our way there and back', async () => {
+    const kept = { limbs: [{ skeletonId: 's1', style: {}, bones: {}, home: { x: 300, y: 310 } }], deforms: [{ id: 'item_1', layers: [['wave', { phase: 'once' }]] }] };
+    const code = (await open(kept)).codes.at(-1)!, sk = { rootPosition: { x: 418, y: 300 }, renderedLimbs: true, _distanceTraveled: 118 }, phases: Array<[string, (t: number, f: number) => number]> = [], bent: unknown[] = [];
+    const flag = { id: 7, data: { id: 'item_1' }, className: 'Raster', matrix: {} };
+    await js(code, { itemRegistry: { get: () => ({ item: flag }) }, _initialized: new Set(['deformPresets', 'riggingSystem']), riggingSystem: { skeletons: new Map([['s1', sk]]) },
+      deformPresets: { _active: new Map(), registerPhase: (n: string, f: (t: number, f: number) => number) => { phases.push([n, f]); }, apply: (_i: unknown, name: string) => { bent.push(name); return true; } } } as Page, {});
+    expect(sk).toMatchObject({ rootPosition: { x: 300, y: 310 }, _distanceTraveled: 0 });
+    expect(bent).toEqual(['wave']); expect(phases[0]![0]).toBe('once'); expect(phases[0]![1](0.5, 1)).toBeCloseTo(0.9999, 3); expect(phases[0]![1](0.98, 1)).toBeLessThan(0.1); expect(phases[0]![1](1, 1)).toBe(1);
   });
   it('answers nothing for a file without any of it', async () => {
     expect(await makeKeptAgain(JSON.stringify({ kind: 'pinepaper.project' }), async () => ok({}) as never, async () => { throw new Error('asked for nothing'); })).toEqual({ warnings: [] });

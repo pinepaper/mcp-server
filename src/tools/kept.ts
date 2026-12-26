@@ -120,11 +120,20 @@ export const REST_JS: string = `const __ppRest = function() {
     const parent = m.group.parent, at = m.group.index, kids = Array.from(m.group.children);
     if (typeof parent.insertChildren === 'function') { parent.insertChildren(typeof at === 'number' ? at : parent.children.length, kids); m.group.remove(); }
   });
+  // What falls and who walks is saved where it set out, not where it was at that instant.
+  const had = function(name) { return !!(app._initialized && app._initialized.has(name)); }, pw = had('physicsWorld') ? app.physicsWorld : null;
+  if (pw && pw._bodies && pw._bodies.size && typeof pw.resetWorld === 'function') { try { pw.resetWorld(); } catch (_) { /* saved where it is */ } }
+  const walkers = [], sks = had('riggingSystem') && app.riggingSystem ? app.riggingSystem.skeletons : null;
+  (Array.isArray(w.__ppKept) ? w.__ppKept : []).forEach(function(c) {
+    const sk = c && c.home && c.args && sks && sks.get ? sks.get(c.args.skeletonId) : null;
+    if (sk && sk.rootPosition && !walkers.some(function(k) { return k[0] === sk; })) { walkers.push([sk, sk.rootPosition.x, sk.rootPosition.y]); sk.rootPosition.x = c.home.x; sk.rootPosition.y = c.home.y; }
+  });
   const edges = app.relationRegistry && typeof app.relationRegistry.exportForSave === 'function' ? app.relationRegistry.exportForSave() : [];
   const morph = Array.isArray(edges) && edges.some(function(e) { return e && e.relation === 'morphs_to'; });
   const at = Number(app.playbackTime) || 0;
   if (morph && typeof app.sceneAt === 'function') app.sceneAt(0);
   return async function() {
+    walkers.forEach(function(k) { k[0].rootPosition.x = k[1]; k[0].rootPosition.y = k[2]; });
     if (morph && typeof app.sceneAt === 'function') app.sceneAt(at);
     for (const m of motions) {
       try {
@@ -190,6 +199,11 @@ export const KEPT_CAPTURE_JS: string = `const __ppKeep = function(doc) {
       const unit = typeof at === 'string' ? null : st.item && st.item.parent, id = unit ? (unit.data || {}).id : at;
       if (typeof id !== 'string' || !there(id) || (unit && !unit.data.masked)) return;
       list.push(Object.assign({ id: id, layers: [[st.presetName, clean(st.params)]].concat((st.stack || []).map(function(l) { return [l.presetName, clean(l.params)]; })) }, unit ? { behindMask: true } : {}));
+    });
+    // One that plays once is off the list when it is over; the studio keeps it for the next film, and so does the file.
+    const over = active && app.deformPresets._attachedSpecs;
+    if (over && over.forEach) over.forEach(function(sp, id) {
+      if (typeof id === 'string' && !active.has(id) && sp && sp.params && sp.params.phase === 'once' && goes.on(sp.item) && there(id)) list.push({ id: id, layers: [[sp.presetName, clean(sp.params)]] });
     });
     if (list.length) kept.deforms = list;
   } catch (_) { /* named by the check below */ }
@@ -345,6 +359,8 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
     kept.limbs.forEach(function(l) {
       const sk = R && R.skeletons && R.skeletons.get(l.skeletonId);
       if (!sk) return say('limbs', false, 'no skeleton ' + l.skeletonId);
+      // Also where the studio drew the limbs by itself: the file may hold the figure on its way.
+      if (l.home && sk.rootPosition) { sk.rootPosition.x = l.home.x; sk.rootPosition.y = l.home.y; sk._distanceTraveled = 0; }
       if (sk.renderedLimbs) return say('limbs', true);
       // The limbs the file holds are a drawing of one moment.
       (app.itemRegistry.getAll ? app.itemRegistry.getAll() : []).forEach(function(e) { const d = (e.item && e.item.data) || {}; if (d.isRigLimb && d.skeletonId === l.skeletonId) { e.item.remove(); app.itemRegistry.unregister(e.itemId || e.id); } });
@@ -352,7 +368,6 @@ const stateJs = (kept: Record<string, unknown>): string => `(async function() {
       if (l.groundPlane && !sk.groundPlane) sk.groundPlane = l.groundPlane;
       if (typeof l.yaw === 'number' && !sk.yaw) sk.yaw = l.yaw;
       if (l.yawProject !== undefined && sk.yawProject === undefined) sk.yawProject = l.yawProject;
-      if (l.home && sk.rootPosition) { sk.rootPosition.x = l.home.x; sk.rootPosition.y = l.home.y; sk._distanceTraveled = 0; }
       const ok = R.renderLimbs(l.skeletonId, l.style || {});
       if (ok) { window.__ppLimbs = window.__ppLimbs || {}; window.__ppLimbs[l.skeletonId] = l.style || {}; }
       say('limbs', !!ok, 'they were not drawn');
