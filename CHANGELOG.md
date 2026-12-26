@@ -25,6 +25,9 @@ Repairs. Every tool was called, and the picture, film or file it made was looked
 - **Exports:** a still shows the second you ask for and says which it is. A moving scene sent to a platform without a format comes back as a film as long as the scene, up to a limit the reply names. A styled scene holds its last frame. An animated PNG keeps the colour of its page; `transparent: true` leaves it out.
 - **Checks you can trust:** contrast is judged against what really lies behind the words, and the questions about a page are answered with what is on it.
 - **Shorter replies:** pictures come back as pictures and files instead of text, and answers that ran to hundreds of thousands of characters are now a few lines.
+- **The same drawing gives the same file (`pinepaper_draw`):** film a drawing twice on one computer with the same browser and the two MP4s are alike to the last byte. A film takes a few seconds longer for it, one with 3D parts more.
+- **Smaller drawn films:** an MP4 from `pinepaper_draw` is about 40% smaller, and fast moments are sharper than before.
+- **`encoderRepeats` in an export's reply** takes the place of `bitExact: true`, which was said of files that did not repeat: the encoder had been tried, and not the scene. To see whether two exports drew the same pictures, compare `frameDigest`.
 - **Gone:** `audit_craft` and `enrich_craft` of `pinepaper_pro_studio`. Their answers were not about the page.
 - **One way for your text into the page:** every value a tool writes into page code goes through the same quoting, and a test holds every tool to it.
 

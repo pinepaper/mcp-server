@@ -367,6 +367,15 @@ describe('pinepaper_draw', () => {
       await handleToolCall('pinepaper_draw', call, s.options);
       expect(s.asked).not.toContain('keep'); expect(s.asked).not.toContain('back'); expect(s.asked).toContain('clear');
     });
+    it('films an MP4 at one fixed quality, and leaves the other kinds as they are', async () => {
+      for (const [output, fixed] of [['a.mp4', true], ['a.webm', false], ['a.png', false]] as const) {
+        const sent: string[] = [], s = studio({ success: true, open: false, media: 0 });
+        const c = (s.options as unknown as { browserController: { executeCode: (code: string) => Promise<unknown> } }).browserController, was = c.executeCode;
+        c.executeCode = async (code: string) => { sent.push(code); return code.includes('__ppDrawWaits = null') ? { success: true, result: { success: true, msPerFrame: 1 } } : was(code); };
+        await handleToolCall('pinepaper_draw', { width: 640, height: 360, ...(output.endsWith('png') ? {} : { duration: 1 }), code: 'function draw() {}', output }, s.options);
+        expect(sent.some((code) => code.includes('"quantizer":21')), output).toBe(fixed);
+      }
+    });
     it('gives an empty page its size and colour back, also when the drawing fails', async () => {
       const sent: string[] = [];
       const s = studio({ success: true, open: false, media: 0, page: { width: 1920, height: 1080, color: 'rgb(250, 250, 240)' } });

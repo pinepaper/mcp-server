@@ -42,7 +42,10 @@ const shown = (family) => { const c = new OffscreenCanvas(8, 8).getContext('2d')
 // Whether the drawing asked for 3D, by the helper or by itself, and what this computer had for it.
 const graphics = { asked: false, ok: false, soft: false };
 const context = OffscreenCanvas.prototype.getContext;
+// A graphics chip draws the edge of a letter a little differently each time, so the same film was a different file twice. The
+// processor repeats. A 3D part is still made by the chip and takes some seconds more, to be read back from it.
 OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
+  if (kind === '2d') rest = [{ ...rest[0], willReadFrequently: true }];
   const c = context.call(this, kind, ...rest);
   if (/^webgl2?$/.test(kind) && !graphics.ok) {
     graphics.asked = true; graphics.ok = !!c;

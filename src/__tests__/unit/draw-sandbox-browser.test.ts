@@ -126,6 +126,15 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     expect(await page.evaluate('Object.keys(window.__ppStage)')).toEqual([]);
   }, 60000);
 
+  it('paints every drawing by the processor, so that it repeats, also one with a 3D part', async () => {
+    // Asked of the canvas itself: on a computer without a graphics chip two renders are alike either way.
+    const say = "const mine = new OffscreenCanvas(4, 4).getContext('2d'); function draw(ctx) { const a = (c) => (c.getContextAttributes().willReadFrequently ? 200 : 90); ctx.fillStyle = 'rgb(' + Math.min(a(ctx), a(mine)) + ',0,0)'; ctx.fillRect(0, 0, 320, 180); }";
+    expect((await draw(say)).success).toBe(true);
+    expect((await page.evaluate('film(1, 10)')) as number[]).toEqual([200]);
+    expect((await draw(`const fx = shader('void mainImage(out vec4 c, in vec2 p) { c = vec4(1.); }');\n${say}`)).success).toBe(true);
+    expect((await page.evaluate('film(1, 10)')) as number[]).toEqual([200]);
+  }, 60000);
+
   it('says which font it does not have', async () => {
     expect((await draw('function draw(ctx) { ctx.font = "40px Nosuchface"; ctx.fillText("a", 9, 60); }')).fontsMissing).toEqual(['Nosuchface']);
   }, 60000);
