@@ -11,6 +11,7 @@ import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenO
 import { validateImageBytes, validateImageDataUrl } from './image-integrity.js';
 import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
+import { layoutLines } from './layout-check.js';
 import { findBadItemRefs } from '../cli/batch-refs.js';
 import { nestedIgnoredPaths } from './nested-ignored.js';
 import {
@@ -1454,6 +1455,8 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
       && ((cleanResult.fidelity as { warnings?: unknown[] }).warnings!.length > 0)
       ? { fidelity: cleanResult.fidelity }
       : {}),
+    // Said in words above; here for a program, also when nothing is wrong.
+    ...(cleanResult.layout !== undefined ? { layout: cleanResult.layout } : {}),
     ...(Array.isArray(lintWarnings) && lintWarnings.length ? { lintWarnings } : {}),
     ...(cleanResult.conflict !== undefined ? { conflict: cleanResult.conflict } : {}),
     ...(typeof cleanResult.framesFloorNote === 'string' ? { framesFloorNote: cleanResult.framesFloorNote } : {}),
@@ -2143,10 +2146,10 @@ export function correctBitrateClaim(exportResult: unknown): void {
 }
 
 export function lintLines(exportResult: unknown): string {
-  const w = (exportResult as { lintWarnings?: unknown } | null)?.lintWarnings;
-  if (!Array.isArray(w) || !w.length) return '';
+  const w = (exportResult as { lintWarnings?: unknown } | null)?.lintWarnings, layout = layoutLines((exportResult as { layout?: unknown } | null)?.layout);
+  if (!Array.isArray(w) || !w.length) return layout;
   // An entry for several items (compactLint) is in the result below; here each kind is said once.
-  return w.filter((x) => typeof (x as { more?: unknown })?.more !== 'number').map((x) => `LINT: ${String((x as { message?: unknown })?.message ?? (x as { code?: unknown })?.code ?? 'scene lint warning')}\n`).join('');
+  return layout + w.filter((x) => typeof (x as { more?: unknown })?.more !== 'number').map((x) => `LINT: ${String((x as { message?: unknown })?.message ?? (x as { code?: unknown })?.code ?? 'scene lint warning')}\n`).join('');
 }
 
 /**

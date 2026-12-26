@@ -6,6 +6,7 @@
  */
 
 import { STICK_EXPRESSIONS, STICK_PROPS } from '../tools/stick-vocabulary.js';
+import { LAYOUT_CHECK_JS } from '../tools/layout-check.js';
 import { compileChoreography } from '../tools/choreograph.js';
 import { reshapeOutline } from '../tools/outline.js';
 import { compileBatchTimelines, emitTimelineOpBody, type TimelinePlan } from '../tools/timeline.js';
@@ -11848,7 +11849,7 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
 
   generateAgentExport(input: AgentExportInput): string {
     const validated = AgentExportInputSchema.parse(input);
-    const { platform, format, quality, framing, duration, estimateOnly, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, codec, colorSpace, deband, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
+    const { platform, format, quality, framing, duration, estimateOnly, strict, scale, resolution, fps, pdf: pdfOpts, svg: svgOpts, region, time: stillTime, maxBytes, loop: gifLoopAsked, broadcast, broadcastHeadroom, codec, colorSpace, deband, bitrate, minBitrate, bitrateMode, quantizer, enforceBitrate, boundedEffects, prerollDraw, layerCache, audioCodec, transparent, alphaQuantizer, deterministic: askedDeterministic, motionBlur, ad: adOpts, frames, startTime } = validated;
     // loop 0 PLAYS ONCE (the schema's promise: false / 0 / 1 = play once). The APNG writer reads a number as the
     // file's num_plays, where 0 means forever. Sent as false.
     const gifLoop = gifLoopAsked === 0 ? false : gifLoopAsked;
@@ -11950,6 +11951,8 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
     const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
+    const stillPicture = ['png', 'jpg', 'webp', 'pdf'].includes(exportFormat);
+    const layoutFor = !region && framing !== 'camera' && !pdfOpts?.pages && !pdfOpts?.perScene;
     const opaque = ['mp4', 'gif', 'jpg', 'pdf'].includes(exportFormat) || (exportFormat === 'webm' && !webmAlpha);
     const stillFormat = ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(exportFormat), backAfter = stillFormat || opaque;
 
@@ -12291,6 +12294,18 @@ ${usesCanvasSize ? `  // 'auto': the canvas's own size, with the preset only as 
       return [{ code: 'LINT_FAILED', severity: 'info', message: 'the scene lint could not run before the export: ' + ((e && typeof e.message === 'string' && e.message) || 'no reason given') }];
     }
   })();
+
+  // THE LAYOUT: do the words fit the page and the box they stand on. A crop, a page per scene and a camera's frame are not the page.
+  const __layoutFor = ${layoutFor};
+  const __layoutOf = (at) => ${LAYOUT_CHECK_JS}({ from: at !== undefined ? at : ${startTime ?? 0}, to: ${(startTime ?? 0)} + ${videoDuration}, still: ${stillPicture}, holdBack: ${PAGE_BACK_JS} });${strict ? `
+  const __refused = (bad) => ({ success: false, platform, format, code: 'layout_violations', layout: { violations: bad },
+    error: 'strict: nothing was exported, because ' + (bad.length === 1 ? 'this does' : 'these do') + ' not fit. ' + bad.map((v) => v.message).join(' ') + ' Fix it and export again, or leave strict out to export it as it is.' });
+  if (!__layoutFor) return { success: false, platform, format, code: 'layout_not_checked', error: 'strict checks the whole page, so it cannot go with region, framing "camera" or a page per scene. Leave one of them out.' };` : ''}
+  const __layout = ${strict && !stillPicture ? '__layoutFor && !(' + (estimateOnly ? 'true' : 'false') + ') ? __layoutOf() : null' : 'null'};${strict && !stillPicture ? `
+  if (__layout) {
+    const __bad = __layout.violations.filter((v) => v.severity === 'warning');
+    if (__bad.length) return __refused(__bad);
+  }` : ''}
 
   let cameraDims = null;
   if (framing === 'camera') {
@@ -13245,6 +13260,21 @@ ${format === 'apng' && transparent === undefined ? `        // A page that was g
       return { code: String(w.code || 'lint'), message: String(w.message || w.code || 'scene lint warning'), ...(w.itemId ? { items: [w.itemId] } : {}) };
     }));
     if (result.fidelity.note) delete result.fidelity.note;
+  }
+  // WHETHER IT FITS. After the export, so the look cannot touch the file; before it with strict, which films nothing that does not fit.
+  if (__layoutFor && result && result.success) {
+    const __l = __layout || __layoutOf(typeof result.time === 'number' ? result.time : undefined);
+    result.layout = __l;
+    // The scene lint looks at the page as it stands: words it also found cut by the page are not said twice.
+    if (Array.isArray(result.lintWarnings)) {
+      const __cut = __l.violations.filter((v) => v.code === 'TEXT_PAST_PAGE').map((v) => v.itemId);
+      const __twice = (w) => w && w.code === 'TEXT_CLIPS_FRAME' && __cut.indexOf(w.itemId) >= 0;
+      result.lintWarnings = result.lintWarnings.filter((w) => !__twice(w));
+      if (result.fidelity && Array.isArray(result.fidelity.warnings)) result.fidelity.warnings = result.fidelity.warnings.filter((w) => !(w && w.code === 'TEXT_CLIPS_FRAME' && Array.isArray(w.items) && __cut.indexOf(w.items[0]) >= 0));
+      if (!result.lintWarnings.length) delete result.lintWarnings;
+    }${strict ? `
+    const __bad = __l.violations.filter((v) => v.severity === 'warning');
+    if (__bad.length) return __refused(__bad);` : ''}
   }
   if (result && result.success && __fit) result.platformFit = __fit;
 ${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID.
@@ -19999,7 +20029,11 @@ ${checks.includes('contrast') ? `  // SAMPLED OVER TIME: text is judged where it
   }
   // warnings: what the engine's own rules found (TEXT_CLIPS_FRAME: a centre-anchored text running past the
   // frame edge). Passed through when the studio reports them; an older studio has none to pass.
-  return { success: true, density: result.density, suggestions: result.suggestions,
+  // Whether the words fit, over the whole scene: until the last key, or five seconds.
+  let __until = 0;
+  try { app.itemRegistry.getAll().forEach((x) => ((x && x.item && x.item.data && x.item.data.keyframes) || []).forEach((k) => { if (k && k.time > __until) __until = k.time; })); } catch (e) { /* five seconds */ }
+  const __layout = ${LAYOUT_CHECK_JS}({ from: 0, to: __until > 0 ? __until + 0.5 : 5, still: false, holdBack: ${PAGE_BACK_JS} });
+  return { success: true, layout: __layout, density: result.density, suggestions: result.suggestions,
     ...(Array.isArray(result.warnings) && result.warnings.length ? { warnings: result.warnings } : {}),
     relations: __loose, ...(__grouped ? { groupedRelations: __grouped, groupedNote: 'relations bound by a name pattern are listed once per group in edit.groups' } : {}),
     ...(__relCount > __rels.length ? { relationsShown: __rels.length, relationCount: __relCount } : {}),
