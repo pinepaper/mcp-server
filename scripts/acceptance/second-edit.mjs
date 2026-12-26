@@ -9,88 +9,17 @@
  * Without a studio it FAILS: a run that checked nothing must not read as a pass. It covers the machine it runs on and
  * no other (whether two different machines write the same file is not checked here).
  */
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { inflateSync } from 'node:zlib';
+import { join } from 'node:path';
+import { arg, changedBox, differs, givenStudio, start as startServer } from './real-studio.mjs';
 
-const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
-const studio = arg('--studio') ?? process.env.PINEPAPER_STUDIO_URL;
 const only = arg('--only')?.split(',');
-if (!studio) { console.error('FAIL: no studio given. Pass --studio <url> (or PINEPAPER_STUDIO_URL).'); process.exit(1); }
-try { const r = await fetch(studio); if (!r.ok) throw new Error(`HTTP ${r.status}`); } catch (e) { console.error(`FAIL: the studio at ${studio} did not answer: ${e.message}`); process.exit(1); }
-
-const cli = join(dirname(fileURLToPath(import.meta.url)), '../../dist/cli.js');
+const studio = await givenStudio();
 const out = mkdtempSync(join(tmpdir(), 'pp-second-edit-'));
+const start = () => startServer({ studio, out, name: 'second-edit' });
 
-/** One server process: its own browser, as a new session would have. */
-function start() {
-  const child = spawn(process.execPath, [cli], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-    // Custom code is allowed for one thing: moving an item the way a person's drag does.
-    env: { ...process.env, PINEPAPER_STUDIO_URL: studio, PINEPAPER_EXPORT_DIR: out, PINEPAPER_TOOLKIT: 'full', PINEPAPER_ALLOW_CODE: '1', PINEPAPER_RUN_COUNT: 'off' },
-  });
-  let id = 0;
-  const waiting = new Map();
-  createInterface({ input: child.stdout }).on('line', (l) => { try { const m = JSON.parse(l); waiting.get(m.id)?.(m); waiting.delete(m.id); } catch { /* not a reply */ } });
-  const rpc = (method, params) => new Promise((ok, no) => {
-    const n = ++id;
-    const t = setTimeout(() => no(new Error(`${method} ${params.name ?? ''}: no answer in 180 s`)), 180_000);
-    waiting.set(n, (m) => { clearTimeout(t); ok(m); });
-    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`);
-  });
-  const call = async (tool, args, { mayFail = false } = {}) => {
-    const r = (await rpc('tools/call', { name: `pinepaper_${tool}`, arguments: args })).result ?? {};
-    const text = (r.content ?? []).map((c) => c.text ?? '').join('\n');
-    if (r.isError && !mayFail) throw new Error(`${tool} failed: ${text.slice(0, 300)}`);
-    return { text, isError: !!r.isError };
-  };
-  return {
-    call,
-    ready: rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'second-edit', version: '1' } }).then(() => { child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); }),
-    batch: (operations, more = {}) => call('agent_batch_execute', { operations, ...more }),
-    items: async () => JSON.parse((await call('get_items', {})).text).result.items,
-    stop: () => new Promise((ok) => { child.once('exit', ok); child.stdin.end(); setTimeout(() => child.kill(), 5000).unref(); }),
-  };
-}
-
-/** Pixels of an 8-bit PNG. */
-function png(file) {
-  const b = readFileSync(file);
-  const w = b.readUInt32BE(16), h = b.readUInt32BE(20), n = { 2: 3, 6: 4 }[b[25]];
-  if (b[24] !== 8 || !n || b[28]) throw new Error('unexpected kind of PNG');
-  const parts = [];
-  for (let i = 8; i < b.length;) { const len = b.readUInt32BE(i); if (b.toString('latin1', i + 4, i + 8) === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + len)); i += len + 12; }
-  const raw = inflateSync(Buffer.concat(parts)), row = w * n, px = Buffer.alloc(row * h);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (row + 1)];
-    for (let x = 0; x < row; x++) {
-      const a = x >= n ? px[y * row + x - n] : 0, u = y ? px[(y - 1) * row + x] : 0, c = x >= n && y ? px[(y - 1) * row + x - n] : 0;
-      const p = a + u - c, pa = Math.abs(p - a), pb = Math.abs(p - u), pc = Math.abs(p - c);
-      px[y * row + x] = raw[y * (row + 1) + 1 + x] + (f === 1 ? a : f === 2 ? u : f === 3 ? (a + u) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? u : c) : 0);
-    }
-  }
-  return { w, h, n, px };
-}
-/** The box around every pixel that differs, as fractions of the picture, or null. */
-function changedBox(fa, fb) {
-  const a = png(fa), b = png(fb);
-  if (a.w !== b.w || a.h !== b.h) throw new Error(`sizes differ: ${a.w}x${a.h} and ${b.w}x${b.h}`);
-  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
-  for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) for (let c = 0; c < 3; c++) if (a.px[(y * a.w + x) * a.n + c] !== b.px[(y * b.w + x) * b.n + c]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); break; }
-  return x1 < 0 ? null : { x0: x0 / a.w, y0: y0 / a.h, x1: x1 / a.w, y1: y1 / a.h };
-}
-/** The share of pixels a person could tell apart: an edge a rounding away is not one. */
-function differs(fa, fb) {
-  const a = png(fa), b = png(fb); let n = 0;
-  if (a.w !== b.w || a.h !== b.h) throw new Error(`sizes differ: ${a.w}x${a.h} and ${b.w}x${b.h}`);
-  for (let i = 0; i < a.w * a.h; i++) { let d = 0; for (let c = 0; c < 3; c++) d += Math.abs(a.px[i * a.n + c] - b.px[i * b.n + c]); if (d > 60) n++; }
-  return n / (a.w * a.h);
-}
 const inside = (b, r) => b.x0 >= r.x0 && b.y0 >= r.y0 && b.x1 <= r.x1 && b.y1 <= r.y1;
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 const check = (ok, what) => { if (!ok) throw new Error(what); };
