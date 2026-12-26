@@ -106,6 +106,7 @@ export function renderReceipt(data: Record<string, unknown> | null | undefined):
   studioBuild?: string;
   liveBuild?: string;
   bitExact?: boolean;
+  encoderRepeats?: boolean;
   warnings: Array<{ code?: string; message: string }>;
 } {
   const d = data ?? {};
@@ -121,6 +122,7 @@ export function renderReceipt(data: Record<string, unknown> | null | undefined):
     ...(typeof d.studioBuild === 'string' ? { studioBuild: d.studioBuild } : {}),
     ...(typeof d.liveBuild === 'string' ? { liveBuild: d.liveBuild } : {}),
     ...(typeof video.bitExact === 'boolean' ? { bitExact: video.bitExact } : {}),
+    ...(video.encoderRepeats === true ? { encoderRepeats: true } : {}),
     warnings,
   };
 }
@@ -449,7 +451,7 @@ export const renderCommand: CliCommand = {
       console.log(`  SHA256: ${result.sha256}`);
       if (result.frameDigest) console.log(`  Digest: ${result.frameDigest} (${result.frames ?? '?'} frames)`);
       console.log(`  Time:   load ${result.loadMs} ms, export ${result.exportMs} ms`);
-      if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
+      if (result.studioBuild) console.log(`  Studio: ${result.studioBuild}${result.encoderRepeats ? ' (the encoder repeats)' : result.bitExact === undefined ? '' : result.bitExact ? ' (file repeats byte for byte)' : ' (file does not repeat byte for byte)'}`);
       for (const w of result.warnings) console.log(`  Warn:   ${w.code ? w.code + ': ' : ''}${w.message}`);
       if ('actionRequired' in result && result.actionRequired) console.error(`  Notice: ${result.actionRequired}`);
       return 0;

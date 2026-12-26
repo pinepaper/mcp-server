@@ -10,6 +10,11 @@ export const HOSTED_CHOICE = 'If this computer cannot do it, PinePaper Cloud (cl
 export const LONG_FILM_MS = 10 * 60_000;
 const SLOW_FILM_MS = 90_000;
 
+/**
+ * The fixed quality of a drawn MP4 (H.264, 0 to 51, lower is better and larger). A target rate gave flat pages more than they
+ * need and fast ones less; at this one files are about 40% smaller and their worst frame is closer to the drawing.
+ */
+export const DRAWN_MP4_QUALITY = 21;
 /** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. */
 export interface Graphics { asked: boolean; ok: boolean; soft: boolean }
 

@@ -73,6 +73,11 @@ describe('deterministic: pixels pinned only on the software encoder', () => {
     expect((await run({ bitrate: 2e6, hardwareAcceleration: 'prefer-software', bitExact: false })).codes).toContain('determinism_not_pinned');
   });
 
+  it('says that the encoder repeats, and does not say it of the scene, which was not tried', async () => {
+    const { r } = await run({ bitrate: 2e6, hardwareAcceleration: 'prefer-software', bitExact: true });
+    expect(r.video.encoderRepeats).toBe(true); expect(r.video.bitExact).toBeUndefined();
+  });
+
   it('names the cause from where the studio reports it: determinism.cause, not the top of the report', async () => {
     const { r } = await run({ bitrate: 2e6, hardwareAcceleration: 'prefer-software', bitExact: false, determinism: { bitExact: false, cause: 'h264-threaded' } });
     const w = (r.fidelity.warnings as Array<{ code: string; cause?: string; message: string }>).find((x) => x.code === 'determinism_not_pinned')!;

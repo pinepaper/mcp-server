@@ -146,10 +146,10 @@ describe('audioCodec on an MP4 export', () => {
 });
 
 describe('the deterministic docs state the signed-off contract', () => {
-  it('names frameDigest, bitExact and WebM, and no longer claims only timestamps vary', () => {
+  it('names frameDigest, encoderRepeats and WebM, and no longer claims only timestamps vary', () => {
     const t = PINEPAPER_TOOLS.find((d) => d.name === 'pinepaper_agent_export')!;
     const s = JSON.stringify(t.inputSchema);
-    expect(s).toContain('bitExact: true');
+    expect(s).toContain('encoderRepeats: true');
     expect(s).toContain('frameDigest');
     expect(s).not.toContain('pins the container timestamps');
   });

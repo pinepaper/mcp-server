@@ -336,7 +336,7 @@ function deliveredSummary(o: Facts): DeliveredSummary {
 
 function validCap(b: unknown): b is number { return typeof b === 'number' && Number.isInteger(b) && b >= MIN_CAP_BPS && b <= MAX_CAP_BPS; }
 
-const BROWSER_VIDEO_KEYS = ['bitExact', 'determinism', 'frameHashes', 'achievedBitrate', 'bitrateCeilingHeld', 'bitrateOverPercent', 'encoderRan', 'hardwareAcceleration'] as const;
+const BROWSER_VIDEO_KEYS = ['bitExact', 'encoderRepeats', 'determinism', 'frameHashes', 'achievedBitrate', 'bitrateCeilingHeld', 'bitrateOverPercent', 'encoderRan', 'hardwareAcceleration'] as const;
 const PRE_REENCODE_WARNINGS = new Set(['bitrate_exceeded', 'bitrate_not_honoured', 'bitrate_not_applied', 'bitrate_below_floor', 'determinism_not_pinned']);
 const PRE_REENCODE_TAG = "(about the browser's file, before the ffmpeg re-encode) ";
 /** A plain-text warning that is a claim about the browser's encode: a bitrate or determinism sentence, by code or by wording. */
