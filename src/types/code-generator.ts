@@ -17874,9 +17874,6 @@ ${asReturningBody(run)}
     const softened = (input.preset === 'pinch' || input.preset === 'fold') && input.amplitude === undefined ? { amplitude: input.phase === 'blink' ? 0.9 : 0.4 } : {};
     const once = input.action === 'trigger' || input.loop === false;
     const otherPhase = once && input.phase && input.phase !== 'once' ? `it plays once, so phase "${input.phase}", which repeats, was left out` : null;
-    // There and back in one go: the studio's own "once" bends to the full and jumps back. At the very end it says it is done.
-    const onceJs = once ? `if (app.deformPresets.registerPhase) app.deformPresets.registerPhase('once', function(t, f) { return t * f >= 1 ? 1 : Math.sin(Math.PI * t * f) * 0.9999; });
-  ` : '';
     switch (input.action) {
       case 'apply': {
         if (!input.itemId) return `(function() { return { error: 'itemId is required for deform apply' }; })();`;
@@ -17900,7 +17897,7 @@ ${asReturningBody(run)}
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  ${onceJs}const __to = await ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)});
+  const __to = await ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)});
   // The engine refuses by name (deform-unknown-preset, deform-no-item, deform-no-geometry), in its return and in the
   // receipt. The return is read, so a refused deform is not a success.
   const __r = (${BEND_JS}).put(__to.item, ${jsLiteral(input.preset)}, ${jsLiteral(params)});
@@ -17927,7 +17924,7 @@ ${asReturningBody(run)}
   ${guard}
   const entry = ${itemEntryJs(itemIdStr)};
   if (!entry || !entry.item) return { error: 'Item not found: ' + ${itemIdStr} };
-  ${onceJs}const __to = await ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)});
+  const __to = await ${DEFORM_TARGET_JS}(entry.item, ${jsLiteral(input.preset)});
     if ((${BEND_JS}).put(__to.item, ${jsLiteral(input.preset)}, ${jsLiteral({ phase: 'once', loop: false, ...params })}) === false) return { success: false, action: 'trigger', itemId: ${itemIdStr}, error: 'the studio did not apply the deform' };
     return Object.assign({ success: true, action: 'trigger', itemId: ${itemIdStr}, preset: ${jsLiteral(input.preset)} }, __to.about);
 })();`.trim();
