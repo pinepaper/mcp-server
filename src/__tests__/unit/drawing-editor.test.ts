@@ -41,6 +41,12 @@ describe('a drawing cut into parts', () => {
     expect(marked.split('\n').length).toBe(SOURCE.split('\n').length);
     expect(() => new Function(marked)).not.toThrow();
   });
+  it('is not misled by comments, and is quick with a hostile one', () => {
+    const odd = "function $a(c) { box(0, 0, 9, 9, 0, '#111'); }\nfunction draw(ctx) { /* } if ( */ $a(ctx); // } {\n  disc(1, 1, 1, '#222'); }";
+    expect(splitDrawing(odd).segments.map((x) => x.key)).toEqual(['$a#1', 'disc#1']);
+    const began = performance.now(); splitDrawing(`function draw(c) { disc(1, 1, 1, '#222'); } ${'/*a'.repeat(60_000)}`);
+    expect(performance.now() - began).toBeLessThan(1500);
+  });
   it('leaves code without draw() alone', () => { expect(splitDrawing('const a = 1;')).toEqual({ segments: [], marked: 'const a = 1;' }); });
   it('reads kept changes field by field', () => {
     expect(readParts({ 'disc#1': { dx: 5, dy: 'x', scale: 1e9, colours: { '#fff': '#000', '#111': 'url(x)' }, evil: 1 }, '__proto__#x': {}, 'a b#1': { dx: 1 } })).toEqual({ 'disc#1': { dx: 5, scale: 20, colours: { '#fff': '#000' } } });

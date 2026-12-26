@@ -25,15 +25,21 @@ function bare(source: string, quotes: readonly Quoted[]): string {
   const c = source.split('');
   const blank = (a: number, b: number) => { for (let i = a; i < b; i++) if (c[i] !== '\n') c[i] = ' '; };
   for (const q of quotes) blank(q.start, q.end);
-  let text = c.join('');
-  // Comments: outside the blanked strings, // and /* are comments or a regular expression's last characters.
-  text = text.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, ' '));
-  return text;
+  const text = c.join('');
+  for (let i = text.indexOf('/'), open = true; i >= 0; ) {
+    let end = i + 1;
+    if (text[i + 1] === '/') { const line = text.indexOf('\n', i); end = line < 0 ? text.length : line; blank(i, end); }
+    else if (text[i + 1] === '*' && open) { const shut = text.indexOf('*/', i + 2); if (shut < 0) open = false; else { end = shut + 2; blank(i, end); } }
+    i = text.indexOf('/', end);
+  }
+  return c.join('');
 }
+/** A name as a pattern that finds just that name. */
+export const asPattern = (name: string): string => name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 /** Where the body of `function name(` or `name = (...) =>` { ... } stands: just after its brace, and at its closing one. */
 function bodyOf(code: string, name: string): [number, number] | null {
-  const safe = name.replace(/\$/g, '\\$');
+  const safe = asPattern(name);
   const m = new RegExp(`(?:\\bfunction\\s+${safe}\\s*\\(|\\b(?:const|let|var)\\s+${safe}\\s*=\\s*(?:function\\s*[\\w$]*\\s*)?\\()`).exec(code);
   if (!m) return null;
   let i = m.index + m[0].length, depth = 1;
@@ -162,7 +168,7 @@ export function splitDrawing(source: string): { segments: Segment[]; marked: str
     for (const [a, b] of [...spans]) {
       const called = painted(code.slice(a, b), known).map(([n]) => n).filter((n) => !Object.hasOwn(HELPERS, n) && !Object.hasOwn(CANVAS, n));
       const name = called.length === 1 ? called[0]! : '', inner = name ? bodyOf(code, name) : null;
-      if (!inner || code.split(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\s*\\(`)).length > 3) continue;
+      if (!inner || code.split(new RegExp(`(?<![\\w$.])${asPattern(name)}\\s*\\(`)).length > 3) continue;
       const before = spans.length;
       walk(statements(code, inner[0], inner[1]));
       if (spans.length - before < 2) spans.length = before;

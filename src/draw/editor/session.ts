@@ -8,7 +8,7 @@ import { readFile, stat, writeFile } from '../../utils/fs.js';
 import { basename } from 'node:path';
 import { DRAW_SOURCE_LIMIT } from '../../types/schemas.js';
 import { changePiece, changeText, drawingAlone, keptPath, keptText, madeAs, piecesOf, previousPath, type Made } from '../source.js';
-import { PLAIN_COLOUR, readParts, splitDrawing, type PartChange } from '../split.js';
+import { asPattern, PLAIN_COLOUR, readParts, splitDrawing, type PartChange } from '../split.js';
 
 export interface EditorState {
   film: string; still: boolean; made: Made; source: string; version: number; canUndo: boolean; canRedo: boolean;
@@ -62,7 +62,7 @@ export class EditorSession {
     for (const p of pieces.filter((q) => q.kind === 'colour')) { const c = colours.get(p.text) ?? { times: 0, parts: new Set<number>() }; c.times++; c.parts.add(partOf(p.at)); colours.set(p.text, c); }
     // A colour kept under a name (const INK = '#1C1C1C') belongs to every part that says that name.
     for (const m of source.matchAll(/([A-Za-z_$][\w$]*)\s*[=:]\s*['"`](#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^)]{1,60}\))['"`]/g)) {
-      const c = colours.get(m[2]!), name = new RegExp(`(?<![\\w$.])${m[1]!.replace(/\$/g, '\\$')}(?![\\w$])`);
+      const c = colours.get(m[2]!), name = new RegExp(`(?<![\\w$.])${asPattern(m[1]!)}(?![\\w$])`);
       if (c) segments.forEach((s, i) => { if (name.test(source.slice(s.start, s.end))) c.parts.add(i); });
     }
     const size = (path: string) => stat(path).then((f) => f.size, () => -1);
