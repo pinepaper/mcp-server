@@ -318,6 +318,30 @@ export function probeLines(receipt: { probe?: { container: string; codec: string
   return `${head}\n` + c.mismatches.map((m) => `PROBE MISMATCH: ${m.field} — the studio encoded ${JSON.stringify(m.studio)}, ffprobe reads ${JSON.stringify(m.file)}\n`).join('');
 }
 
+/** What a finished film is heard as. */
+export interface SoundReport { present: boolean | null; codec?: string }
+
+/**
+ * Whether a film has any sound: null where the studio did not say. An MP4 without sound carries a silent track, which is an
+ * audio stream to every tool that reads the file, so the studio's own word for silence counts before the stream does.
+ */
+export function soundReport(format: string, exportResult: unknown): SoundReport | null {
+  if (format !== 'mp4' && format !== 'webm') return null;
+  const r = exportResult as { audio?: { silent?: unknown }; video?: { audioCodec?: unknown } } | null;
+  const probe = probeFromResult(exportResult);
+  if (r?.audio?.silent === true || probe?.audio?.silent === true || r?.video?.audioCodec === 'none') return { present: false };
+  if (probe) return probe.audio ? { present: true, codec: probe.audio.codec } : { present: false };
+  return { present: null };
+}
+
+/** The sound of a film as a line of a reply: a silent one says so, for a card without music looked like a finished one. */
+export function soundLine(sound: SoundReport | null): string {
+  if (!sound || sound.present === true) return '';
+  return sound.present === false
+    ? 'SOUND: none. Nothing in this scene makes a sound, so the film is silent. If it should have music or effects, place them with pinepaper_sound (sound: true on pinepaper_choreograph puts one on every landing) and export again.\n'
+    : 'SOUND: not known, the studio did not report the audio of this film.\n';
+}
+
 let ffmpegAvailable: boolean | null = null;
 /** Whether ffmpeg is on PATH (asked once). The per-scene export joins its segments with it. */
 export async function hasFfmpeg(): Promise<boolean> {
