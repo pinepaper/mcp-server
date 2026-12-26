@@ -43,6 +43,22 @@ Jedes Beispiel entstand auf einem Laptop aus dem Satz darunter, ohne Nacharbeit 
 
 **[Weitere Beispiele, jedes mit seinem Satz (Englisch) →](docs/EXAMPLES.md)**
 
+## Selbst ändern
+
+Was Ihr Assistent gezeichnet hat, öffnet sich in einem Editor auf Ihrem Computer. Er gehört zu diesem Paket und ist kostenlos.
+
+```bash
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~/Downloads/PinePaper/output.mp4
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/local-editor.png" width="760" alt="Der Editor mit einem Plakat; der Titel ist ausgewählt"></p>
+
+- **Klicken Sie auf einen Teil** und verschieben, vergrößern, färben oder verbergen Sie ihn, oder tippen Sie neue Worte. Jeder Schritt lässt sich rückgängig machen.
+- **Save film** macht das Video aus dem, was Sie sehen, neu.
+- **Make editable** verwandelt ein Bild oder eine Seite in einzelne Elemente mit echtem Text und öffnet sie in PinePaper Studio. Filme bleiben eine Zeichnung.
+
+Der Editor braucht die Zeichnung neben der Datei, etwa `output.mp4.draw.js`. Lassen Sie beide zusammen.
+
 ## Installation
 
 **Lassen Sie es Ihren Assistenten machen.** Fügen Sie dies bei einem Assistenten ein, der Befehle ausführen kann:

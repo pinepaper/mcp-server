@@ -43,6 +43,22 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 
 **[ほかの例と、それぞれの元の文を見る（英語） →](docs/EXAMPLES.md)**
 
+## 自分で直す
+
+アシスタントが描いたものを、自分のパソコン上のエディターで開けます。このパッケージに含まれていて、無料です。
+
+```bash
+npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~/Downloads/PinePaper/output.mp4
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/local-editor.png" width="760" alt="ポスターを開いたエディター。タイトルが選ばれている"></p>
+
+- **部品をクリック**して、動かす、大きさや色を変える、隠す、文字を書き換えることができます。どの操作も元に戻せます。
+- **Save film** は、見えているとおりに動画を作り直します。
+- **Make editable** は、画像やページを本物の文字を持つ個別の部品に変え、PinePaper Studio で開きます。動画は一つの描画のままです。
+
+エディターには、ファイルの隣に保存された描画（例：`output.mp4.draw.js`）が必要です。二つを一緒に置いてください。
+
 ## インストール
 
 **アシスタントに任せる。** コマンドを実行できるアシスタントに、次の文を貼り付けてください。
