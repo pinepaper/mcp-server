@@ -64,6 +64,7 @@ export async function editFilm(film: string, opts: FilmEditorOptions): Promise<n
       };
       const openScene = async (): Promise<string | null> => {
         if (opts.noOpen) return `This editor was started without windows. Open ${basename(scene)} in PinePaper Studio.`;
+        if (!existsSync(scene)) return `Make it editable first: ${basename(scene)} is not there yet.`;
         await shown?.disconnect().catch(() => undefined);
         shown = new PinePaperBrowserController({ ...(opts.studioUrl ? { studioUrl: opts.studioUrl } : {}), headless: false, waitUntil: 'domcontentloaded' });
         await shown.connect();
