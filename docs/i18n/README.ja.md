@@ -59,6 +59,31 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 
 エディターには、ファイルの隣に保存された描画（例：`output.mp4.draw.js`）が必要です。二つを一緒に置いてください。
 
+## ブランドキットを使う
+
+プロジェクトフォルダまたは `~/Downloads/PinePaper/` に **`pinepaper.kit.md`**（推奨）、`pinepaper.kit.json`、または `DESIGN.md` を置くと、すべての動画、ポスター、PDF、編集可能なシーンにブランドカラー、フォント（27 種類、うちセリフ体 8 種の真イタリック対応）、ロゴ、モーション設定が自動適用されます（[docs/BRAND_KIT.md](../BRAND_KIT.md)）：
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
 ## インストール
 
 **アシスタントに任せる。** コマンドを実行できるアシスタントに、次の文を貼り付けてください。

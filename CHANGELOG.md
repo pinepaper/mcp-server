@@ -2,6 +2,24 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.14
+
+- **Brand & design kit files (`pinepaper.kit.md` / `pinepaper.kit.json` / `DESIGN.md`):**
+  - Added zero-dependency parsing and serialization for YAML-frontmatter Markdown (`pinepaper.kit.md`, recommended), structured Studio JSON (`pinepaper.kit.json`), and automatic web `DESIGN.md` fallback.
+  - Added `load` and `save` actions to `pinepaper_brand_kit` plus optional `logo`, `motion`, `radius`, and Markdown `notes` fields. Writes are confined to the export folder and relative reads reject path traversal.
+  - `pinepaper_draw` automatically discovers project brand kit files (`pinepaper.kit.md` → `pinepaper.kit.json` → `DESIGN.md` → `design.md`) whenever a drawing references `brand`.
+  - Bundled `docs/BRAND_KIT.md` in the package (`pinepaper-mcp docs brand-kit`).
+- **Expanded drawing typography & true optical italics (`pinepaper_draw`):**
+  - Expanded `DRAW_FONTS` from 16 to 27 curated families (adding `Instrument Serif`, `Bodoni Moda`, `Newsreader`, `Source Serif 4`, `Fraunces`, `DM Serif Display`, `Barlow`, `Syne`, `Quicksand`, `JetBrains Mono`, and `IBM Plex Mono`).
+  - Added on-demand loading for 8 true optical italic serif families (`DRAW_FONT_ITALICS`) fetched only when a drawing uses `italic` (mirror `-italic.woff` first, Google `:ital,wght@1,<weight>` fallback).
+  - Added `italic: true` (and `style`) support to `say()` while keeping width measurement exact for inline Roman + italic baselines.
+- **Docs & skills:**
+  - Expanded the README **Use your brand kit** guide with a copy-paste `pinepaper.kit.md` starter, setup prompts, CLI commands, and a 6-brand showcase preview (`docs/images/brand-kits-gallery.png`, kept outside the npm tarball).
+  - Updated `docs/BRAND_KIT.md`, `docs/README.md`, `docs/WORKFLOW_GUIDE.md`, `docs/AGENT_INSTALL.md`, `docs/REFERENCE.md`, all 8 localized READMEs (`docs/i18n/README.*.md`), and synced the `pinepaper-brand-and-ui-design` skill.
+- **Fixes:**
+  - `pinepaper://docs/readme/{lang}` now reads localized READMEs from `docs/i18n/README.${lang}.md` (moved from the repository root in 1.7.13).
+  - Kept `pinepaper_brand_kit` minimal wire description under the 200-character budget.
+
 ## 1.7.13
 
 - **npm package README fix:** moved the eight localized README files out of the repository root into `docs/i18n/`, leaving `README.md` as the only root `README*` file. Previously npm's `{README,README.*}` publish glob picked `README.zh-CN.md` first, causing npmjs.com to report no README on the package page.

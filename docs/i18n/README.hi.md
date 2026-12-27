@@ -59,6 +59,31 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 
 एडिटर को फ़ाइल के पास रखी ड्रॉइंग चाहिए, जैसे `output.mp4.draw.js`। दोनों को साथ रखें।
 
+## अपना ब्रांड किट उपयोग करें
+
+अपने प्रोजेक्ट फ़ोल्डर या `~/Downloads/PinePaper/` में **`pinepaper.kit.md`** (अनुशंसित), `pinepaper.kit.json` या `DESIGN.md` रखें — हर वीडियो, पोस्टर, PDF और संपादन योग्य सीन अपने-आप आपके रंग, फ़ॉन्ट (27 फ़ैमिली, 8 सेरिफ़ ट्रू इटैलिक सहित), लोगो, मोशन और नियम अपनाएगा ([docs/BRAND_KIT.md](../BRAND_KIT.md)):
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
 ## इंस्टॉल करें
 
 **यह काम अपने असिस्टेंट को दें।** इसे ऐसे असिस्टेंट में पेस्ट करें जो कमांड चला सकता हो:

@@ -59,6 +59,31 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 
 编辑器需要保存在文件旁边的绘图，例如 `output.mp4.draw.js`，请把两个文件放在一起。
 
+## 使用你的品牌套件
+
+在项目文件夹或 `~/Downloads/PinePaper/` 中放入 **`pinepaper.kit.md`**（推荐）、`pinepaper.kit.json` 或 `DESIGN.md`，所有视频、海报、PDF 与可编辑场景都会自动沿用你的品牌色、字体（27 款精选字体，含 8 款衬线真斜体）、Logo、动效与规则（参见 [docs/BRAND_KIT.md](../BRAND_KIT.md)）：
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
 ## 安装
 
 **让助手来装。** 把这段话粘贴给能运行命令的助手：

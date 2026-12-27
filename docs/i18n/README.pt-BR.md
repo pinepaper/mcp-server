@@ -59,6 +59,31 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 
 O editor precisa do desenho que fica ao lado do arquivo, por exemplo `output.mp4.draw.js`. Mantenha os dois juntos.
 
+## Use seu kit de marca
+
+Coloque um arquivo **`pinepaper.kit.md`** (recomendado), `pinepaper.kit.json` ou `DESIGN.md` na sua pasta ou em `~/Downloads/PinePaper/` para aplicar automaticamente cores, fontes (27 famílias, 8 serif com itálico real), logo, movimento e regras em cada vídeo, pôster, PDF e cena editável ([docs/BRAND_KIT.md](../BRAND_KIT.md)):
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
 ## Instalação
 
 **Deixe seu assistente fazer.** Cole isto em um assistente que possa executar comandos:
