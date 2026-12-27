@@ -3,9 +3,9 @@
  *
  * What each registry-backed shape reads, and how a caller reaches it.
  *
- * Source: FxTool origin/main 7639ab6bd2b5f17959f0c3cdb48026626bb5b402
+ * Source: FxTool origin/main 1cbe1720568cf31122e6b9fb7c9d2d639ff0fddd
  *   js/PinePaper.js + 5 shape modules
- * sha256: b275bd3dabbf3eab
+ * sha256: 454bb0aedb7d52dd
  *
  * A shape's `create` receives a `config`, never the caller's `params`.
  * PinePaper.js's registryConfig literal is the only bridge between the two, so
@@ -73,7 +73,9 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'leading',
   'letterSpacing',
   'lifetime',
+  'lineBreak',
   'lineHeight',
+  'maxWidth',
   'minVisibleChars',
   'monoline',
   'motionBlur',
@@ -125,6 +127,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'strokePosition',
   'strokeWidth',
   'sustain',
+  'tabSize',
   'tailDirection',
   'tailSize',
   'targetActor',
@@ -133,6 +136,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'textDecoration',
   'textDirection',
   'textTransform',
+  'textWrap',
   'through',
   'timeOffset',
   'to',
@@ -146,6 +150,7 @@ export const ACCEPTED_CREATE_PARAMS: readonly string[] = Object.freeze([
   'wingFlap',
   'wordSnap',
   'wordSpacing',
+  'wrapWidth',
   'x',
   'y',
   'zIndex',
@@ -225,6 +230,7 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'label',
   'leading',
   'letterSpacing',
+  'lineBreak',
   'lineHeight',
   'loop',
   'motionBlur',
@@ -257,11 +263,13 @@ export const MODIFY_CHANGE_READS: readonly string[] = Object.freeze([
   'strokePosition',
   'strokeWidth',
   'sustain',
+  'tabSize',
   'textAlign',
   'textColor',
   'textDecoration',
   'textDirection',
   'textTransform',
+  'textWrap',
   'timeOffset',
   'trimEnd',
   'trimOffset',

@@ -370,10 +370,37 @@ describe('Code generator guards: negative scale flip, angle hint, transparent le
     expect(circleCode).toContain('ignoredProperties: ["angle"]');
     expect(circleCode).toContain('rotation');
 
-    const textCode = codeGenerator.generateCreateItem({ itemType: 'text', position: { x: 100, y: 100 }, properties: { content: 'a\tb\u00a0c\u00add', maxWidth: 200 } });
-    expect(textCode).toContain('tab character');
-    expect(textCode).toContain('NBSP');
-    expect(textCode).toContain('soft hyphen');
+    const unwrappedText = codeGenerator.generateCreateItem({ itemType: 'text', position: { x: 100, y: 100 }, properties: { content: 'a\tb\fc' } });
+    expect(unwrappedText).toContain('tab character');
+    expect(unwrappedText).toContain('form-feed');
+
+    const wrappedText = codeGenerator.generateCreateItem({
+      itemType: 'text',
+      position: { x: 100, y: 100 },
+      properties: { content: 'a\tb\fc\u00a0d\u00ade\u2060 \u2060f\u2066g\u2069', maxWidth: 240, lineBreak: 'anywhere', textWrap: 'balance', tabSize: 4 },
+    });
+    expect(wrappedText).toContain('app.wrapText(__wi, 240, {"lineBreak":"anywhere","textWrap":"balance","tabSize":4})');
+    expect(wrappedText).not.toContain('tab character');
+    expect(wrappedText).not.toContain('form-feed');
+    expect(wrappedText).not.toContain('NBSP');
+    expect(wrappedText).not.toContain('soft hyphen');
+    expect(wrappedText).not.toContain('word-joiner');
+    expect(wrappedText).not.toContain('directional isolate');
+
+    const modWrap = codeGenerator.generateModifyItem({
+      itemId: 't_1',
+      properties: { maxWidth: 240, lineBreak: 'anywhere', textWrap: 'balance', tabSize: 4 },
+    });
+    expect(modWrap).toContain('app.wrapText(__wi, 240, {"lineBreak":"anywhere","textWrap":"balance","tabSize":4})');
+
+    const badWrap = codeGenerator.generateCreateItem({
+      itemType: 'text',
+      position: { x: 100, y: 100 },
+      properties: { content: 'hello', maxWidth: 240, lineBreak: 'invalid', textWrap: 'bogus', tabSize: -1 },
+    });
+    expect(badWrap).toContain('lineBreak must be one of: auto, normal, loose, strict, anywhere');
+    expect(badWrap).toContain('textWrap must be one of: wrap, nowrap, balance, pretty');
+    expect(badWrap).toContain('tabSize must be a non-negative finite number');
   });
 
   it('resolves transparent color endpoints to adjacent RGB alpha 0, anchors appended width/height, and handles motionBlur shutter 0', () => {

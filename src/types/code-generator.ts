@@ -1885,7 +1885,8 @@ if (item && item.data) {
   // on another type they are reported whatever the list says. `direction` is
   // not among them: an arc reads it as its sweep.
   const textOnly = (k: string) => (TEXT_STYLE_KEYS as readonly string[]).includes(k) || k === 'fit' || k === 'textDirection' || k === 'dir'
-    || (TABULAR_KEYS as readonly string[]).includes(k) || k === 'strokePosition' || k === 'maxWidth' || k === 'wrapWidth' || k === 'wordWrap';
+    || (TABULAR_KEYS as readonly string[]).includes(k) || k === 'strokePosition' || k === 'maxWidth' || k === 'wrapWidth' || k === 'wordWrap'
+    || k === 'lineBreak' || k === 'textWrap' || k === 'tabSize';
   // SCALE AT CREATE. create() reads no scale, so a squashed circle (a
   // crescent's cutter) would come back round. The keys are applied right after create through
   // app.modifyItem, the engine's own modify path: ABSOLUTE scaling (Paper's
@@ -2082,7 +2083,7 @@ if (item && item.data && typeof app.modifyItem === 'function') {
     code += `\nlet __textFit = null;${emitTextFit('item', fitBox, jsLiteral(anchorHold(properties.anchor ?? properties.origin) ?? null))}`;
   }
   const wrapWidth = textWrap?.width;
-  if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin));
+  if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin), textWrap?.wrapOpts);
 
   // After opacity, so the "on" level of the lifetime is the item's own.
   // A numeric `lifetime` is the studio's alias of ttl on create (
@@ -2195,7 +2196,7 @@ const MODIFY_KNOWN_KEYS: ReadonlySet<string> = new Set([
   ...NORMALIZE_PARAM_READS.filter((k) => k !== 'points'),
   'contentType', 'contentFormat', 'countdownTarget', 'countdownEndText',
   'audioGain', 'volume', 'gain', 'bornAt', 'ttl', 'smoothing',
-  'fontStyle', 'leading', 'lineHeight', 'skewX', 'skewY', 'matrix', 'fit', 'direction', 'textDirection', 'dir', 'tabularFigures', 'fontVariantNumeric', 'fontFeatures', 'strokePosition', 'fillOpacity',
+  'fontStyle', 'leading', 'lineHeight', 'skewX', 'skewY', 'matrix', 'fit', 'direction', 'textDirection', 'dir', 'tabularFigures', 'fontVariantNumeric', 'fontFeatures', 'strokePosition', 'fillOpacity', 'lineBreak', 'textWrap', 'tabSize',
 ]);
 
 /** Changes the outline of the item `ref` and answers what was refused, as page code (a function in parentheses). */
@@ -2882,12 +2883,16 @@ const __typography = (function(it, keys) {
  * bottom), else the centre. The reply's textWrap gives lines, overflow (a single
  * word wider than the width overruns its line) and the bounds after the wrap.
  */
-export interface TextWrapRequest { width?: number; unwrap?: boolean; consumed: string[]; ignoredHints: Record<string, string> }
+export interface TextWrapOpts { lineBreak?: string | null; textWrap?: string | null; tabSize?: number | null }
+export interface TextWrapRequest { width?: number; unwrap?: boolean; wrapOpts?: TextWrapOpts; consumed: string[]; ignoredHints: Record<string, string> }
+
+const LINE_BREAK_MODES = ['auto', 'normal', 'loose', 'strict', 'anywhere'] as const;
+const TEXT_WRAP_MODES = ['wrap', 'nowrap', 'balance', 'pretty'] as const;
 
 export function textWrapRequest(properties: Record<string, unknown>, opts: { modify?: boolean } = {}): TextWrapRequest | null {
   const pos = (v: unknown): number | undefined => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : undefined;
   const has = (k: string) => Object.prototype.hasOwnProperty.call(properties, k);
-  if (!has('maxWidth') && !has('wrapWidth') && !has('wordWrap') && !(has('width') && !opts.modify)) return null;
+  if (!has('maxWidth') && !has('wrapWidth') && !has('wordWrap') && !has('lineBreak') && !has('textWrap') && !has('tabSize') && !(has('width') && !opts.modify)) return null;
   const out: TextWrapRequest = { consumed: [], ignoredHints: {} };
   const wrapKey = has('maxWidth') ? 'maxWidth' : has('wrapWidth') ? 'wrapWidth' : null;
   const wordWrap = properties.wordWrap;
@@ -2908,6 +2913,41 @@ export function textWrapRequest(properties: Record<string, unknown>, opts: { mod
   if (!opts.modify && has('width') && !out.consumed.includes('width')) {
     out.ignoredHints.width = 'a text item is as wide as its words, so width does not size it (the studio records the value and draws the text unchanged): to wrap it to a width, pass maxWidth (or fit: {maxWidth} to also shrink the font to fit a box)';
   }
+
+  const parsedOpts: TextWrapOpts = {};
+  if (has('lineBreak')) {
+    const v = properties.lineBreak;
+    if (opts.modify && v === null) parsedOpts.lineBreak = null;
+    else if (typeof v === 'string' && (LINE_BREAK_MODES as readonly string[]).includes(v.trim().toLowerCase())) parsedOpts.lineBreak = v.trim().toLowerCase();
+    else out.ignoredHints.lineBreak = `lineBreak must be one of: ${LINE_BREAK_MODES.join(', ')}${opts.modify ? ' (null resets)' : ''}`;
+  }
+  if (has('textWrap')) {
+    const v = properties.textWrap;
+    if (opts.modify && v === null) parsedOpts.textWrap = null;
+    else if (typeof v === 'string' && (TEXT_WRAP_MODES as readonly string[]).includes(v.trim().toLowerCase())) parsedOpts.textWrap = v.trim().toLowerCase();
+    else out.ignoredHints.textWrap = `textWrap must be one of: ${TEXT_WRAP_MODES.join(', ')}${opts.modify ? ' (null resets)' : ''}`;
+  }
+  if (has('tabSize')) {
+    const v = properties.tabSize;
+    if (opts.modify && v === null) parsedOpts.tabSize = null;
+    else if (typeof v === 'number' && Number.isFinite(v) && v >= 0) parsedOpts.tabSize = v;
+    else out.ignoredHints.tabSize = `tabSize must be a non-negative finite number${opts.modify ? ' (null resets)' : ''}`;
+  }
+
+  if (Object.keys(parsedOpts).length > 0) {
+    if (out.width !== undefined) {
+      out.wrapOpts = parsedOpts;
+      out.consumed.push(...Object.keys(parsedOpts));
+    } else if (!opts.modify) {
+      for (const k of Object.keys(parsedOpts)) {
+        if (k === 'textWrap' && parsedOpts.textWrap === 'nowrap') out.consumed.push(k);
+        else out.ignoredHints[k] = `${k} applies when wrapping text: pass maxWidth (canvas pixels)`;
+      }
+    }
+    // On modify without a new width (or when unwrapping), leave valid lineBreak/textWrap/tabSize in restProperties
+    // so modifyItem persists them and re-wraps existing wrapped text natively.
+  }
+
   return out;
 }
 
@@ -2924,8 +2964,9 @@ const UPRIGHT_OPEN = (v: string) => `const __ur = (${v} && typeof ${v}.rotate ==
 const UPRIGHT_CLOSE = (v: string) => `if (__ur) ${v}.rotate(__ur, ${v}.bounds.center);`;
 
 /** The wrap itself, after the item exists: sets __textWrap. widthOrNull null unwraps. */
-export function emitTextWrap(itemExpr: string, widthOrNull: number | null, vHold: 'top' | 'bottom' | undefined): string {
+export function emitTextWrap(itemExpr: string, widthOrNull: number | null, vHold: 'top' | 'bottom' | undefined, wrapOpts?: TextWrapOpts): string {
   const unwrap = widthOrNull === null;
+  const wrapOptsArg = !unwrap && wrapOpts && Object.keys(wrapOpts).length > 0 ? `, ${jsLiteral(wrapOpts)}` : '';
   return `
 let __textWrap = null;
 {
@@ -2941,7 +2982,7 @@ let __textWrap = null;
     const __hx = __j === 'center' ? __b0.center.x : __j === 'right' ? __b0.right : __b0.left;
     const __hy = ${vHold === 'top' ? '__b0.top' : vHold === 'bottom' ? '__b0.bottom' : '__b0.center.y'};
     ${UPRIGHT_OPEN('__wi')}
-    try { __wr = app.${unwrap ? 'unwrapText(__wi)' : `wrapText(__wi, ${widthOrNull})`}; } finally { ${UPRIGHT_CLOSE('__wi')} }
+    try { __wr = app.${unwrap ? 'unwrapText(__wi)' : `wrapText(__wi, ${widthOrNull}${wrapOptsArg})`}; } finally { ${UPRIGHT_CLOSE('__wi')} }
     if (__wr && __wr.ok !== false) {
       const __b1 = __wi.bounds;
       const __nx = __j === 'center' ? __b1.center.x : __j === 'right' ? __b1.right : __b1.left;
@@ -3010,28 +3051,15 @@ function authoringFrameJs(name: string): string {
 
 const TEXT_STYLE_KEYS = ['fontWeight', 'fontStyle', 'leading', 'lineHeight', 'letterSpacing', 'textAlign', 'align', 'text'] as const;
 
-/** Disclose text control/wrap characters whose canvas rendering differs from CSS expectations. */
+/** Disclose text control characters whose unwrapped canvas rendering differs from CSS expectations. */
 function textControlWarnings(content: string, hasWrap: boolean): string[] {
+  if (hasWrap) return [];
   const out: string[] = [];
   if (content.includes('\t')) {
-    out.push('text contains tab character(s) (\\t), which render as a single space with no tab stops; position separate text items for columns.');
+    out.push('text contains tab character(s) (\\t), which render as a single space with no tab stops on unwrapped text; pass maxWidth (and optional tabSize) or position separate text items for columns.');
   }
   if (content.includes('\f')) {
     out.push('text contains form-feed character(s) (\\f), which break like a newline.');
-  }
-  if (hasWrap) {
-    if (content.includes('\u00a0')) {
-      out.push('wrapped text contains NBSP (U+00A0), which wraps like a plain space under maxWidth; use narrow NBSP (U+202F) for non-breaking glue.');
-    }
-    if (content.includes('\u2060') || content.includes('\u2007')) {
-      out.push('wrapped text contains word-joiner (U+2060) or figure space (U+2007), which do not prevent line breaks under maxWidth.');
-    }
-    if (content.includes('\u00ad')) {
-      out.push('wrapped text contains soft hyphen (U+00AD), which is not a line-break opportunity under maxWidth.');
-    }
-    if (/[\u2066-\u2069]/.test(content)) {
-      out.push('wrapped text contains directional isolate controls (U+2066-U+2069), which at tight maxWidth may drop a word onto an indented line.');
-    }
   }
   return out;
 }
@@ -3714,7 +3742,7 @@ const _tf = ${itemEntryJs(ID)};${emitTextFit('_tf && _tf.item', modFit, jsLitera
   const modWrapApplies = !!modWrap && (modWrap.unwrap || modWrap.width !== undefined) && !modFitGiven;
   if (modWrapApplies) {
     code += `
-const _tw = ${itemEntryJs(ID)};${emitTextWrap('_tw && _tw.item', modWrap!.unwrap ? null : modWrap!.width!, anchorHold(properties.anchor ?? properties.origin))}`;
+const _tw = ${itemEntryJs(ID)};${emitTextWrap('_tw && _tw.item', modWrap!.unwrap ? null : modWrap!.width!, anchorHold(properties.anchor ?? properties.origin), modWrap!.wrapOpts)}`;
   }
 
   const modRewrap = rewrapsContent && !modFitGiven && !modWrapApplies;
@@ -4480,7 +4508,7 @@ const EMITTER_SLIPS: Readonly<Record<string, string>> = { colour: 'color', color
 /** What create() reads for every kind of item, an emitter too: all it knows, less what only words, an outline or a file have. */
 const EMITTER_ITEM_KEYS: ReadonlySet<string> = (() => {
   const elsewhere = new Set<string>([...Object.values(CONFIG_KEY_SOURCES).flat(), ...TEXT_STYLE_KEYS, 'content', 'fontFamily', 'fontSize', 'justification', 'alignment', 'direction', 'textDirection', 'dir', 'fit', 'counter',
-    'radiusX', 'radiusY', 'segments', 'pathData', 'closed', 'from', 'to', 'through', 'src', 'maxWidth', 'wrapWidth', 'wordWrap']);
+    'radiusX', 'radiusY', 'segments', 'pathData', 'closed', 'from', 'to', 'through', 'src', 'maxWidth', 'wrapWidth', 'wordWrap', 'lineBreak', 'textWrap', 'tabSize']);
   return new Set([...CREATE_KNOWN_KEYS].filter((k) => !elsewhere.has(k)));
 })();
 /**

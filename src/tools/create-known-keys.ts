@@ -28,5 +28,5 @@ export const CREATE_KNOWN_KEYS: ReadonlySet<string> = new Set([
   // emitFillOpacityCheck, since an older studio ignores it.
   'fillOpacity',
   // Text wrap keys: applied through app.wrapText after create, on text only (textOnly reports them elsewhere).
-  'maxWidth', 'wrapWidth', 'wordWrap',
+  'maxWidth', 'wrapWidth', 'wordWrap', 'lineBreak', 'textWrap', 'tabSize',
 ]);
