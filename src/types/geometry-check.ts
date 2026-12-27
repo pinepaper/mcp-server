@@ -34,14 +34,15 @@ const ZERO_BECOMES_DEFAULT: Readonly<Record<string, readonly string[]>> = {
   star: ['radius1'],
   rectangle: ['width', 'height'],
   ellipse: ['width', 'height'],
+  image: ['width', 'height'],
   text: ['fontSize'],
 };
 
 /**
  * The problems with a properties record's sizes, as sentences.
- * `itemType` is given on create (it decides which zeros are refused); a modify passes undefined.
+ * `itemType` is given on create (it decides which zeros are refused); a modify passes undefined (and opts.isModify to reject zero width/height).
  */
-export function geometryProblems(props: Record<string, unknown> | undefined | null, itemType?: string): string[] {
+export function geometryProblems(props: Record<string, unknown> | undefined | null, itemType?: string, opts?: { isModify?: boolean }): string[] {
   if (!props || typeof props !== 'object' || Array.isArray(props)) return [];
   const out: string[] = [];
   for (const k of NON_NEGATIVE_KEYS) {
@@ -55,6 +56,11 @@ export function geometryProblems(props: Record<string, unknown> | undefined | nu
   if (o !== undefined && o !== null && !(typeof o === 'number' ? Number.isFinite(o) : typeof o === 'string' && o.trim() !== '' && Number.isFinite(Number(o)))) {
     out.push(`opacity must be a number from 0 to 1, not ${JSON.stringify(o).slice(0, 60)}; nothing was run.`);
   }
+  // Object/array/boolean/null text content renders "[object Object]" silently in the studio.
+  if (props.content !== undefined && (props.content === null || typeof props.content === 'object' || typeof props.content === 'boolean')) {
+    const shown = JSON.stringify(props.content)?.slice(0, 60) ?? String(props.content);
+    out.push(`content must be a string, not ${shown}; nothing was run.`);
+  }
   const zeroKeys = itemType ? ZERO_BECOMES_DEFAULT[itemType] : undefined;
   if (zeroKeys) {
     for (const k of zeroKeys) {
@@ -63,7 +69,13 @@ export function geometryProblems(props: Record<string, unknown> | undefined | nu
       }
     }
   }
-  // On a change, a zero font size leaves the text at a size nobody asked for.
-  if (!itemType && props.fontSize === 0) out.push('fontSize 0 cannot be drawn. Pass a positive fontSize (or opacity: 0 to hide the text); nothing was run.');
+  // On a change, zero font size (and zero width/height when opts.isModify is set) produces a silent no-op or default size.
+  if (!itemType) {
+    if (props.fontSize === 0) out.push('fontSize 0 cannot be drawn. Pass a positive fontSize (or opacity: 0 to hide the text); nothing was run.');
+    if (opts?.isModify) {
+      if (props.width === 0) out.push('width 0 cannot be drawn. Pass a positive width (or opacity: 0 / visible: false to hide it); nothing was run.');
+      if (props.height === 0) out.push('height 0 cannot be drawn. Pass a positive height (or opacity: 0 / visible: false to hide it); nothing was run.');
+    }
+  }
   return out;
 }

@@ -9257,7 +9257,7 @@ CANVAS PRESETS: instagram (1080x1080), instagram-story (1080x1920), tiktok (1080
         },
         canvasPreset: {
           type: 'string',
-          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'whatsapp', 'facebook', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: 'Set canvas size to platform preset',
         },
         canvasSize: {
@@ -9352,7 +9352,7 @@ EXAMPLES:
       properties: {
         canvasPreset: {
           type: 'string',
-          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          enum: ['instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'whatsapp', 'facebook', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: 'Set canvas size to platform preset after reset',
         },
         backgroundColor: {
@@ -9840,7 +9840,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
       properties: {
         platform: {
           type: 'string',
-          enum: ['auto', 'instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
+          enum: ['auto', 'instagram', 'instagram-story', 'tiktok', 'youtube', 'youtube-4k', '4k', 'uhd', '3840x2160', '4k-portrait', 'youtube-thumbnail', 'twitter', 'linkedin', 'whatsapp', 'facebook', 'web', 'print-a4', 'print-letter', 'print-a4-landscape', 'print-letter-landscape'],
           description: "Target platform, which sets the output DIMENSIONS. 'auto' (the default) renders the canvas at its own size — use it when the canvas is already the size you want, otherwise a preset ('4k' / 'youtube-4k' for 3840x2160, etc.) sets the output SIZE from the platform's short edge. The canvas aspect is kept, never stretched. To get the exact frame, set the canvas to the platform's aspect first.",
         },
         format: {
@@ -9892,7 +9892,7 @@ VERIFY MOTION BEFORE YOU RENDER. An export takes seconds to minutes and shows yo
         minBitrate: { type: 'integer', minimum: 100000, maximum: 200000000, description: 'mp4 / webm: a floor; a miss is a fidelity warning naming the re-encode a delivery spec needs.' },
         bitrateMode: { type: 'string', enum: ['constant', 'variable'], description: "mp4 / webm: 'constant' (the default with broadcast) or 'variable'. A browser H.264 encoder may not hold 'constant' (Chromium's software encoder does not: the file comes out as with 'variable'); the result then says bitrate_not_honoured." },
         quantizer: { type: 'integer', minimum: 0, maximum: 63, description: "mp4 / webm: a fixed quality instead of a bitrate (H.264 0-51, VP9 0-63; lower is better and bigger). A deterministic export already uses one (23 for H.264). Lower it when faint, fine detail (thin low-contrast lines, soft gradients) holds or freezes between frames in the file: the encoder skips blocks it judges unchanged at the default. Not with bitrate, minBitrate, bitrateMode or broadcast. The receipt's video.quantizer says what was used. Where the encoder has no quantizer mode for the codec it is not used, and the result says quantizer_not_applied." },
-        audioCodec: { type: 'string', enum: ['any', 'aac'], description: "mp4 only: 'aac' demands an AAC soundtrack. Chromium on Linux has no AAC encoder (macOS and Windows do) and could only make Opus: there the server re-encodes the audio with the user's own FFmpeg when it may run it, and otherwise the export is refused (code audio_codec_unavailable, no file) with how to allow it. 'any' (default) muxes Opus there with the audio_codec_opus warning (whatsappSafe: false). Silent MP4s are AAC everywhere. Without it: where the browser could only make Opus (Chromium on Linux), the audio is re-encoded to AAC with FFmpeg (video copied; result.audioDelivered, and file.sha256 is the delivered file). FFmpeg is the user's to install and allow: PINEPAPER_ALLOW_FFMPEG=1 in the server's env, or the Claude Desktop extension; PinePaper provides none. Without it, a social platform (instagram, tiktok, twitter, linkedin) is refused by name and anything else keeps the Opus file with a note." },
+        audioCodec: { type: 'string', enum: ['any', 'aac'], description: "mp4 only: 'aac' demands an AAC soundtrack. Chromium on Linux has no AAC encoder (macOS and Windows do) and could only make Opus: there the server re-encodes the audio with the user's own FFmpeg when it may run it, and otherwise the export is refused (code audio_codec_unavailable, no file) with how to allow it. 'any' (default) muxes Opus there with the audio_codec_opus warning (whatsappSafe: false). Silent MP4s are AAC everywhere. Without it: where the browser could only make Opus (Chromium on Linux), the audio is re-encoded to AAC with FFmpeg (video copied; result.audioDelivered, and file.sha256 is the delivered file). FFmpeg is the user's to install and allow: PINEPAPER_ALLOW_FFMPEG=1 in the server's env, or the Claude Desktop extension; PinePaper provides none. Without it, a social platform (instagram, instagram-story, tiktok, twitter, linkedin, whatsapp, facebook) is refused by name and anything else keeps the Opus file with a note." },
         maxBytes: { type: 'integer', minimum: 1, description: 'gif only: size budget in bytes (email: 1000000). Over it, the GIF is re-encoded smaller: up to three smaller frame sizes, then two lower frame rates. result.budget reports each attempt and met; met: false with a warning means the smallest try is still over.' },
         time: { type: 'number', minimum: 0, description: 'Stills only (png / jpg / webp / svg / pdf): render at this time in seconds; the playhead is put back afterwards. Without it a still is the first frame, or, where only the background is there at first, the moment when everything has come; a page held by a seek is shown as it is held. The reply names the second.' },
         pdf: {

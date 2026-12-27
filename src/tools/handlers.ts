@@ -7,8 +7,8 @@
  */
 
 import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js';
-import { SCENE_MOTION_PROBE_JS, frozenOutputCheck } from './frozen-output.js';
-import { collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
+import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenOutputCheck } from './frozen-output.js';
+import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
 import { findBadItemRefs } from '../cli/batch-refs.js';
 import { nestedIgnoredPaths } from './nested-ignored.js';
@@ -209,7 +209,7 @@ import {
 import { ZodError, z } from '../utils/zod.js';
 import { effectClass } from './effect-class.js';
 import { capabilityAllowed, capabilityRefusal, CAPABILITY_SWITCH, ffmpegAllowed, ffmpegExplicitlyDenied } from '../utils/capabilities.js';
-import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, CONTACT_SHEET_FRACTIONS, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
+import { exportFileReceiptOrReason, receiptErrorLine, probeLines, gifLines, deliverAacIfOpus, isOpusMp4, hasFfmpeg, ffmpegUnavailableWhy, currentFfmpegRunner, setFfmpegRunner, CONTACT_SHEET_FRACTIONS, createVideoContactSheet, type AudioDelivery } from './export-file-receipt.js';
 import { getBackgroundExportRegistry, type BackgroundExportRecord } from './background-exports.js';
 import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
@@ -3450,7 +3450,13 @@ export async function handleToolCall(
       if (e instanceof SceneError) return errorResult(ErrorCodes.VALIDATION_ERROR, e.message, {}, { toolName });
       throw e;
     }
+    const batchConflicts: BatchConflictDisclosure[] = Array.isArray(args.operations)
+      ? collectBatchConflictDisclosures(args.operations as ReadonlyArray<Record<string, unknown>>)
+      : [];
     ({ args, renamed, dropped } = normalizeBatchOperationNames(args));
+    if (batchConflicts.length > 0 && Array.isArray(args.operations)) {
+      (args as Record<string, unknown>).__ppBatchConflicts = batchConflicts;
+    }
   } else ({ args, dropped } = dropPrivateRelationParams(toolName, args));
   // A value the studio cannot use is replaced here, for every door that takes item properties, and listed in the reply.
   const fixed = fixUnusableValues(toolName, args);
@@ -6669,12 +6675,55 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     if (g.sampleTimes.length < 5 && !g.sampleTimes.includes(sampleTime)) g.sampleTimes.push(sampleTime);
                   }
                 };
-                for (const e of results) {
+                const rawConflicts = Array.isArray((args as Record<string, unknown>).__ppBatchConflicts)
+                  ? ((args as Record<string, unknown>).__ppBatchConflicts as BatchConflictDisclosure[])
+                  : [];
+                const conflictsByIndex = new Map<number, BatchConflictDisclosure[]>();
+                for (const c of rawConflicts) {
+                  const arr = conflictsByIndex.get(c.opIndex) ?? [];
+                  arr.push(c);
+                  conflictsByIndex.set(c.opIndex, arr);
+                }
+                for (let ri = 0; ri < results.length; ri++) {
+                  const e = results[ri]!;
+                  const opConflicts = conflictsByIndex.get(ri);
                   if (e.success === false || !e.result || typeof e.result !== 'object') {
                     kept.push(e);
                     continue;
                   }
                   const resObj = e.result as Record<string, unknown>;
+                  if (opConflicts && opConflicts.length > 0) {
+                    resObj.conflict = opConflicts.length === 1 ? opConflicts[0] : opConflicts;
+                    for (const c of opConflicts) pushWarning({ code: c.code, message: c.message }, resObj.itemId);
+                    kept.push(e);
+                    continue;
+                  }
+                  const hasAdvisoryOnlyWarnings =
+                    Array.isArray(resObj.warnings) && resObj.warnings.length > 0
+                    && resObj.warnings.every((w) => !!w && typeof w === 'object' && (w as { code?: unknown }).code === 'keyframe_first_easing_unused');
+                  const hasExplicitDisclosure =
+                    (typeof resObj.warning === 'string' && typeof resObj.warningCode !== 'string')
+                    || (Array.isArray(resObj.warnings) && resObj.warnings.length > 0 && !hasAdvisoryOnlyWarnings)
+                    || (Array.isArray(resObj.ignoredProperties) && resObj.ignoredProperties.length > 0)
+                    || (Array.isArray(resObj.ignoredArguments) && resObj.ignoredArguments.length > 0)
+                    || (resObj.changedValues !== undefined && resObj.changedValues !== null);
+                  if (hasExplicitDisclosure) {
+                    const hasIgnoredProps = Array.isArray(resObj.ignoredProperties) && resObj.ignoredProperties.length > 0;
+                    if (hasIgnoredProps) {
+                      const msg = typeof resObj.warning === 'string'
+                        ? resObj.warning
+                        : `ignoredProperties: ${(resObj.ignoredProperties as unknown[]).join(', ')}`;
+                      pushWarning({ code: 'ignored_properties', message: msg }, resObj.itemId);
+                    }
+                    if (!hasIgnoredProps && typeof resObj.warning === 'string') {
+                      pushWarning(resObj.warning, resObj.itemId);
+                    }
+                    if (Array.isArray(resObj.warnings)) {
+                      for (const w of resObj.warnings) pushWarning(w, resObj.itemId);
+                    }
+                    kept.push(e);
+                    continue;
+                  }
                   const nonEchoKeys = Object.keys(resObj).filter((k) => !echo.has(k));
                   if (nonEchoKeys.length === 0) {
                     recordRigging(resObj);
@@ -7842,7 +7891,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         // one string.
         if (exportResult?.retained === true && typeof exportResult.exportId === 'string') {
           try {
-            const { filePath, fileSize, chunks } = await streamRetainedExportToFile(
+            let { filePath, fileSize, chunks } = await streamRetainedExportToFile(
               controller,
               {
                 exportId: exportResult.exportId,
@@ -7852,7 +7901,31 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               },
               input.platform || 'auto'
             );
-            if (format === 'mp4' && (exportResult as { video?: { audioCodec?: unknown } })?.video?.audioCodec === 'opus') {
+            let recoveredFromBlankExport = false;
+            let blankCheck = detectBlankExport(exportResult, sceneMotion, fileSize, input.duration, input.fps);
+            if (blankCheck) {
+              await controller.executeCode(BLANK_RETRY_FLUSH_JS, false).catch(() => undefined);
+              const retryRes = await controller.executeCode(code, false, { governorTimeoutMs: exportGovernorTimeoutMs() }).catch(() => null);
+              const retryVal = retryRes?.success ? (retryRes.result as Record<string, any> | null) : null;
+              if (retryVal?.retained === true && typeof retryVal.exportId === 'string') {
+                const retrySaved = await streamRetainedExportToFile(controller, { exportId: retryVal.exportId, size: Number(retryVal.size) || 0, format, chunkBytes: Number(retryVal.chunkBytes) || undefined }, input.platform || 'auto');
+                const retryBlank = detectBlankExport(retryVal, sceneMotion, retrySaved.fileSize, input.duration, input.fps);
+                if (!retryBlank) {
+                  await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
+                  filePath = retrySaved.filePath; fileSize = retrySaved.fileSize; chunks = retrySaved.chunks;
+                  exportBrowserResult = retryRes!; exportResult = retryVal;
+                  blankCheck = null; recoveredFromBlankExport = true;
+                } else {
+                  await (await import('../utils/fs.js')).unlink(retrySaved.filePath).catch(() => undefined);
+                  blankCheck = retryBlank;
+                }
+              }
+              if (blankCheck) {
+                await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
+                return errorResult(ErrorCodes.EXPORT_FAILED, `export produced a blank uniform video for a non-empty scene even after retry: ${blankCheck.reason}`, { code: 'blank_export', ...blankCheck }, { toolName: 'pinepaper_agent_export' });
+              }
+            }
+            if (isOpusMp4(format, exportResult)) {
               await maybeEnsureFfmpegConsent('re-encode the Opus soundtrack in your MP4 to AAC for universal playback');
             }
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
@@ -7876,8 +7949,11 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
+            const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
+              ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
+              : undefined;
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}), ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}), ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
@@ -7945,8 +8021,32 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
 
         if (shouldSaveToFile) {
           try {
-            const { filePath, fileSize: savedSize } = await saveExportToFile(data, format, input.platform || 'auto');
-            if (format === 'mp4' && (exportResult as { video?: { audioCodec?: unknown } })?.video?.audioCodec === 'opus') {
+            let { filePath, fileSize: savedSize } = await saveExportToFile(data, format, input.platform || 'auto');
+            let recoveredFromBlankExport = false;
+            let blankCheck = detectBlankExport(exportResult, sceneMotion, savedSize, input.duration, input.fps);
+            if (blankCheck) {
+              await controller.executeCode(BLANK_RETRY_FLUSH_JS, false).catch(() => undefined);
+              const retryRes = await controller.executeCode(code, false, { governorTimeoutMs: exportGovernorTimeoutMs() }).catch(() => null);
+              const retryVal = retryRes?.success ? (retryRes.result as Record<string, any> | null) : null;
+              if (retryVal && typeof retryVal.data === 'string' && retryVal.data.length > 0) {
+                const retrySaved = await saveExportToFile(retryVal.data, format, input.platform || 'auto');
+                const retryBlank = detectBlankExport(retryVal, sceneMotion, retrySaved.fileSize, input.duration, input.fps);
+                if (!retryBlank) {
+                  await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
+                  filePath = retrySaved.filePath; savedSize = retrySaved.fileSize;
+                  exportBrowserResult = retryRes!; exportResult = retryVal;
+                  blankCheck = null; recoveredFromBlankExport = true;
+                } else {
+                  await (await import('../utils/fs.js')).unlink(retrySaved.filePath).catch(() => undefined);
+                  blankCheck = retryBlank;
+                }
+              }
+              if (blankCheck) {
+                await (await import('../utils/fs.js')).unlink(filePath).catch(() => undefined);
+                return errorResult(ErrorCodes.EXPORT_FAILED, `export produced a blank uniform video for a non-empty scene even after retry: ${blankCheck.reason}`, { code: 'blank_export', ...blankCheck }, { toolName: 'pinepaper_agent_export' });
+              }
+            }
+            if (isOpusMp4(format, exportResult)) {
               await maybeEnsureFfmpegConsent('re-encode the Opus soundtrack in your MP4 to AAC for universal playback');
             }
             const delivery = await deliverAacIfOpus(filePath, format, exportResult, input.platform, requireAac);
@@ -7979,6 +8079,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 : []),
             ];
             const exportOccNotice = buildOcclusionNotice(exportOccSources);
+            const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
+              ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
+              : undefined;
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
             const cleanResult = {
               ...exportResult,
@@ -7986,6 +8089,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               filePath,
               fileSize,
               file: receipt,
+              ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}),
+              ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}),
               ...(exportOccNotice ? { actionRequired: exportOccNotice } : {}),
               ...audioDeliveryFields(delivery),
               ...studioEncoderFields(studioEnc),
