@@ -234,4 +234,8 @@ FFmpeg ist optional und nicht enthalten. [Wann Sie ein eigenes möchten](../REFE
 - **[Dokumentation](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[Mitmachen](../../CONTRIBUTING.md)**
 
+## PinePaper unterstützen
+
+PinePaper begann als experimentelles Hobbyprojekt einer einzelnen Person, und dieser lokale MCP-Server bleibt kostenlos, unter MIT-Lizenz und ohne Wasserzeichen. Wenn er Ihnen zu etwas verholfen hat, auf das Sie stolz sind, freuen wir uns, ganz freiwillig, über eine Nennung (`Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support)), einen [Stern auf GitHub](https://github.com/pinepaper/mcp-server) oder einen Versuch mit [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support).
+
 MIT-Lizenz · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

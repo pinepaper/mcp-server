@@ -47,7 +47,7 @@ describe('the keys of an emitter', () => {
   });
   it('says of no key that create() reads for every item that it did nothing', () => {
     // What only words, an outline or a file have. A new key of the studio is not in it, and is never called unread.
-    const elsewhere = /^(content|font|text|letter|word|line|leading|typewriter|align|justif|dir|fit$|counter|radius|inner|corner|star|sides|points|width|height|angles|kind|secondary|tail|segments|pathData|closed|smooth$|from|to$|through|src)/;
+    const elsewhere = /^(content|font|text|letter|word|line|leading|maxWidth|wrapWidth|tabSize|typewriter|align|justif|dir|fit$|counter|radius|inner|corner|star|sides|points|width|height|angles|kind|secondary|tail|segments|pathData|closed|smooth$|from|to$|through|src)/;
     const wrong = ACCEPTED_CREATE_PARAMS.filter((k) => !elsewhere.test(k) && normalizeEmitterSpec({ ...burst, [k]: 1 }).warnings.some((w) => /no keys? of an emitter/.test(w)));
     expect(wrong).toEqual([]);
   });

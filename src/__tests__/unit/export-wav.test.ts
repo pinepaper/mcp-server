@@ -170,7 +170,7 @@ describe('wav rejects the knobs that do not apply to it', () => {
     // silently the moment a modifier is added to the field.
     const zodVals = enumValues(node.shape.format) as string[];
     expect(zodVals.length, 'could not reach the format union options').toBeGreaterThan(0);
-    expect([...served].sort()).toEqual([...zodVals].filter((v: string) => v !== 'auto').sort());
+    expect([...served].sort()).toEqual([...zodVals].sort());
   });
 });
 

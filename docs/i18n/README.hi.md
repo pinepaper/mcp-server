@@ -234,4 +234,8 @@ FFmpeg वैकल्पिक है और साथ नहीं आता�
 - **[दस्तावेज़](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[योगदान करें](../../CONTRIBUTING.md)**
 
+## PinePaper का साथ दें
+
+PinePaper एक अकेले डेवलपर के शौक़ और प्रयोग से शुरू हुआ था, और यह लोकल MCP सर्वर मुफ़्त, MIT लाइसेंस वाला और बिना वॉटरमार्क के ही रहेगा। अगर इससे आपने कुछ ऐसा बनाया जिस पर आपको गर्व है, तो चाहें तो श्रेय दें (`Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support)), [GitHub पर स्टार](https://github.com/pinepaper/mcp-server) दें, या [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) आज़माएँ।
+
 MIT लाइसेंस · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

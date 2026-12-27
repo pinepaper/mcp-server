@@ -234,4 +234,8 @@ FFmpeg 是可选的，并未附带。[什么时候需要自己安装](../REFEREN
 - **[文档](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[参与贡献](../../CONTRIBUTING.md)**
 
+## 支持 PinePaper
+
+PinePaper 最初是一位开发者出于兴趣做的实验项目。这个本地 MCP 服务器会一直免费、采用 MIT 许可证，也不加水印。如果它帮你做出了满意的作品，欢迎（完全自愿）注明 `Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support)、在 [GitHub 点一颗星](https://github.com/pinepaper/mcp-server)，或试试 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support)。
+
 MIT 许可证 · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)
