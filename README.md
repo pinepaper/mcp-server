@@ -20,6 +20,7 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 - **Made on your computer.** Your own Chrome, Edge or Brave loads the PinePaper Studio page and renders the video there.
 - **For many kinds of work.** Product films in 3D, coloring sheets, classroom puzzles, social posts, charts, invitations, stream screens and animated SVGs.
 - **Easy to change.** Ask for new words, another language or new colours, and the film is made again from its own drawing. Or [change it by hand](#change-it-by-hand) in an editor on your computer.
+- **Stays on brand.** Drop a [`pinepaper.kit.md`](#use-your-brand-kit) file (or `pinepaper.kit.json` / `DESIGN.md`) in your folder to lock your colors, fonts (27 curated families with true optical italics), logo, motion pacing, and rules across every film, poster, PDF, and editable scene.
 
 **Three ways to start:** [add it to your AI assistant](#install), use it from the [command line](#command-line), or open [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), the hosted service in your browser. AI agents can set it up themselves with [these steps](docs/AGENT_INSTALL.md) ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)).
 
@@ -154,13 +155,47 @@ It needs the drawing that is saved beside the file, such as `output.mp4.draw.js`
 
 ## Use your brand kit
 
-Drop a **`pinepaper.kit.md`** file in your project folder (or `~/Downloads/PinePaper/`) with your company's colors, fonts, logo, motion pacing, and brand rules — every film, poster, PDF, and editable scene honors it automatically:
+Give PinePaper your brand colors, fonts, logo, motion pacing, and rules **once** — every film, poster, PDF, and editable Studio scene honors them automatically with deterministic WCAG contrast checks.
 
-- **`pinepaper.kit.md`** (recommended): YAML frontmatter tokens + Markdown motion & brand rules (PinePaper's equivalent of `frame.md`).
-- **`pinepaper.kit.json`**: exact JSON shared with PinePaper Studio (`BrandKit.js`).
-- **`DESIGN.md` / `design.md`**: automatic fallback for existing web design specs.
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/brand-kits-gallery.png" width="760" alt="Six original PinePaper brand kit styles showing editorial serifs, true optical italics, display sans, monospace metadata, and bespoke vector glyphs"></p>
+<p align="center"><sub>Six original brand kits rendered with <code>pinepaper_draw</code> — auto-loaded from <code>pinepaper.kit.md</code>, <code>pinepaper.kit.json</code>, and <code>DESIGN.md</code>, using real optical italics and bespoke vector glyphs.</sub></p>
 
-Ask your assistant to read your website and save one (`pinepaper_brand_kit` `from_url` → `save`), or copy the ready-made template in [docs/BRAND_KIT.md](docs/BRAND_KIT.md).
+### 1. Create or set your brand (three ways)
+
+- **From your website (one prompt):** ask `"Read our brand from https://example.com and save it as pinepaper.kit.md"` — runs `pinepaper_brand_kit` `from_url` → `save`.
+- **Drop a file** in your project folder or `~/Downloads/PinePaper/` (auto-discovered in this order):
+  - **`pinepaper.kit.md`** *(recommended)* — YAML frontmatter tokens + Markdown motion & brand rules.
+  - **`pinepaper.kit.json`** — structured JSON shared with PinePaper Studio (`BrandKit.js`).
+  - **`DESIGN.md` / `design.md`** — automatic fallback for existing web design specs.
+- **Copy-paste starter (`pinepaper.kit.md`):**
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
+### 2. Use it automatically
+
+- **Drawn films, posters & PDFs (`pinepaper_draw`):** reference `brand.name`, `brand.colors.*`, `brand.fonts.*`, `brand.motion`, and `brand.radius` — PinePaper auto-loads your kit file with zero setup. Includes **27 curated fonts** and **true optical italics** (`italic: true` in `say()`) across 8 editorial serif families (`Instrument Serif`, `Bodoni Moda`, `Newsreader`, `Source Serif 4`, `Fraunces`, `DM Serif Display`, `Playfair Display`, `Cormorant Garamond`).
+- **Editable Studio scenes:** call `pinepaper_brand_kit { "action": "load", "apply": true }` (or `action: "plan"` first for a dry-run WCAG contrast audit).
+
+Full template, all 27 fonts, `DESIGN.md` conversion, and security notes: **[docs/BRAND_KIT.md](docs/BRAND_KIT.md)** · `pinepaper-mcp docs brand-kit`.
 
 ## Install
 
@@ -212,7 +247,7 @@ Or put `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` in front of an
 | `pinepaper-mcp setup cursor` | Prints the settings for your client: `claude-desktop`, `claude-code`, `cursor`, `vscode`, `codex` |
 | `pinepaper-mcp call pinepaper_draw '{"width":1280,"height":720,"duration":5,"output":"film.mp4"}'` | Films `scene.js` from the export folder. `call` runs any tool by its name |
 | `pinepaper-mcp tools search chart` | Finds tools; `tools show <name>` prints what one takes |
-| `pinepaper-mcp docs --list` | Lists the built-in guides; `docs <name>` prints one |
+| `pinepaper-mcp docs --list` | Lists the built-in guides; `docs <name>` prints one (e.g. `docs brand-kit`) |
 | `pinepaper-mcp init my-video` | Starts a project from a template |
 | `pinepaper-mcp preview film.mp4` | Opens a drawn film or picture in the [local editor](#change-it-by-hand) |
 | `pinepaper-mcp preview my-video --watch` | Opens it in a window that follows your changes |
@@ -231,6 +266,7 @@ Say it the way you would to a person. A length, a size and the exact words to sh
 | A product in 3D | "Make a 5 second 3D film of a pair of headphones turning slowly under studio light." |
 | A coloring sheet | "Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF." |
 | Numbers | "Make an animated chart of weekly orders: 42, 58, 51, 77, 96. Highlight Friday." |
+| Your own brand | "Read our brand from https://example.com and save it as `pinepaper.kit.md`, then make a 5 second launch video in our style." |
 | Your own picture | "Turn `photo.png` into a calm 5 second promo with the name Fernway." Put the picture in the export folder, `~/Downloads/PinePaper`, or [allow local files](docs/REFERENCE.md#install-options). |
 | Another version | "Make that film again in German, with a dark green background." |
 | Something to edit | "Using PinePaper, make an editable scene of our logo and export it as an animated SVG." |

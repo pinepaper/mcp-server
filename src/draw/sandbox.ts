@@ -63,7 +63,7 @@ async function load(m) {
   frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps };
   words.still = m.still === true;
   source = m.source;
-  for (const f of m.fonts) { try { const face = new FontFace(f.family, f.bytes, { weight: String(f.weight) }); await face.load(); self.fonts.add(face); } catch (e) { /* named below, when it is asked for and absent */ } }
+  for (const f of m.fonts) { try { const face = new FontFace(f.family, f.bytes, { weight: String(f.weight), style: f.style || 'normal' }); await face.load(); self.fonts.add(face); } catch (e) { /* named below, when it is asked for and absent */ } }
   for (const p of m.pictures) pictures[p.name] = await createImageBitmap(new Blob([p.bytes])).catch(() => { throw new Error('"' + p.name + '" could not be read as a picture'); });
   canvas = new OffscreenCanvas(m.width * m.scale, m.height * m.scale);
   cx = canvas.getContext('2d');

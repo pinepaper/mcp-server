@@ -2,6 +2,9 @@
 
 Give PinePaper your company's colors, fonts, logo, motion pacing, and brand rules once — every video, poster, printable PDF, and animated SVG honors them automatically, with deterministic WCAG contrast checks.
 
+<p align="center"><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/images/brand-kits-gallery.png" width="760" alt="Six original PinePaper brand kit styles showing editorial serifs, true optical italics, display sans, monospace metadata, and bespoke vector glyphs"></p>
+<p align="center"><sub>Six original brand kits auto-loaded from <code>pinepaper.kit.md</code>, <code>pinepaper.kit.json</code>, and <code>DESIGN.md</code> with real optical italics and bespoke vector glyphs.</sub></p>
+
 Unlike prose-only spec files (`design.md` / `frame.md`), a PinePaper brand kit pairs **machine-readable design tokens** (injected into `pinepaper_draw` as `brand.*` and applied to editable Studio scenes) with **plain-Markdown creative direction** for your AI assistant.
 
 ## Which file should I edit?
@@ -132,6 +135,37 @@ If no brand is set in the active Studio session, `pinepaper_draw` automatically 
 | `motion` | No | Motion personality hint (e.g., `snappy`, `editorial`, `playful`, `calm`). |
 | `radius` | No | Default corner radius in pixels (`>= 0`). |
 | `notes` | No | Free-form Markdown motion, pacing, typography, and guardrail rules (stored below `---` in `pinepaper.kit.md`, or in `"notes"` in `pinepaper.kit.json`). |
+
+## Built-in Drawing Typography & True Italics
+
+`pinepaper_draw` ships 27 curated families fetched on demand from PinePaper's mirror (or Google Fonts fallback) and loads **true italic faces** whenever a drawing uses `italic`:
+
+- **Editorial & Fashion Serifs (with true italics):** `Instrument Serif`, `Bodoni Moda`, `Newsreader`, `Source Serif 4`, `Fraunces`, `DM Serif Display`, `Playfair Display`, `Cormorant Garamond`
+- **Display, Brutalist & Playful Sans:** `Barlow`, `Syne`, `Quicksand`, `Space Grotesk`, `Poppins`, `Inter`, `Oswald`, `Bebas Neue`, `Anton`, `Archivo Black`, `Fredoka`, `Bungee`, `Bangers`, `Lilita One`, `Luckiest Guy`, `Shrikhand`, `Caveat`
+- **Technical & Editorial Monospace:** `JetBrains Mono`, `IBM Plex Mono`
+
+Use `italic: true` in `say()` to pair Roman and true italic glyphs on the same baseline (for example, `pinepaper.kit.md` with `heading: "Instrument Serif"` and `body: "JetBrains Mono"`):
+
+```js
+const w1 = say('Motion, ', 90, 260, 96, brand.colors.text, { font: brand.fonts.heading, align: 'left' });
+say('drawn by hand.', 90 + w1, 260, 96, brand.colors.primary, { font: brand.fonts.heading, italic: true, align: 'left' });
+```
+
+## Copy-paste prompts to create & use your brand
+
+- **From your website:** `"Read our brand from https://example.com and save it as pinepaper.kit.md."`
+- **From scratch:** `"Create a pinepaper.kit.md for Studio North with deep green #1B4332, cream #FFF8E7, amber #FFB703, Instrument Serif headings, JetBrains Mono captions, and calm editorial pacing."`
+- **From an existing `DESIGN.md`:** `"Load my DESIGN.md with pinepaper_brand_kit and save it as pinepaper.kit.md."`
+- **Make a branded film:** `"Make a 5 second 1280x720 launch video using our brand kit."`
+- **Re-theme an editable scene:** `"Apply our brand kit to the open scene and report any WCAG contrast issues."`
+
+### CLI usage
+
+```bash
+pinepaper-mcp docs brand-kit                                     # Print this guide
+pinepaper-mcp call pinepaper_brand_kit '{"action":"load"}'       # Load & inspect project kit
+pinepaper-mcp call pinepaper_brand_kit '{"action":"load","apply":true}'  # Apply to open scene
+```
 
 ## Security Notes
 
