@@ -43,24 +43,23 @@ function drawingPath(): string {
 }
 
 export function drawInstructions(): string {
-  return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML, libraries or Python.
-A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
-Ready made: maze, wordSearch, tracing, walker, along, textOn.
-To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
-1. Write ${drawingPath()}, the whole film at once, or send it as code.
- Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
- Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
-2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. The reply shows the frames: do not Read it. Anything cut off, hidden or broken: fix it all in one {from:"output.mp4", change:{"exact code":"new"}, output:"output.mp4"}, no shell. Else stop: one sentence, and any note on this computer.
-Given, do not define (pts = [[x,y],..]; soft = curve through the points):
- clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u)=overshoot wrap(v,m) rnd(a,b) TAU
- ik(from,to,len1,len2,dir=±1)=[x,y] of knee or elbow
+  return `Write canvas code; PinePaper renders film, image or PDF. No HTML/libraries/Python.
+A vague wish ("something for my bakery")? Do not ask: make it, say what you assumed; leave unknown names/numbers blank to fill.
+Ready made: maze, wordSearch, tracing, walker, along, textOn ({find:"name"} tells how).
+To keep it editable: pinepaper_agent_batch_execute. Change a film: pinepaper_draw {from:"latest"} first.
+1. Write ${drawingPath()} (or pass code). Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t (pure Canvas 2D; Math.random top level only, seeded).
+ Photo: image("assets/photo.png") for ctx.drawImage (.width,.height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
+2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. Reply shows frames: do not Read it. Anything clipped/hidden/broken: fix all in one {from:"output.mp4", change:{"exact":"new"}, output:"output.mp4"}, no shell. Else stop: 1 sentence + any note.
+Given (do not define; pts=[[x,y],..], soft=curve):
+ clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u) wrap(v,m) rnd(a,b) TAU
+ ik(from,to,len1,len2,dir=±1)=[x,y] of knee/elbow
  line(pts,w,color,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
- glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..draw round 0,0..})
- say(text,x,y,size,color,{font,weight,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit
-3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; march solids, one sample a pixel). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
- Words ON a solid: const label = art(w, h, (ctx) => {..any 2D..}) at top level, fx(t, {label}), uniform sampler2D label (0,0 = bottom left; .a = where it is painted), looked up in the solid's own coordinates.
- A product: its brand across two thirds of its front, facing the camera for the last 1.5 s; 75% of the frame's height. Few colours; near black or white backdrop, a soft pool of light, the floor fading into it. Big soft boxes slide over it, reflected; thin bright rims. Every edge bevelled. A shoe or tool: its true side outline, then its width along the length, rounded at the ends. Glass: colourless, thick walls, a heavy base, bright edge lines; inside, a liquid of one natural colour, glowing in the middle, deep at the sides, its top flat below the shoulder. Metal: bright-to-dark bands, on flat faces too. A filmic curve.
-Picture, coloring sheet: output .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins. Coloring sheet: black outlines 5 px (3 px for older children) round closed white areas big enough to color, only pupils black; one large friendly subject, a few things clear of it, the title in outline letters.
+ glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..round 0,0..})
+ say(text,x,y,size,color,{font,weight,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=center; \\n=newline; auto-fits
+3D/glass/liquid/smoke (when asked): const fx = shader(\`void mainImage(out vec4 c, in vec2 p){..}\`) top level (GLSL ES 3.0, iTime, iResolution, uniforms; march solids, 1 sample/px). In draw: fx(t,{u:v},x=0,y=0,w=width,h=height); false=no 3D, draw flat.
+ Label ON solid: const label = art(w,h,(ctx)=>{..}) top level, fx(t,{label}), uniform sampler2D label (0,0=bottom-left; .a=alpha) in solid coords.
+ Product: brand across 2/3 of front, facing camera last 1.5s; 75% height; few colours, dark/white backdrop, soft light pool, fading floor, softbox reflections, thin bright rims, bevelled edges. Shoe/tool: side profile + width taper, rounded ends. Glass: colourless, thick walls/base, bright edges; liquid glows center, deep sides, flat meniscus. Metal: bright-to-dark bands. Filmic curve.
+Still/coloring sheet: output .png/.pdf, no duration. Letter 816x1056, A4 794x1123, white, 40px margins. Coloring: 5px black outlines (3px older kids), closed white areas, pupils-only black; 1 big friendly subject, outline title.
 Fonts: ${Object.keys(DRAW_FONTS).join(', ')}; any installed.
-Draw it properly: a real subject with its parts and character, a setting in layers at different speeds, joints bending from hip and shoulder, things that follow through and settle. An animal: neck, back and belly one smooth outline, thick thighs, thin shins, hind legs bent at the hock. One idea with a wink; the picture changes as it goes; the name lands big and holds 1.5 s. Words clear of the subject, each other and all that moves, all film; 5% in from the edge. Hands clear of the face. A number counts with its bar. Detailed brief: do exactly that.`;
+Craft: real subject with parts/character, parallax layers, shoulder/hip joints, follow-through/settle. Animals: smooth neck-back-belly curve, thick thighs, thin shins, bent hock. One idea with a wink; evolves over time; name lands big, holds 1.5s. Text clear of subject/motion all film, 5% margin; hands clear of face; numbers count with bars. Detailed brief: follow exactly.`;
 }
