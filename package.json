@@ -168,6 +168,10 @@
     "cross-spawn": "^7.1.2"
   },
   "homepage": "https://pinepaper.studio",
+  "funding": {
+    "type": "individual",
+    "url": "https://cloud.pinepaper.studio/pricing"
+  },
   "bugs": {
     "url": "https://github.com/pinepaper/mcp-server/issues"
   }
