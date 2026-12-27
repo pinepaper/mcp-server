@@ -14,7 +14,7 @@ import { codeRunFor, MARK, markerIn, PAYLOADS, PROPERTY_KEYS, slots, toolSchema 
 
 const P = { x: 1, y: 1 };
 const KF = [{ time: 0, properties: { x: 1 } }, { time: 1, properties: { x: 9 } }];
-const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="9" height="9"/></svg>';
 
 /** Calls that run, one per tool or action the schema alone does not build a valid call for. */

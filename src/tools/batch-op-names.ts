@@ -216,6 +216,18 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         changed = true;
       }
     }
+    if (isObj(props.scale)) {
+      const sc = props.scale;
+      const sx = typeof sc.x === 'number' && Number.isFinite(sc.x) ? sc.x : undefined;
+      const sy = typeof sc.y === 'number' && Number.isFinite(sc.y) ? sc.y : undefined;
+      if (sx !== undefined || sy !== undefined) {
+        if (sx !== undefined && props.scaleX === undefined) props.scaleX = sx;
+        if (sy !== undefined && props.scaleY === undefined) props.scaleY = sy;
+        delete props.scale;
+        renamed.push(`${atPath}.scale → scaleX/scaleY`);
+        changed = true;
+      }
+    }
     return changed;
   };
   const normalizeTrackArray = (arr: unknown[], atPath: string): unknown[] =>
@@ -938,7 +950,7 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
 
 export interface BatchConflictDisclosure {
   opIndex: number;
-  code: 'bg_conflict' | 'fill_conflict' | 'stroke_conflict' | 'position_conflict' | 'opacity_conflict' | 'radius_conflict';
+  code: 'bg_conflict' | 'fill_conflict' | 'stroke_conflict' | 'position_conflict' | 'opacity_conflict' | 'rotation_conflict' | 'radius_conflict' | 'circle_size_conflict';
   winner: string;
   overridden: string;
   winnerValue: unknown;
@@ -953,6 +965,14 @@ export function collectBatchConflictDisclosures(
   operations: ReadonlyArray<Record<string, unknown>>,
 ): BatchConflictDisclosure[] {
   const out: BatchConflictDisclosure[] = [];
+  const sameVal = (a: unknown, b: unknown): boolean => {
+    if (a === b) return true;
+    if (isObj(a) && isObj(b)) return a.x === b.x && a.y === b.y;
+    return false;
+  };
+  const pickFirst = (candidates: Array<[string, unknown]>): Array<[string, unknown]> =>
+    candidates.filter(([, v]) => v !== undefined);
+
   for (let i = 0; i < operations.length; i++) {
     const op = operations[i];
     if (!isObj(op)) continue;
@@ -961,74 +981,157 @@ export function collectBatchConflictDisclosures(
     const p = isObj(op.properties) ? op.properties : null;
 
     if (type === 'set_background') {
-      if (op.backgroundColor !== undefined && op.color !== undefined && op.backgroundColor !== op.color) {
-        out.push({
-          opIndex: i, code: 'bg_conflict', winner: 'backgroundColor', overridden: 'color',
-          winnerValue: op.backgroundColor,
-          message: `set_background received both backgroundColor (${JSON.stringify(op.backgroundColor)}) and color (${JSON.stringify(op.color)}); backgroundColor won.`,
-        });
-      } else if (op.backgroundColor !== undefined && op.value !== undefined && op.backgroundColor !== op.value) {
-        out.push({
-          opIndex: i, code: 'bg_conflict', winner: 'backgroundColor', overridden: 'value',
-          winnerValue: op.backgroundColor,
-          message: `set_background received both backgroundColor (${JSON.stringify(op.backgroundColor)}) and value (${JSON.stringify(op.value)}); backgroundColor won.`,
-        });
+      const bgPresent = pickFirst([
+        ['backgroundColor', op.backgroundColor],
+        ['color', op.color],
+        ['properties.color', p?.color],
+        ['properties.backgroundColor', p?.backgroundColor],
+        ['value', op.value],
+      ]);
+      if (bgPresent.length > 1) {
+        const [winKey, winVal] = bgPresent[0]!;
+        for (const [loseKey, loseVal] of bgPresent.slice(1)) {
+          if (!sameVal(winVal, loseVal)) {
+            out.push({
+              opIndex: i, code: 'bg_conflict', winner: winKey, overridden: loseKey,
+              winnerValue: winVal,
+              message: `set_background received both ${winKey} (${JSON.stringify(winVal)}) and ${loseKey} (${JSON.stringify(loseVal)}); ${winKey} won.`,
+            });
+          }
+        }
       }
       continue;
     }
 
     if (type === 'create' || type === 'modify') {
-      const hasFillColor = (p && p.fillColor !== undefined) || op.fillColor !== undefined;
-      const hasFill = (p && p.fill !== undefined) || op.fill !== undefined;
-      if (hasFillColor && hasFill) {
-        const w = p && p.fillColor !== undefined ? p.fillColor : op.fillColor;
-        const o = p && p.fill !== undefined ? p.fill : op.fill;
-        if (w !== o) {
-          out.push({
-            opIndex: i, code: 'fill_conflict', winner: 'fillColor', overridden: 'fill', winnerValue: w,
-            message: `${type} received both fillColor (${JSON.stringify(w)}) and fill (${JSON.stringify(o)}); fillColor won.`,
-          });
+      const fillPresent = pickFirst([
+        ['properties.fillColor', p?.fillColor],
+        ['properties.color', p?.color],
+        ['properties.fill', p?.fill],
+        ['fillColor', op.fillColor],
+        ['color', op.color],
+        ['fill', op.fill],
+      ]);
+      if (fillPresent.length > 1) {
+        const [winKey, winVal] = fillPresent[0]!;
+        for (const [loseKey, loseVal] of fillPresent.slice(1)) {
+          if (!sameVal(winVal, loseVal)) {
+            out.push({
+              opIndex: i, code: 'fill_conflict', winner: winKey, overridden: loseKey, winnerValue: winVal,
+              message: `${type} received both ${winKey} (${JSON.stringify(winVal)}) and ${loseKey} (${JSON.stringify(loseVal)}); ${winKey} won.`,
+            });
+          }
         }
       }
-      const hasStrokeColor = (p && p.strokeColor !== undefined) || op.strokeColor !== undefined;
-      const hasStroke = (p && p.stroke !== undefined) || op.stroke !== undefined;
-      if (hasStrokeColor && hasStroke) {
-        const w = p && p.strokeColor !== undefined ? p.strokeColor : op.strokeColor;
-        const o = p && p.stroke !== undefined ? p.stroke : op.stroke;
-        if (w !== o) {
-          out.push({
-            opIndex: i, code: 'stroke_conflict', winner: 'strokeColor', overridden: 'stroke', winnerValue: w,
-            message: `${type} received both strokeColor (${JSON.stringify(w)}) and stroke (${JSON.stringify(o)}); strokeColor won.`,
-          });
+
+      const strokePresent = pickFirst([
+        ['properties.strokeColor', p?.strokeColor],
+        ['properties.stroke', p?.stroke],
+        ['strokeColor', op.strokeColor],
+        ['stroke', op.stroke],
+      ]);
+      if (strokePresent.length > 1) {
+        const [winKey, winVal] = strokePresent[0]!;
+        for (const [loseKey, loseVal] of strokePresent.slice(1)) {
+          if (!sameVal(winVal, loseVal)) {
+            out.push({
+              opIndex: i, code: 'stroke_conflict', winner: winKey, overridden: loseKey, winnerValue: winVal,
+              message: `${type} received both ${winKey} (${JSON.stringify(winVal)}) and ${loseKey} (${JSON.stringify(loseVal)}); ${winKey} won.`,
+            });
+          }
         }
       }
-      const hasPos = op.position !== undefined || (p && p.position !== undefined);
-      const hasXY = (p && (p.x !== undefined || p.y !== undefined)) || op.x !== undefined || op.y !== undefined;
-      if (hasPos && hasXY) {
-        const w = op.position !== undefined ? op.position : p?.position;
+
+      // Runtime precedence: properties.x/y > op-level x/y > position{x,y}
+      const propXY = p && (p.x !== undefined || p.y !== undefined) ? { x: p.x, y: p.y } : undefined;
+      const opXY = (op.x !== undefined || op.y !== undefined) ? { x: op.x, y: op.y } : undefined;
+      const posObj = op.position !== undefined ? op.position : p?.position;
+      const posPresent = pickFirst([
+        ['properties.x/y', propXY],
+        ['x/y', opXY],
+        ['position', posObj],
+      ]);
+      if (posPresent.length > 1) {
+        const [winKey, winVal] = posPresent[0]!;
+        for (const [loseKey, loseVal] of posPresent.slice(1)) {
+          if (!sameVal(winVal, loseVal)) {
+            out.push({
+              opIndex: i, code: 'position_conflict', winner: winKey, overridden: loseKey, winnerValue: winVal,
+              message: `${type} received both ${winKey} (${JSON.stringify(winVal)}) and ${loseKey} (${JSON.stringify(loseVal)}); ${winKey} won.`,
+            });
+          }
+        }
+      }
+
+      // Opacity precedence: properties.opacity > op-level opacity > properties.alpha > op-level alpha
+      const opacityPresent = pickFirst([
+        ['properties.opacity', p?.opacity],
+        ['opacity', op.opacity],
+        ['properties.alpha', p?.alpha],
+        ['alpha', op.alpha],
+      ]);
+      if (opacityPresent.length > 1) {
+        const [winKey, winVal] = opacityPresent[0]!;
+        for (const [loseKey, loseVal] of opacityPresent.slice(1)) {
+          if (!sameVal(winVal, loseVal)) {
+            out.push({
+              opIndex: i, code: 'opacity_conflict', winner: winKey, overridden: loseKey, winnerValue: winVal,
+              message: `${type} received both ${winKey} (${JSON.stringify(winVal)}) and ${loseKey} (${JSON.stringify(loseVal)}); ${winKey} won.`,
+            });
+          }
+        }
+      }
+
+      // Rotation precedence: properties.rotation > op-level rotation
+      if (p?.rotation !== undefined && op.rotation !== undefined && p.rotation !== op.rotation) {
         out.push({
-          opIndex: i, code: 'position_conflict', winner: 'position', overridden: 'x/y', winnerValue: w,
-          message: `${type} received both position (${JSON.stringify(w)}) and x/y; position won.`,
+          opIndex: i, code: 'rotation_conflict', winner: 'properties.rotation', overridden: 'rotation', winnerValue: p.rotation,
+          message: `${type} received both properties.rotation (${JSON.stringify(p.rotation)}) and rotation (${JSON.stringify(op.rotation)}); properties.rotation won.`,
         });
       }
-      const hasOpacity = (p && p.opacity !== undefined) || op.opacity !== undefined;
-      const hasAlpha = (p && p.alpha !== undefined) || op.alpha !== undefined;
-      if (hasOpacity && hasAlpha) {
-        const w = p && p.opacity !== undefined ? p.opacity : op.opacity;
-        const o = p && p.alpha !== undefined ? p.alpha : op.alpha;
-        if (w !== o) {
+
+      const itemType = typeof op.itemType === 'string' ? (ITEM_TYPE_ALIASES[op.itemType] ?? op.itemType).toLowerCase() : '';
+      const rad = p?.radius !== undefined ? p.radius : op.radius;
+      const wVal = p?.width !== undefined ? p.width : (type === 'create' ? undefined : op.width);
+      const hVal = p?.height !== undefined ? p.height : (type === 'create' ? undefined : op.height);
+      const hasRadius = rad !== undefined;
+      const hasWidth = wVal !== undefined;
+      const hasHeight = hVal !== undefined;
+      const hasCorner = (p && p.cornerRadius !== undefined) || op.cornerRadius !== undefined;
+
+      if (type === 'create' && itemType === 'circle') {
+        if (hasRadius && (hasWidth || hasHeight)) {
           out.push({
-            opIndex: i, code: 'opacity_conflict', winner: 'opacity', overridden: 'alpha', winnerValue: w,
-            message: `${type} received both opacity (${JSON.stringify(w)}) and alpha (${JSON.stringify(o)}); opacity won.`,
+            opIndex: i, code: 'circle_size_conflict', winner: hasWidth && hasHeight ? 'width/height' : 'radius',
+            overridden: hasWidth && hasHeight ? 'radius' : (hasWidth ? 'width' : 'height'),
+            winnerValue: hasWidth && hasHeight ? Math.min(Number(wVal), Number(hVal)) : rad,
+            message: `circle create received both radius (${JSON.stringify(rad)}) and ${hasWidth && hasHeight ? `width/height (${JSON.stringify(wVal)}x${JSON.stringify(hVal)}); diameter min(width, height) wins over radius.` : `${hasWidth ? 'width' : 'height'} (${JSON.stringify(hasWidth ? wVal : hVal)}); the lone axis is ignored and radius wins.`}`,
+          });
+        } else if (hasWidth && hasHeight && wVal !== hVal) {
+          out.push({
+            opIndex: i, code: 'circle_size_conflict', winner: 'min(width,height)', overridden: 'width/height',
+            winnerValue: Math.min(Number(wVal), Number(hVal)),
+            message: `circle create received unequal width (${JSON.stringify(wVal)}) and height (${JSON.stringify(hVal)}); collapsed to diameter ${Math.min(Number(wVal), Number(hVal))}. Use itemType "ellipse" for unequal axes.`,
+          });
+        } else if (hasWidth !== hasHeight && !hasRadius) {
+          const axis = hasWidth ? 'width' : 'height';
+          out.push({
+            opIndex: i, code: 'circle_size_conflict', winner: 'default_radius', overridden: axis,
+            winnerValue: 40,
+            message: `circle create received a lone ${axis} (${JSON.stringify(hasWidth ? wVal : hVal)}) without ${hasWidth ? 'height' : 'width'} or radius; it is ignored and the default radius (40) is drawn.`,
           });
         }
+      } else if (type === 'modify' && hasRadius && (hasWidth || hasHeight)) {
+        out.push({
+          opIndex: i, code: 'circle_size_conflict', winner: 'radius', overridden: hasWidth && hasHeight ? 'width/height' : (hasWidth ? 'width' : 'height'),
+          winnerValue: rad,
+          message: `modify received both radius (${JSON.stringify(rad)}) and ${hasWidth && hasHeight ? 'width/height' : (hasWidth ? 'width' : 'height')}; radius wins.`,
+        });
       }
-      const itemType = typeof op.itemType === 'string' ? (ITEM_TYPE_ALIASES[op.itemType] ?? op.itemType).toLowerCase() : '';
-      const hasRadius = (p && p.radius !== undefined) || op.radius !== undefined;
-      const hasCorner = (p && p.cornerRadius !== undefined) || op.cornerRadius !== undefined;
+
       if ((itemType === 'rectangle' || itemType === 'rect' || type === 'modify') && hasRadius && hasCorner) {
         const w = p && p.cornerRadius !== undefined ? p.cornerRadius : op.cornerRadius;
-        const o = p && p.radius !== undefined ? p.radius : op.radius;
+        const o = rad;
         if (w !== o) {
           out.push({
             opIndex: i, code: 'radius_conflict', winner: 'cornerRadius', overridden: 'radius', winnerValue: w,

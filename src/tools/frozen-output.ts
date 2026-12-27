@@ -98,7 +98,17 @@ export function detectBlankExport(
   const distinct = typeof framesObj?.distinct === 'number' ? framesObj.distinct : null;
   const hashes = Array.isArray(r?.video?.frameHashes?.hashes) ? r!.video!.frameHashes!.hashes! : null;
   const uniqueHashes = hashes && hashes.every((h) => h != null) ? new Set(hashes).size : null;
+  const fWarnings = (exportResult as { fidelity?: { warnings?: unknown[] } } | null)?.fidelity?.warnings;
+  const hasAlphaDropped = Array.isArray(fWarnings) && fWarnings.some(
+    (w) => !!w && typeof w === 'object' && (w as { code?: unknown }).code === 'alpha_dropped',
+  );
 
+  if (hasAlphaDropped && bpp < 0.0025) {
+    return {
+      bytes: fileBytes, bpp, frames, width, height, visibleItems,
+      reason: `non-empty scene (${visibleItems} visible item(s)) triggered alpha_dropped with only ${fileBytes} bytes (${bpp.toFixed(5)} bpp) — likely a blank frame drop`,
+    };
+  }
   if (hasAnim && bpp < 0.0025 && ((uniqueHashes !== null && uniqueHashes <= 1) || (distinct !== null && distinct <= 1))) {
     return {
       bytes: fileBytes, bpp, frames, width, height, visibleItems,
@@ -110,6 +120,12 @@ export function detectBlankExport(
     return {
       bytes: fileBytes, bpp, frames, width, height, visibleItems,
       reason: `non-empty scene (${visibleItems} visible item(s)) produced only ${fileBytes} bytes (${bpp.toFixed(5)} bpp across ${frames} ${width}x${height} frames) — likely a blank frame drop`,
+    };
+  }
+  if (uniqueHashes === null && distinct === null && bpp < 0.0012) {
+    return {
+      bytes: fileBytes, bpp, frames, width, height, visibleItems,
+      reason: `non-empty scene (${visibleItems} visible item(s)) produced only ${fileBytes} bytes (${bpp.toFixed(5)} bpp across ${frames} ${width}x${height} frames) with no frame hashes — likely a blank frame drop`,
     };
   }
   return null;

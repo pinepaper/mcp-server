@@ -23,9 +23,10 @@ describe('emitter ranges on single-number keys', () => {
     expect(normalizeEmitterSpec({ bursts: [{ t: 0, x: 0, y: 0, count: 3, strokeWidth: [1, 2] }] }).warnings.join(' ')).toContain('bursts[0].strokeWidth');
   });
 
-  it('leaves the per-particle keys to the studio: a range on gravity, drag, friction, opacity, sizeEnd or jitter is not called unread', () => {
-    // The studio samples these per particle; an older one says so itself.
-    expect(normalizeEmitterSpec({ gravity: [100, 300], drag: [1, 2], friction: [0, 1], opacity: [0.2, 1], sizeEnd: [1, 4], jitter: [0, 2], count: 4, bursts: [{ t: 0, x: 0, y: 0 }] }).warnings).toEqual([]);
+  it('discloses per-particle sampling on physics range keys without calling them unread', () => {
+    const warnings = normalizeEmitterSpec({ gravity: [100, 300], drag: [1, 2], friction: [0, 1], opacity: [0.2, 1], sizeEnd: [1, 4], jitter: [0, 2], count: 4, bursts: [{ t: 0, x: 0, y: 0 }] }).warnings;
+    expect(warnings.every((w) => w.includes('sampled per particle'))).toBe(true);
+    expect(warnings).toHaveLength(4);
   });
 
   it('leaves the range keys and single numbers alone', () => {

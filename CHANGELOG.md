@@ -5,20 +5,28 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 ## 1.7.15
 
 - **Batch `results[]` disclosure preservation & conflict reporting:**
-  - Exempted warning-bearing and disclosure-bearing batch op results (`warning`, uncoded `warnings`, `ignoredProperties`, `ignoredArguments`, `changedValues`, `conflict`) from omission in `results[]` while still aggregating warnings into top-level `warnings[]`. High-cardinality coded advisory echoes (e.g., repeated `keyframe_first_easing_unused`) continue to compact cleanly.
-  - Added pre-normalization sibling-key conflict disclosures for batch operations (`bg_conflict`, `fill_conflict`, `stroke_conflict`, `position_conflict`, `opacity_conflict`, `radius_conflict`) and `duration_frames_conflict` on `pinepaper_agent_export` when both `frames` and `duration` are supplied.
-- **Strict keyframe validation:**
-  - `KeyframeSchema` now refuses non-number/non-finite numeric properties (strings like `"1620"` / `"1620px"`, `null`, arrays, objects, `NaN`), negative `strokeWidth`/`shadowBlur`/`blur`, non-positive `fontSize`, and non-string `content` instead of letting items vanish silently.
-- **Intermittent blank-white MP4 detection & self-healing retry:**
-  - Extended `SCENE_MOTION_PROBE_JS` with visible item count and emitter detection, and added `detectBlankExport()` to catch suspicious low-bpp single-frame MP4/WebM exports on non-empty scenes.
-  - `pinepaper_agent_export` flushes the canvas and retries once automatically on a blank-export hit; if the retry is still blank, it unlinks the bad file and returns `EXPORT_FAILED` (`code: "blank_export"`) instead of a clean success.
+  - Exempted warning-bearing and disclosure-bearing batch op results (`warning`, uncoded `warnings`, `ignoredProperties`, `ignoredArguments`, `changedValues`, `conflict`) plus `set_canvas_size` / `set_background` echoes from omission in `results[]` while still aggregating warnings into top-level `warnings[]`. High-cardinality coded advisory echoes (e.g., repeated `keyframe_first_easing_unused`) continue to compact cleanly.
+  - Expanded pre-normalization sibling-key conflict disclosures for batch operations across `bg_conflict` (including `properties.color`), `fill_conflict`, `stroke_conflict`, `position_conflict` (`properties.x/y` > op-level `x/y` > `position`), `opacity_conflict`, `rotation_conflict`, `radius_conflict`, and `circle_size_conflict` (unequal axes, lone axis, or `radius` mixed with `width`/`height`).
+  - Normalized object-form `scale: { x, y }` into `scaleX`/`scaleY` on create and modify, and removed redundant `color` → `fillColor` duplication on batch `create`.
+- **Strict keyframe, colour, geometry & text validation:**
+  - `KeyframeSchema` refuses non-number/non-finite numeric properties (strings, `null`, arrays, objects, `NaN`), negative `strokeWidth`/`shadowBlur`/`blur`, non-positive `fontSize`, and non-string `content` instead of letting items vanish silently.
+  - Added batch `create`/`modify` colour validation for `fillColor`, `color`, `fill`, `strokeColor`, `stroke`, and `shadowColor` so invalid colours fail cleanly before execution instead of erasing existing paint.
+  - Refused zero `width`/`height` on `modify`, `image` create, and radial shapes (`circle`, `polygon`, `triangle`, `star`), unsupported `fontStyle` values (such as `"oblique 20deg"`), invalid object-form `scale`, and non-string text `content` (including numbers).
+  - Flagged `angle` as ignored on non-arc shapes with a hint pointing to `rotation`, honoured negative `scale`/`scaleX`/`scaleY` flips on `modify` via direct Paper.js fallback when needed, and disclosed text tab/form-feed/wrap control-character differences.
+  - Resolved `"transparent"`/`"none"` colour keyframe endpoints to the adjacent keyframe's RGB at alpha 0, and anchored appended `width`/`height` keyframes at `t = 0`.
+- **Image import binary integrity checks:**
+  - Added zero-dependency PNG, JPEG, GIF, and WebP integrity validation (`src/tools/image-integrity.ts`) run in `resolveImageSource()` and `fetchImageAsDataUrl()`: refuses truncated streams, bad PNG critical/`tRNS` CRCs, corrupted `IDAT` zlib data, short `PLTE` palettes, and invalid PNG row filter bytes while keeping ancillary bad CRCs and short `tRNS` tables valid per spec.
+- **Export receipts, duration/frames rules & blank-export hardening:**
+  - Added descriptive valid-values errors on `AgentExportFormatSchema` and `AgentExportInputSchema.format`, including `auto`.
+  - Allowed `startTime + duration + frames` when `duration < 0.5` since `frames` governs, disclosed `duration_frames_conflict` and `frames_below_duration_floor` across `mp4`/`webm`/`gif`/`apng`, and added fallback-consequence hints on export typo keys.
+  - Fixed `motionBlur: { shutter: 0 }` so it no longer emits a false `motion_blur_not_applied` warning, extended `possibly_frozen` to partial range overruns past the timeline end, and added `bitrate_below_target` when achieved bitrate falls well below the requested target.
+  - Extended `SCENE_MOTION_PROBE_JS` and hardened `detectBlankExport()` (including `alpha_dropped` low-bpp hits and no-hash fallback); `pinepaper_agent_export` flushes and retries once before unlinking and returning `EXPORT_FAILED` (`code: "blank_export"`).
+- **Emitter & choreography improvements:**
+  - Extended `EmitterInputSchema` for single-element `[n]` ranges, physics ranges (`gravity`, `drag`, `friction`, `jitter`) with per-particle sampling disclosure, `sizeEnd` ranges, `fade: { in, out }` validation, integer `count`, and `opacity` in `0..1`. Capped `fadeIn` to max `lifetime` in `normalizeEmitterSpec()`.
+  - Fixed `compileChoreography()` so `pop` bottom-pin scales with pre-scaled plain actors, `roll` uses true Euclidean travel distance on vertical and diagonal paths, rotated actors disclose posed (rotated) bounding-box defaults, `shake` warns below the ~0.15 px sub-pixel floor, and `enter` warns on short-duration overshoot attenuation (< 0.3 s).
 - **`whatsapp` & `facebook` presets + Opus detection fix:**
   - Added `whatsapp` (`1080×1920`, MP4) and `facebook` (`1080×1080`, MP4) to `AgentPlatformSchema` and `PLATFORM_PRESETS`.
   - Updated `isOpusMp4()` to also detect `exportResult.video.audioCodec === "opus"`, ensuring opt-in FFmpeg AAC remux (`PINEPAPER_ALLOW_FFMPEG=1`) and consent checks run even when `probe` metadata is absent.
-- **Validation improvements:**
-  - Refused zero `width`/`height` on `modify` and `image` create, and non-string `content` in `geometryProblems()`.
-  - Added descriptive valid-values errors on `AgentExportFormatSchema` and object-form easing errors.
-  - Added `EmitterInputSchema` validation for numeric types, non-negative physics/fades (keeping `gravity` signed), `opacity` in `0..1`, empty/inverted ranges, and integer `count`.
 - **Test hermeticity:**
   - Isolated proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`) in `colour-refusal-and-change-detection.test.ts` so the fake-IP DNS refusal test passes reliably inside proxied environments.
 

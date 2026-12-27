@@ -62,10 +62,13 @@ export interface ChoreoResult {
 export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beats: Array<Record<string, any>>): ChoreoResult {
   const VERBS = ['pop', 'drop', 'hop', 'bounce', 'roll', 'fly', 'peek', 'shake', 'squash', 'enter', 'exit'];
   const h = actor.h, w = actor.w;
-  // How far the actor reaches from its centre: its box, or a character's whole figure.
+  const scaleXAbs = Math.abs(actor.sx || 1) || 1;
+  const scaleYAbs = Math.abs(actor.sy || 1) || 1;
+  const isRotated = Math.abs((actor.rot || 0) % 180) > 1e-3;
+  // How far the actor reaches from its centre: its posed (scaled) box, or a character's whole figure.
   const ext = (v: number | undefined, d: number) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : d);
-  const below = ext(actor.feetBelow, h / 2), above = ext(actor.headAbove, h / 2);
-  const leftOf = ext(actor.leftOf, w / 2), rightOf = ext(actor.rightOf, w / 2);
+  const below = ext(actor.feetBelow, (h / 2) * scaleYAbs), above = ext(actor.headAbove, (h / 2) * scaleYAbs);
+  const leftOf = ext(actor.leftOf, (w / 2) * scaleXAbs), rightOf = ext(actor.rightOf, (w / 2) * scaleXAbs);
   const H = ext(actor.authoredHeight, above + below), W = leftOf + rightOf;
   const warnings: string[] = [];
   const defaultsUsed: Array<{ beat: number; verb: string; setting: string; value: number; rule: string }> = [];
@@ -209,7 +212,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const d = +b.duration || 0.7;
         const from = { x: s.x, y: s.y };
         const dest = to || from;
-        const height = b.height !== undefined ? +b.height : dflt(i, verb, 'height', H * 1.2, "1.2 x the actor's height, in px");
+        const height = b.height !== undefined ? +b.height : dflt(i, verb, 'height', H * 1.2, isRotated ? "1.2 x the actor's posed (rotated) bounding-box height, in px" : "1.2 x the actor's height, in px");
         squashTo(1); key(t, 'linear');
         squashTo(0.8); key(t + d * 0.15, 'easeOut');                         // anticipation
         ev(t + d * 0.2, 'whoosh', 0.35);
@@ -224,7 +227,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
       } else if (verb === 'bounce') {
         const times = Math.max(1, Math.round(+b.times || 3));
         const decay = b.decay !== undefined ? Math.min(0.95, Math.max(0.1, +b.decay)) : 0.6;
-        let height = b.height !== undefined ? +b.height : dflt(i, verb, 'height', H * 1.5, "1.5 x the actor's height, in px");
+        let height = b.height !== undefined ? +b.height : dflt(i, verb, 'height', H * 1.5, isRotated ? "1.5 x the actor's posed (rotated) bounding-box height, in px" : "1.5 x the actor's height, in px");
         const per = (+b.duration || times * 0.5) / times;
         const from = { x: s.x, y: s.y };
         const dest = to || from;
@@ -251,13 +254,18 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
       } else if (verb === 'roll') {
         const d = +b.duration || 1;
         if (!to) throw new Error('beat ' + i + ': roll needs to: [x, y]');
-        const dist = to.x - s.x;
+        const dx = to.x - s.x, dy = to.y - s.y;
+        const sign = dx !== 0 ? (dx > 0 ? 1 : -1) : (dy >= 0 ? 1 : -1);
+        const dist = sign * Math.hypot(dx, dy);
         squashTo(1); key(t, 'linear');
         s.x = to.x; s.y = to.y;
-        // Rolling without slipping: angle = distance / radius; y-down, so rolling right turns clockwise (+).
+        // Rolling without slipping: angle = distance / radius; y-down, so rolling right/down turns clockwise (+).
         // The drawn radius when the studio measured one (a disc on a PNG with a
         // margin rolled by its half-box and slid 9.1%, ROLLSLIP); else the box.
         const rr = actor.rollRadius && actor.rollRadius > 0 ? actor.rollRadius : below;
+        if (b.radius === undefined) {
+          dflt(i, verb, 'radius', rr, isRotated ? "half the actor's posed (rotated) bounding-box height, in px" : "half the actor's height, in px");
+        }
         s.rot += (dist / Math.max(1, rr)) * (180 / Math.PI);
         key(t + d, 'easeInOut');
         t += d;
@@ -265,7 +273,7 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         const d = +b.duration || 1.2;
         if (!to) throw new Error('beat ' + i + ': fly needs to: [x, y]');
         const from = { x: s.x, y: s.y };
-        const arc = b.arc !== undefined ? +b.arc : dflt(i, verb, 'arc', H * 2, "2 x the actor's height, in px");
+        const arc = b.arc !== undefined ? +b.arc : dflt(i, verb, 'arc', H * 2, isRotated ? "2 x the actor's posed (rotated) bounding-box height, in px" : "2 x the actor's height, in px");
         const cx = (from.x + to.x) / 2, cy = Math.min(from.y, to.y) - arc;
         const tilt = Math.max(-18, Math.min(18, (to.x - from.x) / Math.max(1, frame.width) * 40));
         const r0 = s.rot;
@@ -284,7 +292,10 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         t += d;
       } else if (verb === 'peek') {
         const edge = b.edge || 'left';
-        const amount = b.amount !== undefined ? Math.min(1, Math.max(0.1, +b.amount)) : dflt(i, verb, 'amount', 0.5, 'half the actor shows');
+        const amount = b.amount !== undefined ? Math.min(1, Math.max(0.1, +b.amount)) : dflt(i, verb, 'amount', 0.5, isRotated ? "half the actor's posed (rotated) bounding-box width shows" : 'half the actor shows');
+        if (isRotated && b.amount !== undefined) {
+          warnings.push('beat ' + i + ' (peek): amount ' + amount + " is a fraction of the actor's posed (rotated) bounding-box width (" + Math.round(W * 100) / 100 + ' px).');
+        }
         const hold = b.hold !== undefined ? +b.hold : 1;
         const d = +b.duration || 0.5;
         const anchor = to || { x: s.x, y: s.y };
@@ -303,7 +314,10 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         }
       } else if (verb === 'shake') {
         const d = +b.duration || 0.4;
-        const amp = b.intensity !== undefined ? +b.intensity : dflt(i, verb, 'intensity', Math.max(2, W * 0.08), "8% of the actor's width, in px (at least 2)");
+        const amp = b.intensity !== undefined ? +b.intensity : dflt(i, verb, 'intensity', Math.max(2, W * 0.08), isRotated ? "8% of the actor's posed (rotated) bounding-box width, in px (at least 2)" : "8% of the actor's width, in px (at least 2)");
+        if (amp > 0 && amp < 0.15) {
+          warnings.push('beat ' + i + ' (shake): intensity ' + amp + ' px is below the ~0.15 px sub-pixel rendering floor and may render static.');
+        }
         const x0 = s.x;
         key(t, 'linear');
         ev(t, 'shake', 0.6);
@@ -321,6 +335,9 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
         t += d;
       } else if (verb === 'enter') {
         const d = +b.duration || 0.8;
+        if (d < 0.3) {
+          warnings.push('beat ' + i + ' (enter): duration ' + d + ' s is below 0.3 s, so the 6% overshoot is attenuated under 30/60 fps sampling.');
+        }
         const dest = to || { x: s.x, y: s.y };
         const off = offEdge(b.from || 'left', dest);
         const t0 = isFlush && d > 0.01 ? r3(at + 0.001) : t;

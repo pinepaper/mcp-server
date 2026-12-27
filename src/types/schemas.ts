@@ -1459,7 +1459,7 @@ export const ModifyItemInputSchema = z.object({
   stepTiming: StepTimingSchema.optional(),
   counter: CounterSchema.optional(),
 }).superRefine((v, ctx) => {
-  for (const m of geometryProblems(v.properties, undefined, { isModify: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
+  for (const m of geometryProblems(v.properties, undefined, { isModify: true, strictContent: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
 });
 
 // Delete Item
@@ -1824,7 +1824,7 @@ export const BatchModifyItemSchema = z.object({
   itemId: z.string().describe('Registry ID of the item to modify'),
   params: z.record(z.string(), z.unknown()).describe('Properties to update on this item'),
 }).superRefine((v, ctx) => {
-  for (const m of geometryProblems(v.params, undefined, { isModify: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
+  for (const m of geometryProblems(v.params, undefined, { isModify: true, strictContent: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
 });
 
 export type BatchModifyItem = z.infer<typeof BatchModifyItemSchema>;
@@ -2553,6 +2553,11 @@ export const AgentExportFormatSchema = z.enum(AGENT_EXPORT_FORMAT_VALUES, {
 
 export type AgentExportFormat = z.infer<typeof AgentExportFormatSchema>;
 
+const AGENT_EXPORT_FORMAT_OR_AUTO_VALUES = [...AGENT_EXPORT_FORMAT_VALUES, 'auto'] as const;
+const AgentExportFormatOrAutoSchema = z.enum(AGENT_EXPORT_FORMAT_OR_AUTO_VALUES, {
+  error: (iss) => `${iss.input === undefined ? 'format' : JSON.stringify(iss.input)} is not a valid export format. Use one of: ${AGENT_EXPORT_FORMAT_OR_AUTO_VALUES.join(', ')}.`,
+}).describe('Export format');
+
 /**
  * Screenshot policy for agent jobs
  */
@@ -2903,14 +2908,28 @@ export const AgentBatchExecuteInputSchema = z.object({
     if (op.type === 'set_background' && typeof op.color === 'string' && !isCssColor(op.color) && !isGradientString(op.color)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['color'], message: notAColourMessage(op.color) });
     }
-    // A create/modify op's radial shorthand whose geometry cannot be drawn is refused by name here: the batch path
-    // hands property strings to the studio as they are, which would draw no fill and say only "not a colour".
-    // Only the named geometry refusals; other colour strings on a batch op are not checked here (as before).
-    if ((op.type === 'create' || op.type === 'modify') && op.properties) {
-      for (const [k, v] of Object.entries(op.properties)) {
-        if ((k === 'color' || k === 'fillColor' || k === 'strokeColor') && typeof v === 'string') {
-          const problem = gradientStringProblem(v);
-          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties', k], message: `${k} ${JSON.stringify(v)} was not drawn: ${problem}` });
+    // A create/modify op's colour strings must be valid CSS colours or gradients before running so invalid winners never erase existing paint.
+    if (op.type === 'create' || op.type === 'modify') {
+      const BATCH_COLOR_KEYS = ['fillColor', 'color', 'fill', 'strokeColor', 'stroke', 'shadowColor'] as const;
+      const o = op as Record<string, unknown>;
+      for (const k of BATCH_COLOR_KEYS) {
+        const pv = op.properties?.[k];
+        if (typeof pv === 'string' && !isCssColor(pv) && !isGradientString(pv)) {
+          const problem = gradientStringProblem(pv);
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['properties', k],
+            message: problem ? `${k} ${JSON.stringify(pv)} was not drawn: ${problem}` : `${k} ${JSON.stringify(pv)} is not a colour, and the studio would draw it black or clear it. ${COLOR_ERROR_HINT}`,
+          });
+        }
+        const tv = o[k];
+        if (typeof tv === 'string' && !isCssColor(tv) && !isGradientString(tv)) {
+          const problem = gradientStringProblem(tv);
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [k],
+            message: problem ? `${k} ${JSON.stringify(tv)} was not drawn: ${problem}` : `${k} ${JSON.stringify(tv)} is not a colour, and the studio would draw it black or clear it. ${COLOR_ERROR_HINT}`,
+          });
         }
       }
     }
@@ -2936,7 +2955,7 @@ export const AgentBatchExecuteInputSchema = z.object({
         for (const k of ['radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius', 'size', 'strokeWidth', 'fontSize']) if (o[k] !== undefined) top[k] = o[k];
       }
       const merged = { ...top, ...(op.properties ?? {}) };
-      for (const m of geometryProblems(merged, op.type === 'create' ? op.itemType : undefined, op.type === 'modify' ? { isModify: true } : undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
+      for (const m of geometryProblems(merged, op.type === 'create' ? op.itemType : undefined, op.type === 'modify' ? { isModify: true, strictContent: true } : undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
     }
   })).min(1).optional().describe('Array of operations to execute'),
   operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),
@@ -3043,11 +3062,11 @@ export type ExportStoreInput = z.infer<typeof ExportStoreInputSchema>;
 export const AgentExportInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
   platform: z.enum([...AgentPlatformSchema.options, 'auto']).optional().default('auto').describe('Target platform'),
-  format: z.union([AgentExportFormatSchema, z.literal('auto')]).optional().default('auto').describe('Export format'),
+  format: AgentExportFormatOrAutoSchema.optional().default('auto').describe('Export format'),
   quality: z.enum(['draft', 'standard', 'high']).optional().default('standard').describe('Compression level, and the default frame rate unless fps is set: draft 15, standard 30, high 60. To control the size of an mp4 / webm, use scale or bitrate.'),
   includeRecommendations: z.boolean().optional().default(true).describe('Include alternative format recommendations'),
   framing: z.enum(['canvas', 'camera']).optional().default('canvas').describe('Output framing: "canvas" (full canvas, default) or "camera" (camera_animates first-keyframe viewport — fails if no walkthrough exists). Camera animation still drives motion within the fixed output frame.'),
-  duration: z.number().min(0.5).max(VIDEO_MAX_DURATION_S).optional().default(5).describe(`Video duration in seconds for animated formats (mp4/webm/gif). Default 5. Max ${VIDEO_MAX_DURATION_S} for mp4/webm, max ${GIF_MAX_DURATION_S} for gif (GIF is not codec-bounded, so file size scales with frames × dimensions, and it cannot stream to the export store). Static formats (png/svg/pdf) ignore this. Past roughly a minute the export is held in the studio's export store and paged back to a file rather than returned inline; a studio without that store refuses by name and says so.`),
+  duration: z.number().positive().max(VIDEO_MAX_DURATION_S).optional().default(5).describe(`Video duration in seconds for animated formats (mp4/webm/gif). Default 5. Max ${VIDEO_MAX_DURATION_S} for mp4/webm, max ${GIF_MAX_DURATION_S} for gif (GIF is not codec-bounded, so file size scales with frames × dimensions, and it cannot stream to the export store). Static formats (png/svg/pdf) ignore this. Past roughly a minute the export is held in the studio's export store and paged back to a file rather than returned inline; a studio without that store refuses by name and says so.`),
   startTime: z.number().min(0).optional().describe('mp4 / webm: start the video at this time (seconds) on the timeline, the chain\'s when there is one; duration is then the length of the range. Each frame matches the full export\'s frame at that time; the frames before it are always stepped, and painted too unless the studio can skip that (see prerollDraw). Snapped to a frame (result.video.range says where).'),
   prerollDraw: z.enum(['auto', 'always']).optional().describe("mp4 / webm with startTime: 'auto' (default) lets a studio that can skip painting compatible pre-roll frames before startTime do so, keeping stateful timeline timing exact; 'always' forces full painting for every pre-roll frame. A studio without the option paints every pre-roll frame either way; the frames are the same."),
   perScene: z.boolean().optional().describe('mp4 / webm of a scene chain: export it as one cached segment per scene, joined without re-encoding, so after an edit only the scenes that changed are rendered again. Needs your own ffmpeg on PATH and PINEPAPER_ALLOW_FFMPEG=1 (or the Claude Desktop extension); a chain this cannot cache (crossfades, cut sounds) is exported whole and the result says why.'),
@@ -3168,6 +3187,13 @@ export const AgentExportInputSchema = z.object({
   }).optional().describe('png / jpg / webp only: export just this canvas region (canvas coordinates, top-left x/y) — carousel slices, crops. Output is the region\'s size unless outputWidth/outputHeight say otherwise; a different aspect is cropped about the region\'s centre, never stretched and never filled from outside the region.'),
 }).describe('Smart export options')
   .superRefine((val, ctx) => {
+    if (val.frames === undefined && val.duration < 0.5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['duration'],
+        message: 'Too small: expected number to be >=0.5',
+      });
+    }
     if (val.time !== undefined && ['mp4', 'webm', 'gif', 'apng', 'wav', 'srt', 'vtt', 'scc'].includes(String(val.format))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['time'], message: "time picks the moment a STILL is taken; a video or audio export runs from 0 for its duration. Drop time, or export png / jpg / webp / svg / pdf." });
     }
@@ -5380,7 +5406,10 @@ export const RelightInputSchema = z.object({
 export type RelightInput = z.infer<typeof RelightInputSchema>;
 
 /** pinepaper_emitter — the data-driven particle item. The engine validates the spec and refuses by name. */
-const EMITTER_RANGE_KEYS = new Set(['size', 'speed', 'angle', 'lifetime', 'opacity', 'life']);
+const EMITTER_RANGE_KEYS = new Set([
+  'size', 'sizeEnd', 'speed', 'angle', 'lifetime', 'opacity', 'life',
+  'gravity', 'drag', 'friction', 'jitter',
+]);
 const EMITTER_NUMERIC_KEYS = new Set([
   'rate', 'count', 'maxParticles', 'gravity', 'drag', 'friction', 'jitter',
   'fadeIn', 'fadeOut', 'opacity', 'size', 'sizeStart', 'sizeEnd',
@@ -5392,6 +5421,19 @@ const EMITTER_NON_NEG_KEYS = new Set([
 ]);
 
 function checkEmitterFields(obj: Record<string, unknown>, ctx: z.RefinementCtx, prefix: string): void {
+  if (obj.fade && typeof obj.fade === 'object' && !Array.isArray(obj.fade)) {
+    const f = obj.fade as Record<string, unknown>;
+    for (const fk of ['in', 'out'] as const) {
+      const fv = f[fk];
+      if (fv === undefined) continue;
+      if (typeof fv !== 'number' || !Number.isFinite(fv)) {
+        const shown = JSON.stringify(fv)?.slice(0, 60) ?? String(fv);
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter field "${prefix}fade.${fk}" must be a finite number, got ${shown}.`, path: ['spec', 'fade', fk] });
+      } else if (fv < 0) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${prefix}fade.${fk}" cannot be negative, got ${fv}.`, path: ['spec', 'fade', fk] });
+      }
+    }
+  }
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined || !EMITTER_NUMERIC_KEYS.has(k)) continue;
     const p = `${prefix}${k}`;
@@ -5404,18 +5446,30 @@ function checkEmitterFields(obj: Record<string, unknown>, ctx: z.RefinementCtx, 
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" cannot be empty ([]). Pass a number or [min, max].`, path: ['spec', k] });
         continue;
       }
-      if (v.length !== 2 || typeof v[0] !== 'number' || typeof v[1] !== 'number' || !Number.isFinite(v[0]) || !Number.isFinite(v[1])) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" must be [min, max] with two finite numbers, got ${JSON.stringify(v).slice(0, 60)}.`, path: ['spec', k] });
+      if (!v.every((el) => typeof el === 'number' && Number.isFinite(el))) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" must contain finite numbers, got ${JSON.stringify(v).slice(0, 60)}.`, path: ['spec', k] });
         continue;
       }
-      if (v[0] > v[1]) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" is inverted ([${v[0]}, ${v[1]}]); min must be <= max.`, path: ['spec', k] });
+      if (v.length === 1) {
+        const x = v[0] as number;
+        if (k === 'opacity' && (x < 0 || x > 1)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be within 0..1, got [${x}].`, path: ['spec', k] });
+        } else if (EMITTER_NON_NEG_KEYS.has(k) && x < 0) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" cannot be negative, got [${x}].`, path: ['spec', k] });
+        }
         continue;
       }
-      if (k === 'opacity' && (v[0] < 0 || v[1] > 1)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be within 0..1, got [${v[0]}, ${v[1]}].`, path: ['spec', k] });
-      } else if (EMITTER_NON_NEG_KEYS.has(k) && v[0] < 0) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" cannot be negative, got [${v[0]}, ${v[1]}].`, path: ['spec', k] });
+      // 2-element [min, max] or 3+ numeric array (latter passes through so normalizeEmitterSpec warns on extra values).
+      const lo = v[0] as number;
+      const hi = v[1] as number;
+      if (lo > hi) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" is inverted ([${lo}, ${hi}]); min must be <= max.`, path: ['spec', k] });
+        continue;
+      }
+      if (k === 'opacity' && (lo < 0 || hi > 1)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be within 0..1, got [${lo}, ${hi}].`, path: ['spec', k] });
+      } else if (EMITTER_NON_NEG_KEYS.has(k) && lo < 0) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" cannot be negative, got [${lo}, ${hi}].`, path: ['spec', k] });
       }
       continue;
     }
