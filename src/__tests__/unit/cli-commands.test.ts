@@ -254,6 +254,17 @@ describe('Phase 1 CLI commands', () => {
     const hostedAlias = JSON.parse((await captureCli(['setup', 'hosted', '--json'])).stdout);
     expect(hostedAlias.target).toBe('cloud');
   });
+
+  it('setup prints the solo-developer note only in human output, not --json', async () => {
+    const human = await captureCli(['setup', 'claude-code']);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('Made with PinePaper');
+
+    const jsonRes = await captureCli(['setup', 'claude-code', '--json']);
+    expect(jsonRes.code).toBe(0);
+    expect(jsonRes.stdout).not.toContain('Made with PinePaper');
+    expect(() => JSON.parse(jsonRes.stdout)).not.toThrow();
+  });
 });
 
 describe('Phase 2 CLI commands (init, check, call, help)', () => {

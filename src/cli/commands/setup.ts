@@ -267,6 +267,7 @@ export const setupCommand: CliCommand = {
     if (spec.notes.length) {
       console.log('\nNotes:\n' + spec.notes.map((n) => `  ${n}`).join('\n'));
     }
+    console.log('\nBuilt by a solo developer — if PinePaper helps you ship something, a star or "Made with PinePaper" credit means a lot: https://github.com/pinepaper/mcp-server');
     return 0;
   },
 };
