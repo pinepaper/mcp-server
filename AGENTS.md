@@ -12,7 +12,7 @@ bun run lint:errors          # ESLint check across src/
 bun run build                # Compile dist/, split long strings, vendor zod
 bun run verify:second-edit --studio <url>  # Edit, reopen and re-export checks against a real studio
 bun run verify:saved-files --studio <url>   # Save, open in a new browser and compare the picture; files of released versions too
-bun run prepublishOnly       # Full release gate (manifests, skills, schemas, leaks, build)
+bun run prepublishOnly       # Full release gate (all tests, manifests, skills, schemas, leaks, build)
 ```
 
 ## Architecture Overview

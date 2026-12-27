@@ -234,4 +234,8 @@ FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ�
 - **[ドキュメント](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[貢献する](../../CONTRIBUTING.md)**
 
+## PinePaper を応援する
+
+PinePaper は、一人の開発者の趣味の実験から始まりました。このローカル MCP サーバーは、これからも無料で、MIT ライセンスで、透かしも入りません。気に入った作品ができたら、任意ですが、`Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) の表記、[GitHub のスター](https://github.com/pinepaper/mcp-server)、[PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) のお試しが励みになります。
+
 MIT ライセンス · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

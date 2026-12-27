@@ -234,4 +234,8 @@ FFmpeg는 선택 사항이며 포함되어 있지 않습니다. [직접 설치�
 - **[문서](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
 - **[기여하기](../../CONTRIBUTING.md)**
 
+## PinePaper 응원하기
+
+PinePaper는 한 개발자가 취미로 시작한 실험 프로젝트입니다. 이 로컬 MCP 서버는 앞으로도 무료이고 MIT 라이선스이며 워터마크가 없습니다. 마음에 드는 작품을 만드는 데 도움이 되었다면, 원하실 때 `Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) 표기, [GitHub 별](https://github.com/pinepaper/mcp-server), [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) 사용으로 응원해 주세요.
+
 MIT 라이선스 · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)
