@@ -5,7 +5,7 @@
  *  - Easing on the first keyframe does nothing by default, and that is said as a warning, not only a note.
  *  - A public name resolving into 198.18.0.0/15 (a fake-IP DNS proxy) is refused with advice that fits that case.
  */
-import { describe, it, expect, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
   BackgroundInputSchema,
   AgentBatchExecuteInputSchema,
@@ -84,8 +84,17 @@ describe('first-key easing is a warning, not only a note', () => {
 });
 
 describe('a fake-IP DNS answer is named as one', () => {
+  const PROXY_VARS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
   const saved = { ...safeFetchDeps };
-  afterEach(() => { Object.assign(safeFetchDeps, saved); delete process.env.PINEPAPER_ALLOW_PRIVATE_NETWORK; });
+  const savedEnv: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const k of PROXY_VARS) { savedEnv[k] = process.env[k]; delete process.env[k]; }
+  });
+  afterEach(() => {
+    for (const k of PROXY_VARS) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; }
+    Object.assign(safeFetchDeps, saved);
+    delete process.env.PINEPAPER_ALLOW_PRIVATE_NETWORK;
+  });
   it('refuses with the local-path route, not only the opt-in', async () => {
     safeFetchDeps.lookup = async () => [{ address: '198.18.0.42', family: 4 }];
     const err = await safeFetch('https://images.example.com/a.png').then(() => null, (e) => e);
@@ -96,6 +105,7 @@ describe('a fake-IP DNS answer is named as one', () => {
   it('an ordinary private answer keeps the old message', async () => {
     safeFetchDeps.lookup = async () => [{ address: '10.0.0.5', family: 4 }];
     const err = await safeFetch('https://intranet.example.com/a.png').then(() => null, (e) => e);
+    expect(err).toBeInstanceOf(UnsafeUrlError);
     expect(String(err.message)).toContain('a private address');
     expect(String(err.message)).not.toContain('fake-IP');
   });

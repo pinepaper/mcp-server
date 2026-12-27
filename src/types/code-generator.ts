@@ -251,6 +251,8 @@ const PLATFORM_PRESETS: Record<string, { width: number; height: number; staticFo
   'youtube-thumbnail': { width: 1280, height: 720, staticFormat: 'png', animatedFormat: 'png' },
   'twitter': { width: 1200, height: 675, staticFormat: 'png', animatedFormat: 'gif' },
   'linkedin': { width: 1200, height: 627, staticFormat: 'png', animatedFormat: 'gif' },
+  'whatsapp': { width: 1080, height: 1920, staticFormat: 'png', animatedFormat: 'mp4' },
+  'facebook': { width: 1080, height: 1080, staticFormat: 'png', animatedFormat: 'mp4' },
   'web': { width: 800, height: 600, staticFormat: 'svg', animatedFormat: 'svg' },
   'print-a4': { width: 2480, height: 3508, staticFormat: 'pdf', animatedFormat: 'pdf' },
   'print-letter': { width: 2550, height: 3300, staticFormat: 'pdf', animatedFormat: 'pdf' },
@@ -7683,6 +7685,8 @@ const PLATFORM_TO_CANVAS_PRESET: Record<string, string> = {
   'youtube-thumbnail': 'youtube-thumbnail',
   twitter: 'twitter-post',
   linkedin: 'linkedin-post',
+  whatsapp: 'instagram-story',       // 1080x1920 vertical MP4
+  facebook: 'instagram-post',        // 1080x1080 square MP4
   web: 'hd-720p',                    // 1280x720
   'print-a4': 'a4-portrait',
   'print-letter': 'letter-portrait',

@@ -385,6 +385,8 @@ const SHARE_READY_PLATFORMS: ReadonlySet<string> = new Set(['instagram', 'instag
 
 export function isOpusMp4(format: string, exportResult: unknown): boolean {
   if (format !== 'mp4') return false;
+  const r = exportResult as { video?: { audioCodec?: unknown } } | null;
+  if (typeof r?.video?.audioCodec === 'string' && r.video.audioCodec.toLowerCase() === 'opus') return true;
   const probe = probeFromResult(exportResult);
   if (probe && probe.audio && probe.audio.codec === 'opus') return true;
   try { return JSON.stringify(exportResult ?? null).includes('"audio_codec_opus"'); } catch { return false; }

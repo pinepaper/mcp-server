@@ -12,20 +12,32 @@
  */
 
 export interface SceneTrack { id: string; until: number }
-export interface SceneMotion { tracks: SceneTrack[] }
+export interface SceneMotion {
+  tracks: SceneTrack[];
+  visibleItems?: number;
+  hasEmitters?: boolean;
+  backgroundColor?: string | null;
+}
 export interface FrozenOutput { frozenAt: number; exportEnd: number; track: SceneTrack; warning: string }
+export interface BlankExportSuspect { bytes: number; bpp: number; frames: number; width: number; height: number; visibleItems: number; reason: string }
 
 /**
  * Visible items with a keyframe track whose values change, and the scene time of the last change: timeOffset plus the
  * last key that differs from the key before it, capped at the clip's out point. A looping track changes for ever.
+ * Also reports visible item count and whether any particle emitter exists, so blank-white MP4 drops are caught.
  */
 export const SCENE_MOTION_PROBE_JS: string = `(function () {
   const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
   const tracks = [];
+  let visibleItems = 0;
+  let hasEmitters = false;
   for (const e of all) {
     const it = e && (e.item || e);
-    const kfs = it && it.data && it.data.keyframes;
-    if (!Array.isArray(kfs) || kfs.length < 2 || it.visible === false) continue;
+    if (!it || it.visible === false) continue;
+    visibleItems++;
+    if (it.data && it.data.emitter) hasEmitters = true;
+    const kfs = it.data && it.data.keyframes;
+    if (!Array.isArray(kfs) || kfs.length < 2) continue;
     // A transparent item that never keys its opacity cannot change the picture.
     if (it.opacity === 0 && !kfs.some(function (k) { return k && k.properties && 'opacity' in k.properties; })) continue;
     let last = null;
@@ -39,8 +51,69 @@ export const SCENE_MOTION_PROBE_JS: string = `(function () {
     tracks.push({ id: String(e.id || (it.data && (it.data.registryId || it.data.id)) || '?'), until: until });
   }
   tracks.sort(function (a, b) { return b.until - a.until; });
-  return { tracks: tracks.slice(0, 5) };
+  return { tracks: tracks.slice(0, 5), visibleItems: visibleItems, hasEmitters: hasEmitters };
 })()`;
+
+export const BLANK_RETRY_FLUSH_JS = '(async function(){ try{if(window.app&&window.app.view&&window.app.view.update)window.app.view.update();}catch(e){} await new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});}); })()';
+
+/**
+ * Detect intermittent blank/uniform MP4/WebM exports (e.g. ~21-33 KB all-white 1080p60 files
+ * emitted under parallel load with clean success receipts) on non-empty scenes.
+ */
+export function detectBlankExport(
+  exportResult: unknown,
+  motion: unknown,
+  fileBytes: number,
+  fallbackDurationS = 5,
+  fallbackFps = 30,
+): BlankExportSuspect | null {
+  const m = motion as SceneMotion | null;
+  const visibleItems = typeof m?.visibleItems === 'number' ? m.visibleItems : 0;
+  if (visibleItems <= 0 || !(fileBytes > 0)) return null;
+  const r = exportResult as {
+    format?: string;
+    dimensions?: { width?: number; height?: number };
+    video?: {
+      frames?: { distinct?: number; count?: number } | number;
+      encode?: { fps?: number; width?: number; height?: number };
+      range?: { fps?: number; duration?: number };
+      frameHashes?: { hashes?: unknown[] };
+    };
+  } | null;
+  const fmt = String(r?.format ?? '').toLowerCase();
+  if (fmt !== 'mp4' && fmt !== 'webm') return null;
+  const width = Number(r?.dimensions?.width ?? r?.video?.encode?.width ?? 0);
+  const height = Number(r?.dimensions?.height ?? r?.video?.encode?.height ?? 0);
+  const fps = Number(r?.video?.range?.fps ?? r?.video?.encode?.fps ?? fallbackFps);
+  const dur = Number(r?.video?.range?.duration ?? fallbackDurationS);
+  const framesObj = r?.video?.frames && typeof r.video.frames === 'object' ? r.video.frames : null;
+  const frames = Number(
+    (typeof r?.video?.frames === 'number' ? r.video.frames : framesObj?.count)
+    ?? (Array.isArray(r?.video?.frameHashes?.hashes) ? r!.video!.frameHashes!.hashes!.length : 0)
+    ?? 0,
+  ) || Math.max(1, Math.round(dur * (fps > 0 ? fps : fallbackFps)));
+  if (!(width > 0 && height > 0 && frames >= 10)) return null;
+  const bpp = (fileBytes * 8) / (width * height * frames);
+  const hasAnim = Boolean((m?.tracks && m.tracks.length > 0) || m?.hasEmitters);
+  const distinct = typeof framesObj?.distinct === 'number' ? framesObj.distinct : null;
+  const hashes = Array.isArray(r?.video?.frameHashes?.hashes) ? r!.video!.frameHashes!.hashes! : null;
+  const uniqueHashes = hashes && hashes.every((h) => h != null) ? new Set(hashes).size : null;
+
+  if (hasAnim && bpp < 0.0025 && ((uniqueHashes !== null && uniqueHashes <= 1) || (distinct !== null && distinct <= 1))) {
+    return {
+      bytes: fileBytes, bpp, frames, width, height, visibleItems,
+      reason: `animated non-empty scene (${visibleItems} visible item(s)) produced ${fileBytes} bytes (${bpp.toFixed(5)} bpp) with 1 distinct frame`,
+    };
+  }
+  // An all-white/solid 1080p60 MP4 (21-33 KB) sits around 0.00135-0.00212 bpp.
+  if (bpp < 0.0018 && ((uniqueHashes !== null && uniqueHashes <= 1) || (distinct !== null && distinct <= 1))) {
+    return {
+      bytes: fileBytes, bpp, frames, width, height, visibleItems,
+      reason: `non-empty scene (${visibleItems} visible item(s)) produced only ${fileBytes} bytes (${bpp.toFixed(5)} bpp across ${frames} ${width}x${height} frames) — likely a blank frame drop`,
+    };
+  }
+  return null;
+}
 
 /** Compare the delivered frames with the scene's motion. Null when the check cannot run or finds nothing. */
 export function frozenOutputCheck(exportResult: unknown, motion: unknown): FrozenOutput | null {

@@ -936,6 +936,111 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   return renamed.length || dropped.length ? { args: { ...args, operations }, renamed, dropped } : { args, renamed, dropped };
 }
 
+export interface BatchConflictDisclosure {
+  opIndex: number;
+  code: 'bg_conflict' | 'fill_conflict' | 'stroke_conflict' | 'position_conflict' | 'opacity_conflict' | 'radius_conflict';
+  winner: string;
+  overridden: string;
+  winnerValue: unknown;
+  message: string;
+}
+
+/**
+ * Pure conflict check on raw batch operations BEFORE alias normalization.
+ * Discloses sibling-key precedence so callers never get silent winner selection.
+ */
+export function collectBatchConflictDisclosures(
+  operations: ReadonlyArray<Record<string, unknown>>,
+): BatchConflictDisclosure[] {
+  const out: BatchConflictDisclosure[] = [];
+  for (let i = 0; i < operations.length; i++) {
+    const op = operations[i];
+    if (!isObj(op)) continue;
+    const rawType = typeof op.type === 'string' ? op.type : 'create';
+    const type = COMPACT_OP_TYPE_ALIASES[rawType] ?? rawType;
+    const p = isObj(op.properties) ? op.properties : null;
+
+    if (type === 'set_background') {
+      if (op.backgroundColor !== undefined && op.color !== undefined && op.backgroundColor !== op.color) {
+        out.push({
+          opIndex: i, code: 'bg_conflict', winner: 'backgroundColor', overridden: 'color',
+          winnerValue: op.backgroundColor,
+          message: `set_background received both backgroundColor (${JSON.stringify(op.backgroundColor)}) and color (${JSON.stringify(op.color)}); backgroundColor won.`,
+        });
+      } else if (op.backgroundColor !== undefined && op.value !== undefined && op.backgroundColor !== op.value) {
+        out.push({
+          opIndex: i, code: 'bg_conflict', winner: 'backgroundColor', overridden: 'value',
+          winnerValue: op.backgroundColor,
+          message: `set_background received both backgroundColor (${JSON.stringify(op.backgroundColor)}) and value (${JSON.stringify(op.value)}); backgroundColor won.`,
+        });
+      }
+      continue;
+    }
+
+    if (type === 'create' || type === 'modify') {
+      const hasFillColor = (p && p.fillColor !== undefined) || op.fillColor !== undefined;
+      const hasFill = (p && p.fill !== undefined) || op.fill !== undefined;
+      if (hasFillColor && hasFill) {
+        const w = p && p.fillColor !== undefined ? p.fillColor : op.fillColor;
+        const o = p && p.fill !== undefined ? p.fill : op.fill;
+        if (w !== o) {
+          out.push({
+            opIndex: i, code: 'fill_conflict', winner: 'fillColor', overridden: 'fill', winnerValue: w,
+            message: `${type} received both fillColor (${JSON.stringify(w)}) and fill (${JSON.stringify(o)}); fillColor won.`,
+          });
+        }
+      }
+      const hasStrokeColor = (p && p.strokeColor !== undefined) || op.strokeColor !== undefined;
+      const hasStroke = (p && p.stroke !== undefined) || op.stroke !== undefined;
+      if (hasStrokeColor && hasStroke) {
+        const w = p && p.strokeColor !== undefined ? p.strokeColor : op.strokeColor;
+        const o = p && p.stroke !== undefined ? p.stroke : op.stroke;
+        if (w !== o) {
+          out.push({
+            opIndex: i, code: 'stroke_conflict', winner: 'strokeColor', overridden: 'stroke', winnerValue: w,
+            message: `${type} received both strokeColor (${JSON.stringify(w)}) and stroke (${JSON.stringify(o)}); strokeColor won.`,
+          });
+        }
+      }
+      const hasPos = op.position !== undefined || (p && p.position !== undefined);
+      const hasXY = (p && (p.x !== undefined || p.y !== undefined)) || op.x !== undefined || op.y !== undefined;
+      if (hasPos && hasXY) {
+        const w = op.position !== undefined ? op.position : p?.position;
+        out.push({
+          opIndex: i, code: 'position_conflict', winner: 'position', overridden: 'x/y', winnerValue: w,
+          message: `${type} received both position (${JSON.stringify(w)}) and x/y; position won.`,
+        });
+      }
+      const hasOpacity = (p && p.opacity !== undefined) || op.opacity !== undefined;
+      const hasAlpha = (p && p.alpha !== undefined) || op.alpha !== undefined;
+      if (hasOpacity && hasAlpha) {
+        const w = p && p.opacity !== undefined ? p.opacity : op.opacity;
+        const o = p && p.alpha !== undefined ? p.alpha : op.alpha;
+        if (w !== o) {
+          out.push({
+            opIndex: i, code: 'opacity_conflict', winner: 'opacity', overridden: 'alpha', winnerValue: w,
+            message: `${type} received both opacity (${JSON.stringify(w)}) and alpha (${JSON.stringify(o)}); opacity won.`,
+          });
+        }
+      }
+      const itemType = typeof op.itemType === 'string' ? (ITEM_TYPE_ALIASES[op.itemType] ?? op.itemType).toLowerCase() : '';
+      const hasRadius = (p && p.radius !== undefined) || op.radius !== undefined;
+      const hasCorner = (p && p.cornerRadius !== undefined) || op.cornerRadius !== undefined;
+      if ((itemType === 'rectangle' || itemType === 'rect' || type === 'modify') && hasRadius && hasCorner) {
+        const w = p && p.cornerRadius !== undefined ? p.cornerRadius : op.cornerRadius;
+        const o = p && p.radius !== undefined ? p.radius : op.radius;
+        if (w !== o) {
+          out.push({
+            opIndex: i, code: 'radius_conflict', winner: 'cornerRadius', overridden: 'radius', winnerValue: w,
+            message: `${type} received both cornerRadius (${JSON.stringify(w)}) and radius (${JSON.stringify(o)}); cornerRadius won.`,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export interface BatchRiggingWarning {
   code: 'move_root_overwritten';
   skeletonId: string;

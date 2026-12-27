@@ -845,8 +845,8 @@ describe('operationsFile loading, track/warning dedup, and compactExportStructur
         warnings?: Array<{ code?: string; message: string; count: number; sampleItemIds?: string[] }>;
       };
     };
-    expect(parsed.result.results).toEqual([]);
-    expect(parsed.result.resultsOmitted).toBe(3);
+    expect(parsed.result.results).toHaveLength(3);
+    expect(parsed.result.resultsOmitted).toBe(0);
     expect(parsed.result.warnings).toEqual([
       {
         code: 'ignored_properties',

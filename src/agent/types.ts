@@ -22,6 +22,8 @@ export type Platform =
   | 'youtube-thumbnail'
   | 'twitter'
   | 'linkedin'
+  | 'whatsapp'
+  | 'facebook'
   | 'web'
   | 'print-a4'
   | 'print-letter';
@@ -104,6 +106,20 @@ export const PLATFORM_PRESETS: Record<Platform, PlatformPreset> = {
     formats: { static: 'png', animated: 'gif' },
     quality: { static: { dpi: 72, compression: 0.9 }, animated: { fps: 15 } },
     metadata: { aspectRatio: '1.91:1', maxFileSize: 10_000_000 },
+  },
+  'whatsapp': {
+    platform: 'whatsapp',
+    dimensions: { width: 1080, height: 1920 },
+    formats: { static: 'png', animated: 'mp4' },
+    quality: { static: { dpi: 72, compression: 0.85 }, animated: { fps: 30 } },
+    metadata: { aspectRatio: '9:16', maxFileSize: 16_000_000 },
+  },
+  'facebook': {
+    platform: 'facebook',
+    dimensions: { width: 1080, height: 1080 },
+    formats: { static: 'png', animated: 'mp4' },
+    quality: { static: { dpi: 72, compression: 0.9 }, animated: { fps: 30 } },
+    metadata: { aspectRatio: '1:1', maxFileSize: 30_000_000 },
   },
   'web': {
     platform: 'web',

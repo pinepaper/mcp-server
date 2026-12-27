@@ -387,12 +387,39 @@ export type SimpleAnimationType = z.infer<typeof SimpleAnimationTypeSchema>;
 const colorCheckedProps = () => z.record(z.string(), z.unknown()).superRefine((p, ctx) => {
   for (const m of colorProblems(p)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: m });
 });
-/** Keyframe properties: colours, and a strokePosition value ("inside" is refused here, as create reports it;
- *  create and modify keep their own softer handling, which still makes the item). */
+const NUMERIC_KEYFRAME_PROPS = new Set([
+  'x', 'y', 'width', 'height', 'radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius',
+  'size', 'scale', 'scaleX', 'scaleY', 'rotation', 'opacity', 'strokeWidth',
+  'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'blur', 'fontSize',
+  'letterSpacing', 'wordSpacing', 'lineHeight', 'trimStart', 'trimEnd',
+  'dashOffset', 'zIndex', 'skewX', 'skewY', 'counterValue',
+]);
+const NON_NEGATIVE_KEYFRAME_PROPS = new Set(['strokeWidth', 'shadowBlur', 'blur', 'fontSize']);
+
+/** Keyframe properties: colours, strict numeric/sign checks, content type check, and strokePosition. */
 const keyframeCheckedProps = () => colorCheckedProps().superRefine((p, ctx) => {
-  const sp = (p as Record<string, unknown>).strokePosition;
+  const rec = p as Record<string, unknown>;
+  const sp = rec.strokePosition;
   if (typeof sp === 'string' && !['outside', 'center', 'centre'].includes(sp.trim().toLowerCase())) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: `strokePosition ${JSON.stringify(sp)} is not 'outside' or 'center'.` });
+  }
+  if (rec.content !== undefined && typeof rec.content !== 'string') {
+    const shown = JSON.stringify(rec.content)?.slice(0, 60) ?? String(rec.content);
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "content" must be a string, got ${shown}.` });
+  }
+  for (const k of NUMERIC_KEYFRAME_PROPS) {
+    if (!(k in rec) || rec[k] === undefined) continue;
+    const v = rec[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      const shown = JSON.stringify(v)?.slice(0, 60) ?? String(v);
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "${k}" must be a finite number, got ${shown}.` });
+      continue;
+    }
+    if (k === 'fontSize' && v <= 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "fontSize" must be positive, got ${v}.` });
+    } else if (NON_NEGATIVE_KEYFRAME_PROPS.has(k) && v < 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "${k}" cannot be negative, got ${v}.` });
+    }
   }
 });
 
@@ -1432,7 +1459,7 @@ export const ModifyItemInputSchema = z.object({
   stepTiming: StepTimingSchema.optional(),
   counter: CounterSchema.optional(),
 }).superRefine((v, ctx) => {
-  for (const m of geometryProblems(v.properties)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
+  for (const m of geometryProblems(v.properties, undefined, { isModify: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
 });
 
 // Delete Item
@@ -1797,7 +1824,7 @@ export const BatchModifyItemSchema = z.object({
   itemId: z.string().describe('Registry ID of the item to modify'),
   params: z.record(z.string(), z.unknown()).describe('Properties to update on this item'),
 }).superRefine((v, ctx) => {
-  for (const m of geometryProblems(v.params)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
+  for (const m of geometryProblems(v.params, undefined, { isModify: true })) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['params'], message: m });
 });
 
 export type BatchModifyItem = z.infer<typeof BatchModifyItemSchema>;
@@ -2494,6 +2521,8 @@ export const AgentPlatformSchema = z.enum([
   'youtube-thumbnail',
   'twitter',
   'linkedin',
+  'whatsapp',
+  'facebook',
   'web',
   'print-a4',
   'print-letter',
@@ -2509,29 +2538,18 @@ export type AgentPlatform = z.infer<typeof AgentPlatformSchema>;
 /**
  * Export format types
  */
-export const AgentExportFormatSchema = z.enum([
+const AGENT_EXPORT_FORMAT_VALUES = [
   'svg', 'png', 'gif', 'mp4', 'webm', 'pdf',
-  // STILLS UNDER A BYTE BUDGET. Ad specs cap an image at ~150 KB, and PNG could
-  // not get there. Rendered as the png path (region included) and re-encoded in
-  // the page at the quality tier's compression. jpg has no alpha — see the tool text.
   'jpg', 'webp',
-  // ANIMATION WITH FULL ALPHA (8.12): stepped PNG frames. webm cannot carry
-  // alpha with the studio's muxer, and gif's transparency is 1-bit.
   'apng',
-  // ADS (8.21 / 8.24): the studio's standalone widget page, wrapped for a
-  // display network (a zip with ad.size + clickTag, and a backup image) or as
-  // an MRAID playable (one HTML file, CTA through mraid.open).
   'html5-ad', 'playable',
-  // CAPTIONS: text items staged with bornAt / ttl, as a subtitle file —
-  // scc is CEA-608 (broadcast, 29.97 drop-frame).
   'srt', 'vtt', 'scc',
-  // FAST PREVIEW SHEET: 2x2 browser-captured contact sheet PNG without full video encode.
   'sheet',
-  // AUDIO-ONLY. The soundtrack on its own, with no frames rendered — so
-  // platform dimensions, framing and quality do not apply to it, and no
-  // platform preset resolves to it. It has to be asked for by name.
   'wav',
-]).describe('Export file format');
+] as const;
+export const AgentExportFormatSchema = z.enum(AGENT_EXPORT_FORMAT_VALUES, {
+  error: (iss) => `${iss.input === undefined ? 'format' : JSON.stringify(iss.input)} is not a valid export format. Use one of: ${AGENT_EXPORT_FORMAT_VALUES.join(', ')}.`,
+}).describe('Export file format');
 
 export type AgentExportFormat = z.infer<typeof AgentExportFormatSchema>;
 
@@ -2918,7 +2936,7 @@ export const AgentBatchExecuteInputSchema = z.object({
         for (const k of ['radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius', 'size', 'strokeWidth', 'fontSize']) if (o[k] !== undefined) top[k] = o[k];
       }
       const merged = { ...top, ...(op.properties ?? {}) };
-      for (const m of geometryProblems(merged, op.type === 'create' ? op.itemType : undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
+      for (const m of geometryProblems(merged, op.type === 'create' ? op.itemType : undefined, op.type === 'modify' ? { isModify: true } : undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['properties'], message: m });
     }
   })).min(1).optional().describe('Array of operations to execute'),
   operationsFile: z.string().min(1).optional().describe('Relative workspace/export path to JSON array or { operations: [...] } file'),
@@ -5362,11 +5380,78 @@ export const RelightInputSchema = z.object({
 export type RelightInput = z.infer<typeof RelightInputSchema>;
 
 /** pinepaper_emitter — the data-driven particle item. The engine validates the spec and refuses by name. */
+const EMITTER_RANGE_KEYS = new Set(['size', 'speed', 'angle', 'lifetime', 'opacity', 'life']);
+const EMITTER_NUMERIC_KEYS = new Set([
+  'rate', 'count', 'maxParticles', 'gravity', 'drag', 'friction', 'jitter',
+  'fadeIn', 'fadeOut', 'opacity', 'size', 'sizeStart', 'sizeEnd',
+  'speed', 'angle', 'spread', 'lifetime', 'life', 'duration', 'seed',
+]);
+const EMITTER_NON_NEG_KEYS = new Set([
+  'drag', 'friction', 'jitter', 'fadeIn', 'fadeOut', 'rate', 'maxParticles',
+  'size', 'sizeStart', 'sizeEnd', 'speed', 'lifetime', 'life', 'duration',
+]);
+
+function checkEmitterFields(obj: Record<string, unknown>, ctx: z.RefinementCtx, prefix: string): void {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || !EMITTER_NUMERIC_KEYS.has(k)) continue;
+    const p = `${prefix}${k}`;
+    if (Array.isArray(v)) {
+      if (!EMITTER_RANGE_KEYS.has(k)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter field "${p}" must be a finite number, not an array.`, path: ['spec', k] });
+        continue;
+      }
+      if (v.length === 0) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" cannot be empty ([]). Pass a number or [min, max].`, path: ['spec', k] });
+        continue;
+      }
+      if (v.length !== 2 || typeof v[0] !== 'number' || typeof v[1] !== 'number' || !Number.isFinite(v[0]) || !Number.isFinite(v[1])) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" must be [min, max] with two finite numbers, got ${JSON.stringify(v).slice(0, 60)}.`, path: ['spec', k] });
+        continue;
+      }
+      if (v[0] > v[1]) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter range "${p}" is inverted ([${v[0]}, ${v[1]}]); min must be <= max.`, path: ['spec', k] });
+        continue;
+      }
+      if (k === 'opacity' && (v[0] < 0 || v[1] > 1)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be within 0..1, got [${v[0]}, ${v[1]}].`, path: ['spec', k] });
+      } else if (EMITTER_NON_NEG_KEYS.has(k) && v[0] < 0) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" cannot be negative, got [${v[0]}, ${v[1]}].`, path: ['spec', k] });
+      }
+      continue;
+    }
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      const shown = JSON.stringify(v)?.slice(0, 60) ?? String(v);
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter field "${p}" must be a finite number, got ${shown}.`, path: ['spec', k] });
+      continue;
+    }
+    if (k === 'count') {
+      if (v < 0 || !Number.isInteger(v)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be a non-negative integer, got ${v}.`, path: ['spec', k] });
+      }
+    } else if (k === 'opacity' && (v < 0 || v > 1)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" must be within 0..1, got ${v}.`, path: ['spec', k] });
+    } else if (EMITTER_NON_NEG_KEYS.has(k) && v < 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `emitter "${p}" cannot be negative, got ${v}.`, path: ['spec', k] });
+    }
+  }
+}
+
 export const EmitterInputSchema = z.object({
   action: z.enum(['create', 'set']),
   itemId: z.string().optional().describe('set: the emitter to change.'),
   spec: z.record(z.string(), z.unknown()).describe('create: the whole spec. set: the keys to change (merged).'),
-}).refine((v) => v.action !== 'set' || !!v.itemId, { message: 'set requires itemId', path: ['itemId'] });
+})
+  .refine((v) => v.action !== 'set' || !!v.itemId, { message: 'set requires itemId', path: ['itemId'] })
+  .superRefine((v, ctx) => {
+    checkEmitterFields(v.spec, ctx, '');
+    if (Array.isArray(v.spec.bursts)) {
+      v.spec.bursts.forEach((b, i) => {
+        if (b && typeof b === 'object' && !Array.isArray(b)) {
+          checkEmitterFields(b as Record<string, unknown>, ctx, `bursts[${i}].`);
+        }
+      });
+    }
+  });
 export type EmitterInput = z.infer<typeof EmitterInputSchema>;
 
 /** pinepaper_look: restyle an item, a subtree or the whole scene as a named look. */
