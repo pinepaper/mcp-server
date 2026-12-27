@@ -1,6 +1,6 @@
 {
   "name": "@pinepaper.studio/mcp-server",
-  "version": "1.7.12",
+  "version": "1.7.13",
   "mcpName": "io.github.pinepaper/mcp-server",
   "description": "CLI & MCP Server for PinePaper Studio — Create, preview, and render animated vector graphics and MP4/SVG videos with AI agents",
   "type": "module",
@@ -137,14 +137,7 @@
     "LICENSE",
     "SECURITY.md",
     "assets",
-    "README.zh-CN.md",
-    "README.ja.md",
-    "README.ko.md",
-    "README.es.md",
-    "README.pt-BR.md",
-    "README.fr.md",
-    "README.de.md",
-    "README.hi.md",
+    "docs/i18n",
     "skills",
     "skills-manifest.json"
   ],

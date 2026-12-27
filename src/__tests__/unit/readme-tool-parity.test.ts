@@ -58,8 +58,8 @@ describe('README ↔ PINEPAPER_TOOLS parity', () => {
 
   it('translated READMEs state the same count as the English one', () => {
     const translations = [
-      'README.zh-CN.md', 'README.ja.md', 'README.ko.md', 'README.es.md',
-      'README.pt-BR.md', 'README.fr.md', 'README.de.md', 'README.hi.md',
+      'docs/i18n/README.zh-CN.md', 'docs/i18n/README.ja.md', 'docs/i18n/README.ko.md', 'docs/i18n/README.es.md',
+      'docs/i18n/README.pt-BR.md', 'docs/i18n/README.fr.md', 'docs/i18n/README.de.md', 'docs/i18n/README.hi.md',
     ];
     for (const file of translations) {
       const text = readFileSync(join(REPO_ROOT, file), 'utf-8');

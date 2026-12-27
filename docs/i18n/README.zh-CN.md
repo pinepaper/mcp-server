@@ -2,15 +2,15 @@
 
 > 让你的 AI 助手做一段视频、一张涂色页、一张海报或一个动态标志。全部在你自己的电脑上完成，免费。
 
-[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
+[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pinepaper-lockup-horizontal-white.svg">
-    <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/pinepaper-lockup-horizontal-white.svg">
+    <img src="../../assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
+  <img src="../../assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
 PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 AI 视频、动画和动态图形。它可以配合 Claude Desktop、Claude Code、Cursor、VS Code、Codex、Gemini CLI、Windsurf 等 MCP 客户端使用。你说出想要什么，助手把它画出来，你自己的浏览器再把它变成 MP4、WebM 或 GIF、图片、可打印的页面，或动画 SVG。
@@ -20,7 +20,7 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 - **用途广泛。** 3D 产品短片、涂色页、课堂谜题、社交媒体内容、图表、邀请函、直播画面和动画 SVG。
 - **容易修改。** 想换文字、语言或颜色，说一声，影片就会从它自己的绘图重新生成。也可以在自己电脑上的编辑器里亲手修改：`pinepaper-mcp preview film.mp4`。
 
-**三种开始方式：**[添加到你的 AI 助手](#安装)，在[命令行](#命令行)中使用，或打开 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)，在浏览器中使用的托管服务。AI 智能体可以按[这些步骤](docs/AGENT_INSTALL.md)自行完成设置（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。
+**三种开始方式：**[添加到你的 AI 助手](#安装)，在[命令行](#命令行)中使用，或打开 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)，在浏览器中使用的托管服务。AI 智能体可以按[这些步骤](../AGENT_INSTALL.md)自行完成设置（[纯文本](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)，英文）。
 
 ## 一句话做出来的
 
@@ -33,7 +33,7 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>Instagram 上的面包店</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="Instagram 上的面包店"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>5 秒 Instagram 竖屏视频：Early Bird Bakery，早上 6 点起供应新鲜面包。</i></sub></td>
-<td width="50%" valign="top" align="center"><b>4 岁孩子的家长</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 岁孩子的家长"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>给我 4 岁孩子的可打印涂色页，画一只友善的恐龙。</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+<td width="50%" valign="top" align="center"><b>4 岁孩子的家长</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 岁孩子的家长"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>给我 4 岁孩子的可打印涂色页，画一只友善的恐龙。</i> · <a href="../examples/dinosaur.pdf">PDF</a></sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>一堂数学课</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="一堂数学课"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>给四年级学生的 6 秒动画，用披萨说明为什么 1/2 和 2/4 一样多。</i></sub></td>
@@ -41,7 +41,7 @@ PinePaper 是一个开源的 MCP 服务器（Model Context Protocol），用于 
 </tr>
 </table>
 
-**[更多例子，每个都附上原句（英文） →](docs/EXAMPLES.md)**
+**[更多例子，每个都附上原句（英文） →](../EXAMPLES.md)**
 
 ## 亲手修改
 
@@ -90,7 +90,7 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-电脑上没有浏览器？请先安装一个：Debian 用 `apt-get install -y chromium`，Ubuntu 用 `npx -y playwright install --with-deps chromium`。更多安装方式见[参考文档](docs/REFERENCE.md#install-options)。
+电脑上没有浏览器？请先安装一个：Debian 用 `apt-get install -y chromium`，Ubuntu 用 `npx -y playwright install --with-deps chromium`。更多安装方式见[参考文档](../REFERENCE.md#install-options)。
 
 ## 命令行
 
@@ -116,7 +116,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp check my-video` | 在渲染前查找错误 |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | 生成 MP4、WebM、GIF、SVG、PNG 或 PDF |
 
-加 `--json` 可得到便于脚本读取的输出，加 `--help` 可查看所有选项。其余命令见[命令参考](docs/REFERENCE.md#cli-commands)。
+加 `--json` 可得到便于脚本读取的输出，加 `--help` 可查看所有选项。其余命令见[命令参考](../REFERENCE.md#cli-commands)。
 
 ## 第一次可以这样说
 
@@ -188,11 +188,11 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 安全
 
-**它会连接哪里：** npm 用于下载软件包，`pinepaper.studio` 提供在你的浏览器中制作影片的页面，绘图指定字体时会用到 Google Fonts。其他都不是必需的。页面地址会注明是哪个 PinePaper 版本、哪类应用打开了它，用来统计运行次数；其中没有关于你或你的作品的任何信息，设置 `PINEPAPER_RUN_COUNT=off` 即可关闭。[完整列表](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
+**它会连接哪里：** npm 用于下载软件包，`pinepaper.studio` 提供在你的浏览器中制作影片的页面，绘图指定字体时会用到 Google Fonts。其他都不是必需的。页面地址会注明是哪个 PinePaper 版本、哪类应用打开了它，用来统计运行次数；其中没有关于你或你的作品的任何信息，设置 `PINEPAPER_RUN_COUNT=off` 即可关闭。[完整列表](../AGENT_INSTALL.md#which-addresses-it-contacts)。
 
-绘图在浏览器中一个隔离的区域里运行，不能访问网络、文件和 Studio 页面。另外两项更大的权限默认关闭，只有你自己能打开：运行助手编写的其他 JavaScript（`PINEPAPER_ALLOW_CODE=1`），以及读取你磁盘上的文件（`PINEPAPER_ALLOW_LOCAL_FILES=1`）。助手无法打开它们。如发现漏洞，请按 [SECURITY.md](SECURITY.md) 的说明报告。
+绘图在浏览器中一个隔离的区域里运行，不能访问网络、文件和 Studio 页面。另外两项更大的权限默认关闭，只有你自己能打开：运行助手编写的其他 JavaScript（`PINEPAPER_ALLOW_CODE=1`），以及读取你磁盘上的文件（`PINEPAPER_ALLOW_LOCAL_FILES=1`）。助手无法打开它们。如发现漏洞，请按 [SECURITY.md](../../SECURITY.md) 的说明报告。
 
-FFmpeg 是可选的，并未附带。[什么时候需要自己安装](docs/REFERENCE.md#ffmpeg-is-yours-to-install)。
+FFmpeg 是可选的，并未附带。[什么时候需要自己安装](../REFERENCE.md#ffmpeg-is-yours-to-install)。
 
 ## 遇到问题时
 
@@ -203,10 +203,10 @@ FFmpeg 是可选的，并未附带。[什么时候需要自己安装](docs/REFER
 
 ## 更多
 
-- **[参考文档](docs/REFERENCE.md):** 所有工具、设置和命令（英文）
-- **[更新日志](CHANGELOG.md):** 每个版本的变化（英文）
+- **[参考文档](../REFERENCE.md):** 所有工具、设置和命令（英文）
+- **[更新日志](../../CHANGELOG.md):** 每个版本的变化（英文）
 - **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 浏览器中的免费编辑器，可以手绘，也可以打开可编辑的场景。无需账号
 - **[文档](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
-- **[参与贡献](CONTRIBUTING.md)**
+- **[参与贡献](../../CONTRIBUTING.md)**
 
-MIT 许可证 · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
+MIT 许可证 · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

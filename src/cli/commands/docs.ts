@@ -25,14 +25,14 @@ interface DocEntry {
 }
 
 const README_LANGS: Readonly<Record<string, string>> = {
-  'zh-CN': 'README.zh-CN.md',
-  ja: 'README.ja.md',
-  ko: 'README.ko.md',
-  es: 'README.es.md',
-  'pt-BR': 'README.pt-BR.md',
-  fr: 'README.fr.md',
-  de: 'README.de.md',
-  hi: 'README.hi.md',
+  'zh-CN': 'docs/i18n/README.zh-CN.md',
+  ja: 'docs/i18n/README.ja.md',
+  ko: 'docs/i18n/README.ko.md',
+  es: 'docs/i18n/README.es.md',
+  'pt-BR': 'docs/i18n/README.pt-BR.md',
+  fr: 'docs/i18n/README.fr.md',
+  de: 'docs/i18n/README.de.md',
+  hi: 'docs/i18n/README.hi.md',
 };
 
 const WEB_DOC_URLS: Readonly<Record<string, string>> = {
