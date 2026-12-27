@@ -2,15 +2,15 @@
 
 > AI 어시스턴트에게 동영상, 색칠 도안, 포스터, 움직이는 로고를 부탁해 보세요. 내 컴퓨터에서 무료로 만들어집니다.
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pinepaper-lockup-horizontal-white.svg">
-    <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/pinepaper-lockup-horizontal-white.svg">
+    <img src="../../assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
+  <img src="../../assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
 PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 소스 MCP 서버(Model Context Protocol)입니다. Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf 등 MCP 클라이언트에서 쓸 수 있습니다. 원하는 것을 말로 설명하면 어시스턴트가 그리고, 내 브라우저가 MP4, WebM, GIF, 그림, 인쇄용 페이지, 애니메이션 SVG로 만들어 줍니다.
@@ -20,7 +20,7 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 - **여러 가지 용도로.** 3D 제품 영상, 색칠 도안, 수업용 퍼즐, SNS 게시물, 차트, 초대장, 방송 화면, 애니메이션 SVG.
 - **쉬운 수정.** 문구, 언어, 색을 바꿔 달라고 하면 원래 그림 파일에서 영상을 다시 만듭니다. 내 컴퓨터의 편집기에서 직접 고칠 수도 있습니다: `pinepaper-mcp preview film.mp4`.
 
-**시작하는 세 가지 방법:** [AI 어시스턴트에 추가](#설치)하거나, [명령줄](#명령줄)에서 쓰거나, 브라우저에서 쓰는 호스팅 서비스인 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)를 여세요. AI 에이전트는 [이 단계](docs/AGENT_INSTALL.md)로 직접 설정할 수 있습니다([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어).
+**시작하는 세 가지 방법:** [AI 어시스턴트에 추가](#설치)하거나, [명령줄](#명령줄)에서 쓰거나, 브라우저에서 쓰는 호스팅 서비스인 [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)를 여세요. AI 에이전트는 [이 단계](../AGENT_INSTALL.md)로 직접 설정할 수 있습니다([일반 텍스트](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), 영어).
 
 ## 한 문장으로 만든 것
 
@@ -33,7 +33,7 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>인스타그램의 빵집</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="인스타그램의 빵집"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>인스타그램용 5초 세로 영상: Early Bird Bakery, 아침 6시부터 갓 구운 빵.</i></sub></td>
-<td width="50%" valign="top" align="center"><b>4살 아이의 부모</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4살 아이의 부모"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>4살 아이를 위한 친근한 공룡 색칠 도안, 인쇄용.</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+<td width="50%" valign="top" align="center"><b>4살 아이의 부모</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4살 아이의 부모"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>4살 아이를 위한 친근한 공룡 색칠 도안, 인쇄용.</i> · <a href="../examples/dinosaur.pdf">PDF</a></sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>수학 수업</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="수학 수업"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>1/2과 2/4가 왜 같은 양인지 피자로 보여 주는 4학년용 6초 애니메이션.</i></sub></td>
@@ -41,7 +41,7 @@ PinePaper는 AI 동영상, 애니메이션, 모션 그래픽을 위한 오픈 �
 </tr>
 </table>
 
-**[더 많은 예시와 각각의 문장 보기(영어) →](docs/EXAMPLES.md)**
+**[더 많은 예시와 각각의 문장 보기(영어) →](../EXAMPLES.md)**
 
 ## 직접 고치기
 
@@ -90,7 +90,7 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-컴퓨터에 브라우저가 없나요? 먼저 설치하세요. Debian은 `apt-get install -y chromium`, Ubuntu는 `npx -y playwright install --with-deps chromium`입니다. 다른 설치 방법은 [레퍼런스](docs/REFERENCE.md#install-options)에 있습니다.
+컴퓨터에 브라우저가 없나요? 먼저 설치하세요. Debian은 `apt-get install -y chromium`, Ubuntu는 `npx -y playwright install --with-deps chromium`입니다. 다른 설치 방법은 [레퍼런스](../REFERENCE.md#install-options)에 있습니다.
 
 ## 명령줄
 
@@ -116,7 +116,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp check my-video` | 만들기 전에 실수를 찾습니다 |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4, WebM, GIF, SVG, PNG, PDF를 만듭니다 |
 
-스크립트용 출력은 `--json`, 모든 옵션은 `--help`를 붙이세요. 나머지는 [명령 레퍼런스](docs/REFERENCE.md#cli-commands)에 있습니다.
+스크립트용 출력은 `--json`, 모든 옵션은 `--help`를 붙이세요. 나머지는 [명령 레퍼런스](../REFERENCE.md#cli-commands)에 있습니다.
 
 ## 처음 부탁해 볼 것
 
@@ -188,11 +188,11 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 안전
 
-**연결하는 곳:** 패키지를 위한 npm, 내 브라우저에서 영상을 만드는 페이지인 `pinepaper.studio`, 그림이 글꼴을 지정할 때의 Google Fonts입니다. 그 밖에는 필요 없습니다. 실행 횟수를 세기 위해 페이지 주소에 PinePaper 버전과 연 앱의 종류가 들어갑니다. 사용자나 만드는 내용에 대한 정보는 없으며, `PINEPAPER_RUN_COUNT=off`로 끌 수 있습니다. [전체 목록](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**연결하는 곳:** 패키지를 위한 npm, 내 브라우저에서 영상을 만드는 페이지인 `pinepaper.studio`, 그림이 글꼴을 지정할 때의 Google Fonts입니다. 그 밖에는 필요 없습니다. 실행 횟수를 세기 위해 페이지 주소에 PinePaper 버전과 연 앱의 종류가 들어갑니다. 사용자나 만드는 내용에 대한 정보는 없으며, `PINEPAPER_RUN_COUNT=off`로 끌 수 있습니다. [전체 목록](../AGENT_INSTALL.md#which-addresses-it-contacts).
 
-그림은 네트워크, 파일, Studio 페이지에 접근할 수 없는 브라우저의 격리된 공간에서 실행됩니다. 더 넓은 권한 두 가지는 직접 켜기 전까지 꺼져 있습니다. 어시스턴트가 쓴 다른 JavaScript 실행(`PINEPAPER_ALLOW_CODE=1`)과 디스크의 파일 읽기(`PINEPAPER_ALLOW_LOCAL_FILES=1`)입니다. 어시스턴트는 이것을 켤 수 없습니다. 취약점은 [SECURITY.md](SECURITY.md)에 적힌 방법으로 알려 주세요.
+그림은 네트워크, 파일, Studio 페이지에 접근할 수 없는 브라우저의 격리된 공간에서 실행됩니다. 더 넓은 권한 두 가지는 직접 켜기 전까지 꺼져 있습니다. 어시스턴트가 쓴 다른 JavaScript 실행(`PINEPAPER_ALLOW_CODE=1`)과 디스크의 파일 읽기(`PINEPAPER_ALLOW_LOCAL_FILES=1`)입니다. 어시스턴트는 이것을 켤 수 없습니다. 취약점은 [SECURITY.md](../../SECURITY.md)에 적힌 방법으로 알려 주세요.
 
-FFmpeg는 선택 사항이며 포함되어 있지 않습니다. [직접 설치하면 좋은 경우](docs/REFERENCE.md#ffmpeg-is-yours-to-install).
+FFmpeg는 선택 사항이며 포함되어 있지 않습니다. [직접 설치하면 좋은 경우](../REFERENCE.md#ffmpeg-is-yours-to-install).
 
 ## 문제가 생기면
 
@@ -203,10 +203,10 @@ FFmpeg는 선택 사항이며 포함되어 있지 않습니다. [직접 설치�
 
 ## 더 보기
 
-- **[레퍼런스](docs/REFERENCE.md):** 모든 툴, 설정, 명령(영어)
-- **[변경 기록](CHANGELOG.md):** 버전마다 바뀐 점(영어)
+- **[레퍼런스](../REFERENCE.md):** 모든 툴, 설정, 명령(영어)
+- **[변경 기록](../../CHANGELOG.md):** 버전마다 바뀐 점(영어)
 - **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** 브라우저에서 쓰는 무료 편집기. 직접 그리거나 편집할 수 있는 장면을 엽니다. 계정 불필요
 - **[문서](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
-- **[기여하기](CONTRIBUTING.md)**
+- **[기여하기](../../CONTRIBUTING.md)**
 
-MIT 라이선스 · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
+MIT 라이선스 · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

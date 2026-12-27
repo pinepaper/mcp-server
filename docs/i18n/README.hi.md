@@ -2,15 +2,15 @@
 
 > अपने AI असिस्टेंट से वीडियो, रंग भरने की शीट, पोस्टर या एनिमेटेड लोगो माँगें। यह आपके अपने कंप्यूटर पर बनता है, मुफ़्त।
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **हिन्दी**
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **हिन्दी**
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pinepaper-lockup-horizontal-white.svg">
-    <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/pinepaper-lockup-horizontal-white.svg">
+    <img src="../../assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
+  <img src="../../assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
 PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Protocol) है, जो AI वीडियो, एनिमेशन और मोशन ग्राफ़िक्स बनाता है। यह Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf और दूसरे MCP क्लाइंट के साथ चलता है। आप बताते हैं कि क्या चाहिए। असिस्टेंट उसे बनाता है, और आपका अपना ब्राउज़र उससे MP4, WebM या GIF, तस्वीर, प्रिंट करने लायक पेज या एनिमेटेड SVG तैयार करता है।
@@ -20,7 +20,7 @@ PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Pr
 - **कई तरह के कामों के लिए।** 3D प्रोडक्ट वीडियो, रंग भरने की शीट, क्लास के लिए पहेलियाँ, सोशल मीडिया पोस्ट, चार्ट, निमंत्रण, स्ट्रीम स्क्रीन और एनिमेटेड SVG।
 - **बदलना आसान।** नए शब्द, दूसरी भाषा या नए रंग माँगें, और वीडियो अपनी ही ड्रॉइंग से दोबारा बन जाता है। या अपने कंप्यूटर के एडिटर में खुद बदलें: `pinepaper-mcp preview film.mp4`।
 
-**शुरू करने के तीन तरीके:** इसे [अपने AI असिस्टेंट में जोड़ें](#इंस्टॉल-करें), [कमांड लाइन](#कमांड-लाइन) से चलाएँ, या [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) खोलें, जो ब्राउज़र में चलने वाली होस्टेड सेवा है। AI एजेंट [इन चरणों](docs/AGENT_INSTALL.md) से इसे खुद सेट अप कर सकते हैं ([सादा टेक्स्ट](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), अंग्रेज़ी में)।
+**शुरू करने के तीन तरीके:** इसे [अपने AI असिस्टेंट में जोड़ें](#इंस्टॉल-करें), [कमांड लाइन](#कमांड-लाइन) से चलाएँ, या [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top) खोलें, जो ब्राउज़र में चलने वाली होस्टेड सेवा है। AI एजेंट [इन चरणों](../AGENT_INSTALL.md) से इसे खुद सेट अप कर सकते हैं ([सादा टेक्स्ट](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), अंग्रेज़ी में)।
 
 ## एक वाक्य से बना
 
@@ -33,7 +33,7 @@ PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Pr
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>Instagram पर एक बेकरी</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="Instagram पर एक बेकरी"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>Instagram के लिए 5 सेकंड का वर्टिकल वीडियो: Early Bird Bakery, सुबह 6 बजे से ताज़ी ब्रेड।</i></sub></td>
-<td width="50%" valign="top" align="center"><b>4 साल के बच्चे के माता-पिता</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 साल के बच्चे के माता-पिता"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>मेरे 4 साल के बच्चे के लिए एक प्यारे डायनासोर की रंग भरने की शीट, प्रिंट करने लायक।</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+<td width="50%" valign="top" align="center"><b>4 साल के बच्चे के माता-पिता</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 साल के बच्चे के माता-पिता"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>मेरे 4 साल के बच्चे के लिए एक प्यारे डायनासोर की रंग भरने की शीट, प्रिंट करने लायक।</i> · <a href="../examples/dinosaur.pdf">PDF</a></sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>गणित की क्लास</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="गणित की क्लास"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>चौथी कक्षा के लिए 6 सेकंड का एनिमेशन, जो पिज़्ज़ा से दिखाए कि 1/2 और 2/4 बराबर क्यों हैं।</i></sub></td>
@@ -41,7 +41,7 @@ PinePaper एक ओपन सोर्स MCP सर्वर (Model Context Pr
 </tr>
 </table>
 
-**[और उदाहरण, हर एक अपने वाक्य के साथ (अंग्रेज़ी में) →](docs/EXAMPLES.md)**
+**[और उदाहरण, हर एक अपने वाक्य के साथ (अंग्रेज़ी में) →](../EXAMPLES.md)**
 
 ## खुद बदलें
 
@@ -90,7 +90,7 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-मशीन पर ब्राउज़र नहीं है? पहले एक इंस्टॉल करें: Debian पर `apt-get install -y chromium`, Ubuntu पर `npx -y playwright install --with-deps chromium`। इंस्टॉल करने के और तरीके [रेफ़रेंस](docs/REFERENCE.md#install-options) में हैं।
+मशीन पर ब्राउज़र नहीं है? पहले एक इंस्टॉल करें: Debian पर `apt-get install -y chromium`, Ubuntu पर `npx -y playwright install --with-deps chromium`। इंस्टॉल करने के और तरीके [रेफ़रेंस](../REFERENCE.md#install-options) में हैं।
 
 ## कमांड लाइन
 
@@ -116,7 +116,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp check my-video` | वीडियो बनाने से पहले गलतियाँ ढूँढती है |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4, WebM, GIF, SVG, PNG या PDF बनाती है |
 
-स्क्रिप्ट के पढ़ने लायक आउटपुट के लिए `--json` और सभी विकल्पों के लिए `--help` जोड़ें। बाकी कमांड [कमांड रेफ़रेंस](docs/REFERENCE.md#cli-commands) में हैं।
+स्क्रिप्ट के पढ़ने लायक आउटपुट के लिए `--json` और सभी विकल्पों के लिए `--help` जोड़ें। बाकी कमांड [कमांड रेफ़रेंस](../REFERENCE.md#cli-commands) में हैं।
 
 ## पहली बार क्या माँगें
 
@@ -188,11 +188,11 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## सुरक्षा
 
-**यह किससे जुड़ता है:** पैकेज के लिए npm, आपके ब्राउज़र में वीडियो बनाने वाले पेज के लिए `pinepaper.studio`, और जब ड्रॉइंग किसी फ़ॉन्ट का नाम ले तो Google Fonts। और कुछ ज़रूरी नहीं। पेज के पते में लिखा होता है कि उसे PinePaper के किस वर्शन और किस तरह के ऐप ने खोला, ताकि इस्तेमाल गिना जा सके; उसमें आपके या आपकी बनाई चीज़ों के बारे में कुछ नहीं होता, और `PINEPAPER_RUN_COUNT=off` इसे बंद कर देता है। [पूरी सूची](docs/AGENT_INSTALL.md#which-addresses-it-contacts)।
+**यह किससे जुड़ता है:** पैकेज के लिए npm, आपके ब्राउज़र में वीडियो बनाने वाले पेज के लिए `pinepaper.studio`, और जब ड्रॉइंग किसी फ़ॉन्ट का नाम ले तो Google Fonts। और कुछ ज़रूरी नहीं। पेज के पते में लिखा होता है कि उसे PinePaper के किस वर्शन और किस तरह के ऐप ने खोला, ताकि इस्तेमाल गिना जा सके; उसमें आपके या आपकी बनाई चीज़ों के बारे में कुछ नहीं होता, और `PINEPAPER_RUN_COUNT=off` इसे बंद कर देता है। [पूरी सूची](../AGENT_INSTALL.md#which-addresses-it-contacts)।
 
-ड्रॉइंग ब्राउज़र के एक बंद हिस्से में चलती हैं, जहाँ न नेटवर्क है, न फ़ाइलें, न Studio के पेज तक पहुँच। दो बड़ी अनुमतियाँ तब तक बंद रहती हैं जब तक आप खुद चालू न करें: असिस्टेंट का लिखा दूसरा JavaScript चलाना (`PINEPAPER_ALLOW_CODE=1`) और आपकी डिस्क से फ़ाइलें पढ़ना (`PINEPAPER_ALLOW_LOCAL_FILES=1`)। असिस्टेंट इन्हें चालू नहीं कर सकता। सुरक्षा की कोई कमी मिले तो [SECURITY.md](SECURITY.md) में लिखे तरीके से बताएँ।
+ड्रॉइंग ब्राउज़र के एक बंद हिस्से में चलती हैं, जहाँ न नेटवर्क है, न फ़ाइलें, न Studio के पेज तक पहुँच। दो बड़ी अनुमतियाँ तब तक बंद रहती हैं जब तक आप खुद चालू न करें: असिस्टेंट का लिखा दूसरा JavaScript चलाना (`PINEPAPER_ALLOW_CODE=1`) और आपकी डिस्क से फ़ाइलें पढ़ना (`PINEPAPER_ALLOW_LOCAL_FILES=1`)। असिस्टेंट इन्हें चालू नहीं कर सकता। सुरक्षा की कोई कमी मिले तो [SECURITY.md](../../SECURITY.md) में लिखे तरीके से बताएँ।
 
-FFmpeg वैकल्पिक है और साथ नहीं आता। [अपना FFmpeg कब काम आ सकता है](docs/REFERENCE.md#ffmpeg-is-yours-to-install)।
+FFmpeg वैकल्पिक है और साथ नहीं आता। [अपना FFmpeg कब काम आ सकता है](../REFERENCE.md#ffmpeg-is-yours-to-install)।
 
 ## अगर कुछ गड़बड़ हो
 
@@ -203,10 +203,10 @@ FFmpeg वैकल्पिक है और साथ नहीं आता�
 
 ## और जानें
 
-- **[रेफ़रेंस](docs/REFERENCE.md):** सभी टूल, सेटिंग और कमांड (अंग्रेज़ी में)
-- **[बदलाव](CHANGELOG.md):** हर वर्शन में क्या बदला (अंग्रेज़ी में)
+- **[रेफ़रेंस](../REFERENCE.md):** सभी टूल, सेटिंग और कमांड (अंग्रेज़ी में)
+- **[बदलाव](../../CHANGELOG.md):** हर वर्शन में क्या बदला (अंग्रेज़ी में)
 - **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ब्राउज़र में मुफ़्त एडिटर, हाथ से ड्रॉ करने या एडिट करने लायक सीन खोलने के लिए। खाता नहीं चाहिए
 - **[दस्तावेज़](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
-- **[योगदान करें](CONTRIBUTING.md)**
+- **[योगदान करें](../../CONTRIBUTING.md)**
 
-MIT लाइसेंस · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
+MIT लाइसेंस · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

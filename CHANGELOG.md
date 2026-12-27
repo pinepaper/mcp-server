@@ -2,6 +2,10 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.13
+
+- **npm package README fix:** moved the eight localized README files out of the repository root into `docs/i18n/`, leaving `README.md` as the only root `README*` file. Previously npm's `{README,README.*}` publish glob picked `README.zh-CN.md` first, causing npmjs.com to report no README on the package page.
+
 ## 1.7.12
 
 An editor on your own computer for what was drawn, drawn pictures that become editable scenes, and repairs. Every tool was called, and the picture, film or file it made was looked at. What used to answer "success" and give something else now gives what was asked for, or says what it could not do and what to do instead.

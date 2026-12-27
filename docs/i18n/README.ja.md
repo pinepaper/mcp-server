@@ -2,15 +2,15 @@
 
 > AI アシスタントに、動画、ぬりえ、ポスター、動くロゴを頼んでみてください。あなたのパソコンの中で、無料で作られます。
 
-[English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
+[English](../../README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pinepaper-lockup-horizontal-white.svg">
-    <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/pinepaper-lockup-horizontal-white.svg">
+    <img src="../../assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
+  <img src="../../assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
 PinePaper は、AI 動画、アニメーション、モーショングラフィックスのためのオープンソースの MCP サーバー（Model Context Protocol）です。Claude Desktop、Claude Code、Cursor、VS Code、Codex、Gemini CLI、Windsurf などの MCP クライアントで使えます。作りたいものを言葉で伝えると、アシスタントが描き、お使いのブラウザが MP4、WebM、GIF、画像、印刷用ページ、アニメーション SVG に仕上げます。
@@ -20,7 +20,7 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 - **いろいろな用途に。** 3D の商品動画、ぬりえ、授業用パズル、SNS 投稿、グラフ、招待状、配信画面、アニメーション SVG。
 - **変更もかんたん。** 文字、言語、色の変更を頼むと、元の描画データから動画を作り直します。自分のパソコン上のエディターで直接直すこともできます：`pinepaper-mcp preview film.mp4`。
 
-**始め方は 3 つ：**[お使いの AI アシスタントに追加する](#インストール)、[コマンドライン](#コマンドライン)で使う、または [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)（ブラウザで使えるホスト型サービス）を開く。AI エージェントは[この手順](docs/AGENT_INSTALL.md)で自分で設定できます（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。
+**始め方は 3 つ：**[お使いの AI アシスタントに追加する](#インストール)、[コマンドライン](#コマンドライン)で使う、または [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top)（ブラウザで使えるホスト型サービス）を開く。AI エージェントは[この手順](../AGENT_INSTALL.md)で自分で設定できます（[プレーンテキスト](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)、英語）。
 
 ## ひとつの文から作成
 
@@ -33,7 +33,7 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>Instagram のパン屋</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="Instagram のパン屋"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>Instagram 用の 5 秒の縦型動画：Early Bird Bakery、朝 6 時から焼きたてパン。</i></sub></td>
-<td width="50%" valign="top" align="center"><b>4 歳の子どもの保護者</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 歳の子どもの保護者"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>4 歳の子どものための、やさしい恐竜の印刷用ぬりえ。</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+<td width="50%" valign="top" align="center"><b>4 歳の子どもの保護者</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="4 歳の子どもの保護者"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>4 歳の子どものための、やさしい恐竜の印刷用ぬりえ。</i> · <a href="../examples/dinosaur.pdf">PDF</a></sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>算数の授業</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="算数の授業"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>1/2 と 2/4 が同じ量である理由をピザで見せる、4 年生向けの 6 秒のアニメーション。</i></sub></td>
@@ -41,7 +41,7 @@ PinePaper は、AI 動画、アニメーション、モーショングラフィ�
 </tr>
 </table>
 
-**[ほかの例と、それぞれの元の文を見る（英語） →](docs/EXAMPLES.md)**
+**[ほかの例と、それぞれの元の文を見る（英語） →](../EXAMPLES.md)**
 
 ## 自分で直す
 
@@ -90,7 +90,7 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-ブラウザがない場合は、先に入れてください。Debian では `apt-get install -y chromium`、Ubuntu では `npx -y playwright install --with-deps chromium` です。ほかの方法は[リファレンス](docs/REFERENCE.md#install-options)にあります。
+ブラウザがない場合は、先に入れてください。Debian では `apt-get install -y chromium`、Ubuntu では `npx -y playwright install --with-deps chromium` です。ほかの方法は[リファレンス](../REFERENCE.md#install-options)にあります。
 
 ## コマンドライン
 
@@ -116,7 +116,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 | `pinepaper-mcp check my-video` | 書き出す前に間違いを探します |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | MP4、WebM、GIF、SVG、PNG、PDF を作ります |
 
-スクリプトで読む出力には `--json`、すべてのオプションには `--help` を付けます。残りは[コマンドリファレンス](docs/REFERENCE.md#cli-commands)にあります。
+スクリプトで読む出力には `--json`、すべてのオプションには `--help` を付けます。残りは[コマンドリファレンス](../REFERENCE.md#cli-commands)にあります。
 
 ## 最初の頼み方
 
@@ -188,11 +188,11 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp doctor --
 
 ## 安全性
 
-**接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。実行回数を数えるため、ページのアドレスには PinePaper のバージョンと、開いたアプリの種類が入ります。あなたや作品についての情報は入りません。`PINEPAPER_RUN_COUNT=off` で止められます。[すべての一覧](docs/AGENT_INSTALL.md#which-addresses-it-contacts)。
+**接続先：** パッケージのための npm、ブラウザで動画を作るページのための `pinepaper.studio`、描画がフォントを指定したときの Google Fonts です。ほかは必要ありません。実行回数を数えるため、ページのアドレスには PinePaper のバージョンと、開いたアプリの種類が入ります。あなたや作品についての情報は入りません。`PINEPAPER_RUN_COUNT=off` で止められます。[すべての一覧](../AGENT_INSTALL.md#which-addresses-it-contacts)。
 
-描画は、ネットワークにもファイルにも Studio のページにも触れられない、ブラウザの隔離された部分で動きます。より広い 2 つの機能は、あなたが自分でオンにするまでオフです。アシスタントが書いた別の JavaScript の実行（`PINEPAPER_ALLOW_CODE=1`）と、ディスク上のファイルの読み取り（`PINEPAPER_ALLOW_LOCAL_FILES=1`）です。アシスタントがオンにすることはできません。脆弱性の報告は [SECURITY.md](SECURITY.md) をご覧ください。
+描画は、ネットワークにもファイルにも Studio のページにも触れられない、ブラウザの隔離された部分で動きます。より広い 2 つの機能は、あなたが自分でオンにするまでオフです。アシスタントが書いた別の JavaScript の実行（`PINEPAPER_ALLOW_CODE=1`）と、ディスク上のファイルの読み取り（`PINEPAPER_ALLOW_LOCAL_FILES=1`）です。アシスタントがオンにすることはできません。脆弱性の報告は [SECURITY.md](../../SECURITY.md) をご覧ください。
 
-FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ場合](docs/REFERENCE.md#ffmpeg-is-yours-to-install)。
+FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ場合](../REFERENCE.md#ffmpeg-is-yours-to-install)。
 
 ## うまくいかないとき
 
@@ -203,10 +203,10 @@ FFmpeg は任意で、同梱していません。[自分の FFmpeg が役立つ�
 
 ## もっと知る
 
-- **[リファレンス](docs/REFERENCE.md):** すべてのツール、設定、コマンド（英語）
-- **[変更履歴](CHANGELOG.md):** 各リリースの変更点（英語）
+- **[リファレンス](../REFERENCE.md):** すべてのツール、設定、コマンド（英語）
+- **[変更履歴](../../CHANGELOG.md):** 各リリースの変更点（英語）
 - **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** ブラウザで使える無料のエディタ。手で描いたり、編集できるシーンを開いたりできます。アカウント不要
 - **[ドキュメント](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
-- **[貢献する](CONTRIBUTING.md)**
+- **[貢献する](../../CONTRIBUTING.md)**
 
-MIT ライセンス · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
+MIT ライセンス · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)

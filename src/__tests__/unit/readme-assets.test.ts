@@ -12,8 +12,8 @@
 
 import { keptText, madeAs } from '../../draw/source.js';
 import { describe, it, expect } from 'bun:test';
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const ROOT = join(import.meta.dir, '..', '..', '..');
 const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8')) as {
@@ -21,16 +21,26 @@ const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8')) as {
 };
 
 const READMES = [
-  'README.md', 'README.de.md', 'README.es.md', 'README.fr.md', 'README.hi.md',
-  'README.ja.md', 'README.ko.md', 'README.pt-BR.md', 'README.zh-CN.md',
+  'README.md',
+  'docs/i18n/README.de.md',
+  'docs/i18n/README.es.md',
+  'docs/i18n/README.fr.md',
+  'docs/i18n/README.hi.md',
+  'docs/i18n/README.ja.md',
+  'docs/i18n/README.ko.md',
+  'docs/i18n/README.pt-BR.md',
+  'docs/i18n/README.zh-CN.md',
 ];
 
-/** Local (non-http) image sources referenced by a README. */
+/** Local (non-http) image sources referenced by a README, normalized relative to repo root. */
 function localImages(file: string): string[] {
   const text = readFileSync(join(ROOT, file), 'utf-8');
   const html = [...text.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((m) => m[1]);
   const md = [...text.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => m[1]);
-  return [...html, ...md].filter((s) => !/^https?:/.test(s));
+  const base = dirname(join(ROOT, file));
+  return [...html, ...md]
+    .filter((s) => !/^https?:/.test(s))
+    .map((s) => relative(ROOT, resolve(base, s)).replace(/\\/g, '/'));
 }
 
 /** Would `files` include this path in the published tarball? */
@@ -38,6 +48,11 @@ const isShipped = (p: string) =>
   PKG.files.some((entry) => p === entry || p.startsWith(entry.replace(/\/$/, '') + '/'));
 
 describe('README images', () => {
+  it('README.md is the only README file at repo root (npm glob picks the first README* match)', () => {
+    const rootReadmes = readdirSync(ROOT).filter((f) => /^readme/i.test(f));
+    expect(rootReadmes).toEqual(['README.md']);
+  });
+
   it('every referenced image exists on disk', () => {
     const missing: string[] = [];
     for (const f of READMES) {

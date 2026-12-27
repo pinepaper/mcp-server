@@ -2,15 +2,15 @@
 
 > Pide a tu asistente de IA un vídeo, un dibujo para colorear, un cartel o un logo animado. Se hace en tu propio ordenador, gratis.
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Português (BR)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [हिन्दी](README.hi.md)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pinepaper-lockup-horizontal-white.svg">
-    <img src="assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/pinepaper-lockup-horizontal-white.svg">
+    <img src="../../assets/brand/pinepaper-lockup-horizontal.svg" alt="PinePaper" width="360">
   </picture>
   <br>
-  <img src="assets/hero.svg" alt="PinePaper MCP" width="840">
+  <img src="../../assets/hero.svg" alt="PinePaper MCP" width="840">
 </p>
 
 PinePaper es un servidor MCP (Model Context Protocol) de código abierto para vídeo con IA, animación y motion graphics. Funciona con Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf y otros clientes MCP. Tú describes lo que quieres. Tu asistente lo dibuja y tu propio navegador lo convierte en un MP4, WebM o GIF, una imagen, una página para imprimir o un SVG animado.
@@ -20,7 +20,7 @@ PinePaper es un servidor MCP (Model Context Protocol) de código abierto para v�
 - **Para muchos trabajos.** Vídeos de producto en 3D, dibujos para colorear, pasatiempos para clase, publicaciones para redes, gráficos, invitaciones, pantallas de stream y SVG animados.
 - **Fácil de cambiar.** Pide otras palabras, otro idioma u otros colores, y el vídeo se vuelve a hacer a partir de su propio dibujo. O cámbiala tú en un editor en tu propio ordenador: `pinepaper-mcp preview film.mp4`.
 
-**Tres formas de empezar:** [añádelo a tu asistente de IA](#instalación), úsalo desde la [línea de comandos](#línea-de-comandos) o abre [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), el servicio alojado, en tu navegador. Los agentes de IA pueden configurarlo por sí mismos con [estos pasos](docs/AGENT_INSTALL.md) ([texto plano](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en inglés).
+**Tres formas de empezar:** [añádelo a tu asistente de IA](#instalación), úsalo desde la [línea de comandos](#línea-de-comandos) o abre [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), el servicio alojado, en tu navegador. Los agentes de IA pueden configurarlo por sí mismos con [estos pasos](../AGENT_INSTALL.md) ([texto plano](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md), en inglés).
 
 ## Hecho con una frase
 
@@ -33,7 +33,7 @@ Cada ejemplo se hizo en un portátil a partir de la frase que lleva debajo, sin 
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>Una panadería en Instagram</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/bakery.gif" height="340" alt="Una panadería en Instagram"><br><sub>"Make a 5 second vertical video for Instagram: Early Bird Bakery, fresh bread from 6 am. 1080x1920."<br><i>Un vídeo vertical de 5 segundos para Instagram: Early Bird Bakery, pan recién hecho desde las 6.</i></sub></td>
-<td width="50%" valign="top" align="center"><b>La familia de un niño de 4 años</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="La familia de un niño de 4 años"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>Una página para colorear, lista para imprimir, con un dinosaurio simpático para mi hijo de 4 años.</i> · <a href="docs/examples/dinosaur.pdf">PDF</a></sub></td>
+<td width="50%" valign="top" align="center"><b>La familia de un niño de 4 años</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/dinosaur.png" height="340" alt="La familia de un niño de 4 años"><br><sub>"Make a printable coloring page of a friendly dinosaur for my 4 year old. Letter size, PDF."<br><i>Una página para colorear, lista para imprimir, con un dinosaurio simpático para mi hijo de 4 años.</i> · <a href="../examples/dinosaur.pdf">PDF</a></sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><b>Una clase de matemáticas</b><br><img src="https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/examples/pizza.gif" width="400" alt="Una clase de matemáticas"><br><sub>"Make a 6 second animation for my 4th graders that shows why 1/2 and 2/4 are the same amount, using a pizza. 1280x720."<br><i>Una animación de 6 segundos para mis alumnos de 4.º que muestre con una pizza por qué 1/2 y 2/4 son la misma cantidad.</i></sub></td>
@@ -41,7 +41,7 @@ Cada ejemplo se hizo en un portátil a partir de la frase que lleva debajo, sin 
 </tr>
 </table>
 
-**[Más ejemplos, cada uno con su frase (en inglés) →](docs/EXAMPLES.md)**
+**[Más ejemplos, cada uno con su frase (en inglés) →](../EXAMPLES.md)**
 
 ## Cámbiala tú
 
@@ -90,7 +90,7 @@ claude mcp add pinepaper -- npx -y -p puppeteer-core -p @pinepaper.studio/mcp-se
 }
 ```
 
-¿No hay navegador en el equipo? Instala uno antes: en Debian `apt-get install -y chromium`, en Ubuntu `npx -y playwright install --with-deps chromium`. Hay más formas de instalar en la [referencia](docs/REFERENCE.md#install-options).
+¿No hay navegador en el equipo? Instala uno antes: en Debian `apt-get install -y chromium`, en Ubuntu `npx -y playwright install --with-deps chromium`. Hay más formas de instalar en la [referencia](../REFERENCE.md#install-options).
 
 ## Línea de comandos
 
@@ -116,7 +116,7 @@ O pon `npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server` delante de cual
 | `pinepaper-mcp check my-video` | Busca errores antes de generar |
 | `pinepaper-mcp render my-video -f mp4 -o final.mp4` | Crea el MP4, WebM, GIF, SVG, PNG o PDF |
 
-Añade `--json` para una salida que pueda leer un script y `--help` para ver todas las opciones. El resto está en la [referencia de comandos](docs/REFERENCE.md#cli-commands).
+Añade `--json` para una salida que pueda leer un script y `--help` para ver todas las opciones. El resto está en la [referencia de comandos](../REFERENCE.md#cli-commands).
 
 ## Primeras peticiones
 
@@ -188,11 +188,11 @@ Para hacer vídeos en local necesitas un ordenador, un navegador y un asistente 
 
 ## Seguridad
 
-**A qué se conecta:** npm para el paquete, `pinepaper.studio` para la página que hace el vídeo en tu navegador, y Google Fonts cuando un dibujo nombra una fuente. No hace falta nada más. La dirección de la página indica qué versión de PinePaper y qué tipo de aplicación la abrió, para poder contar los usos; no dice nada de ti ni de lo que haces, y `PINEPAPER_RUN_COUNT=off` lo desactiva. [La lista completa](docs/AGENT_INSTALL.md#which-addresses-it-contacts).
+**A qué se conecta:** npm para el paquete, `pinepaper.studio` para la página que hace el vídeo en tu navegador, y Google Fonts cuando un dibujo nombra una fuente. No hace falta nada más. La dirección de la página indica qué versión de PinePaper y qué tipo de aplicación la abrió, para poder contar los usos; no dice nada de ti ni de lo que haces, y `PINEPAPER_RUN_COUNT=off` lo desactiva. [La lista completa](../AGENT_INSTALL.md#which-addresses-it-contacts).
 
-Los dibujos se ejecutan en una parte aislada del navegador, sin red, sin archivos y sin acceso a la página de Studio. Dos permisos más amplios están desactivados hasta que tú los actives: ejecutar otro JavaScript escrito por el asistente (`PINEPAPER_ALLOW_CODE=1`) y leer archivos de tu disco (`PINEPAPER_ALLOW_LOCAL_FILES=1`). Un asistente no puede activarlos. Para avisar de una vulnerabilidad, sigue [SECURITY.md](SECURITY.md).
+Los dibujos se ejecutan en una parte aislada del navegador, sin red, sin archivos y sin acceso a la página de Studio. Dos permisos más amplios están desactivados hasta que tú los actives: ejecutar otro JavaScript escrito por el asistente (`PINEPAPER_ALLOW_CODE=1`) y leer archivos de tu disco (`PINEPAPER_ALLOW_LOCAL_FILES=1`). Un asistente no puede activarlos. Para avisar de una vulnerabilidad, sigue [SECURITY.md](../../SECURITY.md).
 
-FFmpeg es opcional y no está incluido. [Cuándo te puede interesar el tuyo](docs/REFERENCE.md#ffmpeg-is-yours-to-install).
+FFmpeg es opcional y no está incluido. [Cuándo te puede interesar el tuyo](../REFERENCE.md#ffmpeg-is-yours-to-install).
 
 ## Si algo falla
 
@@ -203,10 +203,10 @@ FFmpeg es opcional y no está incluido. [Cuándo te puede interesar el tuyo](doc
 
 ## Más
 
-- **[Referencia](docs/REFERENCE.md):** todas las herramientas, ajustes y comandos (en inglés)
-- **[Cambios](CHANGELOG.md):** qué cambió en cada versión (en inglés)
+- **[Referencia](../REFERENCE.md):** todas las herramientas, ajustes y comandos (en inglés)
+- **[Cambios](../../CHANGELOG.md):** qué cambió en cada versión (en inglés)
 - **[PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=more):** el editor gratuito en tu navegador, para dibujar a mano o abrir una escena editable. Sin cuenta
 - **[Documentación](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)**
-- **[Contribuir](CONTRIBUTING.md)**
+- **[Contribuir](../../CONTRIBUTING.md)**
 
-Licencia MIT · [LICENSE](LICENSE) · [pinepaper.studio](https://pinepaper.studio)
+Licencia MIT · [LICENSE](../../LICENSE) · [pinepaper.studio](https://pinepaper.studio)
