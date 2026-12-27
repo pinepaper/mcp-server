@@ -137,6 +137,7 @@
     "LICENSE",
     "SECURITY.md",
     "assets",
+    "docs/BRAND_KIT.md",
     "docs/i18n",
     "skills",
     "skills-manifest.json"

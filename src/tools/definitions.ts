@@ -5675,24 +5675,30 @@ ACTIONS:
 - apply: Commit it. A history snapshot is taken FIRST, so one undo puts everything back.
 - set: { kit } — apply it AND make it the ACTIVE brand for the rest of the piece: every shape created afterwards (create_item, batch create, agent_batch_execute) takes colors.primary, and every text colors.text with the heading font from 32 px up (body below), wherever the call names none. Pass noBrand: true in an item's properties to opt it out. Use set at the start of a multi-beat piece so beat 5 matches beat 1. It lives with the studio session: set it again after a reload.
 - get: the active brand (or null).   clear: stop inheriting (what is on the canvas keeps its colours).
-- from_url: { url, screenshots? } — read the product's REAL brand from its own site before animating anything: screenshots down the page, the logo (header image or SVG, else the site icon), and a proposed kit from the colours and fonts the site's CSS computes (buttons and links weigh most). Saved to files; the result lists them. Read in an isolated browser context: the studio is not touched. Review the kit against the screenshots, then plan / apply it. Use the brand you are given, never an invented one.
+- load: { path?, apply? } — read a brand kit file from disk (defaults to pinepaper.kit.md → pinepaper.kit.json → DESIGN.md → design.md), return its tokens + prose rules, and activate it in Studio when connected. Also auto-discovered by pinepaper_draw when a drawing references brand.
+- save: { kit, format?, path?, notes? } — write pinepaper.kit.md (default, YAML frontmatter + motion/brand rules) or pinepaper.kit.json to the export folder so Studio and future sessions share it.
+- from_url: { url, screenshots? } — read the product's REAL brand from its own site before animating anything: screenshots down the page, the logo (header image or SVG, else the site icon), and a proposed kit from the colours and fonts the site's CSS computes (buttons and links weigh most). Saved to files; the result lists them. Read in an isolated browser context: the studio is not touched. Review the kit against the screenshots, then plan / apply / save it. Use the brand you are given, never an invented one.
 
 KIT SHAPE — only name and colors.primary are required:
   { "name": "Acme", "colors": { "primary": "#e11d48", "secondary": "#0ea5e9",
     "accent": "#f59e0b", "background": "#ffffff", "text": "#111111" },
-    "fonts": { "heading": "Inter", "body": "Inter" } }
+    "fonts": { "heading": "Inter", "body": "Inter" }, "motion": "editorial", "radius": 12 }
 Missing roles are filled from what is present (secondary←primary, accent←secondary, background←white,
 text←whatever is readable on the background) and reported as warnings, so a kit with just a primary is
-a valid thing to send.
+a valid thing to send. See docs/BRAND_KIT.md for the pinepaper.kit.md template.
 
 Items are matched to roles by their current styling. Pass selectionOnly to restrict to the selection.
 Both actions return a WCAG contrast audit, so you can see failing pairs before shipping them.`,
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['plan', 'apply', 'from_url', 'set', 'get', 'clear'], description: 'plan (dry run), apply (once), set (apply + every new item inherits it), get, clear, or from_url (read a site into a proposed kit)' },
+        action: { type: 'string', enum: ['plan', 'apply', 'from_url', 'set', 'get', 'clear', 'load', 'save'], description: 'plan (dry run), apply (once), set (apply + every new item inherits it), get, clear, load (read pinepaper.kit.md / .kit.json / DESIGN.md), save (write kit file), or from_url (read a site into a proposed kit)' },
         url: { type: 'string', description: "from_url: the product's site, http(s)." },
         screenshots: { type: 'integer', minimum: 1, maximum: 6, description: 'from_url: screenshots down the page (default 3).' },
+        path: { type: 'string', description: 'load/save: file path (relative to project/export folder).' },
+        format: { type: 'string', enum: ['md', 'json'], description: 'save: md (pinepaper.kit.md, default) or json (pinepaper.kit.json).' },
+        notes: { type: 'string', description: 'save: Markdown motion, pacing, and brand rules written under frontmatter.' },
+        apply: { type: 'boolean', description: 'load: true applies to existing items; default sets active brand for new items.' },
         kit: {
           type: 'object',
           description: 'Brand kit. Requires name and colors.primary; other roles are inferred.',
@@ -5713,6 +5719,9 @@ Both actions return a WCAG contrast audit, so you can see failing pairs before s
               type: 'object',
               properties: { heading: { type: 'string' }, body: { type: 'string' } },
             },
+            logo: { type: 'string' },
+            motion: { type: 'string' },
+            radius: { type: 'number', minimum: 0 },
           },
           required: ['name', 'colors'],
         },

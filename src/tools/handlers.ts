@@ -6,6 +6,7 @@
  * Supports browser execution via Puppeteer.
  */
 
+import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js';
 import { SCENE_MOTION_PROBE_JS, frozenOutputCheck } from './frozen-output.js';
 import { collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
@@ -4332,8 +4333,10 @@ async function handleToolCallInner(
         }
         if (scene.success !== true) return refuse(String(scene.error ?? 'the studio could not be read'), ErrorCodes.EXECUTION_ERROR);
         // A film changed later keeps the brand it was made with: only what is named in change is different.
-        const asksBrand = usesBrand(source), brand = asksBrand ? was.brand ?? brandOf(scene.brand) : null;
-        if (asksBrand && !brand) return refuse('The drawing reads brand, and no brand is set. Set one with pinepaper_brand_kit {action:"set", kit:{name, colors:{primary}}} (pinepaper_set_toolkit {load:["pinepaper_brand_kit"]} lists it), or write the colours in the drawing.');
+        const asksBrand = usesBrand(source);
+        const diskKit = asksBrand && !was.brand && !brandOf(scene.brand) ? findProjectKit() : null;
+        const brand = asksBrand ? was.brand ?? brandOf(scene.brand) ?? (diskKit ? brandOf(diskKit.kit) : null) : null;
+        if (asksBrand && !brand) return refuse('The drawing reads brand, and no brand is set. Add pinepaper.kit.md / pinepaper.kit.json / DESIGN.md in your folder, call pinepaper_brand_kit {action:"set", kit:{name, colors:{primary}}} (or {action:"load"}), or write the colours in the drawing.');
         if (brand) {
           given = await gather(source, resolveImageSource, brand, was.parts);
           if ('error' in given) return refuse(given.error);
@@ -4517,6 +4520,59 @@ async function handleToolCallInner(
       case 'pinepaper_brand_kit': {
         const input = BrandKitInputSchema.parse(args);
         if (input.action === 'from_url') return brandFromUrl(input.url!, input.screenshots ?? 3, options);
+        if (input.action === 'save') {
+          try {
+            const saved = await writeKitFile(input.kit!, {
+              format: input.format,
+              path: input.path,
+              notes: input.notes,
+            });
+            const reply = { success: true, path: saved.path, format: saved.format, kit: input.kit };
+            return { content: [{ type: 'text', text: JSON.stringify(reply, null, 2) }], structuredContent: reply };
+          } catch (e) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, e instanceof Error ? e.message : String(e), {}, { toolName: 'pinepaper_brand_kit' });
+          }
+        }
+        if (input.action === 'load') {
+          let loaded;
+          try {
+            loaded = input.path ? readKitFile(input.path) : findProjectKit();
+          } catch (e) {
+            return errorResult(ErrorCodes.INVALID_PARAMS, e instanceof Error ? e.message : String(e), {}, { toolName: 'pinepaper_brand_kit' });
+          }
+          if (!loaded) {
+            return errorResult(
+              ErrorCodes.INVALID_PARAMS,
+              'No brand kit file found (checked pinepaper.kit.md, pinepaper.kit.json, DESIGN.md, design.md). Create one (see docs/BRAND_KIT.md), pass path, or run from_url then save.',
+              {},
+              { toolName: 'pinepaper_brand_kit' },
+            );
+          }
+          let activeInStudio = false;
+          let studioWarnings: string[] = [];
+          const canRunInStudio = (options.executionMode ?? getExecutionMode()) !== 'code' && options.executeInBrowser;
+          if (canRunInStudio) {
+            const code = codeGenerator.generateBrandKit({
+              action: input.apply ? 'apply' : 'set',
+              kit: loaded.kit,
+              selectionOnly: input.selectionOnly,
+            });
+            const res = await executeOrGenerate(code, 'Brand kit: load', options, 'pinepaper_brand_kit');
+            const parsed = replyResult(res);
+            activeInStudio = !res.isError && parsed.success !== false;
+            if (Array.isArray(parsed.warnings)) studioWarnings = parsed.warnings.map(String);
+          }
+          const reply = {
+            success: true,
+            path: loaded.path,
+            format: loaded.format,
+            kit: loaded.kit,
+            ...(loaded.notes ? { notes: loaded.notes } : {}),
+            warnings: [...loaded.warnings, ...studioWarnings],
+            activeInStudio,
+          };
+          return { content: [{ type: 'text', text: JSON.stringify(reply, null, 2) }], structuredContent: reply };
+        }
         const code = codeGenerator.generateBrandKit(input);
         return executeOrGenerate(code, `Brand kit: ${input.action}`, options, 'pinepaper_brand_kit');
       }

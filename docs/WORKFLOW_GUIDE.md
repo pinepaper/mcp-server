@@ -45,6 +45,10 @@ A film or picture from `pinepaper_draw` can be changed without an assistant: `pi
 
 `pinepaper_draw {"from": "poster.png", "editable": true}` turns a drawn picture or page into a scene: each part is an item with a name, each word is real text, and it is open to animate, connect and restyle like any other. Use it when someone wants to keep working on a picture, or bring it to life. It does not take films.
 
+## Use your brand kit
+
+When working for a company or recurring brand, check for a `pinepaper.kit.md`, `pinepaper.kit.json`, or `DESIGN.md` file with `pinepaper_brand_kit {"action": "load"}` (or scrape the real site via `from_url` and save with `action: "save"`). Drawings that reference `brand` auto-load the file automatically. See [BRAND_KIT.md](BRAND_KIT.md) for the template and precedence order.
+
 ## Two things that catch people out
 
 **An item that never moves.** Setting an item's `animationType` to `keyframe` gives it no keyframes, so it stays still, and stays invisible if it started at opacity 0. Give the keyframes themselves, with `pinepaper_keyframe_animate`, the `keyframe_animate` operation, or `keyframes` when you create the item.

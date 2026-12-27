@@ -198,16 +198,22 @@ export function picturesNamed(source: string): string[] {
 export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string; /** What a person moved, resized, turned, hid or named (split.ts), by part. */ parts?: Record<string, PartChange> }
 
 /** The brand a drawing sees as `brand`: every role is there, filled from the ones the kit names. */
-export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string } }
+export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string }; logo?: string; motion?: string; radius?: number }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export function brandOf(kit: unknown): Brand | null {
   if (!isObj(kit) || !isObj(kit.colors) || typeof kit.colors.primary !== 'string') return null;
   const c = kit.colors, f = isObj(kit.fonts) ? kit.fonts : {};
   const one = (...v: unknown[]) => String(v.find((x) => typeof x === 'string' && x.trim())).slice(0, 80);
+  const logo = typeof kit.logo === 'string' && kit.logo.trim() ? kit.logo.trim().slice(0, 200) : undefined;
+  const motion = typeof kit.motion === 'string' && kit.motion.trim() ? kit.motion.trim().slice(0, 80) : undefined;
+  const radius = typeof kit.radius === 'number' && Number.isFinite(kit.radius) && kit.radius >= 0 ? kit.radius : undefined;
   return {
     name: typeof kit.name === 'string' ? kit.name.slice(0, 80) : '',
     colors: { primary: one(c.primary), secondary: one(c.secondary, c.accent, c.primary), accent: one(c.accent, c.secondary, c.primary), background: one(c.background, '#ffffff'), text: one(c.text, '#111111') },
     fonts: { heading: one(f.heading, f.body, 'Poppins'), body: one(f.body, f.heading, 'Poppins') },
+    ...(logo ? { logo } : {}),
+    ...(motion ? { motion } : {}),
+    ...(radius !== undefined ? { radius } : {}),
   };
 }
 /** Code with its comments taken out, in one pass: a comment that never ends takes the rest with it. */

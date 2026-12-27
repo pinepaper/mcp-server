@@ -23,7 +23,7 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 
 **Three ways to start:** [add it to your AI assistant](#install), use it from the [command line](#command-line), or open [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), the hosted service in your browser. AI agents can set it up themselves with [these steps](docs/AGENT_INSTALL.md) ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)).
 
-[Examples](#made-with-one-sentence) · [Change it by hand](#change-it-by-hand) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+[Examples](#made-with-one-sentence) · [Change it by hand](#change-it-by-hand) · [Brand kit](#use-your-brand-kit) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
 
 ## Made with one sentence
 
@@ -151,6 +151,16 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 - **Make editable** turns a picture or a page into separate items with real text and opens it in [PinePaper Studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=editor), to move, animate and restyle. This is for pictures and pages; a film stays one drawing.
 
 It needs the drawing that is saved beside the file, such as `output.mp4.draw.js`, so keep the two together. [How it works](docs/REFERENCE.md#the-local-editor).
+
+## Use your brand kit
+
+Drop a **`pinepaper.kit.md`** file in your project folder (or `~/Downloads/PinePaper/`) with your company's colors, fonts, logo, motion pacing, and brand rules — every film, poster, PDF, and editable scene honors it automatically:
+
+- **`pinepaper.kit.md`** (recommended): YAML frontmatter tokens + Markdown motion & brand rules (PinePaper's equivalent of `frame.md`).
+- **`pinepaper.kit.json`**: exact JSON shared with PinePaper Studio (`BrandKit.js`).
+- **`DESIGN.md` / `design.md`**: automatic fallback for existing web design specs.
+
+Ask your assistant to read your website and save one (`pinepaper_brand_kit` `from_url` → `save`), or copy the ready-made template in [docs/BRAND_KIT.md](docs/BRAND_KIT.md).
 
 ## Install
 

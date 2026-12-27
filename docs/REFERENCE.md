@@ -685,7 +685,7 @@ All 189 tools, grouped by the tag used for toolkit filtering.
 | `pinepaper_history` | Undo / redo |
 | `pinepaper_compose` | Arrange items into a named collage pattern and film it |
 | `pinepaper_design_medium` | What makes the marks — media with honest fidelity, and needlepainting |
-| `pinepaper_brand_kit` | Apply brand colours / fonts by role, with a contrast audit |
+| `pinepaper_brand_kit` | Apply, load, save, or scrape brand colours, fonts, logo, motion, and rules (`pinepaper.kit.md` / `pinepaper.kit.json` / `DESIGN.md`, [BRAND_KIT.md](BRAND_KIT.md)) with WCAG contrast audit |
 | `pinepaper_ui_kit` | Phone lock screen, notifications, prompt box, toggle, ad and calendar cards, on brand |
 | `pinepaper_component` | Reusable master + instances, with per-instance overrides |
 | `pinepaper_artboard` | Resize the artboard; per-item reflow constraints |

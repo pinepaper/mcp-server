@@ -4318,15 +4318,14 @@ export type TransformInput = z.infer<typeof TransformInputSchema>;
 // `pinepaper_media` / `pinepaper_transform` set the precedent.
 
 export const BrandKitInputSchema = z.object({
-  /** 'plan' reports what WOULD change without touching the scene. 'from_url' reads a site into a proposed kit. */
-  action: z.enum(['plan', 'apply', 'from_url', 'set', 'get', 'clear']),
+  /** 'plan' reports what WOULD change without touching the scene. 'from_url' reads a site into a proposed kit. 'load'/'save' read/write pinepaper.kit.md or pinepaper.kit.json. */
+  action: z.enum(['plan', 'apply', 'from_url', 'set', 'get', 'clear', 'load', 'save']),
   url: z.string().url().optional().describe("from_url: the product's site (http/https). Read in an isolated browser context: the studio is not navigated."),
   screenshots: z.number().int().min(1).max(6).optional().describe('from_url: screenshots taken down the page (default 3).'),
-  // Spelled out rather than a loose record. A first version typed this as
-  // `z.record(z.string(), ...)` described as a "role → colour map", which is NOT the shape
-  // the engine takes — every call was rejected with "name is required;
-  // colors.primary is required". A permissive schema over a strict engine just
-  // moves the failure to runtime and teaches the model the wrong shape.
+  path: z.string().optional().describe('load/save: file path (relative to project/export folder). Default discovery: pinepaper.kit.md, pinepaper.kit.json, DESIGN.md, design.md.'),
+  format: z.enum(['md', 'json']).optional().describe('save: md (pinepaper.kit.md, default) or json (pinepaper.kit.json).'),
+  notes: z.string().max(8000).optional().describe('save: Markdown motion, pacing, and brand rules written under the YAML frontmatter.'),
+  apply: z.boolean().optional().describe('load: true applies to existing canvas items; default sets the active brand for new items and drawings.'),
   kit: z.object({
     name: z.string(),
     colors: z.object({
@@ -4336,16 +4335,17 @@ export const BrandKitInputSchema = z.object({
       background: z.string().optional(),
       text: z.string().optional(),
     }),
-    // Missing roles are FILLED from what is present, not rejected — only
-    // `name` and `colors.primary` are genuinely required.
     fonts: z.object({
       heading: z.string().optional(),
       body: z.string().optional(),
     }).optional(),
+    logo: z.string().optional(),
+    motion: z.string().optional(),
+    radius: z.number().finite().min(0).optional(),
   }).optional(),
   selectionOnly: z.boolean().optional(),
 })
-  .refine((v) => !['plan', 'apply', 'set'].includes(v.action) || !!v.kit, { message: 'plan, apply and set require kit (from_url proposes one)', path: ['kit'] })
+  .refine((v) => !['plan', 'apply', 'set', 'save'].includes(v.action) || !!v.kit, { message: 'plan, apply, set and save require kit (from_url proposes one; load reads from disk)', path: ['kit'] })
   .refine((v) => v.action !== 'from_url' || (!!v.url && /^https?:\/\//i.test(v.url)), { message: 'from_url requires an http(s) url', path: ['url'] });
 export type BrandKitInput = z.infer<typeof BrandKitInputSchema>;
 

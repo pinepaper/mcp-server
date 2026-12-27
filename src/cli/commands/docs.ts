@@ -14,6 +14,7 @@ import { parseCommandArgs, type CliCommand } from '../types.js';
 
 /** The guide an MCP client gets as the server's instructions; the command line had no way to read it. */
 const DRAW_SLUG = 'draw';
+const BRAND_KIT_SLUG = 'brand-kit';
 
 interface DocEntry {
   slug: string;
@@ -89,10 +90,19 @@ function buildCatalog(): DocEntry[] {
       webUrl: kind === 'readme' ? 'https://github.com/pinepaper/mcp-server#readme' : 'https://pinepaper.studio/docs',
     });
   }
+  bySlug.set(BRAND_KIT_SLUG, {
+    slug: BRAND_KIT_SLUG,
+    uri: 'pinepaper://docs/brand-kit',
+    kind: 'guide',
+    title: 'Brand & Design Kits',
+    description: 'Create and share pinepaper.kit.md, pinepaper.kit.json, or DESIGN.md files',
+    webUrl: 'https://github.com/pinepaper/mcp-server/blob/main/docs/BRAND_KIT.md',
+  });
   return [...bySlug.values()];
 }
 
 function readTopicContent(entry: DocEntry): string {
+  if (entry.slug === BRAND_KIT_SLUG) return readFileSync(join(PACKAGE_ROOT, 'docs', 'BRAND_KIT.md'), 'utf-8');
   if (entry.slug === DRAW_SLUG) {
     return `${drawInstructions()}\n\nFrom a terminal, step 2 is:\n  pinepaper-mcp call pinepaper_draw '{"width":1280,"height":720,"duration":5,"output":"output.mp4"}'\n`;
   }
