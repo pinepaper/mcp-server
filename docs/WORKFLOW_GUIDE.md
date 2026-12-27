@@ -10,6 +10,7 @@ What to use, and in what order. It is written for AI assistants, and for people 
 | Something to keep changing, or an animated SVG | `pinepaper_agent_batch_execute`: one call makes separate, named items |
 | Their own logo or artwork in the piece | `pinepaper_import_svg` or `pinepaper_import_image` |
 | A flowchart, a map or a chart from data | the tool for it: `pinepaper_import_mermaid`, `pinepaper_map`, `pinepaper_create_chart` |
+| Consistent company branding across pieces | `pinepaper.kit.md` (or `pinepaper_brand_kit`): colors, fonts, logo, motion, rules |
 
 ## Draw it yourself
 
@@ -47,7 +48,9 @@ A film or picture from `pinepaper_draw` can be changed without an assistant: `pi
 
 ## Use your brand kit
 
-When working for a company or recurring brand, check for a `pinepaper.kit.md`, `pinepaper.kit.json`, or `DESIGN.md` file with `pinepaper_brand_kit {"action": "load"}` (or scrape the real site via `from_url` and save with `action: "save"`). Drawings that reference `brand` auto-load the file automatically. See [BRAND_KIT.md](BRAND_KIT.md) for the template and precedence order.
+1. **Create or load:** Check for `pinepaper.kit.md`, `pinepaper.kit.json`, or `DESIGN.md` with `pinepaper_brand_kit {"action": "load"}` — or read the real site with `action: "from_url"` and save with `action: "save"` (`format: "md"`).
+2. **Drawn films (`pinepaper_draw`):** Reference `brand.name`, `brand.colors.*`, `brand.fonts.*`, `brand.motion`, and `brand.radius`. If no session brand is active, `pinepaper_draw` auto-loads the project kit file automatically. Use any of the 27 curated fonts and `italic: true` in `say()` for true optical italic serifs.
+3. **Editable Studio scenes:** Call `pinepaper_brand_kit {"action": "plan", "kit": ...}` first for a dry-run WCAG contrast audit, then `action: "load", "apply": true` (undoable). See [BRAND_KIT.md](BRAND_KIT.md) for templates and precedence order.
 
 ## Two things that catch people out
 

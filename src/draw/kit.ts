@@ -72,8 +72,8 @@ const say = (text, x, y, size, color, o = {}) => {
   if (k <= 0 || a <= 0) return 0;
   cx.save();
   cx.translate(x, y); cx.rotate(o.rot || 0);
-  const size0 = size, lines = String(text).split('\n'), face = o.font || 'Poppins', weight = o.weight || '';
-  const set = (s) => { cx.font = (weight + ' ' + s + 'px "' + face + '"').trim(); cx.letterSpacing = (o.space || 0) * s / size0 + 'px'; };
+  const size0 = size, lines = String(text).split('\n'), face = o.font || 'Poppins', weight = o.weight || '', style = o.italic ? 'italic' : (o.style || '');
+  const set = (s) => { cx.font = ((style ? style + ' ' : '') + weight + ' ' + s + 'px "' + face + '"').trim(); cx.letterSpacing = (o.space || 0) * s / size0 + 'px'; };
   set(size);
   let wide = Math.max(...lines.map((l) => cx.measureText(l).width));
   const align = o.align || 'center', room = (align === 'center' ? Math.min(x, frame.width - x) * 2 : align === 'left' ? frame.width - x : x) - frame.width * .08;

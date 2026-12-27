@@ -2,7 +2,6 @@
 import { relative, isAbsolute } from 'node:path';
 import { realpathSync } from '../utils/fs.js';
 import { getExportDir } from '../utils/export-dir.js';
-import { DRAW_FONTS } from './fonts.js';
 import { capabilityAllowed } from '../utils/capabilities.js';
 
 export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as const;
@@ -56,11 +55,11 @@ Given, do not define (pts = [[x,y],..]; soft = curve through the points):
  ik(from,to,len1,len2,dir=±1)=[x,y] of knee or elbow
  line(pts,w,color,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
  glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..draw round 0,0..})
- say(text,x,y,size,color,{font,weight,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit
+ say(text,x,y,size,color,{font,weight,italic,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit
 3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; march solids, one sample a pixel). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
  Words ON a solid: const label = art(w, h, (ctx) => {..any 2D..}) at top level, fx(t, {label}), uniform sampler2D label (0,0 = bottom left; .a = where it is painted), looked up in the solid's own coordinates.
  A product: its brand across two thirds of its front, facing the camera for the last 1.5 s; 75% of the frame's height. Few colours; near black or white backdrop, a soft pool of light, the floor fading into it. Big soft boxes slide over it, reflected; thin bright rims. Every edge bevelled. A shoe or tool: its true side outline, then its width along the length, rounded at the ends. Glass: colourless, thick walls, a heavy base, bright edge lines; inside, a liquid of one natural colour, glowing in the middle, deep at the sides, its top flat below the shoulder. Metal: bright-to-dark bands, on flat faces too. A filmic curve.
 Picture, coloring sheet: output .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins. Coloring sheet: black outlines 5 px (3 px for older children) round closed white areas big enough to color, only pupils black; one large friendly subject, a few things clear of it, the title in outline letters.
-Fonts: ${Object.keys(DRAW_FONTS).join(', ')}; any installed.
+Fonts (italic:true): Instrument Serif, Bodoni Moda, Playfair Display, Fraunces, Shrikhand, Syne, Barlow, Space Grotesk, Archivo Black, Bebas Neue, JetBrains Mono, Inter (+15 more).
 Draw it properly: a real subject with its parts and character, a setting in layers at different speeds, joints bending from hip and shoulder, things that follow through and settle. An animal: neck, back and belly one smooth outline, thick thighs, thin shins, hind legs bent at the hock. One idea with a wink; the picture changes as it goes; the name lands big and holds 1.5 s. Words clear of the subject, each other and all that moves, all film; 5% in from the edge. Hands clear of the face. A number counts with its bar. Detailed brief: do exactly that.`;
 }

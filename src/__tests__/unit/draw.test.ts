@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { filmsKept, formatOf, gather, paintScale, readDrawing, newerVersion, refreshWorkingCopy } from '../../draw/draw.js';
 import { jpegSize, pdfOfPicture } from '../../draw/page.js';
 import { changeDrawing, changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
-import { DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
+import { DRAW_FONT_ITALICS, DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../../index.js';
@@ -242,6 +242,21 @@ describe('the fonts a drawing is given', () => {
   });
   it('lists each family with real weights', () => {
     for (const w of Object.values(DRAW_FONTS)) expect(w.every((n) => n % 100 === 0)).toBe(true);
+    for (const [fam, w] of Object.entries(DRAW_FONT_ITALICS)) {
+      expect(DRAW_FONTS[fam]).toBeDefined();
+      expect(w.every((n) => n % 100 === 0)).toBe(true);
+    }
+  });
+  it('fetches true italic faces only when a drawing mentions italic', async () => {
+    const plain = await fontsFor('ctx.font = "72px Fraunces"');
+    expect(plain.every((f) => f.style !== 'italic')).toBe(true);
+    expect(asked.some((u) => u.includes('-italic.woff') || u.includes('ital,wght@1,'))).toBe(false);
+    const withItalic = await fontsFor('say("hello", 10, 10, 60, "#111", { font: "Instrument Serif", italic: true })');
+    expect(withItalic.some((f) => f.family === 'Instrument Serif' && f.style === 'italic')).toBe(true);
+    expect(asked.some((u) => u.includes('instrument-serif-latin-400-italic.woff'))).toBe(true);
+  });
+  it('supports italic styling in the drawing say helper', () => {
+    expect(KIT_SOURCE).toContain("o.italic ? 'italic' : (o.style || '')");
   });
 });
 

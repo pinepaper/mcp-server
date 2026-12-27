@@ -47,7 +47,8 @@ The reply is `"success":true` with the path of the film. A sheet of frames is sa
 Write a new `scene.js` in that folder and run the same `call pinepaper_draw` line. That one tool covers films, pictures, coloring sheets and pages to print.
 
 - `scene.js` has constants at the top, then `function draw(ctx, t, {width, height, duration})`, which paints the whole frame at `t` seconds. `ctx` is Canvas 2D. No network and no files inside.
-- Ready-made helpers: `clamp`, `lerp`, `prog(t, from, to)`, `smooth`, `out`, `back`, `line`, `poly`, `disc`, `oval`, `box` (rounded), `glow`, `grad`, `at`, and `say(text, x, y, size, color, {font, drop, glow, align})`.
+- Ready-made helpers: `clamp`, `lerp`, `prog(t, from, to)`, `smooth`, `out`, `back`, `line`, `poly`, `disc`, `oval`, `box` (rounded), `glow`, `grad`, `at`, and `say(text, x, y, size, color, {font, italic, drop, glow, align})`.
+- **Brand kits:** If `pinepaper.kit.md`, `pinepaper.kit.json`, or `DESIGN.md` sits in the folder, `pinepaper_draw` auto-loads it as `brand` (colors, fonts, logo, motion, radius). 27 curated fonts are bundled with true italic serif faces (`italic: true`). Run `pinepaper-mcp docs brand-kit` for the template.
 - `output` can end in `.mp4`, `.webm` or `.gif`. Version 1.7.9 and later also make `.png`, `.jpg` and `.pdf`.
 - From version 1.7.9, `pinepaper-mcp docs draw` prints the full guide. [Finished drawings to learn from](examples) are in this repository.
 
