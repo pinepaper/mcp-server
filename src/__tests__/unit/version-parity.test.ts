@@ -50,10 +50,13 @@ describe('SERVER_VERSION — single source of truth', () => {
       const parsed = JSON.parse(readFileSync(join(REPO_ROOT, rel), 'utf-8')) as {
         version: string;
         packages?: Array<{ version?: string }>;
+        remotes?: Array<{ type?: string; url?: string }>;
       };
       expect(parsed.version).toBe(SERVER_VERSION);
       if (rel === 'server.json') {
         expect(parsed.packages?.[0]?.version).toBe(SERVER_VERSION);
+        // The hosted server is listed at the address where sign-in works, not the keys-only one.
+        expect(parsed.remotes).toEqual([{ type: 'streamable-http', url: 'https://cloud.pinepaper.studio/mcp/v1' }]);
       }
     }
   });

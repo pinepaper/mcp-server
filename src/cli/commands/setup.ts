@@ -178,13 +178,13 @@ function specFor(
       return {
         target,
         title: 'PinePaper Cloud (Hosted Remote MCP — OAuth 2.1)',
-        location: 'https://cloud.pinepaper.studio/mcp (no local Chrome or FFmpeg required)',
+        location: 'https://cloud.pinepaper.studio/mcp/v1 (no local Chrome or FFmpeg required)',
         snippet: [
           '# 1. Hosted Remote MCP (OAuth 2.1 — sign in via browser, no local Chrome/FFmpeg):',
-          'claude mcp add --transport http pinepaper-cloud https://cloud.pinepaper.studio/mcp',
+          'claude mcp add --transport http pinepaper-cloud https://cloud.pinepaper.studio/mcp/v1',
           '',
           '# Or in mcp.json / claude_desktop_config.json:',
-          JSON.stringify({ mcpServers: { 'pinepaper-cloud': { url: 'https://cloud.pinepaper.studio/mcp' } } }, null, 2),
+          JSON.stringify({ mcpServers: { 'pinepaper-cloud': { url: 'https://cloud.pinepaper.studio/mcp/v1' } } }, null, 2),
           '',
           '# 2. Optional: keep local Studio free & add Cloud AI media (pinepaper_generate) via env:',
           '#    export PINEPAPER_API_KEY="pp_sa_..."   # render:create scope',
@@ -192,7 +192,7 @@ function specFor(
         notes: [
           'Local @pinepaper.studio/mcp-server tools (canvas, animation, SVG/PNG/MP4 export) are free and need no account.',
           'Hosted Cloud MCP uses OAuth 2.1 + PKCE (or human-claimed agent keys with a default $20 spend cap): https://cloud.pinepaper.studio/auth.md',
-          'Service-account keys (pp_sa_...): https://cloud.pinepaper.studio/account#service-accounts',
+          'Service-account keys (pp_sa_...) connect at https://cloud.pinepaper.studio/mcp instead: https://cloud.pinepaper.studio/account#service-accounts',
           'Transparent pay-as-you-go pricing & daily spend caps: https://cloud.pinepaper.studio/pricing',
           'Closed beta access / waitlist: https://cloud.pinepaper.studio/waitlist',
         ],

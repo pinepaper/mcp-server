@@ -245,11 +245,15 @@ describe('Phase 1 CLI commands', () => {
     expect(cc.snippet).toContain('pinepaper/pinepaper-claude-marketplace');
 
     const cloudSpec = JSON.parse((await captureCli(['setup', 'cloud', '--json'])).stdout);
-    expect(cloudSpec.snippet).toContain('https://cloud.pinepaper.studio/mcp');
+    // Browser sign-in (OAuth) works at /mcp/v1 only; /mcp takes service-account keys only.
+    const cloudUrls = (cloudSpec.snippet as string).match(/https:\/\/cloud\.pinepaper\.studio\/mcp[\w/]*/g);
+    expect(cloudUrls).toEqual(['https://cloud.pinepaper.studio/mcp/v1', 'https://cloud.pinepaper.studio/mcp/v1']);
+    expect(cloudSpec.location).toStartWith('https://cloud.pinepaper.studio/mcp/v1 ');
     const notes = (cloudSpec.notes as string[]).join('\n');
     expect(notes).toContain('/auth.md');
     expect(notes).toContain('/pricing');
     expect(notes).toContain('/account#service-accounts');
+    expect(notes).toMatch(/Service-account keys .* connect at https:\/\/cloud\.pinepaper\.studio\/mcp instead/);
 
     const hostedAlias = JSON.parse((await captureCli(['setup', 'hosted', '--json'])).stdout);
     expect(hostedAlias.target).toBe('cloud');
