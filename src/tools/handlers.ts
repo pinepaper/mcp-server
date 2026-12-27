@@ -8,6 +8,7 @@
 
 import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js';
 import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenOutputCheck } from './frozen-output.js';
+import { validateImageBytes, validateImageDataUrl } from './image-integrity.js';
 import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
 import { findBadItemRefs } from '../cli/batch-refs.js';
@@ -462,6 +463,8 @@ export async function fetchImageAsDataUrl(url: string): Promise<{ src: string } 
   if (buf.length > MAX_REMOTE_IMAGE_BYTES) {
     return { error: `${url} is ${(buf.length / 1024 / 1024).toFixed(1)} MB, above the ${MAX_REMOTE_IMAGE_BYTES / 1024 / 1024} MB import cap.` };
   }
+  const imgProblem = validateImageBytes(buf);
+  if (imgProblem) return { error: `${url}: ${imgProblem}` };
   return { src: `data:${type};base64,${buf.toString('base64')}` };
 }
 
@@ -555,7 +558,11 @@ async function inlineSvgImages(svg: string, notDrawn?: string[]): Promise<{ svg:
 
 export async function resolveImageSource(input: string): Promise<{ src: string } | { error: string }> {
   const raw = input.trim();
-  if (/^data:/i.test(raw)) return { src: raw };
+  if (/^data:/i.test(raw)) {
+    const imgProblem = validateImageDataUrl(raw);
+    if (imgProblem) return { error: imgProblem };
+    return { src: raw };
+  }
   if (/^https?:/i.test(raw)) return fetchImageAsDataUrl(raw);
 
   const asked = raw.startsWith('file://') ? fileURLToPath(raw) : raw;
@@ -581,6 +588,8 @@ export async function resolveImageSource(input: string): Promise<{ src: string }
     const why = e instanceof Error ? e.message : 'unknown error';
     return { error: `could not read "${path}": ${why}. Paths are resolved from the server's working directory, so pass an absolute path if in doubt.` };
   }
+  const imgProblem = validateImageBytes(bytes);
+  if (imgProblem) return { error: `"${path}": ${imgProblem}` };
   return { src: `data:${IMAGE_MIME[ext] ?? 'application/octet-stream'};base64,${bytes.toString('base64')}` };
 }
 
@@ -1446,6 +1455,8 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
       ? { fidelity: cleanResult.fidelity }
       : {}),
     ...(Array.isArray(lintWarnings) && lintWarnings.length ? { lintWarnings } : {}),
+    ...(cleanResult.conflict !== undefined ? { conflict: cleanResult.conflict } : {}),
+    ...(typeof cleanResult.framesFloorNote === 'string' ? { framesFloorNote: cleanResult.framesFloorNote } : {}),
     ...(typeof cleanResult.actionRequired === 'string' && cleanResult.actionRequired ? { actionRequired: cleanResult.actionRequired } : {}),
   };
   return JSON.stringify(summary);
@@ -3203,8 +3214,55 @@ const IGNORED_ARGUMENT_HINTS: Readonly<Record<string, Readonly<Record<string, st
     filename: 'The file name is outputPath (for example outputPath: "logo.svg"), relative to the export folder.',
     loop: 'There is no loop switch on export: a loop is seamless when the animation is keyed to the SAME state at t = 0 and at t = duration (the export stops one frame before duration, so no frame is doubled at the wrap). GIF exports already loop forever.',
     seamless: 'A seamless loop is keyed, not a switch: key the animation to the SAME state at t = 0 and at t = duration and export exactly that duration (the export stops one frame before duration, so nothing is doubled at the wrap). A GIF\'s play count is the loop parameter.',
+    duraton: 'Did you mean duration? Without duration, export falls back to the 5 s default.',
+    scal: 'Did you mean scale? Without scale, export renders at scale 1.0 (full resolution, up to 4x pixels).',
+    formate: 'Did you mean format? Without format, export falls back to auto (platform/scene default).',
+    framerate: 'Did you mean fps? Without fps, export uses the quality tier default frame rate (draft 15, standard 30, high 60).',
+    bitrat: 'Did you mean bitrate? Without bitrate, export uses the quality tier default bitrate ceiling.',
+    fram: 'Did you mean frames? Without frames, export uses duration (default 5 s).',
   },
 };
+
+const EXPORT_FALLBACK_CONSEQUENCES: Readonly<Record<string, string>> = {
+  duration: 'Without duration, export falls back to the 5 s default.',
+  scale: 'Without scale, export renders at scale 1.0 (full resolution, up to 4x pixels).',
+  format: 'Without format, export falls back to auto (platform/scene default).',
+  fps: 'Without fps, export uses the quality tier default frame rate (draft 15, standard 30, high 60).',
+  bitrate: 'Without bitrate, export uses the quality tier default bitrate ceiling.',
+  frames: 'Without frames, export uses duration (default 5 s).',
+  startTime: 'Without startTime, export starts at t = 0.',
+  quality: 'Without quality, export defaults to "standard" (30 fps).',
+  platform: 'Without platform, export defaults to "auto".',
+  outputPath: 'Without outputPath, the file uses an auto-timestamped name.',
+};
+
+function editDistance(a: string, b: string): number {
+  const m = a.length, n = b.length;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0]!;
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j]!;
+      dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[n]!;
+}
+
+function exportTypoHint(key: string): string | undefined {
+  const direct = IGNORED_ARGUMENT_HINTS.pinepaper_agent_export?.[key];
+  if (direct) return direct;
+  const low = key.toLowerCase();
+  let best: { target: string; dist: number } | null = null;
+  for (const target of Object.keys(EXPORT_FALLBACK_CONSEQUENCES)) {
+    const dist = editDistance(low, target.toLowerCase());
+    if (dist > 0 && dist <= 2 && (!best || dist < best.dist)) best = { target, dist };
+  }
+  if (!best) return undefined;
+  return `Did you mean ${best.target}? ${EXPORT_FALLBACK_CONSEQUENCES[best.target]}`;
+}
 
 let PUBLISHED_ARGUMENTS: Map<string, Set<string> | null> | null = null;
 /** Each tool's published top-level keys; null when its schema allows any key. */
@@ -3234,7 +3292,7 @@ export function ignoredArgumentKeys(toolName: string, args: Record<string, unkno
 export function ignoredArgumentsNote(toolName: string, args: Record<string, unknown>, published?: Set<string> | null): string | null {
   const ignored = ignoredArgumentKeys(toolName, args, published);
   if (ignored.length === 0) return null;
-  const hints = ignored.map((k) => IGNORED_ARGUMENT_HINTS[toolName]?.[k]).filter(Boolean);
+  const hints = ignored.map((k) => toolName === 'pinepaper_agent_export' ? exportTypoHint(k) : IGNORED_ARGUMENT_HINTS[toolName]?.[k]).filter(Boolean);
   return `IGNORED ARGUMENTS: ${ignored.join(', ')} ${ignored.length > 1 ? 'are' : 'is'} not a parameter of ${toolName}, so ${ignored.length > 1 ? 'they had' : 'it had'} no effect.`
     + (hints.length ? ` ${[...new Set(hints)].join(' ')}` : '');
 }
@@ -6698,6 +6756,12 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                     kept.push(e);
                     continue;
                   }
+                  const isCanvasOrBgEcho = resObj.backgroundColor !== undefined
+                    || (resObj.width !== undefined && resObj.height !== undefined && resObj.itemId === undefined);
+                  if (isCanvasOrBgEcho) {
+                    kept.push(e);
+                    continue;
+                  }
                   const hasAdvisoryOnlyWarnings =
                     Array.isArray(resObj.warnings) && resObj.warnings.length > 0
                     && resObj.warnings.every((w) => !!w && typeof w === 'object' && (w as { code?: unknown }).code === 'keyframe_first_easing_unused');
@@ -7952,13 +8016,21 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
               ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
               : undefined;
+            const effFps = input.fps ?? (input.quality === 'draft' ? 15 : input.quality === 'high' ? 60 : 30);
+            const framesFloorNote = input.frames !== undefined && ['mp4', 'webm', 'gif', 'apng'].includes(format) && input.frames / effFps < 0.5
+              ? `frames (${input.frames} at ${effFps} fps = ${(input.frames / effFps).toFixed(3)} s) exported below the 0.5 s duration floor; the floor applies only when duration governs.`
+              : undefined;
+            if (framesFloorNote) {
+              const fid = (exportResult.fidelity = exportResult.fidelity || { warnings: [] });
+              fid.warnings = [...(Array.isArray(fid.warnings) ? fid.warnings : []), { code: 'frames_below_duration_floor', message: framesFloorNote }];
+            }
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
-            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}), ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}), ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
+            const cleanResult = { ...exportResult, data: undefined, filePath, fileSize: deliveredSize, chunks, file: receipt, ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}), ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}), ...(framesFloorNote ? { framesFloorNote } : {}), ...audioDeliveryFields(delivery), ...studioEncoderFields(studioEnc), ...bitrateCapFields(cap), ...(fallback10BitNote ? { warning: fallback10BitNote } : {}) };
             return finalize(withEngineReport({
               structuredContent: boundedStructured(compactExportStructured(cleanResult)),
               content: [{
                 type: 'text' as const,
-                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
+                text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(deliveredSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\nPaged out of the studio's export store in ${chunks} chunk${chunks === 1 ? '' : 's'}\n${typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : ''}${durFramesConflict ? `CONFLICT: ${durFramesConflict}\n` : ''}${framesFloorNote ? `NOTE: ${framesFloorNote}\n` : ''}${audioDeliveryLine(delivery)}${studioEncoderLine(studioEnc)}${bitrateCapLine(cap)}${receiptErrorLine(receipt)}${'receiptError' in receipt ? '' : probeLines(receipt)}${gifLines(receipt, input.duration, (exportResult as { video?: { frames?: unknown } }).video?.frames)}${lintLines(exportResult)}\nResult: ${env('PINEPAPER_VERBOSE') === '1' ? JSON.stringify(cleanResult, null, 2) : compactExportTextSummary(cleanResult)}`,
               }, exportFileLink(filePath, deliveredSize)],
             }, exportBrowserResult.report));
           } catch (streamError) {
@@ -8082,6 +8154,14 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const durFramesConflict = args && typeof args === 'object' && 'frames' in args && (args as Record<string, unknown>).frames !== undefined && 'duration' in args && (args as Record<string, unknown>).duration !== undefined
               ? `both frames (${(args as Record<string, unknown>).frames}) and duration (${(args as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
               : undefined;
+            const effFps = input.fps ?? (input.quality === 'draft' ? 15 : input.quality === 'high' ? 60 : 30);
+            const framesFloorNote = input.frames !== undefined && ['mp4', 'webm', 'gif', 'apng'].includes(format) && input.frames / effFps < 0.5
+              ? `frames (${input.frames} at ${effFps} fps = ${(input.frames / effFps).toFixed(3)} s) exported below the 0.5 s duration floor; the floor applies only when duration governs.`
+              : undefined;
+            if (framesFloorNote) {
+              const fid = (exportResult.fidelity = exportResult.fidelity || { warnings: [] });
+              fid.warnings = [...(Array.isArray(fid.warnings) ? fid.warnings : []), { code: 'frames_below_duration_floor', message: framesFloorNote }];
+            }
             if (env('PINEPAPER_VERBOSE') !== '1') compactExportLint(exportResult);
             const cleanResult = {
               ...exportResult,
@@ -8091,6 +8171,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               file: receipt,
               ...(recoveredFromBlankExport ? { recoveredFromBlankExport: true } : {}),
               ...(durFramesConflict ? { conflict: { code: 'duration_frames_conflict', winner: 'frames', overridden: 'duration', message: durFramesConflict } } : {}),
+              ...(framesFloorNote ? { framesFloorNote } : {}),
               ...(exportOccNotice ? { actionRequired: exportOccNotice } : {}),
               ...audioDeliveryFields(delivery),
               ...studioEncoderFields(studioEnc),
@@ -8106,6 +8187,8 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 type: 'text' as const,
                 text: `Export saved to file:\n\nFile: ${filePath}\nFormat: ${format}\nSize: ${(fileSize / 1024).toFixed(1)} KB\nPlatform: ${input.platform}\n`
                   + (dropNote ? `DROPPED: ${dropNote}\n` : '') + audioDeliveryLine(delivery) + studioEncoderLine(studioEnc) + bitrateCapLine(cap)
+                  + (durFramesConflict ? `CONFLICT: ${durFramesConflict}\n` : '')
+                  + (framesFloorNote ? `NOTE: ${framesFloorNote}\n` : '')
                   // The studio's own warning on a saved file (a GIF over its maxBytes budget) goes in the words,
                   // not only inside the Result JSON below.
                   + (typeof (exportResult as { warning?: unknown }).warning === 'string' ? `WARNING: ${(exportResult as { warning: string }).warning}\n` : '')

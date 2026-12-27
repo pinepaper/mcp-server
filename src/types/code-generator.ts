@@ -1892,9 +1892,16 @@ if (item && item.data) {
   // item.scale() is relative, so a later modify_item {scaleX} would multiply on
   // top of it). `scale` sets both axes; scaleX / scaleY override it.
   const createScale: { scaleX?: number; scaleY?: number } = {};
-  const num = (v: unknown) => (typeof v === 'number' || typeof v === 'string') && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : undefined;
-  const uniform = num(properties.scale);
-  if (uniform !== undefined) { createScale.scaleX = uniform; createScale.scaleY = uniform; }
+  const num = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) && Number(v) !== 0 ? Number(v) : undefined;
+  const rawScale = properties.scale;
+  if (rawScale && typeof rawScale === 'object' && !Array.isArray(rawScale)) {
+    const so = rawScale as Record<string, unknown>;
+    if (num(so.x) !== undefined) createScale.scaleX = num(so.x);
+    if (num(so.y) !== undefined) createScale.scaleY = num(so.y);
+  } else {
+    const uniform = num(rawScale);
+    if (uniform !== undefined) { createScale.scaleX = uniform; createScale.scaleY = uniform; }
+  }
   if (num(properties.scaleX) !== undefined) createScale.scaleX = num(properties.scaleX);
   if (num(properties.scaleY) !== undefined) createScale.scaleY = num(properties.scaleY);
   const hasCreateScale = Object.keys(createScale).length > 0;
@@ -1920,10 +1927,14 @@ if (item && item.data) {
   // read them, so they are applied to the item's shadowOffset right after create, merged with a shadowOffset pair if one is also given.
   const finiteOf = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : undefined;
   const createShadowX = finiteOf(properties.shadowOffsetX), createShadowY = finiteOf(properties.shadowOffsetY);
-  const ignored = Object.keys(properties).filter((k) => !(k === 'shadowOffsetX' && createShadowX !== undefined) && !(k === 'shadowOffsetY' && createShadowY !== undefined)).filter((k) => !(k === 'visible' && createVisible !== undefined)).filter((k) => !(hasCreateScale && SCALE_KEYS.includes(k) && num(properties[k]) !== undefined)).filter((k) => !(hasCreateTrim && TRIM_KEYS.includes(k) && trimNum(properties[k]) !== undefined)).filter((k) => itemType === 'text'
-    ? (!CREATE_KNOWN_KEYS.has(k) && !textOnly(k) && !(DIRECTION_KEYS as readonly string[]).includes(k))
-      || (k === 'letterSpacing' && letterSpacingCss(properties[k]) === undefined)
-    : !CREATE_KNOWN_KEYS.has(k) || textOnly(k))
+  const angleShapeTypes = new Set(['arc', 'wedge', 'pie']);
+  const ignored = Object.keys(properties).filter((k) => !(k === 'shadowOffsetX' && createShadowX !== undefined) && !(k === 'shadowOffsetY' && createShadowY !== undefined)).filter((k) => !(k === 'visible' && createVisible !== undefined)).filter((k) => !(hasCreateScale && SCALE_KEYS.includes(k) && (num(properties[k]) !== undefined || (k === 'scale' && properties.scale && typeof properties.scale === 'object' && !Array.isArray(properties.scale))))).filter((k) => !(hasCreateTrim && TRIM_KEYS.includes(k) && trimNum(properties[k]) !== undefined)).filter((k) => {
+    if (k === 'angle' && !angleShapeTypes.has(itemType)) return true;
+    return itemType === 'text'
+      ? (!CREATE_KNOWN_KEYS.has(k) && !textOnly(k) && !(DIRECTION_KEYS as readonly string[]).includes(k))
+        || (k === 'letterSpacing' && letterSpacingCss(properties[k]) === undefined)
+      : !CREATE_KNOWN_KEYS.has(k) || textOnly(k);
+  })
     .filter((k) => !(textWrap && (textWrap.consumed.includes(k) || textWrap.ignoredHints[k])));
   // Wrap keys on text that could not be applied: reported with the spelling that works.
   const wrapIgnored = textWrap ? Object.keys(textWrap.ignoredHints) : [];
@@ -2117,7 +2128,26 @@ if (item && item.data && typeof app.modifyItem === 'function') {
   const warnings: string[] = [];
   if (ignored.length > 0) {
     warnings.push(`${ignored.join(', ')} ${ignored.length > 1 ? 'are' : 'is'} not read when creating an item, so ${ignored.length > 1 ? 'they had' : 'it had'} no effect. `
+      + (ignored.includes('angle') ? 'Did you mean rotation (not angle)? ' : '')
       + 'Check the spelling against this item type\'s documented properties.');
+  }
+  if (itemType === 'circle') {
+    const cr = properties.radius, cw = properties.width, ch = properties.height;
+    const hasR = cr !== undefined, hasW = cw !== undefined, hasH = ch !== undefined;
+    if (hasR && hasW && hasH) {
+      warnings.push(`circle received both radius (${JSON.stringify(cr)}) and width/height (${JSON.stringify(cw)}x${JSON.stringify(ch)}); diameter min(width, height) wins over radius.`);
+    } else if (hasR && (hasW !== hasH)) {
+      const lone = hasW ? 'width' : 'height';
+      warnings.push(`circle received both radius (${JSON.stringify(cr)}) and a lone ${lone}; the lone ${lone} is ignored and radius wins.`);
+    } else if (hasW && hasH && cw !== ch) {
+      warnings.push(`circle received unequal width (${JSON.stringify(cw)}) and height (${JSON.stringify(ch)}); collapsed to diameter ${Math.min(Number(cw), Number(ch))}. Use itemType "ellipse" for unequal axes.`);
+    } else if ((hasW !== hasH) && !hasR) {
+      const lone = hasW ? 'width' : 'height';
+      warnings.push(`circle received a lone ${lone} (${JSON.stringify(hasW ? cw : ch)}) without ${hasW ? 'height' : 'width'} or radius; it is ignored and default radius (40) is drawn.`);
+    }
+  }
+  if (itemType === 'text' && typeof properties.content === 'string') {
+    warnings.push(...textControlWarnings(properties.content, wrapWidth !== undefined || !!textFit));
   }
   for (const k of wrapIgnored) warnings.push(`${k} had no effect: ${textWrap!.ignoredHints[k]}.`);
   const noLoop = unknownLoops([properties.animationType], { itemType });
@@ -2979,6 +3009,32 @@ function authoringFrameJs(name: string): string {
 }
 
 const TEXT_STYLE_KEYS = ['fontWeight', 'fontStyle', 'leading', 'lineHeight', 'letterSpacing', 'textAlign', 'align', 'text'] as const;
+
+/** Disclose text control/wrap characters whose canvas rendering differs from CSS expectations. */
+function textControlWarnings(content: string, hasWrap: boolean): string[] {
+  const out: string[] = [];
+  if (content.includes('\t')) {
+    out.push('text contains tab character(s) (\\t), which render as a single space with no tab stops; position separate text items for columns.');
+  }
+  if (content.includes('\f')) {
+    out.push('text contains form-feed character(s) (\\f), which break like a newline.');
+  }
+  if (hasWrap) {
+    if (content.includes('\u00a0')) {
+      out.push('wrapped text contains NBSP (U+00A0), which wraps like a plain space under maxWidth; use narrow NBSP (U+202F) for non-breaking glue.');
+    }
+    if (content.includes('\u2060') || content.includes('\u2007')) {
+      out.push('wrapped text contains word-joiner (U+2060) or figure space (U+2007), which do not prevent line breaks under maxWidth.');
+    }
+    if (content.includes('\u00ad')) {
+      out.push('wrapped text contains soft hyphen (U+00AD), which is not a line-break opportunity under maxWidth.');
+    }
+    if (/[\u2066-\u2069]/.test(content)) {
+      out.push('wrapped text contains directional isolate controls (U+2066-U+2069), which at tight maxWidth may drop a word onto an indented line.');
+    }
+  }
+  return out;
+}
 /**
  * letterSpacing as the studio draws it, or undefined if it cannot be. create()
  * and modifyItem() do not read it; the studio draws the item's own
@@ -3338,6 +3394,18 @@ function modifyPlainItemCode(
     delete restProperties.text;
     aliased.add('text');
   }
+  // Support object-form scale: { x, y } on modify just as scaling: { x, y } is supported.
+  if (restProperties.scale && typeof restProperties.scale === 'object' && !Array.isArray(restProperties.scale)) {
+    const so = restProperties.scale as Record<string, unknown>;
+    const sx = typeof so.x === 'number' && Number.isFinite(so.x) ? so.x : undefined;
+    const sy = typeof so.y === 'number' && Number.isFinite(so.y) ? so.y : undefined;
+    if (sx !== undefined || sy !== undefined) {
+      if (sx !== undefined && restProperties.scaleX === undefined) restProperties.scaleX = sx;
+      if (sy !== undefined && restProperties.scaleY === undefined) restProperties.scaleY = sy;
+      delete restProperties.scale;
+      aliased.add('scale');
+    }
+  }
   // A new fit box is applied here (emitTextFit, with the hold carried over),
   // not by modifyItem: the engine's modify fits it with no hold, overwriting
   // the one this reads back. fit: null still goes through — that is the
@@ -3483,11 +3551,37 @@ if (!__lab && __li && __li.data && __li.data.hasLabel) return { success: false, 
   const changes = (json: string) => !labels ? json : `(function(c) { if (__dia) delete c.label; return c; })(${json})`;
   if (Object.keys(restProperties).length > 0) {
     const sizes = ['scale', 'scaleX', 'scaleY'].some((k) => restProperties[k] !== undefined);
+    const negScaleX = typeof restProperties.scaleX === 'number' && restProperties.scaleX < 0
+      ? restProperties.scaleX
+      : (typeof restProperties.scale === 'number' && restProperties.scale < 0 ? restProperties.scale : null);
+    const negScaleY = typeof restProperties.scaleY === 'number' && restProperties.scaleY < 0
+      ? restProperties.scaleY
+      : (typeof restProperties.scale === 'number' && restProperties.scale < 0 ? restProperties.scale : null);
+    const wantsNegScale = negScaleX !== null || negScaleY !== null;
     const stretches = restProperties.width !== undefined || restProperties.height !== undefined;
     code += `${sizes ? `
 const __mirror = ${KEEP_MIRROR_JS}(app.getItemById && app.getItemById(${ID}));` : ''}${stretches ? `
 const __size = ${NEW_SIZE_JS}(app.getItemById && app.getItemById(${ID}), ${jsLiteral({ width: restProperties.width, height: restProperties.height })});` : ''}
-_modified = app.modifyItem(${ID}, ${stretches ? `Object.assign(${changes(jsLiteral(restProperties, 2))}, __size.with)` : changes(jsLiteral(restProperties, 2))}) !== false;${sizes ? '\n__mirror();' : ''}${stretches ? '\nif (_modified) __size.after();' : ''}
+_modified = app.modifyItem(${ID}, ${stretches ? `Object.assign(${changes(jsLiteral(restProperties, 2))}, __size.with)` : changes(jsLiteral(restProperties, 2))}) !== false;${sizes ? '\n__mirror();' : ''}${stretches ? '\nif (_modified) __size.after();' : ''}${wantsNegScale ? `
+if (_modified) {
+  const __nsi = app.getItemById && app.getItemById(${ID});
+  if (__nsi && __nsi.scaling) {
+    const __wx = ${negScaleX !== null ? negScaleX : 'null'}, __wy = ${negScaleY !== null ? negScaleY : 'null'};
+    const __cx = __nsi.position ? __nsi.position.x : null, __cy = __nsi.position ? __nsi.position.y : null;
+    const __fx = __wx !== null && ((__wx < 0) !== (__nsi.scaling.x < 0) || Math.abs(__nsi.scaling.x - __wx) > 1e-6);
+    const __fy = __wy !== null && ((__wy < 0) !== (__nsi.scaling.y < 0) || Math.abs(__nsi.scaling.y - __wy) > 1e-6);
+    if (__fx || __fy) {
+      const __nx = __wx !== null ? __wx : __nsi.scaling.x;
+      const __ny = __wy !== null ? __wy : __nsi.scaling.y;
+      __nsi.scaling = new paper.Point(__nx, __ny);
+      if (__cx !== null && __cy !== null && __nsi.position) __nsi.position = new paper.Point(__cx, __cy);
+      if (__nsi.data) {
+        if (__wx !== null && typeof __nsi.data.originalScaleX === 'number') __nsi.data.originalScaleX = __wx;
+        if (__wy !== null && typeof __nsi.data.originalScaleY === 'number') __nsi.data.originalScaleY = __wy;
+      }
+    }
+  }
+}` : ''}
 if (!_modified) { return { success: false, error: 'no item ' + ${ID} + ' — nothing was modified' }; }${reshapes ? '\nconst __centre = __placed();' : ''}`;
   } else {
     code += `
@@ -3677,9 +3771,16 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
     ...modWrapIgnored.map((k) => ` ${k} had no effect: ${wrapHints[k]}.`),
     ...(modWrap && modFitGiven && (modWrap.unwrap || modWrap.width !== undefined) ? [' maxWidth was not applied separately: fit wraps the text to fit.maxWidth, and the studio keeps the fit box on later refits.'] : []),
   ];
+  const modCircleMixed = newRadius !== null && (properties.width !== undefined || properties.height !== undefined)
+    ? [` modify received both radius (${newRadius}) and width/height; radius wins.`] : [];
+  const modTextControl = typeof restProperties.content === 'string'
+    ? textControlWarnings(restProperties.content, !!(modWrap && !modWrap.unwrap && modWrap.width !== undefined) || !!modFit).map((w) => ` ${w}`)
+    : [];
   const modWarnText = ((modIgnored.length ? `${modIgnored.join(', ')} ${modIgnored.length > 1 ? 'are' : 'is'} not read when modifying an item, so ${modIgnored.length > 1 ? 'they had' : 'it had'} no effect.`
     + modIgnored.filter((k) => MODIFY_DID_YOU_MEAN[k]).map((k) => ` Did you mean ${MODIFY_DID_YOU_MEAN[k]} (not ${k})?`).join('') : '')
-    + modWrapNotes.join('')).trim();
+    + modWrapNotes.join('')
+    + modCircleMixed.join('')
+    + modTextControl.join('')).trim();
   const modAllIgnored = [...modIgnored, ...modWrapIgnored];
   const modWarning = modWarnText === '' ? '' : `${modAllIgnored.length ? `, ignoredProperties: ${jsLiteral(modAllIgnored)}` : ''}, warning: ${jsLiteral(modWarnText)}`;
   // Only the page knows which shape the item is.
@@ -4548,6 +4649,47 @@ export function normalizeEmitterSpec(spec: Record<string, unknown>, assumeDefaul
   };
   scalarRanges('spec', out, [...SCALAR_ONLY, ...SPEC_ONLY]);
   bursts.forEach((b, i) => { if (b && typeof b === 'object') scalarRanges(`bursts[${i}]`, b as Record<string, unknown>, SCALAR_ONLY); });
+  // Disclose per-particle range sampling on physics fields documented as scalars.
+  const PHYSICS_RANGE_FIELDS = ['gravity', 'drag', 'friction', 'jitter'] as const;
+  const disclosePhysicsRanges = (where: string, o: Record<string, unknown>) => {
+    for (const k of PHYSICS_RANGE_FIELDS) {
+      const v = o[k];
+      if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
+        warnings.push(`${where}.${k} ${JSON.stringify(v)} is sampled per particle across [${v[0]}, ${v[1]}] (pass a single number for uniform ${k}).`);
+      }
+    }
+  };
+  disclosePhysicsRanges('spec', out);
+  bursts.forEach((b, i) => { if (b && typeof b === 'object') disclosePhysicsRanges(`bursts[${i}]`, b as Record<string, unknown>); });
+  // Cap numeric fadeIn to max lifetime so particles actually reach full opacity instead of dying mid-ramp.
+  const maxLifeOf = (v: unknown): number | null => {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+    if (Array.isArray(v) && v.length >= 1 && v.every((x) => typeof x === 'number' && Number.isFinite(x) && x > 0)) {
+      return Math.max(...(v as number[]));
+    }
+    return null;
+  };
+  const capFadeIn = (where: string, o: Record<string, unknown>, fallbackLife: number | null) => {
+    const life = maxLifeOf(o.lifetime ?? o.life) ?? fallbackLife;
+    if (life === null) return;
+    if (typeof o.fadeIn === 'number' && Number.isFinite(o.fadeIn) && o.fadeIn > life) {
+      const asked = o.fadeIn;
+      o.fadeIn = life;
+      warnings.push(`${where}: fadeIn ${asked} s is longer than the particles live (lifetime ${life} s) — capped fadeIn to ${life} s so particles reach full opacity.`);
+    }
+    const f = o.fade;
+    if (f && typeof f === 'object' && !Array.isArray(f)) {
+      const fo = f as Record<string, unknown>;
+      if (typeof fo.in === 'number' && Number.isFinite(fo.in) && fo.in > life) {
+        const asked = fo.in;
+        o.fade = { ...fo, in: life };
+        warnings.push(`${where}: fade.in ${asked} s is longer than the particles live (lifetime ${life} s) — capped fade.in to ${life} s so particles reach full opacity.`);
+      }
+    }
+  };
+  const specLife = maxLifeOf(out.lifetime ?? out.life);
+  capFadeIn('spec', out, specLife);
+  bursts.forEach((b, i) => { if (b && typeof b === 'object') capFadeIn(`bursts[${i}]`, b as Record<string, unknown>, specLife); });
   // NOTHING MOVES THE PARTICLES. A particle's speed defaults to 0, which is right for a trail shed behind
   // a moving target. A continuous emitter with no target, no speed and nothing else to spread them draws every particle
   // on the one spot: one dot. So does a burst with an explicit speed: 0 (the studio says it only
@@ -5342,29 +5484,95 @@ function lateFirstKeyJs(keyframes: readonly Keyframe[], { item, target, append, 
 }
 
 /**
- * Page code `(keys, item)`: a colour first keyed later than the track begins gets the item's own colour on the track's first key, so it moves
- * from there, as numbers do. Without it the studio left the item in whatever colour the last picture or film had put it: a second
- * export, or a saved file, began in the end colour.
+ * Page code `(keys, item)`:
+ * 1) A colour first keyed later than the track begins gets the item's own colour on the track's first key, so it moves
+ *    from there, as numbers do.
+ * 2) A 'transparent' / 'none' colour endpoint resolves to the adjacent keyframe's RGB at alpha 0 (instead of black),
+ *    so fading to transparent never darkens through black mid-way.
  */
 const START_COLOURS_JS = `(function(keys, it) {
   try {
     if (!Array.isArray(keys) || keys.length < 2 || !it) return keys;
     const d = it.data || {}, o = Array.isArray(d.keyframes) && d.keyframes.length ? d.originalKeyframeState : null, look = (o && o.paint) || it;
     const css = function(c) { return typeof c === 'string' ? c : c && !c.gradient && typeof c.toCSS === 'function' ? c.toCSS(false) : undefined; };
+    const isTrans = function(v) { return typeof v === 'string' && /^(transparent|none)$/i.test(v.trim()); };
+    const toRgba0 = function(col) {
+      if (typeof col !== 'string') return null;
+      const s = col.trim();
+      let m = /^#([0-9a-f]{3}|[0-9a-f]{4})$/i.exec(s);
+      if (m) {
+        const h = m[1];
+        return 'rgba(' + parseInt(h[0] + h[0], 16) + ', ' + parseInt(h[1] + h[1], 16) + ', ' + parseInt(h[2] + h[2], 16) + ', 0)';
+      }
+      m = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s);
+      if (m) {
+        const h = m[1];
+        return 'rgba(' + parseInt(h.slice(0, 2), 16) + ', ' + parseInt(h.slice(2, 4), 16) + ', ' + parseInt(h.slice(4, 6), 16) + ', 0)';
+      }
+      m = /^rgba?\\(\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)/i.exec(s);
+      if (m) return 'rgba(' + Math.round(Number(m[1])) + ', ' + Math.round(Number(m[2])) + ', ' + Math.round(Number(m[3])) + ', 0)';
+      return null;
+    };
     const first = keys.reduce(function(a, k) { return Number(k.time) < Number(a.time) ? k : a; });
     ['color', 'fillColor', 'strokeColor', 'shadowColor'].forEach(function(p) {
       const has = function(k) { return k.properties && k.properties[p] !== undefined; }, late = keys.filter(has);
-      if (!late.length || has(first) || late.some(function(k) { return k.leadIn || k.enterDuration || typeof k.properties[p] !== 'string'; }) || (p === 'color' && first.properties && first.properties.fillColor !== undefined)) return;
-      const own = css(look[p === 'color' ? 'fillColor' : p]);
-      if (own) first.properties = Object.assign({}, first.properties, { [p]: own });
+      if (late.length && !has(first) && !late.some(function(k) { return k.leadIn || k.enterDuration || typeof k.properties[p] !== 'string'; }) && !(p === 'color' && first.properties && first.properties.fillColor !== undefined)) {
+        const own = css(look[p === 'color' ? 'fillColor' : p]);
+        if (own) first.properties = Object.assign({}, first.properties, { [p]: own });
+      }
+      const ownCss = css(look[p === 'color' ? 'fillColor' : p]);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (!k || !k.properties || !isTrans(k.properties[p])) continue;
+        let adj = null;
+        if (i > 0 && keys[i - 1] && keys[i - 1].properties && typeof keys[i - 1].properties[p] === 'string' && !isTrans(keys[i - 1].properties[p])) adj = keys[i - 1].properties[p];
+        else if (i + 1 < keys.length && keys[i + 1] && keys[i + 1].properties && typeof keys[i + 1].properties[p] === 'string' && !isTrans(keys[i + 1].properties[p])) adj = keys[i + 1].properties[p];
+        else adj = ownCss;
+        const r0 = adj ? toRgba0(adj) : null;
+        if (r0) k.properties = Object.assign({}, k.properties, { [p]: r0 });
+      }
     });
   } catch (_) { /* the keys as they were given */ }
   return keys;
 })`;
-/** Whether a track has a colour that START_COLOURS_JS may have to begin. */
+/**
+ * Page code `(keys, item)`: when appending width/height keyframes at t > 0 without an existing t <= 0 key for that
+ * axis, inject a t = 0 anchor key with the item's current bounds width/height so the ramp interpolates from frame 0.
+ */
+const APPEND_WH_ANCHOR_JS = `(function(keys, it) {
+  try {
+    if (!Array.isArray(keys) || !keys.length || !it || !it.bounds) return keys;
+    const prev = it.data && Array.isArray(it.data.keyframes) ? it.data.keyframes : [];
+    const anchor = {};
+    ['width', 'height'].forEach(function(p) {
+      const keyedHere = keys.some(function(k) { return k && k.properties && k.properties[p] !== undefined && Number(k.time) > 0; });
+      const hasZeroHere = keys.some(function(k) { return k && k.properties && k.properties[p] !== undefined && Number(k.time) <= 0; });
+      const hasPrev = prev.some(function(k) { return k && k.properties && k.properties[p] !== undefined && Number(k.time) <= 0; });
+      if (keyedHere && !hasZeroHere && !hasPrev) {
+        const val = it.bounds[p];
+        if (typeof val === 'number' && isFinite(val) && val > 0) anchor[p] = val;
+      }
+    });
+    if (Object.keys(anchor).length) {
+      return [{ time: 0, properties: anchor, easing: 'linear' }].concat(keys);
+    }
+  } catch (_) { /* leave keys unchanged */ }
+  return keys;
+})`;
+const hasAppendedWh = (keyframes: readonly unknown[], append: boolean): boolean => {
+  if (!append || !keyframes.length) return false;
+  return (keyframes as Array<{ time?: unknown; properties?: Record<string, unknown> }>).some(
+    (k) => Number(k?.time) > 0 && (k?.properties?.width !== undefined || k?.properties?.height !== undefined),
+  );
+};
+/** Whether a track has a colour that START_COLOURS_JS may have to begin or resolve from 'transparent'. */
 const coloursStartLate = (keyframes: readonly unknown[], append: boolean): boolean => {
-  if (append || keyframes.length < 2) return false;
-  const ks = keyframes as Array<{ time?: unknown; properties?: Record<string, unknown> }>, first = ks.reduce((a, k) => (Number(k.time) < Number(a.time) ? k : a));
+  if (keyframes.length < 2) return false;
+  const ks = keyframes as Array<{ time?: unknown; properties?: Record<string, unknown> }>;
+  const hasTrans = ks.some((k) => Object.entries(k.properties ?? {}).some(([p, v]) => /^(color|fillColor|strokeColor|shadowColor)$/.test(p) && typeof v === 'string' && /^(transparent|none)$/i.test(v.trim())));
+  if (hasTrans) return true;
+  if (append) return false;
+  const first = ks.reduce((a, k) => (Number(k.time) < Number(a.time) ? k : a));
   return ks.some((k) => Object.keys(k.properties ?? {}).some((p) => /^(color|fillColor|strokeColor|shadowColor)$/.test(p) && first.properties?.[p] === undefined));
 };
 
@@ -5480,7 +5688,12 @@ ${guard.before}
     } catch (_) { return null; }
   })()` : 'null'};
 ${late.before}${leadKeys}
-  app.addAnimation(${addAnimTarget}, ${coloursStartLate(keyframes, append) ? `${START_COLOURS_JS}(${leadKeys ? '__keys' : keyframesJson}, __ki)` : leadKeys ? '__keys' : keyframesJson}, __opts);
+  app.addAnimation(${addAnimTarget}, ${(() => {
+    let expr = leadKeys ? '__keys' : keyframesJson;
+    if (coloursStartLate(keyframes, append)) expr = `${START_COLOURS_JS}(${expr}, __ki)`;
+    if (hasAppendedWh(keyframes, append)) expr = `${APPEND_WH_ANCHOR_JS}(${expr}, __ki)`;
+    return expr;
+  })()}, __opts);
   const __warn = [];${unitsNote}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
 ${guard.after}
@@ -10525,6 +10738,7 @@ throw new Error('Unknown diagram mode action: ' + ${jsLiteral(action)});
         }
         if (opProps.fillColor === undefined && opProps.color !== undefined) {
           opProps.fillColor = opProps.color;
+          delete opProps.color;
         }
         const opSetters = takeItemSetters(opProps, { screenSpace: op.screenSpace, stepTiming: op.stepTiming, counter: op.counter });
         const createProps = withRadiusAxes(opProps);
@@ -11006,7 +11220,12 @@ const _kfFlipRot = ${kfHasRotation ? `(function() {
 })()` : 'null'};
 ${missingEasingsJs((kfSource || []) as unknown[], ', itemId: targetId')}
 ${kfGuard.before}${kfLate.before}${kfLead}
-app.addAnimation(targetId, ${coloursStartLate((kfSource || []) as unknown[], kfAppend) ? `${START_COLOURS_JS}(${kfLead ? '_kfKeys' : kfJson}, _kfItem)` : kfLead ? '_kfKeys' : kfJson}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
+app.addAnimation(targetId, ${(() => {
+  let expr = kfLead ? '_kfKeys' : kfJson;
+  if (coloursStartLate((kfSource || []) as unknown[], kfAppend)) expr = `${START_COLOURS_JS}(${expr}, _kfItem)`;
+  if (hasAppendedWh((kfSource || []) as unknown[], kfAppend)) expr = `${APPEND_WH_ANCHOR_JS}(${expr}, _kfItem)`;
+  return expr;
+})()}, { duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ", mode: 'merge'" : ''}${kfExtraStr} });${kfGuard.after}
 ${deadKeysJs('_deadKeys')}${kfTextCheck}
 ${KEYS_INSIDE_MASK_JS}(_kfItem);
 return { success: true, itemId: targetId, duration: ${numberJs(kfDuration, 5)}, loop: ${booleanJs(kfLoop)}${kfAppend ? ', append: true' : ''}${kfGuard.field}${keyframeResultNotes(kfSource as never, { append: kfAppend, easingAt: kfEasingAt, loop: kfLoop, itemExpr: 'targetId' })}${kfLate.field}${kfAppend ? '' : `, ...(_prevKeys ? { track: { replaced: true, previousKeys: _prevKeys, note: 'the item already had a keyframe track; this op replaced it. To add keys to it instead, pass append: true.' } } : {})`}${kfUnitsNote}${kfIgnored}, ...(_deadKeys || {}) };
@@ -13140,6 +13359,30 @@ ${stillTime !== undefined && ['png', 'jpg', 'webp', 'svg', 'pdf'].includes(expor
           : 'the video carries ' + __bpp.toFixed(5) + ' bits per pixel per frame (' + result.size + ' bytes for ' + __frames + ' frames at ' + __d.width + 'x' + __d.height + ') — the encoder has most likely repeated one frame. Check two frames (ffprobe, or pinepaper_capture_frames against the scene); a smaller size, bitrateMode variable, or format webm usually avoids it.' }]);
       if (result.fidelity.note) delete result.fidelity.note;
     }
+    // Partial overrun: the exported range starts before the timeline ends but continues past it, so the tail freezes.
+    const __tlEnd = (function () {
+      try {
+        let maxT = 0;
+        const all = app.itemRegistry && app.itemRegistry.getAll ? app.itemRegistry.getAll() : [];
+        for (const e of all) {
+          const it = e && (e.item || e);
+          if (!it || !it.data || !Array.isArray(it.data.keyframes) || it.data.keyframeLoop === true) continue;
+          const off = Number(it.data.timeOffset) || 0;
+          for (const kf of it.data.keyframes) {
+            const kt = off + (Number(kf && kf.time) || 0);
+            if (kt > maxT) maxT = kt;
+          }
+        }
+        return maxT;
+      } catch (_) { return 0; }
+    })();
+    const __rangeStart = (${startTime !== undefined ? Number(startTime) : 0});
+    const __rangeEnd = __rangeStart + ${videoDuration};
+    if (__tlEnd > 0 && __rangeStart < __tlEnd && __rangeEnd > __tlEnd + 0.05) {
+      result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'possibly_frozen',
+        message: 'exported range (' + __rangeStart.toFixed(2) + '–' + __rangeEnd.toFixed(2) + ' s) runs past the timeline end (' + __tlEnd.toFixed(2) + ' s); the last ' + (__rangeEnd - __tlEnd).toFixed(2) + ' s will hold the final pose.' }]);
+      if (result.fidelity.note) delete result.fidelity.note;
+    }
   }
   // THE STUDIO'S OWN CODED VIDEO WARNINGS (e.g. an output-side freeze the
   // input-frame count cannot see): passed through when they carry a code this
@@ -13247,6 +13490,7 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
       if (__asked.deband && !(typeof __asked.deband === 'object' && __asked.deband.strength === 0) && !__vr.deband) __vw.push({ code: 'deband_not_applied', message: 'deband was asked for and the encode did not apply it: this studio does not have the option, so soft gradients may show bands.' });
       if (__asked.broadcast && __vr.broadcast !== true) __vw.push({ code: 'broadcast_not_applied', message: 'broadcast was asked for but the encode was not broadcast-safe (the export route dropped the option): full-range, untagged colour.' });
       if (__asked.bitrate !== undefined && typeof __vr.bitrate === 'number' && __vr.bitrate < __asked.bitrate * 0.99) __vw.push({ code: 'bitrate_not_applied', message: 'bitrate ' + __asked.bitrate + ' was asked for; the encoder was given ' + __vr.bitrate + '.' });
+      if (__asked.bitrate !== undefined && typeof __vr.achievedBitrate === 'number' && __vr.achievedBitrate < __asked.bitrate * 0.5) __vw.push({ code: 'bitrate_below_target', message: 'bitrate ' + (__asked.bitrate / 1e6).toFixed(2) + ' Mbps was requested, but achievedBitrate is ' + (__vr.achievedBitrate / 1e6).toFixed(2) + ' Mbps: the browser encoder treats bitrate as a ceiling on simple scenes and does not pad to the target.' });
       // A quantizer the encoder has no mode for is kept out of the encode, and the receipt then showed a bitrate mode
       // and a target the caller never gave. video.quantizer is what the encoder was given.
       if (__asked.quantizer !== undefined && __vr.quantizer !== __asked.quantizer) __vw.push({ code: 'quantizer_not_applied', message: 'quantizer ' + __asked.quantizer + ' was asked for and was not used' + (typeof __vr.quantizer === 'number' ? ' (the encoder was given ' + __vr.quantizer + ')' : '') + ': the encoder that ran has no quantizer mode for this codec (the software H.264 encoder in Chromium has none; a hardware one may). The file was encoded in bitrateMode ' + (__vr.bitrateMode || 'variable') + (typeof __vr.bitrate === 'number' ? ' at a target of ' + (__vr.bitrate / 1e6).toFixed(2) + ' Mbps that the studio chose, not one you gave' : '') + ". For a fixed quality use format 'webm'." });
@@ -13264,7 +13508,9 @@ ${Object.keys(videoEncodeOpts).length ? `  if (result && result.success) {
   if (result && result.success) {
     const __mb = __vx && __vx.lastMotionBlur;
     if (__mb) result.motionBlur = __mb;
-    else if (${motionBlur.subframes === 1 ? 'false' : 'true'}) {
+    else if (${motionBlur.shutter === 0 ? 'true' : 'false'}) {
+      result.motionBlur = { subframes: ${motionBlur.subframes ?? 8}, shutter: 0, note: 'shutter 0: no blur by design' };
+    } else if (${motionBlur.subframes === 1 ? 'false' : 'true'}) {
       // subframes: 1 is one render per frame, which is no blur: there is nothing for the studio to report.
       result.fidelity = result.fidelity || { warnings: [] };
       result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'motion_blur_not_applied', message: 'motionBlur was asked for, but this studio did not report applying it: it predates motion blur, so the video has none.' }]);

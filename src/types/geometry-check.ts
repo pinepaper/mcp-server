@@ -28,21 +28,27 @@ const NON_NEGATIVE_KEYS = [
  * the studio. A rectangle's `radius` is its corner radius, so 0 is legal there.
  */
 const ZERO_BECOMES_DEFAULT: Readonly<Record<string, readonly string[]>> = {
-  circle: ['radius'],
-  polygon: ['radius'],
-  triangle: ['radius'],
-  star: ['radius1'],
+  circle: ['radius', 'width', 'height'],
+  polygon: ['radius', 'width', 'height'],
+  triangle: ['radius', 'width', 'height'],
+  star: ['radius1', 'width', 'height'],
   rectangle: ['width', 'height'],
   ellipse: ['width', 'height'],
   image: ['width', 'height'],
   text: ['fontSize'],
 };
 
+const VALID_FONT_STYLES = new Set(['normal', 'italic', 'oblique']);
+
 /**
  * The problems with a properties record's sizes, as sentences.
  * `itemType` is given on create (it decides which zeros are refused); a modify passes undefined (and opts.isModify to reject zero width/height).
  */
-export function geometryProblems(props: Record<string, unknown> | undefined | null, itemType?: string, opts?: { isModify?: boolean }): string[] {
+export function geometryProblems(
+  props: Record<string, unknown> | undefined | null,
+  itemType?: string,
+  opts?: { isModify?: boolean; strictContent?: boolean },
+): string[] {
   if (!props || typeof props !== 'object' || Array.isArray(props)) return [];
   const out: string[] = [];
   for (const k of NON_NEGATIVE_KEYS) {
@@ -56,10 +62,32 @@ export function geometryProblems(props: Record<string, unknown> | undefined | nu
   if (o !== undefined && o !== null && !(typeof o === 'number' ? Number.isFinite(o) : typeof o === 'string' && o.trim() !== '' && Number.isFinite(Number(o)))) {
     out.push(`opacity must be a number from 0 to 1, not ${JSON.stringify(o).slice(0, 60)}; nothing was run.`);
   }
-  // Object/array/boolean/null text content renders "[object Object]" silently in the studio.
-  if (props.content !== undefined && (props.content === null || typeof props.content === 'object' || typeof props.content === 'boolean')) {
-    const shown = JSON.stringify(props.content)?.slice(0, 60) ?? String(props.content);
-    out.push(`content must be a string, not ${shown}; nothing was run.`);
+  // Non-string text content renders "[object Object]" or JS-coerced values silently in the studio.
+  if (props.content !== undefined) {
+    const isBadObjOrBool = props.content === null || typeof props.content === 'object' || typeof props.content === 'boolean';
+    const isBadNum = typeof props.content === 'number' && (itemType === 'text' || opts?.strictContent === true);
+    if (isBadObjOrBool || isBadNum) {
+      const shown = JSON.stringify(props.content)?.slice(0, 60) ?? String(props.content);
+      out.push(`content must be a string, not ${shown}; nothing was run.`);
+    }
+  }
+  // Validate fontStyle enum (e.g. "oblique 20deg" silently falls back to upright in the studio).
+  if (props.fontStyle !== undefined && props.fontStyle !== null) {
+    const fsVal = typeof props.fontStyle === 'string' ? props.fontStyle.trim().toLowerCase() : null;
+    if (fsVal === null || !VALID_FONT_STYLES.has(fsVal)) {
+      const shown = JSON.stringify(props.fontStyle)?.slice(0, 60) ?? String(props.fontStyle);
+      out.push(`fontStyle ${shown} is not supported; use "normal", "italic", or "oblique" (for custom slant angles, use skewX); nothing was run.`);
+    }
+  }
+  // Object-form scale must have at least one finite numeric axis (x or y).
+  if (props.scale !== undefined && props.scale !== null && typeof props.scale === 'object' && !Array.isArray(props.scale)) {
+    const sc = props.scale as Record<string, unknown>;
+    const hasX = typeof sc.x === 'number' && Number.isFinite(sc.x);
+    const hasY = typeof sc.y === 'number' && Number.isFinite(sc.y);
+    if (!hasX && !hasY) {
+      const shown = JSON.stringify(props.scale)?.slice(0, 60) ?? String(props.scale);
+      out.push(`scale ${shown} must be a finite number or { x, y } with at least one finite numeric axis; nothing was run.`);
+    }
   }
   const zeroKeys = itemType ? ZERO_BECOMES_DEFAULT[itemType] : undefined;
   if (zeroKeys) {

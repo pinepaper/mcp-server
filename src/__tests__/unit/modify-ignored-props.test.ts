@@ -23,7 +23,8 @@ describe('modify_item reports unread properties', () => {
 
   it('the generated modify reads are wired in', () => {
     expect(MODIFY_CHANGE_READS).toContain('scale');
-    const all = Object.fromEntries(MODIFY_CHANGE_READS.map((k) => [k, 1]));
+    const typedOverrides: Record<string, unknown> = { content: 'x', fontStyle: 'italic' };
+    const all = Object.fromEntries(MODIFY_CHANGE_READS.map((k) => [k, typedOverrides[k] ?? 1]));
     expect(modify(all)).not.toContain('ignoredProperties');
   });
 });
