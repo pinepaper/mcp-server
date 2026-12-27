@@ -358,6 +358,10 @@ provide an FFmpeg build. [When you might want your own](docs/REFERENCE.md#ffmpeg
 - **[Claude plugin and skills](https://github.com/pinepaper/pinepaper-claude-marketplace)**
 - **[Contributing](CONTRIBUTING.md)**
 
+## Support PinePaper
+
+PinePaper is built by a solo developer, and this local MCP server is free, MIT-licensed, and watermark-free. If it helped you make something you're proud of, an optional credit (`Made with PinePaper` / [pinepaper.studio](https://pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support)), a [GitHub star](https://github.com/pinepaper/mcp-server), or trying [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=support) means a lot.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
