@@ -578,7 +578,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
       if (lang && !/^[a-z]{2}(-[A-Z]{2})?$/.test(lang)) {
         throw new McpError(RESOURCE_NOT_FOUND, `README not found for: ${uri}`, { uri });
       }
-      const file = lang ? `README.${lang}.md` : 'README.md';
+      const file = lang ? `docs/i18n/README.${lang}.md` : 'README.md';
       try {
         const { readFileSync } = await import('./utils/fs.js');
         const { fileURLToPath } = await import('node:url');

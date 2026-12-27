@@ -59,6 +59,31 @@ npx -y -p puppeteer-core -p @pinepaper.studio/mcp-server pinepaper-mcp preview ~
 
 편집기에는 파일 옆에 저장된 그림 파일(예: `output.mp4.draw.js`)이 필요합니다. 두 파일을 함께 두세요.
 
+## 브랜드 키트 사용
+
+프로젝트 폴더나 `~/Downloads/PinePaper/`에 **`pinepaper.kit.md`**(권장), `pinepaper.kit.json` 또는 `DESIGN.md`를 두면 모든 영상, 포스터, PDF, 편집 가능한 장면에 브랜드 색상, 글꼴(27종, 세리프 트루 이탤릭 8종 포함), 로고, 모션 규칙이 자동 적용됩니다([docs/BRAND_KIT.md](../BRAND_KIT.md)):
+
+```markdown
+---
+name: "Studio North"
+colors:
+  primary: "#1B4332"
+  secondary: "#2D6A4F"
+  accent: "#FFB703"
+  background: "#FFF8E7"
+  text: "#1B1B1B"
+fonts:
+  heading: "Instrument Serif"
+  body: "JetBrains Mono"
+logo: "./assets/logo.svg"
+motion: "editorial"
+radius: 12
+---
+
+## Motion & Pacing
+- Hold hero titles for 1.5s; crisp ease-out settles with no bounce.
+```
+
 ## 설치
 
 **어시스턴트에게 맡기기.** 명령을 실행할 수 있는 어시스턴트에 아래 내용을 붙여 넣으세요.
