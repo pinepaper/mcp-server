@@ -29,7 +29,7 @@ describe('pdf options', () => {
 describe('region export', () => {
   it('renders the region at its own size through renderRegionToDataURL', async () => {
     const calls: unknown[] = [];
-    const app = { canvasSize: { width: 1080, height: 1080 },
+    const app = { canvasSize: { width: 2160, height: 1350 },
       renderRegionToDataURL: (r: unknown, w: number, h: number) => { calls.push([r, w, h]); return 'data:image/png;base64,AA=='; },
       exportEngine: { exportFidelity: () => ({ warnings: [] }) } };
     const paper = { Rectangle: class { constructor(public x: number, public y: number, public width: number, public height: number) {} } };

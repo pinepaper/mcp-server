@@ -31,7 +31,7 @@ const STRICT_NUMERIC_KEYS = [
   'x', 'y', 'width', 'height', 'radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius',
   'size', 'scaleX', 'scaleY', 'rotation', 'opacity', 'strokeWidth',
   'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'blur', 'fontSize',
-  'letterSpacing', 'wordSpacing', 'lineHeight', 'skewX', 'skewY', 'zIndex',
+  'lineHeight', 'skewX', 'skewY', 'zIndex',
 ] as const;
 
 const VALID_TEXT_ALIGNS = new Set(['left', 'center', 'centre', 'right', 'justify', 'start', 'end']);

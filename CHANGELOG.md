@@ -2,6 +2,28 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.16
+
+- **`pinepaper_draw` helpers, shading & pacing diagnostics:**
+  - Added four built-in drawing helpers in `src/draw/parts/index.ts`:
+    - `shade(pts, base, opts)`: two-tone directional volume shading, clipped inner shadow crescent, crisp rim highlight, and optional outline.
+    - `callout(pts, label, opts)`: technical elbow leader line with anchor dot, progressive draw-in animation, and auto-sized label pill.
+    - `camera(t, opts)`: lightweight 2.5D camera with `apply(fn)` pan/zoom/drift transforms and `project(x, y, z)` orbit/tilt perspective projection.
+    - `filmFinish(t, opts)`: subtle radial depth vignette and fast cached monochrome film grain tile.
+  - Enriched `walker` (`hipTwist`, `groundShadow`, `stepPhase`) and `acting` (`shadowScale`, `armSwing`) outputs for more natural character motion and grounding.
+  - Added static-hold pacing detection (`holds` in `readWords()` and `pacingFaults()` in `src/draw/words.ts`), surfacing advisory `pacingNotes` on films with dead mid-film holds (`>= 2.5 s`) or extended ending holds (`>= 3.0 s`).
+  - Updated `pinepaper_draw` helper catalogs and instructions to surface the new helpers, `wordsShown` spell-checking, and pacing guidance.
+  - Included recent `pinepaper_draw` improvements already on `main`: draft previews (`draft: true`), software WebGL downscaling for long films, word overflow/readability checks, silent-film and chat-preset warnings, ready-made card helpers (`titleBlock`, `snowfall`, `backdrop`, `acting`), `strokeText` word overlap detection, `renderSeconds`, and wall-clock discipline notes.
+- **Strict contract validation & explicit warnings:**
+  - Rejects wrong-typed numeric properties (`string`, `boolean`, `null`) on `modify`, invalid `textAlign` enum values (e.g., `"middle"`), negative emitter burst sizes, and ICO magic bytes even when renamed to `.png`.
+  - Validates, resolves, and stages `properties.src` on both standalone `pinepaper_modify_item` and batch `modify` operations before touching the studio.
+  - Unifies `MAX_FONT_SIZE = 10000` across create, modify, and keyframe schemas, normalizes `[sx, sy]` scale arrays, and expands negative uniform `scale` keyframes to `scaleX`/`scaleY`.
+  - Emits explicit warnings for empty, negative, and duplicate keyframe timestamps and `radius` keyframes targeting `PointText`, escaping invisible Unicode characters in warning messages.
+  - Returns explicit refusal wording (`did NOT run`) when `pinepaper_choreograph` receives unknown beat keys, emits `region_off_canvas` on fully off-canvas PNG region exports, and enforces WAV `sampleRate >= 5`, 4 GiB RIFF/WAV cap, and descriptive `bitDepth` errors.
+- **Packaging, registry & docs:**
+  - Declared `puppeteer-core` as a `devDependency` for strict `pnpm` builds, removed `bun` dependency from the build script, and improved default tool schema descriptions.
+  - Added Official MCP Registry OIDC publish workflow, Glama `glama.json` maintainer manifest and Dockerfile, solo-developer funding metadata, and fixed `setup cloud` sign-in URL.
+
 ## 1.7.15
 
 - **Batch `results[]` disclosure preservation & conflict reporting:**
