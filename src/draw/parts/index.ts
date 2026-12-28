@@ -163,6 +163,110 @@ return (text, x, y, w, h, o = {}) => {
   cx.restore();
 };`,
   },
+  {
+    name: 'titleBlock', takes: 'title:t x:n y:n width:n', makes: 'a title with a second line, a rule and a button that keep clear of each other, in sizes that fit', words: 'title heading headline subtitle lockup button pill caption greeting card wish hero',
+    call: 'titleBlock(title,x middle,y top,width,{sub,button,rule:true,color,subColor,buttonColor,buttonText,font,subFont,size:most px,titleIn,subIn,buttonIn:0..1 how far each has come in}) = {title,rule,sub,button: each [x,y,w,h], size, bottom}; draws it',
+    example: 'const b = titleBlock("Merry Christmas,\\nAnna!",540,120,860,{sub:"to you and your family",button:"Call me when you are free",color:"#f6d27a",font:"Playfair Display",buttonIn:prog(t,5,5.6)}); draw the rest below b.bottom',
+    source: `return (title, x, y, width, o = {}) => {
+  const least = Math.min(frame.width, frame.height) * .028, face = o.font || 'Poppins', plain = o.subFont || 'Poppins', ink = o.color || '#ffffff';
+  const wide = (text, size, font, weight) => { cx.font = weight + ' ' + size + 'px "' + font + '"'; return cx.measureText(text).width; };
+  const fit = (lines, size, font, weight, room) => { const w = Math.max(1, ...lines.map((l) => wide(l, size, font, weight))); return w > room ? size * room / w : size; };
+  cx.save(); cx.letterSpacing = '0px';
+  const heads = String(title).split('\\n'), tw = o.weight || 700, size = fit(heads, o.size || width * .16, face, tw, width), lead = size * 1.12;
+  // The words under it are never larger than half of it, and break into lines before they get too small to read.
+  const wrap = (text, want, weight, room) => {
+    let s = Math.max(least, want), rows = [String(text)];
+    if (fit(rows, s, plain, weight, room) < s) { const one = fit(rows, s, plain, weight, room); if (one >= least) s = one; else { s = least; rows = [[]]; for (const w of String(text).split(/\\s+/)) { const r = rows[rows.length - 1]; if (r.length && wide([...r, w].join(' '), s, plain, weight) > room) rows.push([w]); else r.push(w); } rows = rows.map((r) => r.join(' ')); s = fit(rows, s, plain, weight, room); } }
+    return { s, rows, w: Math.max(...rows.map((r) => wide(r, s, plain, weight))) };
+  };
+  const tall = Math.max(...heads.map((l) => wide(l, size, face, tw))), made = { size, title: [x - tall / 2, y, tall, lead * heads.length] };
+  let at0 = y + lead * heads.length;
+  const show = (v) => (v === undefined ? 1 : clamp(v)), rise = (v) => (1 - out(v)) * size * .25;
+  const write = (rows, s, step, top, font, weight, color, v) => rows.forEach((r, i) => say(r, x, top + step * (i + .5) + rise(v), s, color, { font, weight, alpha: v, fit: false }));
+  write(heads, size, lead, y, face, tw, ink, show(o.titleIn));
+  if (o.rule !== false && o.sub) { const w = Math.min(width, tall) * .22, h = Math.max(2, size * .035), v = show(o.subIn); at0 += size * .22; made.rule = [x - w / 2, at0, w, h]; if (v > 0) { cx.save(); cx.globalAlpha *= v; box(x - w / 2 * v, at0, w * v, h, h / 2, ink); cx.restore(); } at0 += h; }
+  if (o.sub) { const q = wrap(o.sub, size * .42, 500, width), step = q.s * 1.35; at0 += size * .16; made.sub = [x - q.w / 2, at0, q.w, step * q.rows.length]; write(q.rows, q.s, step, at0, plain, 500, o.subColor || '#ffffff', show(o.subIn)); at0 += step * q.rows.length; }
+  if (o.button) {
+    const v = show(o.buttonIn), q = wrap(o.button, size * .34, 600, width - 2 * least * 1.4), step = q.s * 1.3, pad = q.s * .55, w = q.w + q.s * 2.2, h = step * q.rows.length + pad * 2;
+    at0 += size * .34; made.button = [x - w / 2, at0, w, h];
+    if (v > 0) at(x, at0 + h / 2, 0, back(v) || .001, () => { box(-w / 2, -h / 2, w, h, Math.min(h / 2, q.s * 1.2), o.buttonColor || '#b3262e'); q.rows.forEach((r, i) => say(r, 0, -h / 2 + pad + step * (i + .5), q.s, o.buttonText || '#ffffff', { font: plain, weight: 600, fit: false })); });
+    at0 += h;
+  }
+  cx.restore(); made.bottom = at0;
+  return made;
+};`,
+  },
+  {
+    name: 'snowfall', takes: 't:n', makes: 'where every flake of falling snow is, small and slow far away, large and fast in front', words: 'snow snowflake flakes winter christmas falling weather rain petals confetti leaves parallax',
+    call: 'snowfall(t,{count:120,seed:1,wind:px a second,speed:1,loop:seconds after which it repeats,area:[x,y,w,h]}) = [[x,y,r,near 0..1,turn],..] far ones first; paints nothing',
+    example: 'const flakes = snowfall(t,{count:140,wind:18}); for (const [X,Y,r,n] of flakes.filter((f)=>f[3]<.6)) disc(X,Y,r,`rgba(255,255,255,${.25+.7*n})`); then the subject, then the near ones over it. Petals or leaves: at(X,Y,turn,1,..)',
+    source: `return (t, o = {}) => {
+  const [ax, ay, aw, ah] = o.area || [0, 0, frame.width, frame.height], r = chance(o.seed), side = Math.min(aw, ah), out = [];
+  for (let i = 0, n = Math.max(0, Math.min(2000, Math.round(o.count === undefined ? 120 : o.count))); i < n; i++) {
+    const near = Math.pow(r(), 1.8), size = side * lerp(.0014, .0075, near), room = size * 4, H = ah + room * 2, W = aw + room * 2, x0 = r() * W, y0 = r() * H, turn = r() * TAU, sway = side * lerp(.004, .022, near) * (.5 + r());
+    let fall = side * lerp(.045, .19, near) * (o.speed === undefined ? 1 : o.speed), drift = (o.wind || 0) * lerp(.4, 1.2, near), beat = lerp(.35, .8, r());
+    // In a loop everything comes back to where it began: whole trips over the area, whole swings.
+    if (o.loop > 0) { fall = Math.max(1, Math.round(fall * o.loop / H)) * H / o.loop; drift = Math.round(drift * o.loop / W) * W / o.loop; beat = Math.max(1, Math.round(beat * o.loop)) / o.loop; }
+    out.push([ax - room + wrap(x0 + drift * t + Math.sin(t * beat * TAU + turn) * sway, W), ay - room + wrap(y0 + fall * t, H), size, near, turn + Math.sin(t * beat * TAU) * .8]);
+  }
+  return out.sort((a, b) => a[3] - b[3]);
+};`,
+  },
+  {
+    name: 'backdrop', takes: 't:n', makes: 'a painted sky with stars, haze and hills behind one another, to put a subject on', words: 'background sky dusk night dawn evening morning sunset stars hills mountains landscape horizon scene painted',
+    call: 'backdrop(t,{time:"dusk"|"night"|"dawn"|"day",horizon:.72,hills:3,stars:70,seed:1,colors:[top,middle,low,hill],drift:0 px the hills have moved}) = {ground:y where a subject stands, colors}; draws the whole frame',
+    example: 'const g = backdrop(t,{time:"dusk",hills:3}); mascot or tree with its feet at g.ground; then snowfall(t)',
+    source: `const PAINTS = { dusk: ['#0f1b3d', '#4a3568', '#e08a5b', '#1a2140'], night: ['#050a1f', '#0f2148', '#24416f', '#081226'], dawn: ['#35507f', '#c98a9b', '#ffd9a8', '#31425f'], day: ['#3f8fd6', '#8fc7ee', '#e6f3f7', '#4a7d62'] };
+const mix = (a, b, u) => { const p = (h) => { const q = /^#([0-9a-f]{6})$/i.exec(h); if (!q) throw new Error('backdrop: colors are four colours like #1a2b3c, not ' + String(h).slice(0, 40)); const n = parseInt(q[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, A = p(a), B = p(b); return 'rgb(' + A.map((v, i) => Math.round(lerp(v, B[i], u))).join(',') + ')'; };
+return (t, o = {}) => {
+  const time = o.time || 'dusk'; if (!Object.hasOwn(PAINTS, time)) throw new Error('backdrop time is ' + Object.keys(PAINTS).join(', '));
+  const [top, mid, low, hill] = o.colors || PAINTS[time]; mix(top, mid, 0); mix(low, hill, 0);
+  const W = frame.width, H = frame.height, line = H * clamp(o.horizon === undefined ? .72 : o.horizon, .2, .95), r = chance(o.seed), side = Math.min(W, H);
+  cx.save(); cx.globalAlpha = 1; cx.fillStyle = grad(0, 0, 0, line, [0, top], [.55, mid], [1, low]); cx.fillRect(0, 0, W, H);
+  for (let i = 0, n = Math.max(0, Math.min(600, o.stars === undefined ? (time === 'day' ? 0 : 70) : o.stars)); i < n; i++) {
+    const X = r() * W, u = Math.pow(r(), 1.4), Y = u * line * .8, s = side * lerp(.0008, .0024, r()), a = (.35 + .65 * r()) * (1 - u) * (.72 + .28 * Math.sin(t * lerp(1.2, 3.4, r()) + r() * TAU));
+    if (a > .02) { cx.globalAlpha = a; disc(X, Y, s, '#ffffff'); }
+  }
+  cx.globalAlpha = 1;
+  const n = Math.max(0, Math.min(8, Math.round(o.hills === undefined ? 3 : o.hills))), f = r() * 9;
+  for (let k = 0; k < n; k++) {
+    // Farther hills are paler, higher and move less.
+    const near = (k + 1) / n, base = lerp(line - H * .1, line + H * .02, near), tall = H * lerp(.05, .085, near), shift = (o.drift || 0) * near, pts = [];
+    for (let i = -1; i <= 13; i++) { const q = (i / 12 * W + shift) / W; pts.push([i / 12 * W, base - tall * (.5 + .5 * Math.sin(q * lerp(9, 5, near) + f + k * 2.1) * .7 + .3 * Math.sin(q * 17 + k * 5 + f)) ]); }
+    trace(pts, false, true); cx.lineTo(W * 1.2, H * 1.1); cx.lineTo(-W * .2, H * 1.1); cx.closePath(); cx.fillStyle = grad(0, base - tall, 0, H, [0, mix(low, hill, lerp(.38, .92, near))], [1, mix(hill, top, .35 * near)]); cx.fill();
+  }
+  const haze = cx.createRadialGradient(W * .5, line, 0, W * .5, line, W * .7), c = mix(low, low, 0).slice(4, -1);
+  haze.addColorStop(0, 'rgba(' + c + ',.34)'); haze.addColorStop(1, 'rgba(' + c + ',0)'); cx.fillStyle = haze; cx.fillRect(0, 0, W, H);
+  cx.restore();
+  return { ground: Math.min(H * .96, line + H * .1), colors: [top, mid, low, hill] };
+};`,
+  },
+  {
+    name: 'acting', takes: 't:n', makes: 'how a small character moves to seem alive: it breathes, blinks, looks round, gathers itself, jumps, lands and settles', words: 'act acting mascot character animate alive cute breathe blink jump hop wave idle squash stretch bounce creature animal expression face',
+    call: 'acting(t,{jump:[2,..] seconds,look:[[1,-1],[3,1]] second and side,wave:[4],jumpTime:.7,seed:1}) = {lift:0..1, sx, sy, lean, blink:0..1 shut, look:-1..1, wave:-1..1, trail:-1..1 for a hat, ears or a scarf that come after}',
+    example: 'const a = acting(t,{jump:[2],look:[[.8,-1],[1.5,0]]}); at(540,g.ground-a.lift*140,a.lean,[a.sx,a.sy],()=>{..body drawn up from 0,0; eyes moved by a.look*6, oval(ex,ey,7,9*(1-a.blink)+1); hat turned by a.trail*.3..})',
+    source: `return (t, o = {}) => {
+  const list = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), T = Math.max(.2, o.jumpTime || .7), dip = .26, settle = .6;
+  const swing = (u) => Math.exp(-5 * u) * Math.cos(u * 15);
+  let lift = 0, sq = Math.sin(t * TAU / 3.2) * .012, trail = Math.sin(t * TAU / 3.2 - .6) * .06, lean = 0;
+  for (const j of list(o.jump)) {
+    const u = t - j;
+    if (u > -dip && u <= 0) { const k = Math.sin(smooth((u + dip) / dip) * Math.PI / 2); sq -= .2 * k; trail -= .25 * k; }
+    // Up and down as a thrown ball goes: longest where it is highest, and tall while it is fast.
+    else if (u > 0 && u < T) { const q = u / T; lift = Math.max(lift, 4 * q * (1 - q)); sq += lerp(-.2, .16, smooth(q * 7)) * Math.abs(1 - 2 * q); trail += lerp(-.25, (2 * q - 1) * .8, smooth(q * 6)); }
+    else if (u >= T && u < T + settle * 2) { const v = u - T, k = smooth(v * 14); sq += .16 * (1 - k) - .24 * swing(Math.max(0, v - .07)) * k; trail += .8 * swing(Math.max(0, v - .06)); }
+  }
+  let look = 0; const looks = list(o.look).slice().sort((a, b) => a[0] - b[0]);
+  for (const [s, side] of looks) look = lerp(look, side, smooth((t - s) / .16));
+  let wave = 0; for (const s of list(o.wave)) { const u = t - s; if (u > 0 && u < 1.6) wave += Math.sin(u * TAU * 2.2) * Math.sin(Math.PI * u / 1.6); }
+  // Eyes shut for a moment every few seconds, never at a set beat, and for the landing.
+  const r = chance(o.seed); let b = .9 + r() * 1.4, blink = 0; while (b < t + .2) { blink = Math.max(blink, 1 - clamp(Math.abs(t - b) / .075)); b += 1.8 + r() * 2.6; }
+  for (const j of list(o.jump)) blink = Math.max(blink, 1 - clamp(Math.abs(t - j - T) / .09));
+  lean = look * .03 + wave * .02;
+  const sy = clamp(1 + sq, .6, 1.4);
+  return { lift, sx: 1 / sy, sy, lean, blink, look, wave: clamp(wave, -1, 1), trail: clamp(trail, -1, 1) };
+};`,
+  },
 ];
 
 /** What the functions above share: random numbers from a seed, and the soft curve of kit.ts measured along its length. */

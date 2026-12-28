@@ -177,3 +177,37 @@ describe('a row of handwriting', () => {
     }
   });
 });
+
+describe('the pieces of a card', () => {
+  const inside = (a: number[], b: number[]) => a[0]! >= b[0]! - .01 && a[0]! + a[2]! <= b[0]! + b[2]! + .01;
+  it('a title, its rule, its second line and its button never touch, and stay within the width', () => {
+    for (const [title, sub, button] of [['Merry Christmas,\nAnna!', 'to you and your family', 'Call me when you are free'], ['Sale', 'x', 'y'], ['A very long title that does not end', 'a second line that is much longer than the title over it and has to break', 'See all of it before the end of the week']] as const) for (const width of [300, 860]) {
+      const b = parts.titleBlock(title, 540, 100, width, { sub, button });
+      const rows = [b.title, b.rule, b.sub, b.button];
+      for (let i = 1; i < rows.length; i++) expect(rows[i][1]).toBeGreaterThanOrEqual(rows[i - 1][1] + rows[i - 1][3]);
+      for (const r of rows) expect(inside(r, [540 - width / 2, 0, width, 0]), `${title} ${width} ${r}`).toBe(true);
+      expect(b.bottom).toBe(b.button[1] + b.button[3]);
+    }
+    expect(parts.titleBlock('Only this', 540, 100, 500)).not.toHaveProperty('button');
+  });
+  it('snow is the same for the same moment, falls, fills its area, and comes round in a loop', () => {
+    const at = (t: number, o = {}) => parts.snowfall(t, { count: 50, seed: 3, ...o }) as number[][];
+    expect(at(1.2)).toEqual(at(1.2)); expect(at(0)).toHaveLength(50);
+    const a = at(1), b = at(1.02); expect(b.filter((f, i) => f[1]! > a[i]![1]!).length).toBeGreaterThan(40);
+    for (let i = 1; i < a.length; i++) expect(a[i]![3]).toBeGreaterThanOrEqual(a[i - 1]![3]!);
+    const x = at(0, { loop: 4, wind: 30 }), y = at(4, { loop: 4, wind: 30 });
+    x.forEach((f, i) => f.forEach((v, k) => { const d = Math.abs(v - y[i]![k]!), across = [frame.width, frame.height][k]; expect(across ? Math.min(d, Math.abs(d - across - 8 * f[2]!)) : d).toBeLessThan(1e-4); }));
+  });
+  it('a sky says where the ground is, and refuses a time or a colour it does not know', () => {
+    for (const k of ['createLinearGradient', 'createRadialGradient']) (cx as Record<string, unknown>)[k] = () => ({ addColorStop: () => undefined });
+    const g = parts.backdrop(1, { time: 'night' }); expect(g.ground).toBeGreaterThan(frame.height * .6); expect(g.ground).toBeLessThanOrEqual(frame.height);
+    expect(() => parts.backdrop(1, { time: 'noon' })).toThrow('dusk, night, dawn, day'); expect(() => parts.backdrop(1, { colors: ['red', '#000000', '#000000', '#000000'] })).toThrow('like #1a2b3c');
+  });
+  it('a character gathers itself, jumps, lands flat and comes to rest, without a leap between two frames', () => {
+    const o = { jump: [2], look: [[1, 1]], wave: [4] }, at = (t: number) => parts.acting(t, o);
+    expect(at(1.95).sy).toBeLessThan(.9); expect(at(1.95).lift).toBe(0); expect(at(2.35).lift).toBeGreaterThan(.95); expect(at(2.77).sy).toBeLessThan(.9); expect(Math.abs(at(3.8).sy - 1)).toBeLessThan(.03); expect(at(1.5).look).toBe(1);
+    let was = at(0);
+    for (let i = 1; i <= 360; i++) { const now = at(i / 60); for (const k of ['lift', 'sx', 'sy', 'lean', 'look', 'trail', 'wave'] as const) expect(Math.abs(now[k] - was[k]), `${k} at ${i / 60}`).toBeLessThan(.25); expect(now.lift).toBeGreaterThanOrEqual(0); expect(Math.abs(now.sx * now.sy - 1)).toBeLessThan(1e-6); was = now; }
+    expect(Array.from({ length: 360 }, (_, i) => at(i / 60).blink).filter((b) => b > .8).length).toBeGreaterThan(2);
+  });
+});
