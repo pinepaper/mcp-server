@@ -101,6 +101,7 @@ const art = (w, h, fn) => {
 };
 // The most pixels a shader is given to smooth its edges with.
 const SMOOTH_PIXELS = 3840 * 2160;
+const SOFT_LONG_PIXELS = 1280 * 720;
 // A shader over a box of the frame. One 3D context serves the whole drawing; without one, every shader answers false.
 let gl3d;
 const three = () => {
@@ -158,9 +159,13 @@ const shader = (src) => {
   return (t, uniforms = {}, x = 0, y = 0, w = frame.width, h = frame.height) => {
     if (gl.isContextLost()) throw new Error('the 3D context was lost: call again, with a lighter shader');
     const k0 = canvas.width / frame.width;
-    // Four samples a pixel where a graphics chip draws them for stills and short clips; one for long films (>360 frames) or software rendering.
+    // Four samples a pixel where a graphics chip draws them for stills and short clips; one for long films (>360 frames); downscaled on software WebGL for long films above 720p.
     const longFilm = !(typeof words === 'object' && words.still) && frame.duration * frame.fps > 360;
-    const k = !graphics.soft && !longFilm && w * h * k0 * k0 * 4 <= SMOOTH_PIXELS ? k0 * 2 : k0, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    const px = w * h * k0 * k0;
+    let k = k0;
+    if (!graphics.soft && !longFilm && px * 4 <= SMOOTH_PIXELS) k = k0 * 2;
+    else if (graphics.soft && longFilm && px > SOFT_LONG_PIXELS) { k = k0 * Math.sqrt(SOFT_LONG_PIXELS / px); graphics.scaled = true; }
+    const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
     if (g.c.width !== W || g.c.height !== H) { g.c.width = W; g.c.height = H; }
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p);
     put('iTime', t); put('iResolution', [W, H, 1]);

@@ -108,8 +108,8 @@ return (text, x, y, w, h, o = {}) => {
   },
   {
     name: 'walker', takes: 'x:n ground:n height:n', makes: 'where every joint of a walking person is; the feet stay put on the ground', words: 'walk walking person people man woman child character figure legs stroll run step stick',
-    call: 'walker(x,ground,height,{from:x where the walk began, dir:1|-1, stop:0..1 comes to stand, stride:1}) = {head, neck, shoulder, hip, near:{knee,ankle,heel,toe,elbow,hand}, far:{same}}, each [x,y]',
-    example: 'const X = lerp(-100,700,prog(t,0,4)), p = walker(X,860,420,{from:-100,stop:prog(t,4,4.4)}); draw far limbs, body, near limbs: line([p.hip,p.near.knee,p.near.ankle],34,"#345"); poly([p.near.heel,p.near.ankle,p.near.toe],"#222")',
+    call: 'walker(x,ground,height,{from:x where walk began, dir:1|-1, stop:0..1, stride:1, t:seconds for breath/head}) = {head, neck, shoulder, hip, torsoAngle, headTilt, near:{knee,ankle,heel,toe,elbow,hand}, far:{same}}',
+    example: 'const p=walker(X,860,420,{from:-100,t}); draw far limbs darker, gradient torso + rim highlight, ground oval, near limbs: line([p.hip,p.near.knee,p.near.ankle],34,"#345"); poly([p.near.heel,p.near.ankle,p.near.toe],"#222")',
     source: `return (x, ground, h, o = {}) => {
   const dir = o.dir < 0 ? -1 : 1, S = .62 * h * Math.min(1.1, o.stride || 1), stop = smooth(o.stop || 0), d = (x - (o.from || 0)) * dir, L = .25 * h, F = .125 * h, A = .045 * h;
   const deg = Math.PI / 180, turn = (v, q) => [v[0] * Math.cos(q) - v[1] * Math.sin(q), v[0] * Math.sin(q) + v[1] * Math.cos(q)], add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -124,16 +124,18 @@ return (text, x, y, w, h, o = {}) => {
     return { ankle: [ax, ay], heel: add([ax, ay], turn([-F * .22, A], q)), toe: add([ax, ay], turn([F * .78, A], q)) };
   };
   const phase = wrap(d / S, 1), bob = Math.cos(phase * TAU * 2) * .02 * h * (1 - stop), hip = [0, -(.522 * h - bob + .02 * h * stop)];
-  const lean = (1 - stop) * 3 * deg, neck = add(hip, turn([0, -.31 * h], lean)), shoulder = add(hip, turn([0, -.275 * h], lean)), head = add(neck, turn([0, -.09 * h], lean * .5));
+  const breath = o.t ? Math.sin(o.t * TAU / 3.1) * .005 * h : 0;
+  const lean = (1 - stop) * 3 * deg, neck = add(hip, turn([0, -.31 * h + breath], lean)), shoulder = add(hip, turn([0, -.275 * h + breath], lean)), head = add(neck, turn([0, -.09 * h], lean * .5));
   const on = (v) => [x + v[0] * dir, ground + v[1]];
   const side = (p, apart) => {
     const f = leg(p), rest = { heel: [apart - F * .22, 0], toe: [apart + F * .78, 0], ankle: [apart, -A] }, up = Math.sin(Math.PI * stop) * .02 * h * (p > .5 ? 1 : 0);
     const g = {}; for (const n of ['heel', 'toe', 'ankle']) g[n] = [lerp(f[n][0], rest[n][0], stop), lerp(f[n][1], rest[n][1], stop) - up];
-    // An arm swings against the leg of its own side.
-    const swing = lerp(-Math.cos(p * TAU) * 24, 2, stop) * deg, bend = lerp(22 - Math.cos(p * TAU) * 10, 8, stop) * deg, elbow = add(shoulder, turn([0, .165 * h], -swing)), hand = add(elbow, turn([0, .155 * h], -swing - bend));
+    // An arm swings against the leg of its own side, with subtle forearm follow-through lag.
+    const swing = lerp(-Math.cos(p * TAU) * 24, 2, stop) * deg, bend = lerp(22 - Math.cos(p * TAU) * 10 - Math.sin(p * TAU) * 6, 8, stop) * deg, elbow = add(shoulder, turn([0, .165 * h], -swing)), hand = add(elbow, turn([0, .155 * h], -swing - bend));
     return { knee: on(ik(hip, g.ankle, L, L, -1)), ankle: on(g.ankle), heel: on(g.heel), toe: on(g.toe), elbow: on(elbow), hand: on(hand) };
   };
-  return { head: on(head), neck: on(neck), shoulder: on(shoulder), hip: on(hip), near: side(phase, .02 * h), far: side(wrap(phase + .5, 1), -.02 * h), size: h };
+  const headTilt = (lean * .5 + (o.t ? Math.sin(o.t * 1.4) * .025 : 0)) * dir;
+  return { head: on(head), neck: on(neck), shoulder: on(shoulder), hip: on(hip), torsoAngle: lean * dir, headTilt, near: side(phase, .02 * h), far: side(wrap(phase + .5, 1), -.02 * h), size: h };
 };`,
   },
   {
@@ -243,8 +245,8 @@ return (t, o = {}) => {
   },
   {
     name: 'acting', takes: 't:n', makes: 'how a small character moves to seem alive: it breathes, blinks, looks round, gathers itself, jumps, lands and settles', words: 'act acting mascot character animate alive cute breathe blink jump hop wave idle squash stretch bounce creature animal expression face',
-    call: 'acting(t,{jump:[2,..] seconds,look:[[1,-1],[3,1]] second and side,wave:[4],jumpTime:.7,seed:1}) = {lift:0..1, sx, sy, lean, blink:0..1 shut, look:-1..1, wave:-1..1, trail:-1..1 for a hat, ears or a scarf that come after}',
-    example: 'const a = acting(t,{jump:[2],look:[[.8,-1],[1.5,0]]}); at(540,g.ground-a.lift*140,a.lean,[a.sx,a.sy],()=>{..body drawn up from 0,0; eyes moved by a.look*6, oval(ex,ey,7,9*(1-a.blink)+1); hat turned by a.trail*.3..})',
+    call: 'acting(t,{jump:[2,..],look:[[1,-1],[3,1]],wave:[4],jumpTime:.7,seed:1}) = {lift:0..1, sx, sy, lean, headTilt, sway:-1..1 non-looping idle, blink:0..1, look:-1..1, wave:-1..1, trail:-1..1}',
+    example: 'const a=acting(t,{jump:[2],look:[[.8,-1],[1.5,0]]}); ground shadow, then at(540,g.ground-a.lift*140,a.lean+a.sway*.02,[a.sx,a.sy],()=>{..grad body + rim highlight; headTilt/eyes a.look*6, blink 1-a.blink; hat a.trail*.3..})',
     source: `return (t, o = {}) => {
   const list = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), T = Math.max(.2, o.jumpTime || .7), dip = .26, settle = .6;
   const swing = (u) => Math.exp(-5 * u) * Math.cos(u * 15);
@@ -262,9 +264,12 @@ return (t, o = {}) => {
   // Eyes shut for a moment every few seconds, never at a set beat, and for the landing.
   const r = chance(o.seed); let b = .9 + r() * 1.4, blink = 0; while (b < t + .2) { blink = Math.max(blink, 1 - clamp(Math.abs(t - b) / .075)); b += 1.8 + r() * 2.6; }
   for (const j of list(o.jump)) blink = Math.max(blink, 1 - clamp(Math.abs(t - j - T) / .09));
+  const seedOff = ((Number(o.seed) || 1) * 1.618) % TAU;
+  const sway = clamp(Math.sin(t * 1.13 + seedOff) * .6 + Math.sin(t * 1.91 + 1.2 + seedOff) * .4, -1, 1);
+  const headTilt = sway * .045 + look * .03;
   lean = look * .03 + wave * .02;
   const sy = clamp(1 + sq, .6, 1.4);
-  return { lift, sx: 1 / sy, sy, lean, blink, look, wave: clamp(wave, -1, 1), trail: clamp(trail, -1, 1) };
+  return { lift, sx: 1 / sy, sy, lean, headTilt, sway, blink, look, wave: clamp(wave, -1, 1), trail: clamp(trail, -1, 1) };
 };`,
   },
 ];

@@ -113,6 +113,14 @@ describe('walker', () => {
     const p = parts.walker(777, 800, 400, { from: 0, stop: 1 });
     for (const s of ['near', 'far']) { expect(p[s].heel[1]).toBeCloseTo(800, 6); expect(p[s].toe[1]).toBeCloseTo(800, 6); expect(Math.abs(p[s].ankle[0] - 777)).toBeLessThan(20); }
     expect(p.head[1]).toBeGreaterThan(400);
+    expect(Number.isFinite(p.torsoAngle)).toBe(true);
+    expect(Number.isFinite(p.headTilt)).toBe(true);
+    const pTimed = parts.walker(777, 800, 400, { from: 0, stop: 1, t: 1.5 });
+    expect(pTimed.near.heel[1]).toBeCloseTo(800, 6);
+    expect(pTimed.far.toe[1]).toBeCloseTo(800, 6);
+    expect(near(pTimed.hip, pTimed.near.knee)).toBeCloseTo(100, 1);
+    expect(Number.isFinite(pTimed.headTilt)).toBe(true);
+    expect(pTimed.headTilt).not.toBe(p.headTilt);
   });
 });
 
@@ -207,7 +215,7 @@ describe('the pieces of a card', () => {
     const o = { jump: [2], look: [[1, 1]], wave: [4] }, at = (t: number) => parts.acting(t, o);
     expect(at(1.95).sy).toBeLessThan(.9); expect(at(1.95).lift).toBe(0); expect(at(2.35).lift).toBeGreaterThan(.95); expect(at(2.77).sy).toBeLessThan(.9); expect(Math.abs(at(3.8).sy - 1)).toBeLessThan(.03); expect(at(1.5).look).toBe(1);
     let was = at(0);
-    for (let i = 1; i <= 360; i++) { const now = at(i / 60); for (const k of ['lift', 'sx', 'sy', 'lean', 'look', 'trail', 'wave'] as const) expect(Math.abs(now[k] - was[k]), `${k} at ${i / 60}`).toBeLessThan(.25); expect(now.lift).toBeGreaterThanOrEqual(0); expect(Math.abs(now.sx * now.sy - 1)).toBeLessThan(1e-6); was = now; }
+    for (let i = 1; i <= 360; i++) { const now = at(i / 60); for (const k of ['lift', 'sx', 'sy', 'lean', 'headTilt', 'sway', 'look', 'trail', 'wave'] as const) expect(Math.abs(now[k] - was[k]), `${k} at ${i / 60}`).toBeLessThan(.25); expect(now.lift).toBeGreaterThanOrEqual(0); expect(Math.abs(now.sx * now.sy - 1)).toBeLessThan(1e-6); expect(now.sway).toBeGreaterThanOrEqual(-1); expect(now.sway).toBeLessThanOrEqual(1); was = now; }
     expect(Array.from({ length: 360 }, (_, i) => at(i / 60).blink).filter((b) => b > .8).length).toBeGreaterThan(2);
   });
 });

@@ -225,10 +225,10 @@ import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LAT
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
-import { readWords, wordFaults } from '../draw/words.js';
+import { readWords, visibleWords, wordFaults } from '../draw/words.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
-import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, tooSlow, type Graphics } from '../draw/limits.js';
+import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
 import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
@@ -3469,6 +3469,8 @@ function staleGuardApplies(toolName: string, args: Record<string, unknown>): boo
 const MADE_HERE = new Map<string, string | null>();
 /** Older films a change may start from although a newer version is there: the call was sent again after it was told so. */
 const OLDER_WANTED = new Set<string>();
+/** Full (non-draft, non-still) long (>15 s) exports per export directory in this session, for wall-clock discipline notes. */
+const FULL_LONG_EXPORTS = new Map<string, { count: number; totalMs: number }>();
 
 export async function handleToolCall(
   toolName: string,
@@ -4479,9 +4481,20 @@ async function handleToolCallInner(
               fonts: written.words.map((w) => w.font), pictures: picturesNamed(source).filter((p) => !p.startsWith('data:')), functions: partsUsed(source),
             });
             const again = JSON.stringify(basename(String(sc.filePath)));
+            const tookMs = Date.now() - began;
+            const renderSeconds = Math.round(tookMs / 100) / 10;
+            const wordsShown = visibleWords(written.words, still);
+            const longKey = norm(getExportDir());
+            let longEntry = FULL_LONG_EXPORTS.get(longKey);
+            if (!still && !draft && duration > 15) {
+              longEntry = { count: (longEntry?.count ?? 0) + 1, totalMs: (longEntry?.totalMs ?? 0) + tookMs };
+              FULL_LONG_EXPORTS.set(longKey, longEntry);
+            }
+            const discipline = renderDisciplineNote({ still, draft: !!draft, duration, tookMs, faults: wordsToCheck.length, fullLongCount: longEntry?.count ?? 0, totalLongMs: longEntry?.totalMs ?? 0 });
             const notes = [
               ...(draft ? [saved ? `A draft to check, not to hand over: half size, ${fps} frames a second. For the whole film call {from:${again}, output:${again}}.` : 'A draft to check, not to hand over. For the whole film send the drawing again without draft.'] : []),
-              ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),
+              ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs }),
+              ...(discipline ? [discipline] : []),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
               ...(refreshed ? ['scene.js now holds this drawing.'] : []),
@@ -4489,8 +4502,10 @@ async function handleToolCallInner(
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
-              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
+              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
+              ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
+              ...(wordsShown.length ? { wordsShown } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
               ...(draft ? { draft: true, width: draft.width, height: draft.height } : {}),
             };

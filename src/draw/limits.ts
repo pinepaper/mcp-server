@@ -15,8 +15,8 @@ const SLOW_FILM_MS = 90_000;
  * need and fast ones less; at this one files are about 40% smaller and their worst frame is closer to the drawing.
  */
 export const DRAWN_MP4_QUALITY = 21;
-/** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. */
-export interface Graphics { asked: boolean; ok: boolean; soft: boolean }
+/** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. `scaled`: downscaled for a long film on the processor. */
+export interface Graphics { asked: boolean; ok: boolean; soft: boolean; scaled?: boolean }
 
 const minutes = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} minutes`);
 
@@ -31,7 +31,16 @@ export function tooSlow(msPerFrame: number, frames: number, graphics?: Graphics)
 export function deviceNotes(o: { graphics?: Graphics; asked: string; got?: string; tookMs: number }): string[] {
   const g = o.graphics, notes: string[] = [];
   if (g?.asked && !g.ok) notes.push(`This computer's browser has no 3D (WebGL), so the 3D parts were not drawn: look at the sheet, and draw them flat if anything is missing. For the 3D itself, use a computer with a current Chrome and its graphics turned on.`);
+  if (g?.asked && g.soft && g.scaled) notes.push(`3D shaders ran at 720p internal resolution on the processor for this long film and upscaled cleanly; use a GPU-enabled Chrome or fewer shader steps for full native 3D resolution.`);
   if (o.got && o.got !== o.asked) notes.push(`This browser cannot make a ${o.asked.toUpperCase()} at this size, so the film is a ${o.got.toUpperCase()}. A current Google Chrome usually can.`);
-  if (o.tookMs > SLOW_FILM_MS) notes.push(`It took ${minutes(o.tookMs)} on this computer${g?.asked && g.soft ? ', which draws 3D without a graphics chip' : ''}. A smaller size or 24 fps is quicker.`);
+  if (o.tookMs > SLOW_FILM_MS) notes.push(`It took ${minutes(o.tookMs)} on this computer${g?.asked && g.soft ? ', which draws 3D without a graphics chip' : ''}. A smaller size, 24 fps, or draft:true for checks is quicker.`);
   return notes;
+}
+
+/** Wall-clock discipline guidance after a full export of a long film (>15 s). */
+export function renderDisciplineNote(o: { still: boolean; draft: boolean; duration: number; tookMs: number; faults: number; fullLongCount: number; totalLongMs: number }): string | null {
+  if (o.still || o.draft || !(o.duration > 15)) return null;
+  if (o.fullLongCount >= 2) return `Already rendered ${o.fullLongCount} full long exports (${Math.round(o.totalLongMs / 1000)} s total). Stop here unless a visible defect remains on the sheet; use draft:true before any further full render.`;
+  if (o.faults === 0 && o.tookMs >= 30_000) return `Clean full render (0 text/layout faults, ${Math.round(o.tookMs / 100) / 10} s). Stop here if the contact sheet matches the brief; use draft:true before another full export.`;
+  return null;
 }
