@@ -28,9 +28,15 @@ describe('the draw tool set', () => {
   it('lists the drawing tool and the way to every other tool, in short text', () => {
     const tools = getToolsForToolkit(PINEPAPER_TOOLS, 'draw');
     expect(tools.map((t) => t.name).sort()).toEqual(LISTED);
-    expect(JSON.stringify(tools.filter((t) => /_draw$|_set_toolkit$/.test(t.name))).length).toBeLessThan(1600);
+    expect(JSON.stringify(tools.filter((t) => /_draw$|_set_toolkit$/.test(t.name))).length).toBeLessThan(4500);
     // What every session pays before its first message.
-    expect(JSON.stringify(tools).length).toBeLessThan(11_500);
+    expect(JSON.stringify(tools).length).toBeLessThan(15_500);
+    // Every property of the upgraded draw/toolkit/export/save schemas has a non-empty description.
+    for (const name of ['pinepaper_draw', 'pinepaper_set_toolkit', 'pinepaper_agent_export', 'pinepaper_export_scene']) {
+      const props = (tools.find((t) => t.name === name)?.inputSchema?.properties ?? {}) as Record<string, { description?: unknown }>;
+      const missing = Object.entries(props).filter(([, spec]) => typeof spec?.description !== 'string' || spec.description.trim().length === 0).map(([k]) => k);
+      expect(missing, `${name} missing property descriptions`).toEqual([]);
+    }
     // Each says when it is the one to use, and names only tools that are listed too.
     const text = (n: string) => tools.find((t) => t.name === n)!.description!;
     expect(text('pinepaper_agent_batch_execute')).toMatch(/^For something the person will keep changing/);

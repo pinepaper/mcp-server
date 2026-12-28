@@ -141,7 +141,7 @@ describe('1.7.8 batch media ops, filter normalization, and compact aliases', () 
   it('keeps MCP lane wire footprint dramatically smaller than before and covers media + new relations', () => {
     const serialized = JSON.stringify(LANE_TOOL_NAMES.map((n) => ({ name: n, ...LANE_TOOLS[n] })));
     expect(LANE_INSTRUCTIONS.length).toBeLessThanOrEqual(900);
-    expect(Buffer.byteLength(serialized, 'utf8')).toBeLessThanOrEqual(12_000);
+    expect(Buffer.byteLength(serialized, 'utf8')).toBeLessThanOrEqual(13_000);
     const desc = LANE_TOOLS.pinepaper_agent_batch_execute.description;
     for (const tok of ['import_image', 'import_svg', 'import_video', 'radial(ellipse closest-side at 50% 40%, #a, transparent)', 'water_ripple', 'ribbon_trail', 'path_wave']) {
       expect(desc).toContain(tok);

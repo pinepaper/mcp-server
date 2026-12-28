@@ -13,23 +13,56 @@ export const DRAW_TOOL_NAMES = ['pinepaper_draw', 'pinepaper_set_toolkit'] as co
  */
 export const DRAW_EDIT_WHEN = {
   pinepaper_agent_batch_execute: 'For something the person will keep changing (editable title, layout, scene), or an animated SVG: separate, named items. Draw a person, animal or object yourself: a named path per part (pathData with curves), then a group op. Finished film or picture: pinepaper_draw. ',
-  pinepaper_agent_export: 'Writes what pinepaper_agent_batch_execute built. ',
+  pinepaper_agent_export: 'Exports what pinepaper_agent_batch_execute built without modifying the canvas. ',
 } as const;
 export const DRAW_SAVE_SCENE = {
   description: 'Save what pinepaper_agent_batch_execute built as a project file: {full:true, name}. The person opens it in PinePaper Studio (pinepaper.studio/editor, Projects, Open file) with every item, keyframe and link still editable. Send it whenever they want to edit the result themselves; an SVG or video is not that.',
-  inputSchema: { type: 'object', properties: { full: { type: 'boolean' }, name: { type: 'string' } }, required: ['full'] },
+  inputSchema: {
+    type: 'object',
+    properties: {
+      full: { type: 'boolean', description: 'Must be true to save the complete editable project file with all items, keyframes, and relations.' },
+      name: { type: 'string', description: 'Optional project filename (without path); saved inside the export folder and overwrites an existing file of the same name.' },
+    },
+    required: ['full'],
+  },
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render a drawing (file, default scene.js, or code) to a video, picture or printable page. {find:"maze"} tells how to call what is hard to draw right: maze, wordSearch, tracing, walker, along, textOn. To change a film: {from:"latest"} shows its drawing. Then every edit in one call: {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"}, width and height for a new shape. {from:"poster.png", editable:true} makes a picture (no film) editable items.',
-  pinepaper_set_toolkit: 'More tools, only when the listed ones do not cover it, by an everyday word: {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a landscape with a camera and models. {toolkit:"minimal"} for the scene tools.',
+  pinepaper_draw: 'Render a Canvas 2D drawing (from file, defaulting to scene.js, or inline code) into a video (.mp4 default, .webm, .gif), still image (.png, .jpg), or print PDF (.pdf) in the export folder. Defaults: output "output.mp4", 30 fps; stills/PDFs render at t=0 without duration. Re-using an existing output name overwrites that file; pass a new output name to keep the previous version. Returns the saved file path, a contact-sheet preview, and diagnostics. Modes: pass {find:"maze"} (or wordSearch, tracing, walker, along, textOn) to look up built-in helper docs without rendering; pass {from:"latest"} alone to inspect a prior drawing; pass {from:"output.mp4", change:{"old words, colour or exact code":"new"}, output:"new.mp4"} (plus optional width/height) to patch and re-render; pass {from:"poster.png", editable:true} to convert a still picture or page (not video) into editable scene items.',
+  pinepaper_set_toolkit: 'Load additional tools into this session only when the listed tools do not cover the request. Pass load to add domain groups, plain keywords, or individual tool names on top of the active list (for example {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a 3D scene with cameras and models); loaded tools persist for the rest of the session. Pass toolkit to replace the active session profile (for example {toolkit:"minimal"} for editable scene tools, or {toolkit:"draw"} to reset to the default set). Returns the updated tool list and any newly relevant instructions.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
   pinepaper_draw: {
     type: 'object',
-    properties: { width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number' }, fps: { type: 'integer' }, file: { type: 'string' }, code: { type: 'string' }, output: { type: 'string' }, from: { type: 'string' }, change: { type: 'object', additionalProperties: { type: 'string' } }, find: { type: 'string' }, editable: { type: 'boolean' } },
+    properties: {
+      width: { type: 'integer', description: 'Canvas width in pixels (default 1280, or inferred from the drawing/source).' },
+      height: { type: 'integer', description: 'Canvas height in pixels (default 720, or inferred from the drawing/source).' },
+      duration: { type: 'number', description: 'Video length in seconds (omit for .png, .jpg, or .pdf stills, which paint at t=0).' },
+      fps: { type: 'integer', description: 'Frames per second for video outputs (default 30).' },
+      file: { type: 'string', description: 'Path to the drawing script to render (defaults to scene.js in the export folder when code and from are omitted).' },
+      code: { type: 'string', description: 'Inline JavaScript drawing code defining draw(ctx, t, info), used instead of reading file.' },
+      output: { type: 'string', description: 'Output filename inside the export folder; extension selects format (.mp4 default, .webm, .gif, .png, .jpg, .pdf). Overwrites if the filename already exists.' },
+      from: { type: 'string', description: 'Existing rendered filename or "latest" to inspect (alone), patch (with change), or convert to editable items (with editable:true).' },
+      change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
+      find: { type: 'string', description: 'Helper name or keyword (e.g. "maze", "wordSearch", "tracing", "walker", "along", "textOn") to inspect helper usage docs without rendering.' },
+      editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
+    },
   },
-  pinepaper_set_toolkit: { type: 'object', properties: { toolkit: { type: 'string' }, load: { type: 'array', items: { type: 'string' } } } },
+  pinepaper_set_toolkit: {
+    type: 'object',
+    properties: {
+      toolkit: {
+        type: 'string',
+        enum: ['draw', 'minimal', 'lane', 'starter', 'edit', 'direct', 'core', 'agent', 'diagram', 'map', 'font', 'full'],
+        description: 'Replace the active tool profile for this session ("draw" resets to default, "minimal" loads editable scene tools, "full" enables all tools).',
+      },
+      load: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Add domain groups, plain keywords ("sound", "captions", "chart", "diagram", "map", "template", "brand", "lottie", "3d"), or exact tool names onto the current session list; persists for the session.',
+      },
+    },
+  },
 };
 
 /** Where the drawing goes: by its short name when the export folder is the working folder, else by its path. */

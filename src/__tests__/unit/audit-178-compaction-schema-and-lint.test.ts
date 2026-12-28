@@ -511,7 +511,7 @@ describe('1.7.8 audit fixes: compaction, lane rigging schema, SVG line coords, a
     expect(LANE_TOOLS.pinepaper_agent_batch_execute.description).toContain('operationsFile in cwd');
     expect(COMPACT_DESCRIPTIONS.pinepaper_agent_batch_execute).toContain('inside cwd/export dir, never /tmp');
     const serializedLane = JSON.stringify(LANE_TOOL_NAMES.map((n) => ({ name: n, ...LANE_TOOLS[n] })));
-    expect(Buffer.byteLength(serializedLane, 'utf8')).toBeLessThanOrEqual(12_000);
+    expect(Buffer.byteLength(serializedLane, 'utf8')).toBeLessThanOrEqual(13_000);
     const directTools = applyLane(PINEPAPER_TOOLS, DIRECT_TOOL_NAMES, 'direct');
     expect(Buffer.byteLength(DIRECT_INSTRUCTIONS + JSON.stringify(directTools), 'utf8')).toBeLessThanOrEqual(3600);
   });
