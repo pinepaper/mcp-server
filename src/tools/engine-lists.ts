@@ -4,7 +4,7 @@
  * Name lists the engine owns and the tool surface must offer exactly. See
  * scripts/sync-engine-lists.mjs for why each is generated.
  *
- * Source: FxTool origin/main 1cbe1720568cf31122e6b9fb7c9d2d639ff0fddd
+ * Source: FxTool origin/main 8796de060f65b65e49e9e5af4271b961543e96e2
  *   js/core/KeyframeInterpolator.js  sha256: 8da94bd28ab63da0
  *   js/world3d/worlds.js  sha256: 5749eea0a1f98d5b
  *   js/core/DesignMedia.js  sha256: ab07f330e4060cb7
@@ -17,7 +17,7 @@
  *   js/relations/wiggle-properties.js  sha256: f77ad9e6f3d845f4
  *   js/RelationRegistry.js  sha256: 272b73c605f44a41
  *   js/core/AnimationDriver.js  sha256: fc952de9616eac7b
- *   js/PinePaper.js  sha256: d209e6374bcffecb
+ *   js/PinePaper.js  sha256: 68ded98327f4e402
  *   js/ItemAuraSystem.js  sha256: aed884788a635c29
  *   js/EffectSystem.js  sha256: 0c7b2fb8ac3e3c9a
  *   js/core/ParticleEmitter.js  sha256: c10e442f15c14699
