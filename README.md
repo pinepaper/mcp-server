@@ -28,7 +28,7 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 
 ## Benchmarks
 
-Same-model comparison across 10 official [Code2Video-Compass](https://github.com/showlab/Code2Video-Compass) motion-graphics task families (`claude-opus-5-6`, 900 s wall-clock cap per task, measured **2026-12-28**):
+Same-model comparison across 10 official [Code2Video-Compass](https://github.com/code2video-compass/Code2Video-Compass) motion-graphics task families (`claude-opus-5-6`, 900 s wall-clock cap per task, measured **2026-12-28**):
 
 | Engine & Version | Completed MP4 (Exact) | Paired-5 Avg Cost | Paired-5 Avg Time | Instruction Following (All 10) | Motion Smoothness (AMT-S, All 10) |
 | --- | ---: | ---: | ---: | ---: | ---: |
