@@ -176,6 +176,24 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     const off = await faults("if (t > .35) say('BAKERY', 20, 90, 60, '#c00000', { fit: false });");
     expect(off.said).toEqual([expect.stringMatching(/^"BAKERY" runs \d+ px off the frame at 0\.5 s\.$/)]);
   }, 60000);
+  it('names words wider than the button they stand on, however the button is painted', async () => {
+    const line = "say('Call me when you are free', 160, 140, 16, '#ffffff', { weight: 700 });";
+    for (const button of [
+      "box(100, 126, 120, 28, 14, '#b3262e');",
+      "ctx.fillStyle = '#b3262e'; ctx.fillRect(100, 126, 120, 28);",
+      "at(160, 140, 0, 1, () => box(-60, -14, 120, 28, 14, grad(-60, 0, 60, 0, '#b3262e', '#7a1a20')));",
+    ]) expect({ button, said: (await faults(`${button} ${line}`.replace('#ffffff', '#1144cc'))).said }).toEqual({ button, said: [expect.stringMatching(/^"Call me when you are free" sticks \d+ px out of its box at 0\.1 s: the words are \d+ px wide, the box 120\.$/)] });
+  }, 60000);
+  it('leaves alone a box that is wide enough, one still growing, a mark behind part of a line, a panel, and an outline', async () => {
+    const line = "say('Call me when you are free', 160, 140, 16, '#1144cc');";
+    for (const body of [
+      `box(30, 126, 260, 28, 14, '#ffd8a8'); ${line}`,
+      `box(160 - 20 - t * 60, 126, 40 + t * 120, 28, 14, '#ffd8a8'); ${line}`,
+      `box(130, 128, 60, 24, 4, '#ffd8a8'); ${line}`,
+      `box(90, 40, 140, 130, 4, '#ffd8a8'); ${line}`,
+      `box(100, 126, 120, 28, 14, null, '#b3262e', 1); ${line}`,
+    ]) expect({ body, said: (await faults(body)).said }).toEqual({ body, said: [] });
+  }, 60000);
   it('says nothing about tight lines, a shadow, words painted over, words passing by, or letters that make one word', async () => {
     for (const body of [
       "say('from', 160, 66, 30, '#c00000', { rot: -.1 }); say('$25', 160, 98, 40, '#0000c0', { rot: -.1 });",
