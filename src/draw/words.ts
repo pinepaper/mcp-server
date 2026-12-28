@@ -13,7 +13,7 @@ export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
 export const WORDS_SOURCE: string = String.raw`
-const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null };
+const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null };
 const hearWords = (c) => {
   const paint = c.fillText;
   c.fillText = function (s, x, y, w) {
@@ -39,14 +39,26 @@ const hearBoxes = (c) => {
   on('fillRect', (a) => noteBox(c, ...a.map(Number)));
 };
 const rgbOf = (f) => {
-  if (typeof f !== 'string') return null;
+  if (typeof f !== 'string' || !f) return null;
   const h = /^#([0-9a-f]{6})$/i.exec(f);
   if (h) { const n = parseInt(h[1], 16); return [n >> 16, (n >> 8) & 255, n & 255, 1]; }
   const p = /^rgba?\(([^)]+)\)$/.exec(f), v = p && p[1].split(',').map(Number);
-  return v && v.length >= 3 ? [v[0], v[1], v[2], v.length > 3 ? v[3] : 1] : null;
+  if (v && v.length >= 3 && v.every(Number.isFinite)) return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1];
+  if (words.rgbCache.has(f)) return words.rgbCache.get(f);
+  if (!words.swatch) words.swatch = context.call(new OffscreenCanvas(1, 1), '2d', { willReadFrequently: true });
+  const sc = words.swatch;
+  sc.clearRect(0, 0, 1, 1);
+  sc.fillStyle = '#000000';
+  sc.fillStyle = f;
+  sc.fillRect(0, 0, 1, 1);
+  const d = sc.getImageData(0, 0, 1, 1).data;
+  const out = d[3] > 0 ? [d[0], d[1], d[2], d[3] / 255] : null;
+  if (words.rgbCache.size < 500) words.rgbCache.set(f, out);
+  return out;
 };
 const noteWord = (c, s, x, y) => {
   if (!s.trim()) return;
+  const isPaint = typeof c.fillStyle !== 'string';
   const color = rgbOf(c.fillStyle), alpha = c.globalAlpha * (color ? color[3] : 1);
   if (alpha < .05 || c.globalCompositeOperation !== 'source-over') return;
   const m = c.measureText(s), T = c.getTransform(), k = canvas.width / frame.width;
@@ -56,7 +68,7 @@ const noteWord = (c, s, x, y) => {
   const box = [RealMath.min(...xs), RealMath.min(...ys), RealMath.max(...xs), RealMath.max(...ys)];
   if (!box.every(Number.isFinite)) return;
   const f = /([\d.]+)px(?:\/\S+)?\s+["']?([^"',]+)/.exec(c.font) || [0, 10, ''];
-  words.on.push({ s, box, n: words.n++, alpha, color, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
+  words.on.push({ s, box, n: words.n++, alpha, color, paint: isPaint, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
     ink: [{ s, x, y, font: c.font, space: c.letterSpacing, align: c.textAlign, base: c.textBaseline, T: [T.a / k, T.b / k, T.c / k, T.d / k, T.e / k, T.f / k] }] });
 };
 const cross = (a, b) => [RealMath.max(a[0], b[0]), RealMath.max(a[1], b[1]), RealMath.min(a[2], b[2]), RealMath.min(a[3], b[3])];
@@ -126,7 +138,7 @@ const noteFrame = (t, bitmap) => {
     a.to = t; a.seen += near ? dt : 0; if (w.still) a.still += dt;
     if (w.alpha >= a.alpha) { a.alpha = w.alpha; a.box = w.box; a.size = w.size; a.color = w.color; }
   }
-  const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && w.color && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height);
+  const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && (w.color || w.paint) && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height);
   const find = (kind, a, b, much, look, more) => {
     const key = kind + '|' + a.s + '|' + (b ? b.s : '');
     let f = words.found.get(key);
@@ -136,16 +148,16 @@ const noteFrame = (t, bitmap) => {
   };
   for (const [i, a] of ready.entries()) {
     const out = RealMath.max(-a.box[0], -a.box[1], a.box[2] - frame.width, a.box[3] - frame.height);
-    if (out > RealMath.max(3, .08 * a.size)) find('off', a, null, out, () => share(bitmap, a.box, a.color) > .06);
+    if (out > RealMath.max(3, .08 * a.size)) find('off', a, null, out, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true));
     // A box that is still growing or sliding in is not judged.
     const under = boxUnder(a, boxes);
     if (under && (only || wasBoxes.has(sameBox(under)))) {
       const past = RealMath.max(under[0] - a.box[0], a.box[2] - under[2]);
-      if (past > RealMath.max(3, .08 * a.size)) find('past', a, null, past, () => share(bitmap, a.box, a.color) > .06, { words: a.box[2] - a.box[0], box: under[2] - under[0] });
+      if (past > RealMath.max(3, .08 * a.size)) find('past', a, null, past, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true), { words: a.box[2] - a.box[0], box: under[2] - under[0] });
     }
     for (const b of ready.slice(i + 1)) {
       const both = cross(a.box, b.box), much = areaOf(both) / RealMath.max(1, RealMath.min(areaOf(a.box), areaOf(b.box)));
-      if (much > .1) find('over', a, b, much, () => inkShared(a, b) > .04 && share(bitmap, both, a.color) > .05 && share(bitmap, both, b.color) > .05);
+      if (much > .1) find('over', a, b, much, () => inkShared(a, b) > .04 && (!a.color || share(bitmap, both, a.color) > .05) && (!b.color || share(bitmap, both, b.color) > .05));
     }
   }
   words.last = next; words.lastT = t;

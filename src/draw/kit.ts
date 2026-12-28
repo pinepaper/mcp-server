@@ -158,8 +158,9 @@ const shader = (src) => {
   return (t, uniforms = {}, x = 0, y = 0, w = frame.width, h = frame.height) => {
     if (gl.isContextLost()) throw new Error('the 3D context was lost: call again, with a lighter shader');
     const k0 = canvas.width / frame.width;
-    // Four samples a pixel where a graphics chip draws them; one where the processor has to.
-    const k = !graphics.soft && w * h * k0 * k0 * 4 <= SMOOTH_PIXELS ? k0 * 2 : k0, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    // Four samples a pixel where a graphics chip draws them for stills and short clips; one for long films (>360 frames) or software rendering.
+    const longFilm = !(typeof words === 'object' && words.still) && frame.duration * frame.fps > 360;
+    const k = !graphics.soft && !longFilm && w * h * k0 * k0 * 4 <= SMOOTH_PIXELS ? k0 * 2 : k0, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
     if (g.c.width !== W || g.c.height !== H) { g.c.width = W; g.c.height = H; }
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p);
     put('iTime', t); put('iResolution', [W, H, 1]);

@@ -194,6 +194,14 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
       `box(100, 126, 120, 28, 14, null, '#b3262e', 1); ${line}`,
     ]) expect({ body, said: (await faults(body)).said }).toEqual({ body, said: [] });
   }, 60000);
+  it('catches overlapping words for 3-digit hex, named CSS colors, and gradients', async () => {
+    const hex3 = await faults("box(0, 0, 320, 180, 0, '#111'); say('STUFFED', 160, 90, 56, '#fff'); say('DORITOS', 160, 84, 48, '#ff0');");
+    expect(hex3.said).toEqual([expect.stringMatching(/^"STUFFED" and "DORITOS" are on top of each other at 0\.\d s\.$/)]);
+    const named = await faults("box(0, 0, 320, 180, 0, 'black'); say('HOT', 160, 90, 56, 'white'); say('DOGS', 160, 84, 48, 'yellow');");
+    expect(named.said).toEqual([expect.stringMatching(/^"HOT" and "DOGS" are on top of each other at 0\.\d s\.$/)]);
+    const gradient = await faults("const g = grad(0, 0, 320, 0, '#ff0000', '#0000ff'); say('BOLD', 160, 90, 56, g); say('TYPE', 160, 84, 48, '#00aa00');");
+    expect(gradient.said).toEqual([expect.stringMatching(/^"BOLD" and "TYPE" are on top of each other at 0\.\d s\.$/)]);
+  }, 60000);
   it('says nothing about tight lines, a shadow, words painted over, words passing by, or letters that make one word', async () => {
     for (const body of [
       "say('from', 160, 66, 30, '#c00000', { rot: -.1 }); say('$25', 160, 98, 40, '#0000c0', { rot: -.1 });",
