@@ -3424,8 +3424,14 @@ function modifyPlainItemCode(
     delete restProperties.text;
     aliased.add('text');
   }
-  // Support object-form scale: { x, y } on modify just as scaling: { x, y } is supported.
-  if (restProperties.scale && typeof restProperties.scale === 'object' && !Array.isArray(restProperties.scale)) {
+  // Support object-form scale: { x, y } or array scale: [sx, sy] on modify just as scaling: { x, y } is supported.
+  if (Array.isArray(restProperties.scale) && restProperties.scale.length === 2 && restProperties.scale.every((el) => typeof el === 'number' && Number.isFinite(el))) {
+    const [sx, sy] = restProperties.scale as [number, number];
+    if (restProperties.scaleX === undefined) restProperties.scaleX = sx;
+    if (restProperties.scaleY === undefined) restProperties.scaleY = sy;
+    delete restProperties.scale;
+    aliased.add('scale');
+  } else if (restProperties.scale && typeof restProperties.scale === 'object' && !Array.isArray(restProperties.scale)) {
     const so = restProperties.scale as Record<string, unknown>;
     const sx = typeof so.x === 'number' && Number.isFinite(so.x) ? so.x : undefined;
     const sy = typeof so.y === 'number' && Number.isFinite(so.y) ? so.y : undefined;
@@ -5675,9 +5681,31 @@ function generateKeyframeAnimateCode(
   const __firstEase = firstKeyEasingNoEffect(keyframes, { append, easingAt, loop });
   const firstEaseWarn = __firstEase ? `
   __warn.push(${jsLiteral(__firstEase)});` : '';
+  // A13: Disclose empty tracks, negative times, and duplicate timestamps explicitly.
+  const __extraTimeWarns: string[] = [];
+  if (keyframes.length === 0) {
+    __extraTimeWarns.push('empty_keyframes: keyframes array is empty, so no animation keys were added.');
+  } else {
+    const __negTimes = keyframes.map((k) => k.time).filter((t) => typeof t === 'number' && t < 0);
+    if (__negTimes.length) {
+      __extraTimeWarns.push(`negative_keyframe_time: keyframe time(s) ${__negTimes.join(', ')} are negative (before t=0); interpolation spans before 0 s.`);
+    }
+    const __counts = new Map<number, number>();
+    for (const k of keyframes) __counts.set(k.time, (__counts.get(k.time) ?? 0) + 1);
+    const __dups = [...__counts.entries()].filter(([, n]) => n > 1).map(([t]) => t);
+    if (__dups.length) {
+      __extraTimeWarns.push(`duplicate_keyframe_time: duplicate keyframe timestamp(s) at t=${__dups.join('s, ')}s — later entry at the same time wins / may jump instantaneously.`);
+    }
+  }
+  const extraTimeWarn = __extraTimeWarns.length ? __extraTimeWarns.map((w) => `\n  __warn.push(${jsLiteral(w)});`).join('') : '';
+  // A20: Escape invisible/zero-width Unicode characters in property-name warnings, and warn on radius keyframes on text.
+  const __hasRadiusKey = keyframes.some((k) => k && typeof k.properties === 'object' && k.properties !== null && 'radius' in k.properties);
+  const textRadiusWarn = __hasRadiusKey ? `
+  if (__ki && __ki.className === 'PointText') __warn.push('radius_on_text: "radius" is not a text property (use fontSize or scale/scaleX/scaleY to resize text).');` : '';
   const easingAtCheck = easingAt !== undefined ? `
   if (__opts && Object.prototype.hasOwnProperty.call(__opts, 'easingAt')) __warn.push('easingAt ' + ${jsLiteral(JSON.stringify(easingAt))} + ' was not applied: this studio predates it, so every easing was read as the move ARRIVING at its key. Put each easing on the key the move goes to instead.');` : '';
-  const runtimeWarning = `, ...(${textKeysJs ? '__ignored.length || ' : ''}__filterIgnored.length ? { ignoredProperties: ${textKeysJs ? '__ignored.concat(__filterIgnored)' : '__filterIgnored'} } : {}), ...(__warn.length ? { warning: __warn.join(' ') } : {})`;
+  const escapeInvJs = `const __escInv = function(s) { return String(s).replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g, function(ch) { return '\\\\u' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'); }); };`;
+  const runtimeWarning = `, ...(${textKeysJs ? '__ignored.length || ' : ''}__filterIgnored.length ? { ignoredProperties: ${textKeysJs ? '__ignored.concat(__filterIgnored)' : '__filterIgnored'} } : {}), ...(__warn.length ? { warning: __escInv(__warn.join(' ')) } : {})`;
 
   // Said where the old guess would have read this track differently: a time over 100 with no unit given.
   const __lastTime = Math.max(0, ...keyframes.map((k) => Number(k.time) || 0), Number(duration) || 0);
@@ -5703,6 +5731,7 @@ function generateKeyframeAnimateCode(
   // earlier keys' easings, by time, so a collision that changed one can be named.
   const __prevEase = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return [k && k.time, (k && k.easing) || 'linear']; }) : [];
   const __opts = ${jsLiteral(opts)};
+  ${escapeInvJs}
 ${guard.before}
   // A ROTATION TRACK ON A HORIZONTALLY FLIPPED ITEM. The studio stores that flip as a vertical mirror plus
   // a half turn, and a rotation key replaces rotation outright, so a key at 0 drew the item flipped vertically.
@@ -5727,7 +5756,8 @@ ${late.before}${leadKeys}
   const __warn = [];${unitsNote}
   if (__flipRot !== null) __warn.push('this item is flipped horizontally, which the studio stores as a vertical mirror plus a rotation of ' + __flipRot + ' degrees. A rotation key replaces that rotation outright, so where a key is 0 the item is drawn flipped vertically, not horizontally. Add ' + __flipRot + ' to every rotation key (start the track at ' + __flipRot + ', not 0), or animate scale instead, which keeps the flip.');
 ${guard.after}
-  ${deadKeysJs('__deadKeys')}${easingAtCheck}${firstEaseWarn}${textKeyCheck}${filterKeyCheck}
+  ${deadKeysJs('__deadKeys')}${easingAtCheck}${firstEaseWarn}${extraTimeWarn}${textRadiusWarn}${textKeyCheck}${filterKeyCheck}
+  if (__deadKeys && typeof __deadKeys.notAnimatedWarning === 'string') __deadKeys.notAnimatedWarning = __escInv(__deadKeys.notAnimatedWarning);
   if (__ki) { ${touchedJs('__ki', 'keyframe_animate')} }
   const __now = (__ki && __ki.data && Array.isArray(__ki.data.keyframes)) ? __ki.data.keyframes.map(function(k) { return k && k.time; }) : [];
   const __kept = __prev.every(function(t) { return __now.indexOf(t) >= 0; });${append ? `
@@ -12030,6 +12060,10 @@ ${fmt === 'scc' ? `  return { success: true, format: 'scc', sccCues: cues, cues:
   // x seconds, so a model is not needed and would only be less true. The mix
   // is mono — the engine encodes a single channel.
   var exact = 44 + Math.round(${sr} * (${bd} / 8) * 1 * ${videoDuration});
+  if (exact > 4294967295) {
+    return { success: false, format: 'wav', code: 'wav_riff_overflow',
+      error: 'wav export size (' + exact + ' bytes at ' + ${sr} + ' Hz, ' + ${bd} + '-bit, ' + ${videoDuration} + 's) exceeds the 4 GiB RIFF/WAV limit (4,294,967,295 bytes). Lower sampleRate, bitDepth, or duration.' };
+  }
   if (${estimateOnly ? 'true' : 'false'}) {
     return { success: true, estimateOnly: true, format: 'wav', bytes: exact,
       expected: exact, confidence: 'exact',
@@ -12547,6 +12581,11 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  // THE PAG
         }
         {
           const rw = ${region.outputWidth ?? Math.round(region.width)}, rh = ${region.outputHeight ?? Math.round(region.height)};
+          const __cs = (typeof app.getCanvasSize === 'function' && app.getCanvasSize()) || app.canvasSize || { width: 0, height: 0 };
+          if (__cs.width > 0 && __cs.height > 0 && (${regionSrc!.x + regionSrc!.width} <= 0 || ${regionSrc!.y + regionSrc!.height} <= 0 || ${regionSrc!.x} >= __cs.width || ${regionSrc!.y} >= __cs.height)) {
+            result = { success: false, platform, format: 'png', code: 'region_off_canvas', error: 'export region (' + ${region.x} + ',' + ${region.y} + ' ' + ${region.width} + 'x' + ${region.height} + ') lies completely outside the canvas (' + __cs.width + 'x' + __cs.height + '); nothing was exported.' };
+            break;
+          }
           // OWNERSHIP BY CENTRE: excludeForeign hides, for
           // this render, a top-level item that reaches in but is centred outside —
           // a neighbouring card's overflowing headline. Older studios ignore the

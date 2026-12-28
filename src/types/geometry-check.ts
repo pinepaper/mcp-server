@@ -23,6 +23,19 @@ const NON_NEGATIVE_KEYS = [
   'width', 'height', 'size', 'strokeWidth', 'fontSize',
 ] as const;
 
+/** Unified fontSize ceiling across create, modify, and keyframe doors (above ~13k px browser canvas drops glyphs silently). */
+export const MAX_FONT_SIZE = 10000;
+
+/** Numeric item properties that must be finite numbers (never strings like "900", "1500px", booleans, or null). */
+const STRICT_NUMERIC_KEYS = [
+  'x', 'y', 'width', 'height', 'radius', 'radius1', 'radius2', 'innerRadius', 'cornerRadius',
+  'size', 'scaleX', 'scaleY', 'rotation', 'opacity', 'strokeWidth',
+  'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'blur', 'fontSize',
+  'letterSpacing', 'wordSpacing', 'lineHeight', 'skewX', 'skewY', 'zIndex',
+] as const;
+
+const VALID_TEXT_ALIGNS = new Set(['left', 'center', 'centre', 'right', 'justify', 'start', 'end']);
+
 /**
  * On create, a zero here is replaced by the shape's default size, measured on
  * the studio. A rectangle's `radius` is its corner radius, so 0 is legal there.
@@ -57,10 +70,34 @@ export function geometryProblems(
       out.push(`${k} ${v} is negative, and a size cannot be: the studio would draw something other than what was asked (its absolute value, a flipped shape, or a default). Pass a positive ${k}; nothing was run.`);
     }
   }
-  // Text where opacity takes a number would be read as nothing; refused, as the sizes above are.
-  const o = props.opacity;
-  if (o !== undefined && o !== null && !(typeof o === 'number' ? Number.isFinite(o) : typeof o === 'string' && o.trim() !== '' && Number.isFinite(Number(o)))) {
-    out.push(`opacity must be a number from 0 to 1, not ${JSON.stringify(o).slice(0, 60)}; nothing was run.`);
+  if (typeof props.fontSize === 'number' && props.fontSize > MAX_FONT_SIZE) {
+    out.push(`fontSize ${props.fontSize} exceeds the maximum renderable ceiling of ${MAX_FONT_SIZE} px. Use scale/scaleX/scaleY for larger display typography; nothing was run.`);
+  }
+  // Strict numeric type check on modify (strings like "900", "1500px", "0.2", booleans, null).
+  if (opts?.isModify) {
+    for (const k of STRICT_NUMERIC_KEYS) {
+      if (!(k in props) || props[k] === undefined) continue;
+      const v = props[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        const shown = JSON.stringify(v)?.slice(0, 60) ?? String(v);
+        out.push(`${k} must be a finite number, not ${shown}; nothing was run.`);
+      }
+    }
+  } else {
+    // Text where opacity takes a number would be read as nothing; refused, as the sizes above are.
+    const o = props.opacity;
+    if (o !== undefined && o !== null && !(typeof o === 'number' ? Number.isFinite(o) : typeof o === 'string' && o.trim() !== '' && Number.isFinite(Number(o)))) {
+      out.push(`opacity must be a number from 0 to 1, not ${JSON.stringify(o).slice(0, 60)}; nothing was run.`);
+    }
+  }
+  // Validate textAlign / align / justification enum so invalid values like "middle" do not silently centre.
+  for (const ak of ['textAlign', 'align', 'justification'] as const) {
+    if (props[ak] === undefined || props[ak] === null) continue;
+    const raw = typeof props[ak] === 'string' ? props[ak].trim().toLowerCase() : null;
+    if (raw === null || !VALID_TEXT_ALIGNS.has(raw)) {
+      const shown = JSON.stringify(props[ak])?.slice(0, 60) ?? String(props[ak]);
+      out.push(`${ak} ${shown} is not valid; use one of: left, center, right, justify, start, end; nothing was run.`);
+    }
   }
   // Non-string text content renders "[object Object]" or JS-coerced values silently in the studio.
   if (props.content !== undefined) {
@@ -79,14 +116,25 @@ export function geometryProblems(
       out.push(`fontStyle ${shown} is not supported; use "normal", "italic", or "oblique" (for custom slant angles, use skewX); nothing was run.`);
     }
   }
-  // Object-form scale must have at least one finite numeric axis (x or y).
-  if (props.scale !== undefined && props.scale !== null && typeof props.scale === 'object' && !Array.isArray(props.scale)) {
-    const sc = props.scale as Record<string, unknown>;
-    const hasX = typeof sc.x === 'number' && Number.isFinite(sc.x);
-    const hasY = typeof sc.y === 'number' && Number.isFinite(sc.y);
-    if (!hasX && !hasY) {
+  // Object-form or 2-element array scale must have finite numeric axes; reject malformed strings/arrays/objects.
+  if (props.scale !== undefined) {
+    if (Array.isArray(props.scale)) {
+      const ok = props.scale.length === 2 && props.scale.every((el) => typeof el === 'number' && Number.isFinite(el));
+      if (!ok) {
+        const shown = JSON.stringify(props.scale)?.slice(0, 60) ?? String(props.scale);
+        out.push(`scale array ${shown} must be [scaleX, scaleY] with two finite numbers; nothing was run.`);
+      }
+    } else if (props.scale !== null && typeof props.scale === 'object') {
+      const sc = props.scale as Record<string, unknown>;
+      const hasX = typeof sc.x === 'number' && Number.isFinite(sc.x);
+      const hasY = typeof sc.y === 'number' && Number.isFinite(sc.y);
+      if (!hasX && !hasY) {
+        const shown = JSON.stringify(props.scale)?.slice(0, 60) ?? String(props.scale);
+        out.push(`scale ${shown} must be a finite number, [scaleX, scaleY], or { x, y } with at least one finite numeric axis; nothing was run.`);
+      }
+    } else if (opts?.isModify && (typeof props.scale !== 'number' || !Number.isFinite(props.scale))) {
       const shown = JSON.stringify(props.scale)?.slice(0, 60) ?? String(props.scale);
-      out.push(`scale ${shown} must be a finite number or { x, y } with at least one finite numeric axis; nothing was run.`);
+      out.push(`scale must be a finite number, [scaleX, scaleY], or { x, y }, not ${shown}; nothing was run.`);
     }
   }
   const zeroKeys = itemType ? ZERO_BECOMES_DEFAULT[itemType] : undefined;

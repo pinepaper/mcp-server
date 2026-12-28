@@ -216,6 +216,14 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
         changed = true;
       }
     }
+    if (Array.isArray(props.scale) && props.scale.length === 2 && props.scale.every((el) => typeof el === 'number' && Number.isFinite(el))) {
+      const [sx, sy] = props.scale as [number, number];
+      if (props.scaleX === undefined) props.scaleX = sx;
+      if (props.scaleY === undefined) props.scaleY = sy;
+      delete props.scale;
+      renamed.push(`${atPath}.scale → scaleX/scaleY`);
+      changed = true;
+    }
     if (isObj(props.scale)) {
       const sc = props.scale;
       const sx = typeof sc.x === 'number' && Number.isFinite(sc.x) ? sc.x : undefined;
@@ -264,7 +272,8 @@ export function normalizeBatchOperationNames(args: Record<string, unknown>): { a
   const expandMixedScaleInTrack = (arr: unknown[], atPath: string): unknown[] => {
     const hasScale = arr.some((k) => isObj(k) && isObj(k.properties) && (k.properties as Op).scale !== undefined);
     const hasAxis = arr.some((k) => isObj(k) && isObj(k.properties) && ((k.properties as Op).scaleX !== undefined || (k.properties as Op).scaleY !== undefined));
-    if (!hasScale || !hasAxis) return arr;
+    const hasNegativeScale = arr.some((k) => isObj(k) && isObj(k.properties) && typeof (k.properties as Op).scale === 'number' && ((k.properties as Op).scale as number) < 0);
+    if (!hasScale || (!hasAxis && !hasNegativeScale)) return arr;
     renamed.push(`${atPath}.scale → scaleX/scaleY`);
     return arr.map((rawKf) => {
       if (!isObj(rawKf) || !isObj(rawKf.properties)) return rawKf;
