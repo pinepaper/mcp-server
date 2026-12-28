@@ -113,6 +113,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '3. Prefer `pinepaper_original_character` (`action: "describe"` -> `"create"` with look `paper-cutout`/`ink`/`charcoal` & accessories) or `pinepaper_character` (`concept: "pp:Character"` or `"pp:Pigeon"` with dialogue/blink/hop beats). Reserve bare stick figures only when stick-figure art is explicitly requested.',
       '4. Drive weight, squash-and-stretch, and travel arcs with `pinepaper_choreograph` (`pop`, `hop`, `bounce`, `wave`).',
       '5. Verify mid-action silhouettes and zero caption overlap via `pinepaper_capture_frames`.',
+      '6. When drawing Canvas 2D characters in `pinepaper_draw`, use `shade()` for directional two-tone volume and rim lighting, and read `walker()` (`hipTwist`, `groundShadow`, `stepPhase`) and `acting()` (`shadowScale`, `armSwing`) for grounded, non-sliding motion.',
     ],
   },
   {
@@ -188,6 +189,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '3. Use `pinepaper_create_chart` (with palette, axis labels, and staggered bar/line growth) or `pinepaper_import_mermaid` -> `pinepaper_auto_layout`.',
       '4. Prevent label collision: keep node spacing `>= 48px`, font `>= 18px`, and color-code categories consistently.',
       '5. Run `pinepaper_capture_frames` across entrance (`0.4s`) and full reveal (`2.0s`) before exporting animated SVG or MP4.',
+      '6. When building technical explainers or exploded diagrams in `pinepaper_draw`, use `callout()` for elbow-leader labels and `camera()` for smooth 2.5D push, pan, and orbit projection.',
     ],
   },
   {
@@ -223,7 +225,7 @@ const SKILL_DEFINITIONS: SkillDefinition[] = [
       '## Studio Workflow & Art Direction',
       '1. Load brand/UI tools via `pinepaper_set_toolkit` (`toolkit: "lane"`, `load: ["pinepaper_brand_kit", "pinepaper_ui_kit", "pinepaper_accessibility_check", "pinepaper_compose", "pinepaper_stagger", "pinepaper_capture_frames"]`).',
       '2. Check for an existing `pinepaper.kit.md`, `pinepaper.kit.json`, or `DESIGN.md` with `pinepaper_brand_kit` (`action: "load"`), or scrape the real site with `action: "from_url"` then persist via `action: "save"` (`format: "md"`). Follow any Motion & Pacing and Brand Rules prose in `notes`.',
-      '3. When using `pinepaper_draw`, reference `brand.name`, `brand.colors.*`, `brand.fonts.*`, `brand.motion`, and `brand.radius` — PinePaper auto-loads the project kit file if no active session brand is set. Pair from 27 curated fonts (editorial serifs, display sans, monospace) and use `italic: true` in `say()` for true optical italic serif glyphs.',
+      '3. When using `pinepaper_draw`, reference `brand.name`, `brand.colors.*`, `brand.fonts.*`, `brand.motion`, and `brand.radius` — PinePaper auto-loads the project kit file if no active session brand is set. Pair from 27 curated fonts (editorial serifs, display sans, monospace) and use `italic: true` in `say()` for true optical italic serif glyphs. Finish flat vector frames with `filmFinish()` for subtle vignette/grain polish, and review `wordsShown` (spelling) and `pacingNotes` (avoiding `>= 2.5 s` dead static holds).',
       '4. Assemble authentic product surfaces with `pinepaper_ui_kit` (`screen`, `card`, `stat`, `nav`, `button`) on a balanced 12-col grid.',
       '5. Look at the page with `pinepaper_capture_frames` and check contrast with `pinepaper_accessibility_check`; tighten spacing, sizes and shadows by hand.',
       '6. Animate card entrances with `pinepaper_stagger` and verify crisp legibility via `pinepaper_capture_frames`.',
