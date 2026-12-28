@@ -2,6 +2,11 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.17
+
+- **README:** removed the benchmark section. The sample was small, and the text did not say enough about how the runs were set up. The tools work as in 1.7.16.
+- **Studio lists:** the names shared with PinePaper Studio match its current version.
+
 ## 1.7.16
 
 - **`pinepaper_draw` helpers, shading & pacing diagnostics:**
