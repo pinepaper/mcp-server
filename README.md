@@ -24,7 +24,22 @@ PinePaper is an open source MCP server (Model Context Protocol) for AI video, an
 
 **Three ways to start:** [add it to your AI assistant](#install), use it from the [command line](#command-line), or open [PinePaper Cloud](https://cloud.pinepaper.studio/?utm_source=github&utm_medium=readme&utm_campaign=top), the hosted service in your browser. AI agents can set it up themselves with [these steps](docs/AGENT_INSTALL.md) ([plain text](https://raw.githubusercontent.com/pinepaper/mcp-server/main/docs/AGENT_INSTALL.md)).
 
-[Examples](#made-with-one-sentence) · [Change it by hand](#change-it-by-hand) · [Brand kit](#use-your-brand-kit) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+[Examples](#made-with-one-sentence) · [Benchmarks](#benchmarks) · [Change it by hand](#change-it-by-hand) · [Brand kit](#use-your-brand-kit) · [Install](#install) · [Command line](#command-line) · [First prompts](#first-prompts) · [Will it run on my computer?](#will-it-run-on-my-computer) · [Local or Cloud](#local-or-cloud) · [When to use Cloud](#when-to-use-pinepaper-cloud) · [Reference](docs/REFERENCE.md) · [Changelog](CHANGELOG.md)
+
+## Benchmarks
+
+Same-model comparison across 10 official [Code2Video-Compass](https://github.com/showlab/Code2Video-Compass) motion-graphics task families (`claude-opus-5-6`, 900 s wall-clock cap per task, measured **2026-12-28**):
+
+| Engine & Version | Completed MP4 (Exact) | Paired-5 Avg Cost | Paired-5 Avg Time | Instruction Following (All 10) | Motion Smoothness (AMT-S, All 10) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **PinePaper MCP** (`1.7.15+` / pre-`1.7.16` `df9e9d24`) | **10 / 10 (10/10)** | **$2.16** | **426.6 s** (7.1 m) | **98.0%** (`150/153`) | **0.991** (`0.995` paired-5) |
+| React video framework (`4.0.551`) | 6 / 10 (5/10 + 1 timeout draft) | $2.91 | 625.0 s (10.4 m) | 59.3% (`91/153`; `98.9%` on 6 rendered) | 0.595 (`0.995` paired-5) |
+| HTML video framework (`0.10.79`) | 1 / 10 (1/10) | $2.42 *(1 task)* | 599.6 s *(1 task)* | 10.0% (`15/153`; `100%` on 1 rendered) | 0.100 (`0.996` on 1 rendered) |
+
+- **25.7% lower AI cost** ($2.16 vs. $2.91/video) and **31.7% faster** (`426.6 s` vs. `625.0 s`) on the 5 tasks both PinePaper and the React video framework completed cleanly (`C2VC-0574`, `0616`, `0634`, `0639`, `0660`), with **28.8% fewer agent turns** and **22.8% fewer output tokens**.
+- **Built-in agent guardrails:** Neither baseline framework crashed — under the 900 s cap, the model spent its budget writing shell screenshot-checking loops. PinePaper's built-in contact sheets and drawing diagnostics kept every run on track.
+
+<sub>Reference date: 2026-12-28 · Versions: `@pinepaper.studio/mcp-server` pre-`1.7.16` (`df9e9d24`, shipped in `1.7.16`), React video framework `4.0.551`, HTML video framework `0.10.79` · Model: `claude-opus-5-6` · Unrendered timeouts scored as `0` in all-10 averages; paired-5 metrics compare identical completed tasks only.</sub>
 
 ## Made with one sentence
 

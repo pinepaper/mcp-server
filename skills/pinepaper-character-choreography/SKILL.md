@@ -19,3 +19,4 @@ metadata:
 3. Prefer `pinepaper_original_character` (`action: "describe"` -> `"create"` with look `paper-cutout`/`ink`/`charcoal` & accessories) or `pinepaper_character` (`concept: "pp:Character"` or `"pp:Pigeon"` with dialogue/blink/hop beats). Reserve bare stick figures only when stick-figure art is explicitly requested.
 4. Drive weight, squash-and-stretch, and travel arcs with `pinepaper_choreograph` (`pop`, `hop`, `bounce`, `wave`).
 5. Verify mid-action silhouettes and zero caption overlap via `pinepaper_capture_frames`.
+6. When drawing Canvas 2D characters in `pinepaper_draw`, use `shade()` for directional two-tone volume and rim lighting, and read `walker()` (`hipTwist`, `groundShadow`, `stepPhase`) and `acting()` (`shadowScale`, `armSwing`) for grounded, non-sliding motion.
