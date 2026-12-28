@@ -17,7 +17,7 @@ import { z } from '../utils/zod.js';
  */
 const allowStaleBuildField = z.boolean().optional().describe('Export even if the studio page is on an old build (default: refused, nothing exported).');
 import { isCssColor, colorProblems, COLOR_ERROR_HINT } from './css-color.js';
-import { geometryProblems } from './geometry-check.js';
+import { geometryProblems, MAX_FONT_SIZE } from './geometry-check.js';
 import { gradientStringProblem, isGradientString } from './gradient-shorthand.js';
 import { FLIP_ENTRANCES, ENGINE_EASING_NAMES, DESIGN_MEDIA, DESIGN_MEDIA_APPLY, FILTER_TYPES, LINEAGE_KINDS, STYLED_SCENE_STYLES, PATTERN_KINDS, ANIMATION_TYPES, ANIMATION_WAVEFORMS, ANIMATION_ORIGINS, ENGINE_EFFECT_TYPES, ENGINE_GENERATOR_NAMES, ENGINE_STITCHES, ENGINE_MAPS, ENGINE_MAP_PROJECTIONS, ENGINE_SHAPES } from '../tools/engine-lists.js';
 
@@ -411,6 +411,9 @@ const keyframeCheckedProps = () => colorCheckedProps().superRefine((p, ctx) => {
   for (const k of NUMERIC_KEYFRAME_PROPS) {
     if (!(k in rec) || rec[k] === undefined) continue;
     const v = rec[k];
+    if (k === 'scale' && Array.isArray(v) && v.length === 2 && v.every((el) => typeof el === 'number' && Number.isFinite(el))) {
+      continue;
+    }
     if (typeof v !== 'number' || !Number.isFinite(v)) {
       const shown = JSON.stringify(v)?.slice(0, 60) ?? String(v);
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "${k}" must be a finite number, got ${shown}.` });
@@ -418,8 +421,18 @@ const keyframeCheckedProps = () => colorCheckedProps().superRefine((p, ctx) => {
     }
     if (k === 'fontSize' && v <= 0) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "fontSize" must be positive, got ${v}.` });
+    } else if (k === 'fontSize' && v > MAX_FONT_SIZE) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "fontSize" exceeds maximum renderable ceiling of ${MAX_FONT_SIZE} px (got ${v}). Use scale/scaleX/scaleY for larger display typography.` });
     } else if (NON_NEGATIVE_KEYFRAME_PROPS.has(k) && v < 0) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "${k}" cannot be negative, got ${v}.` });
+    }
+  }
+  for (const ak of ['textAlign', 'align', 'justification'] as const) {
+    if (rec[ak] === undefined || rec[ak] === null) continue;
+    const raw = typeof rec[ak] === 'string' ? rec[ak].trim().toLowerCase() : null;
+    if (raw === null || !['left', 'center', 'centre', 'right', 'justify', 'start', 'end'].includes(raw)) {
+      const shown = JSON.stringify(rec[ak])?.slice(0, 60) ?? String(rec[ak]);
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `keyframe property "${ak}" ${shown} is not valid; use one of: left, center, right, justify, start, end.` });
     }
   }
 });
@@ -3092,8 +3105,8 @@ export const AgentExportInputSchema = z.object({
   })).optional().describe('Video only: frames per second — an integer, an NTSC rate (23.976, 29.97, 59.94; snapped to the exact 24000/1001 …), or a rational string like "30000/1001". Overrides whatever `quality` implies. The tiers set it — draft 15, standard 30, high 60 — so asking for higher quality DOUBLES the frame count and the render time unless you say otherwise. The bitrate is a ceiling. A picture that needs it gets fewer bits per frame at a higher fps, at about the same size; one under it costs what its frames need, so its file grows with fps.'),
   resolution: z.enum(['720p', '1080p', '1440p', '4k', 'uhd', '3840x2160']).optional().describe('Optional output resolution tier (e.g. "4k" for 3840x2160).'),
   scale: z.number().min(0.1).max(2).optional().describe('Video only: render at this multiplier of the preset/canvas dimensions (0.1-2, output clamped to <= 3840x2160). scale 0.5 with quality "draft" is a fast preview; scale 2 on 1080p renders 4K (3840x2160). Rounded to even dimensions.'),
-  sampleRate: z.number().int().positive().optional().describe('wav only: samples per second (default 48000). Ignored by every other format.'),
-  bitDepth: z.union([z.literal(8), z.literal(10), z.literal(16), z.literal(32)]).optional().describe("mp4: 8 (default) or 10 (true 10-bit RGBA16F -> yuv420p10le GPU pipeline with encoder 'x265-10bit'); wav: 16 (default) or 32-bit float."),
+  sampleRate: z.number().int().min(5, 'wav sampleRate must be at least 5 Hz (typical: 44100 or 48000).').optional().describe('wav only: samples per second (default 48000, minimum 5 Hz). Ignored by every other format.'),
+  bitDepth: z.number().int().refine((v) => v === 8 || v === 10 || v === 16 || v === 32, { message: 'bitDepth must be 16 or 32 for wav, or 8 or 10 for mp4.' }).optional().describe("mp4: 8 (default) or 10 (true 10-bit RGBA16F -> yuv420p10le GPU pipeline with encoder 'x265-10bit'); wav: 16 (default) or 32-bit float."),
   pdf: z.object({
     paperFormat: z.string().optional().describe("Paper size: 'a4', 'a3', 'letter', … or 'custom' (the canvas's own size, the default)."),
     orientation: z.enum(['portrait', 'landscape']).optional().describe('Default: from the canvas aspect.'),
@@ -3337,6 +3350,19 @@ export const AgentExportInputSchema = z.object({
         path: ['sampleRate'],
         message: `sampleRate applies only to format "wav" (got "${val.format}").`,
       });
+    }
+    if (val.format === 'wav') {
+      const sr = val.sampleRate ?? 48000;
+      const bd = val.bitDepth ?? 16;
+      const dur = val.duration ?? 5;
+      const exactBytes = 44 + Math.round(sr * (bd / 8) * dur);
+      if (exactBytes > 0xffffffff) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['sampleRate'],
+          message: `wav export size (${exactBytes.toLocaleString()} bytes at ${sr} Hz, ${bd}-bit, ${dur}s) exceeds the 4 GiB RIFF/WAV limit (4,294,967,295 bytes). Lower sampleRate, bitDepth, or duration.`,
+        });
+      }
     }
     if (val.bitDepth !== undefined) {
       if (val.format === 'wav') {

@@ -349,6 +349,9 @@ export function validateImageBytes(buf: Buffer): string | null {
   if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
     return validateWebp(buf);
   }
+  if (buf.length >= 6 && buf[0] === 0x00 && buf[1] === 0x00 && (buf[2] === 0x01 || buf[2] === 0x02) && buf[3] === 0x00) {
+    return 'ICO images are not supported (even when renamed to another extension). Convert to PNG, JPEG, GIF, WebP, or AVIF first.';
+  }
   return null;
 }
 

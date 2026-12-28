@@ -3695,11 +3695,40 @@ async function handleToolCallInner(
           );
         }
 
+        const modProps = (input.properties ?? {}) as Record<string, unknown>;
+        let modStage: Record<string, string> | undefined;
+        if ('src' in modProps && modProps.src !== undefined) {
+          const rawSrc = modProps.src;
+          if (typeof rawSrc !== 'string' || !rawSrc.trim()) {
+            return errorResult(ErrorCodes.VALIDATION_ERROR, 'modify properties.src must be a non-empty image path, URL, or data: URI; nothing was run.', {}, { toolName: 'pinepaper_modify_item' });
+          }
+          if (!rawSrc.startsWith('__ppStage:')) {
+            if (/^data:/i.test(rawSrc.trim())) {
+              const imgErr = validateImageDataUrl(rawSrc.trim());
+              if (imgErr) return errorResult(ErrorCodes.INVALID_PARAMS, imgErr, {}, { toolName: 'pinepaper_modify_item' });
+              if (rawSrc.length > 64_000) {
+                const sk = `mod_src_${Date.now().toString(36)}`;
+                modStage = { [sk]: rawSrc.trim() };
+                modProps.src = `__ppStage:${sk}`;
+              }
+            } else {
+              const resolved = await resolveImageSource(rawSrc);
+              if ('error' in resolved) return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { src: rawSrc }, { toolName: 'pinepaper_modify_item' });
+              if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
+                const sk = `mod_src_${Date.now().toString(36)}`;
+                modStage = { [sk]: resolved.src };
+                modProps.src = `__ppStage:${sk}`;
+              } else {
+                modProps.src = resolved.src;
+              }
+            }
+          }
+        }
         const code = codeGenerator.generateModifyItem(input);
         const description = getLocalizedSuccessMessage(i18n, 'itemModified', {
           itemId: input.itemId,
         });
-        return executeOrGenerate(code, description, options, 'pinepaper_modify_item');
+        return executeOrGenerate(code, description, options, 'pinepaper_modify_item', modStage);
       }
 
       case 'pinepaper_delete_item': {
@@ -4540,7 +4569,24 @@ async function handleToolCallInner(
       }
 
       case 'pinepaper_choreograph': {
-        const input = ChoreographInputSchema.parse(args);
+        let input;
+        try {
+          input = ChoreographInputSchema.parse(args);
+        } catch (e) {
+          if (e instanceof ZodError) {
+            const unknownIssues = e.issues.filter((i) => i.code === 'unrecognized_keys');
+            if (unknownIssues.length > 0) {
+              const keys = [...new Set(unknownIssues.flatMap((i) => ('keys' in i && Array.isArray(i.keys) ? i.keys.map(String) : [])))];
+              return errorResult(
+                ErrorCodes.VALIDATION_ERROR,
+                `Choreograph refused — beat did NOT run. Unknown beat key(s): ${keys.join(', ')}. Valid beat keys: at, verb, to, duration, height, times, decay, arc, edge, from, amount, hold, intensity.`,
+                { unknownKeys: keys, beatRan: false },
+                { toolName: 'pinepaper_choreograph' },
+              );
+            }
+          }
+          throw e;
+        }
         return executeOrGenerate(codeGenerator.generateChoreograph(input), `Choreograph: ${input.beats.map((b) => b.verb).join(' → ')}`, options, 'pinepaper_choreograph');
       }
 
@@ -5101,6 +5147,24 @@ async function handleToolCallInner(
           throw e;
         }
         const input = KeyframeAnimateInputSchema.parse(args);
+        // A9/A10: Expand array scale: [sx, sy] and negative/mixed uniform scale into scaleX/scaleY
+        // (with axis scaleX/scaleY taking precedence when both appear, matching create/modify).
+        const hasAxisScale = input.keyframes.some((k) => {
+          const p = k.properties as Record<string, unknown>;
+          return p.scaleX !== undefined || p.scaleY !== undefined;
+        });
+        for (const k of input.keyframes) {
+          const p = k.properties as Record<string, unknown>;
+          if (Array.isArray(p.scale) && p.scale.length === 2 && typeof p.scale[0] === 'number' && typeof p.scale[1] === 'number') {
+            if (p.scaleX === undefined) p.scaleX = p.scale[0];
+            if (p.scaleY === undefined) p.scaleY = p.scale[1];
+            delete p.scale;
+          } else if (typeof p.scale === 'number' && (p.scale < 0 || hasAxisScale)) {
+            if (p.scaleX === undefined) p.scaleX = p.scale;
+            if (p.scaleY === undefined) p.scaleY = p.scale;
+            delete p.scale;
+          }
+        }
         const code = codeGenerator.generateKeyframeAnimate(input);
         return executeOrGenerate(
           code,
@@ -6598,6 +6662,29 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
             const r = await stageImageUrl(mop.url, `batch_img_${bi}`, bi);
             if (!r.ok) return r.err;
             mop.url = r.src;
+          } else if (mType === 'modify' && mop.properties && typeof mop.properties === 'object' && !Array.isArray(mop.properties) && 'src' in (mop.properties as Record<string, unknown>)) {
+            const mp = mop.properties as Record<string, unknown>;
+            const rawSrc = mp.src;
+            if (rawSrc !== undefined) {
+              if (typeof rawSrc !== 'string' || !rawSrc.trim()) {
+                return errorResult(ErrorCodes.VALIDATION_ERROR, `modify properties.src at operations[${bi}] must be a non-empty image path, URL, or data: URI; nothing was run.`, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+              }
+              if (!rawSrc.startsWith('__ppStage:')) {
+                if (/^data:/i.test(rawSrc.trim())) {
+                  const err = validateImageDataUrl(rawSrc.trim());
+                  if (err) return errorResult(ErrorCodes.INVALID_PARAMS, err, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
+                  if (rawSrc.length > 64_000) {
+                    const sk = `batch_mod_src_${bi}_${Date.now().toString(36)}`;
+                    stagedPayloads[sk] = rawSrc.trim();
+                    mp.src = `__ppStage:${sk}`;
+                  }
+                } else {
+                  const r = await stageImageUrl(rawSrc, `batch_mod_src_${bi}`, bi);
+                  if (!r.ok) return r.err;
+                  mp.src = r.src;
+                }
+              }
+            }
           } else if (mType === 'import_svg' && typeof mop.svgString !== 'string' && typeof mop.url === 'string') {
             const r = await stageSvgText(mop.url, bi);
             if (!r.ok) return r.err;
