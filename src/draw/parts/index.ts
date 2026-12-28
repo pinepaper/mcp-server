@@ -108,8 +108,8 @@ return (text, x, y, w, h, o = {}) => {
   },
   {
     name: 'walker', takes: 'x:n ground:n height:n', makes: 'where every joint of a walking person is; the feet stay put on the ground', words: 'walk walking person people man woman child character figure legs stroll run step stick',
-    call: 'walker(x,ground,height,{from:x where walk began, dir:1|-1, stop:0..1, stride:1, t:seconds for breath/head}) = {head, neck, shoulder, hip, torsoAngle, headTilt, near:{knee,ankle,heel,toe,elbow,hand}, far:{same}}',
-    example: 'const p=walker(X,860,420,{from:-100,t}); draw far limbs darker, gradient torso + rim highlight, ground oval, near limbs: line([p.hip,p.near.knee,p.near.ankle],34,"#345"); poly([p.near.heel,p.near.ankle,p.near.toe],"#222")',
+    call: 'walker(x,ground,height,{from:x where walk began, dir:1|-1, stop:0..1, stride:1, t:seconds for breath/head}) = {head, neck, shoulder, hip, torsoAngle, headTilt, hipTwist, groundShadow:[x,y,rx,ry], stepPhase, near:{knee,ankle,heel,toe,elbow,hand}, far:{same}}',
+    example: 'const p=walker(X,860,420,{from:-100,t}); oval(...p.groundShadow,"rgba(0,0,0,.2)"); far limbs darker, shade() torso, near limbs: line([p.hip,p.near.knee,p.near.ankle],34,"#345"); poly([p.near.heel,p.near.ankle,p.near.toe],"#222")',
     source: `return (x, ground, h, o = {}) => {
   const dir = o.dir < 0 ? -1 : 1, S = .62 * h * Math.min(1.1, o.stride || 1), stop = smooth(o.stop || 0), d = (x - (o.from || 0)) * dir, L = .25 * h, F = .125 * h, A = .045 * h;
   const deg = Math.PI / 180, turn = (v, q) => [v[0] * Math.cos(q) - v[1] * Math.sin(q), v[0] * Math.sin(q) + v[1] * Math.cos(q)], add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -135,7 +135,10 @@ return (text, x, y, w, h, o = {}) => {
     return { knee: on(ik(hip, g.ankle, L, L, -1)), ankle: on(g.ankle), heel: on(g.heel), toe: on(g.toe), elbow: on(elbow), hand: on(hand) };
   };
   const headTilt = (lean * .5 + (o.t ? Math.sin(o.t * 1.4) * .025 : 0)) * dir;
-  return { head: on(head), neck: on(neck), shoulder: on(shoulder), hip: on(hip), torsoAngle: lean * dir, headTilt, near: side(phase, .02 * h), far: side(wrap(phase + .5, 1), -.02 * h), size: h };
+  const hipTwist = Math.sin(phase * TAU) * 4.5 * deg * (1 - stop) * dir;
+  const spread = 1 + Math.abs(Math.sin(phase * TAU)) * .16 * (1 - stop);
+  const groundShadow = [x, ground, .13 * h * spread, .024 * h];
+  return { head: on(head), neck: on(neck), shoulder: on(shoulder), hip: on(hip), torsoAngle: lean * dir, headTilt, hipTwist, groundShadow, stepPhase: phase, near: side(phase, .02 * h), far: side(wrap(phase + .5, 1), -.02 * h), size: h };
 };`,
   },
   {
@@ -245,8 +248,8 @@ return (t, o = {}) => {
   },
   {
     name: 'acting', takes: 't:n', makes: 'how a small character moves to seem alive: it breathes, blinks, looks round, gathers itself, jumps, lands and settles', words: 'act acting mascot character animate alive cute breathe blink jump hop wave idle squash stretch bounce creature animal expression face',
-    call: 'acting(t,{jump:[2,..],look:[[1,-1],[3,1]],wave:[4],jumpTime:.7,seed:1}) = {lift:0..1, sx, sy, lean, headTilt, sway:-1..1 non-looping idle, blink:0..1, look:-1..1, wave:-1..1, trail:-1..1}',
-    example: 'const a=acting(t,{jump:[2],look:[[.8,-1],[1.5,0]]}); ground shadow, then at(540,g.ground-a.lift*140,a.lean+a.sway*.02,[a.sx,a.sy],()=>{..grad body + rim highlight; headTilt/eyes a.look*6, blink 1-a.blink; hat a.trail*.3..})',
+    call: 'acting(t,{jump:[2,..],look:[[1,-1],[3,1]],wave:[4],jumpTime:.7,seed:1}) = {lift:0..1, sx, sy, lean, headTilt, sway:-1..1 non-looping idle, shadowScale, armSwing:-1..1, blink:0..1, look:-1..1, wave:-1..1, trail:-1..1}',
+    example: 'const a=acting(t,{jump:[2],look:[[.8,-1],[1.5,0]]}); oval(540,g.ground,60*a.shadowScale,12,"rgba(0,0,0,.22)"); at(540,g.ground-a.lift*140,a.lean+a.sway*.02,[a.sx,a.sy],()=>{shade(bodyPts,"#4c7"); /* a.armSwing, a.headTilt, blink 1-a.blink */})',
     source: `return (t, o = {}) => {
   const list = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), T = Math.max(.2, o.jumpTime || .7), dip = .26, settle = .6;
   const swing = (u) => Math.exp(-5 * u) * Math.cos(u * 15);
@@ -269,7 +272,164 @@ return (t, o = {}) => {
   const headTilt = sway * .045 + look * .03;
   lean = look * .03 + wave * .02;
   const sy = clamp(1 + sq, .6, 1.4);
-  return { lift, sx: 1 / sy, sy, lean, headTilt, sway, blink, look, wave: clamp(wave, -1, 1), trail: clamp(trail, -1, 1) };
+  const shadowScale = clamp(1 - lift * .35, .55, 1.05);
+  const armSwing = clamp(Math.sin(t * 1.7 + seedOff) * .2 + wave * .8 + trail * .25, -1, 1);
+  return { lift, sx: 1 / sy, sy, lean, headTilt, sway, shadowScale, armSwing, blink, look, wave: clamp(wave, -1, 1), trail: clamp(trail, -1, 1) };
+};`,
+  },
+  {
+    name: 'shade', takes: 'pts:p base:t', makes: 'paints a closed shape with two-tone volume shading, an optional inner shadow crescent, a crisp rim highlight, and an outline', words: 'shading volume cel rim shadow character body torso highlight form lighting',
+    call: 'shade(pts,base,{soft:true, angle:-2.2 rad light, shadow:.26, rim:.45, rimColor:"#fff", edge, edgeW:3, band:true})',
+    example: 'shade([[-40,-60],[40,-60],[50,40],[-50,40]],"#3b82f6",{angle:-2.2,rim:.5,edge:"#0f172a",edgeW:3})',
+    source: `const toRgb = (h) => { const s = String(h || '').trim(), m6 = /^#([0-9a-f]{6})$/i.exec(s), m3 = /^#([0-9a-f]{3})$/i.exec(s); if (m6) { const n = parseInt(m6[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } if (m3) { const c = m3[1]; return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)]; } return null; };
+const tone = (rgb, k) => 'rgb(' + rgb.map((v) => Math.round(clamp(v + (k >= 0 ? (255 - v) * k : v * k), 0, 255))).join(',') + ')';
+return (pts, base, o = {}) => {
+  const soft = o.soft !== false, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2), r = Math.hypot(rx, ry);
+  const ang = o.angle === undefined ? -2.2 : o.angle, dx = Math.cos(ang), dy = Math.sin(ang);
+  const dark = clamp(o.shadow === undefined ? .26 : o.shadow, 0, .8), rim = clamp(o.rim === undefined ? .45 : o.rim, 0, 1);
+  const rgb = toRgb(base), fillLit = rgb ? tone(rgb, .22) : base, fillDark = rgb ? tone(rgb, -dark) : base;
+  cx.save();
+  trace(pts, true, soft);
+  cx.fillStyle = rgb ? grad(mx + dx * r, my + dy * r, mx - dx * r, my - dy * r, [0, fillLit], [.52, base], [1, fillDark]) : base;
+  cx.fill();
+  if (o.band !== false && dark > 0) {
+    cx.save();
+    trace(pts, true, soft); cx.clip();
+    cx.translate(-dx * rx * .42, -dy * ry * .42);
+    trace(pts, true, soft);
+    cx.fillStyle = rgb ? 'rgba(' + rgb.map((v) => Math.round(v * (1 - dark * 1.4))).join(',') + ',.28)' : 'rgba(0,0,0,.2)';
+    cx.fill('evenodd');
+    cx.restore();
+  }
+  if (rim > 0) {
+    cx.save();
+    trace(pts, true, soft); cx.clip();
+    cx.translate(-dx * 2.5, -dy * 2.5);
+    trace(pts, true, soft);
+    cx.strokeStyle = o.rimColor || '#ffffff';
+    cx.globalAlpha *= rim;
+    cx.lineWidth = Math.max(2, Math.min(8, r * .07));
+    cx.lineCap = cx.lineJoin = 'round';
+    cx.stroke();
+    cx.restore();
+  }
+  if (o.edge) { trace(pts, true, soft); stroke(o.edgeW || 3, o.edge); }
+  cx.restore();
+};`,
+  },
+  {
+    name: 'callout', takes: 'pts:p label:t', makes: 'a technical elbow leader line with anchor dot and crisp auto-sized label pill', words: 'callout annotation leader label diagram exploded technical pointer hud badge',
+    call: 'callout(pts,label,{sub, color:"#fff", lineColor:"#64748b", bg:"rgba(15,23,42,.88)", size:20, align, in:1, dot:true, font}) = {box:[x,y,w,h], anchor, end}',
+    example: 'callout([[640,420],[880,290]],"Sensor Pod",{sub:"Depth 420m",lineColor:"#94a3b8",in:prog(t,.5,1.2)})',
+    source: `return (pts, label, o = {}) => {
+  const u = clamp(o.in === undefined ? 1 : o.in), anchor = pts[0], rawEnd = pts[pts.length - 1];
+  const right = rawEnd[0] >= anchor[0], elbow = pts.length >= 3 ? pts : [anchor, [lerp(anchor[0], rawEnd[0], .62), rawEnd[1]], rawEnd];
+  const size = Math.max(10, o.size || 20), subSize = Math.round(size * .76), face = o.font || 'Inter', ink = o.color || '#f8fafc', lc = o.lineColor || '#64748b';
+  const segs = []; let total = 0;
+  for (let i = 1; i < elbow.length; i++) { const d = Math.hypot(elbow[i][0] - elbow[i - 1][0], elbow[i][1] - elbow[i - 1][1]); segs.push(d); total += d; }
+  cx.save();
+  if (o.dot !== false && u > 0) {
+    const dk = clamp(u * 3);
+    disc(anchor[0], anchor[1], Math.max(3, size * .22) * out(dk), lc, ink, Math.max(1.5, size * .08));
+  }
+  const drawLen = total * clamp(u * 1.45);
+  if (drawLen > 0) {
+    cx.beginPath(); cx.moveTo(elbow[0][0], elbow[0][1]);
+    let left = drawLen;
+    for (let i = 1; i < elbow.length && left > 0; i++) {
+      const d = segs[i - 1];
+      if (left >= d || d < 1e-3) { cx.lineTo(elbow[i][0], elbow[i][1]); left -= d; }
+      else { const f = left / d; cx.lineTo(lerp(elbow[i - 1][0], elbow[i][0], f), lerp(elbow[i - 1][1], elbow[i][1], f)); left = 0; }
+    }
+    cx.strokeStyle = lc; cx.lineWidth = Math.max(1.5, size * .1); cx.lineCap = cx.lineJoin = 'round'; cx.stroke();
+  }
+  cx.font = '700 ' + size + 'px "' + face + '"';
+  const lw = cx.measureText(String(label)).width;
+  let sw = 0;
+  if (o.sub) { cx.font = '500 ' + subSize + 'px "' + face + '"'; sw = cx.measureText(String(o.sub)).width; }
+  const px = size * .65, py = size * .42, w = Math.max(lw, sw) + px * 2, h = size * 1.2 + (o.sub ? subSize * 1.25 : 0) + py * 2;
+  const align = o.align || (right ? 'left' : 'right');
+  const bx = align === 'center' ? rawEnd[0] - w / 2 : align === 'right' ? rawEnd[0] - w : rawEnd[0], by = rawEnd[1] - h / 2;
+  const lv = clamp((u - .4) / .6);
+  if (lv > 0) {
+    cx.globalAlpha *= smooth(lv);
+    box(bx, by, w, h, Math.min(10, size * .42), o.bg || 'rgba(15,23,42,.88)', lc, 1.5);
+    const tx = align === 'center' ? bx + w / 2 : align === 'right' ? bx + w - px : bx + px;
+    say(String(label), tx, by + py + size * .6, size, ink, { font: face, weight: 700, align, fit: false });
+    if (o.sub) say(String(o.sub), tx, by + py + size * 1.2 + subSize * .62, subSize, o.subColor || '#cbd5e1', { font: face, weight: 500, align, fit: false });
+  }
+  cx.restore();
+  return { box: [bx, by, w, h], anchor, end: rawEnd };
+};`,
+  },
+  {
+    name: 'camera', takes: 't:n', makes: 'a lightweight 2.5D camera with smooth push zoom, pan, drift, orbit yaw, tilt pitch, and perspective projection', words: 'camera zoom pan push orbit tilt perspective depth motion 2.5d turntable',
+    call: 'camera(t,{cx, cy, zoom:1, panX:0, panY:0, orbit:0 rad, tilt:0 rad, focal:900, drift:0}) = {apply(fn), project(x,y,z)->[sx,sy,scale], zoom, panX, panY, yaw, pitch}',
+    example: 'const cam=camera(t,{zoom:1+.15*smooth(prog(t,0,4)),orbit:t*.35,tilt:.2,drift:.02}); cam.apply(()=>{/* 2D layer */}); const [sx,sy,k]=cam.project(80,-20,120);',
+    source: `return (t, o = {}) => {
+  const cx0 = o.cx === undefined ? frame.width / 2 : o.cx, cy0 = o.cy === undefined ? frame.height / 2 : o.cy;
+  const drift = o.drift || 0, zoom = Math.max(.05, (o.zoom === undefined ? 1 : o.zoom) + Math.sin(t * .65) * drift);
+  const panX = (o.panX || 0) + Math.sin(t * .41) * drift * frame.width * .18;
+  const panY = (o.panY || 0) + Math.cos(t * .53) * drift * frame.height * .12;
+  const yaw = o.orbit || 0, pitch = o.tilt || 0, focal = Math.max(120, o.focal || 900);
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw), cpt = Math.cos(pitch), spt = Math.sin(pitch);
+  const apply = (fn) => {
+    cx.save();
+    cx.translate(cx0 - panX * zoom, cy0 - panY * zoom);
+    cx.scale(zoom, zoom);
+    cx.translate(-cx0, -cy0);
+    try { fn(); } finally { cx.restore(); }
+  };
+  const project = (x, y, z = 0) => {
+    const rx = x * cyw + z * syw, rz0 = -x * syw + z * cyw;
+    const ry = y * cpt - rz0 * spt, rz = y * spt + rz0 * cpt;
+    const denom = Math.max(40, focal + rz), k = (focal / denom) * zoom;
+    return [cx0 + (rx - panX) * k, cy0 + (ry - panY) * k, k];
+  };
+  return { apply, project, zoom, panX, panY, yaw, pitch };
+};`,
+  },
+  {
+    name: 'filmFinish', takes: 't:n', makes: 'adds a subtle radial depth vignette and fast cached monochrome film grain over a frame', words: 'vignette grain finish polish cinematic grade depth texture crisp',
+    call: 'filmFinish(t,{vignette:.22, grain:.03, tint:"#000000", seed:1})',
+    example: '/* at the end of draw() */ filmFinish(t,{vignette:.24,grain:.035})',
+    source: `let tile = null, tileSeed = null;
+const ensureTile = (seed) => {
+  if (typeof OffscreenCanvas !== 'function') return null;
+  if (tile && tileSeed === seed) return tile;
+  const s = 64, c = new OffscreenCanvas(s, s), g = c.getContext('2d');
+  if (!g) return null;
+  const img = g.createImageData(s, s), d = img.data, r = chance(seed);
+  for (let i = 0; i < d.length; i += 4) { const v = Math.round(r() * 255); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  g.putImageData(img, 0, 0); tile = c; tileSeed = seed; return tile;
+};
+const hexRgb = (h) => { const m = /^#([0-9a-f]{6})$/i.exec(String(h || '')); if (!m) return '0,0,0'; const n = parseInt(m[1], 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); };
+return (t, o = {}) => {
+  const W = frame.width, H = frame.height, vig = clamp(o.vignette === undefined ? .22 : o.vignette, 0, .9), gr = clamp(o.grain === undefined ? .03 : o.grain, 0, .35);
+  cx.save();
+  if (vig > 0) {
+    const rgb = hexRgb(o.tint || '#000000'), R = Math.hypot(W, H) * .56;
+    const g = cx.createRadialGradient(W / 2, H / 2, R * .38, W / 2, H / 2, R);
+    g.addColorStop(0, 'rgba(' + rgb + ',0)');
+    g.addColorStop(1, 'rgba(' + rgb + ',' + vig + ')');
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  }
+  if (gr > 0) {
+    const c = ensureTile(o.seed === undefined ? 1 : o.seed);
+    if (c && typeof cx.createPattern === 'function') {
+      const p = cx.createPattern(c, 'repeat');
+      if (p) {
+        const f = Math.round(t * 24), ox = (f * 37) % 64, oy = (f * 53) % 64;
+        cx.globalAlpha *= gr;
+        cx.translate(-ox, -oy);
+        cx.fillStyle = p;
+        cx.fillRect(ox, oy, W, H);
+      }
+    }
+  }
+  cx.restore();
 };`,
   },
 ];

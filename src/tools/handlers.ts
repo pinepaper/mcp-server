@@ -225,7 +225,7 @@ import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LAT
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
-import { readWords, visibleWords, wordFaults } from '../draw/words.js';
+import { pacingFaults, readWords, visibleWords, wordFaults } from '../draw/words.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
@@ -4481,6 +4481,7 @@ async function handleToolCallInner(
             if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
             const written = readWords(replyResult(await executeOrGenerate(DRAWING_WORDS_CODE, 'What the drawing wrote', options, toolName).catch(() => errorResult(ErrorCodes.EXECUTION_ERROR, 'no notes'))).words);
             const wordsToCheck = wordFaults(written, { width, height, duration, fps, still });
+            const pacingNotes = pacingFaults(written.holds, { duration, still });
             const sc = { ...(filmed.structuredContent ?? {}) } as Record<string, unknown>;
             // A page is the picture at its true size on paper; the studio's own PDF would be as large as its pixels.
             if (format === 'pdf') {
@@ -4524,6 +4525,7 @@ async function handleToolCallInner(
               ...(draft ? [saved ? `A draft to check, not to hand over: half size, ${fps} frames a second. For the whole film call {from:${again}, output:${again}}.` : 'A draft to check, not to hand over. For the whole film send the drawing again without draft.'] : []),
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs }),
               ...(discipline ? [discipline] : []),
+              ...(pacingNotes.length ? [pacingNotes[0]!] : []),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
               ...(refreshed ? ['scene.js now holds this drawing.'] : []),
@@ -4535,6 +4537,7 @@ async function handleToolCallInner(
               ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(wordsShown.length ? { wordsShown } : {}),
+              ...(pacingNotes.length ? { pacingNotes } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
               ...(draft ? { draft: true, width: draft.width, height: draft.height } : {}),
             };

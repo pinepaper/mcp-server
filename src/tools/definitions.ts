@@ -8677,7 +8677,7 @@ The drawing (file, default scene.js in the export folder, or code) has constants
 
 The drawing is kept beside its film (output.mp4.draw.js). To change a film: from: "latest" (the newest one, or its name) alone shows its drawing, words and colours and films nothing; then from, output and change {"old words": "new", "#ff0000": "#00aa77", "lerp(80,120,u)": "lerp(80,300,u)"} film a new version, with no file to write. A film made in this session may keep its name, to fix it; one the person has should get a new one. If a newer version of the film exists, the first call says so and films nothing. A key is words or a colour in the drawing's strings, or a piece of its code exactly as it stands, found once; to add something, send the line before it, followed by the new code. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
-For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
+For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
 
 output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness.
 

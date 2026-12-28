@@ -121,6 +121,13 @@ describe('walker', () => {
     expect(near(pTimed.hip, pTimed.near.knee)).toBeCloseTo(100, 1);
     expect(Number.isFinite(pTimed.headTilt)).toBe(true);
     expect(pTimed.headTilt).not.toBe(p.headTilt);
+    expect(Number.isFinite(p.hipTwist)).toBe(true);
+    expect(p.groundShadow).toHaveLength(4);
+    expect(p.groundShadow[1]).toBe(800);
+    expect(p.groundShadow[2]).toBeGreaterThan(0);
+    expect(p.groundShadow[3]).toBeGreaterThan(0);
+    expect(p.stepPhase).toBeGreaterThanOrEqual(0);
+    expect(p.stepPhase).toBeLessThan(1);
   });
 });
 
@@ -215,7 +222,69 @@ describe('the pieces of a card', () => {
     const o = { jump: [2], look: [[1, 1]], wave: [4] }, at = (t: number) => parts.acting(t, o);
     expect(at(1.95).sy).toBeLessThan(.9); expect(at(1.95).lift).toBe(0); expect(at(2.35).lift).toBeGreaterThan(.95); expect(at(2.77).sy).toBeLessThan(.9); expect(Math.abs(at(3.8).sy - 1)).toBeLessThan(.03); expect(at(1.5).look).toBe(1);
     let was = at(0);
-    for (let i = 1; i <= 360; i++) { const now = at(i / 60); for (const k of ['lift', 'sx', 'sy', 'lean', 'headTilt', 'sway', 'look', 'trail', 'wave'] as const) expect(Math.abs(now[k] - was[k]), `${k} at ${i / 60}`).toBeLessThan(.25); expect(now.lift).toBeGreaterThanOrEqual(0); expect(Math.abs(now.sx * now.sy - 1)).toBeLessThan(1e-6); expect(now.sway).toBeGreaterThanOrEqual(-1); expect(now.sway).toBeLessThanOrEqual(1); was = now; }
+    for (let i = 1; i <= 360; i++) { const now = at(i / 60); for (const k of ['lift', 'sx', 'sy', 'lean', 'headTilt', 'sway', 'shadowScale', 'armSwing', 'look', 'trail', 'wave'] as const) expect(Math.abs(now[k] - was[k]), `${k} at ${i / 60}`).toBeLessThan(.25); expect(now.lift).toBeGreaterThanOrEqual(0); expect(Math.abs(now.sx * now.sy - 1)).toBeLessThan(1e-6); expect(now.sway).toBeGreaterThanOrEqual(-1); expect(now.sway).toBeLessThanOrEqual(1); expect(now.shadowScale).toBeGreaterThanOrEqual(.55); expect(now.shadowScale).toBeLessThanOrEqual(1.05); expect(now.armSwing).toBeGreaterThanOrEqual(-1); expect(now.armSwing).toBeLessThanOrEqual(1); was = now; }
     expect(Array.from({ length: 360 }, (_, i) => at(i / 60).blink).filter((b) => b > .8).length).toBeGreaterThan(2);
+  });
+});
+
+describe('volume shading, callout, 2.5D camera, and filmFinish', () => {
+  it('shade paints directional volume fill, clipped shadow band, rim, and outline deterministically', () => {
+    for (const k of ['createLinearGradient', 'createRadialGradient']) (cx as Record<string, unknown>)[k] = () => ({ addColorStop: () => undefined });
+    drawn.length = 0;
+    const pts: P[] = [[-40, -60], [40, -60], [50, 40], [-50, 40]];
+    parts.shade(pts, '#3b82f6', { angle: -2.2, rim: 0.5, edge: '#0f172a', edgeW: 3 });
+    const first = [...drawn];
+    expect(first.some((c) => c.startsWith('clip('))).toBe(true);
+    expect(first.some((c) => c.startsWith('fill('))).toBe(true);
+    expect(first.some((c) => c.startsWith('stroke('))).toBe(true);
+    drawn.length = 0;
+    parts.shade(pts, '#3b82f6', { angle: -2.2, rim: 0.5, edge: '#0f172a', edgeW: 3 });
+    expect(drawn).toEqual(first);
+  });
+
+  it('callout draws auto-elbow and polyline leaders and returns a label box without overlapping the anchor', () => {
+    drawn.length = 0;
+    const r0 = parts.callout([[640, 420], [880, 290]], 'Sensor Pod', { sub: 'Depth 420m', in: 0 });
+    expect(r0.anchor).toEqual([640, 420]);
+    expect(r0.end).toEqual([880, 290]);
+    expect(r0.box[2]).toBeGreaterThan(0);
+    expect(r0.box[3]).toBeGreaterThan(0);
+    expect(r0.box[0]).toBeGreaterThanOrEqual(880);
+    const len0 = drawn.length;
+    drawn.length = 0;
+    const r1 = parts.callout([[640, 420], [740, 320], [880, 290]], 'Sensor Pod', { sub: 'Depth 420m', in: 1 });
+    expect(r1.box).toEqual(r0.box);
+    expect(drawn.length).toBeGreaterThan(len0);
+  });
+
+  it('camera wraps 2D transforms and projects 3D points with orbit, tilt, and depth scale', () => {
+    drawn.length = 0;
+    const cam = parts.camera(1.5, { zoom: 1.2, panX: 40, panY: -20, orbit: 0.5, tilt: 0.2, focal: 800, drift: 0.02 });
+    let ran = false;
+    cam.apply(() => { ran = true; });
+    expect(ran).toBe(true);
+    expect(drawn.some((c) => c.startsWith('save('))).toBe(true);
+    expect(drawn.some((c) => c.startsWith('restore('))).toBe(true);
+    const [fx, fy, fk] = cam.project(0, 0, -200);
+    const [bx, by, bk] = cam.project(0, 0, 200);
+    expect([fx, fy, fk, bx, by, bk].every(Number.isFinite)).toBe(true);
+    expect(fk).toBeGreaterThan(bk);
+    expect(fx).not.toBeCloseTo(bx, 1);
+  });
+
+  it('filmFinish draws a vignette and stays safe when OffscreenCanvas is absent', () => {
+    const stops: Array<[number, string]> = [];
+    for (const k of ['createLinearGradient', 'createRadialGradient']) (cx as Record<string, unknown>)[k] = () => ({ addColorStop: (u: number, c: string) => stops.push([u, c]) });
+    drawn.length = 0;
+    parts.filmFinish(2.0, { vignette: 0.24, grain: 0.04, tint: '#0a0f1a', seed: 7 });
+    expect(stops).toHaveLength(2);
+    expect(stops[1]![1]).toContain('rgba(10,15,26,0.24)');
+    expect(drawn.some((c) => c.startsWith('fillRect('))).toBe(true);
+  });
+
+  it('finds all four new helpers by plain keywords', () => {
+    for (const [ask, name] of [['cel shading rim shadow', 'shade'], ['technical diagram leader label', 'callout'], ['2.5d orbit zoom perspective', 'camera'], ['cinematic vignette grain', 'filmFinish']] as const) {
+      expect(findParts(ask)[0]?.name, ask).toBe(name);
+    }
   });
 });

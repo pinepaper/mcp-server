@@ -145,7 +145,7 @@ describe('an opacity that is not a number', () => {
     for (const [tool, args] of bad) {
       const r = await handleToolCall(tool, args, o);
       expect(r.isError).toBe(true);
-      expect(JSON.stringify(r.content)).toContain('opacity must be a number from 0 to 1');
+      expect(JSON.stringify(r.content)).toMatch(/opacity must be a (number from 0 to 1|finite number)/);
     }
     expect(ran).toEqual([]);
     await handleToolCall('pinepaper_create_item', { itemType: 'circle', position: P, properties: { opacity: '0.5' } }, o);

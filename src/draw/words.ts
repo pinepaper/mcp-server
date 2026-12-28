@@ -13,7 +13,7 @@ export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
 export const WORDS_SOURCE: string = String.raw`
-const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null };
+const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null, thumb: null, prevThumb: null, holdStart: null, holds: [] };
 const hearWords = (c) => {
   const paint = c.fillText;
   c.fillText = function (s, x, y, w) {
@@ -166,13 +166,44 @@ const noteFrame = (t, bitmap) => {
       if (much > .1) find('over', a, b, much, () => inkShared(a, b) > .04 && (!a.color || share(bitmap, both, a.color) > .05) && (!b.color || share(bitmap, both, b.color) > .05));
     }
   }
+  if (!words.still && bitmap) {
+    try {
+      const TW = 24, TH = 14;
+      if (!words.thumb) words.thumb = context.call(new OffscreenCanvas(TW, TH), '2d', { willReadFrequently: true });
+      words.thumb.clearRect(0, 0, TW, TH);
+      words.thumb.drawImage(bitmap, 0, 0, TW, TH);
+      const cur = words.thumb.getImageData(0, 0, TW, TH).data;
+      if (words.prevThumb && near) {
+        let sum = 0;
+        const n = TW * TH * 3;
+        for (let i = 0; i < cur.length; i += 4) sum += RealMath.abs(cur[i] - words.prevThumb[i]) + RealMath.abs(cur[i + 1] - words.prevThumb[i + 1]) + RealMath.abs(cur[i + 2] - words.prevThumb[i + 2]);
+        const diff = sum / n;
+        if (diff < 1.2) {
+          if (words.holdStart === null) words.holdStart = words.lastT;
+        } else {
+          if (words.holdStart !== null && words.lastT - words.holdStart >= 2.5 && words.holds.length < 10) {
+            words.holds.push({ from: words.holdStart, to: words.lastT, seconds: words.lastT - words.holdStart });
+          }
+          words.holdStart = null;
+        }
+      }
+      words.prevThumb = new Uint8ClampedArray(cur);
+    } catch (e) { /* a pacing note is never worth a frame */ }
+  }
   words.last = next; words.lastT = t;
 };
-const wordsSaid = () => JSON.stringify({ words: [...words.all.values()], found: [...words.found.values()] });
+const wordsSaid = () => {
+  const holds = words.holds.slice();
+  if (words.holdStart !== null && words.lastT - words.holdStart >= 2.5 && holds.length < 10) {
+    holds.push({ from: words.holdStart, to: words.lastT, seconds: words.lastT - words.holdStart });
+  }
+  return JSON.stringify({ words: [...words.all.values()], found: [...words.found.values()], holds });
+};
 `;
 
 export interface Written { text: string; font: string; size: number; color: string | null; from: number; to: number; seen: number; still: number; box: [number, number, number, number]; alpha: number }
 export interface Found { kind: 'off' | 'over' | 'past'; a: string; b?: string; from: number; to: number; times: number; much: number; /** past: how wide the words and their box are. */ words?: number; box?: number }
+export interface StaticHold { from: number; to: number; seconds: number }
 
 /** The smallest type that can be read in a film on a phone, as a share of the picture's shorter side: 24 px of 1080. */
 export const SMALLEST_READ = 0.022;
@@ -181,8 +212,8 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const hex = (c: unknown): string | null => (Array.isArray(c) && c.length >= 3 ? `#${c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(num(v)))).toString(16).padStart(2, '0')).join('')}` : null);
 
 /** The worker's notes, read as data: a drawing wrote them, so every field is checked. */
-export function readWords(said: unknown): { words: Written[]; found: Found[] } {
-  let o: { words?: unknown; found?: unknown } = {};
+export function readWords(said: unknown): { words: Written[]; found: Found[]; holds: StaticHold[] } {
+  let o: { words?: unknown; found?: unknown; holds?: unknown } = {};
   try { o = JSON.parse(String(said)) as typeof o; } catch { /* nothing was noted */ }
   const rows = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').slice(0, 400) : []);
   return {
@@ -192,7 +223,21 @@ export function readWords(said: unknown): { words: Written[]; found: Found[] } {
     }),
     found: rows(o?.found).filter((f) => (f.kind === 'off' || f.kind === 'over' || f.kind === 'past') && f.sure === true && typeof f.a === 'string')
       .map((f) => ({ kind: f.kind as Found['kind'], a: String(f.a).slice(0, 120), ...(typeof f.b === 'string' ? { b: f.b.slice(0, 120) } : {}), from: num(f.from), to: num(f.to), times: num(f.times), much: num(f.much), ...(f.kind === 'past' ? { words: num(f.words), box: num(f.box) } : {}) })),
+    holds: rows(o?.holds).slice(0, 10)
+      .filter((h) => typeof h.from === 'number' && Number.isFinite(h.from) && typeof h.to === 'number' && Number.isFinite(h.to) && typeof h.seconds === 'number' && Number.isFinite(h.seconds) && h.seconds > 0)
+      .map((h) => ({ from: num(h.from), to: num(h.to), seconds: num(h.seconds) })),
   };
+}
+
+/** Advisory notes for dead static holds (>=2.5 s mid-film, >=3.0 s ending) to keep pacing lively. */
+export function pacingFaults(holds: readonly StaticHold[], made: { duration?: number; still: boolean }): string[] {
+  const dur = made.duration ?? 0;
+  if (made.still || dur < 5 || !holds.length) return [];
+  const kept = holds.filter((h) => {
+    const isEnd = h.to >= dur - 0.3;
+    return isEnd ? h.seconds >= 3.0 : h.seconds >= 2.5;
+  }).sort((a, b) => b.seconds - a.seconds).slice(0, 3);
+  return kept.map((h) => `Static hold for ${secs(h.seconds)} (${secs(h.from)}-${secs(h.to)}): add subtle camera push, ambient motion, or tighter beat pacing.`);
 }
 
 const said = (s: string) => JSON.stringify(s.length > 48 ? `${s.slice(0, 45)}...` : s);

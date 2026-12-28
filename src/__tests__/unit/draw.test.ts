@@ -15,7 +15,7 @@ import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawi
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { deviceNotes, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
-import { visibleWords } from '../../draw/words.js';
+import { pacingFaults, readWords, visibleWords } from '../../draw/words.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
@@ -582,5 +582,22 @@ describe('what this computer cannot do', () => {
     const shown = visibleWords(many, false);
     expect(shown).toHaveLength(30);
     expect(shown[0]).toBe('Word0');
+  });
+  it('parses static holds cleanly and flags dead mid-film or long ending holds only', () => {
+    expect(readWords(JSON.stringify({ words: [], found: [] })).holds).toEqual([]);
+    const parsed = readWords(JSON.stringify({ words: [], found: [], holds: [{ from: 2, to: 5.2, seconds: 3.2 }, { from: 'bad', to: 4, seconds: 2 }] }));
+    expect(parsed.holds).toEqual([{ from: 2, to: 5.2, seconds: 3.2 }]);
+    expect(pacingFaults(parsed.holds, { duration: 10, still: true })).toEqual([]);
+    expect(pacingFaults(parsed.holds, { duration: 4, still: false })).toEqual([]);
+    // Intentional brief end-card hold (<3.0 s) is allowed.
+    expect(pacingFaults([{ from: 7.4, to: 10, seconds: 2.6 }], { duration: 10, still: false })).toEqual([]);
+    // Mid-film >= 2.5 s hold and ending >= 3.0 s hold are flagged, longest first.
+    const notes = pacingFaults([
+      { from: 1.0, to: 3.7, seconds: 2.7 },
+      { from: 6.5, to: 10.0, seconds: 3.5 },
+    ], { duration: 10, still: false });
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toContain('3.5 s');
+    expect(notes[1]).toContain('2.7 s');
   });
 });
