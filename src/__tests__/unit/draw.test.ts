@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { filmsKept, formatOf, gather, paintScale, readDrawing, newerVersion, refreshWorkingCopy } from '../../draw/draw.js';
+import { draftOf, filmsKept, formatOf, gather, paintScale, readDrawing, newerVersion, refreshWorkingCopy } from '../../draw/draw.js';
 import { jpegSize, pdfOfPicture } from '../../draw/page.js';
 import { changeDrawing, changeText, keptPath, keptText, madeAs, picturesNamed, quotedIn, wordsAndColours } from '../../draw/source.js';
 import { DRAW_FONT_ITALICS, DRAW_FONTS, fontsFor } from '../../draw/fonts.js';
@@ -349,6 +349,17 @@ describe('a page to print', () => {
   it('is painted sharper than its size, and a picture is not', () => {
     expect(paintScale('pdf', 816, 1056) * 1056).toBeGreaterThanOrEqual(3000);
     expect(paintScale('png', 1080, 1350)).toBe(1); expect(paintScale('mp4', 1280, 720)).toBe(1);
+  });
+});
+
+describe('a draft of a film', () => {
+  it('is half the size in even numbers, with fewer frames, and never more frames than the film', () => {
+    expect(draftOf(1080, 1920, 30)).toEqual({ scale: 0.5, width: 540, height: 960, fps: 15 });
+    expect(draftOf(1082, 722, 12)).toEqual({ scale: 0.5, width: 542, height: 362, fps: 12 });
+  });
+  it('is not for a picture', async () => {
+    expect(DrawInputSchema.safeParse({ from: 'a.png', editable: true, draft: true }).success).toBe(false);
+    expect(DrawInputSchema.safeParse({ from: 'a.mp4', draft: true, change: { a: 'b' } }).success).toBe(true);
   });
 });
 

@@ -5598,9 +5598,12 @@ export const DrawInputSchema = z.object({
   output: z.string().min(1).optional(),
   /** With from: the picture as an editable scene, each part an item with a name, each word real text. */
   editable: z.boolean().optional(),
+  /** A film to check a change with: half the size, at most 15 frames a second. */
+  draft: z.boolean().optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })
   .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] })
-  .refine((v) => !v.editable || (!!v.from && !v.change), { message: 'editable takes from: the picture, and no change. Change it first, or change the items after.', path: ['editable'] });
+  .refine((v) => !v.editable || (!!v.from && !v.change), { message: 'editable takes from: the picture, and no change. Change it first, or change the items after.', path: ['editable'] })
+  .refine((v) => !v.draft || !v.editable, { message: 'draft is for a film, and editable for a picture: pass one of them.', path: ['draft'] });
 export type DrawInput = z.infer<typeof DrawInputSchema>;
 
 /** pinepaper_choreograph — beat verbs compiled to one squash-and-stretch track. */
