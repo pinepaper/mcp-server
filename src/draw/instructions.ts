@@ -46,6 +46,7 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
       find: { type: 'string', description: 'Helper name or keyword (e.g. "maze", "wordSearch", "tracing", "walker", "along", "textOn", "titleBlock", "snowfall", "backdrop", "acting") to inspect helper usage docs without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
+      draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
     },
   },
   pinepaper_set_toolkit: {
@@ -75,14 +76,14 @@ function drawingPath(): string {
 }
 
 export function drawInstructions(): string {
-  return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML, libraries or Python.
+  return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML or Python.
 A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
 Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting.
 To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
  Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
-2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. The reply shows the frames: do not Read it. Anything cut off, hidden or broken: fix it all in one {from:"output.mp4", change:{"exact code":"new"}, output:"output.mp4"}, no shell. Else stop: one sentence, and any note on this computer.
+2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. The reply shows the frames: do not Read it. Anything cut off, hidden or broken: fix it all in one {from:"output.mp4", change:{"exact code":"new"}, output:"output.mp4"}, no shell. A long film: draft:true first. Else stop: one sentence, and any note on this computer.
 Given, do not define (pts = [[x,y],..]; soft = curve through the points):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u)=overshoot wrap(v,m) rnd(a,b) TAU
  ik(from,to,len1,len2,dir=±1)=[x,y] of knee or elbow

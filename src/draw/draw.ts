@@ -29,6 +29,14 @@ const PRINT_LONG_SIDE = 3300;
 /** How many times its own size a drawing is painted at: a page for print is made sharper, a picture has the size asked for. */
 export const paintScale = (format: DrawFormat, width: number, height: number): number => (format === 'pdf' ? Math.max(1, Math.min(4, Math.round((PRINT_LONG_SIDE / Math.max(width, height)) * 2) / 2)) : 1);
 
+/** The most frames a second of a draft. */
+export const DRAFT_FPS = 15;
+/** A draft of a film: half its size and at most 15 frames a second. The drawing still paints on its own full measure, so what is checked and named is in the film's own pixels. */
+export function draftOf(width: number, height: number, fps: number): { scale: number; width: number; height: number; fps: number } {
+  const even = (n: number) => Math.max(2, Math.round(n / 4) * 2);
+  return { scale: 0.5, width: even(width), height: even(height), fps: Math.min(fps, DRAFT_FPS) };
+}
+
 /** A path as the drawing wrote it: from the working folder where the host allows local files, else from the export folder. */
 async function locate(path: string): Promise<string> {
   if (isAbsolute(path)) return path;

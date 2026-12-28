@@ -8693,6 +8693,7 @@ from with editable: true turns a picture or page into a scene of named items, op
         from: { type: 'string', description: 'a film made before, to change, or "latest"' },
         change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words, colours or exact code to new' },
         editable: { type: 'boolean', description: 'with from, a picture or page: make it a scene of named items and real text, open to edit' },
+        draft: { type: 'boolean', description: 'a film at half size and at most 15 frames a second, in about a third of the time, to check a change; then {from, output} with the same name films it whole' },
       },
     },
   },

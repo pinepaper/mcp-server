@@ -221,7 +221,7 @@ import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studio
 import { partsText, partsUsed } from '../draw/parts/index.js';
 import { buildEditableCode, compareEditableCode, EDITABLE_STAGE_KEY, editableStage, LOOKS_SAME } from '../draw/editable.js';
 import { splitDrawing } from '../draw/split.js';
-import { DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
+import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
@@ -4385,8 +4385,11 @@ async function handleToolCallInner(
           if (made.source.length > DRAW_SOURCE_LIMIT) return refuse(`The changed drawing would be ${Math.round(made.source.length / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.`);
           source = made.source; changed = made.counts;
         }
-        const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), fps = input.fps ?? was.fps ?? 30;
+        const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), wholeFps = input.fps ?? was.fps ?? 30;
         if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
+        if (input.draft && still) return refuse('draft is for a film: a picture is one frame, and is made at once.');
+        // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
+        const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
@@ -4421,13 +4424,13 @@ async function handleToolCallInner(
           if (doc.success !== true || typeof doc.json !== 'string' || lost.length) return refuse(`The open scene could not be saved${lost.length ? ` whole (it has ${lost.join(', ')})` : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
           held = doc.json;
         }
-        const scale = paintScale(format, width, height);
+        const scale = draft?.scale ?? paintScale(format, width, height);
         const film = async (): Promise<CallToolResult> => {
           // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
           const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
           if (cleared.isError) return cleared;
           const canvas = await handleToolCall('pinepaper_agent_batch_execute', { operations: [
-            { type: 'set_canvas_size', width: width * scale, height: height * scale }, { type: 'set_background', backgroundColor: still ? '#ffffff' : '#000000' },
+            { type: 'set_canvas_size', width: draft?.width ?? width * scale, height: draft?.height ?? height * scale }, { type: 'set_background', backgroundColor: still ? '#ffffff' : '#000000' },
           ] }, options);
           if (canvas.isError) return canvas;
           try {
@@ -4459,7 +4462,7 @@ async function handleToolCallInner(
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
             const cameFrom = improves !== undefined ? improves : input.from ? basename(input.from).replace(/\.draw\.js$/, '') : null;
-            const keeps = keptText(source, { width, height, duration, fps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}) });
+            const keeps = keptText(source, { width, height, duration, fps: wholeFps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}) });
             const replaces = improves !== undefined && kept !== null && typeof sc.filePath === 'string' && await writeFile(previousPath(sc.filePath), drawing.source).then(() => true, () => false);
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
             if (saved && typeof sc.filePath === 'string') {
@@ -4468,14 +4471,16 @@ async function handleToolCallInner(
               if (older) OLDER_WANTED.add(`${older}\n${basename(sc.filePath)}`);
             }
             const refreshed = saved && !!input.from && await refreshWorkingCopy(drawing.source, keeps);
-            if (typeof sc.filePath === 'string') await recordDesign({
+            if (typeof sc.filePath === 'string' && !draft) await recordDesign({
               file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
               // A word seen for a moment is one being typed, not what the film says.
               texts: written.words.filter((w) => still || w.to - w.from >= .25).map((w) => ({ text: w.text, font: w.font, size: w.size, color: w.color, ...(still ? {} : { from: w.from, to: w.to }) })),
               colours: [...(brand ? Object.values(brand.colors) : []), ...wordsAndColours(source).colours, ...written.words.map((w) => w.color ?? '')],
               fonts: written.words.map((w) => w.font), pictures: picturesNamed(source).filter((p) => !p.startsWith('data:')), functions: partsUsed(source),
             });
+            const again = JSON.stringify(basename(String(sc.filePath)));
             const notes = [
+              ...(draft ? [saved ? `A draft to check, not to hand over: half size, ${fps} frames a second. For the whole film call {from:${again}, output:${again}}.` : 'A draft to check, not to hand over. For the whole film send the drawing again without draft.'] : []),
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs: Date.now() - began }),
               ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
@@ -4487,6 +4492,7 @@ async function handleToolCallInner(
               success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
+              ...(draft ? { draft: true, width: draft.width, height: draft.height } : {}),
             };
             return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : (filmed.content ?? []).filter((c) => c.type === 'image'))], structuredContent: reply };
           } finally {
