@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+mcpb
+docs-internal
+.github
+*.log
+*.tgz
+*.mp4
+*.webm
+*.gif
+coverage
+.DS_Store
