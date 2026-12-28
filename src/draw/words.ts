@@ -3,7 +3,7 @@
  *
  * The sealed worker notes every fillText of about ten frames a second as the film is made (nothing is drawn twice, and
  * nothing about the picture changes). From that come the checks a sheet of frames is easily misread on: words that run off
- * the frame, words on top of words, words gone before they can be read. A drawing may paint a new scene over an old one, so
+ * the frame, words on top of words, words wider than the box they stand on, words gone before they can be read. A drawing may paint a new scene over an old one, so
  * a finding also needs the words' own colour to be there in the finished picture; when that cannot be told, nothing is said.
  */
 import type { Made } from './source.js';
@@ -13,13 +13,30 @@ export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
 export const WORDS_SOURCE: string = String.raw`
-const words = { on: null, last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null };
+const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null };
 const hearWords = (c) => {
   const paint = c.fillText;
   c.fillText = function (s, x, y, w) {
     if (words.on && words.on.length < 300) { try { noteWord(c, String(s), x, y); } catch (e) { /* a note is never worth a frame */ } }
     return w === undefined ? paint.call(c, s, x, y) : paint.call(c, s, x, y, w);
   };
+  hearBoxes(c);
+};
+// The boxes a frame paints, in their order: a path that is one rectangle and is filled, or fillRect.
+const noteBox = (c, x, y, w, h) => {
+  const color = rgbOf(c.fillStyle), T = c.getTransform(), k = canvas.width / frame.width;
+  if ((color ? color[3] : 1) * c.globalAlpha < .5 || RealMath.abs(T.b) > 1e-3 || RealMath.abs(T.c) > 1e-3) return;
+  const X = [T.a * x + T.e, T.a * (x + w) + T.e].map((v) => v / k), Y = [T.d * y + T.f, T.d * (y + h) + T.f].map((v) => v / k);
+  const box = [RealMath.min(...X), RealMath.min(...Y), RealMath.max(...X), RealMath.max(...Y)];
+  if (box.every(Number.isFinite) && words.boxes.length < 2000) words.boxes.push({ box, n: words.n++ });
+};
+const hearBoxes = (c) => {
+  const on = (name, then) => { const was = c[name]; c[name] = function (...a) { if (words.on) { try { then(a); } catch (e) { /* a note is never worth a frame */ } } return was.apply(c, a); }; };
+  on('beginPath', () => { words.path = []; });
+  for (const n of ['rect', 'roundRect']) on(n, (a) => { if (words.path) words.path.push(a.slice(0, 4).map(Number)); });
+  for (const n of ['moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'bezierCurveTo', 'quadraticCurveTo']) on(n, () => { words.path = null; });
+  on('fill', (a) => { if (words.path && words.path.length === 1 && typeof a[0] !== 'object') noteBox(c, ...words.path[0]); });
+  on('fillRect', (a) => noteBox(c, ...a.map(Number)));
 };
 const rgbOf = (f) => {
   if (typeof f !== 'string') return null;
@@ -39,7 +56,7 @@ const noteWord = (c, s, x, y) => {
   const box = [RealMath.min(...xs), RealMath.min(...ys), RealMath.max(...xs), RealMath.max(...ys)];
   if (!box.every(Number.isFinite)) return;
   const f = /([\d.]+)px(?:\/\S+)?\s+["']?([^"',]+)/.exec(c.font) || [0, 10, ''];
-  words.on.push({ s, box, alpha, color, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
+  words.on.push({ s, box, n: words.n++, alpha, color, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
     ink: [{ s, x, y, font: c.font, space: c.letterSpacing, align: c.textAlign, base: c.textBaseline, T: [T.a / k, T.b / k, T.c / k, T.d / k, T.e / k, T.f / k] }] });
 };
 const cross = (a, b) => [RealMath.max(a[0], b[0]), RealMath.max(a[1], b[1]), RealMath.min(a[2], b[2]), RealMath.min(a[3], b[3])];
@@ -54,7 +71,7 @@ const joined = (raw) => {
     if (p && [...w.s].length <= 2 && p.font === w.font && RealMath.abs(p.size - w.size) < .3 * w.size && RealMath.abs(p.rot - w.rot) < .3
       && RealMath.abs((p.box[1] + p.box[3]) - (w.box[1] + w.box[3])) < 1.4 * w.size && gap > -.35 * w.size && gap < 1.1 * w.size && (p.letters || [...p.s].length <= 2)) {
       p.s += (gap > .28 * w.size ? ' ' : '') + w.s; p.box = [p.box[0], RealMath.min(p.box[1], w.box[1]), w.box[2], RealMath.max(p.box[3], w.box[3])];
-      p.alpha = RealMath.min(p.alpha, w.alpha); p.letters = true; p.ink = p.ink.concat(w.ink); continue;
+      p.alpha = RealMath.min(p.alpha, w.alpha); p.n = w.n; p.letters = true; p.ink = p.ink.concat(w.ink); continue;
     }
     out.push({ ...w });
   }
@@ -86,7 +103,18 @@ const inkShared = (p, q) => {
   for (let i = 3; i < m.length; i += 4) if (m[i] > 128) { ink++; if (n[i] > 128) both++; }
   return ink ? both / ink : 0;
 };
+// The box a line of words stands on: the last one painted under its middle, if it is made for a line of this size and holds most of it.
+const boxUnder = (w, boxes) => {
+  const x = (w.box[0] + w.box[2]) / 2, y = (w.box[1] + w.box[3]) / 2;
+  const b = boxes.filter((q) => q.n < w.n && q.box[0] < x && q.box[2] > x && q.box[1] < y && q.box[3] > y).pop();
+  // Words past the page itself are named as such.
+  if (!b || (b.box[2] - b.box[0] >= frame.width - 1 && b.box[3] - b.box[1] >= frame.height - 1)) return null;
+  const high = b.box[3] - b.box[1], wide = b.box[2] - b.box[0], tall = w.box[3] - w.box[1];
+  return high >= tall && high <= 3.2 * w.size && wide >= .5 * (w.box[2] - w.box[0]) ? b.box : null;
+};
 const noteFrame = (t, bitmap) => {
+  const boxes = words.boxes, wasBoxes = words.inBox; words.boxes = []; words.n = 0; words.path = null;
+  const sameBox = (b) => b.map(RealMath.round).join(); words.inBox = new Set(boxes.map((b) => sameBox(b.box)));
   const now = joined(words.on), next = new Map(), dt = t - words.lastT, near = dt > 0 && dt < .25;
   words.on = null;
   for (const w of now) {
@@ -99,16 +127,22 @@ const noteFrame = (t, bitmap) => {
     if (w.alpha >= a.alpha) { a.alpha = w.alpha; a.box = w.box; a.size = w.size; a.color = w.color; }
   }
   const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && w.color && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height);
-  const find = (kind, a, b, much, look) => {
+  const find = (kind, a, b, much, look, more) => {
     const key = kind + '|' + a.s + '|' + (b ? b.s : '');
     let f = words.found.get(key);
-    if (!f) { if (words.found.size >= 40) return; words.found.set(key, f = { kind, a: a.s.slice(0, 120), b: b ? b.s.slice(0, 120) : undefined, from: t, to: t, times: 0, much: 0, sure: null }); }
+    if (!f) { if (words.found.size >= 40) return; words.found.set(key, f = { kind, a: a.s.slice(0, 120), b: b ? b.s.slice(0, 120) : undefined, from: t, to: t, times: 0, much: 0, sure: null, ...more }); }
     if (f.sure === null || (!f.sure && f.times < 4)) { if (words.reads >= 80) return; words.reads++; f.sure = look(); }
     if (f.sure) { f.to = t; f.times++; f.much = RealMath.max(f.much, much); }
   };
   for (const [i, a] of ready.entries()) {
     const out = RealMath.max(-a.box[0], -a.box[1], a.box[2] - frame.width, a.box[3] - frame.height);
     if (out > RealMath.max(3, .08 * a.size)) find('off', a, null, out, () => share(bitmap, a.box, a.color) > .06);
+    // A box that is still growing or sliding in is not judged.
+    const under = boxUnder(a, boxes);
+    if (under && (only || wasBoxes.has(sameBox(under)))) {
+      const past = RealMath.max(under[0] - a.box[0], a.box[2] - under[2]);
+      if (past > RealMath.max(3, .08 * a.size)) find('past', a, null, past, () => share(bitmap, a.box, a.color) > .06, { words: a.box[2] - a.box[0], box: under[2] - under[0] });
+    }
     for (const b of ready.slice(i + 1)) {
       const both = cross(a.box, b.box), much = areaOf(both) / RealMath.max(1, RealMath.min(areaOf(a.box), areaOf(b.box)));
       if (much > .1) find('over', a, b, much, () => inkShared(a, b) > .04 && share(bitmap, both, a.color) > .05 && share(bitmap, both, b.color) > .05);
@@ -120,7 +154,10 @@ const wordsSaid = () => JSON.stringify({ words: [...words.all.values()], found: 
 `;
 
 export interface Written { text: string; font: string; size: number; color: string | null; from: number; to: number; seen: number; still: number; box: [number, number, number, number]; alpha: number }
-export interface Found { kind: 'off' | 'over'; a: string; b?: string; from: number; to: number; times: number; much: number }
+export interface Found { kind: 'off' | 'over' | 'past'; a: string; b?: string; from: number; to: number; times: number; much: number; /** past: how wide the words and their box are. */ words?: number; box?: number }
+
+/** The smallest type that can be read in a film on a phone, as a share of the picture's shorter side: 24 px of 1080. */
+export const SMALLEST_READ = 0.022;
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 const hex = (c: unknown): string | null => (Array.isArray(c) && c.length >= 3 ? `#${c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(num(v)))).toString(16).padStart(2, '0')).join('')}` : null);
@@ -135,18 +172,28 @@ export function readWords(said: unknown): { words: Written[]; found: Found[] } {
       const b = Array.isArray(w.box) ? w.box : [];
       return { text: String(w.s).slice(0, 200), font: String(w.font ?? '').slice(0, 60), size: num(w.size), color: hex(w.color), from: num(w.from), to: num(w.to), seen: num(w.seen), still: num(w.still), box: [num(b[0]), num(b[1]), num(b[2]), num(b[3])], alpha: num(w.alpha) };
     }),
-    found: rows(o?.found).filter((f) => (f.kind === 'off' || f.kind === 'over') && f.sure === true && typeof f.a === 'string')
-      .map((f) => ({ kind: f.kind as Found['kind'], a: String(f.a).slice(0, 120), ...(typeof f.b === 'string' ? { b: f.b.slice(0, 120) } : {}), from: num(f.from), to: num(f.to), times: num(f.times), much: num(f.much) })),
+    found: rows(o?.found).filter((f) => (f.kind === 'off' || f.kind === 'over' || f.kind === 'past') && f.sure === true && typeof f.a === 'string')
+      .map((f) => ({ kind: f.kind as Found['kind'], a: String(f.a).slice(0, 120), ...(typeof f.b === 'string' ? { b: f.b.slice(0, 120) } : {}), from: num(f.from), to: num(f.to), times: num(f.times), much: num(f.much), ...(f.kind === 'past' ? { words: num(f.words), box: num(f.box) } : {}) })),
   };
 }
 
 const said = (s: string) => JSON.stringify(s.length > 48 ? `${s.slice(0, 45)}...` : s);
 const secs = (t: number) => `${Math.round(t * 10) / 10} s`;
 
-/** What is wrong with the words, each in one sentence with its time. At most five, the longest-lasting first. */
+/** What is wrong with the words, each in one sentence with its time. At most five, the longest-lasting first, then type too small to read. */
 export function wordFaults(notes: { words: Written[]; found: Found[] }, made: Made & { still: boolean }): string[] {
   const lasts = (f: Found) => made.still || f.times >= 3;
   const when = (f: Found) => (made.still ? '' : ` at ${secs(f.from)}`);
-  return notes.found.filter(lasts).sort((p, q) => q.times - p.times).slice(0, 5)
-    .map((f) => (f.kind === 'off' ? `${said(f.a)} runs ${Math.round(f.much)} px off the frame${when(f)}.` : `${said(f.a)} and ${said(f.b ?? '')} are on top of each other${when(f)}.`));
+  const px = Math.round, line = (f: Found) => (f.kind === 'off' ? `${said(f.a)} runs ${px(f.much)} px off the frame${when(f)}.`
+    : f.kind === 'past' ? `${said(f.a)} sticks ${px(f.much)} px out of its box${when(f)}: the words are ${px(f.words ?? 0)} px wide, the box ${px(f.box ?? 0)}.`
+      : `${said(f.a)} and ${said(f.b ?? '')} are on top of each other${when(f)}.`);
+  return [...notes.found.filter(lasts).sort((p, q) => q.times - p.times).slice(0, 5).map(line), ...tooSmall(notes.words, made)];
+}
+
+/** One line for the words of a film that are too small on a phone. A page or a picture can be held closer, so it is not judged. */
+function tooSmall(written: readonly Written[], made: Made & { still: boolean }): string[] {
+  const least = Math.ceil(SMALLEST_READ * Math.min(made.width ?? 0, made.height ?? 0));
+  const small = made.still ? [] : written.filter((w) => w.size > 0 && w.size < least - 0.5 && w.alpha >= 0.5 && w.still >= 0.5 && w.text.trim().length > 2).sort((a, b) => a.size - b.size);
+  const rest = small.length > 1 ? `, and ${small.length - 1} more` : '';
+  return small.length ? [`${said(small[0]!.text)} is ${Math.round(small[0]!.size)} px high${rest}: too small to read on a phone. From ${least} px it can be read.`] : [];
 }

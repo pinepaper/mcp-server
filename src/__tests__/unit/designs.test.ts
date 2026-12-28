@@ -153,4 +153,11 @@ describe('what a drawing says about its words', () => {
     expect(wordFaults({ words: [], found: [f('a', 2), f('b', 9)] }, made)).toEqual(['"b" runs 12 px off the frame at 1 s.']);
     expect(wordFaults({ words: [], found: 'abcdefg'.split('').map((a) => f(a, 9)) }, made)).toHaveLength(5);
   });
+  it('names type too small for a phone once, in a film and not on a page', () => {
+    const w = (text: string, size: number, still = 1) => ({ text, font: 'Inter', size, color: '#000000', from: 0, to: 2, seen: 2, still, box: [0, 0, 9, 9] as [number, number, number, number], alpha: 1 });
+    const made = { width: 1080, height: 1920, duration: 5, fps: 30, still: false }, words = [w('Terms apply', 15), w('Not in all shops', 18), w('Big news', 90), w('passing by', 9, 0)];
+    expect(wordFaults({ words, found: [] }, made)).toEqual(['"Terms apply" is 15 px high, and 1 more: too small to read on a phone. From 24 px it can be read.']);
+    expect(wordFaults({ words, found: [] }, { ...made, still: true })).toEqual([]);
+    expect(wordFaults({ words: [w('Just enough', 24)], found: [] }, made)).toEqual([]);
+  });
 });
