@@ -14,7 +14,8 @@ import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
-import { deviceNotes, HOSTED_CHOICE, tooSlow } from '../../draw/limits.js';
+import { deviceNotes, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
+import { visibleWords } from '../../draw/words.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
@@ -557,5 +558,29 @@ describe('what this computer cannot do', () => {
     expect(deviceNotes({ asked: 'mp4', got: 'webm', tookMs: 1 })[0]).toContain('the film is a WEBM');
     expect(deviceNotes({ asked: 'mp4', got: 'mp4', tookMs: 200_000 })[0]).toContain('3 minutes');
     expect(deviceNotes({ graphics: { asked: true, ok: true, soft: false }, asked: 'mp4', got: 'mp4', tookMs: 9000 })).toEqual([]);
+  });
+  it('discloses software WebGL downscaling for long films and defines SOFT_LONG_PIXELS', () => {
+    const notes = deviceNotes({ graphics: { asked: true, ok: true, soft: true, scaled: true }, asked: 'mp4', got: 'mp4', tookMs: 5000 });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('720p internal resolution');
+    expect(notes[0]).not.toContain('Cloud');
+    expect(KIT_SOURCE).toContain('SOFT_LONG_PIXELS');
+  });
+  it('gives wall-clock discipline notes for full long exports only', () => {
+    expect(renderDisciplineNote({ still: true, draft: false, duration: 40, tookMs: 60_000, faults: 0, fullLongCount: 3, totalLongMs: 180_000 })).toBeNull();
+    expect(renderDisciplineNote({ still: false, draft: true, duration: 40, tookMs: 60_000, faults: 0, fullLongCount: 3, totalLongMs: 180_000 })).toBeNull();
+    expect(renderDisciplineNote({ still: false, draft: false, duration: 10, tookMs: 60_000, faults: 0, fullLongCount: 3, totalLongMs: 180_000 })).toBeNull();
+    expect(renderDisciplineNote({ still: false, draft: false, duration: 40, tookMs: 10_000, faults: 0, fullLongCount: 1, totalLongMs: 10_000 })).toBeNull();
+    expect(renderDisciplineNote({ still: false, draft: false, duration: 40, tookMs: 45_200, faults: 0, fullLongCount: 1, totalLongMs: 45_200 })).toContain('Clean full render');
+    expect(renderDisciplineNote({ still: false, draft: false, duration: 40, tookMs: 10_000, faults: 1, fullLongCount: 2, totalLongMs: 55_000 })).toContain('Already rendered 2 full long exports');
+  });
+  it('deduplicates visible words, filters transient video text, keeps stills, and caps at 30', () => {
+    const mk = (text: string, from: number, to: number, alpha = 1) => ({ text, font: 'Poppins', size: 40, color: '#ffffff', from, to, seen: to - from, still: to - from, box: [0, 0, 100, 40] as [number, number, number, number], alpha });
+    expect(visibleWords([mk('Title', 0, 1), mk('Title', 0.2, 1.2), mk('Flash', 0, 0.1), mk('Ghost', 0, 1, 0.1), mk('   ', 0, 1)], false)).toEqual(['Title']);
+    expect(visibleWords([mk('Still', 0, 0)], true)).toEqual(['Still']);
+    const many = [...Array.from({ length: 10 }, (_, i) => mk(`${i + 1}`, 0, 1)), ...Array.from({ length: 30 }, (_, i) => mk(`Word${i}`, 0, 1))];
+    const shown = visibleWords(many, false);
+    expect(shown).toHaveLength(30);
+    expect(shown[0]).toBe('Word0');
   });
 });

@@ -42,7 +42,7 @@ const lineOf = (e) => { for (const m of String(e && e.stack).matchAll(/blob:[^\s
 const say1 = (e, src) => { const n = lineOf(e), l = n && src ? src.split('\n')[n - 1] : null; return (e && e.message ? e.message : String(e)) + (l ? ' (line ' + n + ': ' + l.trim().slice(0, 120) + ')' : ''); };
 const shown = (family) => { const c = new OffscreenCanvas(8, 8).getContext('2d'); return ['serif', 'sans-serif', 'monospace'].some((g) => { c.font = '80px ' + g; const a = c.measureText('RagWimQ0').width; c.font = '80px "' + family + '", ' + g; return RealMath.abs(c.measureText('RagWimQ0').width - a) > .01; }); };
 // Whether the drawing asked for 3D, by the helper or by itself, and what this computer had for it.
-const graphics = { asked: false, ok: false, soft: false };
+const graphics = { asked: false, ok: false, soft: false, scaled: false };
 const context = OffscreenCanvas.prototype.getContext;
 // A graphics chip draws the edge of a letter a little differently each time, so the same film was a different file twice. The
 // processor repeats. A 3D part is still made by the chip and takes some seconds more, to be read back from it.
@@ -192,7 +192,7 @@ export function installDrawingCode(spec: DrawSpec): string {
     if (m.ok !== true) return w({ ok: false, error: String(m.error).slice(0, 400) });
     if ('bitmap' in m && !(m.bitmap instanceof ImageBitmap)) return w({ ok: false, error: 'no picture came back' });
     const g = m.graphics;
-    w({ ok: true, bitmap: m.bitmap, graphics: g ? { asked: g.asked === true, ok: g.ok === true, soft: g.soft === true } : undefined, ops: Array.isArray(m.ops) ? m.ops.slice(0, 20000) : undefined, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined, words: typeof m.words === 'string' ? m.words.slice(0, 400000) : undefined });
+    w({ ok: true, bitmap: m.bitmap, graphics: g ? { asked: g.asked === true, ok: g.ok === true, soft: g.soft === true, ...(g.scaled === true ? { scaled: true } : {}) } : undefined, ops: Array.isArray(m.ops) ? m.ops.slice(0, 20000) : undefined, missing: Array.isArray(m.missing) ? m.missing.map((x) => String(x).slice(0, 60)).slice(0, 12) : undefined, words: typeof m.words === 'string' ? m.words.slice(0, 400000) : undefined });
   };
   // A script that does not parse never takes its port, so the frame says so itself. Read as text, from that frame only.
   const broken = (e) => {

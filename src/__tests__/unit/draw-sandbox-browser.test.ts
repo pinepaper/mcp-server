@@ -202,6 +202,14 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     const gradient = await faults("const g = grad(0, 0, 320, 0, '#ff0000', '#0000ff'); say('BOLD', 160, 90, 56, g); say('TYPE', 160, 84, 48, '#00aa00');");
     expect(gradient.said).toEqual([expect.stringMatching(/^"BOLD" and "TYPE" are on top of each other at 0\.\d s\.$/)]);
   }, 60000);
+  it('catches hollow strokeText overlap and off-frame clipping without double-counting say edges', async () => {
+    const over = await faults("ctx.font = '700 56px Poppins'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = '#c00000'; ctx.lineWidth = 4; ctx.strokeText('HOLLOW', 160, 90); ctx.strokeStyle = '#0000c0'; ctx.strokeText('OUTLINE', 160, 86);");
+    expect(over.said).toEqual([expect.stringMatching(/^"HOLLOW" and "OUTLINE" are on top of each other at 0\.\d s\.$/)]);
+    const off = await faults("ctx.font = '700 56px Poppins'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = '#c00000'; ctx.lineWidth = 4; ctx.strokeText('CLIPPED', 10, 90);");
+    expect(off.said).toEqual([expect.stringMatching(/^"CLIPPED" runs \d+ px off the frame at 0\.\d s\.$/)]);
+    const edged = await faults("say('CLEAN', 160, 90, 54, '#ffffff', { edge: '#111111', edgeWidth: 6 });");
+    expect(edged.said).toEqual([]);
+  }, 60000);
   it('says nothing about tight lines, a shadow, words painted over, words passing by, or letters that make one word', async () => {
     for (const body of [
       "say('from', 160, 66, 30, '#c00000', { rot: -.1 }); say('$25', 160, 98, 40, '#0000c0', { rot: -.1 });",

@@ -17,8 +17,13 @@ const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: n
 const hearWords = (c) => {
   const paint = c.fillText;
   c.fillText = function (s, x, y, w) {
-    if (words.on && words.on.length < 300) { try { noteWord(c, String(s), x, y); } catch (e) { /* a note is never worth a frame */ } }
+    if (words.on && words.on.length < 300) { try { noteWord(c, String(s), x, y, false); } catch (e) { /* a note is never worth a frame */ } }
     return w === undefined ? paint.call(c, s, x, y) : paint.call(c, s, x, y, w);
+  };
+  const strokePaint = c.strokeText;
+  c.strokeText = function (s, x, y, w) {
+    if (words.on && words.on.length < 300) { try { noteWord(c, String(s), x, y, true); } catch (e) { /* a note is never worth a frame */ } }
+    return w === undefined ? strokePaint.call(c, s, x, y) : strokePaint.call(c, s, x, y, w);
   };
   hearBoxes(c);
 };
@@ -56,10 +61,11 @@ const rgbOf = (f) => {
   if (words.rgbCache.size < 500) words.rgbCache.set(f, out);
   return out;
 };
-const noteWord = (c, s, x, y) => {
+const noteWord = (c, s, x, y, isStroke = false) => {
   if (!s.trim()) return;
-  const isPaint = typeof c.fillStyle !== 'string';
-  const color = rgbOf(c.fillStyle), alpha = c.globalAlpha * (color ? color[3] : 1);
+  const style = isStroke ? c.strokeStyle : c.fillStyle;
+  const isPaint = typeof style !== 'string';
+  const color = rgbOf(style), alpha = c.globalAlpha * (color ? color[3] : 1);
   if (alpha < .05 || c.globalCompositeOperation !== 'source-over') return;
   const m = c.measureText(s), T = c.getTransform(), k = canvas.width / frame.width;
   const x0 = x - m.actualBoundingBoxLeft, x1 = x + m.actualBoundingBoxRight, y0 = y - m.actualBoundingBoxAscent, y1 = y + m.actualBoundingBoxDescent;
@@ -69,7 +75,7 @@ const noteWord = (c, s, x, y) => {
   if (!box.every(Number.isFinite)) return;
   const f = /([\d.]+)px(?:\/\S+)?\s+["']?([^"',]+)/.exec(c.font) || [0, 10, ''];
   words.on.push({ s, box, n: words.n++, alpha, color, paint: isPaint, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
-    ink: [{ s, x, y, font: c.font, space: c.letterSpacing, align: c.textAlign, base: c.textBaseline, T: [T.a / k, T.b / k, T.c / k, T.d / k, T.e / k, T.f / k] }] });
+    ink: [{ s, x, y, font: c.font, space: c.letterSpacing, align: c.textAlign, base: c.textBaseline, stroke: isStroke, lw: isStroke ? c.lineWidth : 0, T: [T.a / k, T.b / k, T.c / k, T.d / k, T.e / k, T.f / k] }] });
 };
 const cross = (a, b) => [RealMath.max(a[0], b[0]), RealMath.max(a[1], b[1]), RealMath.min(a[2], b[2]), RealMath.min(a[3], b[3])];
 const areaOf = (b) => RealMath.max(0, b[2] - b[0]) * RealMath.max(0, b[3] - b[1]);
@@ -105,7 +111,7 @@ const share = (bitmap, box, color) => {
 const inkOf = (w, b, f, W, H) => {
   const c = words.pen || (words.pen = context.call(new OffscreenCanvas(400, 400), '2d', { willReadFrequently: true }));
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 400, 400); c.fillStyle = '#000';
-  for (const i of w.ink) { c.setTransform(1, 0, 0, 1, 0, 0); c.scale(f, f); c.translate(-b[0], -b[1]); c.transform(...i.T); c.font = i.font; c.letterSpacing = i.space; c.textAlign = i.align; c.textBaseline = i.base; c.fillText(i.s, i.x, i.y); }
+  for (const i of w.ink) { c.setTransform(1, 0, 0, 1, 0, 0); c.scale(f, f); c.translate(-b[0], -b[1]); c.transform(...i.T); c.font = i.font; c.letterSpacing = i.space; c.textAlign = i.align; c.textBaseline = i.base; if (i.stroke) { c.strokeStyle = '#000'; c.lineWidth = i.lw || 2; c.lineJoin = 'round'; c.strokeText(i.s, i.x, i.y); } else c.fillText(i.s, i.x, i.y); }
   return c.getImageData(0, 0, W, H).data;
 };
 const inkShared = (p, q) => {
@@ -208,4 +214,23 @@ function tooSmall(written: readonly Written[], made: Made & { still: boolean }):
   const small = made.still ? [] : written.filter((w) => w.size > 0 && w.size < least - 0.5 && w.alpha >= 0.5 && w.still >= 0.5 && w.text.trim().length > 2).sort((a, b) => a.size - b.size);
   const rest = small.length > 1 ? `, and ${small.length - 1} more` : '';
   return small.length ? [`${said(small[0]!.text)} is ${Math.round(small[0]!.size)} px high${rest}: too small to read on a phone. From ${least} px it can be read.`] : [];
+}
+
+/** Deduplicated on-screen strings held long enough to read, returned in plain text so spelling typos are easy to catch. */
+export function visibleWords(written: readonly Written[], still: boolean): string[] {
+  const seen = new Set<string>();
+  const all: string[] = [];
+  for (const w of written) {
+    if (!(still || w.to - w.from >= 0.25) || w.alpha < 0.3) continue;
+    const text = w.text.trim();
+    if (!text) continue;
+    const clipped = text.length > 80 ? text.slice(0, 80) : text;
+    if (seen.has(clipped)) continue;
+    seen.add(clipped);
+    all.push(clipped);
+  }
+  if (all.length <= 30) return all;
+  const wordsFirst = all.filter((s) => /[A-Za-z]/.test(s));
+  const rest = all.filter((s) => !/[A-Za-z]/.test(s));
+  return [...wordsFirst, ...rest].slice(0, 30);
 }
