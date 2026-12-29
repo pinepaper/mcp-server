@@ -34,6 +34,8 @@ const NAMES = [
   'PINEPAPER_SCENE_DIR', 'PINEPAPER_SCENE_PROJECT', 'PINEPAPER_FONT_DIR',
   // PinePaper Cloud generation (opt-in; the key is sent only to the cloud URL, see tools/handlers/generate.ts)
   'PINEPAPER_API_KEY', 'PINEPAPER_CLOUD_URL',
+  // Optional stock media API keys (official JSON APIs only; see tools/stock-media.ts)
+  'PEXELS_API_KEY', 'PIXABAY_API_KEY', 'FREESOUND_API_KEY',
   // 'off' turns pinepaper_report_bug off on this machine: not listed, nothing sent
   'PINEPAPER_BUG_REPORTS',
   // 'off' writes no record of finished films and saved projects in the export folder (ontology/designs.ts)

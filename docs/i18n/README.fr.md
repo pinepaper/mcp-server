@@ -162,7 +162,7 @@ Les fichiers terminés sont dans `~/Downloads/PinePaper`.
 
 **Par défaut, c’est un dessin.** L’assistant écrit un dessin et reçoit un film, une image ou une page. Le dessin est gardé à côté, par exemple sous le nom `output.mp4.draw.js`, pour changer plus tard les mots et les couleurs sans tout redessiner. Une image ou une page peut aussi devenir ensuite une scène modifiable : demandez-le, ou cliquez sur « Make editable » dans l'éditeur.
 
-**Une scène modifiable** est faite d’éléments séparés que vous pouvez déplacer, restyler, relier et ouvrir dans PinePaper Studio. Nommez PinePaper et dites ce que vous voulez, par exemple un SVG animé, un fichier Lottie, un organigramme ou une carte. Le serveur propose **189 outils** en tout, et ne charge que ceux dont une tâche a besoin. Pour toujours commencer ainsi, définissez `PINEPAPER_TOOLKIT=minimal`.
+**Une scène modifiable** est faite d’éléments séparés que vous pouvez déplacer, restyler, relier et ouvrir dans PinePaper Studio. Nommez PinePaper et dites ce que vous voulez, par exemple un SVG animé, un fichier Lottie, un organigramme ou une carte. Le serveur propose **190 outils** en tout, et ne charge que ceux dont une tâche a besoin. Pour toujours commencer ainsi, définissez `PINEPAPER_TOOLKIT=minimal`.
 
 ## Est-ce que ça marchera sur mon ordinateur ?
 

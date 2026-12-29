@@ -10,6 +10,7 @@ import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js'
 import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenOutputCheck } from './frozen-output.js';
 import { chatLine, chatReport, withPreset } from './chat-fit.js';
 import { validateImageBytes, validateImageDataUrl } from './image-integrity.js';
+import { handleStockMedia } from './stock-media.js';
 import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
 import { layoutLines } from './layout-check.js';
@@ -66,6 +67,7 @@ import {
   InstantiateOntologyInputSchema,
   LintSceneInputSchema,
   MediaInputSchema,
+  StockMediaInputSchema,
   TextStyleInputSchema,
   TextEffectInputSchema,
   DesignMediumInputSchema,
@@ -4197,6 +4199,11 @@ async function handleToolCallInner(
         return lintRes;
       }
 
+      case 'pinepaper_stock_media': {
+        const input = StockMediaInputSchema.parse(args);
+        return handleStockMedia(input);
+      }
+
       case 'pinepaper_media': {
         const input = MediaInputSchema.parse(args);
         // A LARGE data: URL GOES BESIDE THE CODE, for uploads. Bytes inlined
@@ -4419,6 +4426,17 @@ async function handleToolCallInner(
         const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), wholeFps = input.fps ?? was.fps ?? 30;
         if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
         if (input.draft && still) return refuse('draft is for a film: a picture is one frame, and is made at once.');
+        if (input.audio && still) return refuse('audio is for a video output (.mp4, .webm), not a still image or PDF.');
+        const audioCfg = input.audio
+          ? (typeof input.audio === 'string' ? { file: input.audio, volume: 1, start: 0, loop: false } : { file: input.audio.file, volume: input.audio.volume ?? 1, start: input.audio.start ?? 0, loop: input.audio.loop ?? false })
+          : null;
+        let audioPath: string | null = null;
+        if (audioCfg) {
+          const candidate = isAbsolute(audioCfg.file) ? audioCfg.file : join(getExportDir(), audioCfg.file);
+          const confinedAudio = await confineAssetPath(candidate);
+          if ('error' in confinedAudio) return refuse(confinedAudio.error);
+          audioPath = confinedAudio.path;
+        }
         // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
         const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
         // It empties the canvas, so not while a background export is encoding there.
@@ -4468,6 +4486,10 @@ async function handleToolCallInner(
             const spec = { width, height, duration, fps, scale, still };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
+            if (audioPath && audioCfg) {
+              const aud = await handleToolCall('pinepaper_media', { action: 'upload_audio', url: audioPath, volume: audioCfg.volume, timeOffset: audioCfg.start, loop: audioCfg.loop }, options);
+              if (aud.isError) return aud;
+            }
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
@@ -4533,7 +4555,7 @@ async function handleToolCallInner(
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
-              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
+              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(audioPath ? { audio: basename(audioPath) } : {}), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
               ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(wordsShown.length ? { wordsShown } : {}),

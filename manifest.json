@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "pinepaper-mcp",
-  "version": "1.7.17",
+  "version": "1.7.18",
   "display_name": "PinePaper",
   "icon": "icon.png",
   "description": "Create animated graphics with AI using PinePaper Studio",
@@ -680,6 +680,10 @@
     {
       "name": "pinepaper_draw",
       "description": "A whole film from one drawing: plain Canvas 2D code that paints every frame. Replaces what is on the canvas, exports the video and replies w"
+    },
+    {
+      "name": "pinepaper_stock_media",
+      "description": "License-verified stock media via official JSON APIs. action: search|download|credits. type: image|video|audio|sfx. commercial default true; writes .media/ledger.json + CREDITS.md."
     },
     {
       "name": "pinepaper_render_hook",
