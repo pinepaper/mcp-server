@@ -242,6 +242,7 @@ export const MINIMAL_DESCRIPTIONS: Record<string, string> = {
   pinepaper_comment: 'Notes pinned to an item, a point and/or a time. action: add|list|resolve|delete. add needs text + at least one anchor. {text?, itemId?, x?, y?, time?, id?}',
   pinepaper_provenance: 'Where an item came from, what depends on it. action: get|lineage|dependents|record. {itemId, kind?, sourceRef?}',
   pinepaper_audio_beats: 'Beat detection + bake to keyframes. action: analyze {source} | animate_to_beat {itemId, source|beats[], grid?, property?, base?, accent?, decay?}.',
+  pinepaper_stock_media: 'License-verified stock media via official JSON APIs. action: search|download|credits. type: image|video|audio|sfx. commercial default true; writes .media/ledger.json + CREDITS.md.',
   pinepaper_template_params: 'Templates with typed inputs. action: get {templateId} (discover params) | apply {templateId, params}. Values are coerced + range-checked.',
   pinepaper_scene_diff: 'What changed between two scene states. action: history {indexA,indexB}|version {versionId}. Use it to verify a batch produced the scene you intended.',
 

@@ -162,7 +162,7 @@ Os arquivos prontos ficam em `~/Downloads/PinePaper`.
 
 **O padrão é um desenho.** O assistente escreve um desenho e recebe um vídeo, uma imagem ou uma página. O desenho fica guardado ao lado, por exemplo como `output.mp4.draw.js`, então palavras e cores podem mudar depois sem desenhar de novo. Uma imagem ou página também pode virar depois uma cena editável: peça, ou clique em “Make editable” no editor.
 
-**Uma cena editável** é feita de elementos separados que você pode mover, reestilizar, ligar entre si e abrir no PinePaper Studio. Cite o PinePaper e diga o que quer, por exemplo um SVG animado, um arquivo Lottie, um fluxograma ou um mapa. O servidor oferece **189 ferramentas** no total, e só são carregadas as que a tarefa precisa. Para começar sempre assim, defina `PINEPAPER_TOOLKIT=minimal`.
+**Uma cena editável** é feita de elementos separados que você pode mover, reestilizar, ligar entre si e abrir no PinePaper Studio. Cite o PinePaper e diga o que quer, por exemplo um SVG animado, um arquivo Lottie, um fluxograma ou um mapa. O servidor oferece **190 ferramentas** no total, e só são carregadas as que a tarefa precisa. Para começar sempre assim, defina `PINEPAPER_TOOLKIT=minimal`.
 
 ## Vai funcionar no meu computador?
 

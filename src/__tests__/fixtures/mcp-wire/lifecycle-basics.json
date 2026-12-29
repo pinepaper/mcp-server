@@ -117,7 +117,8 @@
         "skill://pinepaper-math-and-scientific-visuals/SKILL.md",
         "skill://pinepaper-storyboarding-and-multi-scene/SKILL.md",
         "skill://pinepaper-hand-drawn-and-morph-explainers/SKILL.md",
-        "skill://pinepaper-design-review-and-accessibility/SKILL.md"
+        "skill://pinepaper-design-review-and-accessibility/SKILL.md",
+        "skill://pinepaper-media-and-stock/SKILL.md"
       ]
     },
     "jsonrpc": "2.0",

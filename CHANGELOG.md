@@ -2,6 +2,20 @@
 
 What changed in each release of `@pinepaper.studio/mcp-server`, newest first. How to use it is in the [README](README.md).
 
+## 1.7.18
+
+- **License-verified stock media (`pinepaper_stock_media`):**
+  - Added `pinepaper_stock_media` (`action: "search" | "download" | "credits"`) using official JSON APIs only (never scrapes web HTML):
+    - Zero API key: Openverse (`CC0`/`CC-BY` images, audio, SFX) and Wikimedia Commons (images, video, audio).
+    - Optional user-supplied API keys: `PEXELS_API_KEY`, `PIXABAY_API_KEY`, and `FREESOUND_API_KEY` (declared centrally in `src/utils/env.ts`).
+  - Strict commercial license gate (`commercial: true` default) allows only `CC0`, `PDM`, `Public Domain`, `CC-BY`, `Pexels License`, and `Pixabay Content License`, rejecting `NC`, `ND`, `All Rights Reserved`, and missing/unknown licenses before download.
+  - Confines downloaded assets under `.media/<type>/` in the export folder, writes provenance to `.media/ledger.json`, and generates `CREDITS.md` with creator attribution and release-verification notice.
+- **Audio muxing in `pinepaper_draw`:**
+  - Added optional `audio` parameter (local path or `{ file, volume, start, loop }`) under the export folder to upload and mux a soundtrack on video exports (refused cleanly for stills/PDFs).
+- **Agent skill & discovery:**
+  - Added built-in `pinepaper-media-and-stock` skill and synced `skills/` and `skills-manifest.json`.
+  - Registered `stock`, `b-roll`, `broll`, and `media` keywords in `pinepaper_set_toolkit { load }`.
+
 ## 1.7.17
 
 - **README:** removed the benchmark section. The sample was small, and the text did not say enough about how the runs were set up. The tools work as in 1.7.16.

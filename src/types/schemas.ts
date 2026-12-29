@@ -5626,6 +5626,16 @@ export const DrawInputSchema = z.object({
   editable: z.boolean().optional(),
   /** A film to check a change with: half the size, at most 15 frames a second. */
   draft: z.boolean().optional(),
+  /** Optional audio file path under the export folder (or {file, volume, start, loop}) to mux into video outputs. */
+  audio: z.union([
+    z.string().min(1),
+    z.object({
+      file: z.string().min(1),
+      volume: z.number().min(0).max(1).optional(),
+      start: z.number().min(0).optional(),
+      loop: z.boolean().optional(),
+    }),
+  ]).optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })
   .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] })
   .refine((v) => !v.editable || (!!v.from && !v.change), { message: 'editable takes from: the picture, and no change. Change it first, or change the items after.', path: ['editable'] })
@@ -6911,3 +6921,22 @@ export const AutoDirectCaptionsInputSchema = z.object({
   replaceExisting: z.boolean().optional().describe('Replace existing explainer props before placing new ones (default true).'),
 });
 export type AutoDirectCaptionsInput = z.infer<typeof AutoDirectCaptionsInputSchema>;
+
+/** pinepaper_stock_media: license-verified stock media search & download via official JSON APIs only. */
+export const StockMediaInputSchema = z.object({
+  action: z.enum(['search', 'download', 'credits']).describe('Stock media action.'),
+  type: z.enum(['image', 'video', 'audio', 'sfx']).optional().describe('Asset type (default image).'),
+  query: z.string().min(1).max(200).optional().describe('search: keywords to query official stock APIs.'),
+  provider: z.enum(['auto', 'openverse', 'wikimedia', 'pexels', 'pixabay', 'freesound']).optional().describe('API provider (default auto).'),
+  orientation: z.enum(['landscape', 'portrait', 'square']).optional().describe('Optional framing filter for Pexels/Pixabay images or videos.'),
+  commercial: z.boolean().optional().describe('Require commercial-permissive licenses without NC/ND restrictions (default true).'),
+  limit: z.number().int().min(1).max(15).optional().describe('search: max results (default 6).'),
+  candidateId: z.string().min(1).optional().describe('download: ID returned by search.'),
+  url: z.string().url().optional().describe('download: direct asset URL (must pass license check).'),
+  license: z.string().min(1).optional().describe('download: structured license name when passing url directly.'),
+  author: z.string().optional().describe('download: creator attribution name when passing url directly.'),
+  title: z.string().optional().describe('download: asset title when passing url directly.'),
+  sourceUrl: z.string().url().optional().describe('download: original provider page URL for CREDITS.md.'),
+  filename: z.string().min(1).max(100).optional().describe('download: optional base filename (stored under .media/<type>/).'),
+});
+export type StockMediaInput = z.infer<typeof StockMediaInputSchema>;

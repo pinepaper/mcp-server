@@ -162,7 +162,7 @@ Fertige Dateien liegen in `~/Downloads/PinePaper`.
 
 **Standard ist eine Zeichnung.** Der Assistent schreibt eine Zeichnung und bekommt einen Film, ein Bild oder eine Seite zurück. Die Zeichnung liegt daneben, zum Beispiel als `output.mp4.draw.js`, sodass sich Worte und Farben später ändern lassen, ohne neu zu zeichnen. Ein Bild oder eine Seite lässt sich auch später in eine bearbeitbare Szene verwandeln: Bitten Sie darum, oder drücken Sie im Editor auf „Make editable“.
 
-**Eine bearbeitbare Szene** besteht aus einzelnen Elementen, die Sie verschieben, umgestalten, verknüpfen und in PinePaper Studio öffnen können. Nennen Sie PinePaper und was Sie möchten, etwa ein animiertes SVG, eine Lottie-Datei, ein Flussdiagramm oder eine Karte. Der Server bietet **189 Tools**; geladen werden nur die, die eine Aufgabe braucht. Um immer so zu beginnen, setzen Sie `PINEPAPER_TOOLKIT=minimal`.
+**Eine bearbeitbare Szene** besteht aus einzelnen Elementen, die Sie verschieben, umgestalten, verknüpfen und in PinePaper Studio öffnen können. Nennen Sie PinePaper und was Sie möchten, etwa ein animiertes SVG, eine Lottie-Datei, ein Flussdiagramm oder eine Karte. Der Server bietet **190 Tools**; geladen werden nur die, die eine Aufgabe braucht. Um immer so zu beginnen, setzen Sie `PINEPAPER_TOOLKIT=minimal`.
 
 ## Läuft es auf meinem Computer?
 

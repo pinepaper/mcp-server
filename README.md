@@ -277,7 +277,7 @@ Finished files are saved in `~/Downloads/PinePaper`.
 
 **A drawing is the default.** The assistant writes one drawing and gets a film, a picture or a page back. The drawing is kept beside it, for example as `output.mp4.draw.js`, so words and colours can be changed later without drawing it again, by your assistant or [by hand](#change-it-by-hand). A picture or page can also be turned into an editable scene afterwards: ask for it, or press Make editable in the editor.
 
-**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example editable vector graphics, an animated SVG, a Lottie file, a diagram, a flowchart or a map, and the assistant loads those tools. The server exposes **189 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
+**An editable scene** is made of separate items you can move, restyle, link together and open in PinePaper Studio. Name PinePaper and say what you want, for example editable vector graphics, an animated SVG, a Lottie file, a diagram, a flowchart or a map, and the assistant loads those tools. The server exposes **190 tools** in all, and only the ones a task needs are loaded. To start every session there, set `PINEPAPER_TOOLKIT=minimal`.
 
 ## Will it run on my computer?
 
@@ -334,7 +334,7 @@ PinePaper itself costs nothing to use locally. Your AI assistant uses its own to
 
 ## Safety
 
-**What it connects to:** npm for the package, `pinepaper.studio` for the page that makes the film in your browser, and Google Fonts when a drawing names a font. Nothing else is needed. The page's address says which PinePaper version and which kind of app opened it, so that runs can be counted; it says nothing about you or what you make, and `PINEPAPER_RUN_COUNT=off` stops it. [The full list](docs/AGENT_INSTALL.md#which-addresses-it-contacts) says what each address is for and what you can refuse.
+**What it connects to:** npm for the package, `pinepaper.studio` for the page that makes the film in your browser, and Google Fonts when a drawing names a font. Nothing else is needed. When you ask for stock photos, video, music, or SFX (`pinepaper_stock_media`), it queries official JSON APIs only (Openverse and Wikimedia Commons with zero key; optional `PEXELS_API_KEY`, `PIXABAY_API_KEY`, or `FREESOUND_API_KEY`), verifies commercial-permissive licenses, and writes `CREDITS.md` beside the files. The page's address says which PinePaper version and which kind of app opened it, so that runs can be counted; it says nothing about you or what you make, and `PINEPAPER_RUN_COUNT=off` stops it. [The full list](docs/AGENT_INSTALL.md#which-addresses-it-contacts) says what each address is for and what you can refuse.
 
 Drawings your assistant writes run in a sealed part of the browser, with no network, no files and no access to the Studio page. Two wider abilities are off until you turn them on yourself: running other JavaScript the assistant writes (`PINEPAPER_ALLOW_CODE=1`) and reading files from your disk (`PINEPAPER_ALLOW_LOCAL_FILES=1`). An assistant can't turn them on. Some security scanners flag this package because it runs generated code; [what it runs, and where](docs/REFERENCE.md#security-yes-it-executes-code) is written down. Report a vulnerability as [SECURITY.md](SECURITY.md) describes.
 

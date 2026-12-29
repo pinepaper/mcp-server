@@ -162,7 +162,7 @@ npm install -g @pinepaper.studio/mcp-server puppeteer-core
 
 **默认是绘图。** 助手写出一份绘图，得到影片、图片或页面。绘图文件会保存在旁边，例如 `output.mp4.draw.js`，以后改文字和颜色不必重画。图片或页面之后也可以变成可编辑的场景：直接提出要求，或在编辑器中点击“Make editable”。
 
-**可编辑的场景**由独立的元素组成，你可以移动、改样式、相互关联，并在 PinePaper Studio 中打开。说出 PinePaper 的名字和你想要的东西，例如动画 SVG、Lottie 文件、流程图或地图。服务器共提供 **189 个工具**，只加载任务需要的那些。想每次都这样开始，请设置 `PINEPAPER_TOOLKIT=minimal`。
+**可编辑的场景**由独立的元素组成，你可以移动、改样式、相互关联，并在 PinePaper Studio 中打开。说出 PinePaper 的名字和你想要的东西，例如动画 SVG、Lottie 文件、流程图或地图。服务器共提供 **190 个工具**，只加载任务需要的那些。想每次都这样开始，请设置 `PINEPAPER_TOOLKIT=minimal`。
 
 ## 我的电脑能用吗？
 

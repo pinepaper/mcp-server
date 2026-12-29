@@ -47,6 +47,7 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       find: { type: 'string', description: 'Helper name or keyword (maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish) without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
       draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
+      audio: { type: ['string', 'object'], description: 'Audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs.' },
     },
   },
   pinepaper_set_toolkit: {
@@ -82,7 +83,7 @@ Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfa
 To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
- Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
+ Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}. Stock photo/video/music: load ["media"] for pinepaper_stock_media + pinepaper_beat_cuts; audio:"..." muxes a track.
 2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. A long film (>15 s): draft:true first, then one final export. The reply shows the frames: do not Read it. Fix issues in one {from:"output.mp4", change:{"exact code":"new"}, output:"output.mp4"}, no shell. Else stop: one sentence, and any note on this computer.
 Given, do not define (pts = [[x,y],..]; soft = curve through points):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u)=overshoot wrap(v,m) rnd(a,b) TAU
