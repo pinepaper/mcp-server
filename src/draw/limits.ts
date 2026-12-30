@@ -4,6 +4,8 @@
  * The hosted service costs money and needs an account, so it is named only when something here failed or was slow, once, and
  * as the user's choice. Never beside 3D: whether the hosted service draws a drawing's 3D is not known here, so it is not offered for it.
  */
+import { partsUsed } from './parts/index.js';
+
 export const HOSTED_CHOICE = 'If this computer cannot do it, PinePaper Cloud (cloud.pinepaper.studio) runs on machines of its own. It is a separate, paid service: tell the user, and let them choose.';
 
 /** How long a film may be expected to take to draw, before it is stopped up front rather than after a long wait. */
@@ -15,6 +17,10 @@ const SLOW_FILM_MS = 90_000;
  * need and fast ones less; at this one files are about 40% smaller and their worst frame is closer to the drawing.
  */
 export const DRAWN_MP4_QUALITY = 19;
+/** Film grain is new in every frame, and at the quality above most of the file would go to it: a few steps less looks the same. */
+export const GRAINY_MP4_QUALITY = 21;
+/** The quality a drawing is filmed at. */
+export const mp4QualityOf = (source: string): number => (partsUsed(source).includes('filmFinish') ? GRAINY_MP4_QUALITY : DRAWN_MP4_QUALITY);
 /** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. `scaled`: downscaled for a long film on the processor. */
 export interface Graphics { asked: boolean; ok: boolean; soft: boolean; scaled?: boolean }
 

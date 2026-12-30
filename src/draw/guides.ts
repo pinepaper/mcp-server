@@ -59,6 +59,7 @@ export const DRAW_GUIDES: readonly DrawGuide[] = [
     summary: 'Studio-lit 3D and glossy product framing.',
     lines: [
       'Frame the hero object at 65-75% of frame height with its full base inside the safe area and a grounded contact shadow.',
+      'Shoes and tools: start from the true side outline, give it width along its length, and round the ends. Keep to few colours.',
       'Use a clean dark or light studio sweep with a soft pool of light underneath; avoid busy backgrounds.',
       'Light glossy/glass/metal shapes with surface() in 2D or GLSL Fresnel + softbox reflections + ACES filmic tone mapping; add gentle camera() push or turntable.',
       'Turn the primary label cleanly toward the camera for the final 1.5 s.',
@@ -70,6 +71,7 @@ export const DRAW_GUIDES: readonly DrawGuide[] = [
     summary: 'Grounded, expressive characters with volume and follow-through.',
     lines: [
       'Ground every character with a soft contact shadow (walker() or acting().shadowScale) whose width tracks lift.',
+      'Animals: neck, back and belly in one smooth outline, thick thighs, thin shins, hind legs bent at the hock.',
       'Shade torso and limbs with shade() (darker far limbs, crisp rim highlight) so the figure separates cleanly from the backdrop.',
       'Anticipate actions, overlap arm/ear/prop follow-through, keep hands clear of the face, and keep natural breathing and blinks during holds.',
     ],

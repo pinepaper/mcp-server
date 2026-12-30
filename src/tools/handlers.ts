@@ -231,7 +231,7 @@ import { detectSceneCuts, pacingFaults, readWords, visibleWords, visualFaults, w
 import { buildReviewPlan, REVIEW_QUESTIONS } from '../draw/review.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
-import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
+import { deviceNotes, HOSTED_CHOICE, mp4QualityOf, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
 import { buildDrawingReviewCode, DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
@@ -4605,7 +4605,7 @@ async function handleToolCallInner(
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
-            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: DRAWN_MP4_QUALITY } : {}) }, { ...options, saveToFile: true, noRecord: true });
+            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: mp4QualityOf(source) } : {}) }, { ...options, saveToFile: true, noRecord: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
             const report = replyResult(await executeOrGenerate(still ? DRAWING_LOOK_CODE : DRAWING_REPORT_CODE, 'Drawing report', options, toolName));

@@ -399,7 +399,7 @@ return (pts, base, o = {}) => {
     source: `let grainC = null, grainG = null, grainImg = null, grainU32 = null, grainKey = '';
 const ensureGrain = (w, h, grainFrame, seed) => {
   if (typeof OffscreenCanvas !== 'function') return null;
-  const maxSide = 1920, k = Math.min(1, maxSide / Math.max(w, h, 1));
+  const maxSide = 960, k = Math.min(1, maxSide / Math.max(w, h, 1));
   const gw = Math.max(1, Math.round(w * k)), gh = Math.max(1, Math.round(h * k));
   const key = gw + 'x' + gh + ':' + grainFrame + ':' + seed;
   if (grainC && grainKey === key) return grainC;
@@ -444,7 +444,7 @@ return (t, o = {}) => {
   },
   {
     name: 'surface', takes: 'pts:p base:t', makes: 'paints a studio-lit glossy, glass, metallic, ceramic or matte 3D form with directional lighting, softbox reflection, Fresnel rim, and optional ground shadow', words: 'surface material glossy gloss glaze glass metal chrome ceramic matte shiny 3d specular reflection rim lighting product lantern bottle',
-    call: 'surface(pts,base,{material:"gloss"|"glass"|"metal"|"ceramic"|"matte", light:-2.2 rad, shine:.75, rim:.6, soft:true, edge, edgeW:2, ground:y for contact shadow})',
+    call: 'surface(pts,base,{material:"gloss"|"glass"|"metal"|"ceramic"|"matte", light:-2.2 rad, shine:.75, rim:.6, soft:true, edge, edgeW:2, ground:true|y for contact shadow})',
     example: 'surface(bottlePts,"#d946ef",{material:"gloss",light:-2.1,shine:.85,ground:620}); /* in GLSL shaders use Fresnel + studio softbox + ACES filmic tone map */',
     source: `const toRgb = (h) => { const s = String(h || '').trim(), m6 = /^#([0-9a-f]{6})$/i.exec(s), m3 = /^#([0-9a-f]{3})$/i.exec(s); if (m6) { const n = parseInt(m6[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } if (m3) { const c = m3[1]; return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)]; } return null; };
 const mixRgb = (a, b, u) => [0, 1, 2].map((i) => Math.round(clamp(lerp(a[i], b[i], u), 0, 255)));
@@ -457,20 +457,22 @@ return (pts, base, o = {}) => {
   const ang = o.light === undefined ? -2.2 : o.light, dx = Math.cos(ang), dy = Math.sin(ang);
   const shine = clamp(o.shine === undefined ? .75 : o.shine, 0, 1), rim = clamp(o.rim === undefined ? .6 : o.rim, 0, 1);
   const rgb = toRgb(base) || [140, 155, 175];
+  // A soft outline swings out past its points: light is laid well beyond them, and the clip ends it at the edge.
+  const out = Math.max(w, h) * .5, wash = () => cx.fillRect(x0 - out, y0 - out, w + 2 * out, h + 2 * out);
   const coolDark = mixRgb(mixRgb(rgb, [16, 26, 48], .62), [0, 0, 0], .18);
   const lit = mixRgb(rgb, [255, 252, 244], mat === 'metal' ? .55 : .32);
   const bounce = mixRgb(rgb, [170, 210, 255], .35);
   cx.save();
   if (o.ground !== undefined || o.castShadow) {
     const gy = typeof o.ground === 'number' ? o.ground : y1 + h * .04;
-    const sh = cx.createRadialGradient(mx - dx * w * .08, gy, 0, mx - dx * w * .08, gy, w * .56);
+    const sh = cx.createRadialGradient(0, 0, 0, 0, 0, w * .62);
     sh.addColorStop(0, 'rgba(6,10,22,.36)');
     sh.addColorStop(.55, 'rgba(6,10,22,.14)');
     sh.addColorStop(1, 'rgba(6,10,22,0)');
     cx.save();
     cx.translate(mx - dx * w * .08, gy);
     cx.scale(1, .26);
-    cx.beginPath(); cx.arc(0, 0, w * .56, 0, TAU);
+    cx.beginPath(); cx.arc(0, 0, w * .62, 0, TAU);
     cx.fillStyle = sh; cx.fill();
     cx.restore();
   }
@@ -497,7 +499,7 @@ return (pts, base, o = {}) => {
     sb.addColorStop(0, 'rgba(255,255,255,' + (.68 * shine) + ')');
     sb.addColorStop(.32, 'rgba(255,255,255,' + (.26 * shine) + ')');
     sb.addColorStop(1, 'rgba(255,255,255,0)');
-    cx.fillStyle = sb; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    cx.fillStyle = sb; wash();
     cx.save();
     cx.translate(mx + dx * w * .24, my + dy * h * .22);
     cx.rotate(Math.atan2(dy, dx) + Math.PI / 2);
@@ -508,11 +510,11 @@ return (pts, base, o = {}) => {
       const bf = cx.createRadialGradient(mx - dx * w * .34, my - dy * h * .3, 0, mx - dx * w * .34, my - dy * h * .3, r * .72);
       bf.addColorStop(0, css(bounce, .28 * shine));
       bf.addColorStop(1, css(bounce, 0));
-      cx.fillStyle = bf; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+      cx.fillStyle = bf; wash();
     }
   } else if (mat === 'glass') {
     cx.fillStyle = grad(x0, y0, x1, y0, [0, 'rgba(255,255,255,' + (.6 * shine) + ')'], [.16, 'rgba(255,255,255,0)'], [.86, 'rgba(255,255,255,0)'], [1, 'rgba(210,235,255,' + (.42 * shine) + ')']);
-    cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    wash();
     cx.save();
     cx.translate(mx + dx * w * .22, my);
     cx.rotate(-.08);
@@ -520,19 +522,19 @@ return (pts, base, o = {}) => {
     cx.beginPath(); cx.roundRect(-w * .05, -h * .4, w * .1, h * .72, w * .04); cx.fill();
     cx.restore();
     cx.fillStyle = grad(0, y1 - h * .18, 0, y1, [0, css(coolDark, 0)], [1, css(coolDark, .52)]);
-    cx.fillRect(x0 - 2, y1 - h * .2, w + 4, h * .22);
+    cx.fillRect(x0 - out, y1 - h * .2, w + 2 * out, h * .2 + out);
   } else if (mat === 'metal') {
     cx.save();
     cx.translate(mx + dx * w * .16, my + dy * h * .16);
     cx.rotate(ang + Math.PI / 2);
     cx.fillStyle = 'rgba(255,255,255,' + (.4 * shine) + ')';
-    cx.fillRect(-w * .6, -Math.max(2, h * .04), w * 1.2, Math.max(4, h * .08));
+    cx.fillRect(-r * 2, -Math.max(2, h * .04), r * 4, Math.max(4, h * .08));
     cx.restore();
   } else if (mat === 'matte') {
     const ao = cx.createRadialGradient(mx, my, r * .45, mx, my, r * 1.05);
     ao.addColorStop(0, 'rgba(0,0,0,0)');
     ao.addColorStop(1, 'rgba(10,16,32,.22)');
-    cx.fillStyle = ao; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    cx.fillStyle = ao; wash();
   }
   if (rim > 0) {
     trace(pts, true, soft);

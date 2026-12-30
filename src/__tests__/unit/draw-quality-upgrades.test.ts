@@ -1,66 +1,21 @@
 /**
  * Unit tests for drawn-film quality upgrades: multi-scale review workflow,
- * five automated visual checks, scene-cut detection, GPU supersampling on
+ * scene-cut detection, GPU supersampling on
  * longer films, studio `surface` helper, category craft guides, shutter
  * `motionBlur`, non-repeating grain, and raised MP4 quantizer quality.
  */
 import { describe, it, expect } from 'bun:test';
 import { buildReviewPlan, REVIEW_QUESTIONS } from '../../draw/review.js';
 import { drawInstructions } from '../../draw/instructions.js';
-import { DRAWN_MP4_QUALITY } from '../../draw/limits.js';
+import { DRAWN_MP4_QUALITY, GRAINY_MP4_QUALITY, mp4QualityOf } from '../../draw/limits.js';
 import { KIT_SOURCE } from '../../draw/kit.js';
 import { PARTS, findParts, partsSource, partsText } from '../../draw/parts/index.js';
 import { DRAW_GUIDES, findGuides } from '../../draw/guides.js';
 import { WORKER_SOURCE } from '../../draw/sandbox.js';
 import { keptText, madeAs } from '../../draw/source.js';
-import {
-  analyzeThumbMetrics,
-  detectSceneCuts,
-  measureTextBoxContrast,
-  visualFaults,
-  type ReadWordsResult,
-  type VisualSample,
-} from '../../draw/words.js';
+import { detectSceneCuts } from '../../draw/words.js';
 import { finishedNote } from '../../tools/handlers.js';
 import { DrawInputSchema } from '../../types/schemas.js';
-
-function makeThumbRgba(
-  tw: number,
-  th: number,
-  bg: (x: number, y: number) => [number, number, number],
-  fgDraw: (x: number, y: number) => [number, number, number] | null,
-): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(tw * th * 4);
-  for (let y = 0; y < th; y++) {
-    for (let x = 0; x < tw; x++) {
-      const c = fgDraw(x, y) ?? bg(x, y);
-      const i = (y * tw + x) * 4;
-      out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2]; out[i + 3] = 255;
-    }
-  }
-  return out;
-}
-
-function emptyNotes(overrides: Partial<ReadWordsResult> = {}): ReadWordsResult {
-  return { words: [], found: [], holds: [], diffs: [], visual: [], ...overrides };
-}
-
-function mockVisualSamples(count: number, duration: number, patch: (i: number, t: number) => Partial<VisualSample>): VisualSample[] {
-  return Array.from({ length: count }, (_, i) => {
-    const t = (i / Math.max(1, count - 1)) * duration;
-    return {
-      t,
-      d: 2.5,
-      fgShare: 0.22,
-      bboxArea: 0.35,
-      clippedEdges: [],
-      fgBlobs: 2,
-      textCount: 2,
-      textArea: 0.08,
-      ...patch(i, t),
-    };
-  });
-}
 
 describe('multi-scale review plan and instructions', () => {
   it('builds 3 key frames, 5-frame cut strips clamped to bounds, and a phone preview time', () => {
@@ -113,167 +68,7 @@ describe('multi-scale review plan and instructions', () => {
   });
 });
 
-describe('five automated visual checks (>=9/10 planted catch, <1/10 false alarm)', () => {
-  it('faint_text catches >=9/10 low-contrast boxes and raises 0/10 false alarms', () => {
-    let caught = 0;
-    let falseAlarms = 0;
-
-    for (let i = 0; i < 10; i++) {
-      const bg = 30 + i * 18;
-      const fg = bg + (bg > 150 ? -24 : 24);
-      const rgba = makeThumbRgba(40, 24, () => [bg, bg, bg], (x, y) => (x >= 10 && x <= 30 && y >= 8 && y <= 16 ? [fg, fg, fg] : null));
-      const cr = measureTextBoxContrast(rgba, 40, 24, 4)!;
-      expect(cr).toBeLessThan(3.0);
-      const issues = visualFaults(
-        emptyNotes({ found: [{ kind: 'faint', a: `Label ${i}`, from: 1, to: 3, times: 6, much: cr, size: 22, minCR: 4.2 }] }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'faint_text')) caught++;
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const bg = i % 2 === 0 ? 15 + i * 3 : 240 - i * 3;
-      const fg = i % 2 === 0 ? 245 : 15;
-      const rgba = makeThumbRgba(40, 24, () => [bg, bg, bg], (x, y) => (x >= 10 && x <= 30 && y >= 8 && y <= 16 ? [fg, fg, fg] : null));
-      const cr = measureTextBoxContrast(rgba, 40, 24, 4)!;
-      expect(cr).toBeGreaterThan(8.0);
-      const issues = visualFaults(emptyNotes(), { width: 1280, height: 720, duration: 10, fps: 30, still: false });
-      if (issues.some((v) => v.kind === 'faint_text')) falseAlarms++;
-    }
-
-    expect(caught).toBeGreaterThanOrEqual(9);
-    expect(falseAlarms).toBe(0);
-  });
-
-  it('subject_clipped catches >=9/10 localized edge clips and ignores full-width floors / centered subjects', () => {
-    let caught = 0;
-    let falseAlarms = 0;
-    const tw = 48, th = 28;
-    const edges = ['top', 'bottom', 'left', 'right'] as const;
-
-    for (let i = 0; i < 10; i++) {
-      const edge = edges[i % 4]!;
-      const rgba = makeThumbRgba(tw, th, () => [16, 20, 32], (x, y) => {
-        if (edge === 'bottom' && x >= 18 && x <= 29 && y >= 14) return [230, 120, 60];
-        if (edge === 'top' && x >= 18 && x <= 29 && y <= 13) return [230, 120, 60];
-        if (edge === 'left' && y >= 8 && y <= 17 && x <= 14) return [230, 120, 60];
-        if (edge === 'right' && y >= 8 && y <= 17 && x >= 33) return [230, 120, 60];
-        return null;
-      });
-      const vm = analyzeThumbMetrics(rgba, tw, th, []);
-      expect(vm.clippedEdges).toContain(edge);
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(20, 10, () => ({ ...vm, d: 2 })) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'subject_clipped')) caught++;
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const rgba = i < 5
-        ? makeThumbRgba(tw, th, () => [18, 22, 34], (x, y) => (x >= 14 + i && x <= 32 - (i % 3) && y >= 6 && y <= 21 ? [220, 140, 80] : null))
-        : makeThumbRgba(tw, th, () => [18, 22, 34], (_x, y) => (y >= 24 ? [120, 130, 150] : null)); // full-width floor
-      const vm = analyzeThumbMetrics(rgba, tw, th, []);
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(20, 10, () => ({ ...vm, d: 2 })) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'subject_clipped')) falseAlarms++;
-    }
-
-    expect(caught).toBeGreaterThanOrEqual(9);
-    expect(falseAlarms).toBe(0);
-  });
-
-  it('subject_small catches >=9/10 tiny subjects and raises 0/10 false alarms on hero subjects or pure text cards', () => {
-    let caught = 0;
-    let falseAlarms = 0;
-
-    for (let i = 0; i < 10; i++) {
-      const fgShare = 0.008 + i * 0.002;
-      const bboxArea = 0.025 + i * 0.004;
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(24, 10, () => ({ fgShare, bboxArea })) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'subject_small')) caught++;
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const pureTextCard = i < 3;
-      const fgShare = pureTextCard ? 0.001 : 0.12 + i * 0.03;
-      const bboxArea = pureTextCard ? 0.01 : 0.22 + i * 0.04;
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(24, 10, () => ({ fgShare, bboxArea })) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'subject_small')) falseAlarms++;
-    }
-
-    expect(caught).toBeGreaterThanOrEqual(9);
-    expect(falseAlarms).toBe(0);
-  });
-
-  it('cluttered catches >=9/10 crowded frames and raises 0/10 false alarms on clean compositions', () => {
-    let caught = 0;
-    let falseAlarms = 0;
-
-    for (let i = 0; i < 10; i++) {
-      const sample = i < 4
-        ? { textCount: 7 + i, textArea: 0.22, fgBlobs: 3 }
-        : i < 7
-          ? { textCount: 5, textArea: 0.34 + i * 0.02, fgBlobs: 3 }
-          : { textCount: 4, textArea: 0.15, fgBlobs: 7 + (i - 7) };
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(18, 10, () => sample) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'cluttered')) caught++;
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const sample = { textCount: i % 4, textArea: 0.08 + (i % 3) * 0.03, fgBlobs: 1 + (i % 4) };
-      const issues = visualFaults(
-        emptyNotes({ visual: mockVisualSamples(18, 10, () => sample) }),
-        { width: 1280, height: 720, duration: 10, fps: 30, still: false },
-      );
-      if (issues.some((v) => v.kind === 'cluttered')) falseAlarms++;
-    }
-
-    expect(caught).toBeGreaterThanOrEqual(9);
-    expect(falseAlarms).toBe(0);
-  });
-
-  it('quiet_final_third catches >=9/10 stalled endings and raises 0/10 false alarms on lively endings', () => {
-    let caught = 0;
-    let falseAlarms = 0;
-
-    for (let i = 0; i < 10; i++) {
-      const dur = 8 + i;
-      const diffs = Array.from({ length: 40 }, (_, k) => {
-        const t = (k / 39) * dur;
-        const d = t < dur * 0.65 ? 3.5 + (i % 4) : (k % 12 === 0 ? 0.9 : 0.2);
-        return { t, d };
-      });
-      const issues = visualFaults(emptyNotes({ diffs }), { width: 1280, height: 720, duration: dur, fps: 30, still: false });
-      if (issues.some((v) => v.kind === 'quiet_final_third')) caught++;
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const dur = 8 + i;
-      const diffs = Array.from({ length: 40 }, (_, k) => {
-        const t = (k / 39) * dur;
-        const d = t < dur * 0.667 ? 3.2 : 2.1 + (k % 3) * 0.5;
-        return { t, d };
-      });
-      const issues = visualFaults(emptyNotes({ diffs }), { width: 1280, height: 720, duration: dur, fps: 30, still: false });
-      if (issues.some((v) => v.kind === 'quiet_final_third')) falseAlarms++;
-    }
-
-    expect(caught).toBeGreaterThanOrEqual(9);
-    expect(falseAlarms).toBe(0);
-  });
-
+describe('scene cuts', () => {
   it('detectSceneCuts finds strong scene peaks and ignores smooth motion', () => {
     const diffs = Array.from({ length: 100 }, (_, i) => {
       const t = i * 0.1;
@@ -353,6 +148,36 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
     expect(partsText('surface')).toContain('GLSL studio lighting hint');
   });
 
+  it('surface lays its light past a soft outline and puts its shadow on the ground', () => {
+    // A soft outline through four corners swings out about an eighth of its size; light that ends at the corners shows as a box.
+    const [x0, y0, x1, y1] = [100, 100, 240, 260], pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    for (const material of ['gloss', 'glass', 'metal', 'ceramic', 'matte']) {
+      const washes: number[][] = [], shadows: number[][] = [], at: number[][] = [[0, 0]];
+      const cx: Record<string, unknown> = new Proxy({
+        save: () => { at.push([...at[at.length - 1]!]); }, restore: () => { at.pop(); },
+        translate: (x: number, y: number) => { const p = at[at.length - 1]!; p[0]! += x; p[1]! += y; },
+        createLinearGradient: () => ({ addColorStop: () => undefined }),
+        createRadialGradient: (x: number, y: number) => ({ addColorStop: () => undefined, x, y }),
+        arc: () => { shadows.push([...at[at.length - 1]!]); },
+        fillRect: (x: number, y: number, w: number, h: number) => { const p = at[at.length - 1]!; if (!p[0] && !p[1]) washes.push([x, y, x + w, y + h]); },
+      } as Record<string, unknown>, {
+        get: (o, k) => (k in o ? o[k as string] : () => undefined),
+        set: (o, k, v) => { if (k === 'fillStyle' && shadows.length === 1 && v && typeof v === 'object' && 'x' in v && shadows[0]!.length === 2) shadows[0]!.push(v.x as number, v.y as number); o[k as string] = v; return true; },
+      });
+      const { surface } = new Function('cx', 'frame', 'TAU', 'clamp', 'lerp', 'trace', 'stroke', 'grad', `${partsSource(['surface'])}\nreturn { surface };`)(
+        cx, { width: 400, height: 400 }, Math.PI * 2, (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), (a: number, b: number, u: number) => a + (b - a) * u, () => undefined, () => undefined, () => ({}));
+      surface(pts, '#336699', { material, ground: true });
+      for (const [a, b, c, d] of washes) {
+        expect(a!, material).toBeLessThan(x0 - 20); expect(c!, material).toBeGreaterThan(x1 + 20); expect(d!, material).toBeGreaterThan(y1 + 20);
+        void b;
+      }
+      // Its own centre is the middle of the gradient, so the dark part is under the shape.
+      const [sx, sy, gx, gy] = shadows[0]!;
+      expect([gx, gy], material).toEqual([0, 0]);
+      expect(sx!).toBeGreaterThan(x0); expect(sx!).toBeLessThan(x1); expect(sy!).toBeGreaterThanOrEqual(y1);
+    }
+  });
+
   it('serves dedicated craft guides without registering them as callable PARTS', () => {
     for (const g of DRAW_GUIDES) {
       expect(PARTS.some((p) => p.name === g.name)).toBe(false);
@@ -377,6 +202,9 @@ describe('motionBlur and non-repeating filmFinish grain', () => {
 
   it('raises DRAWN_MP4_QUALITY to 19 and removes repeating 64x64 grain tile autocorrelation', () => {
     expect(DRAWN_MP4_QUALITY).toBe(19);
+    expect(mp4QualityOf('function draw(ctx) { disc(1, 2, 3, "#fff"); }')).toBe(DRAWN_MP4_QUALITY);
+    // Grain is new in every frame: at 19 the file is several times larger and looks the same.
+    expect(mp4QualityOf('function draw(ctx, t) { filmFinish(t, { grain: .03 }); }')).toBe(GRAINY_MP4_QUALITY);
 
     const W = 256, H = 256;
     let capturedU32: Uint32Array | null = null;

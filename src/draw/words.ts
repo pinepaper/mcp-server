@@ -7,13 +7,16 @@
  * a finding also needs the words' own colour to be there in the finished picture; when that cannot be told, nothing is said.
  */
 import type { Made } from './source.js';
+import { LOOK_CELLS, LOOKS_SOURCE } from './looks.js';
 
 /** Samples a second. */
 export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
 export const WORDS_SOURCE: string = String.raw`
-const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null, thumb: null, prevThumb: null, holdStart: null, holds: [], diffs: [], visual: [] };
+const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null, thumb: null, prevThumb: null, diffs: [], small: null, looks: [], lookedT: -9, visual: [], clear: new Map() };
+const LOOK_CELLS = ${LOOK_CELLS};
+${LOOKS_SOURCE}
 const hearWords = (c) => {
   const paint = c.fillText;
   c.fillText = function (s, x, y, w) {
@@ -145,111 +148,13 @@ const noteFrame = (t, bitmap) => {
     if (w.alpha >= a.alpha) { a.alpha = w.alpha; a.box = w.box; a.size = w.size; a.color = w.color; }
   }
   const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && (w.color || w.paint) && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height);
-  const relLum = (r, g, b) => {
-    const lin = (c) => { c /= 255; return c <= .04045 ? c / 12.92 : RealMath.pow((c + .055) / 1.055, 2.4); };
-    return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
-  };
-  const contrastPair = (l1, l2) => (RealMath.max(l1, l2) + .05) / (RealMath.min(l1, l2) + .05);
-  const medianNum = (arr) => {
-    if (!arr.length) return 0;
-    const s = arr.slice().sort((a, b) => a - b), m = s.length >> 1;
-    return s.length & 1 ? s[m] : (s[m - 1] + s[m]) / 2;
-  };
-  const textContrast = (bitmap, box) => {
-    const k = bitmap.width / frame.width, pad = 6;
-    const b = cross([box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], [0, 0, frame.width, frame.height]);
-    const w = b[2] - b[0], h = b[3] - b[1];
+  const textContrast = (box) => {
+    const k = bitmap.width / frame.width, pad = 6, b = cross([box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], [0, 0, frame.width, frame.height]), w = b[2] - b[0], h = b[3] - b[1];
     if (!(w >= 4 && h >= 4)) return null;
-    const f = RealMath.min(1, 200 / RealMath.max(w * k, h * k));
-    const W = RealMath.max(4, RealMath.round(w * k * f)), H = RealMath.max(4, RealMath.round(h * k * f));
-    const pxPad = RealMath.max(1, RealMath.round(pad * k * f));
+    const f = RealMath.min(1, 200 / RealMath.max(w * k, h * k)), W = RealMath.max(4, RealMath.round(w * k * f)), H = RealMath.max(4, RealMath.round(h * k * f));
     if (!words.side) words.side = context.call(new OffscreenCanvas(260, 260), '2d', { willReadFrequently: true });
     words.side.clearRect(0, 0, W, H); words.side.drawImage(bitmap, b[0] * k, b[1] * k, w * k, h * k, 0, 0, W, H);
-    const d = words.side.getImageData(0, 0, W, H).data;
-    const border = [], inner = [];
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, L = relLum(d[i], d[i + 1], d[i + 2]);
-        if (x < pxPad || x >= W - pxPad || y < pxPad || y >= H - pxPad) border.push(L);
-        else inner.push(L);
-      }
-    }
-    if (!border.length || !inner.length) return null;
-    const lBg = medianNum(border);
-    const dists = inner.map((L) => [RealMath.abs(L - lBg), L]).sort((p, q) => p[0] - q[0]);
-    const idx = RealMath.min(dists.length - 1, RealMath.floor(dists.length * .92));
-    return contrastPair(dists[idx][1], lBg);
-  };
-  const analyzeThumb = (cur, TW, TH, textBoxesNorm) => {
-    const topR = [], topG = [], topB = [], botR = [], botG = [], botB = [];
-    for (let x = 0; x < TW; x++) {
-      const ti = x * 4, bi = ((TH - 1) * TW + x) * 4;
-      topR.push(cur[ti]); topG.push(cur[ti + 1]); topB.push(cur[ti + 2]);
-      botR.push(cur[bi]); botG.push(cur[bi + 1]); botB.push(cur[bi + 2]);
-    }
-    const tR = medianNum(topR), tG = medianNum(topG), tB = medianNum(topB);
-    const bR = medianNum(botR), bG = medianNum(botG), bB = medianNum(botB);
-    const fg = new Uint8Array(TW * TH), masked = new Uint8Array(TW * TH);
-    for (const nb of textBoxesNorm) {
-      const x0 = RealMath.max(0, RealMath.floor(nb[0] * TW) - 1), x1 = RealMath.min(TW - 1, RealMath.ceil(nb[2] * TW) + 1);
-      const y0 = RealMath.max(0, RealMath.floor(nb[1] * TH) - 1), y1 = RealMath.min(TH - 1, RealMath.ceil(nb[3] * TH) + 1);
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) masked[y * TW + x] = 1;
-    }
-    let fgCount = 0, validCount = 0, minX = TW, maxX = -1, minY = TH, maxY = -1;
-    for (let y = 0; y < TH; y++) {
-      const u = TH > 1 ? y / (TH - 1) : 0;
-      const bgR = tR + (bR - tR) * u, bgG = tG + (bG - tG) * u, bgB = tB + (bB - tB) * u;
-      for (let x = 0; x < TW; x++) {
-        const idx = y * TW + x;
-        if (masked[idx]) continue;
-        validCount++;
-        const i = idx * 4;
-        const dist = RealMath.abs(cur[i] - bgR) + RealMath.abs(cur[i + 1] - bgG) + RealMath.abs(cur[i + 2] - bgB);
-        if (dist > 48) {
-          fg[idx] = 1; fgCount++;
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-        }
-      }
-    }
-    const fgShare = validCount ? fgCount / validCount : 0;
-    const bboxArea = fgCount > 0 ? ((maxX - minX + 1) * (maxY - minY + 1)) / (TW * TH) : 0;
-    const clippedEdges = [];
-    if (fgShare >= .03 && fgShare <= .62) {
-      const checkEdge = (name, len, cellAt) => {
-        let contact = 0, deep = 0;
-        for (let k = 0; k < len; k++) {
-          if (cellAt(k, 0)) {
-            contact++;
-            if (cellAt(k, 1) && cellAt(k, 2)) deep++;
-          }
-        }
-        const frac = contact / len;
-        if (contact >= 2 && frac >= .06 && frac <= .55 && deep >= 1) clippedEdges.push(name);
-      };
-      checkEdge('top', TW, (x, d) => d < TH && fg[d * TW + x]);
-      checkEdge('bottom', TW, (x, d) => d < TH && fg[(TH - 1 - d) * TW + x]);
-      checkEdge('left', TH, (y, d) => d < TW && fg[y * TW + d]);
-      checkEdge('right', TH, (y, d) => d < TW && fg[y * TW + (TW - 1 - d)]);
-    }
-    const seen = new Uint8Array(TW * TH); let fgBlobs = 0;
-    const qx = [], qy = [];
-    for (let y = 0; y < TH; y++) {
-      for (let x = 0; x < TW; x++) {
-        const start = y * TW + x;
-        if (!fg[start] || seen[start]) continue;
-        let size = 0; seen[start] = 1; qx.length = 0; qy.length = 0; qx.push(x); qy.push(y);
-        for (let h = 0; h < qx.length; h++) {
-          const cx0 = qx[h], cy0 = qy[h]; size++;
-          if (cx0 > 0) { const ni = cy0 * TW + cx0 - 1; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0 - 1); qy.push(cy0); } }
-          if (cx0 + 1 < TW) { const ni = cy0 * TW + cx0 + 1; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0 + 1); qy.push(cy0); } }
-          if (cy0 > 0) { const ni = (cy0 - 1) * TW + cx0; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0); qy.push(cy0 - 1); } }
-          if (cy0 + 1 < TH) { const ni = (cy0 + 1) * TW + cx0; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0); qy.push(cy0 + 1); } }
-        }
-        if (size >= 4) fgBlobs++;
-      }
-    }
-    return { fgShare, bboxArea, clippedEdges, fgBlobs };
+    return contrastIn(words.side.getImageData(0, 0, W, H).data, W, H, RealMath.max(1, RealMath.round(pad * k * f)));
   };
   const find = (kind, a, b, much, look, more) => {
     const key = kind + '|' + a.s + '|' + (b ? b.s : '');
@@ -262,10 +167,15 @@ const noteFrame = (t, bitmap) => {
     const out = RealMath.max(-a.box[0], -a.box[1], a.box[2] - frame.width, a.box[3] - frame.height);
     if (out > RealMath.max(3, .08 * a.size)) find('off', a, null, out, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true));
     const minCR = a.size >= 28 ? 3.0 : 4.2;
-    if (bitmap && a.s.trim().length >= 2 && a.box[2] - a.box[0] >= 8 && a.box[3] - a.box[1] >= 8) {
-      const cr = textContrast(bitmap, a.box);
-      if (cr !== null && cr < minCR) {
-        find('faint', a, null, cr, () => true, { size: a.size, minCR });
+    if (bitmap && a.s.trim().length >= 3 && a.box[2] - a.box[0] >= 8 && a.box[3] - a.box[1] >= 8) {
+      const cr = textContrast(a.box);
+      // Marks on a scale are meant to stay in the background. Words are judged by how they look most of their time, not while they fade.
+      if (cr !== null && !(isNumber(a.s) && a.size < .035 * RealMath.min(frame.width, frame.height))) {
+        const low = cr < minCR;
+        if (low) find('faint', a, null, cr, () => true, { size: a.size, minCR, clear: 0 });
+        const f = words.found.get('faint|' + a.s + '|');
+        if (!low) { const n = (words.clear.get(a.s) || 0) + 1; if (n > 1 || words.clear.size < 400) words.clear.set(a.s, n); }
+        if (f) f.clear = words.clear.get(a.s) || 0;
       }
     }
     // A box that is still growing or sliding in is not judged.
@@ -293,193 +203,61 @@ const noteFrame = (t, bitmap) => {
         for (let i = 0; i < cur.length; i += 4) sum += RealMath.abs(cur[i] - words.prevThumb[i]) + RealMath.abs(cur[i + 1] - words.prevThumb[i + 1]) + RealMath.abs(cur[i + 2] - words.prevThumb[i + 2]);
         diff = sum / n;
         if (words.diffs.length < 1500) words.diffs.push({ t, d: diff });
-        if (diff < 1.2) {
-          if (words.holdStart === null) words.holdStart = words.lastT;
-        } else {
-          if (words.holdStart !== null && words.lastT - words.holdStart >= 2.5 && words.holds.length < 10) {
-            words.holds.push({ from: words.holdStart, to: words.lastT, seconds: words.lastT - words.holdStart });
-          }
-          words.holdStart = null;
-        }
-      }
-      if (words.visual.length < 400) {
-        const textBoxesNorm = ready.map((w) => [
-          clamp(w.box[0] / frame.width, 0, 1), clamp(w.box[1] / frame.height, 0, 1),
-          clamp(w.box[2] / frame.width, 0, 1), clamp(w.box[3] / frame.height, 0, 1),
-        ]);
-        const textArea = textBoxesNorm.reduce((acc, nb) => acc + RealMath.max(0, nb[2] - nb[0]) * RealMath.max(0, nb[3] - nb[1]), 0);
-        const vm = analyzeThumb(cur, TW, TH, textBoxesNorm);
-        words.visual.push({ t, d: diff, fgShare: vm.fgShare, bboxArea: vm.bboxArea, clippedEdges: vm.clippedEdges, fgBlobs: vm.fgBlobs, textCount: ready.length, textArea: RealMath.min(1, textArea) });
       }
       if (!words.still) words.prevThumb = new Uint8ClampedArray(cur);
-    } catch (e) { /* a pacing note is never worth a frame */ }
+    } catch (e) { /* a note is never worth a frame */ }
+    if (words.still || t - words.lookedT > .19) { try { noteLook(t, bitmap, ready); } catch (e) { /* a note is never worth a frame */ } }
   }
   words.last = next; words.lastT = t;
 };
-const wordsSaid = () => {
-  const holds = words.holds.slice();
-  if (words.holdStart !== null && words.lastT - words.holdStart >= 2.5 && holds.length < 10) {
-    holds.push({ from: words.holdStart, to: words.lastT, seconds: words.lastT - words.holdStart });
-  }
-  return JSON.stringify({ words: [...words.all.values()], found: [...words.found.values()], holds, diffs: words.diffs, visual: words.visual });
+// Five times a second: what the frame looks like small, and how much of it is not what it was half a second before.
+const noteLook = (t, bitmap, ready) => {
+  const f = LOOK_CELLS / RealMath.max(frame.width, frame.height), W = RealMath.max(8, RealMath.round(frame.width * f)), H = RealMath.max(8, RealMath.round(frame.height * f));
+  if (!words.small) { words.small = context.call(new OffscreenCanvas(W, H), '2d', { willReadFrequently: true }); words.small.imageSmoothingQuality = 'high'; }
+  words.small.clearRect(0, 0, W, H); words.small.drawImage(bitmap, 0, 0, W, H);
+  const d = words.small.getImageData(0, 0, W, H).data, before = words.looks.filter((l) => t - l.t > .45 && t - l.t < 1).pop();
+  words.looks.push({ t, d }); if (words.looks.length > 6) words.looks.shift();
+  words.lookedT = t;
+  if (words.visual.length >= 600) return;
+  // With the plate or the box they stand on.
+  const boxes = ready.map((w) => w.box.map((v, i) => (v + (i < 2 ? -.6 : .6) * w.size) / (i % 2 ? frame.height : frame.width)));
+  words.visual.push({ t, changed: before ? changedIn(d, before.d) : null, ...shapesIn(d, W, H, boxes), texts: ready.length, readings: readingsIn(ready), textArea: RealMath.min(1, ready.reduce((n, w) => n + areaOf(cross(w.box, [0, 0, frame.width, frame.height])), 0) / (frame.width * frame.height)) });
 };
+const wordsSaid = () => JSON.stringify({ words: [...words.all.values()], found: [...words.found.values()], diffs: words.diffs, visual: words.visual });
 `;
 
 export interface Written { text: string; font: string; size: number; color: string | null; from: number; to: number; seen: number; still: number; box: [number, number, number, number]; alpha: number }
-export interface Found { kind: 'off' | 'over' | 'past' | 'faint'; a: string; b?: string; from: number; to: number; times: number; much: number; /** past: how wide the words and their box are. */ words?: number; box?: number; /** faint: font size and contrast threshold. */ size?: number; minCR?: number }
+export interface Found { kind: 'off' | 'over' | 'past' | 'faint'; a: string; b?: string; from: number; to: number; times: number; much: number; /** past: how wide the words and their box are. */ words?: number; box?: number; /** faint: font size, the contrast it needs, and how often the same words were seen with enough of it. */ size?: number; minCR?: number; clear?: number }
 export interface StaticHold { from: number; to: number; seconds: number }
 export interface FrameDiff { t: number; d: number }
 export type ClipEdge = 'top' | 'bottom' | 'left' | 'right';
-export interface ThumbMetrics { fgShare: number; bboxArea: number; clippedEdges: ClipEdge[]; fgBlobs: number }
-export interface VisualSample extends ThumbMetrics { t: number; d: number; textCount: number; textArea: number }
+/** One look at the film, small (looks.ts). Shares are of the frame. */
+export interface Look { t: number; /** How much is not what it was half a second before; null when there is nothing to compare. */ changed: number | null; subject: number; spread: number; shapes: number; cut: ClipEdge[]; texts: number; readings: number; textArea: number }
 export type VisualFaultKind = 'faint_text' | 'subject_clipped' | 'subject_small' | 'cluttered' | 'quiet_final_third';
 export interface VisualFault { kind: VisualFaultKind; message: string; at?: number }
-export interface ReadWordsResult { words: Written[]; found: Found[]; holds: StaticHold[]; diffs: FrameDiff[]; visual: VisualSample[] }
+export interface ReadWordsResult { words: Written[]; found: Found[]; holds: StaticHold[]; diffs: FrameDiff[]; visual: Look[] }
 
-/** WCAG 2.1 relative luminance for 0..255 sRGB channel values. */
-export function relativeLuminance(r: number, g: number, b: number): number {
-  const lin = (c: number) => {
-    const v = Math.max(0, Math.min(255, c)) / 255;
-    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
+const quantile = (list: readonly number[], p: number): number => {
+  const s = [...list].sort((a, b) => a - b);
+  return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))]! : 0;
+};
 
-/** WCAG 2.1 contrast ratio between two relative luminances. */
-export function contrastRatio(l1: number, l2: number): number {
-  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-}
+/** Less than this share of the small picture changing in half a second is a film that stands still: a blinking cursor, not a walk. */
+export const STILL_SHARE = 0.004;
 
-function medianOf(arr: readonly number[]): number {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length & 1 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
-}
-
-function percentileOf(arr: readonly number[], p: number): number {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  const idx = Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * p)));
-  return s[idx]!;
-}
-
-/**
- * Measure contrast between foreground text strokes inside a padded sample box
- * and the surrounding border ring background.
- */
-export function measureTextBoxContrast(rgba: Uint8ClampedArray, w: number, h: number, pad: number): number | null {
-  if (w < 4 || h < 4 || rgba.length < w * h * 4) return null;
-  const p = Math.max(1, Math.min(Math.floor(Math.min(w, h) / 3), Math.round(pad)));
-  const border: number[] = [];
-  const inner: number[] = [];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const lum = relativeLuminance(rgba[i]!, rgba[i + 1]!, rgba[i + 2]!);
-      if (x < p || x >= w - p || y < p || y >= h - p) border.push(lum);
-      else inner.push(lum);
-    }
+/** The stretches of 2.5 s or more in which nothing on screen changes. */
+export function stillStretches(looks: readonly Look[]): StaticHold[] {
+  const out: StaticHold[] = [];
+  let from: number | null = null, to = 0;
+  const end = () => { if (from !== null && to - from >= 2.45 && out.length < 10) out.push({ from: num(from), to: num(to), seconds: num(to - from) }); from = null; };
+  for (const l of looks) {
+    if (l.changed === null) continue;
+    if (l.changed >= STILL_SHARE) { end(); continue; }
+    if (from === null) from = Math.max(0, l.t - 0.5);
+    to = l.t;
   }
-  if (!border.length || !inner.length) return null;
-  const lBg = medianOf(border);
-  const separated = inner.map((lum) => [Math.abs(lum - lBg), lum] as const).sort((a, b) => a[0] - b[0]);
-  const pick = separated[Math.min(separated.length - 1, Math.floor(separated.length * 0.92))]!;
-  return contrastRatio(pick[1], lBg);
-}
-
-/**
- * Estimate non-text subject coverage, bounding-box area, localized edge clipping,
- * and visual component count from a small RGBA thumbnail.
- */
-export function analyzeThumbMetrics(
-  rgba: Uint8ClampedArray,
-  tw: number,
-  th: number,
-  textBoxesNorm: ReadonlyArray<[number, number, number, number]> = [],
-): ThumbMetrics {
-  const topR: number[] = [], topG: number[] = [], topB: number[] = [];
-  const botR: number[] = [], botG: number[] = [], botB: number[] = [];
-  for (let x = 0; x < tw; x++) {
-    const ti = x * 4;
-    const bi = ((th - 1) * tw + x) * 4;
-    topR.push(rgba[ti]!); topG.push(rgba[ti + 1]!); topB.push(rgba[ti + 2]!);
-    botR.push(rgba[bi]!); botG.push(rgba[bi + 1]!); botB.push(rgba[bi + 2]!);
-  }
-  const tR = medianOf(topR), tG = medianOf(topG), tB = medianOf(topB);
-  const bR = medianOf(botR), bG = medianOf(botG), bB = medianOf(botB);
-  const fg = new Uint8Array(tw * th);
-  const masked = new Uint8Array(tw * th);
-  for (const nb of textBoxesNorm) {
-    const x0 = Math.max(0, Math.floor(nb[0] * tw) - 1);
-    const x1 = Math.min(tw - 1, Math.ceil(nb[2] * tw) + 1);
-    const y0 = Math.max(0, Math.floor(nb[1] * th) - 1);
-    const y1 = Math.min(th - 1, Math.ceil(nb[3] * th) + 1);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) masked[y * tw + x] = 1;
-  }
-  let fgCount = 0, validCount = 0, minX = tw, maxX = -1, minY = th, maxY = -1;
-  for (let y = 0; y < th; y++) {
-    const u = th > 1 ? y / (th - 1) : 0;
-    const bgR = tR + (bR - tR) * u;
-    const bgG = tG + (bG - tG) * u;
-    const bgB = tB + (bB - tB) * u;
-    for (let x = 0; x < tw; x++) {
-      const idx = y * tw + x;
-      if (masked[idx]) continue;
-      validCount++;
-      const i = idx * 4;
-      const dist = Math.abs(rgba[i]! - bgR) + Math.abs(rgba[i + 1]! - bgG) + Math.abs(rgba[i + 2]! - bgB);
-      if (dist > 48) {
-        fg[idx] = 1;
-        fgCount++;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  const fgShare = validCount ? fgCount / validCount : 0;
-  const bboxArea = fgCount > 0 ? ((maxX - minX + 1) * (maxY - minY + 1)) / (tw * th) : 0;
-  const clippedEdges: ClipEdge[] = [];
-  if (fgShare >= 0.03 && fgShare <= 0.62) {
-    const checkEdge = (name: ClipEdge, len: number, cellAt: (k: number, d: number) => boolean) => {
-      let contact = 0, deep = 0;
-      for (let k = 0; k < len; k++) {
-        if (cellAt(k, 0)) {
-          contact++;
-          if (cellAt(k, 1) && cellAt(k, 2)) deep++;
-        }
-      }
-      const frac = contact / len;
-      if (contact >= 2 && frac >= 0.06 && frac <= 0.55 && deep >= 1) clippedEdges.push(name);
-    };
-    checkEdge('top', tw, (x, d) => d < th && fg[d * tw + x] === 1);
-    checkEdge('bottom', tw, (x, d) => d < th && fg[(th - 1 - d) * tw + x] === 1);
-    checkEdge('left', th, (y, d) => d < tw && fg[y * tw + d] === 1);
-    checkEdge('right', th, (y, d) => d < tw && fg[y * tw + (tw - 1 - d)] === 1);
-  }
-  const seen = new Uint8Array(tw * th);
-  let fgBlobs = 0;
-  const qx: number[] = [], qy: number[] = [];
-  for (let y = 0; y < th; y++) {
-    for (let x = 0; x < tw; x++) {
-      const start = y * tw + x;
-      if (!fg[start] || seen[start]) continue;
-      let size = 0;
-      seen[start] = 1; qx.length = 0; qy.length = 0; qx.push(x); qy.push(y);
-      for (let h = 0; h < qx.length; h++) {
-        const cx0 = qx[h]!, cy0 = qy[h]!;
-        size++;
-        if (cx0 > 0) { const ni = cy0 * tw + cx0 - 1; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0 - 1); qy.push(cy0); } }
-        if (cx0 + 1 < tw) { const ni = cy0 * tw + cx0 + 1; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0 + 1); qy.push(cy0); } }
-        if (cy0 > 0) { const ni = (cy0 - 1) * tw + cx0; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0); qy.push(cy0 - 1); } }
-        if (cy0 + 1 < th) { const ni = (cy0 + 1) * tw + cx0; if (fg[ni] && !seen[ni]) { seen[ni] = 1; qx.push(cx0); qy.push(cy0 + 1); } }
-      }
-      if (size >= 4) fgBlobs++;
-    }
-  }
-  return { fgShare, bboxArea, clippedEdges, fgBlobs };
+  end();
+  return out;
 }
 
 /**
@@ -514,9 +292,14 @@ const VALID_EDGES = new Set<ClipEdge>(['top', 'bottom', 'left', 'right']);
 
 /** The worker's notes, read as data: a drawing wrote them, so every field is checked. */
 export function readWords(said: unknown): ReadWordsResult {
-  let o: { words?: unknown; found?: unknown; holds?: unknown; diffs?: unknown; visual?: unknown } = {};
+  let o: { words?: unknown; found?: unknown; diffs?: unknown; visual?: unknown } = {};
   try { o = JSON.parse(String(said)) as typeof o; } catch { /* nothing was noted */ }
   const rows = (v: unknown, cap = 400) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').slice(0, cap) : []);
+  const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+  const visual: Look[] = rows(o?.visual, 600).filter((x) => typeof x.t === 'number' && Number.isFinite(x.t)).map((x) => ({
+    t: num(x.t), changed: typeof x.changed === 'number' && Number.isFinite(x.changed) ? share(x.changed) : null, subject: share(x.subject), spread: share(x.spread), shapes: num(x.shapes),
+    cut: Array.isArray(x.cut) ? x.cut.filter((e): e is ClipEdge => VALID_EDGES.has(e as ClipEdge)) : [], texts: num(x.texts), readings: num(x.readings), textArea: share(x.textArea),
+  }));
   return {
     words: rows(o?.words).filter((w) => typeof w.s === 'string').map((w) => {
       const b = Array.isArray(w.box) ? w.box : [];
@@ -529,119 +312,85 @@ export function readWords(said: unknown): ReadWordsResult {
         ...(typeof f.b === 'string' ? { b: f.b.slice(0, 120) } : {}),
         from: num(f.from), to: num(f.to), times: num(f.times), much: num(f.much),
         ...(f.kind === 'past' ? { words: num(f.words), box: num(f.box) } : {}),
-        ...(f.kind === 'faint' ? { size: num(f.size), minCR: num(f.minCR) } : {}),
+        ...(f.kind === 'faint' ? { size: num(f.size), minCR: num(f.minCR), clear: num(f.clear) } : {}),
       })),
-    holds: rows(o?.holds, 10)
-      .filter((h) => typeof h.from === 'number' && Number.isFinite(h.from) && typeof h.to === 'number' && Number.isFinite(h.to) && typeof h.seconds === 'number' && Number.isFinite(h.seconds) && h.seconds > 0)
-      .map((h) => ({ from: num(h.from), to: num(h.to), seconds: num(h.seconds) })),
+    holds: stillStretches(visual),
     diffs: rows(o?.diffs, 1500)
       .filter((x) => typeof x.t === 'number' && Number.isFinite(x.t) && typeof x.d === 'number' && Number.isFinite(x.d))
       .map((x) => ({ t: num(x.t), d: num(x.d) })),
-    visual: rows(o?.visual, 400)
-      .filter((x) => typeof x.t === 'number' && Number.isFinite(x.t))
-      .map((x) => ({
-        t: num(x.t),
-        d: num(x.d),
-        fgShare: typeof x.fgShare === 'number' && Number.isFinite(x.fgShare) ? x.fgShare : 0,
-        bboxArea: typeof x.bboxArea === 'number' && Number.isFinite(x.bboxArea) ? x.bboxArea : 0,
-        clippedEdges: Array.isArray(x.clippedEdges) ? x.clippedEdges.filter((e): e is ClipEdge => VALID_EDGES.has(e as ClipEdge)) : [],
-        fgBlobs: typeof x.fgBlobs === 'number' && Number.isFinite(x.fgBlobs) ? x.fgBlobs : 0,
-        textCount: typeof x.textCount === 'number' && Number.isFinite(x.textCount) ? x.textCount : 0,
-        textArea: typeof x.textArea === 'number' && Number.isFinite(x.textArea) ? x.textArea : 0,
-      })),
+    visual,
   };
 }
 
-/**
- * Evaluate the five automated visual checks: faint text, localized subject clipping,
- * small subject, cluttered frames, and quiet final third.
- */
+/** Words, or things to read, on screen together: more than this and nobody knows where to look. */
+const MOST_READINGS = 7;
+const MOST_TEXTS = 24;
+/** Separate shapes on screen together. */
+const MOST_SHAPES = 40;
+
+/** What a viewer would notice first: faint words, a subject the frame cuts or that is tiny, too much at once, an ending in which nothing moves. */
 export function visualFaults(notes: ReadWordsResult, made: Made & { still: boolean }): VisualFault[] {
   const out: VisualFault[] = [];
-  const dur = made.duration ?? 0;
-  const minPersist = made.still ? 1 : 3;
+  const dur = made.duration ?? 0, still = made.still, when = (t: number) => (still ? {} : { at: t });
+  const lasting = still ? 1 : 3;
 
-  const faint = notes.found
-    .filter((f) => f.kind === 'faint' && f.times >= minPersist)
-    .sort((a, b) => a.much - b.much)[0];
+  const faint = notes.found.filter((f) => f.kind === 'faint' && f.times >= lasting && f.times > (f.clear ?? 0)).sort((a, b) => a.much - b.much)[0];
   if (faint) {
-    const threshold = faint.minCR ?? ((faint.size ?? 0) >= 28 ? 3.0 : 4.2);
+    const need = faint.minCR ?? ((faint.size ?? 0) >= 28 ? 3 : 4.2);
     out.push({
       kind: 'faint_text',
-      message: `${said(faint.a)} has low contrast (${faint.much.toFixed(1)}:1, target >= ${threshold.toFixed(1)}:1)${made.still ? '' : ` around ${secs(faint.from)}`}. Increase lightness separation or add a backing scrim/outline.`,
-      ...(made.still ? {} : { at: faint.from }),
+      message: `${said(faint.a)} has low contrast (${faint.much.toFixed(1)}:1, target >= ${need.toFixed(1)}:1)${still ? '' : ` around ${secs(faint.from)}`}. Increase lightness separation or add a backing scrim/outline.`,
+      ...when(faint.from),
     });
   }
 
-  const bodyVis = made.still ? notes.visual : notes.visual.filter((v) => v.t >= dur * 0.15 && v.t <= dur * 0.90 && v.d < 8);
-  const clipCounts = new Map<ClipEdge, { count: number; firstT: number }>();
-  for (const v of bodyVis) {
-    for (const edge of v.clippedEdges) {
-      const prev = clipCounts.get(edge);
-      if (prev) prev.count++;
-      else clipCounts.set(edge, { count: 1, firstT: v.t });
-    }
-  }
-  const clipNeed = made.still ? 1 : 5;
-  const worstClip = [...clipCounts.entries()].filter(([, c]) => c.count >= clipNeed).sort((a, b) => b[1].count - a[1].count)[0];
-  if (worstClip) {
+  // The way in and the way out are not judged: a subject may come from outside the frame and leave it.
+  const middle = still ? notes.visual : notes.visual.filter((v) => v.t >= dur * 0.2 && v.t <= dur * 0.9);
+  const most = (test: (v: Look) => boolean, part = 0.5): Look[] | null => {
+    const hits = middle.filter(test);
+    return hits.length >= (still ? 1 : 4) && hits.length >= part * middle.length ? hits : null;
+  };
+
+  const edge = (['top', 'bottom', 'left', 'right'] as const).map((e) => ({ e, hits: most((v) => v.cut.includes(e), 0.7) })).filter((x) => x.hits).sort((a, b) => b.hits!.length - a.hits!.length)[0];
+  if (edge) {
     out.push({
       kind: 'subject_clipped',
-      message: `Main subject appears cut off at the ${worstClip[0]} edge${made.still ? '' : ` (${worstClip[1].count} settled frames from ${secs(worstClip[1].firstT)})`}. Pull framing back or shrink subject so its full outline stays inside the safe area.`,
-      ...(made.still ? {} : { at: worstClip[1].firstT }),
+      message: `Main subject appears cut off at the ${edge.e} edge${still ? '' : ` for most of the film (from ${secs(edge.hits![0]!.t)})`}. If that is not meant as a close-up, pull framing back or shrink the subject so its full outline stays inside the safe area.`,
+      ...when(edge.hits![0]!.t),
     });
   }
 
-  const midVis = made.still ? notes.visual : notes.visual.filter((v) => v.t >= dur * 0.20 && v.t <= dur * 0.85);
-  if (midVis.length >= (made.still ? 1 : 5)) {
-    const medFg = medianOf(midVis.map((v) => v.fgShare));
-    const p85Bbox = percentileOf(midVis.map((v) => v.bboxArea), 0.85);
-    const p85Fg = percentileOf(midVis.map((v) => v.fgShare), 0.85);
-    if (medFg >= 0.004 && p85Bbox < 0.08 && p85Fg < 0.035) {
+  // A title card has no subject; its words are the picture.
+  if (middle.length >= (still ? 1 : 4) && quantile(middle.map((v) => v.textArea), 0.5) < 0.05) {
+    const spread = quantile(middle.map((v) => v.spread), 0.85), subject = quantile(middle.map((v) => v.subject), 0.85);
+    if (quantile(middle.map((v) => v.subject), 0.5) >= 0.0008 && spread < 0.08 && subject < 0.035) {
       out.push({
         kind: 'subject_small',
-        message: `Main subject looks very small (85th-percentile footprint ${(p85Bbox * 100).toFixed(1)}% of frame, foreground ${(p85Fg * 100).toFixed(1)}%). Scale up the hero subject to fill more of the safe area.`,
+        message: `Main subject looks very small (it and everything beside it span ${(spread * 100).toFixed(1)}% of the frame). Scale up the hero subject to fill more of the safe area.`,
       });
     }
   }
 
-  const clutteredSamples = notes.visual.filter((v) => v.textCount >= 7 || (v.textCount >= 5 && v.textArea > 0.30) || (v.fgBlobs >= 7 && v.textCount >= 4));
-  if (clutteredSamples.length >= (made.still ? 1 : 5)) {
-    const first = clutteredSamples[0]!;
+  // A page is read at leisure; a film is not.
+  const crowded = still ? null : most((v) => v.readings > MOST_READINGS || v.texts > MOST_TEXTS || v.shapes > MOST_SHAPES);
+  if (crowded) {
+    const v = crowded[0]!;
     out.push({
       kind: 'cluttered',
-      message: `Frame appears crowded (${first.textCount} text items, ${first.fgBlobs} separate shapes${made.still ? '' : ` around ${secs(first.t)}`}). Focus on one clear focal point and sequence secondary labels across separate beats.`,
-      ...(made.still ? {} : { at: first.t }),
+      message: `Frame appears crowded (${v.readings} separate things to read, ${v.shapes} separate shapes around ${secs(v.t)}). Focus on one clear focal point and sequence secondary labels across separate beats.`,
+      at: v.t,
     });
   }
 
-  if (!made.still && dur >= 5 && notes.diffs.length >= 6) {
-    const split = dur * 0.667;
-    const first = notes.diffs.filter((x) => x.t < split);
-    const last = notes.diffs.filter((x) => x.t >= split);
-    if (first.length >= 3 && last.length >= 3) {
-      const meanFirst = first.reduce((a, x) => a + x.d, 0) / first.length;
-      const meanLast = last.reduce((a, x) => a + x.d, 0) / last.length;
-      const staticLast = last.filter((x) => x.d < 1.2).length / last.length;
-      let longest = 0, runStart: number | null = null;
-      for (const x of last) {
-        if (x.d < 1.2) {
-          if (runStart === null) runStart = x.t;
-          longest = Math.max(longest, x.t - runStart);
-        } else {
-          runStart = null;
-        }
-      }
-      if (meanFirst >= 1.5 && (staticLast >= 0.80 || (meanLast < 0.65 && longest >= Math.max(2.0, dur * 0.25)))) {
-        out.push({
-          kind: 'quiet_final_third',
-          message: `The final third is nearly static (${Math.round(staticLast * 100)}% still frames, avg motion ${meanLast.toFixed(2)} vs ${meanFirst.toFixed(2)} earlier). Keep a subtle camera push, living light, or resolving beat through the end.`,
-          at: Math.round(split * 10) / 10,
-        });
-      }
-    }
+  // A finished chart may stand for a moment to be read. A third of the film is too long.
+  const end = still || dur < 5 ? undefined : notes.holds.find((h) => h.to >= dur - 0.45 && h.seconds >= Math.max(2.5, dur / 3));
+  if (end && notes.visual.some((v) => (v.changed ?? 0) >= STILL_SHARE)) {
+    out.push({
+      kind: 'quiet_final_third',
+      message: `Nothing moves for the last ${secs(end.seconds)}, a third of the film or more. Keep a subtle camera push, living light, or resolving beat through the end.`,
+      at: end.from,
+    });
   }
-
   return out;
 }
 
@@ -661,7 +410,8 @@ const secs = (t: number) => `${Math.round(t * 10) / 10} s`;
 
 /** What is wrong with the words, each in one sentence with its time. At most five, the longest-lasting first, then type too small to read. */
 export function wordFaults(notes: { words: Written[]; found: Found[] }, made: Made & { still: boolean }): string[] {
-  const lasts = (f: Found) => made.still || f.times >= 3;
+  // Faint words are named by visualFaults.
+  const lasts = (f: Found) => f.kind !== 'faint' && (made.still || f.times >= 3);
   const when = (f: Found) => (made.still ? '' : ` at ${secs(f.from)}`);
   const px = Math.round, line = (f: Found) => (f.kind === 'off' ? `${said(f.a)} runs ${px(f.much)} px off the frame${when(f)}.`
     : f.kind === 'past' ? `${said(f.a)} sticks ${px(f.much)} px out of its box${when(f)}: the words are ${px(f.words ?? 0)} px wide, the box ${px(f.box ?? 0)}.`
