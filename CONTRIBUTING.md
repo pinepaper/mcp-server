@@ -99,15 +99,18 @@ fix: resolve item deletion failing on template items
 docs: update README with bun instructions
 ```
 
-### How large a version step to take
+### What a release keeps
 
-`bun run check:stable` compares your work with a recorded published version (`scripts/stable/stable.json`): tools, arguments, answers, settings, helpers, instructions, and what 61 fixed drawings paint. It needs no browser.
+`bun run check:stable` compares your work with the published stable version (`scripts/stable/stable.json`), and a publish stops when it fails. It needs no browser.
 
-| What changed | Version step |
+| What changed | What happens |
 |---|---|
-| Something that worked may not work, such as a tool or an argument that is gone or narrower | Major |
-| A kept drawing comes out differently, the assistant is told something else, or something is new | Minor |
-| None of these | Patch |
+| Something that worked may not work, such as a tool or an argument that is gone or narrower | Fails, except in a new major version |
+| One of 61 fixed drawings is painted differently | Fails, except in a new major version |
+| **Guidance:** the words of the instructions, tools, arguments, helpers, prompts or guides | Fails, until films made with the new words have beaten the stable version's |
+| Something new that nothing old depends on, named in a list where the old ones are | Passes, and is listed |
+
+A comparison of films is given with `--guidance-result <file>`, and the file stays outside this repository. The check can't see the notes in the reply after a film, 3D, or PinePaper Studio itself, so look at those by hand.
 
 A new drawing helper needs a drawing in `scripts/stable/drawings/`. The recording is made from a published version: `bun scripts/stable/compare.ts --record scripts/stable/stable.json <checkout of that version>`. Never record again to make the check pass.
 
