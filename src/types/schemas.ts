@@ -182,7 +182,10 @@ export const EASING_DESCRIPTIONS: Record<(typeof KEYFRAME_EASINGS)[number], stri
   easeInOutCirc: 'Circular slow start and end',
 };
 
-export const EasingSchema = z.enum(KEYFRAME_EASINGS).describe('Easing function for animation');
+export const EASING_ERROR = `is not an easing. Use one of: ${KEYFRAME_EASINGS.join(', ')}.`;
+export const EasingSchema = z.enum(KEYFRAME_EASINGS, {
+  error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} ${EASING_ERROR}`,
+}).describe('Easing function for animation');
 
 /**
  * A keyframe's easing: a name from the table, or a custom cubic Bézier
@@ -2451,7 +2454,9 @@ export const MaskTypeSchema = z.enum([
 
 export type MaskType = z.infer<typeof MaskTypeSchema>;
 
-export const MaskEasingSchema = z.enum(KEYFRAME_EASINGS).describe('Mask animation easing function');
+export const MaskEasingSchema = z.enum(KEYFRAME_EASINGS, {
+  error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} ${EASING_ERROR}`,
+}).describe('Mask animation easing function');
 
 export type MaskEasing = z.infer<typeof MaskEasingSchema>;
 
@@ -3338,10 +3343,22 @@ export const AgentExportInputSchema = z.object({
       });
     }
     if (val.scale !== undefined && !['mp4', 'webm', 'gif', 'apng', 'auto'].includes(String(val.format))) {
+      const fmt = String(val.format);
+      const guidance = fmt === 'svg'
+        ? 'SVG is resolution-independent vector markup; use pinepaper_set_canvas_size to change its viewBox (platform does not resize SVG).'
+        : fmt === 'pdf'
+          ? 'For PDF, set pdf.dpi or use pinepaper_set_canvas_size instead (platform does not resize PDF).'
+          : fmt === 'wav'
+            ? 'WAV is audio-only and has no pixel dimensions.'
+            : fmt === 'html5-ad' || fmt === 'playable'
+              ? 'Ad bundles export at the canvas size; use pinepaper_set_canvas_size instead.'
+              : fmt === 'srt' || fmt === 'vtt' || fmt === 'scc'
+                ? 'Caption exports are text-only and have no pixel dimensions.'
+                : 'For a static raster export, set the platform or use pinepaper_set_canvas_size instead.';
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['scale'],
-        message: `scale applies to video formats (mp4/webm/gif), not "${val.format}" — it sets the render resolution the encoder derives its bitrate from. For a static export, set the platform or the canvas size instead.`,
+        message: `scale applies to video formats (mp4/webm/gif/apng), not "${val.format}" — it sets the render resolution the encoder derives its bitrate from. ${guidance}`,
       });
     }
     if (val.format !== 'wav' && val.sampleRate !== undefined) {
@@ -5634,6 +5651,15 @@ export const DrawInputSchema = z.object({
       volume: z.number().min(0).max(1).optional(),
       start: z.number().min(0).optional(),
       loop: z.boolean().optional(),
+    }),
+  ]).optional(),
+  /** Optional shutter motion blur for fast moves in video outputs. */
+  motionBlur: z.union([
+    z.boolean(),
+    z.number().min(0).max(1),
+    z.object({
+      shutter: z.number().min(0).max(1).optional(),
+      subframes: z.number().int().min(1).max(16).optional(),
     }),
   ]).optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })

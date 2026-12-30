@@ -15,6 +15,7 @@ import { partsSource, partsUsed } from './parts/index.js';
 import { RECORD_SOURCE } from './editable.js';
 import { MOVED_SOURCE } from './moved.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
+import type { ReviewPlan } from './review.js';
 import { jsLiteral } from '../utils/js-literal.js';
 
 /** The hook the drawing is shown through, and the key its film lives under in the page. */
@@ -60,7 +61,7 @@ ${WORDS_SOURCE}${MOVED_SOURCE}${RECORD_SOURCE}// Every font a drawing sets is no
 const fontOf = Object.getOwnPropertyDescriptor(OffscreenCanvasRenderingContext2D.prototype, 'font');
 const hearFonts = (c) => Object.defineProperty(c, 'font', { get() { return fontOf.get.call(c); }, set(v) { fontOf.set.call(c, v); const f = /px(?:\/\S+)?\s+["']?([^"',]+)/.exec(String(v)); if (f) asked.add(f[1].trim()); } });
 async function load(m) {
-  frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps };
+  frame = { width: m.width, height: m.height, duration: m.duration, fps: m.fps, motionBlur: m.motionBlur || null };
   words.still = m.still === true;
   source = m.source;
   for (const f of m.fonts) { try { const face = new FontFace(f.family, f.bytes, { weight: String(f.weight), style: f.style || 'normal' }); await face.load(); self.fonts.add(face); } catch (e) { /* named below, when it is asked for and absent */ } }
@@ -83,7 +84,41 @@ function paintAt(m) {
   draw(cx, m.t, { ...frame });
   return note;
 }
+let blurCanvas = null, blurCx = null;
 function one(m) {
+  const mb = frame.motionBlur;
+  if (mb && mb.shutter > 0 && mb.subframes > 1 && !words.still && !m.review) {
+    const N = RealMath.max(2, RealMath.min(16, RealMath.round(mb.subframes)));
+    const win = mb.shutter / frame.fps, mid = RealMath.floor(N / 2);
+    const seedState = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
+    if (!blurCanvas || blurCanvas.width !== canvas.width || blurCanvas.height !== canvas.height) {
+      blurCanvas = new OffscreenCanvas(canvas.width, canvas.height);
+      blurCx = blurCanvas.getContext('2d');
+    }
+    blurCx.setTransform(1, 0, 0, 1, 0, 0);
+    blurCx.globalCompositeOperation = 'source-over';
+    blurCx.globalAlpha = 1;
+    blurCx.clearRect(0, 0, blurCanvas.width, blurCanvas.height);
+    let noteBitmap = null, didNote = false;
+    for (let k = 0; k < N; k++) {
+      const subT = clamp(m.t + ((k + 0.5) / N - 0.5) * win, 0, frame.duration);
+      state = seedState;
+      cx.reset(); partsStart(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
+      const slot = RealMath.floor(m.t * ${NOTES_A_SECOND} + 1e-6);
+      const note = m.film === true && k === mid && !words.seenAt.has(slot);
+      if (note) { words.seenAt.add(slot); words.on = []; didNote = true; }
+      draw(cx, subT, { ...frame });
+      blurCx.globalAlpha = 1 / (k + 1);
+      blurCx.drawImage(canvas, 0, 0);
+      if (note) noteBitmap = canvas.transferToImageBitmap();
+    }
+    blurCx.globalAlpha = 1;
+    if (didNote && noteBitmap) {
+      try { noteFrame(m.t, noteBitmap); } catch (e) { words.on = null; }
+      noteBitmap.close();
+    }
+    return blurCanvas.transferToImageBitmap();
+  }
   const note = paintAt(m);
   const bitmap = canvas.transferToImageBitmap();
   if (note) { try { noteFrame(m.t, bitmap); } catch (e) { words.on = null; } }
@@ -120,7 +155,7 @@ export const drawingFirstLine = (script: string): number => Number(/^const FIRST
 /** The frame's page: a policy that allows no request, and one line that starts the worker and hands it its port. */
 export const FRAME_PAGE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"><script>onmessage=function(e){if(e.source!==parent)return;onmessage=null;var w=new Worker(URL.createObjectURL(new Blob([e.data],{type:'text/javascript'})));w.onerror=function(x){parent.postMessage({ppDraw:x.message||'worker error',line:x.lineno||0},'*')};w.postMessage(e.ports[0],[e.ports[0]])}</script>`;
 
-export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean; /** Listen to what is painted, for editable.ts. */ record?: boolean }
+export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean; /** Listen to what is painted, for editable.ts. */ record?: boolean; motionBlur?: { shutter: number; subframes: number } }
 
 /** The least length of an SVG picture's long side once it is pixels. */
 const SVG_LONG_SIDE = 2048;
@@ -263,6 +298,70 @@ export const DRAWING_LOOK_CODE = `(function() {
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
   return { success: true, jpeg: c.toDataURL('image/jpeg', .8).split(',')[1] };
 })();`;
+
+/** Page code: render multi-scale review frames (full-size key frames, 5-frame transition strips, phone-size preview). */
+export function buildDrawingReviewCode(plan: ReviewPlan): string {
+  return `(async function() {
+  const d = window.__ppDrawing;
+  const plan = ${jsLiteral(plan)};
+  if (!d || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
+  const images = [];
+  const grab = async (t) => {
+    const r = await d.ask({ do: 'frame', t, film: false, review: true }, ${FRAME_LIMIT_MS});
+    return r && r.ok && r.bitmap ? r.bitmap : null;
+  };
+  const renderScaled = (b, maxLong, quality) => {
+    const k = Math.min(1, maxLong / Math.max(b.width, b.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+    return { jpeg: c.toDataURL('image/jpeg', quality).split(',')[1], width: c.width, height: c.height };
+  };
+  for (const kf of plan.keyFrames) {
+    const b = await grab(kf.time);
+    if (!b) continue;
+    try {
+      const img = renderScaled(b, 960, 0.82);
+      images.push({ label: 'frame_' + kf.label + '_' + kf.time + 's', kind: 'keyframe', time: kf.time, ...img });
+    } finally { b.close(); }
+  }
+  for (const strip of plan.strips) {
+    const tileW = 240, tiles = [];
+    for (const t of strip.times) {
+      const b = await grab(t);
+      if (b) tiles.push({ b, t });
+    }
+    if (!tiles.length) continue;
+    const aspect = tiles[0].b.height / Math.max(1, tiles[0].b.width);
+    const tileH = Math.max(1, Math.round(tileW * aspect));
+    const c = document.createElement('canvas');
+    c.width = tileW * tiles.length; c.height = tileH;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+    tiles.forEach((entry, i) => {
+      try {
+        x.drawImage(entry.b, i * tileW, 0, tileW, tileH);
+        x.fillStyle = 'rgba(0,0,0,0.65)'; x.fillRect(i * tileW + 4, 4, 62, 18);
+        x.fillStyle = '#fff'; x.font = '11px monospace'; x.fillText(entry.t.toFixed(2) + 's', i * tileW + 8, 17);
+      } finally { entry.b.close(); }
+    });
+    images.push({ label: 'strip_cut_' + strip.cut + 's', kind: 'strip', time: strip.cut, jpeg: c.toDataURL('image/jpeg', 0.80).split(',')[1], width: c.width, height: c.height });
+  }
+  const pb = await grab(plan.phoneTime);
+  if (pb) {
+    try {
+      const k = Math.min(1, 320 / Math.max(1, pb.width));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(pb.width * k)); c.height = Math.max(1, Math.round(pb.height * k));
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+      x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(pb, 0, 0, c.width, c.height);
+      images.push({ label: 'phone_' + plan.phoneTime + 's', kind: 'phone', time: plan.phoneTime, jpeg: c.toDataURL('image/jpeg', 0.82).split(',')[1], width: c.width, height: c.height });
+    } finally { pb.close(); }
+  }
+  return { success: true, images };
+})();`.trim();
+}
 
 /** Page code that takes the drawing and everything it put in the page away again. */
 export const DRAWING_DONE_CODE = `(function() {

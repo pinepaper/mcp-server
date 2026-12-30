@@ -10,6 +10,7 @@
  * names. `chance(seed)` gives random numbers of its own: a maze made in every frame is the same maze.
  */
 import { codeAlone } from '../source.js';
+import { DRAW_GUIDES, findGuides, formatGuide } from '../guides.js';
 import { PEN_LETTERS } from './letters.js';
 import { STUDIO_MAZE, STUDIO_WORD_SEARCH } from './studio.js';
 import { jsLiteral } from '../../utils/js-literal.js';
@@ -392,18 +393,33 @@ return (pts, base, o = {}) => {
 };`,
   },
   {
-    name: 'filmFinish', takes: 't:n', makes: 'adds a subtle radial depth vignette and fast cached monochrome film grain over a frame', words: 'vignette grain finish polish cinematic grade depth texture crisp',
+    name: 'filmFinish', takes: 't:n', makes: 'adds a subtle radial depth vignette and non-repeating monochrome film grain over a frame', words: 'vignette grain finish polish cinematic grade depth texture crisp',
     call: 'filmFinish(t,{vignette:.22, grain:.03, tint:"#000000", seed:1})',
     example: '/* at the end of draw() */ filmFinish(t,{vignette:.24,grain:.035})',
-    source: `let tile = null, tileSeed = null;
-const ensureTile = (seed) => {
+    source: `let grainC = null, grainG = null, grainImg = null, grainU32 = null, grainKey = '';
+const ensureGrain = (w, h, grainFrame, seed) => {
   if (typeof OffscreenCanvas !== 'function') return null;
-  if (tile && tileSeed === seed) return tile;
-  const s = 64, c = new OffscreenCanvas(s, s), g = c.getContext('2d');
-  if (!g) return null;
-  const img = g.createImageData(s, s), d = img.data, r = chance(seed);
-  for (let i = 0; i < d.length; i += 4) { const v = Math.round(r() * 255); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-  g.putImageData(img, 0, 0); tile = c; tileSeed = seed; return tile;
+  const maxSide = 1920, k = Math.min(1, maxSide / Math.max(w, h, 1));
+  const gw = Math.max(1, Math.round(w * k)), gh = Math.max(1, Math.round(h * k));
+  const key = gw + 'x' + gh + ':' + grainFrame + ':' + seed;
+  if (grainC && grainKey === key) return grainC;
+  if (!grainC || grainC.width !== gw || grainC.height !== gh) {
+    grainC = new OffscreenCanvas(gw, gh);
+    grainG = grainC.getContext('2d');
+    if (!grainG) { grainC = null; return null; }
+    grainImg = grainG.createImageData(gw, gh);
+    grainU32 = new Uint32Array(grainImg.data.buffer);
+  }
+  let s = (Math.imul(Math.round(seed) + 1, 0x9e3779b1) ^ Math.imul(grainFrame + 1, 0x85ebca6b)) | 0;
+  if (s === 0) s = 0x6d2b79f5;
+  for (let i = 0, n = grainU32.length; i < n; i++) {
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
+    const v = s >>> 24;
+    grainU32[i] = 0xff000000 | (v << 16) | (v << 8) | v;
+  }
+  grainG.putImageData(grainImg, 0, 0);
+  grainKey = key;
+  return grainC;
 };
 const hexRgb = (h) => { const m = /^#([0-9a-f]{6})$/i.exec(String(h || '')); if (!m) return '0,0,0'; const n = parseInt(m[1], 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); };
 return (t, o = {}) => {
@@ -417,18 +433,116 @@ return (t, o = {}) => {
     cx.fillStyle = g; cx.fillRect(0, 0, W, H);
   }
   if (gr > 0) {
-    const c = ensureTile(o.seed === undefined ? 1 : o.seed);
-    if (c && typeof cx.createPattern === 'function') {
-      const p = cx.createPattern(c, 'repeat');
-      if (p) {
-        const f = Math.round(t * 24), ox = (f * 37) % 64, oy = (f * 53) % 64;
-        cx.globalAlpha *= gr;
-        cx.translate(-ox, -oy);
-        cx.fillStyle = p;
-        cx.fillRect(ox, oy, W, H);
-      }
+    const gf = Math.floor(t * 24), c = ensureGrain(W, H, gf, o.seed === undefined ? 1 : Number(o.seed) || 0);
+    if (c) {
+      cx.globalAlpha *= gr;
+      cx.drawImage(c, 0, 0, W, H);
     }
   }
+  cx.restore();
+};`,
+  },
+  {
+    name: 'surface', takes: 'pts:p base:t', makes: 'paints a studio-lit glossy, glass, metallic, ceramic or matte 3D form with directional lighting, softbox reflection, Fresnel rim, and optional ground shadow', words: 'surface material glossy gloss glaze glass metal chrome ceramic matte shiny 3d specular reflection rim lighting product lantern bottle',
+    call: 'surface(pts,base,{material:"gloss"|"glass"|"metal"|"ceramic"|"matte", light:-2.2 rad, shine:.75, rim:.6, soft:true, edge, edgeW:2, ground:y for contact shadow})',
+    example: 'surface(bottlePts,"#d946ef",{material:"gloss",light:-2.1,shine:.85,ground:620}); /* in GLSL shaders use Fresnel + studio softbox + ACES filmic tone map */',
+    source: `const toRgb = (h) => { const s = String(h || '').trim(), m6 = /^#([0-9a-f]{6})$/i.exec(s), m3 = /^#([0-9a-f]{3})$/i.exec(s); if (m6) { const n = parseInt(m6[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } if (m3) { const c = m3[1]; return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)]; } return null; };
+const mixRgb = (a, b, u) => [0, 1, 2].map((i) => Math.round(clamp(lerp(a[i], b[i], u), 0, 255)));
+const css = (rgb, a = 1) => (a >= 1 ? 'rgb(' + rgb.join(',') + ')' : 'rgba(' + rgb.join(',') + ',' + a + ')');
+return (pts, base, o = {}) => {
+  const mat = o.material || 'gloss', soft = o.soft !== false;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = Math.hypot(w, h) / 2;
+  const ang = o.light === undefined ? -2.2 : o.light, dx = Math.cos(ang), dy = Math.sin(ang);
+  const shine = clamp(o.shine === undefined ? .75 : o.shine, 0, 1), rim = clamp(o.rim === undefined ? .6 : o.rim, 0, 1);
+  const rgb = toRgb(base) || [140, 155, 175];
+  const coolDark = mixRgb(mixRgb(rgb, [16, 26, 48], .62), [0, 0, 0], .18);
+  const lit = mixRgb(rgb, [255, 252, 244], mat === 'metal' ? .55 : .32);
+  const bounce = mixRgb(rgb, [170, 210, 255], .35);
+  cx.save();
+  if (o.ground !== undefined || o.castShadow) {
+    const gy = typeof o.ground === 'number' ? o.ground : y1 + h * .04;
+    const sh = cx.createRadialGradient(mx - dx * w * .08, gy, 0, mx - dx * w * .08, gy, w * .56);
+    sh.addColorStop(0, 'rgba(6,10,22,.36)');
+    sh.addColorStop(.55, 'rgba(6,10,22,.14)');
+    sh.addColorStop(1, 'rgba(6,10,22,0)');
+    cx.save();
+    cx.translate(mx - dx * w * .08, gy);
+    cx.scale(1, .26);
+    cx.beginPath(); cx.arc(0, 0, w * .56, 0, TAU);
+    cx.fillStyle = sh; cx.fill();
+    cx.restore();
+  }
+  trace(pts, true, soft);
+  if (mat === 'metal') {
+    cx.fillStyle = grad(mx + dx * r, my + dy * r, mx - dx * r, my - dy * r,
+      [0, css(lit)], [.22, css(mixRgb(rgb, [255, 255, 255], .72))], [.46, css(mixRgb(rgb, coolDark, .45))],
+      [.68, css(coolDark)], [.84, css(mixRgb(rgb, bounce, .65))], [1, css(mixRgb(coolDark, [10, 14, 24], .35))]);
+    cx.fill();
+  } else if (mat === 'glass') {
+    cx.fillStyle = grad(x0, y0, x1, y1,
+      [0, css(mixRgb(rgb, [255, 255, 255], .35), .24)], [.55, css(rgb, .16)], [.82, css(mixRgb(rgb, coolDark, .4), .34)], [1, css(coolDark, .52)]);
+    cx.fill();
+  } else {
+    cx.fillStyle = grad(mx + dx * r, my + dy * r, mx - dx * r, my - dy * r,
+      [0, css(lit)], [.45, css(rgb)], [.82, css(coolDark)], [1, css(mixRgb(coolDark, bounce, .28))]);
+    cx.fill();
+  }
+  cx.save();
+  trace(pts, true, soft); cx.clip();
+  if (mat === 'gloss' || mat === 'ceramic') {
+    const sx = mx + dx * w * .22, sy = my + dy * h * .22;
+    const sb = cx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(w, h) * .42);
+    sb.addColorStop(0, 'rgba(255,255,255,' + (.68 * shine) + ')');
+    sb.addColorStop(.32, 'rgba(255,255,255,' + (.26 * shine) + ')');
+    sb.addColorStop(1, 'rgba(255,255,255,0)');
+    cx.fillStyle = sb; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    cx.save();
+    cx.translate(mx + dx * w * .24, my + dy * h * .22);
+    cx.rotate(Math.atan2(dy, dx) + Math.PI / 2);
+    cx.fillStyle = 'rgba(255,255,255,' + (.55 * shine) + ')';
+    cx.beginPath(); cx.ellipse(0, 0, Math.max(3, w * .14), Math.max(2, h * .055), 0, 0, TAU); cx.fill();
+    cx.restore();
+    if (mat === 'gloss') {
+      const bf = cx.createRadialGradient(mx - dx * w * .34, my - dy * h * .3, 0, mx - dx * w * .34, my - dy * h * .3, r * .72);
+      bf.addColorStop(0, css(bounce, .28 * shine));
+      bf.addColorStop(1, css(bounce, 0));
+      cx.fillStyle = bf; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    }
+  } else if (mat === 'glass') {
+    cx.fillStyle = grad(x0, y0, x1, y0, [0, 'rgba(255,255,255,' + (.6 * shine) + ')'], [.16, 'rgba(255,255,255,0)'], [.86, 'rgba(255,255,255,0)'], [1, 'rgba(210,235,255,' + (.42 * shine) + ')']);
+    cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    cx.save();
+    cx.translate(mx + dx * w * .22, my);
+    cx.rotate(-.08);
+    cx.fillStyle = 'rgba(255,255,255,' + (.46 * shine) + ')';
+    cx.beginPath(); cx.roundRect(-w * .05, -h * .4, w * .1, h * .72, w * .04); cx.fill();
+    cx.restore();
+    cx.fillStyle = grad(0, y1 - h * .18, 0, y1, [0, css(coolDark, 0)], [1, css(coolDark, .52)]);
+    cx.fillRect(x0 - 2, y1 - h * .2, w + 4, h * .22);
+  } else if (mat === 'metal') {
+    cx.save();
+    cx.translate(mx + dx * w * .16, my + dy * h * .16);
+    cx.rotate(ang + Math.PI / 2);
+    cx.fillStyle = 'rgba(255,255,255,' + (.4 * shine) + ')';
+    cx.fillRect(-w * .6, -Math.max(2, h * .04), w * 1.2, Math.max(4, h * .08));
+    cx.restore();
+  } else if (mat === 'matte') {
+    const ao = cx.createRadialGradient(mx, my, r * .45, mx, my, r * 1.05);
+    ao.addColorStop(0, 'rgba(0,0,0,0)');
+    ao.addColorStop(1, 'rgba(10,16,32,.22)');
+    cx.fillStyle = ao; cx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+  }
+  if (rim > 0) {
+    trace(pts, true, soft);
+    cx.strokeStyle = css(mixRgb(lit, [255, 255, 255], .6), (mat === 'matte' ? .28 : .72) * rim);
+    cx.lineWidth = Math.max(1.5, Math.min(8, r * (mat === 'glass' ? .07 : .045)));
+    cx.lineCap = cx.lineJoin = 'round';
+    cx.stroke();
+  }
+  cx.restore();
+  if (o.edge) { trace(pts, true, soft); stroke(o.edgeW || 2, o.edge); }
   cx.restore();
 };`,
   },
@@ -480,9 +594,22 @@ export function findParts(ask: string): Part[] {
   const score = (p: Part) => { const name = p.name.toLowerCase(), text = p.words.split(' '); return terms.reduce((n, t) => n + (name === t || (t.length > 3 && name.includes(t)) ? 3 : 0) + (text.some((w) => w === t || w.replace(/(ing|s)$/, '') === t) ? 1 : 0), 0); };
   return PARTS.map((p) => ({ p, n: score(p) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.p);
 }
-/** The lookup's reply: how to call each one that fits, or every name with what it makes. */
+/** The lookup's reply: how to call each matching helper and any relevant craft guide, or every name with what it makes. */
 export function partsText(ask: string): string {
   const found = findParts(ask).slice(0, 4), names = found.map((p) => p.name);
-  if (!found.length) return `Nothing fits ${JSON.stringify(ask.slice(0, 80))}: draw it yourself. There are: ${PARTS.map((p) => `${p.name} (${p.makes})`).join('; ')}. {find:"name"} shows how to call one.`;
-  return `${found.map((p) => `${p.name}: ${p.makes}.\n ${p.call}\n ${p.example}`).join('\n')}\nCall ${names.length > 1 ? 'them' : 'it'} in the drawing like line() or say(): already there, nothing to load. The look is yours to draw.`;
+  const guides = findGuides(ask).slice(0, 2);
+  const sections: string[] = [];
+  if (found.length) {
+    sections.push(`${found.map((p) => `${p.name}: ${p.makes}.\n ${p.call}\n ${p.example}`).join('\n')}\nCall ${names.length > 1 ? 'them' : 'it'} in the drawing like line() or say(): already there, nothing to load. The look is yours to draw.`);
+    if (names.includes('surface')) {
+      sections.push('GLSL studio lighting hint:\n- Fresnel: float f = mix(0.04, 1.0, pow(1.0 - max(dot(N, V), 0.0), 5.0));\n- Softbox: vec3 R = reflect(-V, N); float box = smoothstep(0.62, 0.96, dot(R, normalize(vec3(-0.5, 0.7, 0.5))));\n- Filmic tone map: c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);');
+    }
+  }
+  if (guides.length) {
+    sections.push(guides.map(formatGuide).join('\n\n'));
+  }
+  if (!sections.length) {
+    return `Nothing fits ${JSON.stringify(ask.slice(0, 80))}: draw it yourself. Helpers: ${PARTS.map((p) => `${p.name} (${p.makes})`).join('; ')}. Guides: ${DRAW_GUIDES.map((g) => g.name).join(', ')}. {find:"name"} shows how to call one.`;
+  }
+  return sections.join('\n\n');
 }

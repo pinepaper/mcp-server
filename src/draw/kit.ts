@@ -106,7 +106,7 @@ const SOFT_LONG_PIXELS = 1280 * 720;
 let gl3d;
 const three = () => {
   if (gl3d !== undefined) return gl3d;
-  const c = new OffscreenCanvas(1, 1), gl = c.getContext('webgl2', { premultipliedAlpha: false, antialias: false });
+  const c = new OffscreenCanvas(1, 1), gl = c.getContext('webgl2', { premultipliedAlpha: false, antialias: true });
   return gl3d = gl ? { c, gl } : null;
 };
 const shader = (src) => {
@@ -159,12 +159,17 @@ const shader = (src) => {
   return (t, uniforms = {}, x = 0, y = 0, w = frame.width, h = frame.height) => {
     if (gl.isContextLost()) throw new Error('the 3D context was lost: call again, with a lighter shader');
     const k0 = canvas.width / frame.width;
-    // Four samples a pixel where a graphics chip draws them for stills and short clips; one for long films (>360 frames); downscaled on software WebGL for long films above 720p.
+    // Supersample on GPU for smooth anti-aliased edges (including films longer than 12 s); downscale on software WebGL only for long films above 720p.
     const longFilm = !(typeof words === 'object' && words.still) && frame.duration * frame.fps > 360;
     const px = w * h * k0 * k0;
     let k = k0;
-    if (!graphics.soft && !longFilm && px * 4 <= SMOOTH_PIXELS) k = k0 * 2;
-    else if (graphics.soft && longFilm && px > SOFT_LONG_PIXELS) { k = k0 * Math.sqrt(SOFT_LONG_PIXELS / px); graphics.scaled = true; }
+    if (!graphics.soft) {
+      if (px * 4 <= SMOOTH_PIXELS) k = k0 * 2;
+      else if (px * 2.25 <= SMOOTH_PIXELS) k = k0 * 1.5;
+    } else if (longFilm && px > SOFT_LONG_PIXELS) {
+      k = k0 * Math.sqrt(SOFT_LONG_PIXELS / px);
+      graphics.scaled = true;
+    }
     const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
     if (g.c.width !== W || g.c.height !== H) { g.c.width = W; g.c.height = H; }
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p);

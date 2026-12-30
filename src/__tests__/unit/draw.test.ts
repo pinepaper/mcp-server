@@ -14,7 +14,7 @@ import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
-import { deviceNotes, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
+import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
 import { pacingFaults, readWords, visibleWords } from '../../draw/words.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
@@ -408,7 +408,7 @@ describe('pinepaper_draw', () => {
         const c = (s.options as unknown as { browserController: { executeCode: (code: string) => Promise<unknown> } }).browserController, was = c.executeCode;
         c.executeCode = async (code: string) => { sent.push(code); return code.includes('__ppDrawWaits = null') ? { success: true, result: { success: true, msPerFrame: 1 } } : was(code); };
         await handleToolCall('pinepaper_draw', { width: 640, height: 360, ...(output.endsWith('png') ? {} : { duration: 1 }), code: 'function draw() {}', output }, s.options);
-        expect(sent.some((code) => code.includes('"quantizer":21')), output).toBe(fixed);
+        expect(sent.some((code) => code.includes(`"quantizer":${DRAWN_MP4_QUALITY}`)), output).toBe(fixed);
       }
     });
     it('gives an empty page its size and colour back, also when the drawing fails', async () => {

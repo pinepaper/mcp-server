@@ -144,7 +144,7 @@ describe('a brand in a drawing', () => {
 
 describe('what a drawing says about its words', () => {
   it('is read as data: anything malformed is left out', () => {
-    for (const bad of [undefined, '', '{', '[]', 'null', '{"words":3,"found":[1,{"kind":"x"}]}']) expect(readWords(bad)).toEqual({ words: [], found: [], holds: [] });
+    for (const bad of [undefined, '', '{', '[]', 'null', '{"words":3,"found":[1,{"kind":"x"}]}']) expect(readWords(bad)).toEqual({ words: [], found: [], holds: [], diffs: [], visual: [] });
     expect(readWords(JSON.stringify({ words: [{ s: 'a', box: 'no', color: ['x', 1, 999] }] })).words[0]).toMatchObject({ text: 'a', box: [0, 0, 0, 0], color: '#0001ff' });
   });
   it('is named only when it lasts, and at most five times', () => {

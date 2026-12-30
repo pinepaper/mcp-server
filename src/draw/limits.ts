@@ -14,7 +14,7 @@ const SLOW_FILM_MS = 90_000;
  * The fixed quality of a drawn MP4 (H.264, 0 to 51, lower is better and larger). A target rate gave flat pages more than they
  * need and fast ones less; at this one files are about 40% smaller and their worst frame is closer to the drawing.
  */
-export const DRAWN_MP4_QUALITY = 21;
+export const DRAWN_MP4_QUALITY = 19;
 /** What the sealed worker found when a drawing asked for 3D. `soft`: it runs, on the processor rather than a graphics chip. `scaled`: downscaled for a long film on the processor. */
 export interface Graphics { asked: boolean; ok: boolean; soft: boolean; scaled?: boolean }
 
