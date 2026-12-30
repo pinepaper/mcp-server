@@ -12,6 +12,10 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
   - Confines downloaded assets under `.media/<type>/` in the export folder, writes provenance to `.media/ledger.json`, and generates `CREDITS.md` with creator attribution and release-verification notice.
 - **Audio muxing in `pinepaper_draw`:**
   - Added optional `audio` parameter (local path or `{ file, volume, start, loop }`) under the export folder to upload and mux a soundtrack on video exports (refused cleanly for stills/PDFs).
+- **Directing and motion blur in `pinepaper_draw`:**
+  - `draft: true` with a `.png` output shows the agent a sketch and saves nothing. The instructions ask for three different ideas on one sheet before a film is drawn, and the new `ideas` guide says what makes them different.
+  - The review has eight questions. The first two ask whether the first second hooks and whether the subject acts out what was asked; an opening frame is shown for them. A right warning is fixed or explained on the last look too.
+  - `motionBlur` takes as many copies of a frame as its movement needs, up to 32, so fast spokes melt together instead of showing as separate lines. A frame in which nothing moves takes two. The review shows the fastest moment with its blur.
 - **Agent skill & discovery:**
   - Added built-in `pinepaper-media-and-stock` skill and synced `skills/` and `skills-manifest.json`.
   - Registered `stock`, `b-roll`, `broll`, and `media` keywords in `pinepaper_set_toolkit { load }`.

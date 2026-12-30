@@ -22,6 +22,12 @@ import { jsLiteral } from '../utils/js-literal.js';
 export const DRAW_HOOK_ID = 'pinepaper_draw';
 /** How long one frame may take before the drawing is ended. */
 export const FRAME_LIMIT_MS = 5000;
+/** The most moments one blurred frame is made of. */
+export const MOST_BLUR_COPIES = 32;
+/** A difference of colour, 0 to 255, that shows between two averages, and the share of a picture that may still have it. */
+const BLUR_STEP_SEEN = 14, BLUR_SHARE_SEEN = .0003;
+/** A frame that took this long gets no further copies: twice as long again must stay under FRAME_LIMIT_MS. */
+const BLUR_PATIENCE_MS = 1500;
 /** How long one SVG picture may take to decode before failing. */
 export const SVG_LIMIT_MS = 5000;
 /** How long reading the drawing in and trying its thirteen moments may take together. */
@@ -84,40 +90,74 @@ function paintAt(m) {
   draw(cx, m.t, { ...frame });
   return note;
 }
-let blurCanvas = null, blurCx = null;
-function one(m) {
-  const mb = frame.motionBlur;
-  if (mb && mb.shutter > 0 && mb.subframes > 1 && !words.still && !m.review) {
-    const N = RealMath.max(2, RealMath.min(16, RealMath.round(mb.subframes)));
-    const win = mb.shutter / frame.fps, mid = RealMath.floor(N / 2);
-    const seedState = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
-    if (!blurCanvas || blurCanvas.width !== canvas.width || blurCanvas.height !== canvas.height) {
-      blurCanvas = new OffscreenCanvas(canvas.width, canvas.height);
-      blurCx = blurCanvas.getContext('2d');
-    }
-    blurCx.setTransform(1, 0, 0, 1, 0, 0);
-    blurCx.globalCompositeOperation = 'source-over';
-    blurCx.globalAlpha = 1;
-    blurCx.clearRect(0, 0, blurCanvas.width, blurCanvas.height);
-    for (let k = 0; k < N; k++) {
-      const subT = clamp(m.t + ((k + 0.5) / N - 0.5) * win, 0, frame.duration);
+// Motion blur: a frame is the average of the drawing at several moments while the shutter is open. How many it takes depends
+// on how far things move: the same few copies that melt a slow move together leave a fast one as separate ghosts. So copies
+// are added, each set halfway between the ones before, until adding them changes nothing that shows.
+const MOST_COPIES = ${MOST_BLUR_COPIES};
+const piles = [];
+const pileOf = (i) => {
+  const p = piles[i] || (piles[i] = {});
+  if (!p.c || p.c.width !== canvas.width || p.c.height !== canvas.height) { p.c = new OffscreenCanvas(canvas.width, canvas.height); p.x = p.c.getContext('2d'); }
+  p.x.setTransform(1, 0, 0, 1, 0, 0); p.x.globalCompositeOperation = 'source-over'; p.x.globalAlpha = 1; p.x.clearRect(0, 0, canvas.width, canvas.height);
+  return p;
+};
+// 0, 1/2, 1/4, 3/4, 1/8 ..: any first 2, 4, 8 .. of them are evenly apart.
+const copyAt = (k) => { let r = 0; for (let n = 1; n < MOST_COPIES; n *= 2) { r = r * 2 + (k & 1); k >>= 1; } return (r + .5) / MOST_COPIES; };
+// How much of two pictures differs enough to be seen; null when they are the same to the last pixel.
+const apart = (a, b) => {
+  const A = a.x.getImageData(0, 0, canvas.width, canvas.height).data, B = b.x.getImageData(0, 0, canvas.width, canvas.height).data;
+  const wa = new Uint32Array(A.buffer, A.byteOffset, A.length >> 2), wb = new Uint32Array(B.buffer, B.byteOffset, B.length >> 2);
+  let i = 0; while (i < wa.length && wa[i] === wb[i]) i++;
+  if (i === wa.length) return null;
+  let seen = 0, far = 0;
+  const w = canvas.width, h = canvas.height;
+  for (let y = 1; y < h; y += 3) for (let x = y % 3; x < w; x += 3) {
+    const p = (y * w + x) * 4; seen++;
+    if (RealMath.max(RealMath.abs(A[p] - B[p]), RealMath.abs(A[p + 1] - B[p + 1]), RealMath.abs(A[p + 2] - B[p + 2]), RealMath.abs(A[p + 3] - B[p + 3])) > ${BLUR_STEP_SEEN}) far++;
+  }
+  return seen ? far / seen : 0;
+};
+function blurred(m, mb) {
+  const most = RealMath.max(2, RealMath.min(MOST_COPIES, RealMath.round(mb.subframes))), fixed = most <= 8;
+  const win = mb.shutter / frame.fps, began = performance.now();
+  const seedState = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
+  // The words are noted on the copy nearest the frame's own moment, before a later copy is drawn.
+  const noted = fixed ? RealMath.floor(most / 2) : 1, slot = RealMath.floor(m.t * ${NOTES_A_SECOND} + 1e-6);
+  const add = (pile, from, n) => {
+    for (let i = 0; i < n; i++) {
+      const k = from + i, u = fixed ? (k + .5) / most : copyAt(k);
       state = seedState;
       cx.reset(); partsStart(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
-      const slot = RealMath.floor(m.t * ${NOTES_A_SECOND} + 1e-6);
-      const note = m.film === true && k === mid && !words.seenAt.has(slot);
+      const note = m.film === true && k === noted && !words.seenAt.has(slot);
       if (note) { words.seenAt.add(slot); words.on = []; words.boxes = []; words.n = 0; words.path = null; words.clip = null; words.clips = []; }
-      try { draw(cx, subT, { ...frame }); } catch (e) { words.on = null; throw e; }
-      blurCx.globalAlpha = 1 / (k + 1);
-      blurCx.drawImage(canvas, 0, 0);
+      try { draw(cx, clamp(m.t + (u - .5) * win, 0, frame.duration), { ...frame }); } catch (e) { words.on = null; throw e; }
+      pile.x.globalAlpha = 1 / (i + 1);
+      pile.x.drawImage(canvas, 0, 0);
       if (note) {
         const noteBitmap = canvas.transferToImageBitmap();
         try { noteFrame(m.t, noteBitmap); } catch (e) { words.on = null; }
         noteBitmap.close();
       }
     }
-    blurCx.globalAlpha = 1;
-    return blurCanvas.transferToImageBitmap();
+    pile.x.globalAlpha = 1;
+  };
+  const sum = pileOf(0);
+  if (fixed) { add(sum, 0, most); return sum.c.transferToImageBitmap(); }
+  add(sum, 0, 1);
+  for (let n = 1; n * 2 <= most; n *= 2) {
+    const more = pileOf(1);
+    add(more, n, n);
+    const change = apart(sum, more);
+    if (change === null) break;
+    sum.x.globalAlpha = .5; sum.x.drawImage(more.c, 0, 0); sum.x.globalAlpha = 1;
+    // Enough when it no longer shows, or when the next set, as long as all of these, would keep the film waiting.
+    if ((n >= 2 && change < ${BLUR_SHARE_SEEN}) || performance.now() - began > ${BLUR_PATIENCE_MS}) break;
   }
+  return sum.c.transferToImageBitmap();
+}
+function one(m) {
+  const mb = frame.motionBlur;
+  if (mb && mb.shutter > 0 && mb.subframes > 1 && !words.still && !m.review) return blurred(m, mb);
   const note = paintAt(m);
   const bitmap = canvas.transferToImageBitmap();
   if (note) { try { noteFrame(m.t, bitmap); } catch (e) { words.on = null; } }
@@ -289,14 +329,17 @@ export const DRAWING_WORDS_CODE = `(async function() { const d = window.__ppDraw
 export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; return d ? { success: true, taken: d.taken.size, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;
 
 /** Page code: a small copy of the picture on show, for a still's reply. */
-export const DRAWING_LOOK_CODE = `(function() {
+export const drawingLookCode = (long: number): string => `(function() {
   const d = window.__ppDrawing, b = d && d.shown && d.shown.bitmap;
   if (!b || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
-  const k = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  const k = Math.min(1, ${long} / Math.max(b.width, b.height)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
   return { success: true, jpeg: c.toDataURL('image/jpeg', .8).split(',')[1] };
 })();`;
+export const DRAWING_LOOK_CODE = drawingLookCode(900);
+/** A sheet of sketches holds several small pictures, so it is shown larger. */
+export const DRAWING_SKETCH_CODE = drawingLookCode(1400);
 
 /** Page code: render multi-scale review frames (full-size key frames, 5-frame transition strips, phone-size preview). */
 export function buildDrawingReviewCode(plan: ReviewPlan): string {
@@ -305,8 +348,9 @@ export function buildDrawingReviewCode(plan: ReviewPlan): string {
   const plan = ${jsLiteral(plan)};
   if (!d || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
   const images = [];
-  const grab = async (t) => {
-    const r = await d.ask({ do: 'frame', t, film: false, review: true }, ${FRAME_LIMIT_MS});
+  // Without the film's motion blur, so that edges can be judged; the one frame that is there to judge the blur has it.
+  const grab = async (t, blur) => {
+    const r = await d.ask({ do: 'frame', t, film: false, review: !blur }, ${FRAME_LIMIT_MS});
     return r && r.ok && r.bitmap ? r.bitmap : null;
   };
   const renderScaled = (b, maxLong, quality) => {
@@ -318,7 +362,7 @@ export function buildDrawingReviewCode(plan: ReviewPlan): string {
     return { jpeg: c.toDataURL('image/jpeg', quality).split(',')[1], width: c.width, height: c.height };
   };
   for (const kf of plan.keyFrames) {
-    const b = await grab(kf.time);
+    const b = await grab(kf.time, kf.blur === true);
     if (!b) continue;
     try {
       const img = renderScaled(b, 960, 0.82);

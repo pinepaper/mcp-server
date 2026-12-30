@@ -5659,7 +5659,7 @@ export const DrawInputSchema = z.object({
     z.number().min(0).max(1),
     z.object({
       shutter: z.number().min(0).max(1).optional(),
-      subframes: z.number().int().min(1).max(16).optional(),
+      subframes: z.number().int().min(1).max(32).optional(),
     }),
   ]).optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })

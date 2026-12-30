@@ -8677,7 +8677,7 @@ The drawing (file, default scene.js in the export folder, or code) has constants
 
 The drawing is kept beside its film (output.mp4.draw.js). To change a film: from: "latest" (the newest one, or its name) alone shows its drawing, words and colours and films nothing; then from, output and change {"old words": "new", "#ff0000": "#00aa77", "lerp(80,120,u)": "lerp(80,300,u)"} film a new version, with no file to write. A film made in this session may keep its name, to fix it; one the person has should get a new one. If a newer version of the film exists, the first call says so and films nothing. A key is words or a colour in the drawing's strings, or a piece of its code exactly as it stands, found once; to add something, send the line before it, followed by the new code. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
-For what is hard to get right by hand, find: "surface" (or maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish; or guides: motion, charts, explainer, vertical, 3d, character) says how to call a function or follow a craft guide; it films nothing. The drawing then calls helpers like line().
+For what is hard to get right by hand, find: "surface" (or maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish; or guides: ideas, motion, charts, explainer, vertical, 3d, character) says how to call a function or follow a craft guide; it films nothing. The drawing then calls helpers like line().
 
 output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness.
 
@@ -8693,9 +8693,9 @@ from with editable: true turns a picture or page into a scene of named items, op
         from: { type: 'string', description: 'a film made before, to change, or "latest"' },
         change: { type: 'object', additionalProperties: { type: 'string' }, description: 'with from: old words, colours or exact code to new' },
         editable: { type: 'boolean', description: 'with from, a picture or page: make it a scene of named items and real text, open to edit' },
-        draft: { type: 'boolean', description: 'a film at half size and at most 15 frames a second, in about a third of the time, to check a change; then {from, output} with the same name films it whole' },
+        draft: { type: 'boolean', description: 'a film at half size and at most 15 frames a second, in about a third of the time, to check a change; then {from, output} with the same name films it whole. With a .png output: a sketch, shown and not saved' },
         audio: { type: ['string', 'object'], description: 'optional audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs' },
-        motionBlur: { type: ['boolean', 'number', 'object'], description: 'optional shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes})' },
+        motionBlur: { type: ['boolean', 'number', 'object'], description: 'optional shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes}: at most that many copies a frame, 32 unless given)' },
       },
     },
   },

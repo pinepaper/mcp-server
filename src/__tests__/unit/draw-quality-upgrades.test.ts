@@ -5,16 +5,16 @@
  * `motionBlur`, non-repeating grain, and raised MP4 quantizer quality.
  */
 import { describe, it, expect } from 'bun:test';
-import { buildReviewPlan, REVIEW_QUESTIONS } from '../../draw/review.js';
+import { buildReviewPlan, fastestMoment, REVIEW_QUESTIONS, reviewNext } from '../../draw/review.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { DRAWN_MP4_QUALITY, GRAINY_MP4_QUALITY, mp4QualityOf } from '../../draw/limits.js';
 import { KIT_SOURCE } from '../../draw/kit.js';
 import { PARTS, findParts, partsSource, partsText } from '../../draw/parts/index.js';
 import { DRAW_GUIDES, findGuides } from '../../draw/guides.js';
-import { WORKER_SOURCE } from '../../draw/sandbox.js';
+import { buildDrawingReviewCode, WORKER_SOURCE } from '../../draw/sandbox.js';
 import { keptText, madeAs } from '../../draw/source.js';
 import { detectSceneCuts, WORDS_SOURCE } from '../../draw/words.js';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -22,10 +22,11 @@ import { finishedNote } from '../../tools/handlers.js';
 import { DrawInputSchema } from '../../types/schemas.js';
 
 describe('multi-scale review plan and instructions', () => {
-  it('builds 3 key frames, 5-frame cut strips clamped to bounds, and a phone preview time', () => {
+  it('builds an opening and 3 key frames, 5-frame cut strips clamped to bounds, and a phone preview time', () => {
     const plan = buildReviewPlan(12, 30, [0.2, 4.5, 9.8, 11.9]);
-    expect(plan.keyFrames).toHaveLength(3);
-    expect(plan.keyFrames.map((k) => k.label)).toEqual(['early', 'mid', 'late']);
+    expect(plan.keyFrames).toHaveLength(4);
+    expect(plan.keyFrames.map((k) => k.label)).toEqual(['opening', 'early', 'mid', 'late']);
+    expect(plan.keyFrames[0]!.time).toBeLessThanOrEqual(1);
     expect(plan.strips).toHaveLength(2);
     for (const s of plan.strips) {
       expect(s.times).toHaveLength(5);
@@ -35,7 +36,9 @@ describe('multi-scale review plan and instructions', () => {
       }
     }
     expect(plan.phoneTime).toBeCloseTo(6, 1);
-    expect(REVIEW_QUESTIONS).toHaveLength(6);
+    expect(REVIEW_QUESTIONS).toHaveLength(8);
+    expect(REVIEW_QUESTIONS[0]).toMatch(/first second/);
+    expect(REVIEW_QUESTIONS[1]).toMatch(/act out what was asked/);
 
     const noCutPlan = buildReviewPlan(8, 30, []);
     expect(noCutPlan.strips).toHaveLength(1);
@@ -47,7 +50,9 @@ describe('multi-scale review plan and instructions', () => {
     expect(doc.length).toBeLessThan(4096);
     expect(doc).toContain('Lead / Follow / Holds');
     expect(doc).toContain('Required review');
-    expect(doc).toContain('6 review questions');
+    expect(doc).toContain(`${REVIEW_QUESTIONS.length} review questions`);
+    expect(doc).toContain('output:"ideas.png", draft:true');
+    expect(doc).toMatch(/Fix every right warning, on the last look too/);
     expect(doc).not.toMatch(/do not Read it/i);
     expect(doc).not.toMatch(/Else stop/i);
 
@@ -256,14 +261,67 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
     expect(occluded(word, [{ box: [0, 0, 400, 400], n: 2, opaque: true }])).toBe(false);
   });
 
-  it('runs noteFrame inside the motionBlur mid-subframe branch before later subframes run', () => {
-    const loopStart = WORKER_SOURCE.indexOf('for (let k = 0; k < N; k++)');
-    const loopEnd = WORKER_SOURCE.indexOf('blurCx.globalAlpha = 1;', loopStart);
-    const branchEnd = WORKER_SOURCE.indexOf('return blurCanvas.transferToImageBitmap();', loopEnd);
-    const loopBody = WORKER_SOURCE.slice(loopStart, loopEnd);
-    expect(loopBody).toContain('words.boxes = [];');
-    expect(loopBody).toContain('noteFrame(m.t, noteBitmap);');
-    expect(WORKER_SOURCE.slice(loopEnd, branchEnd)).not.toContain('noteFrame(');
+  it('notes the words of a blurred frame once, on the copy at its own moment, before a later copy is drawn', () => {
+    const body = WORKER_SOURCE.slice(WORKER_SOURCE.indexOf('function blurred('), WORKER_SOURCE.indexOf('function one('));
+    expect(body).toContain('k === noted && !words.seenAt.has(slot)');
+    expect(body).toContain('words.boxes = [];');
+    // Inside the loop that draws the copies, and nowhere after it.
+    expect(body.indexOf('noteFrame(m.t, noteBitmap)')).toBeGreaterThan(body.indexOf('for (let i = 0; i < n; i++)'));
+    expect(body.split('noteFrame(')).toHaveLength(2);
+  });
+
+  it('shows a sketch without filming or saving anything', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'pp-draw-sketch-'));
+    const prevDir = process.env.PINEPAPER_EXPORT_DIR;
+    process.env.PINEPAPER_EXPORT_DIR = tmp;
+    const calls: string[] = [];
+    try {
+      const mockController = {
+        connected: true,
+        executeCode: async (code: string) => {
+          if (code.includes('listMedia().length')) return { success: true, result: { success: true, open: false, media: 0, page: { width: 640, height: 360, color: '#ffffff' }, items: 0 } };
+          if (code.includes('registerRenderHook')) return { success: true, result: { success: true, fontsMissing: [], msPerFrame: 2 } };
+          if (code.includes('1400 / Math.max')) { calls.push('look'); return { success: true, result: { success: true, jpeg: 'c2tldGNo' } }; }
+          if (code.includes('exportFormat') || code.includes('_quickExport')) calls.push('export');
+          return { success: true, result: { success: true } };
+        },
+      };
+      const r = await handleToolCall(
+        'pinepaper_draw',
+        { code: 'function draw(ctx, t) { box(0, 0, 10, 10, 0, "#fff"); }', width: 1500, height: 1000, output: 'ideas.png', draft: true },
+        { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never },
+      );
+      expect(r.isError).toBeFalsy();
+      expect(calls).toEqual(['look']);
+      expect(r.structuredContent).toMatchObject({ success: true, sketch: true, width: 1500, height: 1000 });
+      expect(r.content?.filter((c) => c.type === 'image')).toHaveLength(1);
+      expect(readdirSync(tmp)).toEqual([]);
+      const page = await handleToolCall('pinepaper_draw', { code: 'function draw() {}', width: 816, height: 1056, output: 'page.pdf', draft: true }, { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never });
+      expect(page.isError).toBe(true);
+    } finally {
+      if (prevDir === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = prevDir;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a right warning open on the last look, and stops when there is none', () => {
+    expect(reviewNext({ verify: true, warnings: 0 })).toMatch(/then stop/);
+    const open = reviewNext({ verify: true, warnings: 1 });
+    expect(open).toMatch(/1 automatic check names something/);
+    expect(open).toMatch(/fix it in one more .* pass before you stop/);
+    expect(open).toMatch(/say so in your answer/);
+    expect(reviewNext({ verify: false, warnings: 2 })).toMatch(/8 questions.*2 automatic checks name something/);
+  });
+
+  it('shows one frame with the blur, at the fastest moment that is not a cut', () => {
+    const diffs = [{ t: 1, d: 5 }, { t: 2, d: 30 }, { t: 3.1, d: 90 }, { t: 4, d: 12 }];
+    expect(fastestMoment(diffs, [3])).toBe(2);
+    expect(fastestMoment([], [])).toBeNull();
+    const plan = buildReviewPlan(8, 30, [3], 2);
+    expect(plan.keyFrames.at(-1)).toEqual({ label: 'fastest_with_blur', time: 2, blur: true });
+    expect(plan.keyFrames.filter((k) => k.blur)).toHaveLength(1);
+    expect(buildReviewPlan(8, 30, [3]).keyFrames.some((k) => k.blur)).toBe(false);
+    expect(buildDrawingReviewCode(plan)).toContain('review: !blur');
   });
 
   it('cleans up uploaded audio after pinepaper_draw finishes so follow-up passes are not blocked', async () => {
@@ -334,11 +392,10 @@ describe('motionBlur and non-repeating filmFinish grain', () => {
     expect(DrawInputSchema.parse({ width: 640, height: 360, duration: 3, motionBlur: 0.5 }).motionBlur).toBe(0.5);
     expect(DrawInputSchema.parse({ width: 640, height: 360, duration: 3, motionBlur: { shutter: 0.5, subframes: 6 } }).motionBlur).toEqual({ shutter: 0.5, subframes: 6 });
     expect(() => DrawInputSchema.parse({ width: 640, height: 360, duration: 3, motionBlur: 1.5 })).toThrow();
-    expect(() => DrawInputSchema.parse({ width: 640, height: 360, duration: 3, motionBlur: { subframes: 32 } })).toThrow();
+    expect(() => DrawInputSchema.parse({ width: 640, height: 360, duration: 3, motionBlur: { subframes: 33 } })).toThrow();
 
     const kept = keptText('function draw() {}', { width: 1280, height: 720, duration: 6, fps: 30, motionBlur: { shutter: 0.5, subframes: 5 } });
     expect(madeAs(kept).motionBlur).toEqual({ shutter: 0.5, subframes: 5 });
-    expect(WORKER_SOURCE).toContain('blurCx.globalAlpha = 1 / (k + 1)');
   });
 
   it('raises DRAWN_MP4_QUALITY to 19 and removes repeating 64x64 grain tile autocorrelation', () => {

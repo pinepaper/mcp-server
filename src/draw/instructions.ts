@@ -28,7 +28,7 @@ export const DRAW_SAVE_SCENE = {
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render Canvas 2D code (scene.js or inline) to .mp4 (default, 30 fps), .webm, .gif, .png, .jpg, or .pdf in the export folder (overwrites existing name). Returns file path, review frames, and diagnostics. Modes: {find:"surface"} (helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish; guides: motion, charts, explainer, vertical, 3d, character); {from:"latest"} to inspect; {from, change, output} to patch; {from, editable:true} for stills.',
+  pinepaper_draw: 'Render Canvas 2D code (scene.js or inline) to .mp4 (default, 30 fps), .webm, .gif, .png, .jpg, or .pdf in the export folder (overwrites existing name). Returns file path, review frames, and diagnostics. Modes: {find:"surface"} (helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish; guides: ideas, motion, charts, explainer, vertical, 3d, character); {from:"latest"} to inspect; {from, change, output} to patch; {from, editable:true} for stills.',
   pinepaper_set_toolkit: 'Load additional tools into this session only when the listed tools do not cover the request. Pass load to add domain groups, plain keywords, or individual tool names on top of the active list (for example {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a 3D scene with cameras and models); loaded tools persist for the rest of the session. Pass toolkit to replace the active session profile (for example {toolkit:"minimal"} for editable scene tools, or {toolkit:"draw"} to reset to the default set). Returns the updated tool list and any newly relevant instructions.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
@@ -46,9 +46,9 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
       find: { type: 'string', description: 'Helper or guide name/keyword to look up without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
-      draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
+      draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole. With a .png output: a sketch shown to you and not saved.' },
       audio: { type: ['string', 'object'], description: 'Audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs.' },
-      motionBlur: { type: ['boolean', 'number', 'object'], description: 'Sub-frame shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes}).' },
+      motionBlur: { type: ['boolean', 'number', 'object'], description: 'Shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes}: at most that many copies a frame).' },
     },
   },
   pinepaper_set_toolkit: {
@@ -80,12 +80,13 @@ function drawingPath(): string {
 export function drawInstructions(): string {
   return `Write canvas code; PinePaper renders the film, picture or PDF. No HTML or Python.
 A vague wish? Do not ask: make it, say what you assumed, leave unknown names/numbers blank to fill.
-Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface. Guides: {find:"motion"} (charts, explainer, vertical, 3d, character).
+Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface. Guides: {find:"ideas"} (motion, charts, explainer, vertical, 3d, character).
 To keep it editable: pinepaper_agent_batch_execute. Revise a film: pinepaper_draw {from:"latest"} first.
-1. Write ${drawingPath()} (or inline code) with a 3-line motion plan comment (Lead / Follow / Holds).
+1. Film, unless the brief fixes every shot: first sketch 3 different stagings on one sheet {code, width:1500, height:1000, output:"ideas.png", draft:true} (not saved), each its first second above its key moment. Take the one that best acts out the ask.
+ Write ${drawingPath()} (or inline code) with a plan comment (Idea, Lead / Follow / Holds).
  Constants, then function draw(ctx, t, {width, height, duration}) paints the whole frame at t (pure Canvas 2D; Math.random seeded at top level).
  Photo: image("assets/photo.png") (.width, .height). Local files (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}. Stock/audio: load ["media"] for pinepaper_stock_media + pinepaper_beat_cuts; audio:"..." muxes a track.
-2. Call pinepaper_draw {width, height, duration, output:"output.mp4"} (motionBlur:true for fast moves; draft:true first if >15 s). Required review: inspect returned key frames, cut strip, phone preview, wordsToCheck, visualChecks and pacingNotes against the 6 review questions (scale/edges, focal clarity, contrast/spelling/hold, lighting/smooth 3D, cut layering, live final third). A check may name what you meant (a close-up): the frames decide. Fix defects in one {from:"output.mp4", change:{"exact":"new"}, output:"output.mp4"} pass, verify new frames, then stop (one sentence + any device note).
+2. Call pinepaper_draw {width, height, duration, output:"output.mp4"} (motionBlur:true for fast moves; draft:true first if >15 s). Required review: inspect returned frames, wordsToCheck, visualChecks and pacingNotes against the 8 review questions (opening hooks, subject acts out the ask, scale/edges, focal clarity, contrast/spelling/hold, lighting/smooth 3D, cut layering, live final third). Fix every right warning, on the last look too; leave only what you meant, and say so. Fix defects in one {from:"output.mp4", change:{"exact":"new"}, output:"output.mp4"} pass, verify new frames, then stop (one sentence + any device note).
 Given (pts=[[x,y],..]; soft=curve):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u) wrap(v,m) rnd(a,b) TAU ik(from,to,l1,l2,dir=±1)
  line(pts,w,c,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)

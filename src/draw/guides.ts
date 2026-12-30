@@ -12,11 +12,25 @@ export interface DrawGuide {
 
 export const DRAW_GUIDES: readonly DrawGuide[] = [
   {
+    name: 'ideas',
+    words: 'ideas idea hook opening staging direct directing director shot shots closeup close-up scene sketch storyboard',
+    summary: 'Sketch three different ideas before drawing the film, then take the best one.',
+    lines: [
+      'One sheet, three ideas side by side: {code, width:1500, height:1000, output:"ideas.png", draft:true}. For each, its first second above its key moment. Rough shapes and the real words are enough; it is shown to you and not saved.',
+      'Make them differ in staging: how close the view is, who or what acts, what changes into what. Three colour schemes for one layout are one idea.',
+      'Hook: in the first second something is already happening or a question is asked. A title over an empty frame is not an opening.',
+      'Act it out: when the ask says that something grows, opens, turns or arrives, the subject does it itself, with a wind-up, an effort and a result that is plain to see.',
+      'Change the view when there is a story or a character: a wide one for the place, a close one for the face or the hands, then the result. A chart, a title or a logo is better in one steady frame.',
+      'When one thing becomes another, let its own parts turn into the parts of the next. Swapping or cross-fading them reads as two pictures.',
+      'Place: something near, the subject, and something far behind it. Take the idea that acts out the ask most plainly, and that you can draw well.',
+    ],
+  },
+  {
     name: 'motion',
     words: 'motion movement pacing timing rhythm easing beat plan choreography lead follow settle hold',
     summary: 'Plan Lead -> Follow -> Settle before writing draw().',
     lines: [
-      'Write a 3-line motion plan comment at the top of scene.js: Lead (primary subject/action), Follow (secondary elements overlapping by 0.1-0.25 s), Holds (where key titles/states stay still).',
+      'Write a motion plan comment at the top of scene.js: Idea (what is seen in the first second, and what the subject does), Lead (primary subject/action), Follow (secondary elements overlapping by 0.1-0.25 s), Holds (where key titles/states stay still).',
       'Use asymmetric timing: entrances ease-out over 0.45-0.7 s; exits clear faster with ease-in over 0.25-0.4 s.',
       'Hold titles completely still for at least 1.2-1.8 s so they read comfortably while background/ambient details breathe softly.',
       'Keep the final third alive: add subtle camera push, living light/shadow, or a clean resolving beat instead of letting the action freeze early.',
