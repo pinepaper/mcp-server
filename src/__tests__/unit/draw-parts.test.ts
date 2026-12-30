@@ -283,8 +283,42 @@ describe('volume shading, callout, 2.5D camera, and filmFinish', () => {
   });
 
   it('finds all four new helpers by plain keywords', () => {
-    for (const [ask, name] of [['cel shading rim shadow', 'shade'], ['technical diagram leader label', 'callout'], ['2.5d orbit zoom perspective', 'camera'], ['cinematic vignette grain', 'filmFinish']] as const) {
+    for (const [ask, name] of [['cel shading rim shadow', 'shade'], ['technical diagram leader label', 'callout'], ['2.5d orbit zoom perspective', 'camera'], ['cinematic vignette grain', 'filmFinish'], ['3d lighting', 'studioLight'], ['glsl softbox', 'studioLight'], ['clearcoat raymarch', 'studioLight']] as const) {
       expect(findParts(ask)[0]?.name, ask).toBe(name);
     }
+  });
+});
+
+describe('studioLight', () => {
+  it('stays out of unused worker scripts and generates customizable GLSL ES 3.0 code', () => {
+    expect(workerScript('function draw() {}')).not.toContain('studioShade');
+    expect(workerScript('function draw() {}')).not.toContain('studioTone');
+    expect(workerScript('const l = studioLight(); function draw() {}')).toContain('studioShade');
+
+    const glsl = parts.studioLight({
+      key: [-1, 2, 1],
+      rim: [1, 0, -1],
+      rimColor: [0.6, 0.25, 1],
+      keySize: 0.5,
+      rimPower: 1.8,
+      fill: 0.9,
+      sdf: 'map.x',
+      soft: true,
+    }) as string;
+    expect(glsl).toContain('#define STUDIO_SIMPLE 1');
+    expect(glsl).toContain('vec2 map(vec3 p);');
+    expect(glsl).toContain('return map(p).x;');
+    expect(glsl).toContain('const vec3 STUDIO_RIM_COL=vec3(0.6000,0.2500,1.0000);');
+    expect(glsl).toContain('studioEnv(');
+    expect(glsl).toContain('studioShadow(');
+    expect(glsl).toContain('studioAO(');
+    expect(glsl).toContain('studioShade(');
+    expect(glsl).toContain('studioTone(');
+
+    const noSdf = parts.studioLight({ sdf: false, soft: false }) as string;
+    expect(noSdf).not.toContain('STUDIO_SIMPLE');
+    expect(noSdf).not.toContain('studioShadow(');
+    expect(noSdf).toContain('studioShade(');
+    expect(() => parts.studioLight({ sdf: 'bad(name)' })).toThrow(/sdf must be/);
   });
 });

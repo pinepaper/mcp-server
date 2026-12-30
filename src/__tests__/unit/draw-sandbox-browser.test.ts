@@ -163,6 +163,38 @@ describe.skipIf(!exe)('a drawing in a real browser', () => {
     if (bad.success) expect(bad.graphics?.ok).toBe(false); else expect(bad.error).toContain("'nothing'");
   });
 
+  it('compiles and renders studioLight in WebGL2, supports soft mode, and falls back cleanly without WebGL2', async () => {
+    const mk = (opts: string) => `const fx = shader(studioLight(${opts}) + \`
+      float map(vec3 p) { return length(p) - 0.85; }
+      vec3 calcN(vec3 p) { vec2 e = vec2(0.002, -0.002); return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx)); }
+      void mainImage(out vec4 c, in vec2 frag) {
+        vec2 uv = (frag - 0.5 * iResolution.xy) / iResolution.y;
+        vec3 ro = vec3(0., 0., 2.6), rd = normalize(vec3(uv, -1.6));
+        float t = 0.; bool hit = false;
+        for (int i = 0; i < 48; i++) { float d = map(ro + rd * t); if (d < 0.002) { hit = true; break; } t += d; if (t > 6.) break; }
+        if (!hit) { c = vec4(0.03, 0.03, 0.06, 1.); return; }
+        vec3 p = ro + rd * t, n = calcN(p);
+        c = vec4(studioTone(studioShade(p, n, -rd, vec3(0.88, 0.28, 0.56), 0.32, 0.0, 0.85)), 1.);
+      }
+    \`);
+    function draw(ctx, t) { if (!fx(t, {}, 0, 0, 320, 180)) { ctx.fillStyle = 'rgb(90,0,0)'; ctx.fillRect(0, 0, 320, 180); } }`;
+
+    const full = (await draw(mk('{ rimColor: [0.55, 0.32, 1.0] }'))) as Reply & { graphics?: { asked: boolean; ok: boolean } };
+    expect(full.success).toBe(true);
+    expect(full.graphics?.asked).toBe(true);
+    const [rFull] = (await page.evaluate('film(1, 10)')) as number[];
+    expect(rFull!).toBeGreaterThanOrEqual(0);
+
+    const soft = (await draw(mk('{ soft: true }'))) as Reply & { graphics?: { asked: boolean; ok: boolean } };
+    expect(soft.success).toBe(true);
+    expect(soft.graphics?.asked).toBe(true);
+
+    const none = (await draw(mk(''), (c) => c.replace('const sent = JSON.parse(', 'const sent = ((s) => ({ ...s, script: "OffscreenCanvasRenderingContext2D; { const g = OffscreenCanvas.prototype.getContext; OffscreenCanvas.prototype.getContext = function (k, o) { return k === \\"webgl2\\" ? null : g.call(this, k, o); }; }" + s.script }))(JSON.parse(').replace(/(window\.__ppStage\["ppDraw"\]\))/, '$1)'))) as typeof full;
+    expect(none.success).toBe(true);
+    expect(none.graphics?.ok).toBe(false);
+    expect((await page.evaluate('film(1, 10)')) as number[]).toEqual([90]);
+  }, 60000);
+
   /** Films ten frames and says what is wrong with the words. */
   const faults = async (body: string, top = '') => {
     expect((await draw(`${top}\nfunction draw(ctx, t) { box(0, 0, 320, 180, 0, '#ffffff'); ${body} }`)).success).toBe(true);

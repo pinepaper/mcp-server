@@ -156,7 +156,8 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
     }
 
     expect(findParts('glossy 3d surface')[0]?.name).toBe('surface');
-    expect(partsText('surface')).toContain('GLSL studio lighting hint');
+    expect(partsText('surface')).toContain('studioLight()');
+    expect(partsText('3d')).toContain('studioLight()');
   });
 
   it('surface lays its light past a soft outline and puts its shadow on the ground', () => {
