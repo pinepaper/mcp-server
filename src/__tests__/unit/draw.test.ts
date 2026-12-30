@@ -15,7 +15,7 @@ import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawi
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
-import { pacingFaults, readWords, visibleWords } from '../../draw/words.js';
+import { pacingFaults, readWords, STILL_SHARE, visibleWords } from '../../draw/words.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
@@ -598,6 +598,21 @@ describe('what this computer cannot do', () => {
       ],
     }));
     expect(parsed.holds).toEqual([{ from: 2, to: 5.2, seconds: 3.2 }]);
+    // Legacy o.holds without visual samples is ignored (permanently dropped).
+    expect(readWords(JSON.stringify({ words: [], found: [], holds: [{ from: 1, to: 5, seconds: 4 }] })).holds).toEqual([]);
+    // Slight motion at or above STILL_SHARE is not a static hold.
+    const slight = readWords(JSON.stringify({
+      words: [],
+      found: [],
+      visual: [
+        { t: 0.5, changed: STILL_SHARE },
+        { t: 2.0, changed: 0.005 },
+        { t: 4.0, changed: STILL_SHARE },
+        { t: 6.0, changed: 0.005 },
+      ],
+    }));
+    expect(slight.holds).toEqual([]);
+    expect(pacingFaults(slight.holds, { duration: 10, still: false })).toEqual([]);
     expect(pacingFaults(parsed.holds, { duration: 10, still: true })).toEqual([]);
     expect(pacingFaults(parsed.holds, { duration: 4, still: false })).toEqual([]);
     // Intentional brief end-card hold (<3.0 s) is allowed.
