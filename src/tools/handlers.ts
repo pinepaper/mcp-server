@@ -232,7 +232,7 @@ import { buildReviewPlan, fastestMoment, REVIEW_QUESTIONS, reviewNext } from '..
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, HOSTED_CHOICE, mp4QualityOf, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
-import { buildDrawingReviewCode, DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_SKETCH_CODE, DRAWING_WORDS_CODE, installDrawingCode, MOST_BLUR_COPIES, START_LIMIT_MS } from '../draw/sandbox.js';
+import { buildDrawingReviewCode, DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, MOST_BLUR_COPIES, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
@@ -4527,9 +4527,7 @@ async function handleToolCallInner(
         }
         const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), wholeFps = input.fps ?? was.fps ?? 30;
         if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
-        // A draft of a picture is a sketch: shown to the agent, never saved.
-        const sketch = !!input.draft && still;
-        if (sketch && format === 'pdf') return refuse('draft is for a film, or for a sketch as .png: a page is one picture, and is made at once.');
+        if (input.draft && still) return refuse('draft is for a film: a picture is one frame, and is made at once.');
         if (input.audio && still) return refuse('audio is for a video output (.mp4, .webm), not a still image or PDF.');
         if (input.motionBlur && still) return refuse('motionBlur is for a video output (.mp4, .webm, .gif), not a still image or PDF.');
         const normalizeMotionBlur = (mb: typeof input.motionBlur): { shutter: number; subframes: number } | undefined => {
@@ -4552,7 +4550,7 @@ async function handleToolCallInner(
           audioPath = confinedAudio.path;
         }
         // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
-        const draft = input.draft && !still ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
+        const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
@@ -4587,7 +4585,7 @@ async function handleToolCallInner(
           if (doc.success !== true || typeof doc.json !== 'string' || lost.length) return refuse(`The open scene could not be saved${lost.length ? ` whole (it has ${lost.join(', ')})` : ''}, so nothing was drawn. ${keep}`, ErrorCodes.EXECUTION_ERROR);
           held = doc.json;
         }
-        const scale = draft?.scale ?? (sketch ? 1 : paintScale(format, width, height));
+        const scale = draft?.scale ?? paintScale(format, width, height);
         const film = async (): Promise<CallToolResult> => {
           // A new film starts over, and that is also when an old studio page moves to the live build (the clear does it).
           const cleared = await handleToolCall('pinepaper_clear_canvas', {}, options);
@@ -4602,12 +4600,6 @@ async function handleToolCallInner(
             const spec = { width, height, duration, fps, scale, still, ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
-            if (sketch) {
-              const seen = replyResult(await executeOrGenerate(DRAWING_SKETCH_CODE, 'Sketch', options, toolName));
-              if (seen.success !== true || typeof seen.jpeg !== 'string') return refuse(String(seen.error ?? 'the sketch could not be shown'), ErrorCodes.EXECUTION_ERROR);
-              const reply = { success: true, sketch: true, width, height, note: 'Shown to you only: nothing was saved. Take the idea that best acts out what was asked, then write the film from it.' };
-              return { content: [{ type: 'text', text: JSON.stringify(reply) }, { type: 'image', data: seen.jpeg, mimeType: 'image/jpeg' }], structuredContent: reply };
-            }
             if (audioPath && audioCfg) {
               const aud = await handleToolCall('pinepaper_media', { action: 'upload_audio', url: audioPath, volume: audioCfg.volume, timeOffset: audioCfg.start, loop: audioCfg.loop }, options);
               if (aud.isError) return aud;

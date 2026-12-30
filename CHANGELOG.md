@@ -13,8 +13,9 @@ What changed in each release of `@pinepaper.studio/mcp-server`, newest first. Ho
 - **Audio muxing in `pinepaper_draw`:**
   - Added optional `audio` parameter (local path or `{ file, volume, start, loop }`) under the export folder to upload and mux a soundtrack on video exports (refused cleanly for stills/PDFs).
 - **Directing and motion blur in `pinepaper_draw`:**
-  - `draft: true` with a `.png` output shows the agent a sketch and saves nothing. The instructions ask for three different ideas on one sheet before a film is drawn, and the new `ideas` guide says what makes them different.
-  - The review has eight questions. The first two ask whether the first second hooks and whether the subject acts out what was asked; an opening frame is shown for them. A right warning is fixed or explained on the last look too.
+  - The instructions ask for a short plan at the top of the drawing before anything is drawn: the idea (the thing asked about does it itself, with its own parts), the place, the beats and the look. A plain or exact brief stays plain. The `ideas` guide says more about each.
+  - The review has five questions. The first three are about the film (idea, place, start and ending) and the last two about faults (words, clean frames). A no to one of the first three is answered by redrawing that part. A right warning is fixed or explained on the last look too.
+  - The font list names friendly, loud, elegant and plain faces, so a film for children is not set in a serif by default.
   - `motionBlur` takes as many copies of a frame as its movement needs, up to 32, so fast spokes melt together instead of showing as separate lines. A frame in which nothing moves takes two. The review shows the fastest moment with its blur.
 - **Agent skill & discovery:**
   - Added built-in `pinepaper-media-and-stock` skill and synced `skills/` and `skills-manifest.json`.

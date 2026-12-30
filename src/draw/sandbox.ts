@@ -329,18 +329,14 @@ export const DRAWING_WORDS_CODE = `(async function() { const d = window.__ppDraw
 export const DRAWING_REPORT_CODE = `(function() { const d = window.__ppDrawing; return d ? { success: true, taken: d.taken.size, failed: d.error } : { success: false, error: 'the drawing is no longer loaded' }; })();`;
 
 /** Page code: a small copy of the picture on show, for a still's reply. */
-export const drawingLookCode = (long: number): string => `(function() {
+export const DRAWING_LOOK_CODE = `(function() {
   const d = window.__ppDrawing, b = d && d.shown && d.shown.bitmap;
   if (!b || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
-  const k = Math.min(1, ${long} / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  const k = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
   return { success: true, jpeg: c.toDataURL('image/jpeg', .8).split(',')[1] };
 })();`;
-export const DRAWING_LOOK_CODE = drawingLookCode(900);
-/** A sheet of sketches holds several small pictures, so it is shown larger. */
-export const DRAWING_SKETCH_CODE = drawingLookCode(1400);
-
 /** Page code: render multi-scale review frames (full-size key frames, 5-frame transition strips, phone-size preview). */
 export function buildDrawingReviewCode(plan: ReviewPlan): string {
   return `(async function() {

@@ -2,16 +2,13 @@
  * Review plan and rubric for multi-scale visual inspection of drawn films.
  */
 
-// The first two are about the idea. A film can be clean in every frame and still lose to one that is better directed.
+// The first three are about the film, the last two about faults. A film can be clean in every frame and still lose to a better staged one.
 export const REVIEW_QUESTIONS: readonly string[] = [
-  'Does the first second already hook: is something happening, or a question asked, rather than an empty or static setup?',
-  'Does the subject itself act out what was asked, large enough to see, with a closer or wider view where that helps?',
-  'Is the main subject large, clear, and fully inside the frame (at both full size and phone size)?',
-  'Is there one clear focal point per beat without competing text, shapes, or clutter?',
-  'Is every word high-contrast, spelled accurately, unobstructed, and held long enough to read?',
-  'Do 3D, glossy, glass, or shaded forms show convincing light direction, reflections, shadows, and smooth edges?',
-  'Across the transition strip, do cuts, fades, and layered elements overlap cleanly with no abrupt popping or bad z-order?',
-  'Does the final third stay alive with purposeful motion and resolve into a clean ending hold?',
+  'With the words covered, is it still clear what happens, because the thing asked about does it itself with its own parts?',
+  'Is it somewhere, unless a plain ground was asked for: something near, the subject large and clear, something behind it, and the words in an area of their own?',
+  'Is something already happening at the start, and is the last picture complete: every place filled, no empty panel or gap on the way, the name or the point held?',
+  'Is every word spelled right, far lighter or darker than what is behind it, clear of everything else, and up long enough to read, also at phone size?',
+  'Is it clean: whole shapes inside the frame, light from one side, smooth edges, and no pop or wrong overlap in the strips?',
 ];
 
 export interface ReviewStrip {
@@ -43,7 +40,7 @@ export function reviewNext(o: { verify: boolean; warnings: number }): string {
       ? `${open}if it is right, fix it in one more {from, change, output} pass before you stop. Leave one only when it names what you meant, and say so in your answer.`
       : 'Confirm all prior defects are resolved across the updated frames, then stop with one sentence.';
   }
-  return `Answer the ${REVIEW_QUESTIONS.length} questions from the opening, key, strip and phone frames.${open ? ` ${open}a right one is fixed; leave one only when it names what you meant, and say so.` : ''} Fix any issues in one {from, change, output} pass and verify the updated frames.`;
+  return `Answer the ${REVIEW_QUESTIONS.length} questions from the opening, key, strip and phone frames. A no to one of the first three is worth more than small fixes: redraw that part.${open ? ` ${open}a right one is fixed; leave one only when it names what you meant, and say so.` : ''} Fix any issues in one {from, change, output} pass and verify the updated frames.`;
 }
 
 export function buildReviewPlan(duration: number, fps: number, cuts: readonly number[], blurAt: number | null = null): ReviewPlan {

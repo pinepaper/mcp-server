@@ -46,7 +46,7 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
       find: { type: 'string', description: 'Helper or guide name/keyword to look up without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
-      draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole. With a .png output: a sketch shown to you and not saved.' },
+      draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
       audio: { type: ['string', 'object'], description: 'Audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs.' },
       motionBlur: { type: ['boolean', 'number', 'object'], description: 'Shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes}: at most that many copies a frame).' },
     },
@@ -79,14 +79,18 @@ function drawingPath(): string {
 
 export function drawInstructions(): string {
   return `Write canvas code; PinePaper renders the film, picture or PDF. No HTML or Python.
-A vague wish? Do not ask: make it, say what you assumed, leave unknown names/numbers blank to fill.
-Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface. Guides: {find:"ideas"} (motion, charts, explainer, vertical, 3d, character).
-To keep it editable: pinepaper_agent_batch_execute. Revise a film: pinepaper_draw {from:"latest"} first.
-1. Film, unless the brief fixes every shot: first sketch 3 different stagings on one sheet {code, width:1500, height:1000, output:"ideas.png", draft:true} (not saved), each its first second above its key moment. Take the one that best acts out the ask.
- Write ${drawingPath()} (or inline code) with a plan comment (Idea, Lead / Follow / Holds).
+A vague wish? Do not ask: make it, say what you assumed, unknown names blank to fill.
+Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface. Guides: {find:"motion"} (ideas, charts, explainer, vertical, 3d, character).
+To keep it editable: pinepaper_agent_batch_execute. Revise a film: {from:"latest"} first.
+1. Write ${drawingPath()} (or inline code). A film starts with its plan in comments:
+ Idea: the thing asked about does it itself, with its own parts, in one picture carrying it all (the cut pie IS the chart; the kite's string writes the name). Never swap or fade what can be seen happening.
+ Place: a real setting with things that belong there: near, subject, far. Subject and words apart, not both small and centred.
+ Beats: happening from 0 s; each adds to what stays; last picture complete, no gap or empty panel.
+ Look: type and colours for who watches; words far lighter or darker than their ground.
+ A plain or exact brief stays so.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the whole frame at t (pure Canvas 2D; Math.random seeded at top level).
- Photo: image("assets/photo.png") (.width, .height). Local files (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}. Stock/audio: load ["media"] for pinepaper_stock_media + pinepaper_beat_cuts; audio:"..." muxes a track.
-2. Call pinepaper_draw {width, height, duration, output:"output.mp4"} (motionBlur:true for fast moves; draft:true first if >15 s). Required review: inspect returned frames, wordsToCheck, visualChecks and pacingNotes against the 8 review questions (opening hooks, subject acts out the ask, scale/edges, focal clarity, contrast/spelling/hold, lighting/smooth 3D, cut layering, live final third). Fix every right warning, on the last look too; leave only what you meant, and say so. Fix defects in one {from:"output.mp4", change:{"exact":"new"}, output:"output.mp4"} pass, verify new frames, then stop (one sentence + any device note).
+ Photo: image("assets/photo.png") (.width, .height). Local files (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}. Stock, music, beat cuts: load ["media"]; audio:"..." adds a track.
+2. Call pinepaper_draw {width, height, duration, output:"output.mp4"} (motionBlur:true for fast moves; draft:true first if >15 s). Answer the 5 review questions from the returned frames; a no on idea, place or beats is worth redrawing that part. Fix every right warning, on the last look too; leave only what you meant, and say so. One {from:"output.mp4", change:{"exact":"new"}, output:"output.mp4"} pass, look again, stop (one sentence, any device note).
 Given (pts=[[x,y],..]; soft=curve):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u) wrap(v,m) rnd(a,b) TAU ik(from,to,l1,l2,dir=±1)
  line(pts,w,c,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
@@ -96,6 +100,6 @@ Given (pts=[[x,y],..]; soft=curve):
 Labels ON solids: top-level const label = art(w,h,(ctx)=>{..}), uniform sampler2D label (0,0=bottom-left; .a=where painted), looked up in the solid's own coords.
 Product: 65-75% height, base inside frame, brand across 2/3 front facing camera last 1.5 s. Few colours; near black/white sweep, pool of light, softbox reflections, thin bright rims, bevelled edges, filmic curve. Shoe/tool: true side outline, width along length, rounded ends. Glass: colourless, thick walls, heavy base, liquid glows inside, flat top below shoulder. Metal: bright-to-dark bands.
 Still/coloring sheet: .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins; coloring: 5 px black outlines (3 px older kids), white areas, black pupils only.
-Fonts (italic:true): Instrument Serif, Bodoni Moda, Playfair Display, Fraunces, Archivo Black, Bebas Neue, JetBrains Mono, Inter (+19 more).
-Craft: real multi-part subject, layered shading/rims, parallax, joints from hip/shoulder, follow-through and non-looping secondary motion. Animal: neck, back and belly one smooth outline, thick thighs, thin shins, hind legs bent at hock. One idea with a wink; picture evolves; name lands big and holds 1.5 s. Clear stacked words/subject/parts (5% safe margin, hands clear of face, counter synced with bar). Check wordsShown spelling; avoid >2.5 s static holds. Detailed brief: follow exactly.`;
+Fonts: friendly Fredoka, Lilita One, Quicksand; loud Archivo Black, Bebas Neue; elegant (italic:true) Instrument Serif, Bodoni Moda, Playfair Display, Fraunces; plain Inter, JetBrains Mono (+16 more).
+Craft: real multi-part subject, layered shading/rims, parallax, joints from hip/shoulder, follow-through and non-looping secondary motion. Animal: neck, back and belly one smooth outline, thick thighs, thin shins, hocks bent back. Name lands big, holds 1.5 s. Words, subject and parts clear of each other (5% margin, hands off face, counter synced with bar). Check wordsShown spelling.`;
 }

@@ -14,7 +14,7 @@ import { DRAW_GUIDES, findGuides } from '../../draw/guides.js';
 import { buildDrawingReviewCode, WORKER_SOURCE } from '../../draw/sandbox.js';
 import { keptText, madeAs } from '../../draw/source.js';
 import { detectSceneCuts, WORDS_SOURCE } from '../../draw/words.js';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleToolCall } from '../../tools/handlers.js';
@@ -36,9 +36,10 @@ describe('multi-scale review plan and instructions', () => {
       }
     }
     expect(plan.phoneTime).toBeCloseTo(6, 1);
-    expect(REVIEW_QUESTIONS).toHaveLength(8);
-    expect(REVIEW_QUESTIONS[0]).toMatch(/first second/);
-    expect(REVIEW_QUESTIONS[1]).toMatch(/act out what was asked/);
+    expect(REVIEW_QUESTIONS).toHaveLength(5);
+    // The film first, its faults after.
+    expect(REVIEW_QUESTIONS[0]).toMatch(/does it itself with its own parts/);
+    expect(REVIEW_QUESTIONS[2]).toMatch(/at the start, and is the last picture complete/);
 
     const noCutPlan = buildReviewPlan(8, 30, []);
     expect(noCutPlan.strips).toHaveLength(1);
@@ -48,10 +49,11 @@ describe('multi-scale review plan and instructions', () => {
   it('requires real multi-scale review and stays under 4096 chars even with a long export dir', () => {
     const doc = drawInstructions();
     expect(doc.length).toBeLessThan(4096);
-    expect(doc).toContain('Lead / Follow / Holds');
-    expect(doc).toContain('Required review');
+    for (const part of [' Idea: ', ' Place: ', ' Beats: ', ' Look: ']) expect(doc).toContain(part);
+    expect(doc).toContain('A plain or exact brief stays so.');
     expect(doc).toContain(`${REVIEW_QUESTIONS.length} review questions`);
-    expect(doc).toContain('output:"ideas.png", draft:true');
+    // The sheet of sketches was skipped in most films and did not change the idea in the others.
+    expect(doc).not.toContain('ideas.png');
     expect(doc).toMatch(/Fix every right warning, on the last look too/);
     expect(doc).not.toMatch(/do not Read it/i);
     expect(doc).not.toMatch(/Else stop/i);
@@ -270,47 +272,13 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
     expect(body.split('noteFrame(')).toHaveLength(2);
   });
 
-  it('shows a sketch without filming or saving anything', async () => {
-    const tmp = mkdtempSync(join(tmpdir(), 'pp-draw-sketch-'));
-    const prevDir = process.env.PINEPAPER_EXPORT_DIR;
-    process.env.PINEPAPER_EXPORT_DIR = tmp;
-    const calls: string[] = [];
-    try {
-      const mockController = {
-        connected: true,
-        executeCode: async (code: string) => {
-          if (code.includes('listMedia().length')) return { success: true, result: { success: true, open: false, media: 0, page: { width: 640, height: 360, color: '#ffffff' }, items: 0 } };
-          if (code.includes('registerRenderHook')) return { success: true, result: { success: true, fontsMissing: [], msPerFrame: 2 } };
-          if (code.includes('1400 / Math.max')) { calls.push('look'); return { success: true, result: { success: true, jpeg: 'c2tldGNo' } }; }
-          if (code.includes('exportFormat') || code.includes('_quickExport')) calls.push('export');
-          return { success: true, result: { success: true } };
-        },
-      };
-      const r = await handleToolCall(
-        'pinepaper_draw',
-        { code: 'function draw(ctx, t) { box(0, 0, 10, 10, 0, "#fff"); }', width: 1500, height: 1000, output: 'ideas.png', draft: true },
-        { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never },
-      );
-      expect(r.isError).toBeFalsy();
-      expect(calls).toEqual(['look']);
-      expect(r.structuredContent).toMatchObject({ success: true, sketch: true, width: 1500, height: 1000 });
-      expect(r.content?.filter((c) => c.type === 'image')).toHaveLength(1);
-      expect(readdirSync(tmp)).toEqual([]);
-      const page = await handleToolCall('pinepaper_draw', { code: 'function draw() {}', width: 816, height: 1056, output: 'page.pdf', draft: true }, { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never });
-      expect(page.isError).toBe(true);
-    } finally {
-      if (prevDir === undefined) delete process.env.PINEPAPER_EXPORT_DIR; else process.env.PINEPAPER_EXPORT_DIR = prevDir;
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
   it('keeps a right warning open on the last look, and stops when there is none', () => {
     expect(reviewNext({ verify: true, warnings: 0 })).toMatch(/then stop/);
     const open = reviewNext({ verify: true, warnings: 1 });
     expect(open).toMatch(/1 automatic check names something/);
     expect(open).toMatch(/fix it in one more .* pass before you stop/);
     expect(open).toMatch(/say so in your answer/);
-    expect(reviewNext({ verify: false, warnings: 2 })).toMatch(/8 questions.*2 automatic checks name something/);
+    expect(reviewNext({ verify: false, warnings: 2 })).toMatch(/5 questions.*redraw that part.*2 automatic checks name something/);
   });
 
   it('shows one frame with the blur, at the fastest moment that is not a cut', () => {

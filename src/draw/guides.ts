@@ -14,15 +14,16 @@ export const DRAW_GUIDES: readonly DrawGuide[] = [
   {
     name: 'ideas',
     words: 'ideas idea hook opening staging direct directing director shot shots closeup close-up scene sketch storyboard',
-    summary: 'Sketch three different ideas before drawing the film, then take the best one.',
+    summary: 'What sets a memorable film apart from a clean one: decide these before drawing.',
     lines: [
-      'One sheet, three ideas side by side: {code, width:1500, height:1000, output:"ideas.png", draft:true}. For each, its first second above its key moment. Rough shapes and the real words are enough; it is shown to you and not saved.',
-      'Make them differ in staging: how close the view is, who or what acts, what changes into what. Three colour schemes for one layout are one idea.',
+      'The thing does it itself. When the ask says that something grows, opens, turns or arrives, the subject causes it: a wind-up, an effort, a result that is plain to see. A part that moves on its own reads as an effect.',
+      'One picture carries the ask. Let the chart, the list or the name be part of the main object, not a panel beside it.',
+      'When one thing becomes another, its own parts turn into the parts of the next, each one followed all the way. Swapping or cross-fading them reads as two pictures.',
+      'Place: something near, the subject, something far behind it, and one or two things that belong there. A bare ground only when it was asked for, or for a logo.',
+      'Balance: put the subject to one side and the words in the calm part, or let one large thing fill the frame. A small subject centred under a centred title is the weakest of these.',
       'Hook: in the first second something is already happening or a question is asked. A title over an empty frame is not an opening.',
-      'Act it out: when the ask says that something grows, opens, turns or arrives, the subject does it itself, with a wind-up, an effort and a result that is plain to see.',
+      'Finish: what was promised is complete at the end. Every phase, step or slot is filled and named, all of it stays on show, and the last beat adds something small and alive.',
       'Change the view when there is a story or a character: a wide one for the place, a close one for the face or the hands, then the result. A chart, a title or a logo is better in one steady frame.',
-      'When one thing becomes another, let its own parts turn into the parts of the next. Swapping or cross-fading them reads as two pictures.',
-      'Place: something near, the subject, and something far behind it. Take the idea that acts out the ask most plainly, and that you can draw well.',
     ],
   },
   {
